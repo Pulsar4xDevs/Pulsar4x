@@ -49,12 +49,30 @@
       "StartingPopulation": 8000,
       "StartingCrewPool": 10,
       "Installations": [
-        { "Id": "default-design-water-works-site", "Amount": 3 },
-        { "Id": "default-design-farm-site", "Amount": 3 },
-        { "Id": "default-design-atmosphere-processor", "Amount": 1 },
-        { "Id": "default-design-fluid-tank-farm", "Amount": 3 },
-        { "Id": "default-design-waste-water-treatment-town", "Amount": 1 },
-        { "Id": "default-design-fluid-tank-farm-5000", "Amount": 1 },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-atmosphere-processor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-5000",
+          "Amount": 1
+        },
         {
           "Id": "default-design-thermal-plant-7",
           "Amount": 1
@@ -122,24 +140,73 @@
         {
           "Id": "default-design-local-construction-site",
           "Amount": 5
+        },
+        {
+          "Id": "default-design-ground-training-base",
+          "Amount": 1
         }
       ],
       "Cargo": [
-        { "Id": "pressure-vessel", "Amount": 60000 },
-        { "Id": "precision-assembly", "Amount": 40000 },
-        { "Id": "structural-steel", "Amount": 310000 },
-        { "Id": "light-structure", "Amount": 20000 },
-        { "Id": "fluid-system", "Amount": 20000 },
-        { "Id": "electric-motor", "Amount": 25000 },
-        { "Id": "drop-pod-parts", "Amount": 20000 },
-        { "Id": "power-harness", "Amount": 20000 },
-        { "Id": "control-unit", "Amount": 15000 },
-        { "Id": "rare-earth-elements", "Amount": 5000 },
-        { "Id": "water", "Amount": 2400000 },
-        { "Id": "food", "Amount": 720000 },
-        { "Id": "consumer-goods", "Amount": 1000 },
-        { "Id": "medical-supplies", "Amount": 500 },
-        { "Id": "luxury-goods", "Amount": 250 },
+        {
+          "Id": "pressure-vessel",
+          "Amount": 60000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 40000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 310000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 20000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 20000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 25000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 20000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 20000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 15000
+        },
+        {
+          "Id": "rare-earth-elements",
+          "Amount": 5000
+        },
+        {
+          "Id": "water",
+          "Amount": 2400000
+        },
+        {
+          "Id": "food",
+          "Amount": 720000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 1000
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 500
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 250
+        },
         {
           "Id": "iron",
           "Amount": 250000
@@ -212,7 +279,10 @@
           "Amount": 9000000,
           "Type": "byCount"
         },
-        { "Id": "electronics", "Amount": 10000 }
+        {
+          "Id": "electronics",
+          "Amount": 10000
+        }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -326,7 +396,8 @@
         "local-construction-site",
         "warehouse-site",
         "infrastructure-site",
-        "electronics"
+        "electronics",
+        "ground-training-base"
       ],
       "StartingResearchable": [
         "tech-conventional-engine",
@@ -439,7 +510,8 @@
         "default-design-infrastructure-site",
         "default-design-warehouse-prefab",
         "default-design-naval-academy",
-        "default-design-geo-surveyor-early"
+        "default-design-geo-surveyor-early",
+        "default-design-ground-training-base"
       ],
       "ShipDesigns": [
         "early-ship-design-starship",
@@ -504,76 +576,305 @@
       "NpcEconomy": true,
       "TaxPerPersonPerMonth": 5,
       "Installations": [
-        { "Id": "default-design-water-works-site", "Amount": 1 },
-        { "Id": "default-design-water-works-city", "Amount": 1 },
-        { "Id": "default-design-farm-city", "Amount": 1 },
-        { "Id": "default-design-atmosphere-processor", "Amount": 1 },
-        { "Id": "default-design-fluid-tank-farm", "Amount": 3 },
-        { "Id": "default-design-waste-water-treatment-city", "Amount": 5 },
-        { "Id": "default-design-fluid-tank-farm-40000", "Amount": 1 },
-        { "Id": "default-design-local-construction-site", "Amount": 1 },
-        { "Id": "default-design-research-lab", "Amount": 1 },
-        { "Id": "default-design-farm-site", "Amount": 2 },
-        { "Id": "default-design-farm-small", "Amount": 1 },
-        { "Id": "default-design-infrastructure-site", "Amount": 250 },
-        { "Id": "default-design-start-iron-mine", "Amount": 2 },
-        { "Id": "default-design-start-aluminium-mine", "Amount": 2 },
-        { "Id": "default-design-start-copper-mine", "Amount": 2 },
-        { "Id": "default-design-warehouse", "Amount": 1 },
-        { "Id": "default-design-spaceport", "Amount": 1 },
-        { "Id": "default-design-city-hall-bloc", "Amount": 1 },
-        { "Id": "default-design-thermal-plant-75", "Amount": 1 },
-        { "Id": "default-design-grid-battery-900t", "Amount": 1 },
-        { "Id": "default-design-fuel-farm-5000k", "Amount": 1 },
-        { "Id": "default-design-factory-site", "Amount": 1 },
-        { "Id": "default-design-refinery-site", "Amount": 1 },
-        { "Id": "default-design-naval-academy", "Amount": 1 }
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-atmosphere-processor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-city",
+          "Amount": 5
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-40000",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-infrastructure-site",
+          "Amount": 250
+        },
+        {
+          "Id": "default-design-start-iron-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-start-aluminium-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-start-copper-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-warehouse",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-spaceport",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-city-hall-bloc",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-thermal-plant-75",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-900t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-farm-5000k",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-factory-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-refinery-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-naval-academy",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ground-training-base",
+          "Amount": 1
+        }
       ],
       "Cargo": [
-        { "Id": "pressure-vessel", "Amount": 15000 },
-        { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 140000 },
-        { "Id": "light-structure", "Amount": 15000 },
-        { "Id": "fluid-system", "Amount": 15000 },
-        { "Id": "electric-motor", "Amount": 15000 },
-        { "Id": "drop-pod-parts", "Amount": 10000 },
-        { "Id": "power-harness", "Amount": 15000 },
-        { "Id": "control-unit", "Amount": 10000 },
-        { "Id": "rare-earth-elements", "Amount": 3000 },
-        { "Id": "consumer-goods", "Amount": 60000 },
-        { "Id": "medical-supplies", "Amount": 30000 },
-        { "Id": "luxury-goods", "Amount": 15000 },
-        { "Id": "food", "Amount": 15000000 },
-        { "Id": "hydrocarbons", "Amount": 341348702 },
-        { "Id": "iron", "Amount": 100000 },
-        { "Id": "stainless-steel", "Amount": 50000 },
-        { "Id": "copper", "Amount": 20000 },
-        { "Id": "aluminium", "Amount": 20000 },
-        { "Id": "hydrocarbons", "Amount": 100000 },
-        { "Id": "water", "Amount": 20000000 },
-        { "Id": "nickel", "Amount": 18000 },
-        { "Id": "chromium", "Amount": 67500 },
-        { "Id": "titanium", "Amount": 27000 },
-        { "Id": "lithium", "Amount": 6750 },
-        { "Id": "cobalt", "Amount": 6750 },
-        { "Id": "electronics", "Amount": 6000 }
+        {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 8000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 140000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 15000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 15000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 15000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 10000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 15000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 10000
+        },
+        {
+          "Id": "rare-earth-elements",
+          "Amount": 3000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 60000
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 30000
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 15000
+        },
+        {
+          "Id": "food",
+          "Amount": 15000000
+        },
+        {
+          "Id": "hydrocarbons",
+          "Amount": 341348702
+        },
+        {
+          "Id": "iron",
+          "Amount": 100000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "copper",
+          "Amount": 20000
+        },
+        {
+          "Id": "aluminium",
+          "Amount": 20000
+        },
+        {
+          "Id": "hydrocarbons",
+          "Amount": 100000
+        },
+        {
+          "Id": "water",
+          "Amount": 20000000
+        },
+        {
+          "Id": "nickel",
+          "Amount": 18000
+        },
+        {
+          "Id": "chromium",
+          "Amount": 67500
+        },
+        {
+          "Id": "titanium",
+          "Amount": 27000
+        },
+        {
+          "Id": "lithium",
+          "Amount": 6750
+        },
+        {
+          "Id": "cobalt",
+          "Amount": 6750
+        },
+        {
+          "Id": "electronics",
+          "Amount": 6000
+        }
       ],
       "Market": [
-        { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 66.7 },
-        { "CargoId": "medical-supplies", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 33.3 },
-        { "CargoId": "luxury-goods", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 16.7 },
-        { "CargoId": "food", "Role": "Sell", "OutputPerDayPerMillion": 6000 },
-        { "CargoId": "plastic", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 10 },
-        { "CargoId": "methalox", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 2500 },
-        { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
-        { "CargoId": "water", "Role": "Sell" },
-        { "CargoId": "hydrocarbons", "Role": "Sell" },
-        { "CargoId": "nickel", "Role": "Sell", "OutputPerDayPerMillion": 400 },
-        { "CargoId": "chromium", "Role": "Sell", "OutputPerDayPerMillion": 1500 },
-        { "CargoId": "titanium", "Role": "Sell", "OutputPerDayPerMillion": 600 },
-        { "CargoId": "lithium", "Role": "Sell", "OutputPerDayPerMillion": 150 },
-        { "CargoId": "cobalt", "Role": "Sell", "OutputPerDayPerMillion": 150 },
-        { "CargoId": "structural-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 500 }
+        {
+          "CargoId": "consumer-goods",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 66.7
+        },
+        {
+          "CargoId": "medical-supplies",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 33.3
+        },
+        {
+          "CargoId": "luxury-goods",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 16.7
+        },
+        {
+          "CargoId": "food",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 6000
+        },
+        {
+          "CargoId": "plastic",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 10
+        },
+        {
+          "CargoId": "methalox",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 2500
+        },
+        {
+          "CargoId": "stainless-steel",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 1000
+        },
+        {
+          "CargoId": "water",
+          "Role": "Sell"
+        },
+        {
+          "CargoId": "hydrocarbons",
+          "Role": "Sell"
+        },
+        {
+          "CargoId": "nickel",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 400
+        },
+        {
+          "CargoId": "chromium",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 1500
+        },
+        {
+          "CargoId": "titanium",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 600
+        },
+        {
+          "CargoId": "lithium",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 150
+        },
+        {
+          "CargoId": "cobalt",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 150
+        },
+        {
+          "CargoId": "structural-steel",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 500
+        }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -693,7 +994,8 @@
         "tech-electrical-engineering",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
-        "electronics"
+        "electronics",
+        "ground-training-base"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -757,7 +1059,8 @@
         "default-design-naval-academy",
         "default-design-refinery-site",
         "default-design-thermal-plant-75",
-        "default-design-warehouse"
+        "default-design-warehouse",
+        "default-design-ground-training-base"
       ]
     }
   },
@@ -778,71 +1081,298 @@
       "NpcEconomy": true,
       "TaxPerPersonPerMonth": 5,
       "Installations": [
-        { "Id": "default-design-water-works-site", "Amount": 1 },
-        { "Id": "default-design-water-works-city", "Amount": 1 },
-        { "Id": "default-design-farm-city", "Amount": 1 },
-        { "Id": "default-design-atmosphere-processor", "Amount": 1 },
-        { "Id": "default-design-fluid-tank-farm", "Amount": 3 },
-        { "Id": "default-design-waste-water-treatment-city", "Amount": 5 },
-        { "Id": "default-design-fluid-tank-farm-40000", "Amount": 1 },
-        { "Id": "default-design-local-construction-site", "Amount": 1 },
-        { "Id": "default-design-research-lab", "Amount": 1 },
-        { "Id": "default-design-infrastructure-site", "Amount": 250 },
-        { "Id": "default-design-warehouse", "Amount": 1 },
-        { "Id": "default-design-spaceport", "Amount": 1 },
-        { "Id": "default-design-city-hall-bloc", "Amount": 1 },
-        { "Id": "default-design-thermal-plant-75", "Amount": 1 },
-        { "Id": "default-design-grid-battery-900t", "Amount": 1 },
-        { "Id": "default-design-fuel-farm-5000k", "Amount": 1 },
-        { "Id": "default-design-factory-site", "Amount": 2 },
-        { "Id": "default-design-refinery-site", "Amount": 2 },
-        { "Id": "default-design-naval-academy", "Amount": 1 }
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-atmosphere-processor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-city",
+          "Amount": 5
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-40000",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-infrastructure-site",
+          "Amount": 250
+        },
+        {
+          "Id": "default-design-warehouse",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-spaceport",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-city-hall-bloc",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-thermal-plant-75",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-900t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-farm-5000k",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-factory-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-refinery-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-naval-academy",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ground-training-base",
+          "Amount": 1
+        }
       ],
       "Cargo": [
-        { "Id": "pressure-vessel", "Amount": 15000 },
-        { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 140000 },
-        { "Id": "light-structure", "Amount": 15000 },
-        { "Id": "fluid-system", "Amount": 15000 },
-        { "Id": "electric-motor", "Amount": 15000 },
-        { "Id": "drop-pod-parts", "Amount": 10000 },
-        { "Id": "power-harness", "Amount": 15000 },
-        { "Id": "control-unit", "Amount": 10000 },
-        { "Id": "rare-earth-elements", "Amount": 3000 },
-        { "Id": "water", "Amount": 20000000 },
-        { "Id": "consumer-goods", "Amount": 80000 },
-        { "Id": "medical-supplies", "Amount": 30000 },
-        { "Id": "luxury-goods", "Amount": 15000 },
-        { "Id": "food", "Amount": 15000000 },
-        { "Id": "hydrocarbons", "Amount": 341348702 },
-        { "Id": "iron", "Amount": 200000 },
-        { "Id": "stainless-steel", "Amount": 50000 },
-        { "Id": "copper", "Amount": 20000 },
-        { "Id": "aluminium", "Amount": 20000 },
-        { "Id": "plastic", "Amount": 5000 },
-        { "Id": "silicon", "Amount": 27000 },
-        { "Id": "graphite", "Amount": 13500 },
-        { "Id": "nickel", "Amount": 3000 },
-        { "Id": "electronics", "Amount": 6000 }
+        {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 8000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 140000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 15000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 15000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 15000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 10000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 15000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 10000
+        },
+        {
+          "Id": "rare-earth-elements",
+          "Amount": 3000
+        },
+        {
+          "Id": "water",
+          "Amount": 20000000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 80000
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 30000
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 15000
+        },
+        {
+          "Id": "food",
+          "Amount": 15000000
+        },
+        {
+          "Id": "hydrocarbons",
+          "Amount": 341348702
+        },
+        {
+          "Id": "iron",
+          "Amount": 200000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "copper",
+          "Amount": 20000
+        },
+        {
+          "Id": "aluminium",
+          "Amount": 20000
+        },
+        {
+          "Id": "plastic",
+          "Amount": 5000
+        },
+        {
+          "Id": "silicon",
+          "Amount": 27000
+        },
+        {
+          "Id": "graphite",
+          "Amount": 13500
+        },
+        {
+          "Id": "nickel",
+          "Amount": 3000
+        },
+        {
+          "Id": "electronics",
+          "Amount": 6000
+        }
       ],
       "Market": [
-        { "CargoId": "consumer-goods", "Role": "Sell", "HoldDays": 60, "GapPerDay": 66.7 },
-        { "CargoId": "medical-supplies", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 33.3 },
-        { "CargoId": "luxury-goods", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 16.7 },
-        { "CargoId": "food", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 3000 },
-        { "CargoId": "iron", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 5000 },
-        { "CargoId": "copper", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 250 },
-        { "CargoId": "rare-earth-elements", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 33 },
-        { "CargoId": "tungsten", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 17 },
-        { "CargoId": "lithium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 83 },
-        { "CargoId": "methalox", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1667 },
-        { "CargoId": "stainless-steel", "Role": "Sell", "OutputPerDayPerMillion": 2500 },
-        { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 },
-        { "CargoId": "structural-steel", "Role": "Sell", "OutputPerDayPerMillion": 1500 },
-        { "CargoId": "silicon", "Role": "Sell", "OutputPerDayPerMillion": 600 },
-        { "CargoId": "graphite", "Role": "Sell", "OutputPerDayPerMillion": 300 },
-        { "CargoId": "nickel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 100 },
-        { "CargoId": "aluminium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
+        {
+          "CargoId": "consumer-goods",
+          "Role": "Sell",
+          "HoldDays": 60,
+          "GapPerDay": 66.7
+        },
+        {
+          "CargoId": "medical-supplies",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 33.3
+        },
+        {
+          "CargoId": "luxury-goods",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 16.7
+        },
+        {
+          "CargoId": "food",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 3000
+        },
+        {
+          "CargoId": "iron",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 5000
+        },
+        {
+          "CargoId": "copper",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 250
+        },
+        {
+          "CargoId": "rare-earth-elements",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 33
+        },
+        {
+          "CargoId": "tungsten",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 17
+        },
+        {
+          "CargoId": "lithium",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 83
+        },
+        {
+          "CargoId": "methalox",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 1667
+        },
+        {
+          "CargoId": "stainless-steel",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 2500
+        },
+        {
+          "CargoId": "plastic",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 150
+        },
+        {
+          "CargoId": "structural-steel",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 1500
+        },
+        {
+          "CargoId": "silicon",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 600
+        },
+        {
+          "CargoId": "graphite",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 300
+        },
+        {
+          "CargoId": "nickel",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 100
+        },
+        {
+          "CargoId": "aluminium",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 1000
+        }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -964,7 +1494,8 @@
         "tech-electrical-engineering",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
-        "electronics"
+        "electronics",
+        "ground-training-base"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -1021,7 +1552,8 @@
         "default-design-naval-academy",
         "default-design-refinery-site",
         "default-design-thermal-plant-75",
-        "default-design-warehouse"
+        "default-design-warehouse",
+        "default-design-ground-training-base"
       ]
     }
   },
@@ -1042,68 +1574,281 @@
       "NpcEconomy": true,
       "TaxPerPersonPerMonth": 5,
       "Installations": [
-        { "Id": "default-design-water-works-site", "Amount": 1 },
-        { "Id": "default-design-water-works-city", "Amount": 1 },
-        { "Id": "default-design-farm-city", "Amount": 1 },
-        { "Id": "default-design-atmosphere-processor", "Amount": 1 },
-        { "Id": "default-design-fluid-tank-farm", "Amount": 3 },
-        { "Id": "default-design-waste-water-treatment-city", "Amount": 5 },
-        { "Id": "default-design-fluid-tank-farm-40000", "Amount": 1 },
-        { "Id": "default-design-local-construction-site", "Amount": 1 },
-        { "Id": "default-design-infrastructure-site", "Amount": 250 },
-        { "Id": "default-design-warehouse", "Amount": 1 },
-        { "Id": "default-design-spaceport", "Amount": 1 },
-        { "Id": "default-design-city-hall-bloc", "Amount": 1 },
-        { "Id": "default-design-thermal-plant-75", "Amount": 1 },
-        { "Id": "default-design-grid-battery-900t", "Amount": 1 },
-        { "Id": "default-design-fuel-farm-5000k", "Amount": 1 },
-        { "Id": "default-design-factory-site", "Amount": 1 },
-        { "Id": "default-design-refinery-site", "Amount": 1 },
-        { "Id": "default-design-naval-academy", "Amount": 1 },
-        { "Id": "default-design-research-lab", "Amount": 2 }
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-city",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-atmosphere-processor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-city",
+          "Amount": 5
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-40000",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-infrastructure-site",
+          "Amount": 250
+        },
+        {
+          "Id": "default-design-warehouse",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-spaceport",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-city-hall-bloc",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-thermal-plant-75",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-900t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-farm-5000k",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-factory-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-refinery-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-naval-academy",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-ground-training-base",
+          "Amount": 1
+        }
       ],
       "Cargo": [
-        { "Id": "pressure-vessel", "Amount": 15000 },
-        { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 140000 },
-        { "Id": "light-structure", "Amount": 15000 },
-        { "Id": "fluid-system", "Amount": 15000 },
-        { "Id": "electric-motor", "Amount": 15000 },
-        { "Id": "drop-pod-parts", "Amount": 10000 },
-        { "Id": "power-harness", "Amount": 15000 },
-        { "Id": "control-unit", "Amount": 2700 },
-        { "Id": "water", "Amount": 20000000 },
-        { "Id": "plastic", "Amount": 20000 },
-        { "Id": "titanium", "Amount": 4000 },
-        { "Id": "rare-earth-elements", "Amount": 9000 },
-        { "Id": "consumer-goods", "Amount": 60000 },
-        { "Id": "medical-supplies", "Amount": 60000 },
-        { "Id": "luxury-goods", "Amount": 30000 },
-        { "Id": "food", "Amount": 15000000 },
-        { "Id": "hydrocarbons", "Amount": 341348702 },
-        { "Id": "iron", "Amount": 100000 },
-        { "Id": "stainless-steel", "Amount": 50000 },
-        { "Id": "copper", "Amount": 20000 },
-        { "Id": "aluminium", "Amount": 20000 },
-        { "Id": "tungsten", "Amount": 4500 },
-        { "Id": "electronics", "Amount": 6750 }
+        {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 8000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 140000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 15000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 15000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 15000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 10000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 15000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 2700
+        },
+        {
+          "Id": "water",
+          "Amount": 20000000
+        },
+        {
+          "Id": "plastic",
+          "Amount": 20000
+        },
+        {
+          "Id": "titanium",
+          "Amount": 4000
+        },
+        {
+          "Id": "rare-earth-elements",
+          "Amount": 9000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 60000
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 60000
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 30000
+        },
+        {
+          "Id": "food",
+          "Amount": 15000000
+        },
+        {
+          "Id": "hydrocarbons",
+          "Amount": 341348702
+        },
+        {
+          "Id": "iron",
+          "Amount": 100000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 50000
+        },
+        {
+          "Id": "copper",
+          "Amount": 20000
+        },
+        {
+          "Id": "aluminium",
+          "Amount": 20000
+        },
+        {
+          "Id": "tungsten",
+          "Amount": 4500
+        },
+        {
+          "Id": "electronics",
+          "Amount": 6750
+        }
       ],
       "Market": [
-        { "CargoId": "plastic", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 50 },
-        { "CargoId": "hydrocarbons", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 25 },
-        { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 66.7 },
-        { "CargoId": "medical-supplies", "Role": "Sell", "HoldDays": 60, "GapPerDay": 33.3 },
-        { "CargoId": "luxury-goods", "Role": "Sell", "HoldDays": 60, "GapPerDay": 16.7 },
-        { "CargoId": "food", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 3000 },
-        { "CargoId": "titanium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 333 },
-        { "CargoId": "fissionables", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 50 },
-        { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
-        { "CargoId": "rare-earth-elements", "Role": "Sell", "OutputPerDayPerMillion": 200 },
-        { "CargoId": "tungsten", "Role": "Sell", "OutputPerDayPerMillion": 100 },
-        { "CargoId": "electronics", "Role": "Sell", "OutputPerDayPerMillion": 150 },
-        { "CargoId": "control-unit", "Role": "Sell", "OutputPerDayPerMillion": 60 },
-        { "CargoId": "aluminium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
-        { "CargoId": "copper", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 250 }
+        {
+          "CargoId": "plastic",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 50
+        },
+        {
+          "CargoId": "hydrocarbons",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 25
+        },
+        {
+          "CargoId": "consumer-goods",
+          "Role": "Buy",
+          "HoldDays": 60,
+          "BidFactor": 0.75,
+          "GapPerDay": 66.7
+        },
+        {
+          "CargoId": "medical-supplies",
+          "Role": "Sell",
+          "HoldDays": 60,
+          "GapPerDay": 33.3
+        },
+        {
+          "CargoId": "luxury-goods",
+          "Role": "Sell",
+          "HoldDays": 60,
+          "GapPerDay": 16.7
+        },
+        {
+          "CargoId": "food",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 3000
+        },
+        {
+          "CargoId": "titanium",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 333
+        },
+        {
+          "CargoId": "fissionables",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 50
+        },
+        {
+          "CargoId": "stainless-steel",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 1000
+        },
+        {
+          "CargoId": "rare-earth-elements",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 200
+        },
+        {
+          "CargoId": "tungsten",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 100
+        },
+        {
+          "CargoId": "electronics",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 150
+        },
+        {
+          "CargoId": "control-unit",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 60
+        },
+        {
+          "CargoId": "aluminium",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 1000
+        },
+        {
+          "CargoId": "copper",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 250
+        }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -1230,7 +1975,8 @@
         "tech-electrical-engineering",
         "tech-life-sciences",
         "tech-electromagnetic-sensors",
-        "electronics"
+        "electronics",
+        "ground-training-base"
       ],
       "StartingResearchable": [
         "tech-mining-production",
@@ -1291,7 +2037,8 @@
         "default-design-naval-academy",
         "default-design-refinery-site",
         "default-design-thermal-plant-75",
-        "default-design-warehouse"
+        "default-design-warehouse",
+        "default-design-ground-training-base"
       ]
     }
   },
@@ -1415,15 +2162,42 @@
         }
       ],
       "Cargo": [
-        { "Id": "pressure-vessel", "Amount": 3000 },
-        { "Id": "precision-assembly", "Amount": 1500 },
-        { "Id": "structural-steel", "Amount": 55000 },
-        { "Id": "light-structure", "Amount": 5000 },
-        { "Id": "fluid-system", "Amount": 8000 },
-        { "Id": "electric-motor", "Amount": 8000 },
-        { "Id": "drop-pod-parts", "Amount": 5000 },
-        { "Id": "power-harness", "Amount": 5000 },
-        { "Id": "control-unit", "Amount": 4000 },
+        {
+          "Id": "pressure-vessel",
+          "Amount": 3000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 1500
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 55000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
         {
           "Id": "consumer-goods",
           "Amount": 288
@@ -1465,7 +2239,10 @@
           "Amount": 2000,
           "Type": "byCount"
         },
-        { "Id": "electronics", "Amount": 2000 }
+        {
+          "Id": "electronics",
+          "Amount": 2000
+        }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -1523,7 +2300,8 @@
         "conventional-engine",
         "rp-1",
         "asteroid-miner",
-        "electronics"
+        "electronics",
+        "ground-training-base"
       ],
       "ComponentDesigns": [
         "default-design-ice-harvester",
@@ -1579,7 +2357,8 @@
         "default-design-cargo-hold-1t",
         "default-design-Cockpit",
         "default-design-fuel-tank-3000",
-        "default-design_solarpanel-half"
+        "default-design_solarpanel-half",
+        "default-design-ground-training-base"
       ],
       "ShipDesigns": [
         "early-ship-design-lunar-prospector"

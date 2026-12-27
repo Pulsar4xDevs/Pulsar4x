@@ -120,6 +120,46 @@ public static class GroundArmies
     /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
     /// that is over.
     /// </summary>
+    
+    /// <summary>
+    /// Disbands an army that is not in a battle or assault, returning surviving soldiers to its home colony's population
+    /// (or to a friendly colony at its current position if its home colony is gone) and removing the army entity.
+    /// </summary>
+    public static bool Disband(Entity entity)
+    {
+        if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army))
+            return false;
+        if (army.BattleId >= 0 || army.AssaultId >= 0)
+            return false;
+
+        var game = entity.Manager.Game;
+        int soldiers = GroundArmyUpkeep.SoldiersIn(army.Groups, game.StartingGameData);
+        if (soldiers > 0)
+        {
+            Entity? returnColony = null;
+            if (army.HomeColonyId >= 0 && entity.Manager.TryGetEntityById(army.HomeColonyId, out var home)
+                && home.IsValid && home.FactionOwnerID == entity.FactionOwnerID && home.HasDataBlob<ColonyInfoDB>())
+            {
+                returnColony = home;
+            }
+            else if (entity.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent is { } body && game.GroundCombat.Rules.Battle is { } rules)
+            {
+                double radiusM = RadiusM(body);
+                var at = army.PlaceAt(entity.Manager.StarSysDateTime, rules, radiusM);
+                returnColony = entity.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+                    .FirstOrDefault(c => c.IsValid && c.FactionOwnerID == entity.FactionOwnerID
+                        && c.Need<ColonyInfoDB>().PlanetEntity == body
+                        && SiteOf(c) is { } site && LandRoutes.DistanceKm(at, site, radiusM) <= rules.ContactKm);
+            }
+            if (returnColony != null)
+                GroundTraining.ReturnPeopleToColony(returnColony, soldiers);
+        }
+
+        army.NextEvent = null;
+        entity.Destroy();
+        return true;
+    }
+
     public static void SetPosture(Entity entity, ArmyPosture posture)
     {
         var army = entity.Need<ArmyDB>();

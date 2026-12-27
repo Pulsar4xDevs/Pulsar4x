@@ -349,7 +349,7 @@
       },
       "Assault": {
         "Structures": [
-          { "Structure": "command-bunker", "Installations": [ "naval-academy", "admin-complex" ] },
+          { "Structure": "command-bunker", "Installations": [ "naval-academy", "ground-training-base", "admin-complex" ] },
           { "Structure": "habitat-dome", "Installations": [ "infrastructure", "infrastructure-site", "hydroponics" ], "Breathable": false },
           { "Structure": "hab-block", "Breathable": true },
           { "Structure": "habitat-dome" }

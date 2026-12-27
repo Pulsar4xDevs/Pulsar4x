@@ -62,7 +62,12 @@ internal sealed class GroundCombatProjector
                     { LatitudeDeg = c.Info.SiteLatitudeDeg!.Value, LongitudeDeg = c.Info.SiteLongitudeDeg!.Value })
                 .Select(s => !s.Yours || raising == null || !system.TryGetEntityById(s.ColonyId, out var colony) ? s : s with
                 {
-                    PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising), StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
+                    PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising),
+                    TrainedSoldiers = GroundTraining.TrainedSoldiers(colony),
+                    InTraining = GroundTraining.InTraining(colony),
+                    HousingCapacity = GroundTraining.HousingCapacity(colony),
+                    HasTrainingBase = GroundTraining.HasBase(colony),
+                    StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
                 }));
 
             var foughtOver = system.GetAllEntitiesWithDataBlob<InteriorFightDB>().Where(s => s.IsValid && s.HasDataBlob<ShipInfoDB>()).OrderBy(s => s.Id).ToList();

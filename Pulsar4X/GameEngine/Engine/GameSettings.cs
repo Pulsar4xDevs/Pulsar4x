@@ -161,6 +161,13 @@ namespace Pulsar4X.Engine
         public const decimal DefaultStaffWagePerDay = 2m;
         public decimal StaffWagePerDay { get; set; } = DefaultStaffWagePerDay;
 
+        /// <summary>Standing army pay per active soldier per day, cr.</summary>
+        public const decimal DefaultArmyWagePerDay = 4m;
+        public decimal ArmyWagePerDay { get; set; } = DefaultArmyWagePerDay;
+
+        /// <summary>Extra wage share (+25%) paid for soldiers above their home colony's Ground Training Base housing capacity.</summary>
+        public const decimal ArmyBilletingSurcharge = 0.25m;
+
         /// <summary>Multi-faction phase 6: bloc tax income per resident per month, cr (blocs only).</summary>
         public const decimal DefaultBlocTaxPerPersonPerMonth = 2m;
         public decimal BlocTaxPerPersonPerMonth { get; set; } = DefaultBlocTaxPerPersonPerMonth;
