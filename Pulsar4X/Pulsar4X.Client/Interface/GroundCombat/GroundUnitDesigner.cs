@@ -10,8 +10,9 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The designer of ground units (<see cref="GroundUnitDesignWindow"/>): components on the left, and on the right what they make, what it costs, and a test fire
-/// against another design. The engine works it all out (<see cref="IGameClient.PreviewGroundDesign"/>); this only holds the list.
+/// The designer of ground units (<see cref="GroundUnitDesignWindow"/>), laid out as the other designers are: the sidebar with the kinds of unit and all the saved
+/// designs, then the parts, and what they make: the picture with a test fire against another design, the figures and the cost, and the save button.
+/// The engine works it all out (<see cref="IGameClient.PreviewGroundDesign"/>); this only holds the list.
 /// </summary>
 internal sealed class GroundUnitDesigner
 {
@@ -58,6 +59,7 @@ internal sealed class GroundUnitDesigner
     (GroundDesignSpec Spec, Task<GroundDesignStats> Result)? _test;
     /// <summary>The design saved last, for the button that puts it in a group.</summary>
     string _saved = "";
+    readonly DesignFilterWidget _filter = new();
 
     bool Soldier => _species != "";
 
@@ -71,6 +73,14 @@ internal sealed class GroundUnitDesigner
         }
         if (_species == null)
             StartFrom(forces.Designs.First(d => !d.Deleted));
+        if (forces.Designs.All(d => d.Id != _against || d.Deleted))
+            _against = (forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species == "") ?? forces.Designs.First(d => !d.Deleted)).Id;
+
+        var all = ImGui.GetContentRegionAvail();
+        DesignerSidebar.Draw("ground-unit-sidebar", new Vector2(DesignerSidebar.Width(all.X), all.Y), () => Kinds(forces), () => AllUnits(forces));
+        ImGui.SameLine();
+
+        // After the sidebar, which may have put another design on the table.
         DropAmmoWithoutGun(forces);
         // A new name, the same numbers.
         var spec = Spec("");
@@ -80,19 +90,54 @@ internal sealed class GroundUnitDesigner
             _stats = client.PreviewGroundDesign(_shown);
         }
 
-        var room = ImGui.GetContentRegionAvail();
-        bool beside = room.X >= 820;
-        float left = beside ? MathF.Floor(room.X * 0.52f) : room.X;
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
-        if (ImGui.BeginChild("##designer-parts", new Vector2(left, beside ? 0 : room.Y * 0.5f)))
-            Parts(forces);
+        if (ImGui.BeginChild("GroundUnitDesign", new Vector2(0, all.Y)))
+        {
+            var room = ImGui.GetContentRegionAvail();
+            var gap = ImGui.GetStyle().ItemSpacing;
+            float finalize = MathF.Max(150, room.Y * 0.2f);
+            if (room.X >= 1200)
+            {
+                // The view in the middle, as in the ship designer.
+                float width = MathF.Floor((room.X - 2 * gap.X) / 3);
+                Panel("GroundUnitParts", width, room.Y, () => Parts(forces));
+                ImGui.SameLine();
+                Panel("GroundUnitPreview", width, room.Y, () =>
+                {
+                    DisplayHelpers.Header("Preview");
+                    Preview(client, forces);
+                });
+                ImGui.SameLine();
+                ImGui.BeginGroup();
+                Panel("GroundUnitStatistics", width, room.Y - finalize - gap.Y, () =>
+                {
+                    DisplayHelpers.Header("Statistics");
+                    Statistics(forces);
+                });
+                Panel("GroundUnitFinalize", width, finalize, () => Finalize(client, order, group));
+                ImGui.EndGroup();
+            }
+            else
+            {
+                // One under the other in a narrow window, which scrolls.
+                bool beside = room.X >= 630;
+                float width = beside ? MathF.Floor((room.X - gap.X) / 2) : room.X;
+                Panel("GroundUnitParts", width, beside ? room.Y : room.Y * 0.5f, () => Parts(forces));
+                if (beside)
+                    ImGui.SameLine();
+                ImGui.BeginGroup();
+                Panel("GroundUnitResult", width, room.Y - finalize - gap.Y, () => ResultTabs(client, forces));
+                Panel("GroundUnitFinalize", width, finalize, () => Finalize(client, order, group));
+                ImGui.EndGroup();
+            }
+        }
         ImGui.EndChild();
-        if (beside)
-            ImGui.SameLine(0, 12);
-        if (ImGui.BeginChild("##designer-result", Vector2.Zero))
-            Result(client, forces, order, group);
+    }
+
+    static void Panel(string id, float width, float height, Action draw)
+    {
+        if (ImGui.BeginChild(id, new Vector2(width, MathF.Max(80, height)), ImGuiChildFlags.Borders))
+            draw();
         ImGui.EndChild();
-        ImGui.PopStyleColor();
     }
 
     /// <summary>Puts a copy of a design on the table. One that is there already stays, with its changes.</summary>
@@ -126,31 +171,59 @@ internal sealed class GroundUnitDesigner
         _from = design.Id;
     }
 
+    // ----- the sidebar -----
+
+    void Kinds(GroundForcesView forces)
+    {
+        DisplayHelpers.Header("Select a Kind",
+            "Puts the first saved design of that kind on the table, to change.\n" +
+            "To begin with another one, click it in the list below.");
+        for (int kind = 0; kind < _kinds.Length; kind++)
+            if (ImGui.Selectable(_kinds[kind], Soldier == (kind == 0)) && Soldier != (kind == 0) && forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species != "" == (kind == 0)) is { } first)
+                StartFrom(first);
+        if (!Soldier || forces.Species.Count <= 1)
+            return;
+        ImGui.NewLine();
+        DisplayHelpers.Header("Species");
+        foreach (var (id, name) in forces.Species)
+            if (ImGui.Selectable($"{name}###ground-unit-species-{id}", id == _species) && id != _species)
+            {
+                _species = id;
+                _saved = "";
+            }
+    }
+
+    void AllUnits(GroundForcesView forces)
+    {
+        DisplayHelpers.Header("All Ground Units",
+            "Every saved unit design. A click puts a copy on the table, in place of what is there.\n" +
+            "The design itself is never changed: what you save is a new one.\n" +
+            "Designs of your own are green; designs that came with the game data are white.\n" +
+            "Your own can be deleted under All designs.");
+        string KindOf(GroundDesignView d) => _kinds[d.Species != "" ? 0 : 1];
+        _filter.Draw("##ground-unit-filter", forces.Designs.Where(d => !d.Deleted).ToList(), d => new DesignFilterEntry(d.Name, d.Yours ? "Your own" : "Stock design", KindOf(d)), out var filtered);
+        foreach (var design in filtered.OrderByDescending(d => d.Yours).ThenBy(KindOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture))
+        {
+            if (design.Yours)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
+            if (ImGui.Selectable($"{design.Name}###ground-unit-{design.Id}", design.Id == _from))
+                StartFrom(design);
+            if (design.Yours)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\nClick to start a new design from a copy of it.");
+        }
+    }
+
     // ----- the components -----
 
     void Parts(GroundForcesView forces)
     {
-        int kind = Soldier ? 0 : 1;
-        if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species != "" == (kind == 0)) is { } first)
-            StartFrom(first);
-        Kit.SameLineIfFits(220, 12);
-        ImGui.SetNextItemWidth(220);
-        if (ImGui.BeginCombo("##designer-from", forces.Designs.FirstOrDefault(d => d.Id == _from) is { } from ? "From: " + from.Name : "Start from a design..."))
-        {
-            foreach (var design in forces.Designs.Where(d => !d.Deleted && d.Species != "" == Soldier))
-                if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))
-                    StartFrom(design);
-            ImGui.EndCombo();
-        }
-        Kit.Tip("Puts a copy of a design on the table, to change. The design itself stays as it is.");
-        if (Soldier && forces.Species.Count > 1)
-            foreach (var (id, name) in forces.Species)
-            {
-                Kit.SameLineIfFits(120);
-                if (Kit.Chip($"{name}##{id}", id == _species))
-                    _species = id;
-            }
-
+        DisplayHelpers.Header("Parts",
+            "What the unit is made of. Click a part to put it on or take it off, or set how many there are of it.\n" +
+            "The figures and the picture follow at once.");
+        if (forces.Designs.FirstOrDefault(d => d.Id == _from) is { } from)
+            PlainText.Wrapped($"Started from a copy of {from.Name}. Saving makes a new design; {from.Name} stays as it is.");
         foreach (var (part, title) in Soldier ? _soldierParts : _vehicleParts)
         {
             // A deleted one that came with the design on the table is shown, to be taken off: no new design can have it.
@@ -162,7 +235,8 @@ internal sealed class GroundUnitDesigner
             // Armour by where it is worn: one area first, then what covers several.
             foreach (var area in choice.GroupBy(c => c.WornOn).OrderBy(g => g.Key.Contains(' ')).ThenBy(g => g.Key, StringComparer.Ordinal))
             {
-                Kit.Eyebrow(area.Key.Length > 0 ? "Armour: " + area.Key.ToLowerInvariant() : title + (one ? ": pick one" : ""));
+                ImGui.Spacing();
+                DisplayHelpers.Header(area.Key.Length > 0 ? "Armour: " + area.Key.ToLowerInvariant() : title + (one ? ": pick one" : ""));
                 foreach (var component in area)
                     // One pair of field glasses is enough, but supplies add up.
                     Part(component, choice, one, once && component.SupplyPoints <= 0);
@@ -234,8 +308,8 @@ internal sealed class GroundUnitDesigner
         static string Weight(double kg) => kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.##} t";
         static string Space(double m3) => m3 > 0 ? $", {m3:0.00} m\u00b3" : "";
         string Lasts(int rounds) => $"{ammo.BeatsOf(rounds):0.#} beats";
-        Kit.Eyebrow("Ammunition: " + ammo.GunName);
-        Kit.BeginCard("ammo-" + ammo.GunId, padding: 12);
+        ImGui.Spacing();
+        DisplayHelpers.Header("Ammunition: " + ammo.GunName);
         foreach (var pack in ammo.Packs)
         {
             Kit.Label(pack.Name, pack.Count > 0 ? Kit.Text : Kit.Muted);
@@ -258,14 +332,15 @@ internal sealed class GroundUnitDesigner
         Kit.Tip($"A beat of a fight is {ammo.BeatMinutes:0.#} minutes, and the gun fires {ammo.RoundsPerBeat:0.#} aimed rounds in it. It fires fewer when it moves or is under fire, and its ammunition then lasts longer.");
         if (_stats.AmmoRoom.Length > 0)
             Kit.Wrapped(_stats.AmmoRoom, Kit.Muted, Kit.SmallPx);
-        if (Kit.Button("Standard load##" + ammo.GunId, height: 26, px: Kit.SmallPx, enabled: ammo.Packs.Any(p => p.Count != p.Standard)))
+        ImGui.BeginDisabled(ammo.Packs.All(p => p.Count == p.Standard));
+        if (ImGui.Button("Standard load##" + ammo.GunId))
         {
             // As a gun that was just put on: as much of it as finds room.
             _parts.RemoveAll(p => ammo.Packs.Any(k => k.Id == p));
             _ammoPicked.Remove(ammo.GunId);
             _saved = "";
         }
-        Kit.EndCard();
+        ImGui.EndDisabled();
     }
 
     /// <summary>The gun keeps what it has of the other kinds, also when that was its standard load until now.</summary>
@@ -280,64 +355,108 @@ internal sealed class GroundUnitDesigner
 
     // ----- what they make -----
 
-    void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
+    /// <summary>The picture and the figures as two tabs, where there is no width for both.</summary>
+    void ResultTabs(IGameClient client, GroundForcesView forces)
     {
-        if (forces.Designs.All(d => d.Id != _against || d.Deleted))
-            _against = (forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species == "") ?? forces.Designs.First(d => !d.Deleted)).Id;
+        if (!ImGui.BeginTabBar("##ground-unit-tabs"))
+            return;
+        if (ImGui.BeginTabItem("Preview##tab-preview"))
+        {
+            Preview(client, forces);
+            ImGui.EndTabItem();
+        }
+        if (ImGui.BeginTabItem("Stats##tab-stats"))
+        {
+            Statistics(forces);
+            ImGui.EndTabItem();
+        }
+        ImGui.EndTabBar();
+    }
+
+    void Preview(IGameClient client, GroundForcesView forces)
+    {
         Picture?.Draw(_shown!, _against);
         // Right under the picture, or a shot would be fired out of sight.
         TestFire(client, forces);
-        ImGui.Dummy(new Vector2(0, 2));
-        Kit.BeginCard("designer-save", padding: 12);
-        ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
-        ImGui.InputTextWithHint("##designer-name", "Name of the new design", ref _name, 60);
+    }
+
+    void Statistics(GroundForcesView forces)
+    {
+        foreach (var section in _stats.Stats.GroupBy(s => s.Section))
+            Section(section.Key, section);
         if (_stats.Problem.Length > 0)
-            Kit.Wrapped(_stats.Problem, Kit.Danger);
-        else
+            return;
+        DisplayHelpers.Header("Resources Required", "What one of it takes.");
+        Table("GroundUnitCostsTable", "Resource", "Quantity Needed", _stats.Goods.Where(g => g.Value > 0)
+            .Select(g => new GroundStatView("", forces.GoodNames.GetValueOrDefault(g.Key, g.Key), GroundForcesWindow.Weight(g.Value))).Prepend(new GroundStatView("", "People", _stats.People.ToString())));
+    }
+
+    void Finalize(IGameClient client, Action<Task<CommandResult>> order, Action<string> group)
+    {
+        var size = ImGui.GetContentRegionAvail();
+        float bottom = ImGui.GetCursorPosY() + size.Y;
+        DisplayHelpers.Header("Finalize the Design");
+        ImGui.TextUnformatted("Name");
+        ImGui.SetNextItemWidth(size.X);
+        ImGui.InputTextWithHint("##designer-name", "Name of the new design", ref _name, 60);
+        bool named = _name.Trim().Length > 0, ready = _stats.Problem.Length == 0 && named;
+        var (say, colour) = _stats.Problem.Length > 0 ? (_stats.Problem, Styles.BadColor) : _saved.Length > 0 ? ("Saved.", Styles.GoodColor) : named ? ("", default) : ("Give it a name to save it.", Styles.OkColor);
+        if (say.Length > 0)
         {
-            string goods = string.Join(", ", _stats.Goods.Where(g => g.Value > 0).Select(g => $"{GroundForcesWindow.Weight(g.Value)} {forces.GoodNames.GetValueOrDefault(g.Key, g.Key)}"));
-            Kit.Wrapped($"One of it takes {(_stats.People == 1 ? "one person" : $"{_stats.People} people")}{(goods.Length > 0 ? " and " + goods : "")}.", Kit.Muted, Kit.SmallPx);
+            ImGui.PushStyleColor(ImGuiCol.Text, colour);
+            PlainText.Wrapped(say);
+            ImGui.PopStyleColor();
         }
-        bool ready = _stats.Problem.Length == 0 && _name.Trim().Length > 0;
-        if (Kit.Button("Save the design", Kit.Tone.Primary, Kit.Glyph.Check, enabled: ready && _saved.Length == 0))
+        ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), bottom - ImGui.GetFrameHeight()));
+        // Saved, the way on into a group stands beside the button.
+        float width = _saved.Length > 0 ? (size.X - ImGui.GetStyle().ItemSpacing.X) / 2 : size.X;
+        ImGui.BeginDisabled(!ready || _saved.Length > 0);
+        if (ImGui.Button("Save", new Vector2(width, 0)))
         {
             var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, Spec(_name)));
             order(saving);
             saving.ContinueWith(s => _saved = s.Result.Accepted ? s.Result.CommandId ?? "" : "", TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
         }
+        ImGui.EndDisabled();
         Kit.Tip(ready ? "A saved design is kept with the game, and can be put in the groups that armies are made of. It is never changed again: a better one is a new design." : "It needs a name, and nothing wrong with it.");
-        if (_stats.Problem.Length == 0 && _name.Trim().Length == 0)
-            Kit.Small("Give it a name to save it.", Kit.Warning);
-        if (_saved.Length > 0)
+        if (width < size.X)
         {
             ImGui.SameLine();
-            if (Kit.Button("Put it in a group", Kit.Tone.Secondary, Kit.Glyph.Army))
+            if (ImGui.Button("Put it in a group", new Vector2(width, 0)))
                 group(_saved);
-            Kit.Small("Saved.", Kit.Success);
         }
-        Kit.EndCard();
-
-        foreach (var section in _stats.Stats.GroupBy(s => s.Section))
-            Section(section.Key, section);
-        ImGui.Dummy(new Vector2(0, 6));
     }
 
     static void Section(string title, IEnumerable<GroundStatView> stats)
     {
-        Kit.Eyebrow(title);
-        float names = MathF.Min(190, ImGui.GetContentRegionAvail().X * 0.45f);
-        foreach (var stat in stats)
+        DisplayHelpers.Header(title);
+        Table("GroundUnitStats-" + title, "Attribute", "Value", stats);
+        ImGui.Spacing();
+    }
+
+    static void Table(string id, string left, string right, IEnumerable<GroundStatView> rows)
+    {
+        if (!ImGui.BeginTable(id, 2, Styles.TableFlags))
+            return;
+        ImGui.TableSetupColumn(left, ImGuiTableColumnFlags.WidthStretch, 0.4f);
+        ImGui.TableSetupColumn(right, ImGuiTableColumnFlags.WidthStretch, 0.6f);
+        ImGui.TableHeadersRow();
+        foreach (var row in rows)
         {
-            Kit.Small(stat.Name);
-            ImGui.SameLine(names);
-            Kit.Wrapped(stat.Value, px: Kit.SmallPx);
-            Kit.Tip(stat.Tip);
+            ImGui.TableNextColumn();
+            PlainText.Wrapped(row.Name);
+            Kit.Tip(row.Tip);
+            ImGui.TableNextColumn();
+            PlainText.Wrapped(row.Value);
+            Kit.Tip(row.Tip);
         }
+        ImGui.EndTable();
     }
 
     void TestFire(IGameClient client, GroundForcesView forces)
     {
-        Kit.Eyebrow("Test fire");
+        ImGui.Spacing();
+        DisplayHelpers.Header("Test Fire");
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-against", forces.Designs.First(d => d.Id == _against).Name))
         {
@@ -349,12 +468,14 @@ internal sealed class GroundUnitDesigner
         ImGui.SameLine();
         var spec = _shown! with { TestAgainst = _against };
         bool testing = _test is { Result.IsCompleted: false }, ready = _stats.Problem.Length == 0;
-        if (Kit.Button(testing ? "Firing...##designer-test" : "Fire##designer-test", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx, enabled: !testing && ready))
+        ImGui.BeginDisabled(testing || !ready);
+        if (ImGui.Button(testing ? "Firing...###designer-test" : "Fire###designer-test", new Vector2(80, 0)))
         {
             // Some thousand shots in 3D the first time: not in this frame.
             _test = (spec, Task.Run(() => client.PreviewGroundDesign(spec)));
             Picture?.Fire();
         }
+        ImGui.EndDisabled();
         Kit.Tip("Both shoot at each other from close by, a good many times with each round. One of the shots is shown in the picture, and the shares say how often one hit puts the target out of the fight.");
         if (ready)
             Picture?.DrawShot();

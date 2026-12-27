@@ -82,7 +82,7 @@ public partial class ArmyTests
         typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Marksman");
         screen.Frame(3);
         Assert.That(Field<GroundDesignStats>(units, "_stats").Problem, Is.Empty);
-        for (float y = 200; y < 500 && Field<string>(units, "_saved").Length == 0; y += 10)
+        for (float y = 800; y < 850 && Field<string>(units, "_saved").Length == 0; y += 10)
             screen.Click(800, y);
         var marksman = Forces().Designs.Single(d => d.Yours);
         Assert.That((marksman.Name, marksman.Components.Contains(rifle.Id)), Is.EqualTo(("Marksman", true)));
@@ -199,7 +199,7 @@ public partial class ArmyTests
         screen.Frame(3);
         Assert.That((Counts(), Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo((new[] { 2, 4, 1 }, 2400, "")));
         typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Loaded tank");
-        for (float y = 200; y < 500 && Field<string>(units, "_saved").Length == 0; y += 10)
+        for (float y = 800; y < 850 && Field<string>(units, "_saved").Length == 0; y += 10)
             screen.Click(800, y);
         Assert.That(world.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Loaded tank").Components,
             Is.EquivalentTo(tank.Concat(Enumerable.Repeat("shell-rack-75mm-he", 3)).Append("machine-gun-belts")));
@@ -214,6 +214,41 @@ public partial class ArmyTests
         parts[parts.IndexOf("tank-gun-75mm")] = "autocannon-30mm";
         screen.Frame(3);
         Assert.That((Stats().Ammo[0].GunId, Stats().Ammo[0].Rounds, Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo(("autocannon-30mm", 300, 2400, "")));
+        panel.SetActive(false);
+        screen.Frame();
+    }
+
+    /// <summary>With the mouse: a saved design in the sidebar puts a copy on the table, and the design stays as it is. A kind above the list puts the first of that kind there.</summary>
+    [Test]
+    public void TheUnitDesigner_ListsTheSavedDesigns_AndAClickStartsFromACopy()
+    {
+        var world = new World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        using var screen = new HeadlessClient(world.Game, red);
+        FunctionBar.GetInstance().SetActive();
+        string own = screen.Client.SubmitCommandAsync(new SaveGroundDesignCommand(red, new GroundDesignSpec("Own heavy tank", "", _heavyTank.ToList(), 0))).Result.CommandId!;
+        GroundForcesSource.Refresh();
+        var saved = world.Game.StartingGameData.GroundDesigns[own].Components.ToList();
+        var panel = DesignPanel.GetInstance();
+        panel.OpenDesigner(DesignTabs.GroundUnit, "rifle-soldier");
+        screen.Frame(3);
+        var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
+        Assert.That(Field<string>(units, "_species"), Is.Not.Empty);
+
+        // One's own come first in the list, under its filter.
+        for (float y = 440; y < 480 && Field<string>(units, "_from") != own; y += 8)
+            screen.Click(270, y);
+        Assert.That((Field<string>(units, "_from"), Field<string>(units, "_species")), Is.EqualTo((own, "")));
+        Assert.That(Field<List<string>>(units, "_parts"), Is.EquivalentTo(saved));
+        Field<List<string>>(units, "_parts").RemoveAt(0);
+        screen.Frame(3);
+        Assert.That(world.Game.StartingGameData.GroundDesigns[own].Components, Is.EqualTo(saved), "only the copy changes");
+
+        // "Soldier" is the first of the kinds.
+        for (float y = 120; y < 140 && Field<string>(units, "_species").Length == 0; y += 6)
+            screen.Click(270, y);
+        Assert.That(Field<string>(units, "_species"), Is.Not.Empty);
+        Assert.That(Field<string>(units, "_from"), Is.Not.EqualTo(own));
         panel.SetActive(false);
         screen.Frame();
     }
