@@ -19,7 +19,7 @@ public sealed class GroundRelief
     static readonly Vector3 _sun = Vector3.Normalize(new Vector3(-1, 1, 1.1f));
 
     readonly GroundMapView _map;
-    readonly float _lowest;
+    readonly float _lowest, _cellM;
 
     public float LengthM { get; }
     public float WidthM { get; }
@@ -30,6 +30,7 @@ public sealed class GroundRelief
     public GroundRelief(GroundMapView map)
     {
         _map = map;
+        _cellM = (float)map.CellM;
         LengthM = (float)map.LengthM;
         WidthM = (float)map.WidthM;
         _lowest = float.MaxValue;
@@ -44,9 +45,17 @@ public sealed class GroundRelief
     {
         if (_map.HeightM.Length == 0)
             return 0;
-        float column = Math.Clamp(x / (float)_map.CellM - 0.5f, 0, _map.Columns - 1), row = Math.Clamp(y / (float)_map.CellM - 0.5f, 0, _map.Rows - 1);
+        float column = Math.Clamp(x / _cellM - 0.5f, 0, _map.Columns - 1), row = Math.Clamp(y / _cellM - 0.5f, 0, _map.Rows - 1);
         int c = (int)column, r = (int)row;
         float u = column - c, v = row - r;
+        if (c > 0 && r > 0 && c + 2 < _map.Columns && r + 2 < _map.Rows)
+        {
+            // Away from the edges, where nearly all of it is.
+            float Row(ReadOnlySpan<float> cells) => Curve(cells[0], cells[1], cells[2], cells[3], u);
+            int first = (r - 1) * _map.Columns + c - 1;
+            var heights = _map.HeightM;
+            return (Curve(Row(heights.AsSpan(first, 4)), Row(heights.AsSpan(first + _map.Columns, 4)), Row(heights.AsSpan(first + 2 * _map.Columns, 4)), Row(heights.AsSpan(first + 3 * _map.Columns, 4)), v) - _lowest) * Steeper;
+        }
         float Along(int at) => Curve(Cell(c - 1, at), Cell(c, at), Cell(c + 1, at), Cell(c + 2, at), u);
         return (Curve(Along(r - 1), Along(r), Along(r + 1), Along(r + 2), v) - _lowest) * Steeper;
     }

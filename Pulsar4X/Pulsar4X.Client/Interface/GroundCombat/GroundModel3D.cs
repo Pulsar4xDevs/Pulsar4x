@@ -17,7 +17,7 @@ internal sealed partial class GroundModel3D
     public readonly record struct Face(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, GroundPaint Paint, bool Turns);
 
     readonly List<Face> _faces = new();
-    public IReadOnlyList<Face> Faces => _faces;
+    public List<Face> Faces => _faces;
     public Vector3 Pivot { get; private init; }
     /// <summary>Where the gun's muzzle is, or a point over the middle for what has none.</summary>
     public Vector3 Muzzle { get; private init; }

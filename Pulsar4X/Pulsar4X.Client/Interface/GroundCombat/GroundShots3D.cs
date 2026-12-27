@@ -125,9 +125,11 @@ public static class GroundShots3D
     }
 
     /// <summary>How thick the smoke is in every cell at a moment, 0 to 1: from what lay there at the end of the beat before to the end of this one.</summary>
-    public static float[] Smoke(GroundClashView clash, int beat, float t)
+    /// <param name="cells">What was given for the moment before, to be used again.</param>
+    public static float[] Smoke(GroundClashView clash, int beat, float t, float[]? cells = null)
     {
-        var cells = new float[clash.Map.HeightM.Length];
+        cells ??= new float[clash.Map.HeightM.Length];
+        Array.Clear(cells);
         foreach (var smoke in clash.Smoke)
         {
             float part = smoke.Beat == beat ? t : smoke.Beat == beat - 1 ? 1 - t : 0;

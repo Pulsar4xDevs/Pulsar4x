@@ -9,9 +9,11 @@ internal abstract class GroundPainter3D
     /// <summary>A figure as it stands: its model's axes in metres on the ground, with its size in them.</summary>
     internal readonly record struct Figure(GroundModel3D Model, Vector3 Foot, Vector3 Ahead, Vector3 Left, Vector3 Up, float GunTurn)
     {
+        readonly float _cos = MathF.Cos(GunTurn), _sin = MathF.Sin(GunTurn);
+
         public Vector3 Point(Vector3 p, bool turns = false) => Foot + Way(turns ? Turned(p - Model.Pivot) + Model.Pivot : p);
         public Vector3 Way(Vector3 v) => Ahead * v.X + Left * v.Y + Up * v.Z;
-        public Vector3 Turned(Vector3 v) => new(v.X * MathF.Cos(GunTurn) - v.Y * MathF.Sin(GunTurn), v.X * MathF.Sin(GunTurn) + v.Y * MathF.Cos(GunTurn), v.Z);
+        public Vector3 Turned(Vector3 v) => new(v.X * _cos - v.Y * _sin, v.X * _sin + v.Y * _cos, v.Z);
         public Vector3 Muzzle => Point(Model.Muzzle, true);
         public Vector3 Middle => Point(new Vector3(0, 0, Model.HeightM * 0.6f));
     }
@@ -42,9 +44,13 @@ internal abstract class GroundPainter3D
     {
         foreach (var face in figure.Model.Faces)
         {
+            Vector3 a = figure.Point(face.A, face.Turns), b = figure.Point(face.B, face.Turns), c = figure.Point(face.C, face.Turns);
+            // Half of them look away, and need no colour.
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), Camera.Eye - a) <= 0)
+                continue;
             var normal = Vector3.Normalize(figure.Way(face.Turns ? figure.Turned(face.Normal) : face.Normal));
             var colour = GroundModel3D.Colour(face.Paint, side);
-            _raster.Solid(figure.Point(face.A, face.Turns), figure.Point(face.B, face.Turns), figure.Point(face.C, face.Turns), face.Paint == GroundPaint.Lens ? colour : colour * (GroundRelief.Light(normal) * 1.15f), alpha);
+            _raster.Solid(a, b, c, face.Paint == GroundPaint.Lens ? colour : colour * (GroundRelief.Light(normal) * 1.15f), alpha);
         }
     }
 
@@ -59,11 +65,14 @@ internal abstract class GroundPainter3D
             float angle = i * MathF.Tau / sides;
             return On(at.X + radius * MathF.Cos(angle), at.Y + radius * MathF.Sin(angle), 1);
         }
+        Vector3 inside = Rim(0, inner), outside = Rim(0, outer);
         for (int i = 0; i < sides; i++)
         {
-            _raster.Flat(Rim(i, inner), Rim(i, outer), Rim(i + 1, outer), colour);
+            Vector3 nextInside = inner > 0 ? Rim(i + 1, inner) : inside, nextOutside = Rim(i + 1, outer);
+            _raster.Flat(inside, outside, nextOutside, colour);
             if (inner > 0)
-                _raster.Flat(Rim(i, inner), Rim(i + 1, outer), Rim(i + 1, inner), colour);
+                _raster.Flat(inside, nextOutside, nextInside, colour);
+            (inside, outside) = (nextInside, nextOutside);
         }
     }
 

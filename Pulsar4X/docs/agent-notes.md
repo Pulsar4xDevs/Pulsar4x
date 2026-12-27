@@ -18,6 +18,19 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The 3D playback of a large ground battle was slow while the camera moved (faster)
+
+2026-12-28, job ground-combat-3d-replay-opt, measured in Release on Jon's save of the attack on the Americas (40 groups, 48 beats, 120 x 80 cells) with `GroundReplayTiming` (explicit; `PULSAR_REPLAY_SAVE` names a save, which is only read). Mean milliseconds a picture, before and after:
+
+| | 816 x 534 (the window as it opens) | 1484 x 880 (a window that fills 1920 x 1080) |
+|---|---|---|
+| playing, camera at rest | 6.4, 3.2 | 10.9, 4.1 |
+| playing, camera turning | 14.1, 9.1 | 21.3, 12.1 |
+| low angle, camera at rest | 8.4, 4.3 | 14.7, 7.3 |
+| low angle, camera turning | 14.0, 8.1 | 24.4, 13.8 |
+
+Allocated for a picture: 152 KB, now 53; with the camera moving 914 KB, now about 74. `GroundRaster3D` averaged the whole double-size picture for every frame, looked through every face of the ground for each band of rows, and set the ground up on one thread. It now keeps the averaged ground, does again only the 32 x 16 tiles with a figure in them, sorts faces and marks by band, and does ground, averaging and smoke eight pixels at once. The pictures are the same but for rounding (one level of 255 in under 1% of the pixels) and marks at exactly the same depth, which now always go in the order they are drawn in. What is left: with the camera moving most of the time goes into filling the many small faces of the ground and its trees; at rest about half is making the figures, on one thread. The time that `GroundReplayTiming` gives for the whole screen is mostly SDL's software renderer, which a player does not use.
+
 ### Real bugs behind the failing tests (fixed)
 
 2026-12-24, job test-cleanup-trim-1224. The suite's old failures were mostly stale expectations, but these were ours to fix:
