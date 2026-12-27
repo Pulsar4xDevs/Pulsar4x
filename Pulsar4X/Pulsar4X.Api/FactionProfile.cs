@@ -86,6 +86,8 @@ public sealed class SavedGroundDesign
     public string Species { get; set; } = "";
     public List<string> Components { get; set; } = new();
     public int Members { get; set; }
+    /// <summary>The hull wrapped round its parts, whose places name components as <see cref="Components"/> does; null for a design without one.</summary>
+    public GroundCustomHullSpec? CustomHull { get; set; }
 }
 
 /// <summary>A ground group saved in a faction profile. Keys are built-in design ids or <c>name:&lt;DesignName&gt;</c>.</summary>

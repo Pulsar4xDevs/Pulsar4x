@@ -656,7 +656,10 @@ namespace Pulsar4X.Factions
                 if (!allReady)
                     continue;
 
-                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members);
+                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members)
+                {
+                    CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
+                };
                 if (GroundDesigner.Save(game, faction.Id, spec, out _) != null)
                 {
                     state.PendingGroundDesigns.RemoveAt(i);
@@ -949,14 +952,8 @@ namespace Pulsar4X.Factions
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
             var data = game.StartingGameData;
-            var encodedComponents = new List<string>();
-            foreach (string id in spec.Components ?? Array.Empty<string>())
-            {
-                if (data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id)
-                    encodedComponents.Add(FactionProfileStore.CustomNamePrefix + comp.Name);
-                else
-                    encodedComponents.Add(id);
-            }
+            string Encoded(string id) => data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id ? FactionProfileStore.CustomNamePrefix + comp.Name : id;
+            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Select(Encoded).ToList();
 
             var entry = new SavedGroundDesign
             {
@@ -964,6 +961,7 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 Members = spec.Members,
+                CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
             };
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));
         }

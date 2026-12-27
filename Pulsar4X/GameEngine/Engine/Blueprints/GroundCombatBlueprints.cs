@@ -456,6 +456,48 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>A vehicle whose hull was wrapped round its parts, instead of a Hull among its <see cref="Components"/>. Null for every other design.</summary>
+        public GroundCustomHullBlueprint? CustomHull { get; set; }
+    }
+
+    /// <summary>
+    /// A hull made for one design, as <see cref="Pulsar4X.GroundCombat.GroundCustomHull"/> wrapped it round the parts. It is kept whole, so that a
+    /// saved design stays what it was when the wrapping is changed.
+    /// </summary>
+    public class GroundCustomHullBlueprint
+    {
+        /// <summary>What its designer chose, with the places of all the parts, from the hull's floor.</summary>
+        public GroundCustomHullSpec Spec { get; set; } = new();
+        /// <summary>A component of kind Hull, with shape, armour and weight. It is in this design only, and not among the game's components.</summary>
+        public GroundComponentBlueprint Hull { get; set; } = new();
+        /// <summary>The hull's middle, from where the places are counted: a scene has its origin there.</summary>
+        public double[] MiddleM { get; set; } = { 0, 0, 0 };
+        /// <summary>What of its weight is the plates; the rest is the frame that carries them.</summary>
+        public double PlatesKg { get; set; }
+        /// <summary>The surface of all its plates, and the room inside them.</summary>
+        public double SurfaceM2 { get; set; }
+        public double InsideM3 { get; set; }
+    }
+
+    /// <summary>The limits of custom hulls, and what their frames weigh (<see cref="Pulsar4X.GroundCombat.GroundCustomHull"/>).</summary>
+    public class GroundCustomHullRulesBlueprint
+    {
+        /// <summary>Particle materials (PartMat ids) that the armour can be made of. An array, since a list would be added to by the data and not replaced.</summary>
+        public string[] Materials { get; set; } = { "armour-steel", "hard-steel", "steel" };
+        public double LeastPlateMm { get; set; } = 1;
+        public double MostPlateMm { get; set; } = 400;
+        public double MostSlopeDeg { get; set; } = 65;
+        public double MostClearanceM { get; set; } = 0.5;
+        /// <summary>No part is further from where the arranging began, along any axis.</summary>
+        public double MostReachM { get; set; } = 15;
+        /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make hulls like the stock ones weigh about what those do.</summary>
+        public double FrameKgPerM2 { get; set; } = 35;
+        public double AircraftFrameKgPerM2 { get; set; } = 15;
+        /// <summary>
+        /// What a kilowatt moves at full speed, for an engine whose data set no limit because it was made for a stock chassis. A hull can be made
+        /// as heavy as its designer likes, so here it has one. The engine templates of the kit designer have the same.
+        /// </summary>
+        public double HaulsKgPerKw { get; set; } = 100;
     }
 
     /// <summary>
@@ -1385,5 +1427,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Air groups; without it nothing flies. Not part of a duel table's key.</summary>
         public GroundAirRulesBlueprint? Air { get; set; }
+
+        /// <summary>Custom hulls. A save from before there were any gets these numbers. Not part of a duel table's key: what they do is in the design.</summary>
+        public GroundCustomHullRulesBlueprint CustomHull { get; set; } = new();
     }
 }

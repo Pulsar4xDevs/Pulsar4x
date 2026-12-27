@@ -65,7 +65,7 @@ public static class GroundFlight
     }
 
     public static FlightRating Rate(GroundDesignBlueprint design, ModDataStore data, FlightWorld world)
-        => Rate(design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world);
+        => Rate(design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).WithHullOf(design).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world);
 
     internal static FlightRating Rate(IReadOnlyCollection<GroundComponentBlueprint> parts, GroundAirRulesBlueprint? rules, FlightWorld world)
     {
@@ -74,14 +74,14 @@ public static class GroundFlight
             return FlightRating.No("It is no aircraft.");
         if (parts.All(p => p.Kind != GroundComponentKind.Engine))
             return FlightRating.No("It has no engine.");
-        double gravity = world.GravityMs2 / FlightWorld.Earth.GravityMs2, air = world.AirKgM3 / FlightWorld.Earth.AirKgM3;
+        double gravity = world.GravityMs2 / FlightWorld.Earth.GravityMs2;
         if (ClashRunner.NeedsOxygenOf(parts) is var oxygen && world.OxygenKPa < oxygen)
             return FlightRating.No($"Its engine needs {oxygen:0.#} kPa of oxygen, and the air there has {world.OxygenKPa:0.#}.");
         var working = lifts.Where(l => world.AirKgM3 >= l.LeastAirKgM3).ToList();
         if (working.Count == 0)
             return FlightRating.No($"The air is too thin for its {(lifts[0].Lift == GroundLiftKind.Rotors ? "rotors" : "wings")}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
 
-        double lifted = working.Sum(l => l.LiftKg * (l.Lift == GroundLiftKind.Thrusters ? 1 : air)) / gravity;
+        double lifted = LiftedKg(lifts, world);
         double weapons = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg), empty = parts.Sum(p => p.MassKg + p.FuelKg) - weapons;
         // Its racks are made for one load at the weight that it has on Earth.
         double load = weapons <= 0 ? lifted >= empty ? 1 : 0 : Math.Min((lifted - empty) / weapons, Math.Min(rules.MostLoads, Math.Max(1, 1 / gravity)));
@@ -92,6 +92,11 @@ public static class GroundFlight
         double radius = perKm <= 0 ? double.PositiveInfinity : parts.Sum(p => p.FuelKg) * (1 - rules.ReserveShare) / perKm / 2;
         return new FlightRating("", load, radius, perKm, speed);
     }
+
+    /// <summary>The mass that wings, rotors and thrusters hold up on a world: none for those that its air is too thin for.</summary>
+    internal static double LiftedKg(IEnumerable<GroundComponentBlueprint> parts, FlightWorld world)
+        => parts.Where(p => p.Lift != GroundLiftKind.None && world.AirKgM3 >= p.LeastAirKgM3).Sum(l => l.LiftKg * (l.Lift == GroundLiftKind.Thrusters ? 1 : world.AirKgM3 / FlightWorld.Earth.AirKgM3))
+            / (world.GravityMs2 / FlightWorld.Earth.GravityMs2);
 
     /// <summary>What a whole group can do: no more than the worst of its aircraft.</summary>
     public static FlightRating Rate(IEnumerable<string> designs, ModDataStore data, FlightWorld world)

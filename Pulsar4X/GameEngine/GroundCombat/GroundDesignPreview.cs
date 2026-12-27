@@ -50,7 +50,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 parts.Add(id);
                 try
                 {
-                    target = GroundSceneBuilder.Build(new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts }, data);
+                    target = GroundSceneBuilder.Build(new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, CustomHull = design.CustomHull }, data);
                 }
                 catch (ArgumentException)
                 {
@@ -59,7 +59,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             }
             if (target == null)
                 return null;
-            design = new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts };
+            design = new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, CustomHull = design.CustomHull };
         }
         var exact = sampler.ModelOf(target);
         var model = exact ?? DesignModel3D.From(target.Scene);
@@ -72,7 +72,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         var body = target.IsPerson ? GroundSceneBuilder.BodyPlanOf(design.Species, data) : null;
         var corners = model.Plates.Select(p => (A: model.Vertices[p.A], B: model.Vertices[p.B], C: model.Vertices[p.C])).ToList();
         // An engine's name for a plate has that of its face in it.
-        var open = design.Components.Select(c => data.GroundComponents[c].Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).Where(b => b.Open).Select(b => b.Name + " ").ToList();
+        var open = design.PartsIn(data).Select(c => c.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).Where(b => b.Open).Select(b => b.Name + " ").ToList();
         // No armour is this thick, and the other side of a body is further away.
         double deep = 0.45 * Math.Min(target.Scene.Hull!.Stations.Max(s => s.HalfWidthM), target.Scene.Hull.Stations.Max(s => s.HalfHeightM));
         return model.Plates.Select((plate, i) =>

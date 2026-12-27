@@ -448,6 +448,37 @@ public class FactionProfileLibraryTests
         Assert.That(trooper.Components.Select(c => components[c].Name), Is.EqualTo(new[] { components["uniform"].Name, "Own Rifle", name, name, name }));
     }
 
+    /// <summary>A vehicle with a custom hull round an engine of one's own: the engine has another id in the next campaign, and stands in the same place.</summary>
+    [Test]
+    public void ACustomHullRoundPartsOfOnesOwn_IsInTheNextCampaignToo()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Hulls", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder);
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = kit.Faction.Id }).Session;
+        string Done(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        var data = kit.Game.StartingGameData;
+        string engine = Done(new SaveGroundKitCommand(kit.Faction.Id, new GroundKitSpec("Own Engine", "electric-drive", new Dictionary<string, double> { ["PowerKw"] = 400 })));
+        string tank = Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Hull", "", new[] { "crewman", "crewman", engine, "tank-track", "tank-track", "tank-gun-75mm" }, 1)
+        {
+            CustomHull = new() { FrontMm = 77, Places = new[] { new GroundPartPlace(engine, 1, -3, 0, 0.8) } },
+        }));
+
+        var next = OrdnanceTestKit.Quickstart();
+        FactionProfileLibrary.AttachAndApply(next.Game, next.Faction, _tempDir, folder);
+        var again = next.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Own Hull");
+        var (was, now) = (data.GroundDesigns[tank].CustomHull!, again.CustomHull!);
+        string its = again.Components.Single(c => next.Game.StartingGameData.GroundComponents[c].Name == "Own Engine");
+        Assert.That(now.Spec.Places.Select(p => p.Component == its ? p with { Component = engine } : p), Is.EqualTo(was.Spec.Places));
+        Assert.That((now.Spec.FrontMm, now.Hull.MassKg), Is.EqualTo((77.0, was.Hull.MassKg)));
+    }
+
     [Test]
     public void DeletedPartsAndGroundDesigns_LeaveTheProfile_AndTheLibraryDoesNotBringThemBack()
     {

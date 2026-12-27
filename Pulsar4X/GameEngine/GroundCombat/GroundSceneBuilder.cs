@@ -25,7 +25,7 @@ public sealed record GroundTarget(string DesignId, ShipScene Scene, ShipScene Si
 /// <summary>
 /// Builds the damage scenes of a ground design (<see cref="GroundDesignBlueprint"/>) from its selected components: a person from the
 /// species' body plan with the worn armour over the skin, a vehicle from its hull with the other components placed in it
-/// (<see cref="GroundPlacer"/>). A person's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
+/// (<see cref="GroundPlacer"/>, or <see cref="GroundCustomHull"/> for one whose hull was wrapped round them). A person's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 /// </summary>
 public static class GroundSceneBuilder
 {
@@ -65,7 +65,7 @@ public static class GroundSceneBuilder
 
     static List<GroundComponentBlueprint> Components(GroundDesignBlueprint design, ModDataStore data)
         => design.Components.Select(id => data.GroundComponents.TryGetValue(id, out var c) ? c
-            : throw new ArgumentException($"the data has no ground component '{id}'")).ToList();
+            : throw new ArgumentException($"the data has no ground component '{id}'")).WithHullOf(design).ToList();
 
     static GroundTarget Person(GroundDesignBlueprint design, ModDataStore data)
     {
@@ -131,7 +131,8 @@ public static class GroundSceneBuilder
         if (hulls.Count != 1 || hulls[0].Hull is not { } hull)
             throw new ArgumentException($"a vehicle needs one hull and has {hulls.Count}");
 
-        var parts = GroundPlacer.Place(hull, components.Where(c => c.Kind != GroundComponentKind.Hull && !c.Outside).ToList()).Select(p =>
+        var inside = components.Where(c => c.Kind != GroundComponentKind.Hull && !c.Outside).ToList();
+        var parts = (design.CustomHull is { } own ? GroundCustomHull.Placed(own, inside) : GroundPlacer.Place(hull, inside)).Select(p =>
         {
             var c = p.Component;
             var (role, module, contents) = c.Kind switch

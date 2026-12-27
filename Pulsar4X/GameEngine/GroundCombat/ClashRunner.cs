@@ -169,11 +169,9 @@ public sealed class ClashRunner
     }
 
     /// <summary>From how far a unit is spotted, against a person: by its size, and by what its components say.</summary>
-    internal static double VisibilityOf(GroundTarget target, IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
-    {
-        var (_, front, side, _) = SizeOf(target);
-        return parts.Aggregate(Math.Pow((front + side) / 2 / rules.SpotAreaM2, rules.SpotAreaPower), (share, part) => share * part.SpottedShare);
-    }
+    /// <param name="frontM2">What it shows from the front, and from abeam (<see cref="SizeOf"/>).</param>
+    internal static double VisibilityOf(double frontM2, double sideM2, IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
+        => parts.Aggregate(Math.Pow((frontM2 + sideM2) / 2 / rules.SpotAreaM2, rules.SpotAreaPower), (share, part) => share * part.SpottedShare);
 
     /// <summary>How far a unit of these components spots, against plain eyes.</summary>
     internal static double SightOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(p => p.SpotsShare).Append(1).Max();
@@ -186,14 +184,15 @@ public sealed class ClashRunner
 
     /// <summary>
     /// How fast a unit of these components goes. An engine that is too weak for the weight of its vehicle makes it slower, but never slower
-    /// than its crew could push it. Several engines drive it together.
+    /// than its crew could push it. Several engines drive it together. A custom hull sets the limit for engines that have none.
     /// </summary>
     internal static double SpeedOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
     {
         var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
         if (person || engines.Count == 0)
             return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
-        double hauls = engines.Any(e => e.HaulsKg <= 0) ? double.PositiveInfinity : engines.Sum(e => e.HaulsKg);
+        double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
+        double hauls = engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity : engines.Sum(e => e.HaulsKg) + hull;
         return Math.Max(rules.PushedSpeedMs, rules.VehicleSpeedMs * Math.Min(1, hauls / parts.Sum(c => c.MassKg)));
     }
 
@@ -208,7 +207,7 @@ public sealed class ClashRunner
                 return known;
             var design = _data.GroundDesigns[designId];
             var target = GroundSceneBuilder.Build(design, _data);
-            var parts = design.Components.Select(id => _data.GroundComponents[id]).ToList();
+            var parts = design.PartsIn(_data).ToList();
             var guns = parts.Where(c => c.Kind == GroundComponentKind.Gun).ToList();
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
@@ -216,7 +215,7 @@ public sealed class ClashRunner
                 .Select(g => new Weapon(g, g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
+            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
                 Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson),

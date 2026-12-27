@@ -20,6 +20,7 @@ public static class GroundDesigner
     /// The design a player has put together. A vehicle's parts are put in the order in which they best find room, whatever order they were
     /// picked in; what a person wears stays in its order, the first outermost. A gun that nothing was picked for gets its standard load of
     /// ammunition, as much as finds room, unless the player said that it is to have what is listed (<see cref="GroundDesignSpec.AmmoPickedFor"/>).
+    /// A custom hull is wrapped round what comes of that, and has room for all of it.
     /// </summary>
     internal static GroundDesignBlueprint Draft(GroundDesignSpec spec, ModDataStore data, string id, int factionId)
     {
@@ -35,10 +36,11 @@ public static class GroundDesigner
                 if (full || Fits(spec.Species, components.Append(ammunition.UniqueID), data))
                     components.Add(ammunition.UniqueID);
         }
+        components = Ordered(spec.Species, components, data);
         return new GroundDesignBlueprint
         {
-            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId,
-            Components = Ordered(spec.Species, components, data),
+            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId, Components = components,
+            CustomHull = spec.Species != "" || spec.CustomHull is not { } hull ? null : GroundCustomHull.Make(hull, components.Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>(), data),
         };
     }
 
@@ -109,9 +111,6 @@ public static class GroundDesigner
     /// <summary>What a soldier wears or carries; everything else has a size, and a place in a vehicle.</summary>
     internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && c.SizeM.All(m => m == 0);
 
-    /// <summary>On a moon like Earth's.</summary>
-    const double LowGravityMs2 = 1.62;
-
     /// <summary>What is wrong with a design, or null when it can be raised and fight.</summary>
     /// <param name="members">Of a group of it; 0 for none.</param>
     /// <param name="spec">What the player asked for, when the design is a draft of it.</param>
@@ -119,7 +118,7 @@ public static class GroundDesigner
     {
         if (design.Components.FirstOrDefault(c => !data.GroundComponents.ContainsKey(c)) is { } unknown)
             return $"There is no component '{unknown}' in the game data.";
-        var parts = design.Components.Select(c => data.GroundComponents[c]).ToList();
+        var parts = design.PartsIn(data).ToList();
         if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
             return "It has a component that another faction designed.";
         if (parts.FirstOrDefault(p => p.Deleted) is { } deleted)
@@ -138,6 +137,8 @@ public static class GroundDesigner
             return tooMuch;
         if (!person)
         {
+            if (spec?.CustomHull != null && design.CustomHull == null)
+                return "Pick its components: the hull is wrapped round them.";
             if (parts.Count(p => p.Kind == GroundComponentKind.Hull) != 1)
                 return "A vehicle needs one chassis.";
             if (parts.All(p => p.Kind != GroundComponentKind.Crew))
@@ -149,7 +150,7 @@ public static class GroundDesigner
                 return "It has an engine and no tracks or wheels.";
             var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
             // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
-            if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
+            if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
                 return rating.Problem;
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
@@ -171,6 +172,8 @@ public static class GroundDesigner
         if (guns.FirstOrDefault(g => !rounds.Any(r => r.Round == g.Round || g.AlsoFires.Contains(r.Round))) is { } empty)
             return spec?.AmmoPickedFor.Contains(empty.UniqueID) == true ? $"The {empty.Name} has no ammunition. Load some, or take the gun off."
                 : $"It has no room for the ammunition of the {empty.Name}.";
+        if (design.CustomHull is { } own && GroundCustomHull.Problem(own, parts) is { } wrong)
+            return wrong;
         try
         {
             GroundSceneBuilder.Build(design, data);
@@ -230,7 +233,7 @@ public static class GroundDesigner
         string problem = Problem(design, spec.Members, data, spec) ?? "";
         var stats = new List<GroundStatView>();
         void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
-        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
+        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).WithHullOf(design).ToList();
         bool person = design.Species != "";
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
 
@@ -255,7 +258,7 @@ public static class GroundDesigner
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             if (flies)
             {
-                foreach (var (name, world) in new[] { ("On Earth", FlightWorld.Earth), ("On a moon without air", new FlightWorld(0, LowGravityMs2, 0)) })
+                foreach (var (name, world) in new[] { ("On Earth", FlightWorld.Earth), ("On a moon without air", new FlightWorld(0, GroundWorlds.LowGravityMs2, 0)) })
                     Add("Flight", name, GroundFlight.Rate(parts, data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world) is { Problem: "" } can
                         ? $"attacks up to {can.RadiusKm:N0} km away with {100 * can.Load:0} % of its munitions, at {can.SpeedMs * 3.6:0} km/h" : "it cannot fly");
                 if (parts.Max(p => p.LeastAirKgM3) is > 0 and var thin)
@@ -289,6 +292,8 @@ public static class GroundDesigner
             Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
             CrossCountry(clash.PersonSpeedMs);
         }
+        var worlds = GroundWorlds.For(game, factionId);
+        stats.AddRange(GroundWorlds.Stats(worlds.FirstOrDefault(w => w.Id == spec.World) ?? worlds[0], parts, person, data.GroundCombatRules[CoreIds.GroundCombatRules]));
 
         GroundTarget? shape = null;
         try
@@ -299,9 +304,24 @@ public static class GroundDesigner
         {
             // Not finished: how it looks is not known yet.
         }
+        // Measured once: it takes a while.
+        var size = shape == null ? default : ClashRunner.SizeOf(shape);
+        var made = design.CustomHull is { } own ? GroundCustomHull.ViewOf(own, spec.CustomHull!, parts) : null;
+        if (made != null)
+        {
+            var hull = design.CustomHull!;
+            Add("Custom hull", "Size", $"{made.LengthM:0.0} m long, {made.WidthM:0.0} m wide, {made.HeightM:0.0} m high");
+            Add("Custom hull", "Weight of the hull", $"{Weight(made.MassKg)}: {Weight(hull.PlatesKg)} of plates and {Weight(made.MassKg - hull.PlatesKg)} of frame");
+            Add("Custom hull", "Plates", $"{hull.SurfaceM2:0} m² of {MaterialName(hull.Spec.Material)}");
+            Add("Custom hull", "Room inside", $"{hull.InsideM3:0.0} m³, of which the parts take {made.Parts.Sum(p => p.SizeM[0] * p.SizeM[1] * p.SizeM[2]):0.0} m³");
+            if (shape != null)
+                Add("Custom hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above");
+            if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var kw)
+                Add("Custom hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (hull.Hull.HaulsKg > 0 ? $"; full speed up to {Weight(parts.Sum(p => p.HaulsKg))}" : ""));
+        }
         if (shape != null)
         {
-            double seen = ClashRunner.VisibilityOf(shape, parts, clash), sight = ClashRunner.SightOf(parts);
+            double seen = ClashRunner.VisibilityOf(size.FrontM2, size.SideM2, parts, clash), sight = ClashRunner.SightOf(parts);
             string From(double share) => $"{Math.Round(clash.SpotRangeM * share / 50) * 50:0} m";
             Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's");
             Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}");
@@ -369,7 +389,7 @@ public static class GroundDesigner
         if (person && raising is { MostItemsOnPerson: > 0 })
             Add("Equipment", "A soldier can carry", $"{raising.MostItemsOnPerson} items and {raising.MostItemKgOnPerson:0.#} kg; {Math.Max(0, raising.MostItemsOnPerson - items.Count)} and {Math.Max(0, raising.MostItemKgOnPerson - items.Sum(i => i.MassKg) - extraAmmo):0.#} kg left"
                 + (extraAmmo > 0 ? $", with {extraAmmo:0.#} kg of extra ammunition" : ""));
-        else if (!person && parts.Any(p => p.Kind == GroundComponentKind.Hull))
+        else if (!person && design.CustomHull == null && parts.Any(p => p.Kind == GroundComponentKind.Hull))
         {
             var room = data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Equipment && !ForSoldiers(c) && !c.Outside && Fits("", design.Components.Append(c.UniqueID), data)).Select(c => c.Name).ToList();
             Add("Equipment", "Room left for", room.Count == 0 ? "nothing more without giving up ammunition" : string.Join(", ", room.Take(room.Count - 1).Append((room.Count > 1 ? "or " : "") + room[^1])));
@@ -404,7 +424,7 @@ public static class GroundDesigner
             Add("Supplies", "What they do", "refill the magazines and tanks of others: a round takes one point for each kilogram it weighs, and so does fuel");
         }
 
-        var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = parts.Select(p => p.UniqueID).ToList() }, data);
+        var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = design.Components.Where(data.GroundComponents.ContainsKey).ToList(), CustomHull = design.CustomHull }, data);
         if (problem == "" && spec.TestAgainst != "" && data.GroundDesigns.TryGetValue(spec.TestAgainst, out var other))
         {
             TestFire(design, other, $"Its hits on {other.Name}");
@@ -413,9 +433,9 @@ public static class GroundDesigner
         string ammoRoom = "";
         if (person && raising is { MostItemKgOnPerson: > 0 })
             ammoRoom = $"Equipment and ammunition beyond the standard load: {items.Sum(i => i.MassKg) + extraAmmo:0.#} of the {raising.MostItemKgOnPerson:0.#} kg a soldier can carry.";
-        else if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Hull)?.Hull is { } hull)
+        else if (design.CustomHull == null && parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Hull)?.Hull is { } hull)
             ammoRoom = $"Ammunition takes {parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0).Sum(SpaceOf):0.00} m\u00b3. The bays it can go in have {hull.Bays.Where(b => b.Accepts.Contains(GroundComponentKind.Ammunition)).Sum(b => b.SizeM[0] * b.SizeM[1] * b.SizeM[2]):0.00} m\u00b3, for all that goes in them.";
-        return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) { Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom };
+        return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) { Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made };
 
         static string Weight(double kg) => kg < 1000 ? $"{kg:0.0} kg" : $"{kg / 1000:0.0} t";
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
@@ -432,6 +452,9 @@ public static class GroundDesigner
             }
         }
     }
+
+    /// <summary>A custom hull grows round its ammunition. No more than this of one kind is offered.</summary>
+    const int MostInCustomHull = 40;
 
     static double SpaceOf(GroundComponentBlueprint c) => c.SizeM[0] * c.SizeM[1] * c.SizeM[2];
 
@@ -463,7 +486,7 @@ public static class GroundDesigner
                 with.Add(kind);
                 bool room = design.Species == "" ? Fits("", with.Select(p => p.UniqueID), data)
                     : rules.Raising is not { MostItemKgOnPerson: > 0 } raising || ExtraAmmoKg(with, data) is var extra && (extra <= 0 || items + extra <= raising.MostItemKgOnPerson);
-                if (!room || n == GroundAmmoPackView.MostShown)
+                if (!room || n == (design.CustomHull != null ? MostInCustomHull : GroundAmmoPackView.MostShown))
                     return n;
             }
         }

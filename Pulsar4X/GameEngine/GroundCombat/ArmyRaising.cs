@@ -29,7 +29,7 @@ public static class ArmyRaising
     public static ArmyCost CostOf(GroundDesignBlueprint design, ModDataStore data)
     {
         var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
-        var parts = design.Components.Select(id => data.GroundComponents[id]).ToList();
+        var parts = design.PartsIn(data).ToList();
         var goods = new SortedDictionary<string, double>(StringComparer.Ordinal);
         foreach (var part in parts)
             foreach (var (good, kg) in GoodsOf(part, rules))

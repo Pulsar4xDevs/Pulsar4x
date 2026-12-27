@@ -455,6 +455,17 @@
         "SpotRangeM": 2000,
         "TrackingMs": 120,
         "BreakOffPerLoss": 0.6
+      },
+      "CustomHull": {
+        "Materials": ["armour-steel", "hard-steel", "steel"],
+        "LeastPlateMm": 1,
+        "MostPlateMm": 400,
+        "MostSlopeDeg": 65,
+        "MostClearanceM": 0.5,
+        "MostReachM": 15,
+        "FrameKgPerM2": 35,
+        "AircraftFrameKgPerM2": 15,
+        "HaulsKgPerKw": 100
       }
     }
   },

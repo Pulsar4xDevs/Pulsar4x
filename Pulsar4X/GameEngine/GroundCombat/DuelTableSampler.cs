@@ -96,7 +96,7 @@ public sealed class DuelTableSampler
         Options = _context.Options.Where(o => o.Key != DamageService.ThreadsOptionKey).OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
-    /// <summary>All the rules but the clash's, the battle's, those of fights inside, assaults, occupations, boarding, planetfall and air groups, and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
+    /// <summary>All the rules but the clash's, the battle's, those of fights inside, assaults, occupations, boarding, planetfall, air groups and custom hulls, and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
     JObject TableRules()
     {
         var rules = JObject.FromObject(_rules);
@@ -109,6 +109,7 @@ public sealed class DuelTableSampler
         rules.Remove(nameof(GroundCombatRulesBlueprint.Boarding));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Planetfall));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Air));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.CustomHull));
         return rules;
     }
 
@@ -135,7 +136,7 @@ public sealed class DuelTableSampler
     internal PreparedTarget TargetOf(GroundDesignBlueprint design)
     {
         string id = string.Join('\n', design.Components.Prepend(design.Species).Prepend(design.UniqueID));
-        var madeOf = design.Components.Select(c => (object?)_data.GroundComponents.GetValueOrDefault(c)).Append(GroundSceneBuilder.BodyPlanOf(design.Species, _data)).ToArray();
+        var madeOf = design.Components.Select(c => (object?)_data.GroundComponents.GetValueOrDefault(c)).Append(GroundSceneBuilder.BodyPlanOf(design.Species, _data)).Append(design.CustomHull).ToArray();
         lock (_targets)
         {
             if (_targets.TryGetValue(id, out var known) && known.MadeOf.SequenceEqual(madeOf, ReferenceEqualityComparer.Instance))
