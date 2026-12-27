@@ -125,8 +125,8 @@ public class GroundKitDesignTests
         Assert.That(Round(tank, "sabot").MassKg, Is.EqualTo(5.8).Within(0.6));
         Assert.That(Round(tank, "sabot").MuzzleSpeedMs, Is.EqualTo(1300).Within(80));
         Assert.That(Round(tank, "sabot").Material, Is.EqualTo("tungsten"));
-        Assert.That(Round(tank, "he").Burst!.HitsPerM2, Is.EqualTo(0.014).Within(0.001));
-        Assert.That(Round(tank, "he").Burst!.BlastKg, Is.Zero, "fired straight");
+        Assert.That(Round(tank, "he").Burst!.HitsPerM2, Is.EqualTo(0.0081).Within(0.0005));
+        Assert.That(Round(tank, "he").Burst!.BlastKg, Is.EqualTo(2.2).Within(0.1), "the same shell, fired straight");
 
         var howitzer = Make(Slugthrower, "Howitzer");
         Assert.That((howitzer.Part.Indirect, tank.Part.Indirect), Is.EqualTo((true, false)));

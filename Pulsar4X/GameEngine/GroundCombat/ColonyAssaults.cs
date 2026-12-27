@@ -253,7 +253,7 @@ public static class ColonyAssaults
             bool hurt = IsLiving(m) && m.Condition != GroundCondition.NoEffect;
             if (hurt)
                 wounded[m.DesignId] = wounded.GetValueOrDefault(m.DesignId) + m.Count;
-            members.Add(hurt ? m with { Condition = m.Condition | GroundCondition.Out } : m);
+            members.Add(hurt ? m with { Condition = m.Condition | GroundCondition.Out | GroundCondition.CarriedOff } : m);
         }
         return group with { Members = members };
     }

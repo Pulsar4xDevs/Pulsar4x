@@ -16,8 +16,8 @@
         { "Id": "Ball", "Name": "Ball", "Description": "Plain full-calibre steel shot, for soldiers.", "Default": 1, "Toggle": true },
         { "Id": "Ap", "Name": "Armour-piercing", "Description": "Full-calibre hardened steel shot.", "Default": 0, "Toggle": true },
         { "Id": "Sabot", "Name": "Sabot", "Description": "A thin tungsten dart in a light shoe: far faster, and best against thick armour.", "Default": 0, "Toggle": true },
-        { "Id": "He", "Name": "High explosive", "Description": "Bursts where it lands, and still does something to those who are dug in.", "Default": 0, "Toggle": true },
-        { "Id": "Frag", "Name": "Fragmentation", "Description": "Bursts into more fragments, which do little to those who are dug in.", "Default": 0, "Toggle": true },
+        { "Id": "He", "Name": "High explosive", "Description": "For the assault: a thin case full of explosive. Its blast is strong close by and falls off fast, gets at those who are dug in, and does far more in a small room.", "Default": 0, "Toggle": true },
+        { "Id": "Frag", "Name": "Fragmentation", "Description": "For the defence: a scored case that breaks into many fragments. It reaches further than high explosive in the open, and does little to those who are dug in or armoured.", "Default": 0, "Toggle": true },
         { "Id": "Smoke", "Name": "Smoke", "Description": "For howitzers: smoke that hides, and weakens lasers.", "Default": 0, "Toggle": true }
       ],
       "Formulas": {
@@ -64,7 +64,8 @@
         "DirectRangeM": "Round(0.4 * StraightRangeM / 50, 0) * 50",
         "SpreadMrad": "(if(Carried = 1, 14 + 0.7 * RoundsPerMinute, 1.8 + 0.15 * RoundsPerMinute) + Indirect) * Max(0.85, Min(1.5, Pow(50 / BarrelCalibres, 0.3)))",
         "SuppressionPerRound": "0.22 * Pow(CalibreMm / 5.56, 1.2) / (1 + RoundsPerMinute / 8)",
-        "FragmentsPerM2": "0.006 * Pow(CalibreMm / 75, 2.5)",
+        "FragmentsPerM2": "0.0035 * Pow(CalibreMm / 75, 2.5)",
+        "ScoredFragmentsPerM2": "0.012 * Pow(CalibreMm / 75, 2)",
         "BlastKg": "2.2 * Pow(CalibreMm / 105, 3)",
         "SmokeLaid": "Min(100, 40 * Pow(CalibreMm / 105, 2))",
         "LoadKg": "if(Carried = 1, 1.2 * MassKg, Max(150, 4.5 * CartridgeKg))",
@@ -142,13 +143,13 @@
         {
           "Id": "he", "When": "He", "Loads": "MainLoads",
           "Round": { "Name": "{CalibreMm:0.##} mm high-explosive shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel", "SuppressionShare": 1.2,
-            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=FragmentsPerM2", "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": "=if(Indirect != 0, BlastKg, 0)" } },
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=FragmentsPerM2", "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": "=BlastKg" } },
           "Ammunition": { "Name": "{Name}: high explosive", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
         },
         {
           "Id": "frag", "When": "Frag", "Loads": "OtherLoads",
           "Round": { "Name": "{CalibreMm:0.##} mm fragmentation shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel",
-            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=1.67 * FragmentsPerM2", "DugInShare": [ 1, 0.4, 0.2, 0.1 ], "BlastKg": "=if(Indirect != 0, 0.8 * BlastKg, 0)" } },
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=ScoredFragmentsPerM2", "DugInShare": [ 1, 0.4, 0.2, 0.1 ], "BlastKg": "=if(Indirect != 0, 0.5 * BlastKg, 0)" } },
           "Ammunition": { "Name": "{Name}: fragmentation", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
         },
         {

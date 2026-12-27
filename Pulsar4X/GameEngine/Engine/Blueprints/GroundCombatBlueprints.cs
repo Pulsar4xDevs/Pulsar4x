@@ -184,8 +184,10 @@ namespace Pulsar4X.Blueprints
         /// <summary>By dug-in level, 0 to 3: the share of that which still reaches a group dug in towards the shooter.</summary>
         public List<double> DugInShare { get; set; } = new();
         /// <summary>
-        /// When a gun lobs it (<see cref="GroundComponentBlueprint.Indirect"/>): what its burst is worth, in kilograms of TNT, by the same
-        /// rules as a strike from orbit (<see cref="BattleStrikeRulesBlueprint"/>). 0: it cannot be fired that way.
+        /// Its blast, in kilograms of TNT: strong close by, falls off steeply, and worth more in a small room
+        /// (<see cref="GroundInteriorRulesBlueprint.EnclosedBlast"/>). A shell that a gun lobs (<see cref="GroundComponentBlueprint.Indirect"/>) goes by
+        /// the rules of a strike from orbit (<see cref="BattleStrikeRulesBlueprint"/>), and with 0 it cannot be lobbed.
+        /// <see cref="Pulsar4X.GroundCombat.GroundBursts"/> has how far it all reaches.
         /// </summary>
         public double BlastKg { get; set; }
     }
@@ -583,6 +585,11 @@ namespace Pulsar4X.Blueprints
         public double SlugBlastShare { get; set; }
         /// <summary>Times the cube root of the blast in kilograms of TNT.</summary>
         public double LethalMPerCubeRootKg { get; set; }
+        /// <summary>
+        /// For a shell fired straight: the share of the people within that radius who are hit. A third is a blast that falls off evenly from the
+        /// burst to the edge.
+        /// </summary>
+        public double DirectBlastShare { get; set; } = 0.33;
         public double SuppressionMPerCubeRootKg { get; set; }
         /// <summary>Suppression added to a group that lies wholly inside the suppression radius; one partly in it, part of this.</summary>
         public double Suppression { get; set; }
@@ -947,6 +954,12 @@ namespace Pulsar4X.Blueprints
         public double WreckedPerFireMinute { get; set; }
         /// <summary>Height of a room, which with its volume gives the floor that people are spread over.</summary>
         public double RoomHeightM { get; set; }
+
+        // ----- shells that burst (data from before have none of these) -----
+        /// <summary>How many times as much the blast of a shell does in a room as in the open, because the walls throw it back. Fragments get nothing from them.</summary>
+        public double EnclosedBlast { get; set; } = 3;
+        /// <summary>In rooms up to this large. In a larger one what the walls add falls in proportion, so that a hall is nearly the open.</summary>
+        public double EnclosedUpToM3 { get; set; } = 300;
 
         // ----- air -----
         /// <summary>Air inside, before anybody makes a hole.</summary>

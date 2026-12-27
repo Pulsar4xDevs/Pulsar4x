@@ -167,7 +167,22 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
 /// <param name="Note">What the rows do not say, such as what its burst or its smoke does.</param>
 /// <param name="Rows">By distance, the nearest first, then for a shell that bursts its fragments. None when it does no damage.</param>
 /// <param name="Rough">Worked out by the Simple damage engine on flat plans, for want of one that takes ground targets, as battles then are too.</param>
-public sealed record GroundRoundDamageView(string Id, bool Ready, string Note, IReadOnlyList<GroundDamageRowView> Rows, bool Rough = false);
+public sealed record GroundRoundDamageView(string Id, bool Ready, string Note, IReadOnlyList<GroundDamageRowView> Rows, bool Rough = false)
+{
+    /// <summary>How far its burst reaches; null for one that does not burst. Known at once, whether it is <see cref="Ready"/> or not.</summary>
+    public GroundBurstView? Burst { get; init; }
+}
+
+/// <summary>The radii of a burst, metres, by the numbers that battles go by: comparable from one shell to the next.</summary>
+/// <param name="OpenM">Effective radius on people in the open, by all it does.</param>
+/// <param name="DugInM">The same on people who are dug in as deep as they can.</param>
+/// <param name="BlastM">Of its blast alone; 0 for none.</param>
+/// <param name="FragmentsM">Of its fragments alone.</param>
+public sealed record GroundBurstView(double OpenM, double DugInM, double BlastM, double FragmentsM)
+{
+    /// <summary>A radius as it is shown: "2.8 m", or "-" for none.</summary>
+    public static string Metres(double radiusM) => radiusM <= 0 ? "-" : FormattableString.Invariant($"{radiusM:0.0} m");
+}
 
 /// <param name="When">The distance, in air as dense as Earth's, or "a fragment".</param>
 /// <param name="On">By target, as <see cref="GroundKitStats.DamageTargets"/>.</param>

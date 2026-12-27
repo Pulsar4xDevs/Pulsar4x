@@ -51,7 +51,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
   20 km of the road cuts it. Ammunition, fuel and repairs come out of the same load.
 - **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
-- **Wounded** are taken away. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
+- **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
 - **The ground** keeps trenches, wrecks and craters.
 - **Reinforcements** that come before the window start on the map. Those that come during it enter in their beat. No more than 60 groups of
   a side are on the map; the rest wait.

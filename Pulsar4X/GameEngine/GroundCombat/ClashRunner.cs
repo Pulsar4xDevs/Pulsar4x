@@ -108,7 +108,7 @@ public sealed class ClashRunner
         {
             problem = _data.GroundDesigns.TryGetValue(hit.DesignId, out var hurt) && hurt.Species != "" && hit.ByGroupId >= 0 && hit.RoundId == "" ? "It happened inside a transport that was knocked out: the shot was at the vehicle."
                 : hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
-                : "It was the burst of an artillery shell, not a shot at one target, or the battle began before battles kept their shots.";
+                : "It was the burst of a shell, not a shot at one target, or the battle began before battles kept their shots.";
             return null;
         }
         if (_data.GroundRounds.TryGetValue(shot.RoundId, out var round) && _data.GroundDesigns.TryGetValue(hit.DesignId, out var design))

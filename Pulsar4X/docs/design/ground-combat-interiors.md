@@ -60,6 +60,18 @@ The attackers win with every objective in their hands. The defenders win when no
 **Repeatable.** Every group has its own random stream for each beat, and no result depends on the order of the groups. All state is in `InteriorFight`, so a
 fight saved at any beat goes on exactly as it would have.
 
+## Shells that burst inside
+
+A weapon that soldiers carry can have high-explosive and fragmentation shells, such as a launcher of 20 mm or more from the kit designer.
+
+- **A burst hits everybody in the group it is fired at by chance.** What it does to a group spread over 30 m in the open, it does to one crowded on the
+  floor of the room, so far more. Cover helps. Fragments draw from the duel table of `shell-fragment`; the blast goes past armour, and puts out or
+  wounds as a thrown charge does (`ChargeOutShare`).
+- **The walls add to the blast only**: three times as much in rooms up to 300 m³ (`EnclosedBlast`, `EnclosedUpToM3`), and in larger ones less, so that a hall is nearly the open.
+- **Nobody hits their own side with a shell**, also when friends are in the room. Breaching charges still hurt whoever is in the room.
+- **Which round**: the one that can be expected to do most to that target there, by its hits, fragments and blast, of those that are left. That is
+  high explosive in a small room or against body armour, and fragmentation in a hall. Smoke shells are not fired at people.
+
 ## Breaching charges
 
 A design with a `breaching-kit` has two charges of 0.5 kg. Each takes 140 hit points off a door or wall. They are thin cutting frames: there is

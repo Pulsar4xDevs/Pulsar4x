@@ -59,7 +59,7 @@ public static class GroundKitDesigner
         foreach (var (round, load) in rounds.Zip(ammunition))
             stats.Add(new GroundStatView("Rounds", round.Name, (round.Beam is { } beam ? $"{Energy(beam.EnergyJ)} a pulse, {beam.SpotRadiusM * 2000:0.#} mm spot"
                 : $"{Weight(round.MassKg)} at {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}")
-                + (round.Burst is { BlastKg: > 0 } burst ? $", bursts like {burst.BlastKg:0.#} kg of TNT" : round.Burst != null ? ", bursts" : round.Smoke > 0 ? ", smoke" : "") + $"; {load.Rounds} weigh {Weight(load.MassKg)}"));
+                + (round.Burst is { BlastKg: > 0 } burst ? $", bursts like {Weight(burst.BlastKg)} of TNT" : round.Burst != null ? ", bursts" : round.Smoke > 0 ? ", smoke" : "") + $"; {load.Rounds} weigh {Weight(load.MassKg)}"));
         return new Kit(part, rounds, ammunition, stats, problem);
     }
 
@@ -95,6 +95,10 @@ public static class GroundKitDesigner
             Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
             Add("Rounds", string.Join("\n", part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]).Select(r => r.Beam is { } beam
                 ? $"{r.Name}: {Energy(beam.EnergyJ)}, {beam.SpotRadiusM * 2000:0.#} mm spot" : $"{r.Name}: {Weight(r.MassKg)} at {r.MuzzleSpeedMs:0} m/s")));
+            var bursts = part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id])
+                .Select(r => (r.Name, Burst: RoundDamage.BurstOf(part, r, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!))).Where(r => r.Burst != null).ToList();
+            if (bursts.Count > 0)
+                Add("Radius in the open", string.Join("\n", bursts.Select(r => $"{r.Name}: {GroundBurstView.Metres(r.Burst!.OpenM)} (blast {GroundBurstView.Metres(r.Burst.BlastM)}, fragments {GroundBurstView.Metres(r.Burst.FragmentsM)})")));
             var load = part.StandardLoad.Where(components.ContainsKey).Select(id => components[id]).ToList();
             Add("Ammunition it comes with", $"{load.Sum(l => l.Rounds):#,0} rounds, {Weight(load.Sum(l => l.MassKg))}");
         }

@@ -606,17 +606,19 @@ internal sealed class ClashState
     /// Members are anywhere in the circle the group is spread over, so each is hit as often as the circle is covered. A blast kills people
     /// and stops vehicles; a vehicle that the round itself falls on is gone.
     /// </summary>
-    void Struck(Group g, Vec2d at, double lethalM, double suppressionM, double suppression, int by, string round, Pcg32Random random, AttackProfile profile = AttackProfile.Direct)
+    /// <param name="burst">Of a lobbed shell. When it kills people by its fragments, these do nothing to vehicles, and less to those who are dug in.</param>
+    void Struck(Group g, Vec2d at, double lethalM, double suppressionM, double suppression, int by, string round, Pcg32Random random, AttackProfile profile = AttackProfile.Direct, GroundBurstBlueprint? burst = null)
     {
         var rules = _rules.Strike;
         int dugIn = DugInAgainst(g, profile);
         double distance = (g.At - at).Length, exposure = dugIn == 0 && Pinned(g) ? rules.PinnedExposure : rules.DugInExposure[dugIn];
+        double exposedPeople = burst == null || dugIn == 0 ? exposure : GroundBursts.LobbedExposure(burst, _rules, dugIn);
         double inReach = Covered(distance, suppressionM, g.FootprintM);
         if (inReach <= 0)
             return;
         _struckSuppression[g.Index] += suppression * inReach * g.SuppressionShare * _rules.DugInSuppression[dugIn];
-        double onPeople = Covered(distance, lethalM, g.FootprintM) * exposure;
-        double onVehicles = Covered(distance, lethalM * rules.VehicleRadiusShare, g.FootprintM) * exposure;
+        double onPeople = Covered(distance, lethalM, g.FootprintM) * exposedPeople;
+        double onVehicles = Covered(distance, (burst == null ? lethalM : GroundBursts.BlastRadiusM(burst, _rules)) * rules.VehicleRadiusShare, g.FootprintM) * exposure;
         foreach (int m in g.Alive)
         {
             var piece = g.Pieces[m];
@@ -1339,7 +1341,8 @@ internal sealed class ClashState
                 enemy.At + Towards(enemy.At, covers.At) * _rules.Smoke.ScreenAheadM, covers);
             return;
         }
-        if (weapon.Shells.FirstOrDefault(s => s.Round.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is not { Round: var round })
+        var shells = weapon.Shells.Select(s => s.Round).Where(r => r.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(r.UniqueID) > 0).ToList();
+        if (shells.Count == 0)
             return;
         var gun = weapon.Gun;
         var targets = new List<(Group Group, Group? Observer, double ScatterM, Vec2d AimM)>();
@@ -1362,6 +1365,14 @@ internal sealed class ClashState
             return;
         double pick = g.Random.NextDouble() * targets.Sum(t => t.Group.Alive.Count);
         var (target, by, scatterM, aimM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
+        // Fragments for people in the open, blast for those who are dug in and for vehicles.
+        bool people = target.Alive.Any(m => target.Pieces[m].IsPerson);
+        double Worth(GroundBurstBlueprint burst)
+        {
+            double reach = people ? GroundBursts.LobbedRadiusM(burst, _rules) : GroundBursts.BlastRadiusM(burst, _rules);
+            return reach * reach * (people ? GroundBursts.LobbedExposure(burst, _rules, target.DugInLevel) : 1);
+        }
+        var round = shells.MaxBy(r => Worth(r.Burst!))!;
         // Those with lasers are blinded first.
         if (smoke != null && _smokeHangs && SmokeIn(_terrain.CellAt(target.At)) <= _rules.Smoke.EnoughSmoke
             && target.Guns.Any(p => p.Weapons.Any(w => w.Shells.Any(s => s.Round.Beam != null))))
@@ -1381,7 +1392,7 @@ internal sealed class ClashState
             landed[i] = aimM + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
         double size = Math.Cbrt(round.Burst?.BlastKg ?? 0);
         g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by?.Start.Id, landed,
-            _rules.Strike.LethalMPerCubeRootKg * size, _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
+            round.Burst == null ? 0 : GroundBursts.LobbedRadiusM(round.Burst, _rules), _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
         g.Ammo[round.UniqueID] -= rounds;
     }
 
@@ -1433,7 +1444,8 @@ internal sealed class ClashState
         double area = (above ? piece.TopM2 : (view == 2 ? piece.SideM2 : piece.FrontM2) * shown) * (1 - _terrain.Cover[_terrain.CellAt(e.At)]);
         if (piece.IsPerson)
             area *= (e.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(e) ? _rules.PinnedPersonExposure : 1);
-        double fragments = round.Burst == null ? 0 : Math.Min(1, area * round.Burst.HitsPerM2 * (dugIn ? round.Burst.DugInShare[level] : 1));
+        // Of the blast as well: a fragment stands for it on one person.
+        double fragments = round.Burst == null ? 0 : Math.Min(1, area * GroundBursts.HitsPerM2(round.Burst, _rules) * (dugIn ? round.Burst.DugInShare[level] : 1));
         if (dugIn && !above)
             area *= _rules.DugInExposure[level];
         double spread = gun.SpreadMrad / 1000 * range, place = piece.IsPerson ? _rules.PersonPlaceErrorM : _rules.VehiclePlaceErrorM;
@@ -1519,8 +1531,8 @@ internal sealed class ClashState
                 {
                     foreach (var e in _groups)
                         if (e.OnMap && e.Alive.Count > 0)
-                            Struck(e, at, fire.LethalRadiusM, fire.SuppressionRadiusM, suppression, g.Start.Id, fire.RoundId, g.Random);
-                    Smoke(at, fire.LethalRadiusM / _rules.Strike.LethalMPerCubeRootKg);
+                            Struck(e, at, fire.LethalRadiusM, fire.SuppressionRadiusM, suppression, g.Start.Id, fire.RoundId, g.Random, burst: round.Burst);
+                    Smoke(at, Math.Cbrt(round.Burst?.BlastKg ?? 0));
                     Smoke(at, round.Smoke, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
                 }
                 _events[told] = fire with { Hits = _events.Count - told - 1 };

@@ -70,7 +70,7 @@ public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure
 /// </param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
-    /// <summary>The shot it was, or null for the blast of a strike or of a lobbed shell.</summary>
+    /// <summary>The shot it was, or null for the blast of a strike, of a lobbed shell, or of any shell in a room.</summary>
     public HitShot? Shot { get; init; }
 }
 

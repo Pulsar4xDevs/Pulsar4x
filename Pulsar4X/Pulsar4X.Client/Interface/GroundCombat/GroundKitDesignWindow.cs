@@ -300,6 +300,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
                     _rough = stats.Damage.Any(d => d.Rough);
                 if (stats.Damage.Any(d => !d.Ready || d.Rows.Count > 0))
                     PlainText.Wrapped("Hits that put the target out of the fight, + those that only hurt it." + (_rough ? " Rough: by the simple damage engine, as battles are here." : ""));
+                Bursts(stats);
             }
             int n = 0;
             foreach (var line in stats.Stats.Where(s => s.Section == (engine ? "Chassis" : "Rounds")))
@@ -337,6 +338,37 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.EndDisabled();
         }
         ImGui.EndChild();
+    }
+
+    /// <summary>How far each round that bursts reaches, one below the other, so that high explosive and fragmentation compare at a glance.</summary>
+    static void Bursts(GroundKitStats stats)
+    {
+        var bursts = stats.Stats.Where(s => s.Section == "Rounds").Zip(stats.Damage, (line, damage) => (line.Name, damage.Burst)).Where(b => b.Burst != null).ToList();
+        if (bursts.Count == 0 || !ImGui.BeginTable("GroundKitBursts", 5, Styles.TableFlags))
+            return;
+        ImGui.TableSetupColumn("Effective radius", ImGuiTableColumnFlags.WidthStretch, 2);
+        foreach (string column in new[] { "In the open", "Dug in", "Blast", "Fragments" })
+            ImGui.TableSetupColumn(column, ImGuiTableColumnFlags.WidthStretch, 1);
+        ImGui.TableHeadersRow();
+        foreach (var (name, burst) in bursts)
+        {
+            ImGui.TableNextColumn();
+            PlainText.Wrapped(name);
+            foreach (var (radiusM, what) in new[]
+            {
+                (burst!.OpenM, "How far it takes out people in the open, by blast and fragments together."), (burst.DugInM, "The same for people who are dug in as deep as they can."),
+                (burst.BlastM, "Of the blast alone. It is strongest close by, gets at people who are dug in, and does far more in a small room."),
+                (burst.FragmentsM, "Of the fragments alone. What people have dug and what they wear stops many of them."),
+            })
+            {
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(GroundBurstView.Metres(radiusM));
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(what);
+            }
+        }
+        ImGui.EndTable();
+        ImGui.Spacing();
     }
 
     /// <summary>What a round does: a row for each target, a column for each stretch of its way. Until it is worked out, what the round did before the last change, in grey.</summary>

@@ -109,6 +109,7 @@
         "Strike": {
           "SlugBlastShare": 0.1,
           "LethalMPerCubeRootKg": 3,
+          "DirectBlastShare": 0.33,
           "SuppressionMPerCubeRootKg": 15,
           "Suppression": 60,
           "DugInExposure": [ 1, 0.5, 0.3, 0.15 ],
@@ -281,6 +282,9 @@
         "WreckedPerTntKgPerM3": 2000,
         "WreckedPerFireMinute": 4,
         "RoomHeightM": 3,
+
+        "EnclosedBlast": 3,
+        "EnclosedUpToM3": 300,
 
         "OxygenKPa": 21,
         "InertKPa": 80,
@@ -480,7 +484,7 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "SuppressionShare": 1.2,
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.006, "DugInShare": [ 1, 0.8, 0.6, 0.5 ] }
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0035, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 0.8 }
     }
   },
   {
@@ -494,7 +498,7 @@
       "MuzzleSpeedMs": 460,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.01, "DugInShare": [ 1, 0.4, 0.2, 0.1 ] }
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.012, "DugInShare": [ 1, 0.4, 0.2, 0.1 ] }
     }
   },
   {
@@ -548,7 +552,7 @@
       "MuzzleSpeedMs": 950,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0006, "DugInShare": [ 1, 0.6, 0.4, 0.25 ] }
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0002, "DugInShare": [ 1, 0.6, 0.4, 0.25 ], "BlastKg": 0.05 }
     }
   },
   {
@@ -577,7 +581,7 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "SuppressionShare": 1.2,
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.014, "DugInShare": [ 1, 0.8, 0.6, 0.5 ] }
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0081, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
     }
   },
   {
@@ -591,7 +595,7 @@
       "MuzzleSpeedMs": 470,
       "DragCoefficient": 0.3,
       "Material": "steel",
-      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.014, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0081, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
     }
   },
   {

@@ -61,7 +61,9 @@ The numbers are on the gun and in `Clash.IndirectFire`.
 - **It shells any enemy its side has spotted**, in sight of it or not, from `MinRangeM` to `RangeM` (600 to 8000 m for the howitzer), and only when it
   has not moved in the beat.
 - **Each shell comes down by itself**, `ScatterM` (100 m) off in each direction by a normal spread, and does what a strike from orbit with
-  its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D.
+  its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D. A shell whose
+  fragments reach further than its blast kills people that far, but counts by its `DugInShare` against those who are dug in, and stops vehicles
+  only by its blast. A gun that has both kinds lobs the one that does most to the target it has picked.
 - **It is never called down near friends.** No target is nearer than `Strike.DangerCloseM` (200 m) plus the scatter to a group of its own side,
   and neither is the point the shells are aimed at.
 - **Overrun, it fires straight** at an enemy that it sees within `DirectRangeM` (1000 m), like any other gun and by the duel tables.
@@ -232,8 +234,8 @@ The tank carries, for its 75 mm gun, 30 sabot, 15 high-explosive and 15 fragment
 | Round | For | What it does |
 |---|---|---|
 | Sabot | vehicles | Disables a tank with 29 % of hits from ahead and 57 % from the side, close by |
-| High explosive | people dug in | Burst: 0.006 fragment hits per m² shown; 60 % of that at level 2. Suppresses most |
-| Fragmentation | people in the open | Burst: 0.01 hits per m²; 20 % at level 2 |
+| High explosive | people dug in, and rooms | Burst: 0.0035 fragment hits per m² shown and a blast of 0.8 kg, together 0.0063; 60 % of that at level 2. Suppresses most |
+| Fragmentation | people in the open | Burst: 0.012 hits per m²; 20 % at level 2 |
 | Machine gun | people to 900 m | Mostly suppression |
 
 Solid armour-piercing shot is still there: the anti-tank gun fires only that, and a tank with `shell-rack-75mm` can too.
@@ -241,7 +243,17 @@ Solid armour-piercing shot is still there: the anti-tank gun fires only that, an
 A `Burst` hits each member of the target group by chance, and each hit draws from the duel table of its fragment (`shell-fragment`). The
 shell itself is a solid body to the damage engine: its charge does nothing to armour it hits directly.
 
-Nine tanks on four rifle sections for half an hour: with solid shot 0.08 people out in the open and 0.02 dug in; now 0.84 and 0.33.
+**High explosive is for the assault, fragmentation for the defence.** `GroundBursts` has how far each reaches, for battles, fights inside and the
+kit designer alike:
+
+- The **blast radius** is 3 m times the cube root of `BlastKg`. A shell fired straight counts with a third of that circle (`Strike.DirectBlastShare`),
+  because a blast falls off on the way to its edge, and is added to the fragments: a fragment stands for it on one person.
+- The **fragment radius** is `FootprintM` (30 m) times the root of `HitsPerM2`: the circle in which everybody in full view would have to be hit, for as many hits.
+- A 75 mm fragmentation shell reaches 3.3 m in the open and 1.0 m against people dug in to level 3, a high-explosive one 2.4 m and 1.7 m.
+
+In a room the walls add to the blast: see [shells inside](ground-combat-interiors.md#shells-that-burst-inside).
+
+Nine tanks on four rifle sections for half an hour: with solid shot 0.18 people out in the open and 0.05 dug in to level 2, with shells 1.09 and 0.31.
 
 ## Morale
 

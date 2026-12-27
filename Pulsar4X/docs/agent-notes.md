@@ -203,11 +203,11 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ### Three ArmyTests fail at d132bcd71
 
-Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into.
+Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way; the other two are still open.
 
 ### Five more ground combat tests fail at 80dde3fd5
 
-Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into.
+Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into. The `ShellTests` one passes since the high-explosive and fragmentation rework (0.31); the other four are still open.
 
 ### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
 

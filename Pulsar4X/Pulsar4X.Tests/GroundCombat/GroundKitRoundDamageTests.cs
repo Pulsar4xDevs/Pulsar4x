@@ -99,13 +99,28 @@ public class GroundKitRoundDamageTests
         var (he, frag, smoke) = (howitzer.Damage[0], howitzer.Damage[1], howitzer.Damage[2]);
         foreach (var shell in new[] { he, frag })
         {
-            Assert.That(shell.Note, Does.Contain("sends a fragment through every").And.Contain("kg of TNT"));
+            Assert.That(shell.Note, Does.Contain("blast radius " + GroundBurstView.Metres(shell.Burst!.BlastM)).And.Contain("fragment radius " + GroundBurstView.Metres(shell.Burst.FragmentsM)).And.Contain("Lobbed"));
             Assert.That(shell.Rows[^1].When, Is.EqualTo("a fragment"));
             Assert.That(shell.Rows[^1].On[Soldier].Out + shell.Rows[^1].On[Soldier].Hurt, Is.GreaterThan(0.1));
         }
         Assert.That(smoke.Note, Does.Contain("no damage"));
         Assert.That(smoke.Rows, Is.Empty);
-        Assert.That(Ready(Preset(Slugthrower, "Tank cannon")).Damage[1].Note, Does.Contain("Bursts").And.Not.Contain("TNT"), "nobody lobs it");
+        Assert.That(smoke.Burst, Is.Null);
+        Assert.That(Ready(Preset(Slugthrower, "Tank cannon")).Damage[1].Note, Does.Contain("Bursts").And.Contain("small room").And.Not.Contain("Lobbed"), "nobody lobs it");
+    }
+
+    /// <summary>In metres, and the round that reaches further has the larger number.</summary>
+    [Test]
+    public void TheRadii_AreInMetres_AndFragmentationHasTheLarger()
+    {
+        var cannon = Look(Preset(Slugthrower, "Anti-tank gun", ("Frag", 1)));
+        Assert.That(cannon.Damage.Select(d => d.Burst != null), Is.EqualTo(new[] { false, true, true }), "at once, without waiting for tables");
+        var (he, frag) = (cannon.Damage[1].Burst!, cannon.Damage[2].Burst!);
+        Assert.That((frag.OpenM > he.OpenM, frag.FragmentsM > he.BlastM, frag.DugInM < he.DugInM, frag.BlastM), Is.EqualTo((true, true, true, 0.0)));
+        Assert.That(new[] { he.OpenM, he.DugInM, he.BlastM, he.FragmentsM }.Select(GroundBurstView.Metres), Is.EqualTo(new[] { "2.4 m", "1.7 m", "2.8 m", "1.8 m" }));
+        Assert.That(new[] { frag.OpenM, frag.DugInM, frag.BlastM, frag.FragmentsM }.Select(GroundBurstView.Metres), Is.EqualTo(new[] { "3.3 m", "1.0 m", "-", "3.3 m" }));
+        string fact = cannon.Facts.Single(f => f.Name == "Radius in the open").Value;
+        Assert.That(fact.Split('\n'), Is.EqualTo(new[] { "75 mm high-explosive shell: 2.4 m (blast 2.8 m, fragments 1.8 m)", "75 mm fragmentation shell: 3.3 m (blast -, fragments 3.3 m)" }));
     }
 
     [Test]

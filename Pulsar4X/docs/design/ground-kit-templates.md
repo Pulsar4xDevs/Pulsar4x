@@ -128,7 +128,9 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 
 - **Distance.** A column for each speed band that the round is in on its way, to its range, in air as dense as Earth's. A laser weakens evenly, so
   it has one at 0 m and one at its range, mixed from the two nearest bands as a clash draws them.
-- **Shells** also have a column for one fragment, and in words how thick the fragments fly and, for a howitzer, what the blast does. Smoke does no damage.
+- **How far shells reach** stands in a table of its own above the rounds, in metres: the effective radius in the open and on people dug in, and those of the
+  blast and the fragments alone (`GroundBurstView`, from `RoundDamage.BurstOf`, by the [numbers of battles](ground-combat-clash.md#shells-and-machine-guns)). *Compare With* has it as *Radius in the open*.
+- **Shells** also have a column for one fragment, and the radii in words, with what a howitzer's does when it is lobbed. Smoke does no damage.
 - **Speed.** `RoundDamage` makes new tables on another thread once the sliders have rested for 150 ms. A preview never waits: it says that a round is
   not ready, the window asks again every 100 ms, and shows the numbers of before in grey.
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.

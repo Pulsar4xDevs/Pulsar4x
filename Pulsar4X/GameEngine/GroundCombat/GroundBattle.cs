@@ -389,7 +389,7 @@ public sealed class GroundBattle
             foreach (var m in g.Members)
             {
                 bool leaves = (m.Condition & GroundCondition.Out) == 0 && m.Condition != GroundCondition.NoEffect && runner.PieceOf(m.DesignId).IsPerson;
-                members.Add(leaves ? m with { Condition = m.Condition | GroundCondition.Out } : m);
+                members.Add(leaves ? m with { Condition = m.Condition | GroundCondition.Out | GroundCondition.CarriedOff } : m);
                 if (leaves)
                 {
                     army.Wounded[m.DesignId] = army.Wounded.GetValueOrDefault(m.DesignId) + m.Count;
@@ -517,10 +517,11 @@ public sealed class GroundBattle
             Withdrawn = false, Action = GroupAction.Hold, Suppression = 0, DugIn = 0, Mood = g.Mood == GroupMood.Broken ? GroupMood.Shaken : g.Mood,
             Members = g.Members.SelectMany(m => Enumerable.Repeat(m, m.Count)).Select(m =>
             {
-                bool cameBack = (m.Condition & GroundCondition.Out) != 0 && (m.Condition & ~GroundCondition.Out) != 0 && returning.GetValueOrDefault(m.DesignId) > 0;
+                bool cameBack = (m.Condition & GroundCondition.CarriedOff) != 0 && returning.GetValueOrDefault(m.DesignId) > 0;
                 if (cameBack)
                     returning[m.DesignId]--;
-                return new GroupMembers(m.DesignId, cameBack ? GroundCondition.NoEffect : m.Condition, 1);
+                // Whoever does not come back now never does: the next battle has wounded of its own.
+                return new GroupMembers(m.DesignId, cameBack ? GroundCondition.NoEffect : m.Condition & ~GroundCondition.CarriedOff, 1);
             }).GroupBy(m => (m.DesignId, m.Condition)).OrderBy(m => m.Key.DesignId, StringComparer.Ordinal).ThenBy(m => m.Key.Condition)
                 .Select(m => new GroupMembers(m.Key.DesignId, m.Key.Condition, m.Count())).ToList(),
         }).Where(g => g.CountWithAny(GroundCondition.Out) < g.Members.Sum(m => m.Count)).ToList();

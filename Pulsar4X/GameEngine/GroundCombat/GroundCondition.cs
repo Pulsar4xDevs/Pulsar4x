@@ -19,12 +19,17 @@ public enum GroundCondition
     Out = 8,
     /// <summary>A vehicle's ammunition went off and wrecked it. Always with <see cref="Out"/>.</summary>
     Catastrophic = 16,
+    /// <summary>
+    /// A person who was alive when the fighting stopped and was carried off hurt: one of those who may come back (<see cref="GroundBattle.TakeHome(BattleArmy, ClashRunner)"/>).
+    /// Always with <see cref="Out"/>. The dead have wounds as well, so nothing else tells the two apart. No hit gives it.
+    /// </summary>
+    CarriedOff = 32,
 }
 
 /// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
 public static class GroundConditions
 {
-    /// <summary>How many different sets of flags there are: a row counts its shots in an array of this length, by the flags' value.</summary>
+    /// <summary>How many different sets of flags a hit can give: a row counts its shots in an array of this length, by the flags' value.</summary>
     public const int Combinations = 32;
 
     public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules)

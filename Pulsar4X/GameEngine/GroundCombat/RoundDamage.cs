@@ -121,7 +121,17 @@ internal sealed class RoundDamage
         return new Measured(on.ToArray(), coarse, "");
     }
 
+    /// <summary>How far a burst reaches when this gun fires it: lobbed from a howitzer, straight from any other.</summary>
+    internal static GroundBurstView? BurstOf(GroundComponentBlueprint gun, GroundRoundBlueprint round, GroundClashRulesBlueprint rules)
+        => round.Burst is not { } burst ? null : new GroundBurstView(
+            gun.Indirect ? GroundBursts.LobbedRadiusM(burst, rules) : GroundBursts.DirectRadiusM(burst, rules),
+            gun.Indirect ? GroundBursts.LobbedRadiusM(burst, rules) * Math.Sqrt(GroundBursts.LobbedExposure(burst, rules, 3)) : GroundBursts.DirectRadiusM(burst, rules, 3),
+            GroundBursts.BlastRadiusM(burst, rules), GroundBursts.FragmentRadiusM(burst, rules));
+
     GroundRoundDamageView ViewOf(ClashRunner runner, GroundComponentBlueprint gun, GroundRoundBlueprint round, GroundRoundBlueprint? fragment)
+        => DamageOf(runner, gun, round, fragment) with { Burst = BurstOf(gun, round, runner.Clash) };
+
+    GroundRoundDamageView DamageOf(ClashRunner runner, GroundComponentBlueprint gun, GroundRoundBlueprint round, GroundRoundBlueprint? fragment)
     {
         var clash = runner.Rules.Clash!;
         if (round.Smoke > 0)
@@ -131,14 +141,12 @@ internal sealed class RoundDamage
         double reach = gun.Indirect ? gun.DirectRangeM : gun.RangeM;
         if (round.Burst is { } burst)
         {
-            if (burst.HitsPerM2 > 0)
-                notes.Add(Invariant($"Bursts: each round sends a fragment through every {1 / burst.HitsPerM2:0} m² that its targets show")
-                    + (burst.DugInShare.Count > 0 ? Invariant($", {100 * burst.DugInShare[^1]:0} % of that when they are dug in deep.") : "."));
+            var burstM = BurstOf(gun, round, clash)!;
+            notes.Add($"Bursts: blast radius {GroundBurstView.Metres(burstM.BlastM)}, fragment radius {GroundBurstView.Metres(burstM.FragmentsM)}.");
             if (gun.Indirect && burst.BlastKg > 0)
-            {
-                double lethalM = clash.Strike.LethalMPerCubeRootKg * Math.Cbrt(burst.BlastKg);
-                notes.Add(Invariant($"Lobbed, it is worth {burst.BlastKg:0.#} kg of TNT: it kills people in the open within {lethalM:0.0} m, stops vehicles within {lethalM * clash.Strike.VehicleRadiusShare:0.0} m, and wrecks a vehicle it falls on."));
-            }
+                notes.Add(Invariant($"Lobbed, it kills people in the open within {burstM.OpenM:0.0} m, stops vehicles within {burstM.BlastM * clash.Strike.VehicleRadiusShare:0.0} m, and wrecks a vehicle it falls on."));
+            else if (burst.BlastKg > 0 && runner.Rules.Interior is { } inside)
+                notes.Add(Invariant($"In a small room its blast does {inside.EnclosedBlast:0.#} times as much."));
         }
         if (gun.Indirect)
             notes.Add(reach > 0 ? "The table is for when it is fired straight." : "It is never fired straight.");
