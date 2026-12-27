@@ -226,7 +226,34 @@ charges it was 45 times: whoever was pinned hid until he could go on. Going roun
 A group of several designs moves as fast as its slowest [on that ground](#going-over-the-ground). An enemy aims at one of the designs in it, by what its round is worth against that
 one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
 people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
-`ResupplyWithinM`. It does not go to others: only groups without guns do.
+`ResupplyWithinM`. Nobody goes to others with supplies: those who are short [come for them](#supplies-in-a-clash).
+
+## Supplies in a clash
+
+Groups without guns (supply columns, medics, mechanics, emptied troop trucks) keep out of the fire, and those who are short of ammunition go back to the trucks. The code is
+`ClashState.KeepBack` and `PlanTrips`, the numbers are `Clash.Supply`.
+
+**Where trucks stay.** Behind means towards the edge of the map that their army came from.
+
+- `BehindLineM` (600 m) behind the rearmost group of their army's fighting line. Artillery, anti-aircraft guns, groups that are shaken, running or cannot move, and groups away for
+  ammunition are not part of the line.
+- `ReachMarginM` (200 m) beyond the range of every known enemy who could see them there. One behind a hill or a wood counts only up to `ContactM` (800 m). If the place straight behind
+  the line is not safe, they look further back and up to 400 m to each side.
+- Never nearer to the objective than 1000 m (`ContactM` and the margin) until an attack has taken it.
+- They go back when the line does, when an enemy comes into reach, and at least `FallBackM` (500 m) when they are fired on, but not off the map. If nowhere is safe, they take the place that is
+  least within the enemy's reach.
+- They follow a line that has gone on by `MoveUpM` (400 m), after `MoveUpQuietBeats` (6) beats without fire or falling back, and when nobody is on the way to them. Only those with supplies do.
+
+**Who goes back to them.** A group with less than `ResupplyBelow` (40 %) of all its ammunition, by weight, and no supplies of its own. A tank that is only out of one kind of shell stays.
+
+- It goes to the nearest truck with something for it, tops up within `ResupplyWithinM` (100 m), and returns: an attacker to its task, a defender to its post. A trip goes on until it has ammunition,
+  runs, or no truck has any left.
+- A gun in the rear may have the truck in front of it or beside it. It goes there, as that place is safe, and the log says so instead of "falls back".
+- No more than a third of a side's fighting groups (`MostAwayShare`) are away at once, those with least left first. One always may go.
+- Nobody sets out who is pinned, running, broken or leaving, or whose way leads past an enemy: within `ContactM` of him and to less than half the distance.
+- The others do not wait for those who are away.
+
+Trucks and groups with supplies still give to whoever is beside them and has less than 40 % of any one round.
 
 ## Transports
 
@@ -253,7 +280,7 @@ A clash without transports has the same chances as before there were any.
 
 A gun has the round it is made for and others it `AlsoFires`. An ammunition component says which round it holds. A design can have several
 guns; one marked `Secondary` can be lost without the vehicle counting as disarmed. In each beat, each kind of gun of a group picks its
-target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and trucks bring what is short.
+target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and [trucks](#supplies-in-a-clash) have more of them.
 
 The tank carries, for its 75 mm gun, 30 sabot, 15 high-explosive and 15 fragmentation shells, and 1200 rounds for a machine gun beside it:
 
@@ -349,7 +376,7 @@ These are first values, set by trying them out. What was learnt on the way:
 - **A sabot that beats the front as easily as the side ends flanking.** At 1100 m/s it did, and C1's flanking fell to a third.
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
-  digging in then helps little. The test uses lines within each other's arc, and no trucks, which leave their holes to bring ammunition.
+  digging in then helps little. The test uses lines within each other's arc, and no trucks.
 
 ## Known limits
 

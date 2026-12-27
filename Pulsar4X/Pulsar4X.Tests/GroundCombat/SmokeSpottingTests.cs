@@ -31,6 +31,13 @@ public class SmokeSpottingTests
 
     static GroupState Unarmed(GroupState g) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, _ => 0) };
 
+    /// <summary>A target that stays where it is: trucks that could drive would leave when they are shot at.</summary>
+    static GroupState Trucks(ClashTestField field)
+    {
+        var column = Group(field, 101, "supply-column", 3000);
+        return column with { Members = column.Members.Select(m => m with { Condition = GroundCondition.MobilityOut }).ToList() };
+    }
+
     static ClashSetup Setup(int seed, GroupState[] red, GroupState[] blue, ClashPlan redPlan = ClashPlan.Hold, ClashPlan bluePlan = ClashPlan.Hold, Vec2d? objective = null)
         => new((ulong)seed, 0, Flat.Value, 1.2, objective ?? new Vec2d(2500, 2000), new[] { new ClashSide("Red", redPlan, new Vec2d(0, 2000), red), new ClashSide("Blue", bluePlan, new Vec2d(6000, 2000), blue) });
 
@@ -81,7 +88,7 @@ public class SmokeSpottingTests
         bool Thick(int beat) => beat is >= 6 and < 10;
         ClashReport Run(int seed) => field.Runner.Run(Under(field, Setup(seed,
             new[] { Group(field, 1, "anti-tank-gun-team", 2500), Group(field, 2, "field-howitzer-battery", 700), Group(field, 3, "forward-observer-team", 2300) },
-            new[] { Group(field, 101, "supply-column", 3000) }), beat => Thick(beat) ? 50 : 0));
+            new[] { Trucks(field) }), beat => Thick(beat) ? 50 : 0));
         var reports = Enumerable.Range(1, 10).Select(Run).ToList();
         foreach (var report in reports)
         {
@@ -110,7 +117,7 @@ public class SmokeSpottingTests
         field.Rules.Beats = 5;
         double HitsPerRound(double smoke)
         {
-            var shots = Shots(Enumerable.Range(1, 150).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "anti-tank-gun-team", 2500) }, new[] { Group(field, 101, "supply-column", 3000) }), _ => smoke))), 1);
+            var shots = Shots(Enumerable.Range(1, 150).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "anti-tank-gun-team", 2500) }, new[] { Trucks(field) }), _ => smoke))), 1);
             return shots.Sum(s => s.Hits) / (double)shots.Sum(s => s.Rounds);
         }
         // Smoke of 8 over 500 m is a haze of 40.
@@ -125,7 +132,7 @@ public class SmokeSpottingTests
     public void ThermalSights_SeeThroughOrdinarySmoke_NotThroughSmokeThatHidesHeat()
     {
         var field = new ClashTestField(coarse: true);
-        List<ClashReport> InSmoke() => Enumerable.Range(1, 10).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "rifle-section", 2500), Group(field, 2, "anti-tank-gun-team", 2500, 2100) }, new[] { Group(field, 101, "supply-column", 3000) }), _ => 40))).ToList();
+        List<ClashReport> InSmoke() => Enumerable.Range(1, 10).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "rifle-section", 2500), Group(field, 2, "anti-tank-gun-team", 2500, 2100) }, new[] { Trucks(field) }), _ => 40))).ToList();
         bool AnySpotted(List<ClashReport> reports) => reports.SelectMany(r => r.Events.OfType<GroupSpotted>()).Any(s => s.GroupId == 101 && s.Seen);
         Assert.That(AnySpotted(InSmoke()), Is.False, "plain eyes");
         GiveThermalSights(field, "rifle-soldier");

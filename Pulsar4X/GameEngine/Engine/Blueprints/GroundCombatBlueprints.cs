@@ -683,9 +683,14 @@ namespace Pulsar4X.Blueprints
         public double ReactM { get; set; }
         /// <summary>And leave their posts by up to this much to meet it.</summary>
         public double ReserveM { get; set; }
-        /// <summary>A truck goes to a group with less than this share of its rounds left.</summary>
+        /// <summary>
+        /// A group with less than this share of one of its rounds left is given more by whoever has supplies within <see cref="ResupplyWithinM"/>. With less
+        /// than this of all it carries, it falls back to the trucks for more.
+        /// </summary>
         public double ResupplyBelow { get; set; }
         public double ResupplyWithinM { get; set; }
+        /// <summary>Where trucks and others without guns keep, and who goes back to them.</summary>
+        public GroundSupplyRulesBlueprint Supply { get; set; } = new();
 
         /// <summary>What comes down on the battlefield from orbit.</summary>
         public BattleStrikeRulesBlueprint Strike { get; set; } = new();
@@ -890,6 +895,25 @@ namespace Pulsar4X.Blueprints
         public double SupportBehindM { get; set; }
         /// <summary>One without goes back until it is this far from the objective and from every enemy it knows of.</summary>
         public double PullBackM { get; set; }
+    }
+
+    /// <summary>
+    /// How groups without guns keep out of the fire, and how those who are short of ammunition come back to them. The values here are those of the game
+    /// data, for saves from before there were any.
+    /// </summary>
+    public class GroundSupplyRulesBlueprint
+    {
+        /// <summary>How far behind the rearmost group of their army's fighting line they stay.</summary>
+        public double BehindLineM { get; set; } = 600;
+        /// <summary>And how far beyond the reach of every enemy they know of who could see them.</summary>
+        public double ReachMarginM { get; set; } = 200;
+        /// <summary>Fired on, they go back at least this much further.</summary>
+        public double FallBackM { get; set; } = 500;
+        /// <summary>They move up behind a line that has gone this much further on, once nobody has shot at them and they have not had to go back for so many beats.</summary>
+        public double MoveUpM { get; set; } = 400;
+        public int MoveUpQuietBeats { get; set; } = 6;
+        /// <summary>The most of a side's fighting groups that are away for ammunition at once, as a share; one always may.</summary>
+        public double MostAwayShare { get; set; } = 0.33;
     }
 
     /// <summary>

@@ -114,6 +114,14 @@
         "ReserveM": 400,
         "ResupplyBelow": 0.4,
         "ResupplyWithinM": 100,
+        "Supply": {
+          "BehindLineM": 600,
+          "ReachMarginM": 200,
+          "FallBackM": 500,
+          "MoveUpM": 400,
+          "MoveUpQuietBeats": 6,
+          "MostAwayShare": 0.33
+        },
 
         "Strike": {
           "SlugBlastShare": 0.1,

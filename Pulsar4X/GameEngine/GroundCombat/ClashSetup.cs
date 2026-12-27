@@ -16,10 +16,20 @@ public enum GroupAction
     Flank,
     DigIn,
     Withdraw,
-    /// <summary>A truck on its way to a group that is short of ammunition, or handing it over.</summary>
+    /// <summary>A truck beside a group that is short of ammunition, handing it over. In older battles also one on its way there.</summary>
     Resupply,
     /// <summary>Running from the fight, back turned, not firing.</summary>
     Rout,
+    /// <summary>Short of ammunition, on its way back to a truck or beside it. It means to return.</summary>
+    FetchSupplies,
+    /// <summary>Without guns, in its place behind the line.</summary>
+    HoldBack,
+    /// <summary>Without guns, going back out of the enemy's reach or behind a line that has shifted.</summary>
+    FallBack,
+    /// <summary>Without guns, following the line at a distance.</summary>
+    MoveUp,
+    /// <summary>Short of ammunition, on its way to a truck that is not behind it, as artillery in the rear does. It means to return.</summary>
+    GoToSupplies,
 }
 
 /// <summary>The state a group's morale has brought it to.</summary>

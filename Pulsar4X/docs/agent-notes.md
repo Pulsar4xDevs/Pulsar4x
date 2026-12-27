@@ -203,7 +203,15 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-28, job small-arms-amr-tuning. A 13 mm armour-piercing shot got through the 16 mm side of the `troop-carrier` with some 5 kJ left and did nothing, for two reasons: the crew took the wreck energy of a vehicle (3000 J/kg), and in the flat plan the tracks stood in the way of nearly every shot at the side. Now the crew takes that of a person, and a level shot meets only the parts at its own height: 22 % of the hits wound somebody (DamageSim3D: 16 %). What it did to larger guns is in [ground-combat-tables.md](design/ground-combat-tables.md#scenes). `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot`.
 
+### Supply trucks drove into the enemy's lines (fixed)
+
+2026-12-28, job ground-combat-supply-truck-safety. `ClashState` sent a truck to whichever group of its side was shortest of any one round, wherever that group stood and whoever stood beside it. Now groups without guns keep behind the line and out of the enemy's direct fire, and fighting groups that are short come back to them and return. Defaults in `Clash.Supply`: 600 m behind the line, 200 m beyond the enemy's range, back at least 500 m when fired on, up again when the line is 400 m further on and 6 beats were quiet, a third of the fighting groups away at most; a trip starts below `ResupplyBelow` (40 %) of all ammunition by weight. Jon's battle for the Americas fought again with 60 seeds: 1.0 of 8 trucks lost before, none now. The rules are in [ground-combat-clash.md](design/ground-combat-clash.md#supplies-in-a-clash). Left as they are: an armed vehicle that carries supplies fights on with the others, and against long-range guns in open ground trucks can end up at the edge of the map. `SupplyTests`.
+
 ## Open
+
+### The Dune Reserve leaves for an attack before it reaches the test battle
+
+Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCombatTestStartTests.AClashIsThereToPlayBack...` stop at "the second armies have come". Half an hour after the start of Ground Combat Test, `NpcGroundCombatAi` (since f2f7afaf9) gives the Dune Reserve on its way to the battle a new order, and it never joins the battle. The AI looks only at colonies and at armies that are in no battle, so how a clash goes has no part in it. Not run on an older commit.
 
 ### Two ground kit tests fail since there are aircraft
 

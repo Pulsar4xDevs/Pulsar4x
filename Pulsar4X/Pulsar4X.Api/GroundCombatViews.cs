@@ -545,7 +545,7 @@ public static class GroundCompass
 /// <summary>Where a group is going, forwards or back.</summary>
 public enum GroundMotion
 {
-    /// <summary>It holds, or brings up supplies.</summary>
+    /// <summary>It holds, or hands out supplies.</summary>
     None,
     Advancing,
     /// <summary>It advances, and the nearest enemy that its side sees is falling back or running.</summary>

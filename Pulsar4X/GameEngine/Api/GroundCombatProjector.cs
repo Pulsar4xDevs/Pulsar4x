@@ -388,8 +388,13 @@ internal sealed partial class GroundCombatProjector
         GroupAction.Flank => "marches round the flank",
         GroupAction.DigIn => "holds and digs in",
         GroupAction.Withdraw => "falls back",
-        GroupAction.Resupply => "brings up supplies",
+        GroupAction.Resupply => "hands out supplies",
         GroupAction.Rout => "runs",
+        GroupAction.FetchSupplies => "falls back to resupply",
+        GroupAction.GoToSupplies => "goes to a truck for ammunition",
+        GroupAction.HoldBack => "holds back behind the line",
+        GroupAction.FallBack => "falls back out of the enemy's reach",
+        GroupAction.MoveUp => "moves up behind the line",
         _ => "holds",
     };
 

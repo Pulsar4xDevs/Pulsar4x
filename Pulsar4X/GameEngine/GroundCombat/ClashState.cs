@@ -76,6 +76,12 @@ internal sealed partial class ClashState
         public readonly List<Group> Brought = new();
         /// <summary>Something has hurt or damaged a member since it last decided what to do.</summary>
         public bool Harmed;
+        /// <summary>Short of ammunition, the truck it goes back to. Null when it is not on such a trip.</summary>
+        public Group? FetchesFrom;
+        /// <summary>Where it was when it left the fight for ammunition, until it is back there.</summary>
+        public Vec2d? LeftAt;
+        /// <summary>Without guns, the last beat in which it had to go back.</summary>
+        public int FellBackAt = -1000;
         /// <summary>Of what it lost in this beat, how much does not weigh on it, thanks to medics and mechanics.</summary>
         public double Spared;
         // As the events so far tell it.
@@ -362,6 +368,7 @@ internal sealed partial class ClashState
             Strike(beat);
             Fly(beat);
             BailOut(_struckLost);
+            PlanTrips();
             for (int i = 0; i < _groups.Length; i++)
                 Decide(InTurn(i));
             foreach (var g in _groups)
@@ -799,7 +806,7 @@ internal sealed partial class ClashState
 
     /// <summary>What a group under fire needs smoke of its own for, or null.</summary>
     string? WhyHide(Group g)
-        => g.Action is GroupAction.Withdraw or GroupAction.Rout ? "it is pulling back"
+        => g.Action is GroupAction.Withdraw or GroupAction.Rout or GroupAction.FetchSupplies or GroupAction.FallBack ? "it is pulling back"
             : g.Brought.Any(b => b.Transport == g && b.GetsOut != "") ? "soldiers get out of it"
             : g.DugInLevel == 0 && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover && (Pinned(g) || g.Mood == GroupMood.Shaken) ? $"it is {(Pinned(g) ? "pinned" : "shaken")} in the open" : null;
 
@@ -908,14 +915,20 @@ internal sealed partial class ClashState
         }
         if (g.Task == Task.Supply)
         {
-            var needy = Neediest(g);
-            if (needy == null && g.Brought.Count > 0)
-            {
-                bool near = (g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM);
-                Act(g, near ? GroupAction.Withdraw : GroupAction.Hold, near ? g.Goal : null);
-                return;
-            }
-            Act(g, needy == null ? GroupAction.Hold : GroupAction.Resupply, needy != null && (needy.At - g.At).Length > _rules.ResupplyWithinM / 2 ? needy.At : null);
+            if (g.Brought.Count > 0 && ((g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM)))
+                Act(g, GroupAction.Withdraw, g.Goal);
+            else
+                KeepBack(g);
+            return;
+        }
+        if (g.FetchesFrom is { } truck)
+        {
+            double beside = _rules.ResupplyWithinM / 2;
+            bool there = (truck.At - g.At).Length <= beside, behind = Dot(truck.At - g.At, Towards(_setup.ObjectiveM, g.Force.HomeM)) > 0;
+            // Beside the truck it is still about what it came for.
+            if (!there || g.Action is not (GroupAction.FetchSupplies or GroupAction.GoToSupplies))
+                g.Action = behind ? GroupAction.FetchSupplies : GroupAction.GoToSupplies;
+            Act(g, g.Action, there ? null : truck.At + Towards(truck.At, g.At) * beside);
             return;
         }
 
@@ -955,6 +968,12 @@ internal sealed partial class ClashState
                 action = wait ? GroupAction.Hold : g.Task == Task.Flank && g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance;
                 goTo = wait ? null : g.Goal;
             }
+        }
+        else if (g.LeftAt is { } left)
+        {
+            // A defender goes back to its post with what it fetched.
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken;
+            (action, goTo) = (wait ? GroupAction.Hold : GroupAction.Advance, wait ? null : left);
         }
         else if (!Suppressed(g) && FlankThreat(g) is { } flanker)
         {
@@ -996,6 +1015,202 @@ internal sealed partial class ClashState
         return nearest <= sum / count ? found : null;
     }
 
+    // ----- supplies -----
+
+    /// <summary>
+    /// Who goes back to a truck for ammunition, those with least left first, and who has done so. It is settled for all before anybody decides
+    /// what to do. A trip goes on until the group has ammunition, runs, or no truck has any more.
+    /// </summary>
+    void PlanTrips()
+    {
+        foreach (var g in _groups)
+        {
+            if (!g.Holds)
+                g.LeftAt = null;
+            if (g.FetchesFrom is { } truck)
+                g.FetchesFrom = !g.Holds || AmmoLeft(g) >= _rules.ResupplyBelow ? null : HandsOutTo(truck, g) ? truck : TruckFor(g);
+            // One who attacks goes on from there, and one whose post the enemy has taken stays before him.
+            if (g.FetchesFrom == null && g.LeftAt is { } left && (g.Blocked || (g.At - left).Length < _terrain.CellM
+                || g.Task != Task.Hold && Dot(g.At - left, Towards(_setup.ObjectiveM, g.Force.HomeM)) < 4 * _terrain.CellM))
+                g.LeftAt = null;
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            var fighting = _groups.Where(g => g.Side == side && g.Holds && g.Guns.Count > 0).ToList();
+            int room = Math.Max(1, (int)(fighting.Count * _rules.Supply.MostAwayShare)) - fighting.Count(g => g.FetchesFrom != null);
+            if (room <= 0)
+                continue;
+            foreach (var g in fighting.Where(g => g.FetchesFrom == null && !Pinned(g) && !Loaded(g) && !Stuck(g)).Select(g => (Group: g, Left: AmmoLeft(g)))
+                .Where(g => g.Left < _rules.ResupplyBelow && !CanGive(g.Group, g.Group)).OrderBy(g => g.Left).ThenBy(g => g.Group.Index).Select(g => g.Group))
+                if (room > 0 && TruckFor(g) is { } truck)
+                {
+                    g.FetchesFrom = truck;
+                    g.LeftAt ??= g.At;
+                    room--;
+                }
+        }
+    }
+
+    /// <summary>The nearest truck that has something for a group and that it can get to without going nearly into the arms of an enemy, or null.</summary>
+    Group? TruckFor(Group g)
+    {
+        Group? found = null;
+        double nearest = double.PositiveInfinity;
+        foreach (var truck in _groups)
+            if (truck.Side == g.Side && (truck.At - g.At).Length is var distance && distance < nearest && HandsOutTo(truck, g)
+                && !_groups.Any(e => e.Side != g.Side && e.Holds && e.Spotted && InTheWayTo(e, g.At, truck.At)))
+                (nearest, found) = (distance, truck);
+        return found;
+    }
+
+    /// <summary>The way leads within contact of an enemy, and to less than half as far from him as where it begins.</summary>
+    bool InTheWayTo(Group enemy, Vec2d from, Vec2d to)
+    {
+        var way = to - from;
+        double share = way.Length < 1 ? 0 : Math.Clamp(Dot(enemy.At - from, way) / Dot(way, way), 0, 1);
+        return (from + way * share - enemy.At).Length < Math.Min(_rules.ContactM, (from - enemy.At).Length / 2);
+    }
+
+    bool HandsOutTo(Group truck, Group g) => truck.Task == Task.Supply && truck.Holds && !Pinned(truck) && !Loaded(truck) && CanGive(truck, g);
+
+    /// <summary>It has supplies enough for at least one round that the other has room for.</summary>
+    bool CanGive(Group from, Group to)
+    {
+        int supplies = from.Ammo.GetValueOrDefault(ClashRunner.Supplies);
+        if (supplies > 0)
+            foreach (var piece in to.Guns)
+                foreach (string round in piece.Magazine.Keys)
+                    if (to.Ammo.GetValueOrDefault(round) < Room(to, round) && _runner.Data.GroundRounds[round].CartridgeKg <= supplies)
+                        return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What a group has left of all its rounds together, by their weight, as a share of what it can carry: of the design in it that has least. A tank
+    /// that is only out of one kind of shell still has others. Endless without a gun.
+    /// </summary>
+    double AmmoLeft(Group g)
+    {
+        double least = double.PositiveInfinity;
+        foreach (var piece in g.Guns)
+        {
+            double left = 0, full = 0;
+            foreach (var (round, rounds) in piece.Magazine)
+            {
+                double weight = rounds * Math.Max(1e-3, _runner.Data.GroundRounds[round].CartridgeKg);
+                full += weight;
+                left += weight * g.Ammo.GetValueOrDefault(round) / Room(g, round);
+            }
+            if (full > 0)
+                least = Math.Min(least, left / full);
+        }
+        return least;
+    }
+
+    /// <summary>
+    /// A group without guns stays behind its army's line and out of the enemy's reach. It goes back when the line does, when an enemy comes near
+    /// enough to hit it and when it is fired on. With supplies it also follows a line that goes on, but never past its place behind it. Whoever
+    /// needs supplies comes to it.
+    /// </summary>
+    void KeepBack(Group g)
+    {
+        var rules = _rules.Supply;
+        var back = Towards(_setup.ObjectiveM, g.Force.HomeM);
+        double Depth(Vec2d at) => Dot(at - _setup.ObjectiveM, back);
+        double here = Depth(g.At), home = Math.Max(here, Depth(g.Force.HomeM));
+
+        // Those away for ammunition, on their way back from it, shaken or broken down are no line, and neither are guns that fire from the rear.
+        double line = double.NegativeInfinity;
+        foreach (var o in _groups)
+            if (o.Side == g.Side && o.Force == g.Force && o.Holds && o.Mood == GroupMood.Steady && o.FetchesFrom == null && o.LeftAt == null && !Stuck(o)
+                && (Loaded(o) || o.Guns.Count > 0 && o.Task != Task.Artillery && !o.Looks.IsAntiAir))
+                line = Math.Max(line, Depth(o.At));
+        double post = double.IsNegativeInfinity(line) ? here : line + rules.BehindLineM;
+        // Until an attacker has the objective, there may be somebody on it.
+        if (g.Force.Plan != ClashPlan.Hold && _objectiveBeat[g.Side] == null)
+            post = Math.Max(post, _rules.ContactM + rules.ReachMarginM);
+        post = Math.Min(post, home);
+
+        bool shotAt = g.QuietBeats == 0;
+        double clear = Clearance(g, g.At);
+        if (Stuck(g))
+        {
+            Act(g, Neediest(g) == null ? GroupAction.HoldBack : GroupAction.Resupply, null);
+            return;
+        }
+        if (shotAt || clear <= 0 || here < post - 2 * _terrain.CellM)
+        {
+            var (to, there) = RearPlace(g, back, Math.Min(home, Math.Max(post, here + (shotAt ? rules.FallBackM : clear <= 0 ? 4 * _terrain.CellM : 0))), home);
+            if ((to - g.At).Length >= _terrain.CellM && (there > 0 || there > clear + _terrain.CellM))
+            {
+                g.FellBackAt = _beat;
+                Act(g, GroupAction.FallBack, to);
+                return;
+            }
+        }
+        else if (here > post + rules.MoveUpM && Math.Min(g.QuietBeats, _beat - g.FellBackAt) >= rules.MoveUpQuietBeats && g.Ammo.GetValueOrDefault(ClashRunner.Supplies) > 0 && !_groups.Any(o => o.FetchesFrom == g))
+        {
+            var (to, there) = RearPlace(g, back, post, here);
+            if (there > 0 && Depth(to) <= here - rules.MoveUpM / 2)
+            {
+                Act(g, GroupAction.MoveUp, to);
+                return;
+            }
+        }
+        Act(g, Neediest(g) == null ? GroupAction.HoldBack : GroupAction.Resupply, null);
+    }
+
+    /// <summary>
+    /// The first place from one depth behind the objective back to another that no known enemy can hit, straight back or somewhat to a side; or, when there
+    /// is none, the one that is least within their reach. With it, how far it is out of their reach.
+    /// </summary>
+    (Vec2d At, double Clear) RearPlace(Group g, Vec2d back, double from, double to)
+    {
+        var aside = new Vec2d(-back.Y, back.X);
+        double own = Dot(g.At - _setup.ObjectiveM, aside), step = 4 * _terrain.CellM;
+        var best = (At: g.At, Clear: double.NegativeInfinity);
+        for (double depth = from; ; depth = Math.Min(depth + step, to))
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                var at = OnMap(_setup.ObjectiveM + back * depth + aside * (own + step * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1)));
+                // At the edge of the map, a place to the side can be one further forward.
+                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) <= 0)
+                    continue;
+                double clear = Clearance(g, at);
+                if (clear > 0)
+                    return (at, clear);
+                if (clear > best.Clear)
+                    best = (at, clear);
+            }
+            if (depth >= to)
+                return best;
+        }
+    }
+
+    /// <summary>
+    /// How far a group would be out of the reach of the nearest known enemy at a place, less than 0 within it. That is the range of guns aimed straight and
+    /// a margin; one who could not see it there counts only within contact.
+    /// </summary>
+    double Clearance(Group g, Vec2d at)
+    {
+        double least = double.PositiveInfinity;
+        foreach (var e in _groups)
+        {
+            if (e.Side == g.Side || !e.Holds || !e.Spotted)
+                continue;
+            double reach = e.Guns.SelectMany(p => p.Weapons).Select(w => w.Gun.Indirect ? w.Gun.DirectRangeM : w.Gun.RangeM).DefaultIfEmpty(0).Max();
+            if (reach <= 0)
+                continue;
+            double distance = (e.At - at).Length, near = Math.Min(reach, _rules.ContactM);
+            reach += _rules.Supply.ReachMarginM;
+            if (distance < reach && distance >= near && _terrain.Shown(at, g.Looks.TallM, e.At, e.Looks.TallM).OfA <= 0)
+                reach = near;
+            least = Math.Min(least, distance - reach);
+        }
+        return least;
+    }
+
     void Act(Group g, GroupAction action, Vec2d? goTo)
     {
         g.GoTo = goTo;
@@ -1012,14 +1227,14 @@ internal sealed partial class ClashState
 
     /// <summary>
     /// How far the others with the same task still have to go. Those who cannot go on, pinned, broken down or stopped before an enemy, are left
-    /// out: whoever waited for them would wait for ever.
+    /// out: whoever waited for them would wait for ever. So are those who went for ammunition.
     /// </summary>
     double MeanRemaining(Group g)
     {
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
+            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.FetchesFrom == null && o.LeftAt == null && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
             {
                 sum += Remaining(o);
                 count++;
@@ -1027,16 +1242,15 @@ internal sealed partial class ClashState
         return count == 0 ? 0 : sum / count;
     }
 
-    /// <summary>The group on a truck's side that has the least left of one of its rounds, if that is little enough to go there.</summary>
-    /// <param name="withinM">Of the truck.</param>
-    Group? Neediest(Group truck, double withinM = double.PositiveInfinity)
+    /// <summary>The group beside a truck that has the least left of one of its rounds, if that is little enough and the truck has something for it.</summary>
+    Group? Neediest(Group truck)
     {
         if (truck.Ammo.GetValueOrDefault(ClashRunner.Supplies) <= 0)
             return null;
         Group? found = null;
         double least = _rules.ResupplyBelow;
         foreach (var g in _groups)
-            if (g.Side == truck.Side && g.Holds && (g.At - truck.At).Length <= withinM && Least(g) is var share && share < least)
+            if (g.Side == truck.Side && g.Holds && (g.At - truck.At).Length <= _rules.ResupplyWithinM && Least(g) is var share && share < least && CanGive(truck, g))
                 (found, least) = (g, share);
         return found;
     }
@@ -1159,7 +1373,8 @@ internal sealed partial class ClashState
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
     Vec2d? InTheWay(Group g)
     {
-        if (!g.Holds || g.Task == Task.Supply && !Loaded(g))
+        // Those who fetch ammunition go away from him.
+        if (!g.Holds || g.FetchesFrom != null || g.Task == Task.Supply && !Loaded(g))
             return null;
         double nearest = _rules.StandOffM;
         Vec2d? found = null;
@@ -1196,17 +1411,15 @@ internal sealed partial class ClashState
     }
 
     /// <summary>
-    /// A truck beside the group it came for hands over what it has. A group with guns that has supplies goes nowhere with them: it looks after
-    /// itself first, and then after whoever is beside it.
+    /// A truck hands over what it has to whoever needs it most beside it. A group with guns that has supplies looks after itself first, and then
+    /// after whoever is beside it. Nobody goes to others with supplies: those who are short come for them (<see cref="PlanTrips"/>).
     /// </summary>
     void Resupply(Group truck)
     {
-        Group? needy = null;
-        if (truck.Task != Task.Supply)
-            needy = !truck.Holds || truck.Ammo.GetValueOrDefault(ClashRunner.Supplies) <= 0 ? null : Least(truck) < _rules.ResupplyBelow ? truck : Neediest(truck, _rules.ResupplyWithinM);
-        else if (truck.Action == GroupAction.Resupply)
-            needy = Neediest(truck);
-        if (needy == null || (needy.At - truck.At).Length > _rules.ResupplyWithinM)
+        if (!truck.Holds || truck.Task == Task.Supply && (Pinned(truck) || Loaded(truck)))
+            return;
+        var needy = Least(truck) < _rules.ResupplyBelow && CanGive(truck, truck) ? truck : Neediest(truck);
+        if (needy == null)
             return;
         foreach (var shell in needy.Guns.SelectMany(p => p.Weapons).SelectMany(w => w.Shells).Distinct())
         {
