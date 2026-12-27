@@ -109,8 +109,8 @@ now, and keep every figure they were saved with.
 
 ## The Design screen
 
-`DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units* and
-*Ground Kit*. *All designs* has tiles of each kind, and of missiles.
+`DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units*,
+*Ground Kit* and *Ground Groups* (the [builder](ground-combat-tables.md#groups-and-formations) of the Ground Forces panel). *All designs* has tiles of each kind, and of missiles.
 
 - **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
   *Put it in a group* leads back.

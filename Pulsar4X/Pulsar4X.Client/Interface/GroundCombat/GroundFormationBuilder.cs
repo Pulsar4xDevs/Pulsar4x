@@ -19,6 +19,8 @@ internal sealed class GroundFormationBuilder
     bool _formation;
     /// <summary>The faction's own that is being changed; empty for a new one.</summary>
     string _id = "";
+    /// <summary>The group or formation that was put on the table last.</summary>
+    string _from = "";
     string _name = "";
     /// <summary>Of a group its unit designs, of a formation its groups, by id; and a formation's other formations.</summary>
     Dictionary<string, int> _parts = new(), _formations = new();
@@ -26,6 +28,8 @@ internal sealed class GroundFormationBuilder
     /// <summary>What the last save or delete came to, set on whichever thread it ends.</summary>
     volatile string? _savedId;
     volatile bool _deleted;
+    /// <summary>Goes up when something else is put on the table, so that what an order for the last one came to is not taken for it.</summary>
+    volatile int _table;
 
     public void NewGroup(string design)
     {
@@ -33,12 +37,34 @@ internal sealed class GroundFormationBuilder
         _changed = true;
     }
 
-    void Start(bool formation, string id, string name, Dictionary<string, int> parts, Dictionary<string, int> formations)
-        => (_formation, _id, _name, _parts, _formations, _changed, _started) = (formation, id, name, parts, formations, false, true);
+    /// <summary>Puts a group on the table, or a new one when the id is null. One that is there already stays, with its changes.</summary>
+    public void Open(string? group, GroundForcesView forces)
+    {
+        if (_started && !_formation && _changed && (group ?? "") == (_id.Length > 0 ? _id : _from))
+            return;
+        if (group == null)
+            Start(false, "", "", new(), new());
+        else if (forces.GroupDesigns.FirstOrDefault(g => g.Id == group && !g.Deleted) is { } found)
+            Open(found);
+    }
+
+    /// <summary>With nothing on the table yet, begins a group.</summary>
+    public void Resume()
+    {
+        if (!_started)
+            Start(false, "", "", new(), new());
+    }
+
+    void Start(bool formation, string id, string name, Dictionary<string, int> parts, Dictionary<string, int> formations, string from = "")
+    {
+        (_formation, _id, _name, _parts, _formations, _changed, _started, _from) = (formation, id, name, parts, formations, false, true, from);
+        _table++;
+        (_savedId, _deleted) = (null, false);
+    }
 
     /// <summary>Puts one on the table: one's own to change, another's as the beginning of a new one.</summary>
-    void Open(GroundGroupDesignView group) => Start(false, group.Yours ? group.Id : "", group.Yours ? group.Name : "", new(group.Units), new());
-    void Open(GroundFormationView formation) => Start(true, formation.Yours ? formation.Id : "", formation.Yours ? formation.Name : "", new(formation.Groups), new(formation.Formations));
+    void Open(GroundGroupDesignView group) => Start(false, group.Yours ? group.Id : "", group.Yours ? group.Name : "", new(group.Units), new(), group.Id);
+    void Open(GroundFormationView formation) => Start(true, formation.Yours ? formation.Id : "", formation.Yours ? formation.Name : "", new(formation.Groups), new(formation.Formations), formation.Id);
 
     /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="raise"/> opens the raise form with a group or formation in it.</summary>
     public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
@@ -74,15 +100,16 @@ internal sealed class GroundFormationBuilder
         if (Kit.Button("New formation", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(true, "", "", new(), new());
         Kit.Tip("A company, a battalion, an army: groups and other formations under one name.");
-        foreach (var formation in forces.Formations)
-            if (Row("formation-" + formation.Id, formation.Name, formation.Yours, Contents(forces, formation.Groups, formation.Formations), _formation && _id == formation.Id))
+        // One's own first: under all those of the game data they would be out of sight.
+        foreach (var formation in forces.Formations.OrderBy(f => !f.Yours))
+            if (Row("formation-" + formation.Id, formation.Name, formation.Yours, WithSpeed(SpeedOf(forces, formation), Contents(forces, formation.Groups, formation.Formations)), _formation && _id == formation.Id))
                 Open(formation);
         Kit.Eyebrow("Groups");
         if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(false, "", "", new(), new());
         Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
-        foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted))
-            if (Row("group-" + group.Id, group.Name, group.Yours, Contents(forces, group), !_formation && _id == group.Id))
+        foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted).OrderBy(g => !g.Yours))
+            if (Row("group-" + group.Id, group.Name, group.Yours, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
                 Open(group);
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -100,6 +127,17 @@ internal sealed class GroundFormationBuilder
         return clicked;
     }
 
+    /// <summary>A speed in a fight as the unit designer has it; empty for nothing.</summary>
+    static string Speed(double? ms) => ms is { } speed ? $"{speed * 3.6:0.0} km/h" : "";
+
+    internal static string SpeedOf(GroundForcesView forces, GroundGroupDesignView group) => Speed(forces.Slowest(group.Units.Keys)?.SpeedMs);
+
+    /// <summary>That of its slowest group.</summary>
+    internal static string SpeedOf(GroundForcesView forces, GroundFormationView formation)
+        => Speed(forces.Slowest(forces.GroupDesigns.Where(g => formation.AllGroups.ContainsKey(g.Id)).SelectMany(g => g.Units.Keys))?.SpeedMs);
+
+    internal static string WithSpeed(string speed, string text) => speed.Length > 0 ? $"{speed}  ·  {text}" : text;
+
     internal static string Contents(GroundForcesView forces, GroundGroupDesignView group)
         => string.Join(", ", group.Units.Select(u => $"{u.Value} x {forces.Designs.FirstOrDefault(d => d.Id == u.Key)?.Name ?? u.Key}"));
 
@@ -112,7 +150,9 @@ internal sealed class GroundFormationBuilder
     void Table(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
     {
         string what = _formation ? "formation" : "group";
-        Kit.Eyebrow(_id.Length > 0 ? $"Change your {what}" : $"A new {what}");
+        // One that was deleted since, in the Design panel, is saved as a new one.
+        bool saved = _formation ? forces.Formations.Any(f => f.Id == _id) : forces.GroupDesigns.Any(g => g.Id == _id && !g.Deleted);
+        Kit.Eyebrow(saved ? $"Change your {what}" : $"A new {what}");
         Kit.BeginCard("formation-save", padding: 12);
         ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
         if (ImGui.InputTextWithHint("##formation-name", $"Name of the {what}", ref _name, 60))
@@ -131,6 +171,8 @@ internal sealed class GroundFormationBuilder
             int most = forces.Raising.MostGroupsInArmy;
             problem = number == 0 ? "Put a group or a formation in it." : "";
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
+            if (groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
+                Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
             if (number > most)
                 Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
         }
@@ -141,19 +183,25 @@ internal sealed class GroundFormationBuilder
                 : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
                 : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
             Kit.Wrapped($"{people} of {forces.Raising.MostPeopleInGroup} soldiers, {vehicles} of {forces.Raising.MostVehiclesInGroup} vehicles and guns. It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
+            if (forces.Slowest(_parts.Keys) is { } slowest)
+            {
+                bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
+                Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
+                Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+            }
         }
         if (problem.Length == 0 && _name.Trim().Length == 0)
             problem = "Give it a name to save it.";
         if (problem.Length > 0)
             Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
 
-        if (Kit.Button(_id.Length > 0 ? "Save the changes" : $"Save the {what}", Kit.Tone.Primary, Kit.Glyph.Check, enabled: problem.Length == 0 && (_changed || _id.Length == 0)))
-            Watch(client, Save(client, _id), order, id => _savedId = id);
-        if (_id.Length > 0)
+        if (Kit.Button(saved ? "Save the changes" : $"Save the {what}", Kit.Tone.Primary, Kit.Glyph.Check, enabled: problem.Length == 0 && (_changed || !saved)))
+            Watch(client, Save(client, saved ? _id : ""), order, id => _savedId = id);
+        if (saved)
         {
             Kit.SameLineIfFits(120);
             if (Kit.Button("Copy", Kit.Tone.Secondary, height: 0))
-                (_id, _name, _changed) = ("", "", true);
+                (_id, _from, _name, _changed) = ("", "", "", true);
             Kit.Tip("A new one with the same contents, under another name.");
             Kit.SameLineIfFits(120);
             if (Kit.Button("Delete", Kit.Tone.Ghost))
@@ -184,14 +232,14 @@ internal sealed class GroundFormationBuilder
             Kit.Eyebrow("Groups in it");
             // A deleted one that is in it can still be taken out.
             foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted || _parts.ContainsKey(g.Id)))
-                Part("group", group.Id, group.Name, Contents(forces, group), _parts, 60, true);
+                Part("group", group.Id, group.Name, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), _parts, 60, true);
         }
         else
             foreach (bool soldiers in new[] { true, false })
             {
                 Kit.Eyebrow(soldiers ? "Soldiers in it" : "Vehicles and guns in it");
                 foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (!d.Deleted || _parts.ContainsKey(d.Id))))
-                    Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), "", _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
+                    Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), soldiers ? "" : Speed(design.SpeedMs), _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
             }
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -200,8 +248,9 @@ internal sealed class GroundFormationBuilder
         ? new SaveGroundFormationCommand(client.Session.FactionId, new GroundFormationSpec(id, _name, new Dictionary<string, int>(_parts), new Dictionary<string, int>(_formations)))
         : new SaveGroundGroupCommand(client.Session.FactionId, new GroundGroupSpec(id, _name, new Dictionary<string, int>(_parts)));
 
-    static void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done)
+    void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done)
     {
+        int table = _table;
         var sent = client.SubmitCommandAsync(command);
         order(sent);
         sent.ContinueWith(s =>
@@ -209,7 +258,8 @@ internal sealed class GroundFormationBuilder
             if (!s.Result.Accepted)
                 return;
             GroundForcesSource.Refresh();
-            done(s.Result.CommandId ?? "");
+            if (table == _table)
+                done(s.Result.CommandId ?? "");
         }, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
     }
 

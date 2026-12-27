@@ -968,7 +968,8 @@ namespace Pulsar4X.Factions
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));
         }
 
-        public static void AutoSaveGroundGroup(Game game, Entity faction, GroundGroupSpec spec)
+        /// <param name="before">What the group was called until now; null for a new one.</param>
+        public static void AutoSaveGroundGroup(Game game, Entity faction, GroundGroupSpec spec, string? before)
         {
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
@@ -987,10 +988,38 @@ namespace Pulsar4X.Factions
                 Name = spec.Name.Trim(),
                 Members = encodedMembers,
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundGroups, entry, g => g.Name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (before != null)
+                {
+                    // One that was saved with a unit design has an entry of its own now.
+                    foreach (var design in p.GroundDesigns.Where(d => SameName(d.Name, before)))
+                        design.Members = 0;
+                    if (!SameName(before, entry.Name))
+                    {
+                        p.GroundGroups.RemoveAll(g => SameName(g.Name, before));
+                        foreach (var formation in p.GroundFormations)
+                            formation.Groups = Renamed(formation.Groups, before, entry.Name);
+                    }
+                }
+                FactionProfileData.UpsertByName(p.GroundGroups, entry, g => g.Name);
+            });
         }
 
-        public static void AutoSaveGroundFormation(Game game, Entity faction, GroundFormationSpec spec)
+        /// <summary>The parts of a saved formation, with the new name of one of them.</summary>
+        private static Dictionary<string, int> Renamed(Dictionary<string, int> parts, string before, string name)
+        {
+            var renamed = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (part, count) in parts)
+            {
+                string key = SameName(part, FactionProfileStore.CustomNamePrefix + before) ? FactionProfileStore.CustomNamePrefix + name : part;
+                renamed[key] = renamed.GetValueOrDefault(key) + count;
+            }
+            return renamed;
+        }
+
+        /// <param name="before">What the formation was called until now; null for a new one.</param>
+        public static void AutoSaveGroundFormation(Game game, Entity faction, GroundFormationSpec spec, string? before)
         {
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
@@ -1019,7 +1048,16 @@ namespace Pulsar4X.Factions
                 Groups = encodedGroups,
                 Formations = encodedFormations,
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundFormations, entry, f => f.Name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (before != null && !SameName(before, entry.Name))
+                {
+                    p.GroundFormations.RemoveAll(f => SameName(f.Name, before));
+                    foreach (var formation in p.GroundFormations)
+                        formation.Formations = Renamed(formation.Formations, before, entry.Name);
+                }
+                FactionProfileData.UpsertByName(p.GroundFormations, entry, f => f.Name);
+            });
         }
 
         // ---- Designs deleted in the game ---------------------------------------------------------------------------------
@@ -1065,6 +1103,36 @@ namespace Pulsar4X.Factions
                 // A formation can have the group that is saved with a design.
                 if (!p.GroundGroups.SelectMany(g => g.Members.Keys).Concat(p.GroundFormations.SelectMany(f => f.Groups.Keys)).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
                     p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+            });
+        }
+
+        public static void ForgetGroundGroup(Game game, Entity faction, string name)
+        {
+            if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || game.StartingGameData.GroundGroups.Values.Any(g => !g.Deleted && g.OwnerFactionId == faction.Id && SameName(g.Name, name)))
+                return;
+            info.ProfileState?.PendingGroundGroups?.RemoveAll(g => SameName(g.Name, name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (p.GroundFormations.SelectMany(f => f.Groups.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
+                    return;
+                p.GroundGroups.RemoveAll(g => SameName(g.Name, name));
+                // One that was saved with a unit design comes with the design's entry.
+                foreach (var design in p.GroundDesigns.Where(d => SameName(d.Name, name)))
+                    design.Members = 0;
+            });
+        }
+
+        public static void ForgetGroundFormation(Game game, Entity faction, string name)
+        {
+            if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || game.StartingGameData.GroundFormations.Values.Any(f => f.OwnerFactionId == faction.Id && SameName(f.Name, name)))
+                return;
+            info.ProfileState?.PendingGroundFormations?.RemoveAll(f => SameName(f.Name, name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (!p.GroundFormations.SelectMany(f => f.Formations.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
+                    p.GroundFormations.RemoveAll(f => SameName(f.Name, name));
             });
         }
 

@@ -30,7 +30,9 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
-    readonly GroundFormationBuilder _builder = new();
+    GroundFormationBuilder _builder = new();
+    /// <summary>The game whose groups are in the builder.</summary>
+    IGameClient? _client;
     readonly GroundFlatMap _map = new();
     /// <summary>What the army of the form has, of groups and of formations.</summary>
     readonly Dictionary<string, int> _groups = new(), _formations = new();
@@ -71,9 +73,53 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>Begins a group with a unit design in it.</summary>
     internal void OpenGroupOf(string design)
     {
-        _builder.NewGroup(design);
+        Builder().NewGroup(design);
         Open(View.Formations);
     }
+
+    GroundFormationBuilder Builder()
+    {
+        if (_uiState.GameClient != _client)
+            (_client, _builder) = (_uiState.GameClient, new());
+        return _builder;
+    }
+
+    /// <summary>Puts a group in the builder, or a new one when the id is null, without showing this panel.</summary>
+    internal void EditGroup(string? group)
+    {
+        if (_uiState.GameClient is { } client)
+            Builder().Open(group, GroundForcesSource.Get(client));
+    }
+
+    internal void ResumeBuilder() => Builder().Resume();
+
+    /// <summary>The builder inside another window (the Design panel). It is the same one as here, with what is on its table.</summary>
+    internal void DrawBuilder()
+    {
+        if (_uiState.GameClient is not { } client)
+            return;
+        Kit.PushBody();
+        var forces = GroundForcesSource.Get(client);
+        if (forces.Reason.Length > 0)
+            Kit.Empty("ground-group-none", Kit.Glyph.Army, "No ground forces", forces.Reason);
+        else
+        {
+            _refusal.Draw(0);
+            Build(client, forces);
+        }
+        Kit.PopFont();
+    }
+
+    void Build(IGameClient client, GroundForcesView forces) => Builder().Draw(client, forces, Watch, id =>
+    {
+        // An army of this, and nothing else.
+        bool formation = forces.Formations.Any(f => f.Id == id);
+        _formations.Clear();
+        foreach (var group in forces.GroupDesigns)
+            _groups[group.Id] = 0;
+        (formation ? _formations : _groups)[id] = 1;
+        Open(View.Raise);
+    });
 
     /// <summary>The builder needs the room of the whole map area.</summary>
     internal bool DesignerShown => IsActive && _view == View.Formations;
@@ -135,16 +181,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         }
         if (_view == View.Formations)
         {
-            _builder.Draw(client, forces, Watch, id =>
-            {
-                // An army of this, and nothing else.
-                bool formation = forces.Formations.Any(f => f.Id == id);
-                _formations.Clear();
-                foreach (var group in forces.GroupDesigns)
-                    _groups[group.Id] = 0;
-                (formation ? _formations : _groups)[id] = 1;
-                _view = View.Raise;
-            });
+            Build(client, forces);
             return;
         }
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
@@ -512,10 +549,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         int most = forces.Raising.MostGroupsInArmy;
         Kit.Eyebrow("Its formations");
         foreach (var formation in forces.Formations)
-            Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations), most);
+            Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most);
         Kit.Eyebrow("Its other groups");
         foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted))
-            Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles", most);
+            Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
             _view = View.Formations;
 

@@ -194,6 +194,7 @@ Min clicks from MAP. "+E" = needs the entity on screen (or found in Selector).
 | FeedbackWindow | Feedback/FeedbackWindow.cs | K:F8 (PulsarMainWindow.cs:160-166; works in and out of game unless typing); main menu "Send Feedback... (F8)" (1); on quit (TryHoldQuit) | F8 | F8 |
 | Quickstart | MainMenuItems.cs:57-65 | main menu (1) | 1 + Esc | – |
 | GroundUnitDesignWindow, GroundKitDesignWindow (added 2026-12-27) | Interface/GroundCombat/ | Design (K:0) → tab Ground Units or Ground Kit; Ground Forces → "Open Ground Unit Designer" | 2 | – |
+| GroundFormationBuilder (in GroundForcesWindow) | Interface/GroundCombat/ | Ground Forces (K:=) → Formations; Design (K:0) → tab Ground Groups, or All designs → Ground Groups → a tile | 2 | – |
 | ComponentDesignWindow (host) | Host/Designer/ComponentDesignWindow.cs | Toolbar #1 (1); K:1; MissileDesign "Open Component Designer" (Host/Designer/MissileDesignWindow.cs:200-201) | 1 | K:1 |
 | ShipDesignWindow (host) | Host/Designer/ShipDesignWindow.cs | Toolbar #2 (1); K:2 | 1 | K:2 |
 | MissileDesignWindow (host) | Host/Designer/MissileDesignWindow.cs | Toolbar #3 (1) | 1 | – |

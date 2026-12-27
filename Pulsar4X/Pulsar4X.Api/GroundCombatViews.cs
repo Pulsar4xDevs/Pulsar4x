@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Pulsar4X.Api;
 
@@ -29,6 +30,10 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundKitTemplateView> KitTemplates { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
+
+    /// <summary>The slowest of some unit designs, by id: a group of them stays together, at its speed. Null when there is none of them.</summary>
+    public GroundDesignView? Slowest(IEnumerable<string> units) => Designs.Where(d => units.Contains(d.Id)).MinBy(d => d.SpeedMs);
+
     /// <summary>The names of the goods that armies cost, by cargo id.</summary>
     public IReadOnlyDictionary<string, string> GoodNames { get; init; } = new Dictionary<string, string>();
 }
@@ -182,6 +187,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
+    public double SpeedMs { get; init; }
 }
 
 /// <summary>A design as a player has put it together.</summary>

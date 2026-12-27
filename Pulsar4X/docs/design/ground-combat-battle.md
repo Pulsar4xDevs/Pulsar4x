@@ -132,7 +132,8 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
     designers do.
 - **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
-  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons and engines](ground-kit-templates.md).
+  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons and engines](ground-kit-templates.md),
+  and *Ground Groups* has the builder of *Formations*.
 - **Armies on the globe.** On the system map a planet of 48 pixels radius or more, the size from which its colonies are marked, has the faction's armies on it
   (`ArmyGlobeLayer`). An army is the infantry symbol over its place, blue for one's own. Its way over land is a line with arrowheads to the goal, and what it
   is about there hangs under the goal as a round badge; an army that stays has the badge beside it. A broken line is where an army goes when it has

@@ -150,7 +150,8 @@ public partial class ArmyTests
             // One tile below the other: where the first begins, and where its right edge is.
             panel.SetKindForTest(3);
             screen.Frame(3);
-            float y = 160;
+            // Under the switches, whose rows change what is listed.
+            float y = 280;
             for (; y < 500 && !panel.DesignerShown; y += 20)
                 screen.Click(300, y);
             Assert.That(panel.DesignerShown, Is.True, "a click on the tile opens it");

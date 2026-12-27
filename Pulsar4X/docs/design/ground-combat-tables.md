@@ -107,15 +107,18 @@ One hit of a rifle from ahead, share of the hits, each over the uniform:
 
 ### Groups and formations
 
-*Formations* in the Ground Forces panel (`GroundFormationBuilder`; the rules are in `GroundFormations`).
+*Formations* in the Ground Forces panel, and *Ground Groups* on the Design screen, where each group has a tile (`GroundFormationBuilder`; the
+rules are in `GroundFormations`). Both show the same builder, with the same group on the table.
 
-- A **group** has up to 12 people on foot and 4 vehicles or guns (`Raising`), of any designs. It stays together in a battle.
+- A **group** has up to 12 people on foot and 4 vehicles or guns (`Raising`), of any designs. It stays together in a battle, at the speed of
+  its slowest (`ClashRunner.SpeedOf` of each design), which is shown in km/h wherever groups are listed. A formation shows its slowest group's.
 - A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
   and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
   a sentence that says which way it goes round.
 - Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,
-  except what a formation holds and groups that an army or a battle still has.
+  except what a formation holds and groups that an army or a battle still has. A changed one keeps its id, and in the faction profile it
+  takes the place of what it was, also under a new name. A group or formation of the game data begins a new one.
 
 ### The 3D view
 

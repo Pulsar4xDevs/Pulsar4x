@@ -470,6 +470,55 @@ public class FactionProfileLibraryTests
     }
 
     [Test]
+    public void AChangedGroundGroup_ReplacesItsOldSelfInTheProfile_AndADeletedOneLeavesIt()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Regroup", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+        string Done(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        string Group(string id, string name, params (string Design, int Count)[] members)
+            => Done(new SaveGroundGroupCommand(faction.Id, new GroundGroupSpec(id, name, members.ToDictionary(m => m.Design, m => m.Count))));
+        string Formation(string id, string name, Dictionary<string, int> groups, Dictionary<string, int> formations)
+            => Done(new SaveGroundFormationCommand(faction.Id, new GroundFormationSpec(id, name, groups, formations)));
+
+        // A group of its own, and one that was saved with a unit design.
+        string squad = Group("", "Squad", ("rifle-soldier", 4)), spare = Group("", "Spare", ("tank", 1));
+        string trooper = Done(new SaveGroundDesignCommand(faction.Id, new GroundDesignSpec("Trooper", "species-human", kit.Game.StartingGameData.GroundDesigns["rifle-soldier"].Components, 6)));
+        string company = Formation("", "Company", new() { [squad] = 2, [trooper] = 1 }, new());
+        Formation("", "Battalion", new(), new() { [company] = 3 });
+
+        Assert.That(Group(squad, "Big squad", ("rifle-soldier", 8)), Is.EqualTo(squad));
+        Assert.That(Group(trooper, "Trooper", (trooper, 3), ("tank", 1)), Is.EqualTo(trooper));
+        Assert.That(Formation(company, "Big company", new() { [squad] = 2, [trooper] = 1 }, new()), Is.EqualTo(company));
+        Done(new DeleteGroundFormationCommand(faction.Id, spare));
+
+        var disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.GroundGroups.Select(g => g.Name), Is.EquivalentTo(new[] { "Big squad", "Trooper" }));
+        Assert.That(disk.GroundFormations.Select(f => f.Name), Is.EquivalentTo(new[] { "Big company", "Battalion" }));
+
+        // The next campaign has them as they were changed, and nothing of what they were.
+        var next = OrdnanceTestKit.Quickstart();
+        FactionProfileLibrary.AttachAndApply(next.Game, next.Faction, _tempDir, folder);
+        var data = next.Game.StartingGameData;
+        var groups = data.GroundGroups.Values.Where(g => g.OwnerFactionId == next.Faction.Id).ToDictionary(g => g.Name);
+        Assert.That(groups.Keys, Is.EquivalentTo(new[] { "Big squad", "Trooper" }));
+        Assert.That(groups["Big squad"].Members, Is.EquivalentTo(new Dictionary<string, int> { ["rifle-soldier"] = 8 }));
+        Assert.That(groups["Trooper"].Members.ToDictionary(m => data.GroundDesigns[m.Key].Name, m => m.Value), Is.EquivalentTo(new Dictionary<string, int> { ["Trooper"] = 3, [data.GroundDesigns["tank"].Name] = 1 }));
+        var formations = data.GroundFormations.Values.Where(f => f.OwnerFactionId == next.Faction.Id).ToDictionary(f => f.Name);
+        Assert.That(formations["Big company"].Groups, Is.EquivalentTo(new Dictionary<string, int> { [groups["Big squad"].UniqueID] = 2, [groups["Trooper"].UniqueID] = 1 }));
+        Assert.That(formations["Battalion"].Formations, Is.EquivalentTo(new Dictionary<string, int> { [formations["Big company"].UniqueID] = 3 }));
+        Assert.That(InfoOf(next.Faction).ProfileState!.PendingCount, Is.EqualTo(0));
+    }
+
+    [Test]
     public void ToggleOff_SkipsImportAndAutoSave_UntilReEnabled()
     {
         var kit = OrdnanceTestKit.Quickstart();

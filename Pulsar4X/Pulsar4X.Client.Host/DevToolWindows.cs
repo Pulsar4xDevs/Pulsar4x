@@ -12,7 +12,7 @@ namespace Pulsar4X.Client.Host;
 /// </summary>
 public static class DevToolWindows
 {
-    /// <summary>The Design panel's Ground Units and Ground Kit tabs.</summary>
+    /// <summary>The Design panel's Ground Units, Ground Kit and Ground Groups tabs.</summary>
     internal static void RegisterGroundDesigners(GlobalUIState state)
     {
         state.RegisterDevTool(new DevToolRegistration(
@@ -33,6 +33,18 @@ public static class DevToolWindows
         {
             OpenDesign = id => GroundKitDesignWindow.GetInstance().Open(id),
             DrawDesigner = () => GroundKitDesignWindow.GetInstance().DrawEmbedded(),
+        });
+
+        // The builder of the Ground Forces panel.
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundGroup, "Put a ground group together",
+            () => GroundForcesWindow.GetInstance().ToggleActive(),
+            () => GroundForcesWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundForcesWindow.GetInstance().EditGroup(id),
+            ResumeDesign = () => GroundForcesWindow.GetInstance().ResumeBuilder(),
+            DrawDesigner = () => GroundForcesWindow.GetInstance().DrawBuilder(),
         });
     }
 

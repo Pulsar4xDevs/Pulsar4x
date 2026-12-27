@@ -94,7 +94,7 @@ public partial class ArmyTests
         foreach (float width in new[] { 420f, 1200f })
         {
             panelWidth.SetValue(null, width);
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 7; i++)
             {
                 panel.SetKindForTest(i);
                 screen.Frame(3);

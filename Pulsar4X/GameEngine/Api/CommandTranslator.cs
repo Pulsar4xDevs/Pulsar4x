@@ -4326,7 +4326,23 @@ namespace Pulsar4X.Engine.Api
             if (commanded.Id != faction.Id)
                 return CommandResult.Reject("Unit designs, ground kit, groups and formations are one's own faction's.");
             if (command is DeleteGroundFormationCommand delete)
-                return GroundFormations.Delete(_game, faction.Id, delete.Id) is { } needed ? CommandResult.Reject(needed) : CommandResult.Ok(delete.Id);
+            {
+                var (goneGroup, goneFormation) = (_game.StartingGameData.GroundGroups.GetValueOrDefault(delete.Id), _game.StartingGameData.GroundFormations.GetValueOrDefault(delete.Id));
+                if (GroundFormations.Delete(_game, faction.Id, delete.Id) is { } needed)
+                    return CommandResult.Reject(needed);
+                if (goneFormation != null)
+                    Pulsar4X.Factions.FactionProfileLibrary.ForgetGroundFormation(_game, faction, goneFormation.Name);
+                else
+                    Pulsar4X.Factions.FactionProfileLibrary.ForgetGroundGroup(_game, faction, goneGroup!.Name);
+                return CommandResult.Ok(delete.Id);
+            }
+            // What the group or formation that is changed was called before.
+            string? before = command switch
+            {
+                SaveGroundGroupCommand save => _game.StartingGameData.GroundGroups.GetValueOrDefault(save.Group.Id)?.Name,
+                SaveGroundFormationCommand save => _game.StartingGameData.GroundFormations.GetValueOrDefault(save.Formation.Id)?.Name,
+                _ => null,
+            };
             string problem;
             string? id = command switch
             {
@@ -4343,10 +4359,10 @@ namespace Pulsar4X.Engine.Api
                         Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundKit(faction, saveKit.Kit);
                         break;
                     case SaveGroundGroupCommand saveGroup:
-                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundGroup(_game, faction, saveGroup.Group);
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundGroup(_game, faction, saveGroup.Group, before);
                         break;
                     case SaveGroundFormationCommand saveForm:
-                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundFormation(_game, faction, saveForm.Formation);
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundFormation(_game, faction, saveForm.Formation, before);
                         break;
                     case SaveGroundDesignCommand saveDesign:
                         Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundDesign(_game, faction, saveDesign.Design);
