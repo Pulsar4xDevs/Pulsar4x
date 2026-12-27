@@ -64,7 +64,7 @@ namespace Pulsar4X.Industry
         /// one removed in this pass frees its parts in the same pass.
         /// <para>An obsolete ship design is kept while a ship of it exists, or a job, finished hull, launch pad or launch
         /// queue entry names it (a build, a refit's target or a scrap).</para>
-        /// <para>An obsolete component design is kept while any ship design the faction still lists uses it, or a copy
+        /// <para>An obsolete component design is kept while any ship or missile design the faction still lists uses it, or a copy
         /// exists anywhere: installed on a ship or colony, stored or crated in any store or hold, held in a cargo
         /// transfer, or named by a job (its build, an input, a refit's part, a recycle), the installation queue, a
         /// bootstrap order, or a lab's research queue (its design tech).</para>
@@ -96,6 +96,9 @@ namespace Pulsar4X.Industry
             // Every ship design still listed (current, or obsolete and still in use) keeps its parts.
             var inDesigns = new HashSet<string>(info.ShipDesigns.Values.Where(d => d.Components != null)
                 .SelectMany(d => d.Components.Select(c => c.design.UniqueID)));
+            // A missile design is built from its parts, by their ids.
+            inDesigns.UnionWith(info.MissileDesigns.Values.Where(d => d.Components != null)
+                .SelectMany(d => d.Components.Select(c => c.design.UniqueID)));
             foreach (var part in parts)
             {
                 if (inDesigns.Contains(part.UniqueID) || InUse(uses, faction.Id, part, part.UniqueID)
@@ -113,7 +116,9 @@ namespace Pulsar4X.Industry
                     info.Data.LockedTechs.Remove(part.TechID);
                 }
                 removed.Add(part.UniqueID);
-                Publish(faction, at, part.Name);
+                // One that the player deleted is gone already, as far as they know.
+                if (!part.IsDeleted)
+                    Publish(faction, at, part.Name);
             }
             return removed;
         }

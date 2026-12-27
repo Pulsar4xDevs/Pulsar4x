@@ -112,6 +112,8 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Yours { get; init; }
     public string Template { get; init; } = "";
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
+    /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
+    public bool Deleted { get; init; }
 }
 
 /// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
@@ -166,7 +168,11 @@ public sealed record GroundDamageTargetView(string Label, string Name);
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
 /// <param name="Members">How many of it are in the group that has nothing else; 1 when there is none.</param>
 /// <param name="Yours">Designed by this faction, not part of the game data.</param>
-public sealed record GroundDesignView(string Id, string Name, string Species, IReadOnlyList<string> Components, int Members, bool Yours);
+public sealed record GroundDesignView(string Id, string Name, string Species, IReadOnlyList<string> Components, int Members, bool Yours)
+{
+    /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
+    public bool Deleted { get; init; }
+}
 
 /// <summary>A design as a player has put it together.</summary>
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
@@ -300,6 +306,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
 {
     /// <summary>How many of each design are in it, by design id.</summary>
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
+    /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
+    public bool Deleted { get; init; }
 }
 
 /// <summary>A company, battalion or the like.</summary>

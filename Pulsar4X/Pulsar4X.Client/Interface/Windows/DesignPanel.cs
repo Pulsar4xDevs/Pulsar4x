@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
@@ -164,9 +165,9 @@ namespace Pulsar4X.Client
             var facilities = designs.Designs.Where(d => facilityTemplates.Contains(d.TemplateId)).ToList();
             var missiles = designs.MissileDesigns;
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
-            var units = forces.Designs.Where(d => d.Yours).ToList();
+            var units = forces.Designs.Where(d => d.Yours && !d.Deleted).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Yours && c.Template.Length > 0).ToList();
+            var kit = forces.Components.Where(c => c.Yours && !c.Deleted && c.Template.Length > 0).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
             if (TutorialHighlight.Targets("design-new:component-design"))
@@ -447,7 +448,8 @@ namespace Pulsar4X.Client
                 if (i % columns != 0) ImGui.SameLine(0, 10);
                 bool clicked = Kit.BeginTile("part-" + p.Id, size, out var min, out bool hovered);
                 var dl = ImGui.GetWindowDrawList();
-                float right = hovered ? 40 : 14;
+                bool asked = _confirmDelete == p.Id;
+                float right = hovered && !asked ? 68 : 14;
                 Kit.TextFit(min + new Vector2(14, 12), p.Name, w - 14 - right, p.IsObsolete ? Kit.Muted : Kit.Text);
                 string type = TypeOf(p);
                 Kit.TextFit(min + new Vector2(14, 34), p.IsObsolete ? $"{type}  ·  obsolete" : $"{type}  ·  {p.TemplateName}", w - 28, Kit.Faint, Kit.SmallPx);
@@ -457,26 +459,75 @@ namespace Pulsar4X.Client
                 if (p.IsPrefab) facts.Add("prefab");
                 else if (p.IsCrate) facts.Add("ships as a crate");
                 else if (p.IsSiteOnly) facts.Add("built on site");
-                Kit.TextFit(min + new Vector2(14, 56), string.Join("  ·  ", facts), w - 28, Kit.Muted, Kit.SmallPx);
+                if (!asked)
+                    Kit.TextFit(min + new Vector2(14, 56), string.Join("  ·  ", facts), w - 28, Kit.Muted, Kit.SmallPx);
                 Kit.Tip($"{p.Name}: {p.TemplateName}\nClick to open it in the designer.");
                 bool took = false;
-                if (hovered && _uiState.GameClient is { } client)
+                if ((hovered || asked) && _uiState.GameClient is { } client)
                 {
-                    var save = ImGui.GetCursorScreenPos();
-                    ImGui.SetCursorScreenPos(min + new Vector2(w - 34, 8));
-                    if (Kit.IconButton("##part-obsolete-" + p.Id, p.IsObsolete ? Kit.Glyph.Recycle : Kit.Glyph.Box,
-                            p.IsObsolete ? "Bring back into use" : "Mark obsolete: hidden from build and design lists", null, 24))
+                    if (!asked)
                     {
-                        client.SubmitCommandAsync(ObsoleteDesignUi.ToggleComponent(client.Session.FactionId, p.Id, p.IsObsolete));
-                        took = true;
+                        var save = ImGui.GetCursorScreenPos();
+                        ImGui.SetCursorScreenPos(min + new Vector2(w - 62, 8));
+                        if (Kit.IconButton("##part-obsolete-" + p.Id, p.IsObsolete ? Kit.Glyph.Recycle : Kit.Glyph.Box,
+                                p.IsObsolete ? "Bring back into use" : "Mark obsolete: hidden from build and design lists", null, 24))
+                        {
+                            client.SubmitCommandAsync(ObsoleteDesignUi.ToggleComponent(client.Session.FactionId, p.Id, p.IsObsolete));
+                            took = true;
+                        }
+                        took |= ImGui.IsItemHovered();
+                        ImGui.SetCursorScreenPos(save);
                     }
-                    took |= ImGui.IsItemHovered();
-                    ImGui.SetCursorScreenPos(save);
+                    took |= DeleteAction(client, p.Id, p.Name, "Those already built, and the ships and facilities that have it, keep working.",
+                        new DeleteComponentDesignCommand(client.Session.FactionId, p.Id), min, size);
                 }
                 Kit.EndTile(min, size);
                 if (clicked && !took)
                     OpenDesigner("component-design", p.Id);
             }
+        }
+
+        /// <summary>Delete, in the top corner of a small tile, and then the question whether it is meant. True when it took the click.</summary>
+        /// <param name="keeps">What goes on without the design, for the tooltip of the question.</param>
+        private bool DeleteAction(IGameClient client, string id, string name, string keeps, GameCommand delete, Vector2 min, Vector2 size)
+        {
+            bool took = false, asked = _confirmDelete == id;
+            var save = ImGui.GetCursorScreenPos();
+            if (asked)
+            {
+                string yes = "Yes, delete", no = "Keep";
+                float yw = Kit.Measure(yes, Kit.SmallPx).X + 22, nw = Kit.Measure(no, Kit.SmallPx).X + 22;
+                ImGui.SetCursorScreenPos(new Vector2(min.X + size.X - 12 - yw - nw - 6, min.Y + size.Y - 34));
+                if (Kit.Button(no + "##design-keep-" + id, Kit.Tone.Secondary, null, nw, 26, px: Kit.SmallPx))
+                {
+                    _confirmDelete = null;
+                    took = true;
+                }
+                ImGui.SameLine(0, 6);
+                if (Kit.Button(yes + "##design-delete-yes-" + id, Kit.Tone.Danger, null, yw, 26, px: Kit.SmallPx))
+                {
+                    client.SubmitCommandAsync(delete).ContinueWith(_ => GroundForcesSource.Refresh(), TaskContinuationOptions.ExecuteSynchronously);
+                    _confirmDelete = null;
+                    took = true;
+                }
+                string library = client.Galaxy?.ComponentDesigns is { ProfileLibraryEnabled: true, ActiveProfileName: { Length: > 0 } profile }
+                    ? $"\nIt leaves the design library of {profile} too, unless another design saved there has it." : "";
+                Kit.Tip($"Delete {name}? {keeps}{library}");
+            }
+            else
+            {
+                ImGui.SetCursorScreenPos(min + new Vector2(size.X - 34, 8));
+                if (Kit.IconButton("##design-delete-" + id, Kit.Glyph.Cross, "Delete this design", Kit.Danger, 24))
+                {
+                    _confirmDelete = id;
+                    took = true;
+                }
+            }
+            // A click on the corner's buttons is theirs, not the tile's.
+            took |= asked ? ImGui.IsMouseHoveringRect(new Vector2(min.X + size.X - 200, min.Y + size.Y - 38), min + size)
+                : ImGui.IsMouseHoveringRect(new Vector2(min.X + size.X - 38, min.Y), new Vector2(min.X + size.X, min.Y + 36));
+            ImGui.SetCursorScreenPos(save);
+            return took;
         }
 
         // ---- Ground units and their kit ---------------------------------------------------------------------------------
@@ -495,7 +546,8 @@ namespace Pulsar4X.Client
             }
             var names = forces.Components.Where(c => !c.ComesWithGun).ToDictionary(c => c.Id, c => c.Name);
             GroundTiles("ground-unit-", units, u => u.Id, u => u.Name, TypeOf,
-                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit);
+                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
+                "Units already raised from it, and groups that have it, keep it.", (faction, id) => new DeleteGroundDesignCommand(faction, id));
         }
 
         private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
@@ -511,24 +563,29 @@ namespace Pulsar4X.Client
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;
             }
-            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit);
+            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit,
+                "Unit designs that have it, and the units raised from them, keep it.", (faction, id) => new DeleteGroundKitDesignCommand(faction, id));
         }
 
-        private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer)
+        private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer,
+            string keeps, Func<int, string, GameCommand> delete)
         {
             var (columns, w) = Grid(240);
             var size = new Vector2(w, 84);
             for (int i = 0; i < items.Count; i++)
             {
                 if (i % columns != 0) ImGui.SameLine(0, 10);
-                bool clicked = Kit.BeginTile(id + idOf(items[i]), size, out var min, out _);
-                Kit.TextFit(min + new Vector2(14, 12), nameOf(items[i]), w - 28, Kit.Text);
+                string its = idOf(items[i]), name = nameOf(items[i]);
+                bool clicked = Kit.BeginTile(id + its, size, out var min, out bool hovered), asked = _confirmDelete == its;
+                Kit.TextFit(min + new Vector2(14, 12), name, w - (hovered && !asked ? 54 : 28), Kit.Text);
                 Kit.TextFit(min + new Vector2(14, 34), typeOf(items[i]), w - 28, Kit.Faint, Kit.SmallPx);
-                Kit.TextFit(min + new Vector2(14, 56), textOf(items[i]), w - 28, Kit.Muted, Kit.SmallPx);
-                Kit.Tip($"{nameOf(items[i])}: {textOf(items[i])}\nClick to open it in the designer.");
+                if (!asked)
+                    Kit.TextFit(min + new Vector2(14, 56), textOf(items[i]), w - 28, Kit.Muted, Kit.SmallPx);
+                Kit.Tip($"{name}: {textOf(items[i])}\nClick to open it in the designer.");
+                bool took = (hovered || asked) && _uiState.GameClient is { } client && DeleteAction(client, its, name, keeps, delete(client.Session.FactionId, its), min, size);
                 Kit.EndTile(min, size);
-                if (clicked)
-                    OpenDesigner(designer, idOf(items[i]));
+                if (clicked && !took)
+                    OpenDesigner(designer, its);
             }
         }
 

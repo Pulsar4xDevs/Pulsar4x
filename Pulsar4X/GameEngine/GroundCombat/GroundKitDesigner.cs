@@ -148,7 +148,7 @@ public static class GroundKitDesigner
         }
         string name = kit.Part.Name;
         problem = name.Length is 0 or > 60 ? "It needs a name of up to 60 letters."
-            : data.GroundComponents.Values.Any(c => (c.OwnerFactionId ?? factionId) == factionId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+            : data.GroundComponents.Values.Any(c => !c.Deleted && (c.OwnerFactionId ?? factionId) == factionId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is ground kit named {name} already. Give this one another name."
                 : kit.Problem;
         if (problem != "")
@@ -163,6 +163,22 @@ public static class GroundKitDesigner
         data.GroundRounds = rounds;
         data.GroundComponents = components;
         return kit.Part.UniqueID;
+    }
+
+    /// <summary>
+    /// Deletes a weapon, with its ammunition, or an engine of a faction's own. It is only taken off the lists: unit designs and battles go on
+    /// naming it. Null, or why it cannot be.
+    /// </summary>
+    internal static string? Delete(Game game, int factionId, string id)
+    {
+        var data = game.StartingGameData;
+        // Ammunition has no template: it goes with its weapon.
+        if (!data.GroundComponents.TryGetValue(id, out var part) || part.OwnerFactionId != factionId || part.Template == "" || part.Deleted)
+            return "You have no such ground kit.";
+        part.Deleted = true;
+        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && c.UniqueID.StartsWith(id + "-", StringComparison.Ordinal)))
+            load.Deleted = true;
+        return null;
     }
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,

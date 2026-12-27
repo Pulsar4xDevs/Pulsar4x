@@ -61,13 +61,13 @@ internal sealed class GroundUnitDesigner
     /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="group"/> begins a group with a design in it.</summary>
     public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
     {
-        if (forces.Components.Count == 0 || forces.Designs.Count == 0)
+        if (forces.Components.All(c => c.Deleted) || forces.Designs.All(d => d.Deleted))
         {
             Kit.Empty("designer-none", Kit.Glyph.Wrench, "Nothing to design with", "The game data have no ground components.");
             return;
         }
         if (_species == null)
-            StartFrom(forces.Designs[0], forces);
+            StartFrom(forces.Designs.First(d => !d.Deleted), forces);
         // A new name, the same numbers.
         var spec = new GroundDesignSpec("", _species!, _parts, 0);
         if (_shown == null || !Same(_shown, spec))
@@ -115,13 +115,13 @@ internal sealed class GroundUnitDesigner
     void Parts(GroundForcesView forces)
     {
         int kind = Soldier ? 0 : 1;
-        if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => d.Species != "" == (kind == 0)) is { } first)
+        if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species != "" == (kind == 0)) is { } first)
             StartFrom(first, forces);
         Kit.SameLineIfFits(220, 12);
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-from", forces.Designs.FirstOrDefault(d => d.Id == _from) is { } from ? "From: " + from.Name : "Start from a design..."))
         {
-            foreach (var design in forces.Designs.Where(d => d.Species != "" == Soldier))
+            foreach (var design in forces.Designs.Where(d => !d.Deleted && d.Species != "" == Soldier))
                 if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))
                     StartFrom(design, forces);
             ImGui.EndCombo();
@@ -137,7 +137,8 @@ internal sealed class GroundUnitDesigner
 
         foreach (var (part, title) in Soldier ? _soldierParts : _vehicleParts)
         {
-            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier && !c.ComesWithGun).OrderBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg).ToList();
+            // A deleted one that came with the design on the table is shown, to be taken off: no new design can have it.
+            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier && !c.ComesWithGun && (!c.Deleted || _parts.Contains(c.Id))).OrderBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg).ToList();
             if (choice.Count == 0)
                 continue;
             // One hull, and one weapon in a soldier's hands: another takes its place. What is worn is worn once.
@@ -214,8 +215,8 @@ internal sealed class GroundUnitDesigner
 
     void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
     {
-        if (forces.Designs.All(d => d.Id != _against))
-            _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
+        if (forces.Designs.All(d => d.Id != _against || d.Deleted))
+            _against = (forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species == "") ?? forces.Designs.First(d => !d.Deleted)).Id;
         Picture?.Draw(_shown!, _against);
         // Right under the picture, or a shot would be fired out of sight.
         TestFire(client, forces);
@@ -272,7 +273,7 @@ internal sealed class GroundUnitDesigner
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-against", forces.Designs.First(d => d.Id == _against).Name))
         {
-            foreach (var design in forces.Designs)
+            foreach (var design in forces.Designs.Where(d => !d.Deleted))
                 if (ImGui.Selectable($"{design.Name}##{design.Id}", design.Id == _against))
                     _against = design.Id;
             ImGui.EndCombo();

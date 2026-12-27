@@ -194,7 +194,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         DisplayHelpers.Header("All Ground Kit",
             "What ground units are made of. Click on something to see what it is.\n" +
             "A click on a design of your own puts it on the sliders, to make another from it.");
-        _kitFilter.Draw("##ground-kit-filter", forces.Components,
+        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => !c.Deleted).ToList(),
             c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
         foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
         {

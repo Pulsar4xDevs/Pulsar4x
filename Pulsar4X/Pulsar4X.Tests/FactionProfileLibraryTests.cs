@@ -420,6 +420,56 @@ public class FactionProfileLibraryTests
     }
 
     [Test]
+    public void DeletedPartsAndGroundDesigns_LeaveTheProfile_AndTheLibraryDoesNotBringThemBack()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        var info = InfoOf(faction);
+        var data = kit.Game.StartingGameData;
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Second Thoughts", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+        string Done(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        FactionProfileData Disk() => FactionProfileStore.Load(_tempDir, folder)!;
+
+        var template = info.Data.ComponentTemplates.Values.First();
+        Done(new CreateComponentDesignCommand(faction.Id, template.UniqueID, "Loose Part", Array.Empty<DesignerInput>()));
+        var part = info.ComponentDesigns.Values.Single(c => c.Name == "Loose Part");
+        var slugthrower = data.GroundKitTemplates["chemical-slugthrower"];
+        string rifle = Done(new SaveGroundKitCommand(faction.Id, new GroundKitSpec("Loose Rifle", slugthrower.UniqueID, new Dictionary<string, double>(slugthrower.Presets.Single(p => p.Name == "Infantry rifle").Values))));
+        string unit = Done(new SaveGroundDesignCommand(faction.Id, new GroundDesignSpec("Loose Trooper", "species-human", new[] { "helmet", "uniform", rifle }, 4)));
+        Assert.That((Disk().ComponentDesigns.Count, Disk().GroundKitDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((1, 1, 1)));
+
+        // The rifle's entry stays while the trooper's needs it.
+        Done(new DeleteGroundKitDesignCommand(faction.Id, rifle));
+        Assert.That(Disk().GroundKitDesigns.Single().Name, Is.EqualTo("Loose Rifle"));
+        Done(new DeleteGroundDesignCommand(faction.Id, unit));
+        Done(new DeleteComponentDesignCommand(faction.Id, part.UniqueID));
+        Assert.That((Disk().ComponentDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((0, 0)));
+
+        void NothingIsBack()
+        {
+            Assert.That(info.ComponentDesigns.Values.Where(c => c.Name == "Loose Part").Select(c => c.IsDeleted), Is.EqualTo(new[] { true }));
+            Assert.That(data.GroundComponents.Values.Where(c => c.Name == "Loose Rifle").Select(c => c.Deleted), Is.EqualTo(new[] { true }));
+            Assert.That(data.GroundDesigns.Values.Where(d => d.Name == "Loose Trooper").Select(d => d.Deleted), Is.EqualTo(new[] { true }));
+        }
+        FactionProfileLibrary.EvaluateUnlocks(kit.Game, faction);
+        NothingIsBack();
+        // Nor when the library is switched off and on again, also with a design that waits for the deleted part.
+        info.ProfileState!.PendingShips.Add(new SavedShipDesign { Name = "Waits", ArmorId = info.Data.Armor.Keys.First(), Components = { new SavedNamedComponentCount("Loose Part", 1, part.UniqueID) } });
+        Done(new SetFactionProfileLibraryEnabledCommand(faction.Id, false));
+        Done(new SetFactionProfileLibraryEnabledCommand(faction.Id, true));
+        NothingIsBack();
+        Assert.That(info.ShipDesigns.Values.Any(s => s.Name == "Waits"), Is.False);
+    }
+
+    [Test]
     public void ToggleOff_SkipsImportAndAutoSave_UntilReEnabled()
     {
         var kit = OrdnanceTestKit.Quickstart();

@@ -636,7 +636,7 @@ namespace Pulsar4X.Engine.Api
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
                 if (command is SaveShipDesignCommand or DeleteShipDesignCommand or CreateComponentDesignCommand
-                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
                     or SetFactionProfileLibraryEnabledCommand)
                     PushProducerRefresh(session.FactionId);
 
@@ -648,7 +648,7 @@ namespace Pulsar4X.Engine.Api
 
                 // A new component design also registers a research project for itself.
                 // The obsolete flags and the ship designs are part of the design list.
-                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
                     or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand
                     or SetFactionProfileLibraryEnabledCommand)
                     PushComponentDesigns(session.FactionId);

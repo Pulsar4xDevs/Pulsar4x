@@ -75,6 +75,10 @@ public static class GroundFormations
     {
         if (spec.Members.Keys.Any(d => !data.GroundDesigns.TryGetValue(d, out var design) || !Has(design.OwnerFactionId, factionId)))
             return "The group has a unit that is not in the game data.";
+        // One that the group has already may stay.
+        var before = data.GroundGroups.GetValueOrDefault(spec.Id);
+        if (spec.Members.Keys.FirstOrDefault(d => data.GroundDesigns[d].Deleted && before?.Members.ContainsKey(d) != true) is { } deleted)
+            return $"{data.GroundDesigns[deleted].Name} was deleted, so it cannot be put in a group.";
         if (spec.Members.Values.Any(n => n < 1))
             return "The group has less than one of a unit.";
         if (spec.Members.Count == 0)
@@ -90,6 +94,9 @@ public static class GroundFormations
     {
         if (spec.Groups.Keys.Any(g => !data.GroundGroups.TryGetValue(g, out var group) || !Has(group.OwnerFactionId, factionId)))
             return "The formation has a group that is not in the game data.";
+        var before = data.GroundFormations.GetValueOrDefault(spec.Id);
+        if (spec.Groups.Keys.FirstOrDefault(g => data.GroundGroups[g].Deleted && before?.Groups.ContainsKey(g) != true) is { } deleted)
+            return $"{data.GroundGroups[deleted].Name} was deleted, so it cannot be put in a formation.";
         if (spec.Formations.Keys.Any(f => !data.GroundFormations.TryGetValue(f, out var formation) || !Has(formation.OwnerFactionId, factionId)))
             return "The formation has a formation that is not in the game data.";
         if (spec.Groups.Values.Concat(spec.Formations.Values).Any(n => n is < 1 or > 1000))
@@ -111,8 +118,8 @@ public static class GroundFormations
     {
         var data = game.StartingGameData;
         string name = spec.Name.Trim();
-        problem = spec.Id != "" && data.GroundGroups.GetValueOrDefault(spec.Id)?.OwnerFactionId != factionId ? "Only a group of your own can be changed."
-            : ProblemOfName(spec.Id, name, factionId, data.GroundGroups.Values.Select(g => (g.UniqueID, g.Name, g.OwnerFactionId))) ?? ProblemOfGroup(spec, data, factionId) ?? "";
+        problem = spec.Id != "" && (data.GroundGroups.GetValueOrDefault(spec.Id) is not { Deleted: false } own || own.OwnerFactionId != factionId) ? "Only a group of your own can be changed."
+            : ProblemOfName(spec.Id, name, factionId, data.GroundGroups.Values.Where(g => !g.Deleted).Select(g => (g.UniqueID, g.Name, g.OwnerFactionId))) ?? ProblemOfGroup(spec, data, factionId) ?? "";
         if (problem != "")
             return null;
         string id = spec.Id != "" ? spec.Id : NewId("group", factionId, data.GroundGroups.ContainsKey);

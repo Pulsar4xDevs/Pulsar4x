@@ -160,6 +160,82 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void A_deleted_component_design_leaves_every_list_and_its_job_ship_and_facility_go_on()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var yard = MakeYard(session, componentId);
+            var part = Info(session).ComponentDesigns[componentId];
+            ProductionLineView Shop() => _projector.ProjectEntity(yard, session.FactionId)!.GetView<IndustryView>()!.ProductionLines.Single(l => l.Id == "shop");
+            Assert.That(_server.SubmitCommand(session, new QueueIndustryJobCommand(yard.Id, "shop", componentId, 1, false, false)).Accepted, Is.True);
+            var planet = (yard.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
+            var ship = ShipFactory.CreateShip(Info(session).ShipDesigns[shipId], _game.Factions[session.FactionId], planet, "Old Hull I");
+            if (!yard.TryGetDataBlob<ComponentInstancesDB>(out var installed))
+                yard.SetDataBlob(installed = new ComponentInstancesDB());
+            var facility = new Pulsar4X.Components.ComponentInstance(part);
+            installed.AddComponentInstance(facility);
+
+            var delete = _server.SubmitCommand(session, new DeleteComponentDesignCommand(session.FactionId, componentId));
+            Assert.That(delete.Accepted, Is.True, delete.RejectionReason);
+
+            Assert.That(_projector.ProjectComponentDesigns(session.FactionId)!.Designs.Any(d => d.Id == componentId), Is.False);
+            Assert.That(Shop().Constructibles.Any(d => d.DesignId == componentId), Is.False);
+            Assert.That(Shop().Jobs.Select(j => j.DesignId), Is.EqualTo(new[] { componentId }), "what was ordered is still built");
+            Assert.That(_server.SubmitCommand(session, new QueueIndustryJobCommand(yard.Id, "shop", componentId, 1, false, false)).Accepted, Is.False);
+
+            // Gone is gone, and an unknown one was never there.
+            foreach (var command in new GameCommand[] { new DeleteComponentDesignCommand(session.FactionId, componentId), new SetComponentDesignObsoleteCommand(session.FactionId, componentId, Obsolete: false),
+                         new DeleteComponentDesignCommand(session.FactionId, "no-such-part") })
+                Assert.That(_server.SubmitCommand(session, command).RejectionReason, Does.EndWith("not found."));
+
+            // The ship design that has it can be saved again; a new one cannot have it.
+            var hull = Info(session).ShipDesigns[shipId];
+            CommandResult Save(string? id) => _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, id,
+                "Old Hull", new[] { new ShipComponentCount(componentId, 1) }, hull.Armor.type.UniqueID, 2, IsObsolete: false));
+            Assert.That(Save(null).RejectionReason, Does.Contain("Old Engine was deleted"));
+            var saved = Save(shipId);
+            Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
+
+            // The sweep leaves what is in use, in the game and in a save.
+            Assert.That(Sweep(session), Does.Not.Contain(componentId));
+            var loaded = Game.Load(Game.Save(_game));
+            Assert.That(loaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info), Is.True);
+            Assert.That((info.ComponentDesigns[componentId].IsDeleted, info.ComponentDesigns[componentId].IsObsolete), Is.EqualTo((true, true)));
+            Assert.That(new GameProjector(loaded).ProjectComponentDesigns(session.FactionId)!.Designs.Any(d => d.Id == componentId), Is.False);
+
+            // The job is finished, given its materials.
+            Store(yard, part, 1);
+            long before = Stored(yard, part);
+            Assert.That(yard.TryGetDataBlob<IndustryAbilityDB>(out var industry), Is.True);
+            var job = industry.ProductionLines["shop"].Jobs.Single();
+            foreach (string good in job.ResourcesRequiredRemaining.Keys.ToList())
+                job.ResourcesRequiredRemaining[good] = 0;
+            for (int day = 0; day < 5000 && industry.ProductionLines["shop"].Jobs.Count > 0; day++)
+                IndustryTools.ConstructStuff(yard);
+            Assert.That((job.NumberCompleted, industry.ProductionLines["shop"].Jobs.Count), Is.EqualTo(((ushort)1, 0)));
+            Assert.That(Stored(yard, part), Is.EqualTo(before + 1));
+
+            Assert.That(ship.TryGetDataBlob<ComponentInstancesDB>(out var aboard) && aboard.ComponentsByDesign.ContainsKey(componentId), Is.True);
+            Assert.That(installed.AllComponents.Values, Does.Contain(facility));
+            Assert.That(facility.Design, Is.SameAs(Info(session).ComponentDesigns[componentId]));
+        }
+
+        [Test]
+        public void A_deleted_component_design_is_removed_once_nothing_uses_it_and_a_missile_design_is_a_use()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            var info = Info(session);
+            var missile = new Pulsar4X.Weapons.OrdnanceDesign(info, "Old Missile", 0, new List<(Pulsar4X.Components.ComponentDesign, int)> { (info.ComponentDesigns[componentId], 1) });
+            Assert.That(_server.SubmitCommand(session, new DeleteComponentDesignCommand(session.FactionId, componentId)).Accepted, Is.True);
+            Assert.That(_server.SubmitCommand(session, new DeleteShipDesignCommand(session.FactionId, shipId)).Accepted, Is.True);
+
+            Assert.That(Sweep(session), Is.Empty);
+            info.MissileDesigns.Remove(missile.UniqueID);
+            Assert.That(Sweep(session), Is.EqualTo(new[] { componentId }));
+        }
+
+        [Test]
         public void Unknown_design_ids_are_a_clear_rejection()
         {
             var session = Connect();
