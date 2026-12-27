@@ -92,6 +92,10 @@ public static class HullInterior
             else
                 berths[deck.Parts[0].Id] = new Berth(HullPose.Identity with { Position = middle }, new HullFit(length, width, width, Round: true));
         }
+        // A bend's hold lies across its curve.
+        if (section.IsBent)
+            foreach (var (id, berth) in berths.ToList())
+                berths[id] = berth with { Pose = section.HoldPose.Then(berth.Pose) };
         return (berths, used);
     }
 

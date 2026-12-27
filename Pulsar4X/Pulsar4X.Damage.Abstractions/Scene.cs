@@ -573,4 +573,11 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// read it sees the box. Null for the rest. Init-only.
     /// </summary>
     public IReadOnlyList<Vec2d>? Section { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Cylinder"/> bent along a circle (a curved piece of hull): the way from <see cref="CenterM"/>, the middle of its
+    /// bent axis, to the middle of that circle, square to <see cref="AxisM"/>, its length the circle's radius, metres. <see cref="LengthM"/> is
+    /// measured along the bend. A view hint, drawn by Pulsar's own 3D views: an engine that does not read it sees the straight cylinder. Null for the rest. Init-only.
+    /// </summary>
+    public Vec3d? BendM { get; init; }
 }

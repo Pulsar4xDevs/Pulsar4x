@@ -172,6 +172,10 @@ public static class HullEdits
         return spec;
     }
 
+    /// <summary>A loose part, or the section the ship hangs from with all of the ship, turned over where it stands (<see cref="HullPose.Turned"/>).</summary>
+    public static ShipHullSpec Tilt(ShipHullSpec spec, int id, double byDeg)
+        => spec.Nodes.First(n => n.Id == id) is { ParentId: null } node ? With(spec, node with { Loose = HullPose.Of(node.Loose).Turned(byDeg, 0).ToSpec() }) : spec;
+
     /// <summary>Takes a part and its twins out, a section with the components in and on it. Sections it held stay where they are, loose.</summary>
     public static ShipHullSpec Remove(HullAssembly assembly, int id)
         => Without(assembly, Twins(assembly.Spec, id).Select(n => n.Id).ToHashSet());
@@ -200,7 +204,7 @@ public static class HullEdits
         var ship = ShipOf(assembly);
         var sections = assembly.Sections.Where(s => ship.Contains(s.Id)).ToList();
         attached = true;
-        if (SectionShape.Of(design) is { } shape)
+        if (SectionShape.Of(design) is { IsPort: false } shape)
         {
             if (EndFor(assembly, sections, shape) is { } end)
                 return Put(spec, piece, end);
@@ -237,7 +241,7 @@ public static class HullEdits
             var facing = part.Pose.Turn(end.Normal);
             // Held so that its own fore looks fore, or out from a node's side. A nose has no way to look but out.
             string own = facing.X < -0.5 ? SectionShape.Fore : SectionShape.Aft;
-            if (shape.Ends().All(e => e.Id != own))
+            if (shape.Ends().All(e => e.Id != own) || !SectionShape.CanJoin(part.Section!, end.Id, shape, own))
                 continue;
             return new HullSpot(part.Id, ShipHullPlace.End, end.Id, own);
         }
@@ -276,7 +280,7 @@ public static class HullEdits
                 }
             alongs = new[] { -0.9, -0.75, -0.5, 0 };
         }
-        bool level = HullParts.IsThruster(design) || ShipDesignLayout.CategoryOf(design) == CoreCategory.Solar;
+        bool level = HullParts.IsThruster(design) || SectionShape.Of(design) != null || ShipDesignLayout.CategoryOf(design) == CoreCategory.Solar;
         int[] angles = HullParts.IsCollar(design) ? new[] { 0 }
             : level ? new[] { 0, 180, 90, 270, 45, 135, 225, 315 } : new[] { 90, 270, 45, 135, 225, 315, 0, 180 };
         foreach (var s in hulls)

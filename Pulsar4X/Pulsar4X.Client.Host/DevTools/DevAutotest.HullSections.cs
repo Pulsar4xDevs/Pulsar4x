@@ -108,7 +108,7 @@ namespace Pulsar4X.Client
                 yield return 2;
             }
             // Drags a part from the list onto a place in the view, by way of its middle.
-            IEnumerable<int> DragPart(ComponentDesign part, Vector2? onto, string? shot = null, int symmetry = 1)
+            IEnumerable<int> DragPart(ComponentDesign part, Vector2? onto, string? shot = null, int symmetry = 1, ImGuiKey? turn = null)
             {
                 foreach (int w in Search(part.Name))
                     yield return w;
@@ -123,6 +123,9 @@ namespace Pulsar4X.Client
                         yield return w;
                 for (int k = 1; k < symmetry; k++)
                     foreach (int w in Key(ImGuiKey.X))
+                        yield return w;
+                if (turn is { } pressed)
+                    foreach (int w in Key(pressed))
                         yield return w;
                 if (shot != null)
                     foreach (int w in Shoot(shot))
@@ -305,6 +308,154 @@ namespace Pulsar4X.Client
                     yield return w;
                 Check(designer.AutotestWorkingDesign!.Hull == null && designer.AutotestWorkingDesign.Components.All(c => !HullParts.IsSection(c.design)), design.Name + " back to its auto layout, no sections left");
             }
+
+            // ---- a station of the shapes research opens, each made to size in the Component Designer ----
+            foreach (string tech in new[] { "tech-industry-basics", "tech-hull-shapes", "tech-hull-ports", "tech-hull-bends", "tech-hull-spheres", "tech-hull-disks", "tech-hull-diameter", "tech-hull-diameter" })
+                info.Data.IncrementTechLevel(tech);
+            // As a lab tells the client.
+            game.Events.Publish(Pulsar4X.Events.Event.Create(Pulsar4X.Events.EventType.ResearchCompleted, game.TimePulse.GameGlobalDateTime, "Hull shapes researched", faction.Id));
+            yield return 5;
+            designer.SetActive(false);
+            ComponentDesignWindow.GetInstance().SetActive();
+            yield return SettleFrames;
+            var made = new Dictionary<string, ComponentDesign>();
+            foreach (var (template, sizes) in new[]
+                     {
+                         ("hull-disk", new[] { ("Diameter", 40.0), ("Thickness", 8) }), ("hull-sphere", new[] { ("Diameter", 20.0) }),
+                         ("hull-port", new[] { ("Diameter", 6.5), ("Length", 3) }), ("hull-body", new[] { ("Diameter", 6.5), ("Length", 14) }),
+                         ("hull-bend", new[] { ("Diameter", 6.5), ("Angle", 90), ("Length", 16) }),
+                     })
+            {
+                Check(ComponentDesignWindow.SelectTemplate(template), template + " is on offer");
+                yield return 6;
+                foreach (var (name, value) in sizes)
+                    ComponentDesignDisplay.GetInstance().AutotestDesigner!.ComponentDesignProperties[name].SetValueFromInput(value);
+                ComponentDetailPreview.AutotestShow3D = true;
+                foreach (int w in Shoot("20-" + template))
+                    yield return w;
+                ComponentDetailPreview.AutotestShow3D = false;
+                var known = info.ComponentDesigns.Keys.ToHashSet();
+                foreach (int w in Click(Centre("component-save")))
+                    yield return w;
+                yield return 10;
+                var fresh = info.ComponentDesigns.Values.FirstOrDefault(d => !known.Contains(d.UniqueID));
+                Check(fresh != null && SectionShape.Of(fresh) is { } s && Math.Abs(s.Atb.DiameterM - sizes[0].Item2) < 1e-9, $"saved {fresh?.Name}: {(fresh == null ? "" : fresh.GetAttribute<HullSectionAtb>().AtbDescription())}");
+                if (fresh != null)
+                    made[template] = fresh;
+            }
+            ComponentDesignWindow.GetInstance().SetActive(false);
+            designer.SetActive();
+            yield return SettleFrames;
+            // Opened again, the last ship has no changes to ask about.
+            designer.AutotestSelect(info.ShipDesigns.Values.First());
+            yield return 5;
+            designer.Open(null);
+            yield return 10;
+            if (designer.AutotestWorkingDesign!.Hull == null)
+                foreach (int w in Switch(true))
+                    yield return w;
+            foreach (int w in Shoot("20-empty"))
+                yield return w;
+            Check(designer.AutotestWorkingDesign!.Hull != null, "a new design of hull sections");
+            foreach (int w in DragPart(made["hull-disk"], null))
+                yield return w;
+            int disk = editor.Selected ?? -1;
+            Check(editor.Assembly!.Find(disk)?.Design == made["hull-disk"] && Told() == "", "a disk to begin with: " + Told());
+            // A port on its rim, four times round, a hull on that, a bend on the hull.
+            while (editor.Symmetry != 1)
+                foreach (int w in Click(Centre("hull-symmetry")))
+                    yield return w;
+            foreach (int w in DragPart(made["hull-port"], At(disk) + new Vector2(-68, 20), "21-ports-on-the-rim", 4))
+                yield return w;
+            int port = editor.Selected ?? -1;
+            Check(Count(made["hull-port"]) == 4 && editor.Assembly!.Find(port)?.Node.ParentPoint == SectionShape.Side && Told() == "", $"{Count(made["hull-port"])} ports on the {editor.Assembly!.Find(port)?.Node.ParentPoint} of the disk: {Told()}");
+            editor.Open();
+            yield return 5;
+            foreach (int w in DragPart(made["hull-body"], End(port, "fore"), "22-a-hull-on-each"))
+                yield return w;
+            int armId = editor.Selected ?? -1;
+            Check(Count(made["hull-body"]) == 4 && Told() == "", $"{Count(made["hull-body"])} hulls branching off: {Told()}");
+            editor.Open();
+            yield return 5;
+            foreach (int w in DragPart(made["hull-bend"], End(armId, "fore"), "23-a-bend-on-each"))
+                yield return w;
+            Check(Count(made["hull-bend"]) == 4 && Told() == "", $"{Count(made["hull-bend"])} bends: {Told()}");
+            editor.Open();
+            yield return 5;
+            foreach (int w in DragPart(made["hull-sphere"], End(disk, "fore")))
+                yield return w;
+            Check(Count(made["hull-sphere"]) == 1 && Told() == "", "a sphere on its middle: " + Told());
+            editor.Open();
+            yield return 5;
+            foreach (int w in DragPart(tank, At(disk), "24-a-tank-in-the-disk"))
+                yield return w;
+            Check(editor.Assembly!.Parts.Any(p => p.Design == tank && p.Inside) && Told() == "", "a tank inside: " + Told());
+            editor.Open();
+            yield return 5;
+            foreach (int w in Shoot("25-station"))
+                yield return w;
+            foreach (int w in Click(Centre("ship-3d-preview")))
+                yield return w;
+            foreach (int w in Shoot("26-station-preview"))
+                yield return w;
+            foreach (int w in Click(Centre("ship-3d-preview")))
+                yield return w;
+
+            // ---- a disk level, upright and on its side ----
+            designer.AutotestSelect(info.ShipDesigns.Values.First());
+            yield return 5;
+            designer.Open(null);
+            yield return 10;
+            if (designer.AutotestWorkingDesign!.Hull == null)
+                foreach (int w in Switch(true))
+                    yield return w;
+            foreach (int w in DragPart(made["hull-body"], null))
+                yield return w;
+            int stem = editor.Selected ?? -1;
+            foreach (int w in DragPart(made["hull-disk"], End(stem, "fore"), "27-a-disk-by-its-rim", 1, ImGuiKey.F))
+                yield return w;
+            int saucer = editor.Selected ?? -1;
+            Check(Math.Abs(editor.Assembly!.Find(saucer)?.Pose.Fore.Z ?? 0) > 0.99 && Told() == "", "F in hand holds the disk level, by its rim: " + Told());
+            editor.Open();
+            yield return 5;
+            string far = editor.Assembly!.Find(saucer)!.Ends.OrderByDescending(e => editor.Assembly.Find(saucer)!.Pose.Place(e.Position).X).First().Id;
+            foreach (int w in DragPart(made["hull-body"], End(saucer, far)))
+                yield return w;
+            Check(Count(made["hull-body"]) == 2 && editor.Assembly!.Find(editor.Selected ?? -1)?.Pose.Fore.X > 0.99 && Told() == "", "a hull on the far side of its rim: " + Told());
+            editor.Open();
+            yield return 5;
+            foreach (int w in Shoot("28-level"))
+                yield return w;
+            foreach (int w in Click(At(saucer)))
+                yield return w;
+            foreach (int w in Key(ImGuiKey.R))
+                yield return w;
+            foreach (int w in Key(ImGuiKey.R))
+                yield return w;
+            Check(editor.Selected == saucer && Math.Abs(editor.Assembly!.Find(saucer)!.Pose.Fore.Y) > 0.99 && Told() == "", "R twice stands it upright: " + Told());
+            foreach (int w in Shoot("29-upright"))
+                yield return w;
+            foreach (int w in Click(Centre("ship-3d-preview")))
+                yield return w;
+            foreach (int w in Shoot("30-upright-preview"))
+                yield return w;
+            foreach (int w in Click(Centre("ship-3d-preview")))
+                yield return w;
+            designer.AutotestSelect(info.ShipDesigns.Values.First());
+            yield return 5;
+            designer.Open(null);
+            yield return 10;
+            if (designer.AutotestWorkingDesign!.Hull == null)
+                foreach (int w in Switch(true))
+                    yield return w;
+            foreach (int w in DragPart(made["hull-disk"], null))
+                yield return w;
+            int first = editor.Selected ?? -1;
+            foreach (int w in Click(Centre("hull-do:Tilt")))
+                yield return w;
+            Check(Math.Abs(editor.Assembly!.Find(first)!.Pose.Fore.Z) > 0.99, "the Tilt button lays a first disk level");
+            foreach (int w in Shoot("31-first-disk-level"))
+                yield return w;
             Log(failures == 0 ? "ALL OK" : $"{failures} WRONG");
         }
     }

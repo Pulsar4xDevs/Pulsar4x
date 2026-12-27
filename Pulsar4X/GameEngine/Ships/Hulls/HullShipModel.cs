@@ -34,6 +34,8 @@ public static class HullShipModel
             return SolidsOf(design, data);
         if (f.CollarM > 0)
             return SolarArrayModel.Of(design, f.CollarM)!.ViewSolids().Select(s => new ReplaySolid3D(s, 0, 1, null, false)).ToList();
+        if (f.Skirted)
+            return HullSectionModels.Of(design, f.SkirtM, f.ForeSkirtM).Select(s => new ReplaySolid3D(s, 0, 1, null, false)).ToList();
         var own = HullParts.SizeOf(design, data);
         return SolidsOf(design, data).Select(s => s with { Solid = f.Apply(s.Solid, own) }).ToList();
     }
@@ -85,7 +87,7 @@ public static class HullShipModel
             var module = Module(slot.SlotId, part, HullPose.Of(slot.Pose), HullParts.SizeOf(part, data), slot.Fit, data);
             modules.Add(module);
             // Stowed inside a section, it is not seen.
-            if (slot.Fit is { CollarM: <= 0 })
+            if (slot.Fit is { Stowed: true })
                 continue;
             var kind = KindOf(part, design.IsUnarmoured);
             // The map draws the outside: a part's first solids are its walls, and one inside another is dropped by the mesher.

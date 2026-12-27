@@ -67,10 +67,15 @@ namespace Pulsar4X.Client
             public required HullAssembly Rest;
             public bool FromList;
             public double RollDeg;
+            /// <summary>The roll it had where it was picked up; how it is held there has it already.</summary>
+            public double RollBefore;
             public int PointStep;
             public Vector3 Grab;
 
             public bool Inside;
+
+            /// <summary>A section in hand that others are joined to end to end; not a port, which stands on the skin as a component does.</summary>
+            public bool Joins => Held.Section is { IsPort: false };
             /// <summary>Where it would go; null for loose under the mouse.</summary>
             public HullSpot? Spot;
             /// <summary>The ship as it would be if it were let go now. Null while it is held off the view, which takes it out.</summary>
@@ -101,6 +106,9 @@ namespace Pulsar4X.Client
         }
 
         public XRayCamera Camera => _camera;
+
+        /// <summary>How many of a part go on at once.</summary>
+        public int Symmetry => _symmetry;
 
         /// <summary>The hull worked out; null only before <see cref="Open"/>.</summary>
         public HullAssembly? Assembly => _assembly;
@@ -475,8 +483,11 @@ namespace Pulsar4X.Client
             // The whole of the ship in hand has nowhere to go: the view pans instead.
             if (ship.Nodes.Count == 0)
                 return;
-            if (TakeInHand(ship, piece, grab, false))
-                _symmetry = Symmetries.Contains(piece.Symmetry) ? piece.Symmetry : 1;
+            var node = _assembly!.Find(id)!.Node;
+            if (!TakeInHand(ship, piece, grab, false))
+                return;
+            _drag!.RollDeg = _drag.RollBefore = node.RollDeg;
+            _symmetry = Symmetries.Contains(piece.Symmetry) ? piece.Symmetry : 1;
         }
 
         bool TakeInHand(ShipHullSpec ship, HullPiece piece, Vector3 grab, bool fromList)
@@ -504,7 +515,8 @@ namespace Pulsar4X.Client
                 var ray = _camera.RayThrough(mouse);
                 float toPlane = Vector3.Dot(drag.Grab - _camera.Eye, _camera.Forward) / Math.Max(1e-3f, Vector3.Dot(ray, _camera.Forward));
                 var hand = _camera.Eye + ray * toPlane;
-                var pose = drag.FromList ? HullPose.Identity with { Position = D(hand) } : drag.Held.Pose.Moved(D(hand - drag.Grab));
+                var pose = (drag.FromList ? HullPose.Identity with { Position = D(hand) } : drag.Held.Pose.Moved(D(hand - drag.Grab)))
+                    .Turned(drag.PointStep * 90, drag.RollDeg - drag.RollBefore);
                 drag.Would = HullAssembly.Build(HullEdits.PutLoose(drag.Rest.Spec, drag.Piece, pose), _designOf, _data, out _);
             }
             if (drag.Spot is not { } at || drag.Would is not { } would)
@@ -534,11 +546,11 @@ namespace Pulsar4X.Client
             (HullPart3D Part, HullPoint End, double Off)? near = null;
             bool thruster = HullParts.IsThruster(held.Design);
             // An engine goes where it is held on the flat of an end; only from beside a stern does its middle take it.
-            bool onFlat = hit is { } flat && flat.Face != SectionShape.Side && drag.Rest.IsOpen(flat.Section.Id, flat.Face);
-            foreach (var part in held.Section != null || thruster && !onFlat ? drag.Rest.Sections : Enumerable.Empty<HullPart3D>())
+            bool onFlat = hit is { } flat && flat.Face != SectionShape.Side && drag.Rest.IsClear(flat.Section.Id, flat.Face, flat.Along);
+            foreach (var part in drag.Joins || thruster && !onFlat ? drag.Rest.Sections : Enumerable.Empty<HullPart3D>())
                 foreach (var end in part.Ends)
                 {
-                    if (held.Section != null ? !drag.Rest.IsFree(part.Id, end.Id) : end.Id is not (SectionShape.Fore or SectionShape.Aft) || !drag.Rest.IsOpen(part.Id, end.Id) || part.Pose.Turn(end.Normal).X > -0.5)
+                    if (drag.Joins ? !drag.Rest.IsFree(part.Id, end.Id, held.Section!.WidestM / 2) || !HoldsFor(drag, part, end.Id).Any() : end.Id is not (SectionShape.Fore or SectionShape.Aft) || !drag.Rest.IsOpen(part.Id, end.Id) || part.Pose.Turn(end.Normal).X > -0.5)
                         continue;
                     if (!_camera.Project(V(part.Pose.Place(end.Position)), out var at, out _))
                         continue;
@@ -549,29 +561,31 @@ namespace Pulsar4X.Client
                     // One that faces away, behind one that faces the eye, is not the one meant.
                     if (Vector3.Dot(V(part.Pose.Turn(end.Normal)), _camera.Eye - V(part.Pose.Place(end.Position))) < 0)
                         off += 6;
+                    // On the flat of an end it is that one, but for a point of the disk's rim right under the mouse.
                     if (on)
-                        off = -1;
+                        off = Math.Min(off, 10);
+                    else if (hit is { } under && under.Face != SectionShape.Side && !(under.Section.Id == part.Id && part.Section!.IsRim(end.Id)))
+                        off += SnapPx;
                     if (near == null || off < near.Value.Off)
                         near = (part, end, off);
                 }
             if (near is { } n)
             {
-                if (held.Section == null)
+                if (!drag.Joins)
                     return new HullSpot(n.Part.Id, ShipHullPlace.Skin, n.End.Id, GripOf(drag, n.End.Id), 0, 0, roll);
-                var own = EndsInHand(drag);
-                if (own.Count > 0)
-                {
-                    // By the end that turns it least.
-                    var back = -n.Part.Pose.Turn(n.End.Normal);
-                    int first = Enumerable.Range(0, own.Count).OrderByDescending(i => Math.Round(held.Pose.Turn(own[i].Normal).Dot(back), 6)).First();
-                    return new HullSpot(n.Part.Id, ShipHullPlace.End, n.End.Id, own[(first + drag.PointStep) % own.Count].Id, 0, 0, roll);
-                }
+                // By the end that turns it least; branching off to a side either is as good, and its own fore looks out. A new disk goes on by a face.
+                var back = -n.Part.Pose.Turn(n.End.Normal);
+                var own = HoldsFor(drag, n.Part, n.End.Id);
+                var first = own.OrderBy(e => drag.FromList && held.Section!.IsRim(e.Id) ? 1 : 0)
+                    .ThenByDescending(e => Math.Round(held.Pose.Turn(e.Normal).Dot(back), 1)).ThenBy(e => e.Id == SectionShape.Aft ? 0 : 1).First();
+                own = OneRim(held.Section!, own, first.Id);
+                return new HullSpot(n.Part.Id, ShipHullPlace.End, n.End.Id, own[(own.IndexOf(first) + drag.PointStep) % own.Count].Id, 0, 0, roll);
             }
             if (hit is not { } skin)
                 return null;
             string face = skin.Face;
             var shape = skin.Section.Section!;
-            if (face != SectionShape.Side && (held.Section != null || HullParts.IsCollar(held.Design) || !drag.Rest.IsOpen(skin.Section.Id, face)))
+            if (face != SectionShape.Side && (drag.Joins || HullParts.IsCollar(held.Design) || shape.Ends().All(e => e.Id != face) && shape.IsPort))
                 return null;
             double angle = (Snapped(skin.AngleDeg, SnapDeg) + 360) % 360, along;
             if (face == SectionShape.Side)
@@ -585,12 +599,25 @@ namespace Pulsar4X.Client
                     along = 0;
                 if (along == 0)
                     angle = 0;
+                if (!drag.Rest.IsClear(skin.Section.Id, face, along))
+                    return null;
             }
             return new HullSpot(skin.Section.Id, ShipHullPlace.Skin, face, held.Section != null ? null : GripOf(drag, face), along, angle, roll);
         }
 
         List<HullPoint> EndsInHand(Drag drag)
             => drag.Held.Ends.Where(e => drag.Piece.Parts.Nodes.All(n => n.ParentId != drag.Piece.RootId || n.Place == ShipHullPlace.Inside || n.ParentPoint != e.Id)).ToList();
+
+        /// <summary>Its ends in hand that an end of a section on the ship takes.</summary>
+        List<HullPoint> HoldsFor(Drag drag, HullPart3D part, string end)
+            => EndsInHand(drag).Where(e => SectionShape.CanJoin(part.Section!, end, drag.Held.Section!, e.Id)).ToList();
+
+        /// <summary>A disk is the same all round, so of the ends on its rim only one is a way of its own to hold it: <paramref name="kept"/>, or else the first.</summary>
+        static List<HullPoint> OneRim(SectionShape shape, List<HullPoint> ends, string? kept)
+        {
+            string? rim = shape.IsRim(kept) ? kept : ends.FirstOrDefault(e => shape.IsRim(e.Id))?.Id;
+            return ends.Where(e => !shape.IsRim(e.Id) || e.Id == rim).ToList();
+        }
 
         string? GripOf(Drag drag, string face)
         {
@@ -617,7 +644,7 @@ namespace Pulsar4X.Client
             var spec = would.Spec;
             if (firstSection)
             {
-                spec = HullEdits.PutLoose(drag.Rest.Spec, drag.Piece, HullPose.Identity);
+                spec = HullEdits.PutLoose(drag.Rest.Spec, drag.Piece, would.Find(drag.Piece.RootId)!.Pose with { Position = Vec3d.Zero });
                 if (HullAssembly.Build(spec, _designOf, _data, out _) is { } begun)
                     spec = HullEdits.Seat(begun, _designOf, _data);
             }
@@ -632,7 +659,7 @@ namespace Pulsar4X.Client
             if (firstSection)
                 SetStatus("Now drag tanks and cabins into it, and engines, sensors and panels onto its skin.");
             else if (drag.Spot is not { } spot)
-                SetStatus(section ? $"{name} is loose. Drag it onto an end or the side of another section."
+                SetStatus(section ? drag.Joins ? $"{name} is loose. Drag it onto an end or the side of another section." : $"{name} is loose. Drag it onto the skin of a section."
                     : !_assembly!.Sections.Any() ? "Now drag a hull section in to hold it." : $"{name} is loose. Drag it onto a hull section.", true);
             else
             {
@@ -650,15 +677,21 @@ namespace Pulsar4X.Client
                     : $"{part.Design.Name} taken out with what was in and on it.");
         }
 
-        /// <summary>Holds the part by its next free end, or stands it on its next side.</summary>
+        /// <summary>Holds the part by its next free end, or stands it on its next side; a loose one, or the ship, is turned over a quarter.</summary>
         void Flip(int id)
         {
             var part = _assembly!.Find(id)!;
             var node = part.Node;
-            if (node.ParentId == null || part.Inside)
+            if (part.Inside)
                 return;
-            var points = part.Section != null
-                ? node.Place != ShipHullPlace.End ? new List<string>() : part.Ends.Where(p => p.Id == node.Point || _assembly.IsFree(id, p.Id)).Select(p => p.Id).ToList()
+            if (node.ParentId is not int holder)
+            {
+                Commit(HullEdits.Tilt(_spec, id, ImGui.GetIO().KeyShift ? -90 : 90));
+                return;
+            }
+            var points = part.Section is { } shape
+                ? node.Place != ShipHullPlace.End ? new List<string>() : OneRim(shape, part.Ends.Where(p => p.Id == node.Point || _assembly.IsFree(id, p.Id)
+                    && SectionShape.CanJoin(_assembly.Find(holder)!.Section!, node.ParentPoint, shape, p.Id)).ToList(), node.Point).Select(p => p.Id).ToList()
                 : node.ParentPoint == SectionShape.Side && HullParts.IsCollar(part.Design) ? new List<string>()
                 : HullParts.Grips(part.Design, node.ParentPoint!, _data).Select(g => g.Id).ToList();
             if (points.Count < 2)
@@ -770,8 +803,8 @@ namespace Pulsar4X.Client
                 Box(draw, part, white, 1.5f);
 
             // The free ends, and while a section is in hand, or an engine beside the stern, which one takes it.
-            bool sectionInHand = _drag?.Held.Section != null;
-            foreach (var (part, end) in ship.FreeEnds())
+            bool sectionInHand = _drag is { Joins: true };
+            foreach (var (part, end) in sectionInHand ? ship.FreeEnds(_drag!.Held.Section!.WidestM / 2) : ship.FreeEnds())
             {
                 var at = part.Pose.Place(end.Position);
                 if (_drag != null && !sectionInHand || !_camera.Project(V(at), out var p, out _))
@@ -789,9 +822,9 @@ namespace Pulsar4X.Client
                 draw.AddCircle(p, r + 1, Kit.U32(Kit.Canvas), 0, 1.5f);
                 DesignerUiHooks.Box($"hull-end:{part.Id}:{end.Id}", p - new Vector2(3), p + new Vector2(3));
             }
-            // With a part in hand that goes inside, how full each section is, or would be.
+            // With a part in hand that goes inside, how full each section is, or would be; a port only when it would take it.
             if (_drag is { Inside: true } stowing)
-                foreach (var s in ship.Sections)
+                foreach (var s in ship.Sections.Where(s => !s.Section!.IsPort || stowing.Spot?.ParentId == s.Id))
                     if (_camera.Project(V(s.Pose.Position), out var middle, out _))
                     {
                         bool here = stowing.Spot?.ParentId == s.Id;
@@ -806,8 +839,8 @@ namespace Pulsar4X.Client
                     DesignerUiHooks.Box("hull-part:" + part.Id, middle - new Vector2(2), middle + new Vector2(2));
 
             var help = _drag != null
-                ? new[] { _drag.Would == null ? "Let go here to take it out" : _drag.Inside ? "Let go on a section to stow it inside" : sectionInHand ? "Let go at an end or on the side of a section" : "Let go on the hull to attach it",
-                    $"X: symmetry ({_symmetry}x)", "R: roll", "F: other way", "Shift: no snapping", "Esc: put it back" }
+                ? new[] { _drag.Would == null ? "Let go here to take it out" : _drag.Inside ? "Let go on a section to stow it inside" : sectionInHand ? "Let go at an end, or on a side" : "Let go on the hull to attach it",
+                    $"X: symmetry ({_symmetry}x)", "R: roll", _drag.Held.Section?.Atb.Shape == HullSectionAtb.Disk ? "F: face, rim" : "F: other way", "Shift: no snapping", "Esc: put it back" }
                 : ship.Parts.Count == 0 ? Array.Empty<string>() : new[] { "Drag a part: move it", "off the view: take it out", "drag beside the ship: pan", "right drag: orbit", "wheel: zoom" };
             // On as many lines as the view is wide for.
             var line = origin + new Vector2(8, 6);
@@ -887,7 +920,11 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                 }
                 Do("Roll", "Turn it 45 degrees about its joint (R; Shift+R the other way).", !part.Inside, () => Commit(HullEdits.Roll(_spec, id, ImGui.GetIO().KeyShift ? -45 : 45)));
-                Do("Flip", part.Section != null ? "Hold it by its other end (F)." : "Stand it on another of its sides (F).", node.ParentId != null && !part.Inside, () => Flip(id));
+                if (node.ParentId == null)
+                    Do("Tilt", "Turn it over a quarter, with all it holds: a disk from upright to level (F; Shift+F the other way).", true, () => Flip(id));
+                else
+                    Do("Flip", part.Section?.Atb.Shape == HullSectionAtb.Disk ? "Hold it by its other face, or by its rim (F)."
+                        : part.Section != null ? "Hold it by its other end (F)." : "Stand it on another of its sides (F).", !part.Inside, () => Flip(id));
                 if (twins > 1)
                     Do("Separate", "Make each of the copies a part of its own, to be moved one by one.", true, () => Commit(HullEdits.Ungroup(_spec, id)));
                 Do("Remove", part.Section != null ? "Take it out of the design, with what is in and on it (Delete)." : "Take it out of the design (Delete).", true, () => TakeOut(id));

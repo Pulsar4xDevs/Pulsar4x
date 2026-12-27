@@ -1247,7 +1247,8 @@ public static class ShipSceneBuilder
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
             // A hull section is a hollow tube to a damage engine, whatever its size over its volume.
-            var solid = section != null ? Pulsar4X.Ships.Hulls.HullSectionModels.Envelope(section, i, component.VolumePerUnit) with { CenterM = new Vec3d(wing.RectM.Centre.X, wing.RectM.Centre.Y, wing.ZM) }
+            var solid = section != null ? Pulsar4X.Ships.Hulls.HullSectionModels.Envelope(section, i, shape.Zones.Count, component.VolumePerUnit) is var tube
+                ? tube with { CenterM = tube.CenterM + new Vec3d(wing.RectM.Centre.X, wing.RectM.Centre.Y, wing.ZM) } : null!
                 : unfolded != null ? unfolded[i]
                 : ZoneSolids.Of(wing, zone, forms[i], heights[i]);
             if (pose is { } at)

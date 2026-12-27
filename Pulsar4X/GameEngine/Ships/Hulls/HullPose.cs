@@ -39,6 +39,14 @@ public readonly record struct HullPose(Vec3d Position, Vec3d Fore, Vec3d Up)
     /// <summary>A pose given in this one's frame, in the ship's.</summary>
     public HullPose Then(HullPose own) => new(Place(own.Position), Clean(Turn(own.Fore)), Clean(Turn(own.Up)));
 
+    /// <summary>Turned where it stands: about its own length, then its fore over the way its up points.</summary>
+    public HullPose Turned(double tiltDeg, double rollDeg)
+    {
+        var up = Rotate(Up, Fore, rollDeg);
+        var port = Cross(up, Fore);
+        return new HullPose(Position, Clean(Rotate(Fore, port, -tiltDeg)), Clean(Rotate(up, port, -tiltDeg)));
+    }
+
     public HullPose Moved(Vec3d by) => this with { Position = Position + by };
 
     public static Vec3d Cross(Vec3d a, Vec3d b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
@@ -81,7 +89,7 @@ public readonly record struct HullPose(Vec3d Position, Vec3d Fore, Vec3d Up)
     public ZoneSolid3D Apply(ZoneSolid3D solid)
     {
         var (axis, across, up) = ZoneSolids.Frame(solid);
-        var moved = solid with { CenterM = Place(solid.CenterM), AxisM = Turn(axis) };
+        var moved = solid with { CenterM = Place(solid.CenterM), AxisM = Turn(axis), BendM = solid.BendM is { } bend ? Turn(bend) : null };
         Vec3d wantAcross = Turn(across), wantUp = Turn(up);
         var (_, newAcross, newUp) = ZoneSolids.Frame(moved);
         double c = wantAcross.Dot(newAcross), s = wantAcross.Dot(newUp);

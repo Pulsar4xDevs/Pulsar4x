@@ -47,6 +47,11 @@ namespace Pulsar4X.Damage
                 TessellateDish(centre, axis, across, up, length, halfW, halfH, from, to, contents, tris, rims, segments);
                 return;
             }
+            if (z.Form == SolidForm.Cylinder && z.BendM is { Length: > 1e-6 } bend && length > 0)
+            {
+                TessellateBend(centre, axis, V(bend), length, halfW, from, to, contents, tris, rims, segments);
+                return;
+            }
             if (z.Section is { Count: >= 3 } section && z.Form is SolidForm.Column or SolidForm.Cylinder && length > 0)
             {
                 TessellateSection(centre, axis, across, up, length, section, from, to, contents, tris, rims);
@@ -166,6 +171,56 @@ namespace Pulsar4X.Damage
                     rims.Add((a, b));
                 }
             }
+        }
+
+        /// <summary>A round tube bent along a circle (<see cref="ZoneSolid3D.BendM"/>), flat across at both ends: a ring about every 8 degrees of it.</summary>
+        static void TessellateBend(Vector3 centre, Vector3 axis, Vector3 toCircle, float length, float radius, float from, float to,
+            int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims, int segments)
+        {
+            float circle = toCircle.Length(), turn = length / circle;
+            var inward = toCircle / circle;
+            var side = Vector3.Cross(inward, axis);
+            int rings = Math.Max(1, (int)MathF.Ceiling(turn * (to - from) / 0.14f * Math.Min(1f, segments / (float)RingSegments)));
+            // The middle of the tube at a share of the way along, the way it runs there, and the way to the circle's middle.
+            (Vector3 At, Vector3 Along, Vector3 In) Frame(float s)
+            {
+                float a = (s - 0.5f) * turn, c = MathF.Cos(a), n = MathF.Sin(a);
+                var towards = inward * c - axis * n;
+                return (centre + toCircle - towards * circle, axis * c + inward * n, towards);
+            }
+            Vector3 Point((Vector3 At, Vector3 Along, Vector3 In) f, int k)
+            {
+                float th = 2 * MathF.PI * k / segments;
+                return f.At + (side * MathF.Cos(th) + f.In * MathF.Sin(th)) * radius;
+            }
+            void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                var normal = Vector3.Cross(b - a, c - a);
+                if (normal.LengthSquared() < 1e-12f)
+                    return;
+                normal = Vector3.Normalize(normal);
+                tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, outward) < 0 ? -normal : normal, contents));
+            }
+            var last = Frame(from);
+            for (int i = 1; i <= rings; i++)
+            {
+                var next = Frame(from + (to - from) * i / rings);
+                for (int k = 0; k < segments; k++)
+                {
+                    Vector3 p00 = Point(last, k), p01 = Point(last, k + 1), p10 = Point(next, k), p11 = Point(next, k + 1);
+                    var outward = (p00 + p01 + p10 + p11) / 4 - (last.At + next.At) / 2;
+                    Add(p00, p01, p11, outward);
+                    Add(p00, p11, p10, outward);
+                }
+                last = next;
+            }
+            foreach (var (end, sign) in new[] { (Frame(from), -1f), (Frame(to), 1f) })
+                for (int k = 0; k < segments; k++)
+                {
+                    Vector3 a = Point(end, k), b = Point(end, k + 1);
+                    Add(end.At, a, b, end.Along * sign);
+                    rims.Add((a, b));
+                }
         }
 
         /// <summary>

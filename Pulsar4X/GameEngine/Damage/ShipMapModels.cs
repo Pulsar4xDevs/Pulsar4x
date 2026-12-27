@@ -221,7 +221,7 @@ namespace Pulsar4X.Damage
             float slice = (float)Math.Max(0.25, solids.Max(s => Math.Abs(s.Solid.CenterM.X) + s.Solid.LengthM * Math.Abs(s.Solid.AxisM.X) / 2) * 4 / Slices);
             var tris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();
-            var bodies = solids.Where(s => s.Solid.Form == SolidForm.Cylinder).Select(s => s.Solid).ToList();
+            var bodies = solids.Where(s => s.Solid.Form == SolidForm.Cylinder && s.Solid.BendM == null).Select(s => s.Solid).ToList();
             foreach (var (solid, kind) in solids)
             {
                 tris.Clear();

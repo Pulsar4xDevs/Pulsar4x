@@ -373,7 +373,7 @@ public partial class HullSectionTests
 
     /// <summary>DamageSim3D takes the ship as it was built: refusing it, it would pack the parts into a hull of its own.</summary>
     [Test]
-    public void TheDamageEngine_TakesEverySectionAsBuilt([Values("hull-body", "hull-nose", "hull-taper", "hull-node")] string template)
+    public void TheDamageEngine_TakesEverySectionAsBuilt([Values("hull-body", "hull-nose", "hull-taper", "hull-node", "hull-sphere", "hull-disk", "hull-bend")] string template)
     {
         var section = template == "hull-body" ? Short : Section(template);
         var design = Design(new ShipHullSpec(new[] { Root(0, Body), End(1, section, "aft", 0, "fore"), In(2, Tank, 0), In(3, Hold, 0), Skin(4, Engine, 0, "aft") }), 5, false, All.Append(section).Distinct().ToArray());

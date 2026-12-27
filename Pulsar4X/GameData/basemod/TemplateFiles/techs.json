@@ -1940,7 +1940,7 @@
     "Payload": {
       "UniqueID": "tech-hull-shapes",
       "Name": "Shaped Hulls",
-      "Description": "Hull sections that are not straight tubes. Opens the Hull Adapter, which joins sections of different widths, and Hull Nodes. Needs Industrial Base.",
+      "Description": "Hull sections that are not straight tubes. Opens the Hull Adapter, which joins sections of different widths, and Hull Nodes, Hull Ports and Curved Hulls. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1948,7 +1948,9 @@
       "Unlocks": {
         "1": [
           "hull-taper",
-          "tech-hull-nodes"
+          "tech-hull-nodes",
+          "tech-hull-ports",
+          "tech-hull-bends"
         ]
       }
     }
@@ -1966,6 +1968,76 @@
       "Unlocks": {
         "1": [
           "hull-node"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-ports",
+      "Name": "Hull Ports",
+      "Description": "Openings cut and braced in the side of a hull, so another can branch off at a right angle. Opens the Hull Port, in any width up to the widest hull, and Spherical Hulls. Needs Shaped Hulls.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "hull-port",
+          "tech-hull-spheres"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-bends",
+      "Name": "Curved Hulls",
+      "Description": "Hull rolled along a curve. Opens the Curved Hull, which turns by up to 90 degrees, for rings and swept arms. Needs Shaped Hulls.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "hull-bend"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-spheres",
+      "Name": "Spherical Hulls",
+      "Description": "Hulls curved both ways, up to twice as wide as a straight one. Opens the Hull Sphere, and Disk Hulls. Needs Hull Ports.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "hull-sphere",
+          "tech-hull-disks"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-disks",
+      "Name": "Disk Hulls",
+      "Description": "Great flat hulls, up to three times as wide as a straight one, for the cores of stations. Opens the Hull Disk. Needs Spherical Hulls.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Unlocks": {
+        "1": [
+          "hull-disk"
         ]
       }
     }
