@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
@@ -39,16 +42,35 @@ public sealed class DuelTableSampler
     readonly DamageEngineRegistry _registry;
     readonly string _engineId;
     readonly DamageEngineContext _context;
+    /// <summary>What the engine gets: one thread, since cells are what is done at the same time.</summary>
+    readonly DamageEngineContext _engineContext;
     readonly DamageEngineInfo _info;
 
+    /// <summary>The most cells that are made at once, of all tables together: all processors but two, which are left to the game and its window, or but one of four or fewer.</summary>
+    public static readonly int MostThreads = Math.Max(1, Environment.ProcessorCount - (Environment.ProcessorCount > 4 ? 2 : 1));
+
+    /// <summary>
+    /// The workers for the cells of every table. Nothing that runs on them may wait for another table. They belong to the thread pool, and
+    /// whoever asked for a table waits outside.
+    /// </summary>
+    static readonly TaskScheduler Workers = new ConcurrentExclusiveSchedulerPair(TaskScheduler.Default, MostThreads).ConcurrentScheduler;
+
+    /// <summary>How many cells of one table are made at once.</summary>
+    internal int Threads { get; }
+
     /// <param name="engineId">The selected engine; one that is not registered is Simple.</param>
-    /// <param name="context">Its options and thread count. The options are part of the key, the thread count is not.</param>
+    /// <param name="context">
+    /// Its options, and how many cells of a table to make at once, at most <see cref="MostThreads"/>. The options are part of the key, the
+    /// thread count is not.
+    /// </param>
     public DuelTableSampler(ModDataStore data, DamageEngineRegistry registry, string engineId, DamageEngineContext context)
     {
         _data = data;
         _registry = registry;
         _engineId = engineId;
         _context = context;
+        Threads = Math.Clamp(context.ThreadCount, 1, MostThreads);
+        _engineContext = context with { ThreadCount = 1, Options = new Dictionary<string, string>(context.Options) { [DamageService.ThreadsOptionKey] = "1" } };
         _rules = data.GroundCombatRules.TryGetValue(CoreIds.GroundCombatRules, out var rules) ? rules
             : throw new InvalidOperationException($"the mod data has no '{CoreIds.GroundCombatRules}', so there is no ground combat");
         if (rules.ShotsPerCell <= 0 || rules.SpeedBands.Count == 0 || rules.SpeedBands[^1].FromShare != 0)
@@ -89,23 +111,85 @@ public sealed class DuelTableSampler
         return rules;
     }
 
-    public DuelTable Build(GroundRoundBlueprint round, GroundTarget target, CancellationToken cancel = default)
+    /// <summary>A target with what is the same for every round fired at it, so that it is worked out once.</summary>
+    internal sealed class PreparedTarget(GroundTarget target)
     {
-        string key = KeyOf(round, target);
+        public GroundTarget Target => target;
+        /// <summary>Its keys by round (<see cref="RoundDamage.KeyOf"/>).</summary>
+        public ConcurrentDictionary<string, string> Keys { get; } = new();
+        /// <summary>The aim lines of each view.</summary>
+        public ConcurrentDictionary<(GroundAspect, GroundExposure, SceneKind), Lazy<List<GroundAimLine>>> Lines { get; } = new();
+    }
+
+    /// <summary>More designs than this are seldom shot at in turn; a player who puts one together leaves many behind.</summary>
+    const int MostTargets = 64;
+
+    readonly Dictionary<string, (object?[] MadeOf, PreparedTarget Target)> _targets = new();
+
+    /// <summary>
+    /// The target that <see cref="GroundSceneBuilder"/> makes of a design, built once for the same parts. A part, or a body plan, that has been
+    /// replaced in the data makes a new one. One changed in place does not: like <see cref="ClashRunner"/>, a sampler is for data that stay as they are.
+    /// </summary>
+    /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
+    internal PreparedTarget TargetOf(GroundDesignBlueprint design)
+    {
+        string id = string.Join('\n', design.Components.Prepend(design.Species).Prepend(design.UniqueID));
+        var madeOf = design.Components.Select(c => (object?)_data.GroundComponents.GetValueOrDefault(c)).Append(GroundSceneBuilder.BodyPlanOf(design.Species, _data)).ToArray();
+        lock (_targets)
+        {
+            if (_targets.TryGetValue(id, out var known) && known.MadeOf.SequenceEqual(madeOf, ReferenceEqualityComparer.Instance))
+                return known.Target;
+            var target = new PreparedTarget(GroundSceneBuilder.Build(design, _data));
+            if (_targets.Count >= MostTargets)
+                _targets.Clear();
+            _targets[id] = (madeOf, target);
+            return target;
+        }
+    }
+
+    /// <summary><see cref="KeyOf(GroundRoundBlueprint, GroundTarget)"/>, hashed once for each round.</summary>
+    internal string KeyOf(GroundRoundBlueprint round, PreparedTarget target) => target.Keys.GetOrAdd(RoundDamage.KeyOf(round), _ => KeyOf(round, target.Target));
+
+    /// <summary>A table by itself, kept nowhere.</summary>
+    public DuelTable Build(GroundRoundBlueprint round, GroundTarget target, CancellationToken cancel = default)
+        => Build(round, new PreparedTarget(target), KeyOf(round, target), null, cancel);
+
+    /// <param name="key">The table's (<see cref="KeyOf(GroundRoundBlueprint, PreparedTarget)"/>).</param>
+    /// <param name="front">What <see cref="BuildFront"/> has made of it, or null.</param>
+    internal DuelTable Build(GroundRoundBlueprint round, PreparedTarget target, string key, DuelFront? front, CancellationToken cancel)
+    {
+        // Coarse ones are made again, with the reason why they are.
+        var (info, coarse, note, rows) = Sample(round, target, key, Views.Length, front is { Coarse: false } ? front.Rows : Array.Empty<DuelRow>(), cancel);
+        return new DuelTable(key, round.UniqueID, target.Target.DesignId, info.Id, info.Version, coarse, note, rows);
+    }
+
+    /// <summary>Only the cells from ahead in the open, which are the same as in the whole table.</summary>
+    internal DuelFront BuildFront(GroundRoundBlueprint round, PreparedTarget target, string key, CancellationToken cancel)
+    {
+        var (_, coarse, _, rows) = Sample(round, target, key, 1, Array.Empty<DuelRow>(), cancel);
+        return new DuelFront(coarse, rows);
+    }
+
+    /// <param name="views">How many of <see cref="Views"/>, from the first.</param>
+    /// <param name="made">Rows that the selected engine has made already: the first ones.</param>
+    (DamageEngineInfo Info, bool Coarse, string? Note, IReadOnlyList<DuelRow> Rows) Sample(GroundRoundBlueprint round, PreparedTarget prepared, string key, int views,
+        IReadOnlyList<DuelRow> made, CancellationToken cancel)
+    {
+        var target = prepared.Target;
         if (Takes(target, out string? note))
         {
-            var engine = _registry.Create(_engineId, _context);
+            var engine = _registry.Create(_engineId, _engineContext);
             // The registry gives Simple for an engine that cannot start.
-            var rows = engine.Info.Id == _info.Id ? Rows(engine, target.Scene, round, target, key, out note, cancel) : null;
+            var rows = engine.Info.Id == _info.Id ? Rows(engine, target.Scene, round, prepared, key, views, made, out note, cancel) : null;
             if (rows != null)
-                return new DuelTable(key, round.UniqueID, target.DesignId, _info.Id, _info.Version, false, null, rows);
+                return (_info, false, null, rows);
             note = $"{_info.DisplayName} could not make this table: {note ?? "it did not start"}";
         }
 
         var simple = SimpleFor(target, round);
-        var coarse = Rows(simple, target.SimpleScene, round, target, key, out string? failure, cancel)
+        var coarse = Rows(simple, target.SimpleScene, round, prepared, key, views, Array.Empty<DuelRow>(), out string? failure, cancel)
             ?? throw new InvalidOperationException($"no table of {round.UniqueID} against {target.DesignId}: {failure}");
-        return new DuelTable(key, round.UniqueID, target.DesignId, simple.Info.Id, simple.Info.Version, true, note, coarse);
+        return (simple.Info, true, note, coarse);
     }
 
     /// <summary>Whether the selected engine takes the target's 3D scene, and if not why, unless it is the Simple engine, which never does.</summary>
@@ -126,7 +210,7 @@ public sealed class DuelTableSampler
     {
         if (!Takes(target, out _))
             return null;
-        var engine = _registry.Create(_engineId, _context);
+        var engine = _registry.Create(_engineId, _engineContext);
         if (engine.Info.Id != _info.Id)
             return null;
         using var prepared = engine.PrepareScene(target.Scene, null);
@@ -182,7 +266,7 @@ public sealed class DuelTableSampler
             return null;
         }
 
-        var engine = table.Coarse ? SimpleFor(target, round) : _registry.Create(_engineId, _context);
+        var engine = table.Coarse ? SimpleFor(target, round) : _registry.Create(_engineId, _engineContext);
         if (engine.Info.Id != table.EngineId)
         {
             problem = $"The damage engine '{table.EngineId}' did not start.";
@@ -208,48 +292,86 @@ public sealed class DuelTableSampler
         return new DuelReplay(scene, shot, result, GroundConditions.Classify(target, result.Components, _rules, round.WoundShare), row.ImpactSpeedMs, bearing, elevation, seed);
     }
 
-    /// <summary>Every cell's row, or null with the reason when the engine fails on one.</summary>
-    List<DuelRow>? Rows(IDamageEngine engine, ShipScene scene, GroundRoundBlueprint round, GroundTarget target, string key, out string? failure,
-        CancellationToken cancel)
+    /// <summary>
+    /// The rows of the first <paramref name="views"/>, or null with the reason when the engine fails on a cell: the first such cell, on any
+    /// thread count. Each cell is one piece of work for one worker, and depends on no other.
+    /// </summary>
+    /// <param name="made">The first rows, when they are there already.</param>
+    IReadOnlyList<DuelRow>? Rows(IDamageEngine engine, ShipScene scene, GroundRoundBlueprint round, PreparedTarget target, string key, int views, IReadOnlyList<DuelRow> made,
+        out string? failure, CancellationToken cancel)
     {
-        failure = null;
         scene = SceneFor(scene, round, key);
-        var rows = new List<DuelRow>();
-        foreach (var (aspect, exposure) in Views)
+        int bands = _rules.SpeedBands.Count;
+        var rows = new DuelRow[views * bands];
+        for (int i = 0; i < made.Count; i++)
+            rows[i] = made[i];
+        var failures = new string?[rows.Length];
+        bool Cell(int i)
         {
-            var lines = LinesOf(target, aspect, exposure, scene.Kind);
-            for (int band = 0; band < _rules.SpeedBands.Count; band++)
+            var (aspect, exposure) = Views[i / bands];
+            rows[i] = Row(engine, scene, round, target, key, aspect, exposure, i % bands, out failures[i], cancel)!;
+            return failures[i] == null;
+        }
+
+        if (Threads == 1 || !engine.Info.Has(DamageCaps.ThreadSafe))
+        {
+            for (int i = made.Count; i < rows.Length && Cell(i); i++) { }
+        }
+        else
+        {
+            try
             {
-                int of = band;
-                double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
-                var shots = lines.Select(l => Shot(round, target, aspect, scene.Kind, l, of)).ToList();
-                var counts = new int[GroundConditions.Combinations];
-                var done = new StringBuilder();
-                int fired = 0;
-                // The first shots alone decide whether the rest are fired, so stopping early does not depend on threads or time.
-                foreach (int upTo in new[] { Math.Min(_rules.EarlyStopShots, shots.Count), shots.Count })
+                Parallel.For(made.Count, rows.Length, new ParallelOptions { MaxDegreeOfParallelism = Threads, TaskScheduler = Workers, CancellationToken = cancel }, (i, loop) =>
                 {
-                    if (upTo == fired || (fired > 0 && counts[0] == fired))
-                        continue;
-                    var results = Fire(engine, scene, shots.GetRange(fired, upTo - fired), SeedOf(key, aspect, exposure, band, fired), cancel);
-                    if (results.Status != DamageStatus.Completed)
-                    {
-                        cancel.ThrowIfCancellationRequested();
-                        failure = results.Message ?? results.Status.ToString();
-                        return null;
-                    }
-                    foreach (var shot in results.Shots)
-                    {
-                        var effect = GroundConditions.Classify(target, shot.Components, _rules, round.WoundShare);
-                        counts[(int)effect]++;
-                        done.Append(DuelRow.ResultOf(effect));
-                    }
-                    fired = upTo;
-                }
-                rows.Add(new DuelRow(aspect, exposure, band, speed, fired, counts) { Results = done.ToString() });
+                    // Cells before this one are still made, so the first that fails is always found.
+                    if (!Cell(i))
+                        loop.Break();
+                });
+            }
+            catch (AggregateException e)
+            {
+                cancel.ThrowIfCancellationRequested();
+                ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw();
             }
         }
-        return rows;
+        failure = failures.FirstOrDefault(f => f != null);
+        // A list, as in the tables of saved battles so far.
+        return failure == null ? rows.ToList() : null;
+    }
+
+    /// <summary>One cell, or null with the reason when the engine fails on it.</summary>
+    DuelRow? Row(IDamageEngine engine, ShipScene scene, GroundRoundBlueprint round, PreparedTarget prepared, string key, GroundAspect aspect, GroundExposure exposure, int band,
+        out string? failure, CancellationToken cancel)
+    {
+        failure = null;
+        var target = prepared.Target;
+        var lines = prepared.Lines.GetOrAdd((aspect, exposure, scene.Kind), _ => new(() => LinesOf(target, aspect, exposure, scene.Kind))).Value;
+        double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
+        var shots = lines.Select(l => Shot(round, target, aspect, scene.Kind, l, band)).ToList();
+        var counts = new int[GroundConditions.Combinations];
+        var done = new StringBuilder();
+        int fired = 0;
+        // The first shots alone decide whether the rest are fired, so stopping early does not depend on threads or time.
+        foreach (int upTo in new[] { Math.Min(_rules.EarlyStopShots, shots.Count), shots.Count })
+        {
+            if (upTo == fired || (fired > 0 && counts[0] == fired))
+                continue;
+            var results = Fire(engine, scene, shots.GetRange(fired, upTo - fired), SeedOf(key, aspect, exposure, band, fired), cancel);
+            if (results.Status != DamageStatus.Completed)
+            {
+                cancel.ThrowIfCancellationRequested();
+                failure = results.Message ?? results.Status.ToString();
+                return null;
+            }
+            foreach (var shot in results.Shots)
+            {
+                var effect = GroundConditions.Classify(target, shot.Components, _rules, round.WoundShare);
+                counts[(int)effect]++;
+                done.Append(DuelRow.ResultOf(effect));
+            }
+            fired = upTo;
+        }
+        return new DuelRow(aspect, exposure, band, speed, fired, counts) { Results = done.ToString() };
     }
 
     /// <summary>Separate shots at the untouched scene.</summary>

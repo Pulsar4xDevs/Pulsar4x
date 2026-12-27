@@ -38,7 +38,9 @@ public sealed class GroundCombatService
             {
                 if (_runner == null || _madeFor != (data, engineId))
                 {
-                    _runner = new ClashRunner(data, _tables, new DuelTableSampler(data, _game.Damage.Registry, engineId, _game.Damage.BuildContext()));
+                    // Not the threads per hit of ships, which are few because one ship's hit does not gain from more.
+                    var context = _game.Damage.BuildContext() with { ThreadCount = _game.Settings.EnforceSingleThread ? 1 : DuelTableSampler.MostThreads };
+                    _runner = new ClashRunner(data, _tables, new DuelTableSampler(data, _game.Damage.Registry, engineId, context));
                     _madeFor = (data, engineId);
                 }
                 return _runner;
@@ -48,7 +50,11 @@ public sealed class GroundCombatService
 
     /// <summary>The duel table of a round against a design that need not be in the data, for the unit designer. It takes a moment when it is new.</summary>
     internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target, CancellationToken cancel = default)
-        => _tables.Get(round, target, _game.StartingGameData, Runner.Sampler, cancel);
+        => _tables.Get(round, target, Runner.Sampler, cancel);
+
+    /// <summary>Only the part of <see cref="TestTable"/> for hits from ahead in the open, for the kit designer. A fifth of the work.</summary>
+    internal DuelFront TestFront(GroundRoundBlueprint round, GroundDesignBlueprint target, CancellationToken cancel = default)
+        => _tables.GetFront(round, target, Runner.Sampler, cancel);
 
     /// <summary>The design that a player is putting together, as the unit designer tests it: its parts in the order they are placed.</summary>
     public GroundDesignBlueprint Draft(GroundDesignSpec spec) => GroundDesigner.Draft(spec, _game.StartingGameData, "draft", 0);

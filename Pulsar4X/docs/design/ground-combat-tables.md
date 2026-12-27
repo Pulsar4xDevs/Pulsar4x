@@ -187,7 +187,13 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's, those of [fights inside](ground-combat-interiors.md) and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
-- **Speed of making one.** About 35 ms for a tank on DamageSim3D, one thread.
+- **Threads.** A cell is one piece of work for one worker, and the engine gets one thread for it. All tables share the same workers
+  (`DuelTableSampler.MostThreads`: all processors but two), so several can be made at once without crowding the machine. This has nothing to
+  do with the threads per hit of ships; *EnforceSingleThread* turns it off. A table that several ask for is made once (`DuelTables`).
+- **Fronts.** The kit designer shows hits from ahead in the open only, so it has just those three cells made (`DuelTables.GetFront`). They
+  come as a `DuelFront`, never as a `DuelTable`. When a battle or the unit designer needs the table, the other twelve are added.
+- **Targets are kept.** A sampler builds the scene of a design once, with its aim lines and keys, and again when a part of it is replaced in the data.
+- **Speed of making one.** About 240 ms for a gun's round on DamageSim3D 0.13.0 with one thread, 60 ms with 14 (average of five rounds at five targets).
 
 ## Known limits
 

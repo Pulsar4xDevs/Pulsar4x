@@ -65,8 +65,19 @@ public sealed record DuelRow(GroundAspect Aspect, GroundExposure Exposure, int S
     }
 }
 
+/// <summary>
+/// Only the cells of a table for hits from ahead in the open, for the kit designer, which shows no others. They are the same as in the whole
+/// table. It is a type of its own, so that nothing that needs a <see cref="DuelTable"/> can be given it.
+/// </summary>
+/// <param name="Rows">By speed band.</param>
+internal sealed record DuelFront(bool Coarse, IReadOnlyList<DuelRow> Rows)
+{
+    public static DuelFront Of(DuelTable table)
+        => new(table.Coarse, table.Rows.Where(r => r is { Aspect: GroundAspect.Front, Exposure: GroundExposure.Open }).OrderBy(r => r.SpeedBand).ToList());
+}
+
 /// <summary>What one round does to one design, from every side, exposure and speed band.</summary>
-/// <param name="Key">Hash of everything the table depends on (<see cref="DuelTableSampler.KeyOf"/>).</param>
+/// <param name="Key">Hash of everything the table depends on (<see cref="DuelTableSampler.KeyOf(GroundRoundBlueprint, GroundTarget)"/>).</param>
 /// <param name="Coarse">Made by the flat Simple engine: battle reports say so.</param>
 /// <param name="Note">Why another engine than the selected one made it, or null.</param>
 public sealed record DuelTable(string Key, string RoundId, string DefenderId, string EngineId, string EngineVersion, bool Coarse, string? Note,

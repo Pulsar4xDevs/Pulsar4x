@@ -47,7 +47,7 @@ internal sealed class RoundDamage
         => _targets.Where(t => runner.Data.GroundDesigns.ContainsKey(t.Design)).Select(t => new GroundDamageTargetView(t.Label, runner.Data.GroundDesigns[t.Design].Name)).ToList();
 
     /// <summary>What decides a round's tables. The rest of it may change without new ones.</summary>
-    static string KeyOf(GroundRoundBlueprint round) => JsonConvert.SerializeObject(new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, round.Material, round.Beam, round.ArmourShare, round.WoundShare });
+    internal static string KeyOf(GroundRoundBlueprint round) => JsonConvert.SerializeObject(new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, round.Material, round.Beam, round.ArmourShare, round.WoundShare });
 
     /// <summary>What is known now of each round, in the same order. It never waits: ask again until all are ready.</summary>
     public List<GroundRoundDamageView> Of(int factionId, GroundComponentBlueprint gun, IReadOnlyList<GroundRoundBlueprint> rounds)
@@ -82,22 +82,9 @@ internal sealed class RoundDamage
         try
         {
             await Task.Delay(RestMs, cancel);
-            foreach (var round in rounds)
-            {
-                Measured measured;
-                try
-                {
-                    measured = Measure(runner, round, cancel);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    // Kept, or it would be tried again for ever.
-                    measured = new Measured(Array.Empty<GroundDamageShareView[]>(), false, e.Message);
-                }
-                lock (_lock)
-                    if (_runner == runner)
-                        _measured[KeyOf(round)] = measured;
-            }
+            // As many at a time as keep all the sampler's workers busy: each waits on a thread for its cells, one for each speed band.
+            using var turns = new SemaphoreSlim(1 + runner.Sampler.Threads / runner.Rules.SpeedBands.Count);
+            await Task.WhenAll(rounds.Select(round => Measure(runner, round, turns, cancel)));
         }
         catch (OperationCanceledException)
         {
@@ -105,20 +92,38 @@ internal sealed class RoundDamage
         }
     }
 
-    /// <summary>Hits from ahead on targets in the open, in every speed band.</summary>
-    Measured Measure(ClashRunner runner, GroundRoundBlueprint round, CancellationToken cancel)
+    /// <summary>Hits from ahead on targets in the open, in every speed band. Each round is shown as soon as it is ready.</summary>
+    async Task Measure(ClashRunner runner, GroundRoundBlueprint round, SemaphoreSlim turns, CancellationToken cancel)
     {
-        bool coarse = false;
-        var on = new List<GroundDamageShareView[]>();
-        foreach (var design in _targets.Select(t => runner.Data.GroundDesigns.GetValueOrDefault(t.Design)).OfType<GroundDesignBlueprint>())
+        async Task<DuelFront> On(GroundDesignBlueprint design)
         {
-            var table = _service.TestTable(round, design, cancel);
-            cancel.ThrowIfCancellationRequested();
-            coarse |= table.Coarse;
-            on.Add(runner.Rules.SpeedBands.Select(b => table.Row(GroundAspect.Front, GroundExposure.Open, b.FromShare, runner.Rules))
-                .Select(row => new GroundDamageShareView(row.ShareWithAny(GroundCondition.Out), row.ShareWithAny(AnyHarm) - row.ShareWithAny(GroundCondition.Out))).ToArray());
+            await turns.WaitAsync(cancel);
+            try
+            {
+                return await Task.Run(() => _service.TestFront(round, design, cancel), cancel);
+            }
+            finally
+            {
+                turns.Release();
+            }
         }
-        return new Measured(on.ToArray(), coarse, "");
+
+        Measured measured;
+        try
+        {
+            var fronts = await Task.WhenAll(_targets.Select(t => runner.Data.GroundDesigns.GetValueOrDefault(t.Design)).OfType<GroundDesignBlueprint>().Select(On));
+            measured = new Measured(fronts.Select(f => f.Rows.Select(row => new GroundDamageShareView(row.ShareWithAny(GroundCondition.Out),
+                row.ShareWithAny(AnyHarm) - row.ShareWithAny(GroundCondition.Out))).ToArray()).ToArray(), fronts.Any(f => f.Coarse), "");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Kept, or it would be tried again for ever.
+            measured = new Measured(Array.Empty<GroundDamageShareView[]>(), false, e.Message);
+        }
+        cancel.ThrowIfCancellationRequested();
+        lock (_lock)
+            if (_runner == runner)
+                _measured[KeyOf(round)] = measured;
     }
 
     /// <summary>How far a burst reaches when this gun fires it: lobbed from a howitzer, straight from any other.</summary>

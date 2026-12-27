@@ -254,7 +254,7 @@ public sealed class ClashRunner
         {
             if (_duels.TryGetValue(key, out var known))
                 return known;
-            var table = _tables.Get(shell.Round, _data.GroundDesigns[defender.Id], _data, _sampler);
+            var table = _tables.Get(shell.Round, _data.GroundDesigns[defender.Id], _sampler);
             _used[table.Key] = table;
             var rows = new DuelRow[5, Rules.SpeedBands.Count];
             var worth = new double[5, Rules.SpeedBands.Count];
