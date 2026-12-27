@@ -376,9 +376,9 @@ public partial class AirforceTests
         Assert.That(design.Flies, Is.True);
         foreach (string good in design.GoodsKg.Keys.Append("rp-1"))
             CargoTransferProcessor.AddRemoveCargoMass(home, goods.GetAny(good)!, 60_000);
-        long people = Workforce.PopulationOf(home);
+        long trained = GroundTraining.TrainedSoldiers(home);
         Accepted(server.SubmitCommand(session, new RaiseAirGroupCommand(home.Id, "First", JetFlight)));
-        Assert.That(people - Workforce.PopulationOf(home), Is.EqualTo(design.People));
+        Assert.That(trained - GroundTraining.TrainedSoldiers(home), Is.EqualTo(design.People));
         var group = server.GetGroundForces(session).Airbases[0].Groups.Single();
         TestContext.Out.WriteLine($"{group}");
         Assert.That((group.Aircraft, group.Ready, group.ReadyAt > world.Now), Is.EqualTo((2, false, true)));
