@@ -20,7 +20,7 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// True when the edit changes the design itself: name, the ordered component list, armor type or thickness, or
-        /// the tanker or station role, or how it is put together on hull mounts. The obsolete flag is not a design change, and neither is a row with a count of 0 (ADA-340: the
+        /// the tanker or station role, or how it is put together from hull sections. The obsolete flag is not a design change, and neither is a row with a count of 0 (ADA-340: the
         /// designer drops such rows, which hold no part).
         /// </summary>
         public static bool IsDesignChange(ShipDesign stored, string name, IReadOnlyList<(ComponentDesign design, int count)> components,
@@ -51,7 +51,7 @@ namespace Pulsar4X.Ships
             bool station = false, Pulsar4X.Api.ShipHullSpec? hull = null)
             => !IsPrototype(stored) && IsDesignChange(stored, name, components, armor, armorThickness, tanker, station, hull);
 
-        /// <summary>True when two hulls put the same parts together the same way (both null: neither ship is built on hull mounts).</summary>
+        /// <summary>True when two hulls put the same parts together the same way (both null: neither ship is built from hull sections).</summary>
         public static bool SameHull(Pulsar4X.Api.ShipHullSpec? a, Pulsar4X.Api.ShipHullSpec? b)
             => ReferenceEquals(a, b) || a != null && b != null && a.Nodes.SequenceEqual(b.Nodes);
 

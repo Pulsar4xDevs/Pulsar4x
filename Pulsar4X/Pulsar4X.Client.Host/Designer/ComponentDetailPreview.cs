@@ -59,6 +59,7 @@ namespace Pulsar4X.Client
                 "outgrows the scale, the view zooms out to the next step (and in again as it shrinks).\n\n" +
                 "Hover over a zone to see its material and its share of the current mass.");
 
+            ComponentDetailPreviewMath.EnsureSized(designer);
             var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
             var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
 
@@ -133,7 +134,7 @@ namespace Pulsar4X.Client
                     var (bayVolumes, bayModules) = ShuttlebayModel3D.Build(pack, name);
                     _model3D = DesignModel3D.FromParts(bayVolumes, bayModules);
                 }
-                // A hull mount or solar array is drawn as it is on a ship built on hull mounts.
+                // A hull section or solar array is drawn as it is on a ship built from hull sections.
                 else if (Pulsar4X.Ships.Hulls.HullShipModel.Alone(draft, name, data) is { } alone)
                 {
                     _model3D = alone;

@@ -136,66 +136,180 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-2",
-      "Name": "Ring Mount 2m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-9-6",
+      "Name": "Hull Section 9 m x 6 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 2 }
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 6
+        }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-3",
-      "Name": "Ring Mount 3m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-9-12",
+      "Name": "Hull Section 9 m x 12 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 3 }
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-4",
-      "Name": "Ring Mount 4m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-9-24",
+      "Name": "Hull Section 9 m x 24 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 4 }
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-6",
-      "Name": "Ring Mount 6m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-9-60",
+      "Name": "Hull Section 9 m x 60 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 6 }
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 60
+        }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-8",
-      "Name": "Ring Mount 8m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-12-12",
+      "Name": "Hull Section 12 m x 12 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 8 }
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
       ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-hull-ring-12",
-      "Name": "Ring Mount 12m",
-      "TemplateId": "hull-ring",
+      "UniqueId": "default-design-hull-body-12-24",
+      "Name": "Hull Section 12 m x 24 m",
+      "TemplateId": "hull-body",
       "Properties": [
-        { "Key": "Diameter", "Value": 12 }
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-18-24",
+      "Name": "Hull Section 18 m x 24 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 18
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-9",
+      "Name": "Nose Cone 9 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 9
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-12",
+      "Name": "Nose Cone 12 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-18",
+      "Name": "Nose Cone 18 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 18
+        },
+        {
+          "Key": "Length",
+          "Value": 18
+        }
       ]
     }
   },

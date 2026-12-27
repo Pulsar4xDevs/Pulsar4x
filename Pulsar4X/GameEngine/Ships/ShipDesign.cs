@@ -252,7 +252,7 @@ namespace Pulsar4X.Ships
         public LayoutStyle? LayoutStyleOverrides { get; set; }
 
         /// <summary>
-        /// How the ship goes together when it is built on hull mounts (docs/plans/hull-mounts.md): each part, and what holds it. It
+        /// How the ship goes together when it is built from hull sections (docs/plans/hull-sections.md): each part, and what holds it. It
         /// counts the same parts as <see cref="Components"/> (<see cref="Recalculate"/> sees to it), and <see cref="Layout"/> is read
         /// off it. Null, as in saves from before it: the layout is worked out from the parts list.
         /// </summary>

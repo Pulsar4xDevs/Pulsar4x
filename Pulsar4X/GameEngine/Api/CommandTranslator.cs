@@ -3389,7 +3389,7 @@ namespace Pulsar4X.Engine.Api
                 components.Add((componentDesign, entry.Count));
             }
 
-            // A ship built on hull mounts: the hull must hold together, and hold just the parts listed. Parts left loose are allowed (the
+            // A ship built from hull sections: the hull must hold together, and hold just the parts listed. Parts left loose are allowed (the
             // design is saved as not buildable), so a half-built ship can be kept.
             if (save.Hull is { Nodes.Count: > 0 } wantedHull
                 && Pulsar4X.Ships.Hulls.HullAssembly.Build(wantedHull, components, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo), out var hullError) == null)
@@ -3523,7 +3523,7 @@ namespace Pulsar4X.Engine.Api
                     design.Livery = save.Livery.IsEmpty() ? null : save.Livery;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                // A ship built on hull mounts stands as it was put together: no mounts or pins of a worked-out layout.
+                // A ship built from hull sections stands as it was put together: no mounts or pins of a worked-out layout.
                 if (save.SideMountSlots != null && hull == null)
                 {
                     design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
@@ -3579,7 +3579,7 @@ namespace Pulsar4X.Engine.Api
 
             if (design.Station && Pulsar4X.Ships.Stations.Problems(design.Components).Count > 0)
                 return false;
-            // Every part must be attached to the ship.
+            // Every part must be attached to the ship, and what is inside a section fit in it.
             if (design.Hull != null && design.LayoutFaction is { } owner
                 && (Pulsar4X.Ships.Hulls.HullAssembly.Of(design, Pulsar4X.Ships.ShipDesignLayout.DataFor(owner)) is not { } assembly || assembly.Problems().Count > 0))
                 return false;

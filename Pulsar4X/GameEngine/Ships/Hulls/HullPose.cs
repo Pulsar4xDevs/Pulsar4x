@@ -36,6 +36,9 @@ public readonly record struct HullPose(Vec3d Position, Vec3d Fore, Vec3d Up)
     /// <summary>A point of the part's own frame, in the ship's.</summary>
     public Vec3d Place(Vec3d p) => Position + Turn(p);
 
+    /// <summary>A pose given in this one's frame, in the ship's.</summary>
+    public HullPose Then(HullPose own) => new(Place(own.Position), Clean(Turn(own.Fore)), Clean(Turn(own.Up)));
+
     public HullPose Moved(Vec3d by) => this with { Position = Position + by };
 
     public static Vec3d Cross(Vec3d a, Vec3d b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
@@ -51,7 +54,7 @@ public readonly record struct HullPose(Vec3d Position, Vec3d Fore, Vec3d Up)
     /// The pose of a part held by its own point <paramref name="own"/> on point <paramref name="holder"/> of a part standing at
     /// <paramref name="parent"/>: the two points meet and face each other, and the part is turned <paramref name="rollDeg"/> about the joint.
     /// </summary>
-    public static HullPose Joined(HullPose parent, MountPoint holder, MountPoint own, double rollDeg)
+    public static HullPose Joined(HullPose parent, HullPoint holder, HullPoint own, double rollDeg)
     {
         var at = parent.Place(holder.Position);
         var facing = parent.Turn(holder.Normal);

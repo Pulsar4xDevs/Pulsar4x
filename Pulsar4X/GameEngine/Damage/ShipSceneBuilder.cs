@@ -112,7 +112,7 @@ public static class ShipSceneBuilder
 
     /// <summary>
     /// The 3D solids of one part at its own size, centred on the origin and unturned, empty: as a ship's scene builds them, for the views of a
-    /// ship built on hull mounts (<see cref="Pulsar4X.Ships.Hulls.HullShipModel"/>).
+    /// ship built from hull sections (<see cref="Pulsar4X.Ships.Hulls.HullShipModel"/>).
     /// </summary>
     internal static List<ModuleVolume3D> PartVolumes(ComponentDesign component, ModDataStore data)
     {
@@ -158,7 +158,7 @@ public static class ShipSceneBuilder
         var outline = layout.ArmorOutlineM;
         // Between a part and the armour: the bulkhead gap and the armour standoff (armour-standoff-1219).
         double gap = ShipDesignLayout.StyleFor(design).ArmorClearanceM;
-        // On a ship built on hull mounts every part stands exactly as it was put (SlotPlacement.Pose): nothing below may reshape or move one.
+        // On a ship built from hull sections every part stands exactly as it was put (SlotPlacement.Pose): nothing below may reshape or move one.
         bool posed = layout.Slots.Any(s => s.Pose != null);
         // Bay doors through the armour (job bay-doors-1218): the doors that lie against it, by the rule the layout and the designer use.
         var doors = posed ? new List<BayDoorSpan>() : BayDoorSpans.Of(layout, live.Select(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data)).ToList(), gap);
@@ -1180,8 +1180,8 @@ public static class ShipSceneBuilder
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
-        // On hull mounts a solar array stands unfolded round its hub, a zone for each solid.
-        var array = placement.Pose != null ? Pulsar4X.Ships.Hulls.SolarArrayModel.Of(component) : null;
+        // On hull sections a solar array stands unfolded, a zone for each solid.
+        var array = placement.Pose != null ? Pulsar4X.Ships.Hulls.SolarArrayModel.Of(component, placement.Fit?.CollarM ?? 0) : null;
         var unfolded = array?.Solids();
         if (array != null)
             shape = array.Shape(shape);
@@ -1198,8 +1198,9 @@ public static class ShipSceneBuilder
             : pitched
                 ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.HeightM, placement.RectM.Width), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
                 : placement;
-        // A part of a ship built on hull mounts is built at its own size at the origin, then stood where it was put (HullPose.Apply).
-        var mount = component.TryGetAttribute<Pulsar4X.Ships.Hulls.HullMountAtb>(out var hullMount) ? hullMount : null;
+        // A part of a ship built from hull sections is built at its own size at the origin, made to fit its place (HullFit.Apply), then
+        // stood where it was put (HullPose.Apply).
+        var section = Pulsar4X.Ships.Hulls.SectionShape.Of(component);
         Pulsar4X.Ships.Hulls.HullPose? pose = placement.Pose is { } stood ? Pulsar4X.Ships.Hulls.HullPose.Of(stood) : null;
         if (pose != null)
         {
@@ -1245,12 +1246,12 @@ public static class ShipSceneBuilder
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            // A hull mount is a plain cylinder a zone to a damage engine, whatever its size over its volume.
-            var solid = mount != null ? Pulsar4X.Ships.Hulls.HullMountModels.Envelope(mount, shape, i, component.VolumePerUnit) with { CenterM = new Vec3d(wing.RectM.Centre.X, wing.RectM.Centre.Y, wing.ZM) }
+            // A hull section is a hollow tube to a damage engine, whatever its size over its volume.
+            var solid = section != null ? Pulsar4X.Ships.Hulls.HullSectionModels.Envelope(section, i, component.VolumePerUnit) with { CenterM = new Vec3d(wing.RectM.Centre.X, wing.RectM.Centre.Y, wing.ZM) }
                 : unfolded != null ? unfolded[i]
                 : ZoneSolids.Of(wing, zone, forms[i], heights[i]);
             if (pose is { } at)
-                solid = at.Apply(solid);
+                solid = at.Apply(placement.Fit is { } fit ? fit.Apply(solid, new Vec3d(wing.RectM.Length, wing.RectM.Width, wing.HeightM)) : solid);
             else if (fin)
                 solid = Upright(solid, placement);
             else if (pitched)

@@ -65,6 +65,9 @@ namespace Pulsar4X.Client
             _viewProj = view * proj;
         }
 
+        /// <summary>Whether a screen point is in the view, as of the last <see cref="Update"/>.</summary>
+        public bool Contains(Vector2 screen) => screen.X >= _vpMin.X && screen.Y >= _vpMin.Y && screen.X < _vpMin.X + _vpSize.X && screen.Y < _vpMin.Y + _vpSize.Y;
+
         /// <summary>World → screen. Returns false when the point is behind the camera. Depth grows with distance.</summary>
         public bool Project(Vector3 p, out Vector2 screen, out float depth)
         {
@@ -116,6 +119,8 @@ namespace Pulsar4X.Client
         public bool ShowHullWire = true;
         public float HullAlpha = 0.10f;
         public float ModuleAlpha = 0.55f;
+        /// <summary>For the hull sections of a ship put together from them, which its parts are seen through. Null: as the other parts.</summary>
+        public float? SectionAlpha;
         /// <summary>Plumes job: how hard the engines fire, share of full thrust; above 0 a plume leaves each engine nozzle
         /// (<see cref="EngineNozzles"/>), as long and bright as the thrust (<see cref="Pulsar4X.Client.Rendering.EnginePlume"/>). 0: none.</summary>
         public float EngineThrottle;
@@ -631,7 +636,7 @@ namespace Pulsar4X.Client
                 uint edgeColour = Rgba(col.X, col.Y, col.Z, 0.9f);
                 if (flash > 0f)
                     col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
-                float alpha = destroyed ? 0.8f : opt.ModuleAlpha + (health < 0.999f ? 0.15f : 0f);
+                float alpha = destroyed ? 0.8f : (m.Category.StartsWith("HullSection", StringComparison.Ordinal) && opt.SectionAlpha is { } thin ? thin : opt.ModuleAlpha) + (health < 0.999f ? 0.15f : 0f);
                 if (_solidMeshes[i] is { } mesh)
                 {
                     // A placed module: its own solids, camera-facing triangles only; contents blocks in their own colour. Each

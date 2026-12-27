@@ -8,11 +8,12 @@ using Pulsar4X.Ships.Shapes;
 namespace Pulsar4X.Ships.Hulls;
 
 /// <summary>
-/// A solar array unfolded (<see cref="SolarArrayAtb"/>), as it stands on a ship built on hull mounts: a hub lying along the ship, and
-/// its panels standing out round it, at their true size. The auto layout has no room for it in its plan and lays the array out as
-/// the one wing of its template's shape.
-/// <para>Its own frame: the hub's axis is +X. Two panels or more stand about the hub, which is the part's middle; a single one stands
-/// to port, and the middle of the part is half-way across the two.</para>
+/// A solar array unfolded (<see cref="SolarArrayAtb"/>), as it stands on a ship built from hull sections, its panels at
+/// their true size: a single panel on a hub that stands on the hull, or two and more standing out evenly round a section, which goes
+/// through the array's middle (<see cref="CollarM"/>). The auto layout has no room for it in its plan and lays the array out as the one
+/// wing of its template's shape.
+/// <para>Its own frame: the hub's axis is +X, along the ship. Two panels or more stand about the hub, which is the part's middle; a single
+/// one stands to port, and the middle of the part is half-way across the two.</para>
 /// </summary>
 public sealed class SolarArrayModel
 {
@@ -23,24 +24,34 @@ public sealed class SolarArrayModel
 
     public SolarArrayAtb Array { get; }
 
+    /// <summary>How wide the hull section is that the array closes round, metres; 0 for one round its own hub.</summary>
+    public double CollarM { get; }
+
     readonly double _volumeM3;
 
-    SolarArrayModel(SolarArrayAtb array, double volumeM3)
+    SolarArrayModel(SolarArrayAtb array, double volumeM3, double collarM)
     {
         Array = array;
+        CollarM = array.Panels > 1 && collarM > 0 ? collarM : 0;
         _volumeM3 = volumeM3 > 0 && double.IsFinite(volumeM3) ? volumeM3 : 1e-3;
     }
 
     /// <summary>The unfolded array of a design, or null when it is no solar array (or one from before arrays had panels).</summary>
-    public static SolarArrayModel? Of(ComponentDesign design)
-        => design.TryGetAttribute<SolarArrayAtb>(out var array) ? new SolarArrayModel(array, design.VolumePerUnit) : null;
+    public static SolarArrayModel? Of(ComponentDesign design, double collarM = 0)
+        => design.TryGetAttribute<SolarArrayAtb>(out var array) ? new SolarArrayModel(array, design.VolumePerUnit, collarM) : null;
 
-    public static SolarArrayModel Of(SolarArrayAtb array, double volumeM3) => new(array, volumeM3);
+    public static SolarArrayModel Of(SolarArrayAtb array, double volumeM3) => new(array, volumeM3, 0);
 
     /// <summary>The hub is a little longer than the panels are wide, so they clear what stands fore and aft of it.</summary>
     public double HubLengthM => 1.1 * Array.PanelWidthM;
 
-    public double HubDiameterM => Math.Max(0.3, 0.35 * Array.PanelWidthM);
+    /// <summary>The hub; or, round a hull section, from one panel's root across the ship to the other's.</summary>
+    public double HubDiameterM => CollarM > 0 ? CollarM + 2 * FootM : Math.Max(0.3, 0.35 * Array.PanelWidthM);
+
+    /// <summary>How far the foot of a panel on a hull section holds it off the skin.</summary>
+    double FootM => Math.Max(0.1, 0.1 * Array.PanelWidthM);
+
+    double FootWidthM => Math.Max(0.3, 0.35 * Array.PanelWidthM);
 
     /// <summary>From the hub's axis to a panel's tip.</summary>
     public double ReachM => HubDiameterM / 2 + Array.PanelLengthM;
@@ -62,26 +73,15 @@ public sealed class SolarArrayModel
         _ => new Vec3d(HubLengthM, 2 * ReachM, 2 * ReachM),
     };
 
-    /// <summary>The hub's two ends, and with a single panel its back too, to hold the array out from a ship's side.</summary>
-    public IReadOnlyList<MountPoint> Points()
-    {
-        var hub = HubM;
-        var ends = new List<MountPoint>
-        {
-            MountPoint.Of(MountPoints.Aft, hub - Vec3d.Fore * (HubLengthM / 2), -Vec3d.Fore),
-            MountPoint.Of(MountPoints.Fore, hub + Vec3d.Fore * (HubLengthM / 2), Vec3d.Fore),
-        };
-        if (Array.Panels == 1)
-            ends.Insert(0, MountPoint.Of(MountPoints.Root, hub - new Vec3d(0, HubDiameterM / 2, 0), new Vec3d(0, -1, 0)));
-        return ends;
-    }
-
     HullPose Panel(double deg) => HullPose.Identity with { Position = HubM, Up = HullPose.Rotate(new Vec3d(0, 0, 1), Vec3d.Fore, deg) };
 
-    /// <summary>The boxes that hold it, each in the part's own frame: the hub, then the panels. The space between the panels is free.</summary>
+    /// <summary>The boxes that hold it, each in the part's own frame: the hub, then the panels. The space between the panels is free, and round a hull section so is the
+    /// middle: the section is there.</summary>
     public List<(HullPose Pose, Vec3d SizeM)> Boxes()
     {
-        var boxes = new List<(HullPose, Vec3d)> { (HullPose.Identity with { Position = HubM }, new Vec3d(HubLengthM, HubDiameterM, HubDiameterM)) };
+        var boxes = new List<(HullPose, Vec3d)>();
+        if (CollarM <= 0)
+            boxes.Add((HullPose.Identity with { Position = HubM }, new Vec3d(HubLengthM, HubDiameterM, HubDiameterM)));
         foreach (double deg in AnglesDeg)
         {
             var pose = Panel(deg);
@@ -95,7 +95,10 @@ public sealed class SolarArrayModel
     {
         var solids = new List<ZoneSolid3D>
         {
-            new(SolidForm.Cylinder, HubM, Vec3d.Fore, HubLengthM, HubDiameterM, HubDiameterM, (1 - PanelShare) * _volumeM3),
+            // Round a hull section there is no hub: its works are in the foot of the first panel.
+            CollarM > 0
+                ? Panel(AnglesDeg[0]).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootM, FootWidthM, (1 - PanelShare) * _volumeM3))
+                : new ZoneSolid3D(SolidForm.Cylinder, HubM, Vec3d.Fore, HubLengthM, HubDiameterM, HubDiameterM, (1 - PanelShare) * _volumeM3),
         };
         foreach (double deg in AnglesDeg)
             solids.Add(Panel(deg).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + Array.PanelLengthM / 2, 0), Vec3d.Fore,
@@ -103,7 +106,7 @@ public sealed class SolarArrayModel
         return solids;
     }
 
-    /// <summary>Its solids as the views draw them: the hub with a collar at each end, and each panel a boom with a row of cell sheets on both sides.</summary>
+    /// <summary>Its solids as the views draw them: the hub with a collar at each end (round a hull section, a foot under each panel), and each panel a boom with a row of cell sheets on both sides.</summary>
     public List<ZoneSolid3D> ViewSolids()
     {
         double length = Array.PanelLengthM, width = Array.PanelWidthM, hub = HubDiameterM;
@@ -114,16 +117,22 @@ public sealed class SolarArrayModel
         void Add(HullPose at, SolidForm form, Vec3d centre, Vec3d axis, double l, double w, double h)
             => solids.Add(at.Apply(new ZoneSolid3D(form, centre, axis, l, w, h, Math.Max(1e-6, l * w * h))));
         var middle = HullPose.Identity with { Position = HubM };
-        Add(middle, SolidForm.Cylinder, Vec3d.Zero, Vec3d.Fore, HubLengthM, 0.8 * hub, 0.8 * hub);
-        foreach (int end in new[] { 1, -1 })
+        if (CollarM > 0)
+        {
+            foreach (double deg in AnglesDeg)
+                Add(Panel(deg), SolidForm.Cylinder, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootWidthM, FootWidthM);
+        }
+        else
+            Add(middle, SolidForm.Cylinder, Vec3d.Zero, Vec3d.Fore, HubLengthM, 0.8 * hub, 0.8 * hub);
+        foreach (int end in CollarM > 0 ? System.Array.Empty<int>() : new[] { 1, -1 })
             Add(middle, SolidForm.Cylinder, Vec3d.Fore * (end * 0.46 * HubLengthM), Vec3d.Fore, 0.08 * HubLengthM, hub, hub);
         foreach (double deg in AnglesDeg)
         {
             var pose = Panel(deg);
-            Add(pose, SolidForm.Column, new Vec3d(0, hub / 2 + length / 2 - 0.05 * hub, 0), Vec3d.Fore, boom, length + 0.1 * hub, 2 * thick);
+            Add(pose, SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + length / 2 - 0.05 * FootWidthM, 0), Vec3d.Fore, boom, length + 0.1 * FootWidthM, 2 * thick);
             for (int i = 0; i < rows; i++)
                 foreach (int side in new[] { 1, -1 })
-                    Add(pose, SolidForm.Column, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), hub / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
+                    Add(pose, SolidForm.Column, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), HubDiameterM / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
         }
         return solids;
     }

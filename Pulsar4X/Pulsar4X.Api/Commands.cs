@@ -933,9 +933,9 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// A livery-only change is applied in place, so ships already built wear it.</para>
 /// <para><see cref="Station"/>: a station has no thrust and cannot move, and may carry orbital facilities (Zero-G Module, Orbital
 /// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para>
-/// <para><see cref="Hull"/>: how a ship built on hull mounts goes together; its parts are the ones <see cref="Components"/> counts. Null keeps the
-/// design's while it still fits the parts list, else replaces it; one with no parts takes the design off hull mounts, back to a layout worked
-/// out from its list. One that does not hold together (an unknown point, a point used twice) is refused.</para></summary>
+/// <para><see cref="Hull"/>: how a ship built from hull sections goes together; its parts are the ones <see cref="Components"/> counts. Null keeps the
+/// design's while it still fits the parts list, else replaces it; one with no parts takes the design off hull sections, back to a layout worked
+/// out from its list. One that does not hold together (an unknown end, an end used twice) is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,

@@ -9,11 +9,29 @@ using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Ships.Hulls;
 
+/// <summary>A place on a ship for a part: the section that holds it, and how (the fields of <see cref="ShipHullNode"/>).</summary>
+public readonly record struct HullSpot(int ParentId, ShipHullPlace Place, string? ParentPoint = null, string? Point = null, double Along = 0, double AngleDeg = 0, double RollDeg = 0)
+{
+    public ShipHullNode On(ShipHullNode node) => node with
+    {
+        ParentId = ParentId, Place = Place, ParentPoint = ParentPoint, Point = Point, Along = Along, AngleDeg = AngleDeg, RollDeg = RollDeg, Loose = null,
+    };
+}
+
+/// <summary>Parts lifted off a ship together, or new to it: <paramref name="RootId"/> and all it holds.</summary>
+/// <param name="Symmetry">How many of it stood round the holder.</param>
+public sealed record HullPiece(ShipHullSpec Parts, int RootId, int Symmetry = 1);
+
 /// <summary>Changes to a <see cref="ShipHullSpec"/>, each giving a new one. They do not check it: <see cref="HullAssembly.Build(ShipHullSpec, Func{string, ComponentDesign}, ModDataStore, out string)"/> does.</summary>
 public static class HullEdits
 {
     /// <summary>Clear space left between the ship and a part set down beside it, metres.</summary>
     const double BesideM = 3;
+
+    /// <summary>The most sections of one design <see cref="Enclose"/> stacks.</summary>
+    const int TallestStack = 6;
+
+    static readonly string[] NodeSides = { "port", "dorsal", "starboard", "ventral" };
 
     public static readonly ShipHullSpec Empty = new(Array.Empty<ShipHullNode>());
 
@@ -35,142 +53,285 @@ public static class HullEdits
         return found;
     }
 
+    /// <summary>The part and its copies put on with it (<see cref="ShipHullNode.Group"/>).</summary>
+    public static List<ShipHullNode> Twins(ShipHullSpec spec, int id)
+    {
+        var node = spec.Nodes.First(n => n.Id == id);
+        return node.Group is int group ? spec.Nodes.Where(n => n.Group == group).ToList() : new List<ShipHullNode> { node };
+    }
+
     static ShipHullSpec With(ShipHullSpec spec, ShipHullNode node) => new(spec.Nodes.Select(n => n.Id == node.Id ? node : n).ToList());
 
     public static ShipHullSpec Add(ShipHullSpec spec, ShipHullNode node) => new(spec.Nodes.Append(node).ToList());
 
-    /// <summary>The part let go, with everything it holds, and left standing at <paramref name="pose"/>.</summary>
-    public static ShipHullSpec Loosen(ShipHullSpec spec, int id, HullPose pose)
-        => With(spec, spec.Nodes.First(n => n.Id == id) with { ParentId = null, ParentPoint = null, Point = null, RollDeg = 0, Loose = pose.ToSpec() });
+    static ShipHullNode Free(ShipHullNode node, HullPose pose) => new(node.Id, node.ComponentDesignId) { Loose = pose.ToSpec() };
 
-    /// <summary>The part, with everything it holds, joined by its own point to a point of part <paramref name="parentId"/>.</summary>
-    public static ShipHullSpec Join(ShipHullSpec spec, int id, string point, int parentId, string parentPoint, double rollDeg = 0)
-        => With(spec, spec.Nodes.First(n => n.Id == id) with { ParentId = parentId, ParentPoint = parentPoint, Point = point, RollDeg = rollDeg, Loose = null });
-
-    public static ShipHullSpec Roll(ShipHullSpec spec, int id, double byDeg)
-    {
-        var node = spec.Nodes.First(n => n.Id == id);
-        if (node.ParentId != null)
-            return With(spec, node with { RollDeg = ((node.RollDeg + byDeg) % 360 + 360) % 360 });
-        var pose = HullPose.Of(node.Loose);
-        return With(spec, node with { Loose = (pose with { Up = HullPose.Rotate(pose.Up, pose.Fore, byDeg) }).ToSpec() });
-    }
-
-    /// <summary>Takes a part out. What it held stays where it is, loose.</summary>
-    public static ShipHullSpec Remove(HullAssembly assembly, int id)
-    {
-        var spec = assembly.Spec;
-        foreach (var child in spec.Nodes.Where(n => n.ParentId == id).ToList())
-            spec = Loosen(spec, child.Id, assembly.Find(child.Id)!.Pose);
-        return new ShipHullSpec(spec.Nodes.Where(n => n.Id != id).ToList());
-    }
-
-    public static ShipHullSpec RemoveAll(ShipHullSpec spec, IReadOnlySet<int> ids) => new(spec.Nodes.Where(n => !ids.Contains(n.Id)).ToList());
+    /// <summary>A new part, not yet on the ship.</summary>
+    public static HullPiece NewPiece(ShipHullSpec spec, ComponentDesign design)
+        => new(new ShipHullSpec(new[] { new ShipHullNode(NextId(spec), design.UniqueID) { Loose = HullPose.Identity.ToSpec() } }), NextId(spec));
 
     /// <summary>
-    /// The same ship hung from part <paramref name="id"/>: every joint between it and the part its group hung from is turned round.
-    /// Nothing moves.
+    /// Takes the part off the ship with everything it holds. Its twins go with it, and come back when it is put down as many times over.
+    /// The section the ship hangs from comes off with only its own components: the sections it held stay where they are.
     /// </summary>
-    public static ShipHullSpec Reroot(HullAssembly assembly, int id)
+    public static (ShipHullSpec Ship, HullPiece Piece) Lift(HullAssembly assembly, int id)
     {
         var spec = assembly.Spec;
-        var chain = new List<ShipHullNode>();
-        for (var n = assembly.Find(id)?.Node; n != null; n = n.ParentId is int up ? assembly.Find(up)!.Node : null)
-            chain.Add(n);
-        if (chain.Count < 2)
-            return spec;
-        spec = Loosen(spec, id, assembly.Find(id)!.Pose);
-        for (int i = 1; i < chain.Count; i++)
+        var twins = Twins(spec, id);
+        var node = twins.First(n => n.Id == id);
+        var own = Subtree(spec, id);
+        if (assembly.Root?.Id == id && own.Any(n => n != id && assembly.Find(n)!.Section != null))
+            return (Without(assembly, new HashSet<int> { id }), new HullPiece(new ShipHullSpec(spec.Nodes
+                .Where(n => n.Id == id || n.ParentId == id && assembly.Find(n.Id)!.Section == null)
+                .Select(n => n.Id == id ? Free(n, assembly.Find(id)!.Pose) : n).ToList()), id));
+        var gone = twins.SelectMany(t => Subtree(spec, t.Id)).ToHashSet();
+        return (new ShipHullSpec(spec.Nodes.Where(n => !gone.Contains(n.Id)).ToList()),
+            new HullPiece(new ShipHullSpec(spec.Nodes.Where(n => own.Contains(n.Id)).Select(n => n.Id == id ? Free(n, assembly.Find(id)!.Pose) : n).ToList()),
+                id, twins.Count(t => t.ParentId == node.ParentId)));
+    }
+
+    /// <summary>Sets a piece down loose at <paramref name="pose"/>.</summary>
+    public static ShipHullSpec PutLoose(ShipHullSpec rest, HullPiece piece, HullPose pose)
+        => InOrder(rest.Nodes.Concat(piece.Parts.Nodes.Select(n => n.Id == piece.RootId ? Free(n, pose) : n)));
+
+    // The k-th part of a design is copy k of it on the ship, so a part put back keeps its number.
+    static ShipHullSpec InOrder(IEnumerable<ShipHullNode> nodes) => new(nodes.OrderBy(n => n.Id).ToList());
+
+    /// <summary>
+    /// Puts a piece on the ship at <paramref name="spot"/>, <paramref name="symmetry"/> times evenly round the holder, and as many on
+    /// each twin of the holder. All the copies are one group.
+    /// </summary>
+    public static ShipHullSpec Put(ShipHullSpec rest, HullPiece piece, HullSpot spot, int symmetry = 1)
+    {
+        var spots = new List<HullSpot>();
+        foreach (var holder in Twins(rest, spot.ParentId).OrderBy(t => t.Id == spot.ParentId ? 0 : 1))
         {
-            // chain[i - 1] was held by chain[i]: now it holds it. The roll about the joint, seen from the other side, is found by what it was.
-            var held = chain[i - 1];
-            ShipHullSpec Turned(double roll) => Join(spec, chain[i].Id, held.ParentPoint!, held.Id, held.Point!, roll);
-            var child = assembly.Find(chain[i].Id)!;
-            var parent = assembly.Find(held.Id)!;
-            HullPose At(double roll) => HullPose.Joined(parent.Pose, parent.Point(held.Point)!, child.Point(held.ParentPoint)!, roll);
-            var axis = parent.Pose.Turn(parent.Point(held.Point)!.Normal);
-            // The angle from the unrolled pose to the true one, about the joint.
-            var probe = Math.Abs(child.Pose.Up.Dot(axis)) < 0.7 ? new Func<HullPose, Vec3d>(p => p.Up) : Math.Abs(child.Pose.Fore.Dot(axis)) < 0.7 ? p => p.Fore : p => p.Port;
-            Vec3d Flat(Vec3d v) => (v - axis * v.Dot(axis)).Normalized();
-            Vec3d from = Flat(probe(At(0))), to = Flat(probe(child.Pose));
-            double turn = Math.Atan2(HullPose.Cross(from, to).Dot(axis), from.Dot(to)) * 180 / Math.PI;
-            spec = Turned(Math.Round(((turn % 360) + 360) % 360, 6) % 360);
+            // A twin whose own end is taken, since it was changed by itself, is passed over.
+            bool Taken(string? end) => holder.Id != spot.ParentId && rest.Nodes.Any(n => n.ParentId == holder.Id && n.ParentPoint == end && (n.Place == ShipHullPlace.End || spot.Place == ShipHullPlace.End))
+                || holder.Place == ShipHullPlace.End && holder.Id != spot.ParentId && holder.Point == end;
+            foreach (var one in Round(spot, symmetry))
+                if (one.Place == ShipHullPlace.Inside || !Taken(one.ParentPoint))
+                    spots.Add(one with { ParentId = holder.Id });
+        }
+        var nodes = rest.Nodes.ToList();
+        var originals = piece.Parts.Nodes;
+        int next = Math.Max(NextId(rest), NextId(piece.Parts));
+        int group = nodes.Concat(originals).Max(n => n.Group ?? -1) + 1;
+        var groups = spots.Count < 2
+            ? new Dictionary<int, int?>()
+            : originals.ToDictionary(n => n.Id, n => n.Id != piece.RootId && n.Group != null ? n.Group : group++);
+        for (int k = 0; k < spots.Count; k++)
+        {
+            var ids = originals.ToDictionary(n => n.Id, n => k == 0 ? n.Id : next++);
+            foreach (var n in originals)
+            {
+                var copy = n with { Id = ids[n.Id], Group = groups.Count > 0 ? groups[n.Id] : n.Id == piece.RootId ? null : n.Group };
+                nodes.Add(n.Id == piece.RootId ? spots[k].On(copy) : copy with { ParentId = ids[n.ParentId!.Value] });
+            }
+        }
+        return InOrder(nodes);
+    }
+
+    /// <summary>The spots evenly round the holder's axis that a spot stands for with <paramref name="symmetry"/>: just itself where there is no round to go.</summary>
+    static IEnumerable<HullSpot> Round(HullSpot spot, int symmetry)
+    {
+        int side = Array.IndexOf(NodeSides, spot.ParentPoint);
+        if (spot.Place == ShipHullPlace.End && side >= 0 && symmetry is 2 or 4)
+            return Enumerable.Range(0, symmetry).Select(k => spot with { ParentPoint = NodeSides[(side + k * 4 / symmetry) % 4] });
+        bool middle = spot.ParentPoint != SectionShape.Side && spot.Along < 1e-6;
+        if (spot.Place != ShipHullPlace.Skin || middle || symmetry < 2)
+            return new[] { spot };
+        return Enumerable.Range(0, symmetry).Select(k => spot with { AngleDeg = (spot.AngleDeg + 360.0 * k / symmetry) % 360 });
+    }
+
+    /// <summary>The part and its twins held by another of their own ends or sides.</summary>
+    public static ShipHullSpec Hold(ShipHullSpec spec, int id, string point)
+    {
+        foreach (var node in Twins(spec, id))
+            spec = With(spec, node with { Point = point });
+        return spec;
+    }
+
+    /// <summary>The part, its twins and all they hold made parts of their own, to be moved one by one.</summary>
+    public static ShipHullSpec Ungroup(ShipHullSpec spec, int id)
+    {
+        var apart = Twins(spec, id).SelectMany(t => Subtree(spec, t.Id)).ToHashSet();
+        return new ShipHullSpec(spec.Nodes.Select(n => apart.Contains(n.Id) ? n with { Group = null } : n).ToList());
+    }
+
+    /// <summary>The part and its twins turned about the joint, or a loose part about its own length.</summary>
+    public static ShipHullSpec Roll(ShipHullSpec spec, int id, double byDeg)
+    {
+        foreach (var node in Twins(spec, id))
+        {
+            var pose = HullPose.Of(node.Loose);
+            spec = With(spec, node.ParentId != null
+                ? node with { RollDeg = ((node.RollDeg + byDeg) % 360 + 360) % 360 }
+                : node with { Loose = (pose with { Up = HullPose.Rotate(pose.Up, pose.Fore, byDeg) }).ToSpec() });
         }
         return spec;
     }
 
-    /// <summary>
-    /// The own point a part is joined by at <paramref name="holder"/>: of <paramref name="free"/>, the one that turns the part least
-    /// from <paramref name="pose"/>; the first of equals.
-    /// </summary>
-    public static MountPoint? PointFor(HullPose pose, IEnumerable<MountPoint> free, HullPart3D onto, MountPoint holder)
-    {
-        var back = -onto.Pose.Turn(holder.Normal);
-        return free.Select((p, i) => (p, i)).OrderByDescending(x => Math.Round(pose.Turn(x.p.Normal).Dot(back), 6)).ThenBy(x => x.i).Select(x => x.p).FirstOrDefault();
-    }
+    /// <summary>Takes a part and its twins out, a section with the components in and on it. Sections it held stay where they are, loose.</summary>
+    public static ShipHullSpec Remove(HullAssembly assembly, int id)
+        => Without(assembly, Twins(assembly.Spec, id).Select(n => n.Id).ToHashSet());
+
+    static ShipHullSpec Without(HullAssembly assembly, IReadOnlySet<int> gone)
+        => new(assembly.Spec.Nodes.Where(n => !gone.Contains(n.Id))
+            .Where(n => n.ParentId is not int p || !gone.Contains(p) || assembly.Find(n.Id)!.Section != null)
+            .Select(n => n.ParentId is int p && gone.Contains(p) ? Free(n, assembly.Find(n.Id)!.Pose) : n).ToList());
+
+    /// <summary>The ids of the parts that make up the ship itself, not what still lies loose beside it.</summary>
+    static HashSet<int> ShipOf(HullAssembly assembly) => assembly.Root is { } root ? Subtree(assembly.Spec, root.Id) : new HashSet<int>();
 
     /// <summary>
-    /// Puts one more copy of <paramref name="design"/> on the ship at the best free mount point: a thruster at one that faces aft, a
-    /// single solar panel at a side, anything else fore, then sides, then aft; the point nearest the ship's middle where it runs into nothing. With no such point it is
-    /// set down loose beside the ship, and <paramref name="attached"/> is false. The first part of a ship is its root.
+    /// Puts one more copy of <paramref name="design"/> on the ship where it belongs: a section on a free end, a component that goes inside in
+    /// the fullest section with room for it, a thruster on a face that looks aft, anything else on the skin where it runs into nothing.
+    /// With no such place it is set down loose beside the ship, and <paramref name="attached"/> is false.
     /// </summary>
     public static ShipHullSpec AutoAdd(HullAssembly assembly, ComponentDesign design, ModDataStore? data, out bool attached)
     {
-        attached = true;
         var spec = assembly.Spec;
-        int id = NextId(spec);
-        var node = new ShipHullNode(id, design.UniqueID);
-        if (assembly.Parts.Count == 0)
-            return Add(spec, node with { Loose = HullPose.Identity.ToSpec() });
-        var points = MountPoints.Of(design, data);
-        var size = MountPoints.SizeOf(design, data);
-        bool thruster = MountPoints.IsThruster(design), solar = ShipDesignLayout.CategoryOf(design) == CoreCategory.Solar && points.Any(p => p.Id == MountPoints.Root);
-        double Liking(Vec3d facing)
+        var piece = NewPiece(spec, design);
+        // The first section is what the ship hangs from.
+        attached = HullParts.IsSection(design);
+        if (assembly.Parts.Count == 0 || attached && !assembly.Sections.Any())
+            return PutLoose(spec, piece, HullPose.Identity);
+        var ship = ShipOf(assembly);
+        var sections = assembly.Sections.Where(s => ship.Contains(s.Id)).ToList();
+        attached = true;
+        if (SectionShape.Of(design) is { } shape)
         {
-            double side = 1 - Math.Abs(facing.X);
-            return thruster ? -facing.X : solar ? side : facing.X > 0.5 ? 2 : side > 0.5 ? 1 : 0;
+            if (EndFor(assembly, sections, shape) is { } end)
+                return Put(spec, piece, end);
+            if (UnderNose(assembly, sections, shape, piece) is { } raised)
+                return raised;
         }
-        // Onto the ship itself, not onto parts still lying loose beside it.
-        var ship = Subtree(spec, assembly.Roots.OrderByDescending(r => Subtree(spec, r.Id).Count).First().Id);
-        foreach (var (part, point) in assembly.FreePoints().Where(f => ship.Contains(f.Part.Id) && MountPoints.CanJoin(design, f.Part.Design))
-                     .OrderByDescending(f => Math.Round(Liking(f.Part.Pose.Turn(f.Point.Normal)), 3)).ThenBy(f => Math.Round(f.Part.Pose.Place(f.Point.Position).Length, 3)))
+        else if (HullParts.GoesInside(design, data))
         {
-            if (thruster && part.Pose.Turn(point.Normal).X > -0.5)
-                break;
-            if (PointFor(HullPose.Identity, points, part, point) is not { } own)
-                continue;
-            var placed = new HullPart3D(node, "", design, HullPose.Joined(part.Pose, point, own, 0), size, points);
-            if (assembly.Parts.All(o => o.Id == part.Id || !HullAssembly.Overlap(o, placed)))
-                return Add(spec, node with { ParentId = part.Id, ParentPoint = point.Id, Point = own.Id });
+            // With no room anywhere it still goes in, and the section is told as overfull.
+            var home = sections.Select(s => (s.Id, Used: assembly.UsedOf(s.Id) + HullInterior.ShareOf(s.Section!, design, data)))
+                .OrderBy(s => s.Used <= 1 + 1e-9 ? 0 : 1).ThenBy(s => s.Used <= 1 + 1e-9 ? -s.Used : s.Used).ThenBy(s => s.Id).ToList();
+            if (home.Count > 0)
+                return Put(spec, piece, new HullSpot(home[0].Id, ShipHullPlace.Inside));
         }
+        else
+            foreach (var spot in SkinSpots(assembly, sections, design, data))
+            {
+                var placed = HullAssembly.OnSkinOf(assembly.Find(spot.ParentId)!, design, spot.On(piece.Parts.Nodes[0]), data);
+                if (assembly.Parts.All(o => o.Inside || o.Id == spot.ParentId || !HullAssembly.Overlap(o, placed)))
+                    // By itself: only what the player puts on is repeated on the twins of its holder.
+                    return InOrder(spec.Nodes.Append(spot.On(piece.Parts.Nodes[0])));
+            }
         attached = false;
         var (min, max) = assembly.Bounds();
-        return Add(spec, node with { Loose = (HullPose.Identity with { Position = new Vec3d((min.X + max.X) / 2, min.Y - BesideM - size.Y / 2, 0) }).ToSpec() });
+        return PutLoose(spec, piece, HullPose.Identity with { Position = new Vec3d((min.X + max.X) / 2, min.Y - BesideM - HullParts.SizeOf(design, data).Y / 2, 0) });
+    }
+
+    /// <summary>The free end a section goes on by itself: the one furthest fore, or for one that cannot stand there the next.</summary>
+    static HullSpot? EndFor(HullAssembly assembly, List<HullPart3D> sections, SectionShape shape)
+    {
+        foreach (var (part, end) in assembly.FreeEnds().Where(f => sections.Contains(f.Part))
+                     .OrderByDescending(f => Math.Round(f.Part.Pose.Turn(f.End.Normal).X, 3)).ThenByDescending(f => f.Part.Pose.Place(f.End.Position).X))
+        {
+            var facing = part.Pose.Turn(end.Normal);
+            // Held so that its own fore looks fore, or out from a node's side. A nose has no way to look but out.
+            string own = facing.X < -0.5 ? SectionShape.Fore : SectionShape.Aft;
+            if (shape.Ends().All(e => e.Id != own))
+                continue;
+            return new HullSpot(part.Id, ShipHullPlace.End, end.Id, own);
+        }
+        return null;
+    }
+
+    /// <summary>A section put in between a nose and the section it is on, when both ends of the ship are taken; null when there is no such place.</summary>
+    static ShipHullSpec? UnderNose(HullAssembly assembly, List<HullPart3D> sections, SectionShape shape, HullPiece piece)
+    {
+        if (shape.Ends().All(e => e.Id != SectionShape.Fore)
+            || sections.FirstOrDefault(s => s.Section!.Atb.Shape == HullSectionAtb.Nose && s.Node is { ParentId: not null, Place: ShipHullPlace.End, Group: null }) is not { } nose)
+            return null;
+        var (rest, top) = Lift(assembly, nose.Id);
+        rest = Put(rest, piece, new HullSpot(nose.Node.ParentId!.Value, ShipHullPlace.End, nose.Node.ParentPoint, SectionShape.Aft));
+        return Put(rest, top, new HullSpot(piece.RootId, ShipHullPlace.End, SectionShape.Fore, SectionShape.Aft));
+    }
+
+    /// <summary>The spots on the skin a component could stand on, the best first.</summary>
+    static IEnumerable<HullSpot> SkinSpots(HullAssembly assembly, List<HullPart3D> sections, ComponentDesign design, ModDataStore? data)
+    {
+        double[] alongs = { 0, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0.9, -0.9 };
+        // Straight tubes before what narrows, the biggest first.
+        var hulls = sections.OrderBy(s => s.Section!.Atb.Shape == HullSectionAtb.Body ? 0 : 1).ThenByDescending(s => s.Section!.WidestM * s.Section.Atb.LengthM).ToList();
+        if (HullParts.IsThruster(design))
+        {
+            double radius = HullParts.SizeOf(design, data) is var size ? Math.Max(size.Y, size.Z) / 2 : 0;
+            foreach (var s in sections.OrderBy(s => s.Pose.Position.X))
+                foreach (var end in s.Ends.Where(e => e.Id is SectionShape.Fore or SectionShape.Aft && s.Pose.Turn(e.Normal).X < -0.9 && assembly.IsOpen(s.Id, e.Id)))
+                {
+                    double face = s.Section!.RadiusAt(end.Position.X);
+                    yield return new HullSpot(s.Id, ShipHullPlace.Skin, end.Id);
+                    foreach (double ring in new[] { 2.1 * radius, face - radius, face })
+                        if (ring > 0 && ring <= face)
+                            for (int deg = 0; deg < 360; deg += 30)
+                                yield return new HullSpot(s.Id, ShipHullPlace.Skin, end.Id, null, ring / face, deg);
+                }
+            alongs = new[] { -0.9, -0.75, -0.5, 0 };
+        }
+        bool level = HullParts.IsThruster(design) || ShipDesignLayout.CategoryOf(design) == CoreCategory.Solar;
+        int[] angles = HullParts.IsCollar(design) ? new[] { 0 }
+            : level ? new[] { 0, 180, 90, 270, 45, 135, 225, 315 } : new[] { 90, 270, 45, 135, 225, 315, 0, 180 };
+        foreach (var s in hulls)
+            foreach (double along in alongs)
+                foreach (int deg in angles)
+                    yield return new HullSpot(s.Id, ShipHullPlace.Skin, SectionShape.Side, null, along, deg);
+    }
+
+    /// <summary>Every loose component put on the ship where it belongs (<see cref="AutoAdd"/>), as when the first section arrives.</summary>
+    public static ShipHullSpec Seat(HullAssembly assembly, Func<string, ComponentDesign?> designOf, ModDataStore? data)
+    {
+        if (!assembly.Sections.Any())
+            return assembly.Spec;
+        foreach (var part in assembly.Roots.Where(r => r.Section == null).ToList())
+        {
+            var without = HullAssembly.Build(new ShipHullSpec(assembly.Spec.Nodes.Where(n => n.Id != part.Id).ToList()), designOf, data, out _)!;
+            assembly = HullAssembly.Build(AutoAdd(without, part.Design, data, out _), designOf, data, out _) ?? assembly;
+        }
+        return assembly.Spec;
     }
 
     /// <summary>
     /// The hull made to hold exactly the parts of a component list: copies too many are taken out, the last added first, and copies it lacks are put
-    /// on where they fit (<see cref="AutoAdd"/>). So a parts list changed elsewhere (a count, a station built onto) keeps its hull.
+    /// on where they belong (<see cref="AutoAdd"/>), with the components of a section that went. So a parts list changed elsewhere (a count, a station built onto) keeps its hull.
     /// </summary>
     public static ShipHullSpec Fitted(ShipHullSpec spec, IReadOnlyList<(ComponentDesign design, int count)> components, ModDataStore? data)
     {
         var designs = components.GroupBy(c => c.design.UniqueID).ToDictionary(g => g.Key, g => (g.First().design, Count: g.Sum(c => Math.Max(0, c.count))));
-        // Parts of a design no longer listed cannot be measured: what they held is let go where the origin is, and told as loose.
         HullAssembly? Built(ShipHullSpec s) => HullAssembly.Build(s, id => designs.TryGetValue(id, out var d) ? d.design : null, data, out _);
-        if (spec.Nodes.Any(n => !designs.ContainsKey(n.ComponentDesignId)))
-        {
-            var gone = spec.Nodes.Where(n => !designs.ContainsKey(n.ComponentDesignId)).Select(n => n.Id).ToHashSet();
-            spec = new ShipHullSpec(spec.Nodes.Where(n => !gone.Contains(n.Id))
-                .Select(n => n.ParentId is int p && gone.Contains(p) ? n with { ParentId = null, ParentPoint = null, Point = null, RollDeg = 0, Loose = HullPose.Identity.ToSpec() } : n).ToList());
-        }
+        // Parts of a design no longer listed cannot be measured, so where they held a section is not known: it is let go at the origin.
+        var unknown = spec.Nodes.Where(n => !designs.ContainsKey(n.ComponentDesignId)).Select(n => n.Id).ToHashSet();
+        if (unknown.Count > 0)
+            spec = new ShipHullSpec(spec.Nodes.Where(n => !unknown.Contains(n.Id) && (n.ParentId is not int p || !unknown.Contains(p) || HullParts.IsSection(designs[n.ComponentDesignId].design)))
+                .Select(n => n.ParentId is int p && unknown.Contains(p) ? Free(n, HullPose.Identity) : n).ToList());
         var assembly = Built(spec) ?? Built(Empty)!;
-        foreach (var (id, (_, count)) in designs)
-            for (int here = assembly.Parts.Count(p => p.Design.UniqueID == id); here > count; here--)
-                assembly = Built(Remove(assembly, assembly.Parts.Last(p => p.Design.UniqueID == id).Id))!;
-        // Mounts first, so the components find points to go on.
-        foreach (var (id, (design, count)) in designs.OrderBy(d => MountPoints.IsMount(d.Value.design) ? 0 : 1))
+        bool hadSection = assembly.Sections.Any();
+        var inOrder = designs.OrderBy(d => HullParts.IsSection(d.Value.design) ? 0 : 1).ToList();
+        foreach (var (id, (_, count)) in inOrder)
+        {
+            var extra = assembly.Parts.Where(p => p.Design.UniqueID == id).Skip(count).Select(p => p.Id).ToHashSet();
+            if (extra.Count > 0)
+                assembly = Built(Without(assembly, extra))!;
+        }
+        // Sections first, so the components find places to go, those already lying loose too when it had none.
+        bool seated = hadSection;
+        foreach (var (id, (design, count)) in inOrder)
+        {
+            if (!seated && !HullParts.IsSection(design))
+            {
+                assembly = Built(Seat(assembly, d => designs.TryGetValue(d, out var known) ? known.design : null, data))!;
+                seated = true;
+            }
             for (int here = assembly.Parts.Count(p => p.Design.UniqueID == id); here < count; here++)
                 assembly = Built(AutoAdd(assembly, design, data, out _))!;
+        }
         return assembly.Spec;
     }
 
@@ -195,95 +356,71 @@ public static class HullEdits
         rows.AddRange(left.Values.Where(l => l.Count > 0).Select(l => (l.Design, l.Count)));
     }
 
-    /// <summary>The free points of the same group (<see cref="MountPoint.Group"/>) as the point part <paramref name="id"/> is joined to; empty when it has none.</summary>
-    public static List<MountPoint> FreeMatching(HullAssembly assembly, int id)
-    {
-        if (assembly.Find(id)?.Node is not { ParentId: int parentId } node)
-            return new List<MountPoint>();
-        var parent = assembly.Find(parentId)!;
-        string group = parent.Point(node.ParentPoint)!.Group;
-        return group == "" ? new List<MountPoint>() : parent.Points.Where(p => p.Group == group && assembly.IsFree(parentId, p.Id)).ToList();
-    }
-
-    /// <summary>A copy of the part, and of everything it holds, on each free point that matches its own (<see cref="FreeMatching"/>).</summary>
-    public static ShipHullSpec FillMatching(HullAssembly assembly, int id)
-    {
-        var spec = assembly.Spec;
-        var held = Subtree(spec, id);
-        var originals = spec.Nodes.Where(n => held.Contains(n.Id)).ToList();
-        foreach (var point in FreeMatching(assembly, id))
-        {
-            int first = NextId(spec);
-            var ids = originals.Select((n, i) => (n.Id, New: first + i)).ToDictionary(x => x.Id, x => x.New);
-            foreach (var n in originals)
-                spec = Add(spec, n.Id == id ? n with { Id = ids[id], ParentPoint = point.Id } : n with { Id = ids[n.Id], ParentId = ids[n.ParentId!.Value] });
-        }
-        return spec;
-    }
-
-    /// <summary>The mount of <paramref name="mounts"/> (with a point fore and aft) nearest in width to the narrower of two parts it is to join; null with none.</summary>
-    public static ComponentDesign? RingFor(ComponentDesign a, ComponentDesign b, IEnumerable<ComponentDesign> mounts, ModDataStore? data)
-    {
-        double Width(ComponentDesign d) => MountPoints.SizeOf(d, data) is var s ? Math.Max(s.Y, s.Z) : 0;
-        double wanted = Math.Min(Width(a), Width(b));
-        return mounts.Where(m => MountPoints.Of(m, data) is var p && p.Any(x => x.Id == MountPoints.Fore) && p.Any(x => x.Id == MountPoints.Aft))
-            .OrderBy(m => Math.Abs(Width(m) - wanted)).ThenBy(m => m.MassPerUnit).ThenBy(m => m.UniqueID, StringComparer.Ordinal).FirstOrDefault();
-    }
-
     /// <summary>
-    /// The parts stacked in one line, the first at the stern, a <paramref name="mountFor"/> hull mount between each two. A thruster
-    /// has nothing aft of it, so the thrusters come first and only one can be in the line; more go side by side on
-    /// <paramref name="cluster"/>, a mount with points enough facing aft, and with none they are left for <see cref="Fitted"/>, as is
-    /// everything fore of a gap <paramref name="mountFor"/> has nothing for. Hull mounts among <paramref name="aftToFore"/> are ignored.
-    /// Solar arrays of a single panel stand to port and to starboard in turn.
+    /// A first hull round a list of components: the lightest stack of <paramref name="sections"/> (straight ones of one width) that takes all that
+    /// goes inside, a nose of its width, the thrusters evenly round the stern and the rest on the skin. Sections among
+    /// <paramref name="components"/> are ignored. With no parts, or no section design, it is empty.
     /// </summary>
-    public static ShipHullSpec Stack(IEnumerable<ComponentDesign> aftToFore, Func<ComponentDesign, ComponentDesign, ComponentDesign?> mountFor, ModDataStore? data,
-        ComponentDesign? cluster = null)
+    public static ShipHullSpec Enclose(IReadOnlyList<(ComponentDesign design, int count)> components, IReadOnlyList<ComponentDesign> sections, ModDataStore? data)
     {
-        var line = aftToFore.Where(d => !MountPoints.IsMount(d)).ToList();
-        var thrusters = line.Where(MountPoints.IsThruster).ToList();
-        var nodes = new List<ShipHullNode>();
-        ComponentDesign? last = null;
-        int lastId = 0;
-        var plate = cluster == null || thrusters.Count < 2 ? new List<MountPoint>() : MountPoints.Of(cluster, data).Where(p => p.Normal.X < -0.9).ToList();
-        if (plate.Count >= thrusters.Count && thrusters.Count > 1)
+        var parts = components.Where(c => !HullParts.IsSection(c.design)).SelectMany(c => Enumerable.Repeat(c.design, Math.Max(0, c.count))).ToList();
+        if (parts.Count == 0)
+            return Empty;
+        var inside = parts.Where(p => HullParts.GoesInside(p, data)).ToList();
+        var thrusters = parts.Where(HullParts.IsThruster).ToList();
+        double widest = thrusters.Select(t => HullParts.SizeOf(t, data)).Select(s => Math.Max(s.Y, s.Z)).DefaultIfEmpty(0).Max();
+
+        var tubes = sections.Select(d => (Design: d, Shape: SectionShape.Of(d))).Where(t => t.Shape?.Atb.Shape == HullSectionAtb.Body).Select(t => (t.Design, Shape: t.Shape!)).ToList();
+        (List<ComponentDesign> Stack, int[] Homes, double Cost)? best = null;
+        foreach (var (design, shape) in tubes)
         {
-            nodes.Add(new ShipHullNode(0, cluster!.UniqueID) { Loose = HullPose.Identity.ToSpec() });
-            // An even count leaves the middle empty.
-            var round = thrusters.Count % 2 == 0 && plate.Count > thrusters.Count ? plate.Where(p => p.Group != "").ToList() : plate;
-            for (int i = 0; i < thrusters.Count; i++)
-                nodes.Add(new ShipHullNode(i + 1, thrusters[i].UniqueID) { ParentId = 0, ParentPoint = (round.Count >= thrusters.Count ? round : plate)[i].Id, Point = MountPoints.Fore });
-            last = cluster;
-            line = line.Where(d => !MountPoints.IsThruster(d)).ToList();
-        }
-        else
-            line = thrusters.Take(1).Concat(line.Where(d => !MountPoints.IsThruster(d))).ToList();
-        // Hung from its first part, at the stern.
-        bool turned = false, starboard = false;
-        void Next(ComponentDesign design)
-        {
-            // What is held turns with its holder, so the part after a turned one is turned back.
-            bool single = SolarArrayModel.Of(design) is { Array.Panels: 1 }, turn = single && starboard;
-            starboard ^= single;
-            if (last == null)
-                nodes.Add(new ShipHullNode(0, design.UniqueID) { Loose = HullPose.Identity.ToSpec() });
-            else
-                nodes.Add(new ShipHullNode(nodes.Count, design.UniqueID) { ParentId = lastId, ParentPoint = MountPoints.Fore, Point = MountPoints.Aft, RollDeg = turn != turned ? 180 : 0 });
-            turned = turn;
-            last = design;
-            lastId = nodes.Count - 1;
-        }
-        foreach (var design in line)
-        {
-            // A mount already standing last holds the part itself.
-            if (last != null && !MountPoints.IsMount(last))
+            var shares = inside.Select(p => HullInterior.ShareOf(shape, p, data)).ToList();
+            // Each in the first section with room, the biggest first.
+            var used = new List<double>();
+            var homes = new int[inside.Count];
+            foreach (int i in Enumerable.Range(0, inside.Count).OrderByDescending(i => shares[i]))
             {
-                if (mountFor(last, design) is not { } mount)
-                    break;
-                Next(mount);
+                homes[i] = used.FindIndex(u => u + shares[i] <= 1 + 1e-9);
+                if (homes[i] < 0)
+                {
+                    homes[i] = used.Count;
+                    used.Add(0);
+                }
+                used[homes[i]] += shares[i];
             }
-            Next(design);
+            if (used.Count == 0)
+                used.Add(0);
+            // Then each section no longer than what is in it needs.
+            var stack = used.Select((_, home) => tubes.Where(t => Math.Abs(t.Shape.WidestM - shape.WidestM) < 0.01
+                    && Enumerable.Range(0, inside.Count).Where(i => homes[i] == home).Sum(i => HullInterior.ShareOf(t.Shape, inside[i], data)) <= 1 + 1e-9)
+                .Select(t => t.Design).MinBy(d => d.MassPerUnit) ?? design).ToList();
+            // One that is too small, or narrower than an engine, only when there is no better.
+            double cost = stack.Sum(d => (double)d.MassPerUnit) * (used.Any(u => u > 1 + 1e-9) || stack.Count > TallestStack ? 1e6 : 1) * (shape.WidestM < widest ? 1e3 : 1);
+            if (best == null || cost < best.Value.Cost)
+                best = (stack, homes, cost);
         }
-        return new ShipHullSpec(nodes);
+        if (best is not { } hull)
+            return Empty;
+
+        // The crew's section fore, the tanks' by the engines.
+        var order = Enumerable.Range(0, hull.Stack.Count)
+            .OrderByDescending(h => Enumerable.Range(0, inside.Count).Where(i => hull.Homes[i] == h).Select(i => HullInterior.RankOf(inside[i])).DefaultIfEmpty(0).Average()).ToList();
+        var spec = Empty;
+        for (int i = 0; i < hull.Stack.Count; i++)
+            spec = Add(spec, new ShipHullNode(i, hull.Stack[order[i]].UniqueID) { Loose = i == 0 ? HullPose.Identity.ToSpec() : null, ParentId = i == 0 ? null : i - 1, ParentPoint = i == 0 ? null : SectionShape.Aft, Point = i == 0 ? null : SectionShape.Fore });
+        var tube = SectionShape.Of(hull.Stack[0])!;
+        if (sections.Where(s => SectionShape.Of(s) is { Atb.Shape: HullSectionAtb.Nose } n && Math.Abs(n.WidestM - tube.WidestM) < 0.01).MinBy(s => s.MassPerUnit) is { } nose)
+            spec = Put(spec, NewPiece(spec, nose), new HullSpot(0, ShipHullPlace.End, SectionShape.Fore, SectionShape.Aft));
+        for (int i = 0; i < inside.Count; i++)
+            spec = Put(spec, NewPiece(spec, inside[i]), new HullSpot(order.IndexOf(hull.Homes[i]), ShipHullPlace.Inside));
+        if (thrusters.Count > 1 && thrusters.All(t => t.UniqueID == thrusters[0].UniqueID))
+        {
+            double ring = 1.05 * widest / 2 / Math.Sin(Math.PI / thrusters.Count), face = tube.WidestM / 2;
+            if (ring + widest / 2 <= face)
+                spec = Put(spec, NewPiece(spec, thrusters[0]), new HullSpot(hull.Stack.Count - 1, ShipHullPlace.Skin, SectionShape.Aft, null, ring / face, 90), thrusters.Count);
+        }
+        var rows = parts.Concat(spec.Nodes.Select(n => sections.FirstOrDefault(s => s.UniqueID == n.ComponentDesignId)).Where(s => s != null).Select(s => s!))
+            .GroupBy(p => p.UniqueID).Select(g => (g.First(), g.Count())).ToList();
+        return Fitted(spec, rows, data);
     }
 }

@@ -92,10 +92,13 @@ public sealed record SlotPlacement
     public double Span => RadialDeg != null ? SpanM : HeightM;
 
     /// <summary>
-    /// On a ship built on hull mounts (<see cref="Pulsar4X.Ships.Hulls.HullAssembly"/>): where the part stands and which way it faces, exactly;
+    /// On a ship built from hull sections (<see cref="Pulsar4X.Ships.Hulls.HullAssembly"/>): where the part stands and which way it faces, exactly;
     /// <see cref="RectM"/>, <see cref="ZM"/> and <see cref="HeightM"/> are then the box round it. Null for every other layout.
     /// </summary>
     public Pulsar4X.Api.ShipHullPose? Pose { get; init; }
+
+    /// <summary>With a <see cref="Pose"/>: the size the part is built to when it is not its own, as inside a hull section. Null: its own.</summary>
+    public Pulsar4X.Ships.Hulls.HullFit? Fit { get; init; }
 
     /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
     public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)

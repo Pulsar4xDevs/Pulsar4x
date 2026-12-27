@@ -1226,7 +1226,7 @@
         {
           "Name": "Panels",
           "Units": "x panel",
-          "DescriptionFormula": "'How many panels share the area. On a ship built on hull mounts they unfold evenly round a central hub, which goes in line with the ship: one out to a side, two level, three, or four in a cross. More panels are shorter for the same area and power. The auto layout stands every array up as one panel.'",
+          "DescriptionFormula": "'How many panels share the area. On a ship built from hull sections they stand out evenly round the hull section they are put on: one out to a side, two level, three, or four in a cross. More panels are shorter for the same area and power. The auto layout stands every array up as one panel.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "4",
           "MinFormula": "1",
@@ -1235,7 +1235,6 @@
         },
         {
           "Name": "Panel Length",
-          "Better": "Lower",
           "Units": "m",
           "DescriptionFormula": "'How far each panel reaches out from the hub, unfolded: four times its width'",
           "GuiHint": "GuiTextDisplay",

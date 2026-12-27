@@ -157,8 +157,8 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static (double LengthM, double WidthM, double HeightM) OwnSizeOf(ComponentDesign design, ModDataStore? data)
         {
-            if (design.TryGetAttribute<Pulsar4X.Ships.Hulls.HullMountAtb>(out var mount))
-                return (mount.LengthM, mount.DiameterM, mount.DiameterM);
+            if (Pulsar4X.Ships.Hulls.SectionShape.Of(design) is { SizeM: var section })
+                return (section.X, section.Y, section.Z);
             var shape = SizingShapeOf(design, data);
             if (ShuttlebayPackOf(design, shape) is { } pack)
                 return (pack.LengthM, pack.WidthM, pack.HeightM);
@@ -313,7 +313,7 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static ShipLayout Solve(ShipDesign design, IReadOnlyList<LayoutSlotInput> slots, ShipLayout? previous)
         {
-            // A ship built on hull mounts stands as the player put it together. (A ship that has parts its design does not is laid out as any other.)
+            // A ship built from hull sections stands as the player put it together. (A ship that has parts its design does not is laid out as any other.)
             if (Pulsar4X.Ships.Hulls.HullAssembly.Of(design, design.LayoutFaction is { } owner ? DataFor(owner) : null) is { Parts.Count: > 0 } assembly
                 && slots.All(s => assembly.Find(s.SlotId) != null))
                 return assembly.LayoutOf(design, slots, previous);

@@ -93,6 +93,8 @@ namespace Pulsar4X.Client
             }
             if (PackOf(designer, template) is { } pack)
                 return new ComponentFootprint(pack.LengthM, pack.WidthM, pack.HeightM);
+            if (designer.TryGetAttribute<Pulsar4X.Ships.Hulls.HullSectionAtb>(out var section) && new Pulsar4X.Ships.Hulls.SectionShape(section).SizeM is var hull)
+                return new ComponentFootprint(hull.X, hull.Y, hull.Z);
             if (ArrayOf(designer) is { } array)
                 return new ComponentFootprint(array.SizeM.X, array.SizeM.Y, array.SizeM.Z);
             if (template.Shape != null && template.Shape.Zones.Count > 0 && !template.MountType.HasFlag(ComponentMountType.Missile))
@@ -248,6 +250,18 @@ namespace Pulsar4X.Client
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Works out the size of a hull section or solar array just opened, which the designer does not do until a value is changed: its
+        /// view is drawn from it.
+        /// </summary>
+        public static void EnsureSized(ComponentDesigner designer)
+        {
+            bool Missing<T>() where T : IComponentDesignAttribute
+                => designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(T) && p.IsEnabled) && !designer.TryGetAttribute<T>(out _);
+            if (Missing<Pulsar4X.Ships.Hulls.HullSectionAtb>() || Missing<Pulsar4X.Ships.Hulls.SolarArrayAtb>())
+                designer.SetAttributes();
         }
 
         /// <summary>The unfolded solar array being designed (<see cref="Pulsar4X.Ships.Hulls.SolarArrayModel"/>); null for any other part.</summary>

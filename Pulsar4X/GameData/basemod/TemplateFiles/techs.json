@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, modular truss, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -53,7 +53,8 @@
           "tech-precision-manufacturing",
           "tech-munitions-production",
           "tech-orbital-industry",
-          "tech-hull-trusses",
+          "tech-hull-diameter",
+          "tech-hull-shapes",
           "tech-colony-automation",
           "tech-construction-yards"
         ]
@@ -1924,18 +1925,30 @@
   {
     "Type": "Tech",
     "Payload": {
-      "UniqueID": "tech-hull-trusses",
-      "Name": "Modular Trusses",
-      "Description": "Girders and thrust plates that hold parts beside a ship as well as fore and aft of it. Opens the Truss Mount and the Cluster Plate for ships built on hull mounts, and Hub Nodes. Needs Industrial Base.",
+      "UniqueID": "tech-hull-diameter",
+      "Name": "Wider Hulls",
+      "Description": "Tooling and jigs to roll hull sections of greater diameter: 9 m to begin with, 3 m more with each level. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 7,
+      "DataFormula": "9 + 3 * [Level]",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-shapes",
+      "Name": "Shaped Hulls",
+      "Description": "Hull sections that are not straight tubes. Opens the Hull Adapter, which joins sections of different widths, and Hull Nodes. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "hull-truss",
-          "hull-cluster",
-          "tech-hull-hubs"
+          "hull-taper",
+          "tech-hull-nodes"
         ]
       }
     }
@@ -1943,34 +1956,16 @@
   {
     "Type": "Tech",
     "Payload": {
-      "UniqueID": "tech-hull-hubs",
-      "Name": "Hub Nodes",
-      "Description": "Nodes that join parts on six sides, for cross-shaped ships and the first stations. Opens the Hub Mount and Wheel Structures. Needs Modular Trusses.",
+      "UniqueID": "tech-hull-nodes",
+      "Name": "Hull Nodes",
+      "Description": "Sections that others join on six sides, for cross-shaped ships and stations. Opens the Hull Node. Needs Shaped Hulls.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 2500",
       "Unlocks": {
         "1": [
-          "hull-hub",
-          "tech-hull-wheels"
-        ]
-      }
-    }
-  },
-  {
-    "Type": "Tech",
-    "Payload": {
-      "UniqueID": "tech-hull-wheels",
-      "Name": "Wheel Structures",
-      "Description": "Great spoked wheels with parts round the rim. Opens the Wheel Mount for stations and wide ships. Needs Hub Nodes.",
-      "Category": "tech-category-construction-production",
-      "MaxLevel": 1,
-      "DataFormula": "1",
-      "CostFormula": "(1 + [Level]) * 5000",
-      "Unlocks": {
-        "1": [
-          "hull-wheel"
+          "hull-node"
         ]
       }
     }

@@ -10,11 +10,19 @@ using Pulsar4X.Ships.Layout;
 namespace Pulsar4X.Ships.Hulls;
 
 /// <summary>A part of a <see cref="HullAssembly"/> where it stands on the ship.</summary>
-public sealed record HullPart3D(ShipHullNode Node, string SlotId, ComponentDesign Design, HullPose Pose, Vec3d SizeM, IReadOnlyList<MountPoint> Points)
+/// <param name="SizeM">Its length, width and height as it stands: its own, or what its place gives it (<paramref name="Fit"/>).</param>
+/// <param name="Section">The shape of a hull section; null for a component.</param>
+public sealed record HullPart3D(ShipHullNode Node, string SlotId, ComponentDesign Design, HullPose Pose, Vec3d SizeM, HullFit? Fit, SectionShape? Section)
 {
     public int Id => Node.Id;
 
-    public MountPoint? Point(string? id) => Points.FirstOrDefault(p => p.Id == id);
+    /// <summary>The ends of a section other sections join.</summary>
+    public IReadOnlyList<HullPoint> Ends { get; } = Section?.Ends() ?? Array.Empty<HullPoint>();
+
+    public HullPoint? End(string? id) => Ends.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>Held inside a hull section.</summary>
+    public bool Inside => Node.ParentId != null && Node.Place == ShipHullPlace.Inside;
 
     /// <summary>Half the size of the box round it, along the ship's axes.</summary>
     public Vec3d HalfBox
@@ -28,16 +36,16 @@ public sealed record HullPart3D(ShipHullNode Node, string SlotId, ComponentDesig
 }
 
 /// <summary>
-/// A ship put together on hull mounts (<see cref="ShipHullSpec"/>), worked out: where each part stands, which mount points are free,
-/// and what is wrong with it. The spec is the source of truth and is never changed here; the edits (<see cref="HullEdits"/>) give a new one.
-/// See docs/plans/hull-mounts.md.
+/// A ship put together from hull sections (<see cref="ShipHullSpec"/>), worked out: where each part stands, which ends are free, how full
+/// each section is, and what is wrong with it. The spec is the source of truth and is never changed here; the edits
+/// (<see cref="HullEdits"/>) give a new one. See docs/plans/hull-sections.md.
 /// </summary>
 public sealed class HullAssembly
 {
     /// <summary>The <see cref="ShipLayout.StyleId"/> of a layout read off an assembly instead of solved.</summary>
-    public const string LayoutStyleId = "hull-mounts";
+    public const string LayoutStyleId = "hull-sections";
 
-    /// <summary>Parts whose boxes run into each other by less than this share of the smaller one are taken as touching.</summary>
+    /// <summary>Parts that run into each other by less than this share of the smaller one are taken as touching.</summary>
     const double TouchShare = 0.08;
 
     public ShipHullSpec Spec { get; }
@@ -46,42 +54,51 @@ public sealed class HullAssembly
     public IReadOnlyList<HullPart3D> Parts { get; }
 
     readonly Dictionary<int, HullPart3D> _byId;
-    readonly HashSet<(int, string)> _used = new();
+    readonly Dictionary<int, double> _used;
+    readonly HashSet<(int, string)> _joined;
 
-    HullAssembly(ShipHullSpec spec, List<HullPart3D> parts)
+    HullAssembly(ShipHullSpec spec, List<HullPart3D> parts, Dictionary<int, double> used, HashSet<(int, string)> joined)
     {
         Spec = spec;
         Parts = parts;
+        _used = used;
+        _joined = joined;
         _byId = parts.ToDictionary(p => p.Id);
-        foreach (var n in spec.Nodes)
-            if (n.ParentId is int parent)
-            {
-                _used.Add((parent, n.ParentPoint!));
-                _used.Add((n.Id, n.Point!));
-            }
     }
 
     public HullPart3D? Find(int id) => _byId.GetValueOrDefault(id);
 
     public HullPart3D? Find(string slotId) => Parts.FirstOrDefault(p => p.SlotId == slotId);
 
-    public bool IsFree(int id, string point) => !_used.Contains((id, point));
+    public IEnumerable<HullPart3D> Sections => Parts.Where(p => p.Section != null);
 
-    /// <summary>Every mount point nothing is joined to.</summary>
-    public IEnumerable<(HullPart3D Part, MountPoint Point)> FreePoints()
-        => Parts.SelectMany(p => p.Points.Where(m => IsFree(p.Id, m.Id)).Select(m => (p, m)));
+    /// <summary>The share of a section's room its contents take: 0 empty, 1 full, over 1 more than it holds.</summary>
+    public double UsedOf(int sectionId) => _used.GetValueOrDefault(sectionId);
 
-    /// <summary>The parts nothing holds. A finished ship has one: the part the rest hang from.</summary>
+    /// <summary>Whether no other section is joined to an end.</summary>
+    public bool IsOpen(int id, string end) => !_joined.Contains((id, end));
+
+    /// <summary>Whether another section can join an end: none is there, and no component stands on it.</summary>
+    public bool IsFree(int id, string end) => IsOpen(id, end) && Spec.Nodes.All(n => n.ParentId != id || n.Place != ShipHullPlace.Skin || n.ParentPoint != end);
+
+    /// <summary>Every end of a section another can join.</summary>
+    public IEnumerable<(HullPart3D Part, HullPoint End)> FreeEnds()
+        => Parts.SelectMany(p => p.Ends.Where(m => IsFree(p.Id, m.Id)).Select(m => (p, m)));
+
+    /// <summary>The parts nothing holds. A finished ship has one: the section the rest hang from.</summary>
     public IEnumerable<HullPart3D> Roots => Parts.Where(p => p.Node.ParentId == null);
 
+    /// <summary>The section the ship hangs from: the loose part that holds the most. Null with no parts.</summary>
+    public HullPart3D? Root => Roots.OrderByDescending(r => HullEdits.Subtree(Spec, r.Id).Count).ThenBy(r => r.Section != null ? 0 : 1).ThenBy(r => r.Id).FirstOrDefault();
+
     /// <summary>
-    /// The assembly of <paramref name="spec"/>, or null with <paramref name="error"/> when the spec makes no sense: an unknown part
-    /// or point, a point used twice, two components joined with no mount between, or parts that hold each other in a circle.
+    /// The assembly of <paramref name="spec"/>, or null with <paramref name="error"/> when the spec makes no sense: an unknown part or
+    /// end, an end used twice, a component held by another, or parts that hold each other in a circle.
     /// </summary>
     public static HullAssembly? Build(ShipHullSpec spec, Func<string, ComponentDesign?> designOf, ModDataStore? data, out string? error)
     {
         error = null;
-        var designs = new Dictionary<string, (ComponentDesign Design, Vec3d Size, IReadOnlyList<MountPoint> Points)>(StringComparer.Ordinal);
+        var designs = new Dictionary<string, (ComponentDesign Design, Vec3d Size, SectionShape? Section, bool Inside)>(StringComparer.Ordinal);
         var nodes = new Dictionary<int, ShipHullNode>();
         foreach (var n in spec.Nodes ?? Array.Empty<ShipHullNode>())
         {
@@ -89,12 +106,13 @@ public sealed class HullAssembly
                 error = "A part of the hull has no component design.";
             else if (!nodes.TryAdd(n.Id, n))
                 error = $"Two parts of the hull have the number {n.Id}.";
-            else if (!double.IsFinite(n.RollDeg) || n.Loose is { } l && !new[] { l.X, l.Y, l.Z, l.ForeX, l.ForeY, l.ForeZ, l.UpX, l.UpY, l.UpZ }.All(double.IsFinite))
+            else if (!double.IsFinite(n.RollDeg) || !double.IsFinite(n.Along) || !double.IsFinite(n.AngleDeg)
+                     || n.Loose is { } l && !new[] { l.X, l.Y, l.Z, l.ForeX, l.ForeY, l.ForeZ, l.UpX, l.UpY, l.UpZ }.All(double.IsFinite))
                 error = $"Part {n.Id} of the hull is not at a finite place.";
             else if (!designs.ContainsKey(n.ComponentDesignId))
             {
                 if (designOf(n.ComponentDesignId) is { } design)
-                    designs[n.ComponentDesignId] = (design, MountPoints.SizeOf(design, data), MountPoints.Of(design, data));
+                    designs[n.ComponentDesignId] = (design, HullParts.SizeOf(design, data), SectionShape.Of(design), HullParts.GoesInside(design, data));
                 else
                     error = $"The hull has a part of design {n.ComponentDesignId}, which is not in the design.";
             }
@@ -102,33 +120,60 @@ public sealed class HullAssembly
                 return null;
         }
 
-        var used = new HashSet<(int, string)>();
+        var joined = new HashSet<(int, string)>();
         foreach (var n in nodes.Values)
         {
             if (n.ParentId is not int parentId)
                 continue;
+            var own = designs[n.ComponentDesignId];
             if (!nodes.TryGetValue(parentId, out var parent))
                 error = $"Part {n.Id} of the hull is held by part {parentId}, which is not there.";
+            else if (designs[parent.ComponentDesignId] is var holder && holder.Section is not { } shape)
+                error = $"{holder.Design.Name} is not a hull section, so it cannot hold {own.Design.Name}.";
             else
-            {
-                var (own, _, ownPoints) = designs[n.ComponentDesignId];
-                var (holder, _, holderPoints) = designs[parent.ComponentDesignId];
-                if (holderPoints.All(p => p.Id != n.ParentPoint))
-                    error = $"{holder.Name} has no mount point \"{n.ParentPoint}\".";
-                else if (ownPoints.All(p => p.Id != n.Point))
-                    error = $"{own.Name} has no mount point \"{n.Point}\".";
-                else if (!MountPoints.CanJoin(own, holder))
-                    error = $"{own.Name} cannot be joined to {holder.Name} without a hull mount between them.";
-                else if (!used.Add((parentId, n.ParentPoint!)))
-                    error = $"Mount point \"{n.ParentPoint}\" of {holder.Name} is used twice.";
-                else if (!used.Add((n.Id, n.Point!)))
-                    error = $"Mount point \"{n.Point}\" of {own.Name} is used twice.";
-            }
+                switch (n.Place)
+                {
+                    case ShipHullPlace.End:
+                        if (own.Section == null)
+                            error = $"{own.Design.Name} goes {(own.Inside ? "inside a hull section" : "on a hull section's skin")}, not on its end as another section does.";
+                        else if (shape.Ends().All(p => p.Id != n.ParentPoint))
+                            error = $"{holder.Design.Name} has no end \"{n.ParentPoint}\".";
+                        else if (own.Section.Ends().All(p => p.Id != n.Point))
+                            error = $"{own.Design.Name} has no end \"{n.Point}\".";
+                        else if (!joined.Add((parentId, n.ParentPoint!)))
+                            error = $"The {n.ParentPoint} end of {holder.Design.Name} is used twice.";
+                        else if (!joined.Add((n.Id, n.Point!)))
+                            error = $"The {n.Point} end of {own.Design.Name} is used twice.";
+                        break;
+                    case ShipHullPlace.Inside:
+                        if (!own.Inside)
+                            error = $"{own.Design.Name} does not go inside a hull section.";
+                        break;
+                    case ShipHullPlace.Skin:
+                        if (own.Inside)
+                            error = $"{own.Design.Name} goes inside a hull section, not on its skin.";
+                        else if (n.ParentPoint is not (SectionShape.Side or SectionShape.Fore or SectionShape.Aft)
+                                 || own.Section != null && n.ParentPoint != SectionShape.Side)
+                            error = $"{own.Design.Name} cannot stand on \"{n.ParentPoint}\" of {holder.Design.Name}.";
+                        else if (own.Section == null && n.Point != null && HullParts.Grips(own.Design, n.ParentPoint, data).All(g => g.Id != n.Point))
+                            error = $"{own.Design.Name} cannot stand by its \"{n.Point}\".";
+                        break;
+                    default:
+                        error = $"Part {n.Id} of the hull is held in no known way.";
+                        break;
+                }
             if (error != null)
                 return null;
         }
+        if (nodes.Values.FirstOrDefault(n => n.ParentId is int p && n.Place == ShipHullPlace.Skin && joined.Contains((p, n.ParentPoint!))) is { } covered)
+        {
+            error = $"{designs[covered.ComponentDesignId].Design.Name} stands on an end that another section is joined to.";
+            return null;
+        }
 
         var poses = new Dictionary<int, HullPose>();
+        var fits = new Dictionary<int, HullFit>();
+        var used = new Dictionary<int, double>();
         var children = nodes.Values.Where(n => n.ParentId != null).ToLookup(n => n.ParentId!.Value);
         var open = new Stack<ShipHullNode>(nodes.Values.Where(n => n.ParentId == null));
         foreach (var n in open)
@@ -136,10 +181,28 @@ public sealed class HullAssembly
         while (open.Count > 0)
         {
             var parent = open.Pop();
-            foreach (var n in children[parent.Id])
+            if (designs[parent.ComponentDesignId].Section is not { } shape)
+                continue;
+            var at = poses[parent.Id];
+            var (berths, share) = HullInterior.Stow(shape, children[parent.Id].Where(n => n.Place == ShipHullPlace.Inside).Select(n => (n.Id, designs[n.ComponentDesignId].Design)), data);
+            used[parent.Id] = share;
+            foreach (var (id, berth) in berths)
             {
-                poses[n.Id] = HullPose.Joined(poses[parent.Id], designs[parent.ComponentDesignId].Points.First(p => p.Id == n.ParentPoint),
-                    designs[n.ComponentDesignId].Points.First(p => p.Id == n.Point), n.RollDeg);
+                poses[id] = at.Then(berth.Pose);
+                fits[id] = berth.Fit;
+            }
+            foreach (var n in children[parent.Id].Where(n => n.Place != ShipHullPlace.Inside))
+            {
+                var own = designs[n.ComponentDesignId];
+                if (n.Place == ShipHullPlace.End)
+                    poses[n.Id] = HullPose.Joined(at, shape.Ends().First(p => p.Id == n.ParentPoint), own.Section!.Ends().First(p => p.Id == n.Point), n.RollDeg);
+                else
+                {
+                    var (pose, fit) = OnSkin(shape, own.Design, n, data);
+                    poses[n.Id] = at.Then(pose);
+                    if (fit is { } f)
+                        fits[n.Id] = f;
+                }
                 open.Push(n);
             }
         }
@@ -153,12 +216,45 @@ public sealed class HullAssembly
         var parts = new List<HullPart3D>();
         foreach (var n in spec.Nodes!)
         {
-            var (design, size, points) = designs[n.ComponentDesignId];
+            var (design, size, section, _) = designs[n.ComponentDesignId];
+            HullFit? fit = fits.TryGetValue(n.Id, out var f) ? f : null;
             int k = copies.GetValueOrDefault(n.ComponentDesignId);
             copies[n.ComponentDesignId] = k + 1;
-            parts.Add(new HullPart3D(n, ShipFactory.SlotId(k, design), design, poses[n.Id], size, points));
+            parts.Add(new HullPart3D(n, ShipFactory.SlotId(k, design), design, poses[n.Id],
+                fit is not { } own ? size : own.CollarM > 0 ? SolarArrayModel.Of(design, own.CollarM)!.SizeM : new Vec3d(own.LengthM, own.WidthM, own.HeightM), fit, section));
         }
-        return new HullAssembly(spec, parts);
+        return new HullAssembly(spec, parts, used, joined);
+    }
+
+    /// <summary>A component as it would stand on the skin of <paramref name="holder"/>, placed as <paramref name="node"/> says.</summary>
+    internal static HullPart3D OnSkinOf(HullPart3D holder, ComponentDesign design, ShipHullNode node, ModDataStore? data)
+    {
+        var (pose, fit) = OnSkin(holder.Section!, design, node, data);
+        var size = fit is { } f ? SolarArrayModel.Of(design, f.CollarM)!.SizeM : HullParts.SizeOf(design, data);
+        return new HullPart3D(node, "", design, holder.Pose.Then(pose), size, fit, SectionShape.Of(design));
+    }
+
+    /// <summary>Where a part on a section's skin stands in the section's own frame, and its fit when it is a solar collar.</summary>
+    static (HullPose Pose, HullFit? Fit) OnSkin(SectionShape holder, ComponentDesign design, ShipHullNode n, ModDataStore? data)
+    {
+        string face = n.ParentPoint!;
+        var place = holder.SkinPoint(face, n.Along, n.AngleDeg);
+        if (SectionShape.Of(design) is { } own)
+        {
+            // Strapped to the side, alongside: its top turned out, so a ring of them is the same all round.
+            var outward = SectionShape.Out(n.AngleDeg);
+            double off = holder.WidestM / 2 + own.WidestM / 2;
+            return (new HullPose(new Vec3d(place.Position.X, 0, 0) + outward * off, Vec3d.Fore, HullPose.Rotate(outward, Vec3d.Fore, n.RollDeg)), null);
+        }
+        if (face == SectionShape.Side && HullParts.IsCollar(design))
+        {
+            // The whole of it on the section, when it is not wider than the section is long.
+            double reach = Math.Max(0, holder.HalfLengthM - SolarArrayModel.Of(design)!.HubLengthM / 2), x = Math.Clamp(place.Position.X, -reach, reach);
+            return (new HullPose(Vec3d.Fore * x, Vec3d.Fore, HullPose.Rotate(new Vec3d(0, 0, 1), Vec3d.Fore, n.AngleDeg + n.RollDeg)),
+                new HullFit(0, 0, 0, CollarM: 2 * holder.RadiusAt(x)));
+        }
+        var grips = HullParts.Grips(design, face, data);
+        return (HullPose.Joined(HullPose.Identity, place, grips.FirstOrDefault(g => g.Id == n.Point) ?? grips[0], n.RollDeg), null);
     }
 
     /// <summary>The assembly of <paramref name="spec"/> for a component list. Null, with <paramref name="error"/>, also when the two do not count the same parts.</summary>
@@ -182,7 +278,7 @@ public sealed class HullAssembly
         return null;
     }
 
-    /// <summary>The assembly of a design built on hull mounts; null for any other design, and for one whose hull does not fit its parts list.</summary>
+    /// <summary>The assembly of a design built from hull sections; null for any other design, and for one whose hull does not fit its parts list.</summary>
     public static HullAssembly? Of(ShipDesign design, ModDataStore? data)
         => design.Hull == null ? null : Build(design.Hull, design.Components, data, out _);
 
@@ -192,9 +288,16 @@ public sealed class HullAssembly
         var problems = new List<string>();
         if (Parts.Count == 0)
             return problems;
-        int loose = Parts.Count - Roots.Max(r => HullEdits.Subtree(Spec, r.Id).Count);
+        if (!Sections.Any())
+        {
+            problems.Add("It has no hull section yet.");
+            return problems;
+        }
+        int loose = Parts.Count - HullEdits.Subtree(Spec, Root!.Id).Count;
         if (loose > 0)
             problems.Add(loose == 1 ? "One part is not attached to the ship." : $"{loose} parts are not attached to the ship.");
+        foreach (var s in Sections.Where(s => UsedOf(s.Id) > 1 + 1e-9))
+            problems.Add($"{s.Design.Name} is overfull: its contents need {UsedOf(s.Id):0%} of its room.");
         return problems;
     }
 
@@ -204,45 +307,58 @@ public sealed class HullAssembly
         var warnings = new List<string>();
         foreach (var (a, b) in Overlaps().Take(5))
             warnings.Add($"{a.Design.Name} and {b.Design.Name} run into each other.");
-        int askew = Parts.Count(p => MountPoints.IsThruster(p.Design) && p.Pose.Fore.X < 0.99);
+        int askew = Parts.Count(p => HullParts.IsThruster(p.Design) && p.Pose.Fore.X < 0.99);
         if (askew > 0)
             warnings.Add(askew == 1 ? "One thruster does not point aft." : $"{askew} thrusters do not point aft.");
         return warnings;
     }
 
-    /// <summary>Pairs of parts whose boxes run into each other. Two parts joined to each other are left out.</summary>
+    /// <summary>Pairs of parts that run into each other. A part and the one that holds it are left out, and so is what is stowed inside.</summary>
     public IEnumerable<(HullPart3D A, HullPart3D B)> Overlaps()
     {
-        for (int i = 0; i < Parts.Count; i++)
-            for (int j = i + 1; j < Parts.Count; j++)
-                if (Parts[i].Node.ParentId != Parts[j].Id && Parts[j].Node.ParentId != Parts[i].Id && Overlap(Parts[i], Parts[j]))
-                    yield return (Parts[i], Parts[j]);
+        var outer = Parts.Where(p => !p.Inside).ToList();
+        for (int i = 0; i < outer.Count; i++)
+            for (int j = i + 1; j < outer.Count; j++)
+                if (outer[i].Node.ParentId != outer[j].Id && outer[j].Node.ParentId != outer[i].Id && Overlap(outer[i], outer[j]))
+                    yield return (outer[i], outer[j]);
     }
 
-    /// <summary>Whether two parts run into each other: any box of the one with any of the other, each in its own pose.</summary>
+    /// <summary>Whether two parts run into each other: any body of the one with any of the other, each in its own pose.</summary>
     public static bool Overlap(HullPart3D a, HullPart3D b)
-        => (b.Pose.Position - a.Pose.Position).Length < (a.SizeM.Length + b.SizeM.Length) / 2 && BoxesOf(a).Any(x => BoxesOf(b).Any(y => Overlap(x, y)));
+        => (b.Pose.Position - a.Pose.Position).Length < (a.SizeM.Length + b.SizeM.Length) / 2 && BodiesOf(a).Any(x => BodiesOf(b).Any(y => Overlap(x, y)));
 
-    /// <summary>A part's box, or a solar array's several, in the ship's frame.</summary>
-    static IReadOnlyList<(HullPose Pose, Vec3d SizeM)> BoxesOf(HullPart3D part)
+    /// <summary>A box, or a round body lying along its own length.</summary>
+    readonly record struct Solid(HullPose Pose, Vec3d SizeM, bool Round)
     {
-        if (SolarArrayModel.Of(part.Design) is not { } array)
-            return new[] { (part.Pose, part.SizeM) };
-        return array.Boxes().Select(b => (new HullPose(part.Pose.Place(b.Pose.Position), part.Pose.Turn(b.Pose.Fore), part.Pose.Turn(b.Pose.Up)), b.SizeM)).ToList();
+        /// <summary>How far it reaches from its middle along a unit vector.</summary>
+        public double Reach(Vec3d n)
+        {
+            double along = Math.Abs(Pose.Fore.Dot(n));
+            return along * SizeM.X / 2 + (Round ? Math.Sqrt(Math.Max(0, 1 - along * along)) * Math.Max(SizeM.Y, SizeM.Z) / 2
+                : Math.Abs(Pose.Port.Dot(n)) * SizeM.Y / 2 + Math.Abs(Pose.Up.Dot(n)) * SizeM.Z / 2);
+        }
     }
 
-    /// <summary>Whether two boxes run into each other (separating axes).</summary>
-    static bool Overlap((HullPose Pose, Vec3d SizeM) a, (HullPose Pose, Vec3d SizeM) b)
+    /// <summary>A part's body, or a solar array's several, in the ship's frame.</summary>
+    static IReadOnlyList<Solid> BodiesOf(HullPart3D part)
+        => SolarArrayModel.Of(part.Design, part.Fit?.CollarM ?? 0) is not { } array
+            ? new[] { new Solid(part.Pose, part.SizeM, part.Section != null || HullParts.IsThruster(part.Design)) }
+            : array.Boxes().Select(b => new Solid(part.Pose.Then(b.Pose), b.SizeM, false)).ToList();
+
+    /// <summary>Whether two bodies run into each other (separating axes).</summary>
+    static bool Overlap(Solid a, Solid b)
     {
         var between = b.Pose.Position - a.Pose.Position;
         double slack = TouchShare * Math.Min(Math.Min(a.SizeM.X, Math.Min(a.SizeM.Y, a.SizeM.Z)), Math.Min(b.SizeM.X, Math.Min(b.SizeM.Y, b.SizeM.Z)));
-        var own = new[] { a.Pose.Fore, a.Pose.Port, a.Pose.Up };
-        var other = new[] { b.Pose.Fore, b.Pose.Port, b.Pose.Up };
-        double Reach((HullPose Pose, Vec3d SizeM) p, Vec3d axis) => Math.Abs(p.Pose.Fore.Dot(axis)) * p.SizeM.X / 2 + Math.Abs(p.Pose.Port.Dot(axis)) * p.SizeM.Y / 2 + Math.Abs(p.Pose.Up.Dot(axis)) * p.SizeM.Z / 2;
-        foreach (var axis in own.Concat(other).Concat(own.SelectMany(u => other.Select(v => HullPose.Cross(u, v)))))
+        static Vec3d[] Axes(Solid s) => s.Round ? new[] { s.Pose.Fore } : new[] { s.Pose.Fore, s.Pose.Port, s.Pose.Up };
+        var own = Axes(a);
+        var other = Axes(b);
+        // A round body has no sides of its own: the way straight out from it to the other's middle stands for them.
+        var outward = new[] { a, b }.Where(s => s.Round).Select(s => between - s.Pose.Fore * between.Dot(s.Pose.Fore));
+        foreach (var axis in own.Concat(other).Concat(own.SelectMany(u => other.Select(v => HullPose.Cross(u, v)))).Concat(outward))
         {
             var n = axis.Normalized();
-            if (n.Length > 0.5 && Math.Abs(between.Dot(n)) > Reach(a, n) + Reach(b, n) - slack)
+            if (n.Length > 0.5 && Math.Abs(between.Dot(n)) > a.Reach(n) + b.Reach(n) - slack)
                 return false;
         }
         return true;
@@ -259,8 +375,9 @@ public sealed class HullAssembly
     }
 
     /// <summary>
-    /// The ship's plan-view layout read off the assembly: each part's box from above and its height, its exact pose
-    /// (<see cref="SlotPlacement.Pose"/>), and the armour wrapped round them. The middle of the ship is the layout's origin.
+    /// The ship's plan-view layout read off the assembly: each part's box from above and its height, its exact pose and size
+    /// (<see cref="SlotPlacement.Pose"/>, <see cref="SlotPlacement.Fit"/>), and the armour wrapped round the hull sections, with what stands on
+    /// their skin outside it. The middle of the ship is the layout's origin.
     /// </summary>
     public ShipLayout LayoutOf(ShipDesign design, IReadOnlyList<LayoutSlotInput> inputs, ShipLayout? previous)
     {
@@ -280,6 +397,7 @@ public sealed class HullAssembly
                 ZM = pose.Position.Z,
                 HeightM = 2 * half.Z,
                 Pose = pose.ToSpec(),
+                Fit = p.Fit,
             };
         }).OrderBy(s => s.SlotId, StringComparer.Ordinal).ToList();
         var style = ShipDesignLayout.StyleFor(design);
@@ -292,6 +410,10 @@ public sealed class HullAssembly
                 new Vec2(min.X - middle.X, max.Y - middle.Y), new Vec2(min.X - middle.X, min.Y - middle.Y) }),
             SliceDepthM = Math.PI / 4 * Math.Max(1, max.Z - min.Z),
         };
-        return ShipDesignLayout.Recontour(layout, inputs, style, ShipDesignLayout.HullFor(design, style));
+        // Seen from above a turret on the ship's back is within the outline, so what stands outside is told by how it is held.
+        var outside = Parts.Where(p => p.Section == null && !p.Inside && Sections.Any()).Select(p => p.SlotId).ToHashSet(StringComparer.Ordinal);
+        var wrapped = ShipDesignLayout.Recontour(layout, inputs.Select(i => i with { MountKind = outside.Contains(i.SlotId) ? LayoutMountKind.External : LayoutMountKind.Internal }).ToList(),
+            style, ShipDesignLayout.HullFor(design, style));
+        return wrapped with { Slots = wrapped.Slots.Select(s => s with { Side = outside.Contains(s.SlotId) ? SlotSide.Outside : SlotSide.Inside }).ToList() };
     }
 }
