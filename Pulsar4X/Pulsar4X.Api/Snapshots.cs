@@ -2821,6 +2821,42 @@ public sealed record ProductionLineView(
 
     /// <summary>Why the Upgrade button is disabled. Empty when it can open the picker.</summary>
     public string UpgradeReason { get; init; } = "";
+
+    /// <summary>
+    /// Set on an agriculture (farm) line: farms grow food on their own and take no jobs, so the Industry window shows this
+    /// in place of the job queue. Null on every other line.
+    /// </summary>
+    public PassiveFarmView? Farm { get; init; }
+}
+
+/// <summary>
+/// A farm line's passive state. Farms grow food daily until the colony's food stock reaches <see cref="FoodCap"/>; the
+/// pause switch (<see cref="SetFarmsPausedCommand"/>) is the colony's, so every farm line of a colony shows the same
+/// <see cref="Paused"/>, <see cref="Status"/>, <see cref="FoodStock"/> and <see cref="FoodCap"/>.
+/// </summary>
+public sealed record PassiveFarmView(
+    /// <summary>The good the farms grow (the food role's cargo id) and its name.</summary>
+    string FoodId,
+    string FoodName,
+    bool Paused,
+    /// <summary>A <see cref="PassiveFarmStatus"/> value.</summary>
+    string Status,
+    /// <summary>Food this line grows on the next day, kg: its share of the colony's farm output (0 while paused).</summary>
+    double CurrentPerDay,
+    /// <summary>The line's farm points: kg a day at full power, staff and room.</summary>
+    double MaxPerDay,
+    long FoodStock,
+    /// <summary>Where the farms stop: the Food stock rule's Make plus 30 days of eating, else the food row's Max, else 180 days of use.</summary>
+    long FoodCap);
+
+/// <summary>Values of <see cref="PassiveFarmView.Status"/>, in the order they win when several apply.</summary>
+public static class PassiveFarmStatus
+{
+    public const string Paused = "Paused";
+    public const string NoPower = "No power";
+    public const string WaitingOnWater = "Waiting on water";
+    public const string AtCap = "At cap";
+    public const string Growing = "Growing";
 }
 
 /// <summary>A design a facility can be upgraded to. The cost is the normal mount or assemble cost.</summary>

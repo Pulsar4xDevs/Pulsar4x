@@ -3450,8 +3450,28 @@ namespace Pulsar4X.Engine.Api
             var lines = new List<ProductionLineView>(industry.ProductionLines.Count);
             // Crew plan phase 5: no industry points are spent while the player's balance is negative.
             string fundsReason = Pulsar4X.Factions.FactionSpending.IsBlocked(entity) ? FundsText.PausedFundsNegative : "";
+            // A colony's farms grow food on their own (ColonyNeeds.FarmDays) and take no food job; their lines show the
+            // passive farm state instead. The colony-wide figures are read once.
+            bool colony = entity.HasDataBlob<ColonyInfoDB>();
+            string agriculture = ColonyNeeds.Agriculture(entity);
+            string foodId = ColonyNeeds.Good(entity, ColonyNeeds.FoodId);
+            factionInfo.IndustryDesigns.TryGetValue(foodId, out var foodDesign);
+            double farmPoints = 0, farmGrow = 0;
+            long foodStock = 0, foodCap = 0;
+            string farmStatus = "";
+            bool farmsPaused = false;
+            if (colony && industry.ProductionLines.Values.Any(l => l.IndustryTypeRates.ContainsKey(agriculture)))
+            {
+                farmPoints = ColonyNeeds.FarmPoints(entity);
+                farmGrow = ColonyNeeds.FarmGrowPerDay(entity);
+                foodStock = ColonyNeeds.Stock(entity, ColonyNeeds.FoodId);
+                foodCap = ColonyNeeds.FoodCap(entity);
+                farmStatus = ColonyNeeds.FarmStatus(entity);
+                farmsPaused = ColonyNeeds.FarmsPaused(entity);
+            }
             foreach (var (lineId, line) in industry.ProductionLines)
             {
+                bool farm = colony && line.IndustryTypeRates.ContainsKey(agriculture);
                 var jobs = new List<IndustryJobView>(line.Jobs.Count);
                 foreach (var job in line.Jobs)
                 {
@@ -3495,6 +3515,7 @@ namespace Pulsar4X.Engine.Api
                 foreach (var design in sortedDesigns)
                 {
                     if (!IndustryTools.LineAccepts(line, design)) continue;
+                    if (farm && design.UniqueID == foodId) continue;
 
                     var costs = new List<IndustryCostItem>(design.ResourceCosts.Count);
                     foreach (var (resourceId, perUnit) in design.ResourceCosts)
@@ -3619,8 +3640,20 @@ namespace Pulsar4X.Engine.Api
                     hulls.Add(new YardHullView(hull.DesignId, designName, hull.Name, hull.Mass, held));
                 }
 
+                PassiveFarmView? farmView = null;
+                if (farm)
+                {
+                    double lineRate = line.IndustryTypeRates[agriculture];
+                    // The same points ColonyNeeds.FarmPoints counts for this line; the colony's growth is shared out by them.
+                    double linePoints = foodDesign == null ? lineRate : lineRate * Sectors.PointFactor(line, foodDesign);
+                    farmView = new PassiveFarmView(
+                        foodId, ResolveItemName(factionInfo, foodId), farmsPaused, farmStatus,
+                        farmPoints > 0 ? farmGrow * linePoints / farmPoints : 0, linePoints, foodStock, foodCap);
+                }
+
                 lines.Add(new ProductionLineView(lineId, line.Name, currentRate)
                 {
+                    Farm = farmView,
                     Jobs = jobs,
                     Constructibles = constructibles,
                     IsShipyard = shipyard,
