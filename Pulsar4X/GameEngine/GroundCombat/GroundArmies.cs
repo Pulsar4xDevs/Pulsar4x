@@ -208,6 +208,18 @@ public static class GroundArmies
         entity.Manager.ManagerSubpulses.AddEntityInterupt(army.NextEvent.Value, nameof(GroundArmyProcessor), entity);
     }
 
+    /// <summary>
+    /// An army that stands at a colony it could assault, with nothing planned, goes in when the clock runs: in a save from before soldiers
+    /// left their vehicles outside, one whose groups have both came there and stood.
+    /// </summary>
+    internal static void AfterLoad(Game game)
+    {
+        foreach (var system in game.Systems)
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
+                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
+                    Plan(entity, system.StarSysDateTime);
+    }
+
     /// <summary>The time has come that was planned for an army: it meets somebody, it is there, or it goes into a hostile colony.</summary>
     internal static void Happens(Entity entity, DateTime at)
     {

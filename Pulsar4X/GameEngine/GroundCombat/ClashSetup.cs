@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
@@ -48,6 +49,12 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
     double Suppression, double Morale, double DugIn, IReadOnlyDictionary<string, int> Ammo, GroupAction Action, bool Withdrawn = false,
     GroupMood Mood = GroupMood.Steady)
 {
+    /// <summary>
+    /// The same on the soldiers of a ship's group who have gone to fight in a ship and on its vehicles that wait aboard, by which they find each
+    /// other again (<see cref="ShipBoarding"/>). No two groups are ever given the same, so one that is left over does no harm.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string? SplitId { get; init; }
+
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
         => new(id, group.UniqueID, companyId, at, facingDeg,

@@ -15,7 +15,7 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Assaults on colonies. An army with orders to attack that stands at a hostile colony, with no hostile army left in its way, goes in: its
-/// people fight from room to room (<see cref="InteriorClash"/>) through the colony's facilities as they are laid out, against the armies
+/// people, while its vehicles wait outside, fight from room to room (<see cref="InteriorClash"/>) through the colony's facilities as they are laid out, against the armies
 /// there and a militia of its people. Whoever holds them in the end has the colony (<see cref="ColonyCapture"/>). An instance
 /// processor fights a few beats at a time, at the times that the clock would have them fought.
 /// </summary>
@@ -61,12 +61,54 @@ public static class ColonyAssaults
         };
     }
 
-    /// <summary>The groups that can fight in a building or ship: people who are neither broken nor running, as they are now.</summary>
+    static bool IsPerson(GroupMembers m, ClashRunner runner) => runner.PieceOf(m.DesignId).IsPerson;
+    internal static int LivingPeople(IEnumerable<GroupState> groups, ClashRunner runner)
+        => groups.Sum(g => g.Members.Where(m => IsLiving(m) && IsPerson(m, runner)).Sum(m => m.Count));
+
+    /// <summary>
+    /// The groups that can fight in a building or ship: people who are neither broken nor running, as they are now. Of a group with vehicles only
+    /// the living soldiers are in it (<see cref="Parked"/> has the rest); one without any cannot go.
+    /// </summary>
     internal static List<GroupState> Fit(Game game, IEnumerable<GroupState> groups, DateTime since, DateTime at)
     {
         var runner = game.GroundCombat.Runner;
-        return groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)).Select(g => Rested(g, since, at, runner)).Where(g => g.Mood < GroupMood.Routing).ToList();
+        var fit = new List<GroupState>();
+        foreach (var g in groups.Where(g => g.Members.Any(m => IsLiving(m) && IsPerson(m, runner))))
+        {
+            // The dead soldiers count for how the others feel, the vehicles do not.
+            var people = Rested(g with { Members = g.Members.Where(m => IsPerson(m, runner)).ToList() }, since, at, runner);
+            if (people.Mood < GroupMood.Routing)
+                fit.Add(Parked(g, runner) == null ? people : people with { Members = people.Members.Where(IsLiving).ToList() });
+        }
+        return fit;
     }
+
+    /// <summary>
+    /// What stays outside of a group when its soldiers go in: the vehicles, with their fuel, supplies and share of the ammunition, and whoever is
+    /// dead. Null for a group without vehicles, which goes in whole.
+    /// </summary>
+    internal static GroupState? Parked(GroupState g, ClashRunner runner)
+    {
+        if (g.Members.All(m => IsPerson(m, runner)))
+            return null;
+        IReadOnlyDictionary<string, int> Full(bool people) => runner.FullAmmo(g.Members.Where(m => IsLiving(m) && IsPerson(m, runner) == people)
+            .GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)));
+        var (go, stay) = (Full(true), Full(false));
+        return g with
+        {
+            Members = g.Members.Where(m => !IsLiving(m) || !IsPerson(m, runner)).ToList(),
+            Ammo = g.Ammo.ToDictionary(a => a.Key, a => go.GetValueOrDefault(a.Key) is > 0 and var theirs
+                ? (int)((long)a.Value * stay.GetValueOrDefault(a.Key) / (theirs + stay.GetValueOrDefault(a.Key))) : a.Value),
+        };
+    }
+
+    /// <summary>The soldiers of a group are back with what stayed outside of it: their morale is the group's.</summary>
+    internal static GroupState Rejoined(GroupState parked, GroupState back)
+        => back with
+        {
+            Id = parked.Id, SplitId = null, Members = back.Members.Concat(parked.Members).ToList(),
+            Ammo = back.Ammo.Concat(parked.Ammo).GroupBy(a => a.Key).ToDictionary(a => a.Key, a => a.Sum(x => x.Value)),
+        };
 
     static bool IsAt(Entity army, RoutePoint site, DateTime at)
     {
@@ -247,8 +289,25 @@ public static class ColonyAssaults
             (army.Route, army.RouteStarted) = (new() { site }, at);
             var went = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000);
             var wounded = new Dictionary<string, int>();
-            army.Groups = GroundBattle.TakeHome(army.Groups.Where(g => !(went.TryGetValue(g.Id, out var end) && end.Surrendered && end.Side == beaten))
-                .Select(g => went.TryGetValue(g.Id, out var end) ? CarryOff(end.State with { Id = g.Id }, wounded) : g).ToList(), wounded, runner);
+            var home = new List<GroupState>();
+            foreach (var g in army.Groups)
+            {
+                if (!went.TryGetValue(g.Id, out var end))
+                {
+                    home.Add(g);
+                    continue;
+                }
+                // Of those who gave themselves up the army still has the vehicles.
+                var parked = Parked(g, runner);
+                if (!(end.Surrendered && end.Side == beaten))
+                {
+                    var back = CarryOff(end.State with { Id = g.Id }, wounded);
+                    home.Add(parked == null ? back : Rejoined(parked, back));
+                }
+                else if (parked != null)
+                    home.Add(parked);
+            }
+            army.Groups = GroundBattle.TakeHome(home, wounded, runner);
             if (army.Groups.Count == 0)
             {
                 entity.Destroy();
@@ -261,14 +320,14 @@ public static class ColonyAssaults
                 bool goes = army.Posture == ArmyPosture.Withdraw;
                 // Neither goes on by itself: a garrison stays, and another try needs an order.
                 army.Posture = ArmyPosture.Defend;
-                if (captured && !(colony.Manager.TryGetEntityById(army.HomeColonyId, out var home) && home.FactionOwnerID == entity.FactionOwnerID))
+                if (captured && !(colony.Manager.TryGetEntityById(army.HomeColonyId, out var homeColony) && homeColony.FactionOwnerID == entity.FactionOwnerID))
                     army.HomeColonyId = colony.Id;
                 if (goes && colony.Manager.TryGetEntityById(army.HomeColonyId, out var back) && GroundArmies.SiteOf(back) is { } backSite && GroundArmies.March(entity, backSite, at))
                     army.Posture = ArmyPosture.Withdraw;
             }
             else if (captured && !Retreats(entity, army, site, at))
             {
-                prisoners += Living(army.Groups);
+                prisoners += LivingPeople(army.Groups, runner);
                 entity.Destroy();
             }
         }

@@ -629,6 +629,9 @@ namespace Pulsar4X.Engine
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
 
+            // A save from before mixed groups could assault a colony may have an army that stands idle before one: it goes in.
+            Pulsar4X.GroundCombat.GroundArmies.AfterLoad(loadedGame);
+
             // The passenger ledgers are refreshed from the loaded colonies, wages and temperatures (a save from before the
             // ledger, or saved between daily passes, shows who wants to move at once). No daily voluntary batch is added.
             foreach (var system in loadedGame.Systems)

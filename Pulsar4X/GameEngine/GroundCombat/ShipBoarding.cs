@@ -21,7 +21,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>Ground troops aboard a ship. They defend it, and can be sent across to board another (<see cref="ShipBoarding"/>).</summary>
 public class ShipTroopsDB : BaseDataBlob
 {
-    /// <summary>Those aboard. Whoever is in a fight is not here but there, until it is over.</summary>
+    /// <summary>Those aboard. Whoever is in a fight is not here but there, until it is over; the vehicles of their groups are (<see cref="GroupState.SplitId"/>).</summary>
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<GroupState> Groups { get; internal set; } = new();
     /// <summary>When they came aboard, or back from a fight.</summary>
     [JsonProperty] public DateTime Since { get; internal set; }
@@ -215,12 +215,23 @@ public static class ShipBoarding
                 });
             }
         }
-        // They are in the fight now and no longer with the others of their ship.
+        // They are in the fight now and no longer with the others of their ship. Their vehicles stay aboard it.
         List<GroupState> TakeFit(ShipTroopsDB troops)
         {
             troops.Groups = troops.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
             var fit = ColonyAssaults.Fit(game, troops.Groups, troops.Since, at);
-            troops.Groups.RemoveAll(g => fit.Any(f => f.Id == g.Id));
+            for (int i = 0; i < fit.Count; i++)
+            {
+                int aboard = troops.Groups.FindIndex(g => g.Id == fit[i].Id);
+                if (ColonyAssaults.Parked(troops.Groups[aboard], runner) is { } parked)
+                {
+                    string split = FormattableString.Invariant($"{troops.OwningEntity!.Id}-{at.Ticks}-{parked.Id}");
+                    troops.Groups[aboard] = parked with { SplitId = split };
+                    fit[i] = fit[i] with { SplitId = split };
+                }
+                else
+                    troops.Groups.RemoveAt(aboard);
+            }
             return fit;
         }
         GoesIn(0, from.Id, NameOf(from), rules.BoardersHaveSuits, TakeFit(from.Need<ShipTroopsDB>()));
@@ -315,6 +326,17 @@ public static class ShipBoarding
     static Entity? HomeOf(Entity ship, InteriorFightDB db)
         => ship.Manager.TryGetEntityById(db.Parties.First(p => p.Side == 0).ArmyId, out var home) && home.IsValid && home.FactionOwnerID == db.Factions[0] ? home : null;
 
+    /// <summary>A group from a fight with its vehicles, which are taken out of those aboard; without any there, only the soldiers.</summary>
+    internal static GroupState WithVehicles(List<GroupState> aboard, GroupState back)
+    {
+        int parked = back.SplitId == null ? -1 : aboard.FindIndex(g => g.SplitId == back.SplitId);
+        if (parked < 0)
+            return back with { SplitId = null };
+        var whole = ColonyAssaults.Rejoined(aboard[parked], back);
+        aboard.RemoveAt(parked);
+        return whole;
+    }
+
     /// <summary>Troops come aboard from a fight. The hurt are carried, and some of them get well.</summary>
     static void ComeAboard(Entity ship, IEnumerable<InteriorGroup> groups, DateTime at)
     {
@@ -323,6 +345,7 @@ public static class ShipBoarding
         if (coming.Count == 0)
             return;
         var troops = TroopsOf(ship);
+        coming = coming.Select(g => WithVehicles(troops.Groups, g)).ToList();
         troops.Groups.AddRange(GroundBattle.TakeHome(coming, wounded, ship.Manager.Game.GroundCombat.Runner));
         troops.Groups = troops.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
         troops.Since = at;
@@ -354,7 +377,7 @@ public static class ShipBoarding
             prisoners = ColonyAssaults.Living(garrison.Select(g => g.State)) + ShipCrew.Aboard(ship);
             if (ship.TryGetDataBlob<ShipTroopsDB>(out var unfit))
             {
-                prisoners += ColonyAssaults.Living(unfit.Groups);
+                prisoners += ColonyAssaults.LivingPeople(unfit.Groups, game.GroundCombat.Runner);
                 ship.RemoveDataBlob<ShipTroopsDB>();
             }
             ComeAboard(ship, boarders.Where(g => home == null || !g.State.Withdrawn), at);

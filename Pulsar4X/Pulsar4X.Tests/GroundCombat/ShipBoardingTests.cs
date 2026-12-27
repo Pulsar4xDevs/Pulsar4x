@@ -323,6 +323,78 @@ public class ShipBoardingTests
         Run(_game, TimeSpan.FromHours(1));
     }
 
+    // ----- groups with vehicles -----
+
+    /// <summary>A group of ten soldiers with two trucks.</summary>
+    string Lorried(string soldier)
+    {
+        string id = "lorried-" + soldier;
+        _game.StartingGameData.GroundGroups[id] = new GroundGroupBlueprint { UniqueID = id, Name = id, Members = new() { [soldier] = 10, ["troop-truck"] = 2 } };
+        return id;
+    }
+
+    static int Trucks(Entity ship) => !ship.TryGetDataBlob<ShipTroopsDB>(out var troops) ? 0 : troops.Groups.Sum(g => g.Members.Where(m => m.DesignId == "troop-truck").Sum(m => m.Count));
+
+    /// <summary>The soldiers of mixed groups board and defend; the trucks stay in their ships, and are with those who come back.</summary>
+    [Test]
+    public void MixedGroups_LeaveTheirTrucksAboard_AndFindThemAgain()
+    {
+        var (ours, theirs) = (Ship(_faction, "Boarder"), Ship(_enemy, "Quarry"));
+        ShipBoarding.Embark(ours, new Dictionary<string, int> { [Lorried("rifle-soldier")] = 2, ["tank-squad"] = 1 });
+        ShipBoarding.Embark(theirs, new Dictionary<string, int> { [Lorried("assault-trooper")] = 6 });
+        Sees(_faction, theirs);
+        Board(ours, theirs);
+        var db = theirs.Blob<InteriorFightDB>();
+        Assert.That(db.Frames[0].Groups.Where(g => g.Side == 0).Select(g => g.State.Members.Single()), Is.All.EqualTo(new GroupMembers("rifle-soldier", GroundCondition.NoEffect, 10)));
+        Assert.That(db.Frames[0].Groups.SelectMany(g => g.State.Members).Any(m => m.DesignId == "troop-truck"), Is.False);
+        Assert.That((Trucks(ours), Trucks(theirs)), Is.EqualTo((4, 12)));
+        Assert.That(ShipBoarding.TroopsAboard(ours), Is.EqualTo(4 + 3), "trucks and tanks");
+        using (var screen = new HeadlessClient(_game, _faction.Id))
+            Assert.That(screen.Client.GetGroundForces().TroopShips.Single(s => s.ShipId == ours.Id).Strength, Is.EqualTo(20 + 4 + 3), "the player sees all of them, once");
+        // Whoever comes aboard meanwhile changes nothing of who belongs to whom.
+        ShipBoarding.Embark(ours, new Dictionary<string, int> { ["troop-truck-group"] = 1 });
+
+        // One group gets out, and the other gives itself up.
+        var boarders = db.Fight!.Groups.Where(g => g.Side == 0).ToList();
+        db.Fight = db.Fight with
+        {
+            Groups = db.Fight.Groups.Select(g => g == boarders[0] ? g with { State = g.State with { Withdrawn = true } } : g == boarders[1] ? g with { Surrendered = true } : g).ToList(),
+        };
+        RunToTheEnd(_game, theirs);
+        Assert.That(db.Fight!.Outcome, Is.EqualTo(InteriorOutcome.Held));
+        Assert.That((Trucks(ours), Trucks(theirs)), Is.EqualTo((4 + 2, 12)), "none lost, none twice");
+        var back = ours.Blob<ShipTroopsDB>().Groups;
+        Assert.That(back.Select(g => g.Id), Is.EqualTo(Enumerable.Range(1, 4)));
+        var whole = back.Single(g => g.Members.Any(m => m.DesignId == "rifle-soldier"));
+        Assert.That(whole.Members, Is.EqualTo(new[] { new GroupMembers("rifle-soldier", GroundCondition.NoEffect, 10), new GroupMembers("troop-truck", GroundCondition.NoEffect, 2) }));
+        Assert.That(whole.Ammo, Is.EquivalentTo(_game.GroundCombat.Runner.FullAmmo(whole.Members.ToDictionary(m => m.DesignId, m => m.Count))));
+        Assert.That(SalvageFactionDB.Of(_enemy).Prisoners[_faction.Id], Is.EqualTo(10));
+        Assert.That(theirs.Blob<ShipTroopsDB>().Groups, Has.Count.EqualTo(6));
+        Assert.That(theirs.Blob<ShipTroopsDB>().Groups.All(g => g.Members.Any(m => m.DesignId == "assault-trooper") && g.Members.Any(m => m.DesignId == "troop-truck")), Is.True);
+
+        // Vehicles alone cannot go.
+        ours.Blob<ShipTroopsDB>().Groups.Remove(whole);
+        Assert.That(ShipBoarding.Refusal(ours, theirs), Is.EqualTo("None of the troops aboard are fit to go."));
+    }
+
+    /// <summary>Those who take a ship stay in it, also after a load on the way, and their trucks stay where they are.</summary>
+    [Test]
+    public void MixedGroupsThatTakeAShip_LeaveTheirTrucksInTheirOwn()
+    {
+        var (ours, theirs) = (Ship(_faction, "Boarder"), Ship(_enemy, "Quarry"));
+        ShipBoarding.Embark(ours, new Dictionary<string, int> { [Lorried("assault-trooper")] = 6 });
+        ShipBoarding.Embark(theirs, new Dictionary<string, int> { ["troop-truck-group"] = 1 });
+        theirs.Blob<ShipCrewDB>().Aboard = 3;
+        Sees(_faction, theirs);
+        Board(ours, theirs);
+        RunToTheEnd(_game, theirs);
+        Assert.That(theirs.Blob<InteriorFightDB>().Fight!.Outcome, Is.EqualTo(InteriorOutcome.Captured));
+        Assert.That((Trucks(ours), Trucks(theirs)), Is.EqualTo((12, 0)));
+        Assert.That(ShipBoarding.TroopsAboard(ours), Is.EqualTo(12));
+        Assert.That(ShipBoarding.TroopsAboard(theirs), Is.InRange(30, 60));
+        Assert.That(SalvageFactionDB.Of(_faction).Prisoners[_enemy.Id], Is.EqualTo(3), "a truck is no prisoner");
+    }
+
     /// <summary>The ship is lost with a fight going on in it, by its own crew's scuttling as by a hit from outside: the fight ends with it.</summary>
     [TestCase(false)]
     [TestCase(true)]

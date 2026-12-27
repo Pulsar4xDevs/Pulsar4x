@@ -94,8 +94,11 @@ A hostile army there is fought [outside](ground-combat-battle.md) first. The num
   breathed and a `hab-block` where it can.
 - **Who defends**: the armies of the colony's faction there, also those just beaten outside, and a militia of one rifle section for each 2,500
   people, 1 to 6 of them. They hold the objectives first. Nobody takes up arms for an occupier.
-- **Who goes in**: people who are neither broken nor running. Vehicles wait outside. Where the air is bad everybody gets a sealed suit
+- **Who goes in**: people who are neither broken nor running. Vehicles wait outside with the army. The living soldiers of a group that has both get out and
+  go in (`ColonyAssaults.Fit`), and at the end they are one group again (`Parked`, `Rejoined`): the vehicles keep their fuel, supplies and ammunition, the
+  morale is that of the soldiers. When nobody comes back the army still has the vehicles. Where the air is bad everybody gets a sealed suit
   (`GarrisonHasSuits`, `AttackersHaveSuits`), and each attacking group without charges gets two.
+- **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), or on a new order to march there.
 - **The clock.** `ColonyAssaultProcessor` fights two beats at the end of each minute of the game, on booked interrupts. An army in an assault neither
   marches nor joins a battle, and a new posture counts when it is over.
 - **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those who surrendered stay prisoners. The attackers
@@ -147,6 +150,8 @@ hostile ship. The numbers are `Boarding` in the `GroundCombatRules`.
 - **Who can be boarded**: a hostile ship in sight, within 1,000 km and 200 m/s of delta-v, when neither ship is in warp or fought over, and the
   target has a room to fight in. A living creature cannot. The refusal says which of these it is.
 - **The way across** takes 6 minutes. If the target cannot be boarded any more by then, the party turns back.
+- **Vehicles stay aboard** their own ship, on either side. Soldiers who come back to it are one group with theirs again (`GroupState.SplitId`); those who stay on
+  a prize are a group without vehicles.
 - **Who defends**: the troops aboard, and 30 % of the crew in rifle sections, 6 at most. They hold the bridge first. Everybody has a sealed suit.
 - **The clock.** `ShipBoardingProcessor` fights two beats at the end of each minute of the game, on booked interrupts.
 - **It is the live ship, never a copy.** Before each step the ship's damage is brought up to date (`DamageService.BringUpToDate`) and the rooms with it

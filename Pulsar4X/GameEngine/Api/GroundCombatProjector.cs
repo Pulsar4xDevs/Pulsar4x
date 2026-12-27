@@ -199,7 +199,8 @@ internal sealed class GroundCombatProjector
         var party = away?.Need<InteriorFightDB>().Parties.First(p => p.ArmyId == ship.Id);
         var groups = troops.Groups.ToList();
         if (party != null)
-            groups.AddRange(away!.Need<InteriorFightDB>().Fight!.Groups.Where(g => g.State.Id / 1000 == party.Number).Select(g => g.State));
+            foreach (var g in away!.Need<InteriorFightDB>().Fight!.Groups.Where(g => g.State.Id / 1000 == party.Number))
+                groups.Add(ShipBoarding.WithVehicles(groups, g.State));
         if (groups.Count == 0)
             return null;
         Entity? goal = null;
@@ -240,13 +241,13 @@ internal sealed class GroundCombatProjector
     }
 
     /// <summary>The groups of an army that fights inside a colony, as they are now; null for any other.</summary>
-    static List<GroupState>? InAssault(StarSystem system, int armyId, ArmyDB army)
+    List<GroupState>? InAssault(StarSystem system, int armyId, ArmyDB army)
     {
         if (army.AssaultId < 0 || !system.TryGetEntityById(army.AssaultId, out var colony) || !colony.TryGetDataBlob<InteriorFightDB>(out var db) || db.Fight is not { } fight
             || db.Parties.FirstOrDefault(p => p.ArmyId == armyId) is not { } party)
             return null;
         var inside = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000, g => g.State);
-        return army.Groups.Select(g => inside.GetValueOrDefault(g.Id, g)).ToList();
+        return army.Groups.Select(g => !inside.TryGetValue(g.Id, out var now) ? g : ColonyAssaults.Parked(g, _game.GroundCombat.Runner) is { } parked ? ColonyAssaults.Rejoined(parked, now) : now).ToList();
     }
 
     static IEnumerable<Entity> Fleets(Entity holder) => holder.TryGetDataBlob<FleetDB>(out var tree)
