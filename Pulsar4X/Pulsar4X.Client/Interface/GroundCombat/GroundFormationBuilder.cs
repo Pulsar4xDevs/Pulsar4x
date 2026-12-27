@@ -171,7 +171,7 @@ internal sealed class GroundFormationBuilder
             int most = forces.Raising.MostGroupsInArmy;
             problem = number == 0 ? "Put a group or a formation in it." : "";
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
-            if (groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
+            if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
             if (number > most)
                 Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
