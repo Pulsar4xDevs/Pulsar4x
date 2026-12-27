@@ -50,6 +50,14 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open on this message, at the front (a NEEDS YOU entry).</summary>
+        internal void OpenMessage(int messageId)
+        {
+            _selectedId = messageId;
+            _raise = true;
+            SetActive(true);
+        }
+
         internal override void Display()
         {
             var client = _uiState.GameClient;
