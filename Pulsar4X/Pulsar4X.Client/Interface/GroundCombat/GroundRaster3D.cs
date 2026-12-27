@@ -6,6 +6,21 @@ using System.Threading.Tasks;
 
 namespace Pulsar4X.Client;
 
+/// <summary>What <see cref="GroundRaster3D"/> has to know of a camera, in metres.</summary>
+internal interface IGroundRasterCamera
+{
+    Vector3 Eye { get; }
+    Vector3 Ahead { get; }
+    Vector3 Right { get; }
+    Vector3 Up { get; }
+    /// <summary>Pixels to a metre at a metre's distance.</summary>
+    float Focal { get; }
+    /// <summary>Nothing nearer than this is drawn.</summary>
+    float NearM { get; }
+    /// <summary>To what it looks at. The haze begins behind that.</summary>
+    float Distance { get; }
+}
+
 /// <summary>
 /// Paints a scene in 3D into a picture on the CPU, with a depth for every pixel. The solid part is painted at twice the size each way and
 /// averaged, for smooth edges; what is see-through goes over it far to near: flat marks, lines, clouds and glows. The ground and what stands on it
@@ -54,7 +69,7 @@ internal sealed unsafe class GroundRaster3D
     int[] _order = [];
     float[] _keys = [];
     bool _onStill, _stillPainted;
-    GroundCamera3D _camera = null!;
+    IGroundRasterCamera _camera = null!;
 
     uint[] _ground = [];
     int _groundWidth, _groundHeight;
@@ -102,7 +117,7 @@ internal sealed unsafe class GroundRaster3D
 
     /// <summary>Begins a picture.</summary>
     /// <param name="moved">The camera or what always stands there is not as it was: <paramref name="still"/> is asked for that again.</param>
-    public void Begin(GroundCamera3D camera, int width, int height, bool moved, Action still)
+    public void Begin(IGroundRasterCamera camera, int width, int height, bool moved, Action still)
     {
         _camera = camera;
         int times = width * height > MostDoubled ? 1 : 2;

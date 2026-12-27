@@ -39,6 +39,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     string _inspected = "";
     /// <summary>What the sliders make; null when one has moved since.</summary>
     GroundKitStats? _stats;
+    /// <summary>What that looks like; null for an engine.</summary>
+    GroundWeaponShape? _shape;
+    readonly GroundWeaponPicture _picture = new();
     /// <summary>When the engine was last asked, in milliseconds.</summary>
     long _lookedAt;
     /// <summary>What each round did when that was last known, by <see cref="GroundRoundDamageView.Id"/>.</summary>
@@ -63,6 +66,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     internal string InspectedForTest => _inspected;
     internal string ComparedForTest => _compared;
     internal GroundKitStats? StatsForTest => _stats;
+    internal GroundWeaponShape? ShapeForTest => _shape;
+    internal GroundWeaponPicture PictureForTest => _picture;
 
     /// <summary>Puts a saved weapon or engine on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
     internal void Open(string? id)
@@ -249,10 +254,15 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         {
             _stats = client.PreviewGroundKit(new GroundKitSpec("", _template, _values));
             _lookedAt = Environment.TickCount64;
+            // Without any stats the template itself is at fault, and nobody knows who could carry it.
+            _shape = _stats.Stats.Count == 0 ? null : GroundWeaponShape.Of(template, _values, _stats.ForSoldiers);
         }
         var stats = _stats;
         var room = ImGui.GetContentRegionAvail();
-        if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y), ImGuiChildFlags.Borders))
+        // The picture of a weapon under the sliders, where there is height for both.
+        float picture = _shape != null && room.Y >= 360 ? room.Y * 0.36f : 0;
+        ImGui.BeginGroup();
+        if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y - (picture > 0 ? picture + ImGui.GetStyle().ItemSpacing.Y : 0)), ImGuiChildFlags.Borders))
         {
             DisplayHelpers.Header("Specifications",
                 "Configure the specifications below.\n\n" +
@@ -268,6 +278,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             }
         }
         ImGui.EndChild();
+        if (picture > 0)
+            Picture(_shape!, new Vector2(room.X * 0.5f, picture));
+        ImGui.EndGroup();
         ImGui.SameLine();
 
         // Right column: statistics and costs on top, the rounds or the chassis in the middle, finalize at the bottom.
@@ -337,6 +350,22 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             if (ImGui.Button("Save", new Vector2(size.X, 0)))
                 Save(client);
             ImGui.EndDisabled();
+        }
+        ImGui.EndChild();
+    }
+
+    void Picture(GroundWeaponShape shape, Vector2 size)
+    {
+        if (ImGui.BeginChild("GroundKitPicture", size, ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
+        {
+            DisplayHelpers.Header("Preview",
+                "What the weapon looks like, by its sliders.\n\n" +
+                "Right-drag to turn it, drag to move it, wheel to zoom,\n" +
+                "double-click to see all of it again.");
+            var room = ImGui.GetContentRegionAvail();
+            float caption = ImGui.CalcTextSize(shape.Caption, false, room.X).Y + ImGui.GetStyle().ItemSpacing.Y;
+            _picture.Display(shape, Vector2.Max(Vector2.One, room - new Vector2(0, caption)));
+            PlainText.Wrapped(shape.Caption);
         }
         ImGui.EndChild();
     }
