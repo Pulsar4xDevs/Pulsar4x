@@ -336,6 +336,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Faction has no info.");
 
             info.Stances[set.OtherFactionId] = set.Stance;
+            StanceReaction.OnStanceChanged(_game, faction.Id, set.OtherFactionId, set.Stance);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

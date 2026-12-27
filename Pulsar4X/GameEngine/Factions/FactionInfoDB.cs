@@ -165,6 +165,18 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public long AccruedArmySoldierDays { get; internal set; }
 
+        /// <summary>Pending 1s game-time Hostile reciprocations keyed by aggressor faction id -> dueAt.</summary>
+        [JsonProperty]
+        public Dictionary<int, DateTime> PendingHostileReactions { get; internal set; } = new();
+
+        /// <summary>Next scheduled lightweight NPC ground-combat AI check for this faction.</summary>
+        [JsonProperty]
+        public DateTime? NextGroundAiCheck { get; internal set; }
+
+        /// <summary>Last time the NPC ground-combat AI ran for this faction.</summary>
+        [JsonProperty]
+        public DateTime? LastGroundAiCheck { get; internal set; }
+
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
         public Dictionary<string, ShipDesign> ShipDesigns = new ();
@@ -299,6 +311,9 @@ namespace Pulsar4X.Factions
             AccruedCommuterWages = new Dictionary<int, decimal>(factionDB.AccruedCommuterWages ?? new Dictionary<int, decimal>());
             AccruedArmyWages = factionDB.AccruedArmyWages;
             AccruedArmySoldierDays = factionDB.AccruedArmySoldierDays;
+            PendingHostileReactions = new Dictionary<int, DateTime>(factionDB.PendingHostileReactions ?? new Dictionary<int, DateTime>());
+            NextGroundAiCheck = factionDB.NextGroundAiCheck;
+            LastGroundAiCheck = factionDB.LastGroundAiCheck;
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);

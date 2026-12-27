@@ -231,6 +231,26 @@ public static class GroundArmies
                 yield return (then, other);
     }
 
+
+    /// <summary>Re-plans all free armies of <paramref name="factionA"/> and <paramref name="factionB"/> on any body where either has an army or colony.</summary>
+    internal static void ReplanFactions(Game game, int factionA, int factionB, DateTime at)
+    {
+        if (game.GroundCombat.Rules.Battle == null)
+            return;
+        foreach (var system in game.Systems)
+        {
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
+            {
+                if (entity.FactionOwnerID != factionA && entity.FactionOwnerID != factionB)
+                    continue;
+                var army = entity.Need<ArmyDB>();
+                if (army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null || army.Groups.Count == 0)
+                    continue;
+                Plan(entity, at);
+            }
+        }
+    }
+
     /// <summary>Queues the next thing that happens to an army.</summary>
     internal static void Plan(Entity entity, DateTime at)
     {
