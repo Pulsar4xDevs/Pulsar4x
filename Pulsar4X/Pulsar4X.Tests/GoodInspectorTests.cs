@@ -260,4 +260,57 @@ public class GoodInspectorTests
         Assert.That(GoodInspectorUi.Summary(open with { RunsHere = true, PerDay = 8500, LineId = "l", Where = "Refinery" }), Is.EqualTo("8,500 a day on Refinery"));
         Assert.That(GoodInspectorUi.Summary(open with { RunsHere = true, PerDay = 2.5 }), Is.EqualTo("2.5 a day here"));
     }
+
+    [Test]
+    public void AFluidGood_IsStoredInFluidTanks_AndLinksToTheFluidTank()
+    {
+        var page = Page("waste-water", atEarth: false);
+        Assert.That(page.StoredIn, Is.Not.Null);
+        Assert.That(page.StoredIn!.CargoTypeId, Is.EqualTo("fluid-storage"));
+        Assert.That(page.StoredIn.Name, Is.EqualTo("Fluid Tanks"));
+        Assert.That(page.StoredIn.Containers.Select(c => c.GoodId), Does.Contain("fluid-tank"));
+        Assert.That(page.StoredIn.Containers.Select(c => c.GoodId), Does.Not.Contain("warehouse-site"));
+        Assert.That(page.Container, Is.Null, "waste water is not a container");
+
+        var iron = Page("iron", atEarth: false);
+        Assert.That(iron.StoredIn!.CargoTypeId, Is.EqualTo("general-storage"));
+        Assert.That(iron.StoredIn.Containers.Select(c => c.GoodId), Does.Contain("warehouse-site").And.Contain("general-cargo-hold"));
+        Assert.That(iron.StoredIn.Containers.Select(c => c.GoodId), Does.Not.Contain("fluid-tank"));
+    }
+
+    [Test]
+    public void AFluidTankTemplate_ListsWhatItHolds_AndEachLinksBack()
+    {
+        var page = Page("fluid-tank", atEarth: false);
+        Assert.That(page.Name, Is.EqualTo("Fluid Tank"));
+        Assert.That(page.Container, Is.Not.Null);
+        Assert.That(page.Container!.CargoTypeId, Is.EqualTo("fluid-storage"));
+        Assert.That(page.Container.Name, Is.EqualTo("Fluid Tanks"));
+        var held = page.Container.Holds.Select(h => h.GoodId).ToList();
+        Assert.That(held, Does.Contain("waste-water").And.Contain("oxygen"));
+        Assert.That(held, Does.Not.Contain("iron"));
+        foreach (var item in page.Container.Holds)
+        {
+            var itemPage = _server.GetGoodInfo(_session, item.GoodId, null);
+            Assert.That(itemPage, Is.Not.Null, item.GoodId);
+            Assert.That(itemPage!.StoredIn!.CargoTypeId, Is.EqualTo("fluid-storage"), item.GoodId);
+        }
+        foreach (var container in Page("waste-water", atEarth: false).StoredIn!.Containers)
+            Assert.That(_server.GetGoodInfo(_session, container.GoodId, null), Is.Not.Null, container.GoodId);
+    }
+
+    [Test]
+    public void AStorageDesign_ListsWhatItHolds()
+    {
+        var designer = new Pulsar4X.Components.ComponentDesigner(Info.Data.ComponentTemplates["warehouse-site"], Info.Data, _player.Blob<Pulsar4X.Factions.FactionTechDB>());
+        var design = designer.CreateDesign(_player);
+        var page = Page(design.UniqueID, atEarth: false);
+        Assert.That(page.Container, Is.Not.Null);
+        Assert.That(page.Container!.CargoTypeId, Is.EqualTo("general-storage"));
+        Assert.That(page.Container.Holds.Select(h => h.GoodId), Does.Contain("iron").And.Not.Contain("waste-water"));
+        Assert.That(page.Container.Holds.Count, Is.GreaterThan(12), "general storage holds many goods");
+        Assert.That(Page("iron", atEarth: false).StoredIn!.Containers.Select(c => c.GoodId), Does.Contain(design.UniqueID),
+            "the faction's own warehouse design is linked from the goods it holds");
+        Assert.That(Page("methalox", atEarth: false).Container, Is.Null);
+    }
 }

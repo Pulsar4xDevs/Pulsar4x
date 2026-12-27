@@ -20,6 +20,25 @@ public sealed record GoodInfoView(string GoodId, string Name, string Description
 
     /// <summary>What takes it: recipes, then parts, then ships.</summary>
     public IReadOnlyList<GoodUseView> UsedIn { get; init; } = Array.Empty<GoodUseView>();
+
+    /// <summary>The cargo storage type the good is kept in; null when it is not cargo.</summary>
+    public GoodStorageView? StoredIn { get; init; }
+
+    /// <summary>When the page is a storage container (a part design or template with cargo storage), what it holds; else null.</summary>
+    public GoodContainerView? Container { get; init; }
+}
+
+/// <summary>A cargo storage type, e.g. "Fluid Tanks", and the containers that give it.</summary>
+public sealed record GoodStorageView(string CargoTypeId, string Name)
+{
+    /// <summary>The container templates and the faction's container designs of this type.</summary>
+    public IReadOnlyList<GoodLinkView> Containers { get; init; } = Array.Empty<GoodLinkView>();
+}
+
+/// <summary>A storage container's cargo storage type and every good kept in it.</summary>
+public sealed record GoodContainerView(string CargoTypeId, string Name)
+{
+    public IReadOnlyList<GoodLinkView> Holds { get; init; } = Array.Empty<GoodLinkView>();
 }
 
 public enum GoodSourceKind

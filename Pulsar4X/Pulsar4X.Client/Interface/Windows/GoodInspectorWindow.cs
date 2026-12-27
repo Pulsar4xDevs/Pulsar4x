@@ -25,6 +25,9 @@ namespace Pulsar4X.Client
         string? _refusal;
         /// <summary>The sources folded the other way from how they start (the best one open, the rest closed).</summary>
         readonly HashSet<string> _toggled = new();
+        /// <summary>Long storage lists (General holds many goods) show their first few until asked for the rest.</summary>
+        bool _allContainers, _allHolds;
+        const int StoragePreview = 12;
 
         GoodInfoView? _page;
         string? _readId;
@@ -104,6 +107,7 @@ namespace Pulsar4X.Client
             if (goodId != _readId)
             {
                 _toggled.Clear();
+                _allContainers = _allHolds = false;
                 _quantity = 1;
                 _refusal = null;
             }
@@ -136,6 +140,8 @@ namespace Pulsar4X.Client
             Kit.Small(page.PlaceId != null ? $"{page.Stock:N0} in stock at {page.PlaceName}"
                 : "Select a colony to see its stock and what its lines can make.", page.PlaceId != null ? Kit.Text : Kit.Faint);
 
+            Storage(page);
+
             var sources = GoodInspectorUi.Sources(page, _showLocked);
             Kit.Eyebrow("How to get it");
             if (sources.Count == 0)
@@ -153,6 +159,58 @@ namespace Pulsar4X.Client
 
             if (GoodInspectorUi.Hidden(page, _showLocked) is > 0 and var hidden)
                 Kit.Small($"{hidden:N0} more still need research.", Kit.Faint);
+        }
+
+        /// <summary>Where the good is kept, and, for a storage container, what it can keep.</summary>
+        private void Storage(GoodInfoView page)
+        {
+            if (page.StoredIn is { } stored)
+            {
+                Kit.Eyebrow("Stored in");
+                Kit.Label(stored.Name);
+                if (stored.Containers.Count > 0)
+                    Links("Containers", stored.Containers, ref _allContainers);
+            }
+            if (page.Container is { } container)
+            {
+                Kit.Eyebrow($"Holds · {container.Name}");
+                if (container.Holds.Count == 0)
+                    Kit.Small("Nothing we know of is kept in it.");
+                else
+                    Links(null, container.Holds, ref _allHolds);
+            }
+        }
+
+        /// <summary>Links to goods, flowing onto new lines; a long list shows <see cref="StoragePreview"/> and a "Show all" link.</summary>
+        private void Links(string? lead, IReadOnlyList<GoodLinkView> goods, ref bool all)
+        {
+            float avail = ImGui.GetContentRegionAvail().X, used = 0;
+            void Flow(float w)
+            {
+                if (used > 0 && used + w < avail) ImGui.SameLine(0, 12);
+                else used = 0;
+                used += w + 12;
+            }
+            if (lead != null)
+            {
+                Kit.Small(lead + ":", Kit.Faint);
+                used = Kit.Measure(lead + ":", Kit.SmallPx).X + 12;
+            }
+            var shown = all ? goods : goods.Take(StoragePreview).ToList();
+            foreach (var good in shown)
+            {
+                Flow(Kit.Measure(good.Name, Kit.BodyPx).X);
+                Link(good.GoodId, good.Name, _placeId, good.Locked ? Kit.Faint : Kit.Text);
+                if (good.Locked)
+                    Kit.Tip(GoodInspectorUi.Needs(good.UnlockedBy));
+            }
+            if (goods.Count > StoragePreview)
+            {
+                string more = all ? "Show fewer" : $"Show all {goods.Count:N0}";
+                Flow(Kit.Measure(more, Kit.SmallPx).X);
+                if (Kit.Link(more + "##good-storage-" + (lead ?? "holds"), Kit.Muted, Kit.SmallPx))
+                    all = !all;
+            }
         }
 
         private void Source(GoodInfoView page, GoodSourceView source, int index)
