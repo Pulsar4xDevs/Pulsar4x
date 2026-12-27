@@ -192,7 +192,7 @@ public static class ColonyAssaults
                 stayedOutside.AddRange(StayOutside(parties.Count, its.Groups, fit, runner));
                 (its.AssaultId, its.NextEvent) = (colony.Id, null);
                 // Whoever was still on the road to it is in it now.
-                (its.Route, its.RouteStarted) = (new() { site }, at);
+                its.StandAt(site, at);
             }
         }
         ArmiesGoIn(0, (entity, its) => entity.FactionOwnerID == attacker && its.Posture == ArmyPosture.Attack && !its.Marching);
@@ -294,7 +294,7 @@ public static class ColonyAssaults
             if (!colony.Manager.TryGetEntityById(party.ArmyId, out var entity) || !entity.TryGetDataBlob<ArmyDB>(out var army) || army.AssaultId != colony.Id)
                 continue;
             army.AssaultId = -1;
-            (army.Route, army.RouteStarted) = (new() { site }, at);
+            army.StandAt(site, at);
             var went = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000);
             var wounded = new Dictionary<string, int>();
             var home = new List<GroupState>();

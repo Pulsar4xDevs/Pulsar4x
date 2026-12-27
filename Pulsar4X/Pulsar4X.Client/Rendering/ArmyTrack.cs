@@ -66,7 +66,15 @@ namespace Pulsar4X.Client.Rendering
         {
             if (Army.ArrivesAt is not { } arrives || arrives <= Army.AsOf)
                 return 0;
-            return _along[^1] * Math.Clamp((now - Army.AsOf) / (arrives - Army.AsOf), 0, 1);
+            // At one pace from each point that the server told to the next.
+            var (since, gone) = (Army.AsOf, 0.0);
+            foreach (var (at, share) in Army.Progress)
+            {
+                if (now < at)
+                    return _along[^1] * (gone + (share - gone) * Math.Max(0, (now - since) / (at - since)));
+                (since, gone) = (at, share);
+            }
+            return _along[^1] * (gone >= 1 || now >= arrives ? 1 : gone + (1 - gone) * Math.Max(0, (now - since) / (arrives - since)));
         }
 
         /// <summary>Where it is at a time.</summary>

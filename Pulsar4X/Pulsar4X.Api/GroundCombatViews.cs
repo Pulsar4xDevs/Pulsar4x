@@ -314,7 +314,7 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public DateTime? ReadyAt { get; init; }
     /// <summary>The colony it is fighting in, or -1.</summary>
     public int AssaultId { get; init; } = -1;
-    /// <summary>How far it can march in a day, how many soldiers of it go on foot unless they ride, and the seats there are for them.</summary>
+    /// <summary>How far it can march in a day over open and level ground, how many soldiers of it go on foot unless they ride, and the seats there are for them.</summary>
     public double KmPerDay { get; init; }
     public int OnFoot { get; init; }
     public int Seats { get; init; }
@@ -334,10 +334,17 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public double GoalLongitudeDeg { get; init; }
     /// <summary>What is left of its way over land at <see cref="AsOf"/>: from where it is, through the bends, to its goal, joined by great circles. Empty when it does not march.</summary>
     public IReadOnlyList<GroundPlace> Route { get; init; } = Array.Empty<GroundPlace>();
-    /// <summary>The time in the game that its place is of, and, while it marches, when it is there. It goes at one pace all the way.</summary>
+    /// <summary>The time in the game that its place is of, and, while it marches, when it is there. How it gets on in between, <see cref="Progress"/> says.</summary>
     public DateTime AsOf { get; init; }
     public DateTime? ArrivesAt { get; init; }
+    /// <summary>When it is how far along <see cref="Route"/>, by the ground there; between two of these it goes at one pace. Empty when it goes at one pace all the way.</summary>
+    public IReadOnlyList<GroundProgress> Progress { get; init; } = Array.Empty<GroundProgress>();
+    /// <summary>What the ground makes of its pace on this march, in a sentence. Empty when it makes nothing of it, or the army stands.</summary>
+    public string Going { get; init; } = "";
 }
+
+/// <summary>How far an army on the march is at a time, as a share of the way it had left, 0 to 1.</summary>
+public readonly record struct GroundProgress(DateTime At, double Share);
 
 /// <summary>A place on a body's surface, as a colony's site is given.</summary>
 public readonly record struct GroundPlace(double LatitudeDeg, double LongitudeDeg);

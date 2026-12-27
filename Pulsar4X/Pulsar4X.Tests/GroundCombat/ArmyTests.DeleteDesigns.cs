@@ -120,7 +120,7 @@ public partial class ArmyTests
 
             // And the army fights with what was deleted.
             Saved(new MarchArmyCommand(army, target));
-            w.Run(TimeSpan.FromHours(60));
+            w.Run(TimeSpan.FromHours(72));
             var reports = w.Battles.Single().Reports;
             Assert.That(reports.SelectMany(r => r.Events).OfType<GroupFired>(), Has.Some.Matches<GroupFired>(f => f.RoundId.StartsWith(kit + "-")));
             Assert.That(server.GetGroundForces(player).Battles, Has.Count.EqualTo(1));

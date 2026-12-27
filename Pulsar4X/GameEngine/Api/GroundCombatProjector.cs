@@ -104,6 +104,7 @@ internal sealed partial class GroundCombatProjector
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
+                    Progress = ProgressOf(army, system.StarSysDateTime, rules), Going = GoingOf(army),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
@@ -163,6 +164,26 @@ internal sealed partial class GroundCombatProjector
             MarchKmPerDay = _game.GroundCombat.Rules.Battle?.MarchKmPerDay ?? 0, MountedMarchKmPerDay = _game.GroundCombat.Rules.Battle?.MountedMarchKmPerDay ?? 0,
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
+    }
+
+    /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>
+    static IReadOnlyList<GroundProgress> ProgressOf(ArmyDB army, DateTime now, Blueprints.GroundBattleRulesBlueprint rules)
+    {
+        if (!army.Marching || army.Profile is not { } profile)
+            return Array.Empty<GroundProgress>();
+        double gone = army.MarchedKm(now, rules), left = profile.Km - gone;
+        return left <= 0 ? Array.Empty<GroundProgress>()
+            : profile.Points.Where(p => p.Km > gone).Select(p => new GroundProgress(army.RouteStarted.AddDays(p.Days), (p.Km - gone) / left)).ToList();
+    }
+
+    /// <summary>What the ground makes of an army's pace on the whole of its route, in a sentence. Empty when that is hardly anything.</summary>
+    static string GoingOf(ArmyDB army)
+    {
+        if (!army.Marching || army.Profile is not { } profile)
+            return "";
+        double average = profile.Km / profile.Days;
+        return Math.Abs(average / army.KmPerDay - 1) < 0.01 ? ""
+            : FormattableString.Invariant($"Over this route it averages {average:0} km a day") + (average < army.KmPerDay ? $", slowed {profile.SlowedBy}." : ".");
     }
 
     List<GroundCountView> Counts(IEnumerable<GroupState> groups)
