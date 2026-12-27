@@ -91,7 +91,7 @@ public partial class ArmyTests
         {
             Assert.That(w.Game.StartingGameData.GroundDesigns[observers].Components, Is.EquivalentTo(scout));
             Assert.That(w.Game.StartingGameData.GroundComponents["fire-direction-suite"].Observer, Is.True);
-            w.Run(TimeSpan.FromHours(60));
+            w.Run(TimeSpan.FromHours(72));
             var (made2, session2) = Client(w, "Red home");
             using var other = made2;
             var battle = other.GetGroundForces(session2).Battles.Single();

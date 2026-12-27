@@ -53,4 +53,32 @@ public static class GroundTransports
     /// <summary>How fast an army marches: it keeps together, so all ride or all go at the pace of those who walk.</summary>
     public static double KmPerDay(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
         => GroundMarch.KmPerDay(groups.Select(g => MarchOf(g, data)).ToList(), rules.MarchKmPerDay, rules.MountedMarchKmPerDay);
+
+    /// <summary>
+    /// Those who set an army's pace on the march, each kind once. Soldiers go on foot, at the pace on foot, unless their group has a transport:
+    /// then only the transport counts. Vehicles go on their running gear, at the mounted pace, and so do guns when there is a vehicle to tow each;
+    /// when there is not, their crews drag them on foot. Over open and level ground the slowest of them goes at <see cref="KmPerDay"/>.
+    /// </summary>
+    internal static List<MarchMover> MoversOf(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
+    {
+        var march = groups.Select(g => MarchOf(g, data)).ToList();
+        var riding = GroundMarch.Pairs(march);
+        bool towed = march.Sum(g => g.Tow) >= 0;
+        var onFoot = new MarchMover(GroundMobility.Feet, rules.MarchKmPerDay);
+        double mounted = rules.MountedMarchKmPerDay > 0 ? rules.MountedMarchKmPerDay : rules.MarchKmPerDay;
+        var movers = new List<MarchMover>();
+        foreach (var g in groups)
+            foreach (var m in Living(g))
+            {
+                if (IsPerson(m, data))
+                {
+                    if (!riding.ContainsKey(g.Id))
+                        movers.Add(onFoot);
+                    continue;
+                }
+                bool drives = towed || Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine);
+                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(Parts(m, data), false), mounted) : onFoot);
+            }
+        return movers.Distinct().ToList();
+    }
 }

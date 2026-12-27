@@ -75,7 +75,7 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 - **Sea, lava and cloud** nobody crosses: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
   kind and for data without the table, such as saves from before there was one.
 
-The march on the map does not go by any of this.
+The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
 
 ## Artillery and forward observers
 

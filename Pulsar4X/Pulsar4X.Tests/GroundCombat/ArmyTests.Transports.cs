@@ -27,16 +27,16 @@ public partial class ArmyTests
         Assert.That(GroundArmies.March(army, BlueSite), Is.True);
         var db = army.Blob<ArmyDB>();
         Assert.That(db.KmPerDay, Is.EqualTo(kmPerDay));
-        double km = LandRoutes.DistanceKm(RedSite, BlueSite, army.Blob<PositionDB>().Parent!.Blob<MassVolumeDB>().RadiusInM);
-        var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(km / kmPerDay * 86400));
+        var profile = db.Profile!;
+        var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(profile.Days * 86400));
         world.Run(TimeSpan.FromHours(12));
-        Assert.That(MarchedKm(world, army), Is.EqualTo(kmPerDay / 2).Within(15));
+        Assert.That(MarchedKm(world, army), Is.EqualTo(profile.KmAfter(0.5)).Within(15).And.InRange(0.6 * kmPerDay / 2, kmPerDay / 2 + 15));
 
         var loaded = new World(Save(world.Game));
         foreach (var w in new[] { world, loaded })
         {
             w.Run(TimeSpan.FromHours(6));
-            Assert.That(MarchedKm(w, w.Army("Riders")), Is.EqualTo(0.75 * kmPerDay).Within(15));
+            Assert.That(MarchedKm(w, w.Army("Riders")), Is.EqualTo(profile.KmAfter(0.75)).Within(15));
             w.Run(TimeSpan.FromDays(3));
             var there = w.Army("Riders").Blob<ArmyDB>();
             Assert.That((there.Marching, there.RouteStarted), Is.EqualTo((false, arrives)));
@@ -52,10 +52,11 @@ public partial class ArmyTests
         Assert.That(GroundArmies.March(riders, BlueSite), Is.True);
         var foot = world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Assert.That(GroundArmies.March(foot, RedSite), Is.True);
-        double km = LandRoutes.DistanceKm(RedSite, BlueSite, riders.Blob<PositionDB>().Parent!.Blob<MassVolumeDB>().RadiusInM);
+        MarchProfile ride = riders.Blob<ArmyDB>().Profile!, walk = foot.Blob<ArmyDB>().Profile!;
         var started = riders.Blob<ArmyDB>().RouteStarted;
         world.Run(TimeSpan.FromDays(2));
         double days = (world.Battles[0].Armies[0].Arrives - started).TotalDays;
-        Assert.That(days, Is.EqualTo((km - 5) / 900).Within(0.02));
+        Assert.That(ride.KmAfter(days) + walk.KmAfter(days), Is.EqualTo(ride.Km - 5).Within(1), "5 km are left between them");
+        Assert.That(days, Is.GreaterThan((ride.Km - 5) / 900), "later than over open ground");
     }
 }

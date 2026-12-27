@@ -24,8 +24,14 @@ public class ArmyDB : BaseDataBlob
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint> Route { get; internal set; } = new();
     [JsonProperty] public DateTime RouteStarted { get; internal set; }
 
-    /// <summary>How fast it goes along the route, fixed when it sets out (<see cref="GroundTransports.KmPerDay"/>); 0 for the pace on foot.</summary>
+    /// <summary>How fast it goes over open and level ground, fixed when it sets out (<see cref="GroundTransports.KmPerDay"/>); 0 for the pace on foot.</summary>
     [JsonProperty] public double KmPerDay { get; internal set; }
+
+    /// <summary>
+    /// How it gets on along <see cref="Route"/> over the ground there, fixed when it sets out (<see cref="GroundArmies.SetOut"/>). Null for one that
+    /// stands, and for one that goes at <see cref="KmPerDay"/> all the way, as in a save or with data from before there was this.
+    /// </summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public MarchProfile? Profile { get; internal set; }
 
     /// <summary>The road from its home to the battle it is in, or null when there is none.</summary>
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint>? SupplyRoute { get; internal set; }
@@ -53,22 +59,36 @@ public class ArmyDB : BaseDataBlob
 
     internal double Pace(GroundBattleRulesBlueprint rules) => KmPerDay > 0 ? KmPerDay : rules.MarchKmPerDay;
 
-    public RoutePoint PlaceAt(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
-        => LandRoutes.At(Route, Math.Max(0, (at - RouteStarted).TotalDays) * Pace(rules), radiusM);
+    /// <summary>Km a day that it never goes faster than.</summary>
+    internal double Fastest(GroundBattleRulesBlueprint rules) => Profile?.Fastest() ?? Pace(rules);
+
+    /// <summary>It stands at a place from a time on, and is on no road any more.</summary>
+    internal void StandAt(RoutePoint place, DateTime at) => (Route, RouteStarted, Profile) = (new() { place }, at, null);
+
+    /// <summary>How far along the route it is. Past the end it can be more than the route is long.</summary>
+    internal double MarchedKm(DateTime at, GroundBattleRulesBlueprint rules)
+    {
+        double days = Math.Max(0, (at - RouteStarted).TotalDays);
+        return Profile?.KmAfter(days) ?? days * Pace(rules);
+    }
+
+    /// <summary>The inverse: how long it takes for so many km of the route.</summary>
+    internal double DaysTo(double km, GroundBattleRulesBlueprint rules) => Profile?.DaysTo(km) ?? km / Pace(rules);
+
+    public RoutePoint PlaceAt(DateTime at, GroundBattleRulesBlueprint rules, double radiusM) => LandRoutes.At(Route, MarchedKm(at, rules), radiusM);
 
     /// <summary>What it has yet to go of the route: from its place on, through the points ahead, to the end.</summary>
-    internal List<RoutePoint> RouteLeft(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
-        => LandRoutes.Rest(Route, Math.Max(0, (at - RouteStarted).TotalDays) * Pace(rules), radiusM);
+    internal List<RoutePoint> RouteLeft(DateTime at, GroundBattleRulesBlueprint rules, double radiusM) => LandRoutes.Rest(Route, MarchedKm(at, rules), radiusM);
 
     /// <summary>The whole second in which it reaches the end of its route.</summary>
     internal DateTime ArrivesAt(GroundBattleRulesBlueprint rules, double radiusM)
-        => RouteStarted.AddSeconds(Math.Ceiling(LandRoutes.LengthKm(Route, radiusM) / Pace(rules) * 86400));
+        => RouteStarted.AddSeconds(Math.Ceiling((Profile?.Days ?? LandRoutes.LengthKm(Route, radiusM) / Pace(rules)) * 86400));
 
     public ArmyDB() { }
 
     public override object Clone() => new ArmyDB
     {
-        HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay,
+        HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
         NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId,
     };

@@ -107,14 +107,24 @@ public static class GroundArmies
             army.GoesOnTo = to;
             return true;
         }
-        SetOut(army, route, at, game);
+        SetOut(army, route, at, body);
         Plan(entity, at);
         return true;
     }
 
-    /// <summary>Puts an army on a route, at the pace that it can keep with the groups and seats it has now.</summary>
-    internal static void SetOut(ArmyDB army, List<RoutePoint> route, DateTime at, Game game)
-        => (army.Route, army.RouteStarted, army.KmPerDay) = (route, at, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, RulesOf(game)));
+    /// <summary>Puts an army on a route, at the pace that it can keep with the groups and seats it has now over the ground there.</summary>
+    internal static void SetOut(ArmyDB army, List<RoutePoint> route, DateTime at, Entity body)
+    {
+        var game = body.Manager.Game;
+        var rules = RulesOf(game);
+        (army.Route, army.RouteStarted, army.KmPerDay) = (route, at, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, rules));
+        army.Profile = null;
+        if (!body.HasDataBlob<SystemBodyInfoDB>() || game.GroundCombat.Rules.Clash is not { } clash)
+            return;
+        var surface = BodySurfaces.SurfaceFor(body);
+        army.Profile = MarchProfile.Of(route, RadiusM(body), GroundTransports.MoversOf(army.Groups, game.StartingGameData, rules), army.KmPerDay,
+            p => surface.Sample(p.LatitudeDeg, p.LongitudeDeg), clash);
+    }
 
     /// <summary>
     /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
@@ -149,13 +159,13 @@ public static class GroundArmies
 
     /// <summary>
     /// The second in which an army comes within reach of something, or null when it never does. No step is longer than the two need to close
-    /// the gap between them, so none can pass a meeting by.
+    /// the gap between them where each goes fastest, so none can pass a meeting by.
     /// </summary>
     /// <param name="otherKmPerDay">How fast the other one goes, at most.</param>
     static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
     {
         var rules = RulesOf(entity.Manager.Game);
-        double radius = RadiusM(BodyOf(entity));
+        double radius = RadiusM(BodyOf(entity)), closing = army.Fastest(rules) + otherKmPerDay;
         for (var at = from; ; )
         {
             double km = LandRoutes.DistanceKm(army.PlaceAt(at, rules, radius), other(at), radius);
@@ -163,7 +173,7 @@ public static class GroundArmies
                 return at;
             if (at >= until)
                 return null;
-            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / (army.Pace(rules) + otherKmPerDay) * 86400)));
+            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / closing * 86400)));
             if (at > until)
                 at = until;
         }
@@ -183,11 +193,11 @@ public static class GroundArmies
         var arrives = army.ArrivesAt(rules, radius);
         if (army.Posture != ArmyPosture.Withdraw)
             foreach (var (battle, db) in Battles(body))
-                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Pace(rules), from, arrives) is { } then)
+                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Fastest(rules), from, arrives) is { } then)
                     yield return (then, battle);
         foreach (var (other, theirs) in FreeArmies(body))
             if (other != entity && (Hostile(game, entity.FactionOwnerID, other.FactionOwnerID) || Hostile(game, other.FactionOwnerID, entity.FactionOwnerID))
-                && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), theirs.Pace(rules), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
+                && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), theirs.Fastest(rules), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
                 yield return (then, other);
     }
 
@@ -255,8 +265,7 @@ public static class GroundArmies
         }
         if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
         {
-            army.Route = new() { army.Route[^1] };
-            army.RouteStarted = at;
+            army.StandAt(army.Route[^1], at);
             if (army.Posture == ArmyPosture.Withdraw)
                 army.Posture = ArmyPosture.Defend;
         }
@@ -336,7 +345,7 @@ public static class GroundArmies
         army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
             ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules) : null;
         double fromDeg;
-        double marchedKm = (at - army.RouteStarted).TotalDays * army.Pace(rules);
+        double marchedKm = army.MarchedKm(at, rules);
         if (army.Marching && marchedKm > rules.ContactKm)
             fromDeg = LandRoutes.DirectionDeg(db.Site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius));
         else
@@ -355,8 +364,7 @@ public static class GroundArmies
         army.Groups = new();
         army.BattleId = battle.Id;
         army.NumberInBattle = joined.Number;
-        army.Route = new() { db.Site };
-        army.RouteStarted = at;
+        army.StandAt(db.Site, at);
         army.NextEvent = null;
     }
 
@@ -447,7 +455,7 @@ public static class GroundArmies
         army.SupplyRoute = null;
         army.RouteStarted = at;
         if (!stays && road != null)
-            SetOut(army, Enumerable.Reverse(road).ToList(), at, game);
+            SetOut(army, Enumerable.Reverse(road).ToList(), at, BodyOf(entity));
         else if (stays && army.GoesOnTo is { } goal && March(entity, goal, at))
             return;
         Plan(entity, at);
