@@ -159,6 +159,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionLiveryCommand)] = TranslateSetFactionLivery,
                 [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
                 [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
+                [typeof(SetFactionProfileLibraryEnabledCommand)] = TranslateSetFactionProfileLibraryEnabled,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
                 [typeof(SetEmconCommand)] = TranslateSetEmcon,
@@ -3353,6 +3354,7 @@ namespace Pulsar4X.Engine.Api
                 if (gapProblem != null)
                     return CommandResult.Reject($"The design is refused: {gapProblem}");
                 designer.CreateDesign(faction);
+                Pulsar4X.Factions.FactionProfileLibrary.AutoSaveComponentDesign(faction, create.TemplateId, create.Name, create.Inputs);
             }
             catch (Exception e)
             {
@@ -3552,6 +3554,7 @@ namespace Pulsar4X.Engine.Api
                 }
                 // Obsolete is its own flag now (production refuses it); IsValid is the build rule only.
                 design.IsValid = IsShipDesignValid(design);
+                Pulsar4X.Factions.FactionProfileLibrary.AutoSaveShipDesign(faction, design, save);
             }
             catch (Exception e)
             {
@@ -3603,6 +3606,7 @@ namespace Pulsar4X.Engine.Api
             if (set.Livery?.Problems() is { Count: > 0 } problems)
                 return CommandResult.Reject($"Livery: {string.Join(" ", problems)}");
             factionInfo.ShipLivery = set.Livery == null || set.Livery.IsEmpty() ? null : set.Livery;
+            Pulsar4X.Factions.FactionProfileLibrary.AutoSaveLivery(faction);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -3635,6 +3639,7 @@ namespace Pulsar4X.Engine.Api
                 factionInfo.LayoutStyles[index] = style;
             else
                 factionInfo.LayoutStyles.Add(style);
+            Pulsar4X.Factions.FactionProfileLibrary.AutoSaveLayoutStyle(faction, style);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -3683,6 +3688,17 @@ namespace Pulsar4X.Engine.Api
                 default:
                     return CommandResult.Reject($"Unknown naming rule scope {save.Scope}.");
             }
+            Pulsar4X.Factions.FactionProfileLibrary.AutoSaveNamingRules(faction);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetFactionProfileLibraryEnabled(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetFactionProfileLibraryEnabledCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("Profile library settings can only be changed on the faction itself.");
+            if (!Pulsar4X.Factions.FactionProfileLibrary.SetLibraryEnabled(_game, faction, set.Enabled))
+                return CommandResult.Reject("No faction profile is attached to this faction.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -4291,7 +4307,26 @@ namespace Pulsar4X.Engine.Api
                 SaveGroundFormationCommand save => GroundFormations.Save(_game, faction.Id, save.Formation, out problem),
                 _ => GroundDesigner.Save(_game, faction.Id, ((SaveGroundDesignCommand)command).Design, out problem),
             };
-            return id != null ? CommandResult.Ok(id) : CommandResult.Reject(problem);
+            if (id != null)
+            {
+                switch (command)
+                {
+                    case SaveGroundKitCommand saveKit:
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundKit(faction, saveKit.Kit);
+                        break;
+                    case SaveGroundGroupCommand saveGroup:
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundGroup(_game, faction, saveGroup.Group);
+                        break;
+                    case SaveGroundFormationCommand saveForm:
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundFormation(_game, faction, saveForm.Formation);
+                        break;
+                    case SaveGroundDesignCommand saveDesign:
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundDesign(_game, faction, saveDesign.Design);
+                        break;
+                }
+                return CommandResult.Ok(id);
+            }
+            return CommandResult.Reject(problem);
         }
 
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)

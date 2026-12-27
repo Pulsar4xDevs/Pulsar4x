@@ -182,6 +182,10 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public Pulsar4X.Api.ShipLiverySpec? ShipLivery { get; internal set; }
 
+        /// <summary>Attached user-space faction profile and any saved designs waiting on tech/component prerequisites.</summary>
+        [JsonProperty]
+        public FactionProfileState? ProfileState { get; internal set; }
+
         /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
@@ -291,6 +295,7 @@ namespace Pulsar4X.Factions
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
             ShipLivery = factionDB.ShipLivery;
+            ProfileState = factionDB.ProfileState?.Clone();
             Intel = factionDB.Intel.Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);

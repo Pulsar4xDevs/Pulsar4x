@@ -1,0 +1,498 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Components;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
+using Pulsar4X.GroundCombat;
+using Pulsar4X.Ships;
+using Pulsar4X.Tests.Weapons;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Tests;
+
+[TestFixture]
+public class FactionProfileLibraryTests
+{
+    private string _tempDir = "";
+
+    [SetUp]
+    public void SetUp()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "p4x-profile-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+                Directory.Delete(_tempDir, recursive: true);
+        }
+        catch
+        {
+            // Ignore cleanup issues on temp files.
+        }
+    }
+
+    private static FactionInfoDB InfoOf(Entity faction)
+        => faction.TryGetDataBlob<FactionInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(FactionInfoDB));
+
+    private static FactionTechDB TechOf(Entity faction)
+        => faction.TryGetDataBlob<FactionTechDB>(out var tech) ? tech : throw new KeyNotFoundException(nameof(FactionTechDB));
+
+    [Test]
+    public void ProfileStore_RoundTrips_LiveryRulesAndAllDesignTypes()
+    {
+        Assert.That(FactionProfileStore.HasAnyProfiles(_tempDir), Is.False);
+
+        var profile = new FactionProfileData
+        {
+            Name = "Sol Vanguard / Test",
+            Abbreviation = "SV",
+            LibraryEnabled = true,
+            ShipLivery = new ShipLiverySpec("#AABBCC", "#112233", "#DDEEFF", LiveryPattern.Chevrons, 3, "SV"),
+            DefaultShipLayoutRules = new ShipLayoutRules(
+                TargetAspect: 3.5,
+                SpacedArmor: true,
+                Symmetric: true,
+                NoseShape: "Taper",
+                SternShape: "Blunt",
+                SideSlopeDeg: 50,
+                EnginesSideBySide: true,
+                CrossSection: "Chamfered"),
+            LayoutStyles =
+            {
+                new SavedLayoutStyle("house-wedge", "Wedge", new ShipLayoutRules(NoseShape: "Taper", CrossSection: "Blocky")),
+            },
+            NamingRules = new SavedNamingRules
+            {
+                ComponentDefault = "{Template} {Roman}",
+                Ship = "SVS {Role} {Roman}",
+                ComponentTemplates = { ["cargo-hold"] = "Hold {Attr1}" },
+            },
+            ComponentDesigns =
+            {
+                new SavedComponentDesign
+                {
+                    Name = "Standard Fuel Tank",
+                    TemplateId = "fuel-tank",
+                    Inputs = { new DesignerInput("Tank Volume", 50.0) },
+                },
+            },
+            OrdnanceDesigns =
+            {
+                new SavedOrdnanceDesign
+                {
+                    Name = "Vanguard Torpedo",
+                    FuelAmountKg = 120,
+                    Components = { new SavedNamedComponentCount("HE Warhead", 1) },
+                    ArmorId = "armor-iron",
+                    ArmorThickness = 2f,
+                },
+            },
+            ShipDesigns =
+            {
+                new SavedShipDesign
+                {
+                    Name = "Pathfinder",
+                    ArmorId = "armor-iron",
+                    ArmorThickness = 5f,
+                    Components = { new SavedNamedComponentCount("Standard Fuel Tank", 2) },
+                    Tanker = true,
+                },
+            },
+            GroundKitDesigns =
+            {
+                new SavedGroundKitDesign
+                {
+                    Name = "SV Carbine",
+                    Template = "slugthrower",
+                    Values = { ["calibre_mm"] = 6.5 },
+                },
+            },
+            GroundDesigns =
+            {
+                new SavedGroundDesign
+                {
+                    Name = "SV Trooper",
+                    Species = "human",
+                    Components = { "name:SV Carbine" },
+                    Members = 10,
+                },
+            },
+            GroundGroups =
+            {
+                new SavedGroundGroup
+                {
+                    Name = "SV Rifle Squad",
+                    Members = { ["name:SV Trooper"] = 10 },
+                },
+            },
+            GroundFormations =
+            {
+                new SavedGroundFormation
+                {
+                    Name = "SV Platoon",
+                    Groups = { ["name:SV Rifle Squad"] = 3 },
+                },
+            },
+        };
+
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+        Assert.That(folder, Does.Not.Contain("/"));
+        Assert.That(FactionProfileStore.HasAnyProfiles(_tempDir), Is.True);
+
+        var summaries = FactionProfileStore.ListProfiles(_tempDir);
+        Assert.That(summaries, Has.Count.EqualTo(1));
+        Assert.That(summaries[0].Name, Is.EqualTo("Sol Vanguard / Test"));
+        Assert.That(summaries[0].DesignCount, Is.EqualTo(7));
+
+        var loaded = FactionProfileStore.Load(_tempDir, folder);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.ShipLivery, Is.EqualTo(profile.ShipLivery));
+        Assert.That(loaded.DefaultShipLayoutRules?.CrossSection, Is.EqualTo("Chamfered"));
+        Assert.That(loaded.LayoutStyles, Has.Count.EqualTo(1));
+        Assert.That(loaded.NamingRules?.Ship, Is.EqualTo("SVS {Role} {Roman}"));
+        Assert.That(loaded.ComponentDesigns[0].Name, Is.EqualTo("Standard Fuel Tank"));
+        Assert.That(loaded.OrdnanceDesigns[0].Name, Is.EqualTo("Vanguard Torpedo"));
+        Assert.That(loaded.ShipDesigns[0].Name, Is.EqualTo("Pathfinder"));
+        Assert.That(loaded.GroundKitDesigns[0].Name, Is.EqualTo("SV Carbine"));
+        Assert.That(loaded.GroundDesigns[0].Name, Is.EqualTo("SV Trooper"));
+        Assert.That(loaded.GroundGroups[0].Name, Is.EqualTo("SV Rifle Squad"));
+        Assert.That(loaded.GroundFormations[0].Name, Is.EqualTo("SV Platoon"));
+
+        // Creating another profile with the same name allocates a unique folder.
+        string folder2 = FactionProfileStore.CreateNew(_tempDir, profile);
+        Assert.That(folder2, Is.Not.EqualTo(folder));
+        Assert.That(FactionProfileStore.ListProfiles(_tempDir), Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void AttachAndApply_SetsLiveryLayoutRulesAndNamingRules()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var info = InfoOf(kit.Faction);
+
+        var livery = new ShipLiverySpec("#B0B4B8", "#2050A0", "#E0B030", LiveryPattern.Flanks, 4, "AR");
+        var profile = new FactionProfileData
+        {
+            Name = "Ares Shipping",
+            Abbreviation = "AR",
+            LibraryEnabled = true,
+            ShipLivery = livery,
+            DefaultShipLayoutRules = new ShipLayoutRules(CrossSection: "Blocky", NoseShape: "Taper", SideSlopeDeg: 55),
+            LayoutStyles = { new SavedLayoutStyle("house-ares", "Ares Hull", new ShipLayoutRules(SternShape: "Rounded")) },
+            NamingRules = new SavedNamingRules
+            {
+                ComponentDefault = "AR {Template} {Roman}",
+                Ship = "ARS {Role} {Roman}",
+            },
+        };
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+
+        Assert.That(FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder), Is.True);
+        Assert.That(info.ShipLivery, Is.EqualTo(livery));
+        Assert.That(info.LayoutStyles.Any(s => s.Id == FactionProfileState.ProfileDefaultLayoutStyleId), Is.True);
+        Assert.That(info.LayoutStyles.Any(s => s.Id == "house-ares"), Is.True);
+        Assert.That(info.NamingRules.ComponentRule, Is.EqualTo("AR {Template} {Roman}"));
+        Assert.That(info.NamingRules.ShipRule, Is.EqualTo("ARS {Role} {Roman}"));
+    }
+
+    [Test]
+    public void AutoSave_UpsertsByName_AndInGameDeleteKeepsProfileEntry()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        var info = InfoOf(faction);
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "AutoSave Co", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+
+        // 1. Component design auto-save & same-name update
+        var template = info.Data.ComponentTemplates.Values.First();
+        var create1 = server.SubmitCommand(session, new CreateComponentDesignCommand(faction.Id, template.UniqueID, "Profile Part Alpha", Array.Empty<DesignerInput>()));
+        Assert.That(create1.Accepted, Is.True, create1.RejectionReason);
+
+        var disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.ComponentDesigns.Count(c => c.Name == "Profile Part Alpha"), Is.EqualTo(1));
+
+        // Saving again under the same name updates in place rather than duplicating.
+        var create2 = server.SubmitCommand(session, new CreateComponentDesignCommand(faction.Id, template.UniqueID, "Profile Part Alpha", Array.Empty<DesignerInput>()));
+        Assert.That(create2.Accepted, Is.True, create2.RejectionReason);
+        disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.ComponentDesigns.Count(c => c.Name == "Profile Part Alpha"), Is.EqualTo(1));
+
+        // 2. Ship design auto-save, same-name edit update, and delete preservation
+        var existingShip = info.ShipDesigns.Values.First();
+        var compCounts = existingShip.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
+        string armorId = existingShip.Armor.type.UniqueID;
+
+        var saveShip1 = server.SubmitCommand(session, new SaveShipDesignCommand(faction.Id, null, "Profile Hauler", compCounts, armorId, 4f, false));
+        Assert.That(saveShip1.Accepted, Is.True, saveShip1.RejectionReason);
+
+        var createdShip = info.ShipDesigns.Values.First(s => s.Name == "Profile Hauler");
+        var saveShip2 = server.SubmitCommand(session, new SaveShipDesignCommand(faction.Id, createdShip.UniqueID, "Profile Hauler", compCounts, armorId, 8f, false));
+        Assert.That(saveShip2.Accepted, Is.True, saveShip2.RejectionReason);
+
+        disk = FactionProfileStore.Load(_tempDir, folder)!;
+        var savedShips = disk.ShipDesigns.Where(s => s.Name == "Profile Hauler").ToList();
+        Assert.That(savedShips, Has.Count.EqualTo(1), "editing under the same name updates the saved profile entry");
+        Assert.That(savedShips[0].ArmorThickness, Is.EqualTo(8f));
+
+        // Deleting the ship design in-game must NOT remove it from the user-space profile.
+        var delShip = server.SubmitCommand(session, new DeleteShipDesignCommand(faction.Id, createdShip.UniqueID));
+        Assert.That(delShip.Accepted, Is.True, delShip.RejectionReason);
+        disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.ShipDesigns.Any(s => s.Name == "Profile Hauler"), Is.True);
+
+        // 3. Livery & naming rules auto-save
+        var newLivery = new ShipLiverySpec(Accent: "#33AA55", Pattern: LiveryPattern.Nose);
+        Assert.That(server.SubmitCommand(session, new SetFactionLiveryCommand(faction.Id, newLivery)).Accepted, Is.True);
+        Assert.That(server.SubmitCommand(session, new SaveNamingRuleCommand(faction.Id, NamingRuleScope.Ship, null, "AS {Role} {Roman}")).Accepted, Is.True);
+        disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.ShipLivery, Is.EqualTo(newLivery));
+        Assert.That(disk.NamingRules?.Ship, Is.EqualTo("AS {Role} {Roman}"));
+    }
+
+    [Test]
+    public void TechGatedUnlock_ComponentRequiresResearch_ThenShipAndOrdnanceUnlockAutomatically()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        var info = InfoOf(faction);
+
+        // Pick a template currently unlocked on the faction, lock it to simulate an unresearched tech start,
+        // and verify the full progression: locked template -> unlocked ready-to-research -> researched -> ship & ordnance unlock.
+        var template = info.Data.ComponentTemplates.Values.First(t => t.Formulas != null && t.Formulas.TryGetValue("ResearchCost", out var rc) && rc != "0");
+        string templateId = template.UniqueID;
+
+        // Also find an existing ship's armor and a missile-mountable component if available.
+        var sampleShip = info.ShipDesigns.Values.First();
+        string armorId = sampleShip.Armor.type.UniqueID;
+        var baseComponents = sampleShip.Components.ToList();
+
+        // Lock the template to simulate a game start before its prerequisite tech is researched.
+        info.Data.ComponentTemplates.Remove(templateId);
+        info.Data.LockedComponentTemplates[templateId] = template;
+
+        const string savedCompName = "Gated Custom Module";
+        const string savedShipName = "Gated Cruiser";
+        const string savedOrdnanceName = "Gated Missile";
+
+        var shipParts = baseComponents
+            .Select(c => new SavedNamedComponentCount(c.design.Name, c.count, c.design.UniqueID))
+            .Append(new SavedNamedComponentCount(savedCompName, 1))
+            .ToList();
+
+        var profile = new FactionProfileData
+        {
+            Name = "Tech Gate Co",
+            LibraryEnabled = true,
+            ComponentDesigns =
+            {
+                new SavedComponentDesign { Name = savedCompName, TemplateId = templateId, Inputs = new List<DesignerInput>() },
+            },
+            ShipDesigns =
+            {
+                new SavedShipDesign
+                {
+                    Name = savedShipName,
+                    ArmorId = armorId,
+                    ArmorThickness = 5f,
+                    Components = shipParts,
+                },
+            },
+            OrdnanceDesigns =
+            {
+                new SavedOrdnanceDesign
+                {
+                    Name = savedOrdnanceName,
+                    FuelAmountKg = 50,
+                    Components = { new SavedNamedComponentCount(savedCompName, 1) },
+                    ArmorId = armorId,
+                    ArmorThickness = 1f,
+                },
+            },
+        };
+
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+
+        // Stage 1: Before prerequisite tech is researched, component, ship, and ordnance are all hidden/pending.
+        Assert.That(info.ComponentDesigns.Values.Any(c => c.Name == savedCompName), Is.False);
+        Assert.That(info.ShipDesigns.Values.Any(s => s.Name == savedShipName), Is.False);
+        Assert.That(info.MissileDesigns.Values.Any(m => m.Name == savedOrdnanceName), Is.False);
+        Assert.That(info.ProfileState!.PendingCount, Is.EqualTo(3));
+
+        // Stage 2: Unlock the prerequisite template tech -> component appears as READY TO RESEARCH (not auto-researched!).
+        info.Data.Unlock(templateId);
+        int unlocked1 = FactionProfileLibrary.EvaluateUnlocks(kit.Game, faction);
+        Assert.That(unlocked1, Is.EqualTo(1));
+
+        var compDesign = info.ComponentDesigns.Values.FirstOrDefault(c => c.Name == savedCompName);
+        Assert.That(compDesign, Is.Not.Null, "component design should now appear once its template tech is unlocked");
+
+        // Verify it still requires research (if its research cost > 0, it is in LockedCargoGoods and NOT IndustryDesigns).
+        if (compDesign!.ResearchCostValue > 0)
+        {
+            Assert.That(info.IndustryDesigns.ContainsKey(compDesign.UniqueID), Is.False, "component must NOT be auto-researched");
+            Assert.That(info.Data.LockedCargoGoods.Contains(compDesign.UniqueID), Is.True);
+            Assert.That(info.Data.IsResearchable(compDesign.TechID), Is.True, "component design research project must be researchable");
+
+            // Ship and ordnance MUST still stay hidden until the component design is actually researched!
+            Assert.That(info.ShipDesigns.Values.Any(s => s.Name == savedShipName), Is.False);
+            Assert.That(info.MissileDesigns.Values.Any(m => m.Name == savedOrdnanceName), Is.False);
+
+            // Stage 3: Complete the component design's own research.
+            info.Data.IncrementTechLevel(compDesign.TechID);
+            info.IndustryDesigns[compDesign.UniqueID] = compDesign;
+        }
+
+        int unlocked2 = FactionProfileLibrary.EvaluateUnlocks(kit.Game, faction);
+        Assert.That(unlocked2, Is.EqualTo(2));
+        Assert.That(info.ShipDesigns.Values.Any(s => s.Name == savedShipName), Is.True, "ship design should unlock once all its components are researched");
+        Assert.That(info.MissileDesigns.Values.Any(m => m.Name == savedOrdnanceName), Is.True, "ordnance design should unlock once all its components are researched");
+        Assert.That(info.ProfileState.PendingCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void GroundDesigns_KitUnitGroupFormation_AutoSaveAndUnlockInOrder()
+    {
+        var kit1 = OrdnanceTestKit.Quickstart();
+        var faction1 = kit1.Faction;
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Ground Doctrine", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit1.Game, faction1, _tempDir, folder);
+
+        using var server1 = new EngineGameServer(kit1.Game);
+        var session1 = server1.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction1.Id }).Session;
+
+        // 1. Save custom ground kit (from first available kit template)
+        var kitTemplate = kit1.Game.StartingGameData.GroundKitTemplates.Values.First();
+        var kitValues = kitTemplate.Properties.ToDictionary(p => p.Id, p => p.Default);
+        var saveKit = server1.SubmitCommand(session1, new SaveGroundKitCommand(faction1.Id, new GroundKitSpec("Profile Rifle", kitTemplate.UniqueID, kitValues)));
+        Assert.That(saveKit.Accepted, Is.True, saveKit.RejectionReason);
+
+        // 2. Save a ground unit design (clone a built-in soldier design's parts so it is guaranteed valid)
+        var sampleUnit = kit1.Game.StartingGameData.GroundDesigns.Values.First(d => d.Species != "");
+        var saveUnit = server1.SubmitCommand(session1, new SaveGroundDesignCommand(faction1.Id,
+            new GroundDesignSpec("Profile Trooper", sampleUnit.Species, sampleUnit.Components.ToList(), 0)));
+        Assert.That(saveUnit.Accepted, Is.True, saveUnit.RejectionReason);
+        string unitId = saveUnit.CommandId!;
+
+        // 3. Save a ground group using that custom unit
+        var saveGroup = server1.SubmitCommand(session1, new SaveGroundGroupCommand(faction1.Id,
+            new GroundGroupSpec("", "Profile Squad", new Dictionary<string, int> { [unitId] = 4 })));
+        Assert.That(saveGroup.Accepted, Is.True, saveGroup.RejectionReason);
+        string groupId = saveGroup.CommandId!;
+
+        // 4. Save a ground formation using that custom group
+        var saveForm = server1.SubmitCommand(session1, new SaveGroundFormationCommand(faction1.Id,
+            new GroundFormationSpec("", "Profile Company", new Dictionary<string, int> { [groupId] = 3 }, new Dictionary<string, int>())));
+        Assert.That(saveForm.Accepted, Is.True, saveForm.RejectionReason);
+
+        // Verify all 4 auto-saved to profile on disk
+        var disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That(disk.GroundKitDesigns.Any(k => k.Name == "Profile Rifle"), Is.True);
+        Assert.That(disk.GroundDesigns.Any(d => d.Name == "Profile Trooper"), Is.True);
+        Assert.That(disk.GroundGroups.Any(g => g.Name == "Profile Squad"), Is.True);
+        Assert.That(disk.GroundFormations.Any(f => f.Name == "Profile Company"), Is.True);
+
+        // Now start a brand-new campaign with that profile and verify all 4 unlock automatically in dependency order!
+        var kit2 = OrdnanceTestKit.Quickstart();
+        var faction2 = kit2.Faction;
+        FactionProfileLibrary.AttachAndApply(kit2.Game, faction2, _tempDir, folder);
+
+        var data2 = kit2.Game.StartingGameData;
+        Assert.That(data2.GroundComponents.Values.Any(c => c.OwnerFactionId == faction2.Id && c.Name == "Profile Rifle"), Is.True);
+        Assert.That(data2.GroundDesigns.Values.Any(d => d.OwnerFactionId == faction2.Id && d.Name == "Profile Trooper"), Is.True);
+        Assert.That(data2.GroundGroups.Values.Any(g => g.OwnerFactionId == faction2.Id && g.Name == "Profile Squad"), Is.True);
+        Assert.That(data2.GroundFormations.Values.Any(f => f.OwnerFactionId == faction2.Id && f.Name == "Profile Company"), Is.True);
+        Assert.That(InfoOf(faction2).ProfileState!.PendingCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void ToggleOff_SkipsImportAndAutoSave_UntilReEnabled()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        var info = InfoOf(faction);
+        var template = info.Data.ComponentTemplates.Values.First();
+
+        var profile = new FactionProfileData
+        {
+            Name = "Toggle Test",
+            LibraryEnabled = false,
+            ComponentDesigns = { new SavedComponentDesign { Name = "Deferred Part", TemplateId = template.UniqueID } },
+        };
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+
+        // While disabled, saved designs are not unlocked and new saves do not write to disk.
+        Assert.That(info.ComponentDesigns.Values.Any(c => c.Name == "Deferred Part"), Is.False);
+        Assert.That(info.ProfileState!.PendingCount, Is.EqualTo(1));
+
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
+
+        Assert.That(server.SubmitCommand(session, new CreateComponentDesignCommand(faction.Id, template.UniqueID, "Not AutoSaved", Array.Empty<DesignerInput>())).Accepted, Is.True);
+        Assert.That(FactionProfileStore.Load(_tempDir, folder)!.ComponentDesigns.Any(c => c.Name == "Not AutoSaved"), Is.False);
+
+        // Toggling the profile library ON via command unlocks pending designs and re-enables auto-save!
+        var toggleOn = server.SubmitCommand(session, new SetFactionProfileLibraryEnabledCommand(faction.Id, true));
+        Assert.That(toggleOn.Accepted, Is.True, toggleOn.RejectionReason);
+        Assert.That(info.ComponentDesigns.Values.Any(c => c.Name == "Deferred Part"), Is.True);
+        Assert.That(info.ProfileState.PendingCount, Is.EqualTo(0));
+
+        Assert.That(server.SubmitCommand(session, new CreateComponentDesignCommand(faction.Id, template.UniqueID, "Now AutoSaved", Array.Empty<DesignerInput>())).Accepted, Is.True);
+        Assert.That(FactionProfileStore.Load(_tempDir, folder)!.ComponentDesigns.Any(c => c.Name == "Now AutoSaved"), Is.True);
+    }
+
+    [Test]
+    public void SaveAndLoad_PreservesPendingProfileDesigns_AndUnlocksAfterReload()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var faction = kit.Faction;
+        var info = InfoOf(faction);
+
+        var template = info.Data.ComponentTemplates.Values.First();
+        string templateId = template.UniqueID;
+        info.Data.ComponentTemplates.Remove(templateId);
+        info.Data.LockedComponentTemplates[templateId] = template;
+
+        var profile = new FactionProfileData
+        {
+            Name = "SaveLoad Profile",
+            LibraryEnabled = true,
+            ComponentDesigns = { new SavedComponentDesign { Name = "Reloaded Module", TemplateId = templateId } },
+        };
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+        FactionProfileLibrary.AttachAndApply(kit.Game, faction, _tempDir, folder);
+        Assert.That(info.ProfileState!.PendingCount, Is.EqualTo(1));
+
+        string savePath = Path.Combine(_tempDir, "profile-save.json.gz");
+        Game.SaveToFile(kit.Game, savePath);
+
+        var reloaded = Game.LoadFromFile(savePath);
+        FactionProfileLibrary.BindProfilesRoot(reloaded, _tempDir);
+        var reloadedFaction = reloaded.Factions[faction.Id];
+        var reloadedInfo = InfoOf(reloadedFaction);
+
+        Assert.That(reloadedInfo.ProfileState, Is.Not.Null);
+        Assert.That(reloadedInfo.ProfileState!.ProfileName, Is.EqualTo("SaveLoad Profile"));
+        Assert.That(reloadedInfo.ProfileState.PendingCount, Is.EqualTo(1));
+
+        // Unlock the template after reload -> pending design unlocks cleanly!
+        reloadedInfo.Data.Unlock(templateId);
+        Assert.That(FactionProfileLibrary.EvaluateUnlocks(reloaded, reloadedFaction), Is.EqualTo(1));
+        Assert.That(reloadedInfo.ComponentDesigns.Values.Any(c => c.Name == "Reloaded Module"), Is.True);
+    }
+}

@@ -188,7 +188,7 @@ namespace Pulsar4X.Client
                 _confirmDelete = null;
             }
 
-            Toolbar();
+            Toolbar(designs);
 
             // Ship designs that can't fly: said first, with the design to open.
             var grounded = ships.Where(s => !s.IsValid && !s.IsObsolete).ToList();
@@ -219,7 +219,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Search, hiding obsolete designs, and the New button for the kind shown.</summary>
-        private void Toolbar()
+        private void Toolbar(ComponentDesignsSnapshot designs)
         {
             float searchW = MathF.Min(260, ImGui.GetContentRegionAvail().X * 0.4f);
             ImGui.SetNextItemWidth(searchW);
@@ -238,6 +238,19 @@ namespace Pulsar4X.Client
                 ImGui.SameLine(0, 14);
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 5);
                 Kit.Toggle("##design-hide-obsolete", "Hide obsolete", ref _hideObsolete);
+            }
+
+            if (!string.IsNullOrEmpty(designs.ActiveProfileName) && _uiState.GameClient is { } profileClient)
+            {
+                ImGui.SameLine(0, 14);
+                ImGui.SetCursorPosY(rowY + 5);
+                bool libOn = designs.ProfileLibraryEnabled;
+                string profileLabel = designs.PendingProfileDesignCount > 0 && libOn
+                    ? $"Profile ({designs.PendingProfileDesignCount} locked)"
+                    : "Profile library";
+                if (Kit.Toggle("##design-profile-library", profileLabel, ref libOn))
+                    _ = profileClient.SubmitCommandAsync(new SetFactionProfileLibraryEnabledCommand(profileClient.Session.FactionId, libOn));
+                Kit.Tip($"Active profile: {designs.ActiveProfileName}. When enabled, saved designs unlock as prerequisite techs are researched and new/edited designs auto-save to disk.");
             }
 
             var (label, key, tutorial) = _kind switch

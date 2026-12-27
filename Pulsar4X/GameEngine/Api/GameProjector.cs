@@ -4657,6 +4657,9 @@ namespace Pulsar4X.Engine.Api
                 ShipDesigns = ships,
                 MissileDesigns = missiles,
                 BootstrapDefaults = BootstrapDefaultList(info),
+                ActiveProfileName = info.ProfileState?.ProfileName,
+                ProfileLibraryEnabled = info.ProfileState?.LibraryEnabled ?? false,
+                PendingProfileDesignCount = info.ProfileState?.PendingCount ?? 0,
             };
         }
 

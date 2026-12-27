@@ -144,6 +144,9 @@ namespace Pulsar4X.Technology
                 if (tech.Faction != null && tech.Design != null && tech.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
                     RegisterConstructableDesign(factionInfo, tech.Design);
 
+                // Re-evaluate pending user-space profile designs whenever a tech or component design finishes researching.
+                Pulsar4X.Factions.FactionProfileLibrary.EvaluateUnlocks(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
+
                 // Crew plan phase 4: life support efficiency applies at once to the whole fleet.
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)
                     Pulsar4X.Ships.ShipCrew.RefreshFactionLifeSupport(entity.Manager.Game, entity.FactionOwnerID);
