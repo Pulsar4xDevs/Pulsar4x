@@ -17,7 +17,8 @@ public sealed record FactionProfileSummary(
     string Name,
     string Abbreviation,
     bool LibraryEnabled,
-    int DesignCount);
+    int DesignCount,
+    ShipLiverySpec? ShipLivery = null);
 
 /// <summary>A named reference to a component design (plus optional id fallback) with a count, used by ship and ordnance blueprints.</summary>
 public sealed record SavedNamedComponentCount(string ComponentName, int Count, string? FallbackId = null);
@@ -149,7 +150,14 @@ public sealed class FactionProfileData
 public static class FactionProfileStore
 {
     public const string ProfileFileName = "profile.json";
+    public const string LastProfileFileName = "last-profile.json";
     public const string DefaultProfilesFolderName = "Profiles";
+
+    private sealed class LastProfileRecord
+    {
+        public string? FolderName { get; set; }
+        public bool ExplicitNone { get; set; }
+    }
     public const string CustomNamePrefix = "name:";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -210,7 +218,8 @@ public static class FactionProfileStore
                     displayName,
                     data.Abbreviation ?? "",
                     data.LibraryEnabled,
-                    data.TotalDesignCount));
+                    data.TotalDesignCount,
+                    data.ShipLivery));
             }
             catch
             {
@@ -277,6 +286,77 @@ public static class FactionProfileStore
             n++;
         }
         return Save(profilesRoot, profile, folder);
+    }
+
+    public static string LastProfileFilePath(string profilesRoot)
+        => Path.Combine(profilesRoot, LastProfileFileName);
+
+    /// <summary>
+    /// Returns the last-played profile folder name if recorded and still present on disk;
+    /// returns null if none was recorded, "None" was chosen, or the folder was deleted.
+    /// </summary>
+    public static string? GetLastPlayedProfileFolder(string? profilesRoot)
+    {
+        TryGetLastPlayedProfileChoice(profilesRoot, out string? folder, out _);
+        return folder;
+    }
+
+    /// <summary>
+    /// Reads the persisted last-played profile choice.
+    /// Returns true if a valid choice was found (either an existing profile folder, or an explicit "None" selection).
+    /// Returns false if no file exists, it is unreadable, or the recorded profile folder was deleted.
+    /// </summary>
+    public static bool TryGetLastPlayedProfileChoice(string? profilesRoot, out string? folderName, out bool explicitNone)
+    {
+        folderName = null;
+        explicitNone = false;
+        if (string.IsNullOrWhiteSpace(profilesRoot))
+            return false;
+
+        string path = LastProfileFilePath(profilesRoot);
+        if (!File.Exists(path))
+            return false;
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            var rec = JsonSerializer.Deserialize<LastProfileRecord>(json, JsonOptions);
+            if (rec == null)
+                return false;
+            if (rec.ExplicitNone)
+            {
+                explicitNone = true;
+                return true;
+            }
+            if (string.IsNullOrWhiteSpace(rec.FolderName))
+                return false;
+            if (!File.Exists(ProfileFilePath(profilesRoot, rec.FolderName)))
+                return false;
+            folderName = rec.FolderName;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Persists the last-played profile folder name (or explicit "None" when <paramref name="folderName"/> is null).</summary>
+    public static void SetLastPlayedProfileFolder(string profilesRoot, string? folderName)
+    {
+        if (string.IsNullOrWhiteSpace(profilesRoot))
+            throw new ArgumentException("Profiles root path is required.", nameof(profilesRoot));
+
+        Directory.CreateDirectory(profilesRoot);
+        var rec = string.IsNullOrWhiteSpace(folderName)
+            ? new LastProfileRecord { FolderName = null, ExplicitNone = true }
+            : new LastProfileRecord { FolderName = folderName.Trim(), ExplicitNone = false };
+
+        string target = LastProfileFilePath(profilesRoot);
+        string temp = target + ".tmp";
+        string json = JsonSerializer.Serialize(rec, JsonOptions);
+        File.WriteAllText(temp, json, Encoding.UTF8);
+        File.Move(temp, target, overwrite: true);
     }
 
     private static void EnsureCollections(FactionProfileData data)

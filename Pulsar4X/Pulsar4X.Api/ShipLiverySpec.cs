@@ -32,8 +32,12 @@ public enum LiveryPattern : byte
 /// <param name="Pattern">How the paint is laid out.</param>
 /// <param name="Emblem">The emblem, 0 to <see cref="Emblems"/> - 1.</param>
 /// <param name="CodePrefix">What the hull code starts with, in place of the faction's letter: 1 to <see cref="MaxPrefix"/> of A-Z, 0-9 and "-".</param>
+/// <param name="PrimarySpecular">Reflectivity / specular sheen of the primary hull paint, 0 (matte) to 1 (glossy); null inherits or defaults to matte.</param>
+/// <param name="AccentSpecular">Reflectivity / specular sheen of the accent paint, 0 (matte) to 1 (glossy); null inherits or defaults to matte.</param>
+/// <param name="SecondarySpecular">Reflectivity / specular sheen of the secondary trim paint, 0 (matte) to 1 (glossy); null inherits or defaults to matte.</param>
 public sealed record ShipLiverySpec(string? Primary = null, string? Accent = null, string? Secondary = null,
-    LiveryPattern? Pattern = null, int? Emblem = null, string? CodePrefix = null)
+    LiveryPattern? Pattern = null, int? Emblem = null, string? CodePrefix = null,
+    float? PrimarySpecular = null, float? AccentSpecular = null, float? SecondarySpecular = null)
 {
     public const int Emblems = 8;
     public const int MaxPrefix = 4;
@@ -44,9 +48,16 @@ public sealed record ShipLiverySpec(string? Primary = null, string? Accent = nul
     /// <summary>A class's choices over its faction's, part by part; null when neither has chosen anything.</summary>
     public static ShipLiverySpec? Resolve(ShipLiverySpec? shipClass, ShipLiverySpec? faction)
     {
-        var both = new ShipLiverySpec(shipClass?.Primary ?? faction?.Primary, shipClass?.Accent ?? faction?.Accent,
-            shipClass?.Secondary ?? faction?.Secondary, shipClass?.Pattern ?? faction?.Pattern, shipClass?.Emblem ?? faction?.Emblem,
-            shipClass?.CodePrefix ?? faction?.CodePrefix);
+        var both = new ShipLiverySpec(
+            shipClass?.Primary ?? faction?.Primary,
+            shipClass?.Accent ?? faction?.Accent,
+            shipClass?.Secondary ?? faction?.Secondary,
+            shipClass?.Pattern ?? faction?.Pattern,
+            shipClass?.Emblem ?? faction?.Emblem,
+            shipClass?.CodePrefix ?? faction?.CodePrefix,
+            shipClass?.PrimarySpecular ?? faction?.PrimarySpecular,
+            shipClass?.AccentSpecular ?? faction?.AccentSpecular,
+            shipClass?.SecondarySpecular ?? faction?.SecondarySpecular);
         return both.IsEmpty() ? null : both;
     }
 
@@ -57,6 +68,9 @@ public sealed record ShipLiverySpec(string? Primary = null, string? Accent = nul
         foreach (var (name, colour) in new[] { ("primary", Primary), ("accent", Accent), ("secondary", Secondary) })
             if (colour != null && ColourOf(colour) == null)
                 problems.Add($"The {name} colour {colour} is not #RRGGBB.");
+        foreach (var (name, spec) in new[] { ("primary", PrimarySpecular), ("accent", AccentSpecular), ("secondary", SecondarySpecular) })
+            if (spec is { } s && (!float.IsFinite(s) || s < 0f || s > 1f))
+                problems.Add($"The {name} specular {s} must be between 0 and 1.");
         if (Pattern is { } pattern && !Enum.IsDefined(pattern))
             problems.Add($"There is no pattern {pattern}.");
         if (Emblem is < 0 or >= Emblems)
@@ -67,6 +81,10 @@ public sealed record ShipLiverySpec(string? Primary = null, string? Accent = nul
     }
 
     public static bool IsCodeCharacter(char c) => c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-';
+
+    /// <summary>Clamps a valid specular value to 0..1, or returns 0 when null or invalid.</summary>
+    public static float SpecularOf(float? specular)
+        => specular is { } s && float.IsFinite(s) ? Math.Clamp(s, 0f, 1f) : 0f;
 
     /// <summary>The colour "#RRGGBB" names, or null.</summary>
     public static (byte r, byte g, byte b)? ColourOf(string? hex)

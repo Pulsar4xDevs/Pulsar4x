@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
     /// </summary>
     public sealed class ShipLiveryPanel
     {
-        static readonly string[] EmblemNames = { "Compass star", "Delta", "Hexagon", "Three bars", "Split diamond", "Broken cross", "Double chevron", "Tri-star" };
+        static string[] EmblemNames => ShipLivery.EmblemNames;
 
         bool _editFaction;
         // The faction's livery being edited; null while it is as saved.
@@ -85,9 +85,12 @@ namespace Pulsar4X.Client
         {
             if (!ImGui.BeginTable("##livery-parts", 4, ImGuiTableFlags.SizingStretchProp))
                 return spec;
-            spec = spec with { Primary = Colour("Hull", spec.Primary, inherited.Primary ?? armour, from) };
-            spec = spec with { Accent = Colour("Accent", spec.Accent, inherited.AccentColour, from) };
-            spec = spec with { Secondary = Colour("Secondary", spec.Secondary, inherited.SecondColour, from) };
+            var (prim, primSpec) = ColourWithSpecular("Hull", spec.Primary, spec.PrimarySpecular, inherited.Primary ?? armour, inherited.PrimarySpecular, from);
+            spec = spec with { Primary = prim, PrimarySpecular = primSpec };
+            var (acc, accSpec) = ColourWithSpecular("Accent", spec.Accent, spec.AccentSpecular, inherited.AccentColour, inherited.AccentSpecular, from);
+            spec = spec with { Accent = acc, AccentSpecular = accSpec };
+            var (sec, secSpec) = ColourWithSpecular("Secondary", spec.Secondary, spec.SecondarySpecular, inherited.SecondColour, inherited.SecondarySpecular, from);
+            spec = spec with { Secondary = sec, SecondarySpecular = secSpec };
             spec = spec with { Pattern = (LiveryPattern?)Pick("Pattern", Enum.GetNames<LiveryPattern>(), (int?)spec.Pattern, (int)inherited.Pattern, from) };
             spec = spec with { Emblem = Pick("Emblem", EmblemNames, spec.Emblem, inherited.Emblem, from) };
 
@@ -113,7 +116,8 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
         }
 
-        static string? Colour(string label, string? chosen, (byte r, byte g, byte b) inherited, string from)
+        static (string? Colour, float? Specular) ColourWithSpecular(string label, string? chosen, float? chosenSpec,
+            (byte r, byte g, byte b) inherited, float inheritedSpec, string from)
         {
             Row(label);
             bool own = chosen != null;
@@ -128,7 +132,14 @@ namespace Pulsar4X.Client
             if (ImGui.ColorEdit3("##colour-" + label, ref colour, ImGuiColorEditFlags.NoInputs) && own)
                 chosen = ShipLiverySpec.Hex((Byte(colour.X), Byte(colour.Y), Byte(colour.Z)));
             ImGui.EndDisabled();
-            return chosen;
+            ImGui.SameLine();
+            float specPct = (chosenSpec ?? inheritedSpec) * 100f;
+            ImGui.SetNextItemWidth(76f);
+            if (ImGui.SliderFloat("##spec-" + label, ref specPct, 0f, 100f, "%.0f%%"))
+                chosenSpec = MathF.Round(Math.Clamp(specPct, 0f, 100f)) / 100f;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Specular reflectivity (0% matte to 100% glossy).");
+            return (chosen, chosenSpec);
 
             static byte Byte(float share) => (byte)Math.Clamp(MathF.Round(255 * share), 0, 255);
         }

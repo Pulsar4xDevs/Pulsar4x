@@ -526,6 +526,12 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 ProfileLibraryEnabled = _selectedProfileFolder != null ? _profileLibraryEnabled : null,
             };
 
+            try
+            {
+                FactionProfileStore.SetLastPlayedProfileFolder(FactionProfileModal.GetProfilesRootPath(), _selectedProfileFolder);
+            }
+            catch { }
+
             var lifecycle = _uiState.Lifecycle;
             string company = Utils.StringFromBytes(_corporationNameBuffer);
             LoadingScreen.Start("Creating your game", company,
@@ -569,10 +575,19 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     {
         if (_profilesLoaded)
             return;
-        _profiles = FactionProfileStore.ListProfiles(FactionProfileModal.GetProfilesRootPath());
+        string root = FactionProfileModal.GetProfilesRootPath();
+        _profiles = FactionProfileStore.ListProfiles(root);
         _profilesLoaded = true;
         if (_selectedProfileFolder != null && !_profiles.Any(p => p.FolderName == _selectedProfileFolder))
             _selectedProfileFolder = null;
+        if (_selectedProfileFolder == null
+            && FactionProfileStore.TryGetLastPlayedProfileChoice(root, out var lastFolder, out bool explicitNone)
+            && !explicitNone && lastFolder != null)
+        {
+            var match = _profiles.FirstOrDefault(p => p.FolderName == lastFolder);
+            if (match != null)
+                SelectProfile(match);
+        }
     }
 
     private void SelectProfile(FactionProfileSummary? profile)
@@ -634,16 +649,40 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         if (selected != null)
         {
+            ImGui.SameLine();
+            if (ImGui.Button("Edit##edit-faction-profile"))
+            {
+                var data = FactionProfileStore.Load(FactionProfileModal.GetProfilesRootPath(), selected.FolderName);
+                if (data != null)
+                {
+                    FactionProfileModal.GetInstance().OpenForEditProfile(selected.FolderName, data, (folder, _) =>
+                    {
+                        _profilesLoaded = false;
+                        EnsureProfilesLoaded();
+                        var match = _profiles.FirstOrDefault(p => p.FolderName == folder);
+                        if (match != null)
+                            SelectProfile(match);
+                    });
+                }
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Edit this profile's name, livery, specular sheen, or default ship design rules.");
+        }
+
+        if (selected != null)
+        {
             ImGui.Checkbox("Include & auto-save profile designs", ref _profileLibraryEnabled);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Saved designs unlock automatically as you research their prerequisite techs; edits with the same name update the profile.");
         }
     }
 
-    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null, string? scenarioId = null)
+    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null, string? scenarioId = null,
+        string? explicitProfileFolder = null, bool useExplicitProfile = false)
     {
-        var profiles = FactionProfileStore.ListProfiles(FactionProfileModal.GetProfilesRootPath());
-        if (profiles.Count == 0 && scenarioId == null)
+        string root = FactionProfileModal.GetProfilesRootPath();
+        var profiles = FactionProfileStore.ListProfiles(root);
+        if (profiles.Count == 0 && scenarioId == null && !useExplicitProfile)
         {
             FactionProfileModal.GetInstance().OpenForFirstRunQuickstart(
                 "Terran Corporation",
@@ -655,7 +694,31 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
         string? profileFolder = null;
         bool? libraryEnabled = null;
-        if (_uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var existing) && existing._selectedProfileFolder != null)
+        if (useExplicitProfile)
+        {
+            if (explicitProfileFolder != null)
+            {
+                var match = profiles.FirstOrDefault(p => p.FolderName == explicitProfileFolder);
+                if (match != null)
+                {
+                    profileFolder = match.FolderName;
+                    libraryEnabled = match.LibraryEnabled;
+                }
+            }
+        }
+        else if (FactionProfileStore.TryGetLastPlayedProfileChoice(root, out var lastFolder, out bool explicitNone))
+        {
+            if (!explicitNone && lastFolder != null)
+            {
+                var match = profiles.FirstOrDefault(p => p.FolderName == lastFolder);
+                if (match != null)
+                {
+                    profileFolder = match.FolderName;
+                    libraryEnabled = match.LibraryEnabled;
+                }
+            }
+        }
+        else if (_uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var existing) && existing._selectedProfileFolder != null)
         {
             profileFolder = existing._selectedProfileFolder;
             libraryEnabled = existing._profileLibraryEnabled;
@@ -676,6 +739,14 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         {
             onFailed?.Invoke("Quickstart: could not create the game.");
             return;
+        }
+        if (scenarioId == null)
+        {
+            try
+            {
+                FactionProfileStore.SetLastPlayedProfileFolder(FactionProfileModal.GetProfilesRootPath(), profileFolder);
+            }
+            catch { }
         }
         // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
         int seed = _uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;

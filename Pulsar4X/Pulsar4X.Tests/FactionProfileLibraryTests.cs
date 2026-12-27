@@ -495,4 +495,130 @@ public class FactionProfileLibraryTests
         Assert.That(FactionProfileLibrary.EvaluateUnlocks(reloaded, reloadedFaction), Is.EqualTo(1));
         Assert.That(reloadedInfo.ComponentDesigns.Values.Any(c => c.Name == "Reloaded Module"), Is.True);
     }
+
+    [Test]
+    public void ShipLiverySpec_SpecularFields_RoundTrip_Resolve_Validate_AndIsEmpty()
+    {
+        // IsEmpty returns false when only specular is set
+        var specOnly = new ShipLiverySpec(PrimarySpecular: 0.5f);
+        Assert.That(specOnly.IsEmpty(), Is.False);
+        Assert.That(new ShipLiverySpec().IsEmpty(), Is.True);
+
+        // Validate rejects out-of-range and non-finite specular values
+        Assert.That(new ShipLiverySpec(PrimarySpecular: -0.1f).Problems(), Is.Not.Empty);
+        Assert.That(new ShipLiverySpec(AccentSpecular: 1.2f).Problems(), Is.Not.Empty);
+        Assert.That(new ShipLiverySpec(SecondarySpecular: float.NaN).Problems(), Is.Not.Empty);
+        Assert.That(new ShipLiverySpec(PrimarySpecular: float.PositiveInfinity).Problems(), Is.Not.Empty);
+
+        // Valid speculars pass Problems() and round-trip through FactionProfileStore JSON
+        var valid = new ShipLiverySpec(
+            Primary: "#335577",
+            Accent: "#EEAA22",
+            Secondary: "#F0F2F4",
+            Pattern: LiveryPattern.Chevrons,
+            Emblem: 3,
+            CodePrefix: "TC",
+            PrimarySpecular: 0.25f,
+            AccentSpecular: 0.85f,
+            SecondarySpecular: 0.60f);
+        Assert.That(valid.Problems(), Is.Empty);
+
+        var profile = new FactionProfileData { Name = "Specular Corp", Abbreviation = "SC", ShipLivery = valid };
+        string folder = FactionProfileStore.CreateNew(_tempDir, profile);
+        var loaded = FactionProfileStore.Load(_tempDir, folder);
+        Assert.That(loaded?.ShipLivery, Is.EqualTo(valid));
+
+        // Summary also carries ShipLivery for Quick Start dropdown swatches
+        var summaries = FactionProfileStore.ListProfiles(_tempDir);
+        Assert.That(summaries.Single(s => s.FolderName == folder).ShipLivery, Is.EqualTo(valid));
+
+        // Resolve: ship class overrides faction per specular channel, null inherits
+        var classOverride = new ShipLiverySpec(AccentSpecular: 0.10f);
+        var resolved = ShipLiverySpec.Resolve(classOverride, valid);
+        Assert.That(resolved, Is.Not.Null);
+        Assert.That(resolved!.PrimarySpecular, Is.EqualTo(0.25f));
+        Assert.That(resolved.AccentSpecular, Is.EqualTo(0.10f));
+        Assert.That(resolved.SecondarySpecular, Is.EqualTo(0.60f));
+    }
+
+    [Test]
+    public void FactionProfileStore_LastPlayedProfile_PersistsAndFallsBackWhenDeleted()
+    {
+        // Initially nothing recorded
+        Assert.That(FactionProfileStore.GetLastPlayedProfileFolder(_tempDir), Is.Null);
+        Assert.That(FactionProfileStore.TryGetLastPlayedProfileChoice(_tempDir, out var initialFolder, out bool initialNone), Is.False);
+        Assert.That(initialFolder, Is.Null);
+        Assert.That(initialNone, Is.False);
+
+        string f1 = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Alpha Fleet", Abbreviation = "AF" });
+        string f2 = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Beta Guild", Abbreviation = "BG" });
+
+        // Persist f1
+        FactionProfileStore.SetLastPlayedProfileFolder(_tempDir, f1);
+        Assert.That(FactionProfileStore.GetLastPlayedProfileFolder(_tempDir), Is.EqualTo(f1));
+        Assert.That(FactionProfileStore.TryGetLastPlayedProfileChoice(_tempDir, out var got1, out bool none1), Is.True);
+        Assert.That(got1, Is.EqualTo(f1));
+        Assert.That(none1, Is.False);
+
+        // Overwrite with f2
+        FactionProfileStore.SetLastPlayedProfileFolder(_tempDir, f2);
+        Assert.That(FactionProfileStore.GetLastPlayedProfileFolder(_tempDir), Is.EqualTo(f2));
+
+        // Explicit "None" persists as explicitNone = true
+        FactionProfileStore.SetLastPlayedProfileFolder(_tempDir, null);
+        Assert.That(FactionProfileStore.GetLastPlayedProfileFolder(_tempDir), Is.Null);
+        Assert.That(FactionProfileStore.TryGetLastPlayedProfileChoice(_tempDir, out var gotNone, out bool isNone), Is.True);
+        Assert.That(gotNone, Is.Null);
+        Assert.That(isNone, Is.True);
+
+        // Point back to f2, then delete f2 on disk -> falls back cleanly
+        FactionProfileStore.SetLastPlayedProfileFolder(_tempDir, f2);
+        Directory.Delete(Path.Combine(_tempDir, f2), recursive: true);
+        Assert.That(FactionProfileStore.GetLastPlayedProfileFolder(_tempDir), Is.Null);
+        Assert.That(FactionProfileStore.TryGetLastPlayedProfileChoice(_tempDir, out var gotDeleted, out bool deletedNone), Is.False);
+        Assert.That(gotDeleted, Is.Null);
+        Assert.That(deletedNone, Is.False);
+    }
+
+    [Test]
+    public void ShipLivery_AndRenderer_ApplyPerColourSpecular()
+    {
+        var matte = Pulsar4X.Client.Rendering.ShipLivery.Of(1, new ShipLiverySpec(
+            Primary: "#406080", Accent: "#C04020", Secondary: "#D0D0D0",
+            Pattern: LiveryPattern.Collars, Emblem: 0));
+        var glossy = Pulsar4X.Client.Rendering.ShipLivery.Of(1, new ShipLiverySpec(
+            Primary: "#406080", Accent: "#C04020", Secondary: "#D0D0D0",
+            Pattern: LiveryPattern.Collars, Emblem: 0,
+            PrimarySpecular: 0.9f, AccentSpecular: 0.8f, SecondarySpecular: 0.5f));
+
+        Assert.That(matte.PrimarySpecular, Is.EqualTo(0f));
+        Assert.That(glossy.PrimarySpecular, Is.EqualTo(0.9f));
+        Assert.That(glossy.AccentSpecular, Is.EqualTo(0.8f));
+        Assert.That(glossy.SecondarySpecular, Is.EqualTo(0.5f));
+        Assert.That(matte, Is.Not.EqualTo(glossy));
+
+        // EmblemShapes is public and yields valid polygons for every emblem
+        for (int i = 0; i < ShipLiverySpec.Emblems; i++)
+        {
+            var shapes = Pulsar4X.Client.Rendering.ShipLivery.EmblemShapes(i);
+            Assert.That(shapes.Length, Is.GreaterThan(0));
+            Assert.That(shapes.All(p => p.Length >= 3), Is.True);
+        }
+
+        // ShipSkin.Livery carries AccentSpecular & SecondarySpecular onto SkinPiece, and ShipModelRenderer adds specular sheen
+        var mesh = ShipTextureTests.Ship();
+        var skin = Pulsar4X.Client.Rendering.ShipSkin.For(mesh);
+        var glossyPaint = skin.Livery(glossy);
+        Assert.That(glossyPaint.Pieces.Any(p => Math.Abs(p.Specular - 0.8f) < 1e-4f), Is.True);
+        Assert.That(glossyPaint.Pieces.Any(p => Math.Abs(p.Specular - 0.5f) < 1e-4f), Is.True);
+
+        var rMatte = new Pulsar4X.Client.Rendering.ShipModelRenderer();
+        var rGloss = new Pulsar4X.Client.Rendering.ShipModelRenderer();
+        rMatte.Build(mesh, 0.3, 2, 500, 400, 0.6, 0.35, -0.9, (160, 160, 160), (90, 175, 255), 1, skin: skin, livery: matte);
+        rGloss.Build(mesh, 0.3, 2, 500, 400, 0.6, 0.35, -0.9, (160, 160, 160), (90, 175, 255), 1, skin: skin, livery: glossy);
+        Assert.That(rGloss.TriangleCount, Is.EqualTo(rMatte.TriangleCount));
+        double matteSum = rMatte.Vertices.ToArray().Sum(v => (double)v.Color.R + v.Color.G + v.Color.B);
+        double glossSum = rGloss.Vertices.ToArray().Sum(v => (double)v.Color.R + v.Color.G + v.Color.B);
+        Assert.That(glossSum, Is.GreaterThan(matteSum), "specular livery should brighten star-facing hull & paint vertices");
+    }
 }
