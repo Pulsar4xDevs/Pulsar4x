@@ -70,7 +70,7 @@ public sealed class GroundRelief
         return ((h ^ h >> 16) & 0xFFFFFF) / (float)0x1000000;
     }
 
-    static float Noise(float x, float y, int salt)
+    internal static float Noise(float x, float y, int salt)
     {
         int c = (int)MathF.Floor(x), r = (int)MathF.Floor(y);
         float u = x - c, v = y - r;

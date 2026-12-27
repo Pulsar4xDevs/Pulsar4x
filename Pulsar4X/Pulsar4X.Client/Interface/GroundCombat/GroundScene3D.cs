@@ -10,18 +10,8 @@ namespace Pulsar4X.Client;
 /// A clash's playback in 3D: the ground, the groups as figures on it, and what flies, bursts and smokes, at the moment that a
 /// <see cref="GroundClashPlayer"/> shows. It only reads that, and needs no window.
 /// </summary>
-internal sealed class GroundScene3D
+internal sealed class GroundScene3D : GroundPainter3D
 {
-    /// <summary>A figure as it stands: its model's axes in metres on the ground, with its size in them.</summary>
-    internal readonly record struct Figure(GroundModel3D Model, Vector3 Foot, Vector3 Ahead, Vector3 Left, Vector3 Up, float GunTurn)
-    {
-        public Vector3 Point(Vector3 p, bool turns = false) => Foot + Way(turns ? Turned(p - Model.Pivot) + Model.Pivot : p);
-        public Vector3 Way(Vector3 v) => Ahead * v.X + Left * v.Y + Up * v.Z;
-        public Vector3 Turned(Vector3 v) => new(v.X * MathF.Cos(GunTurn) - v.Y * MathF.Sin(GunTurn), v.X * MathF.Sin(GunTurn) + v.Y * MathF.Cos(GunTurn), v.Z);
-        public Vector3 Muzzle => Point(Model.Muzzle, true);
-        public Vector3 Middle => Point(new Vector3(0, 0, Model.HeightM * 0.6f));
-    }
-
     /// <summary>A group in the picture.</summary>
     /// <param name="Foot">The middle of it on the ground, and <paramref name="Top"/> over its figures' heads.</param>
     /// <param name="RadiusM">How far its figures stand from the middle.</param>
@@ -34,8 +24,6 @@ internal sealed class GroundScene3D
 
     readonly GroundClashPlayer _player, _whole;
     readonly GroundClashView _clash;
-    readonly GroundRelief _relief;
-    readonly GroundRaster3D _raster = new();
     readonly HashSet<int> _lasers = new(), _missiles = new();
     readonly List<WreckAt> _wrecks = new();
     readonly (Vector3[] Corners, int Columns, int Rows) _mesh;
@@ -45,23 +33,17 @@ internal sealed class GroundScene3D
     readonly Dictionary<int, Placed> _placed = new();
     readonly List<(Vector3 At, string Text)> _notes = new();
     object? _painted;
-    float _size;
 
-    public GroundCamera3D Camera { get; }
-    public GroundRelief Relief => _relief;
-    public GroundRaster3D Picture => _raster;
     /// <summary>The groups in the last picture, by their place in the clash.</summary>
     public IReadOnlyDictionary<int, Placed> Groups => _placed;
     /// <summary>Words for things in the last picture.</summary>
     public IReadOnlyList<(Vector3 At, string Text)> Notes => _notes;
 
-    public GroundScene3D(GroundClashPlayer player)
+    public GroundScene3D(GroundClashPlayer player) : base(new GroundRelief(player.Clash.Map), new GroundRaster3D())
     {
         _player = player;
         _clash = player.Clash;
         _whole = new GroundClashPlayer(_clash);
-        _relief = new GroundRelief(_clash.Map);
-        Camera = new GroundCamera3D(_relief);
         foreach (var fire in _clash.Fire)
             if (fire.BeamShare != null)
                 _lasers.Add(fire.From);
@@ -96,10 +78,6 @@ internal sealed class GroundScene3D
 
     /// <summary>How many times their true size the figures are, or nobody would see them from afar.</summary>
     public static float Larger(float cameraDistanceM) => Math.Clamp(cameraDistanceM / 400, 1.8f, 11);
-
-    static Vector3 Rgb(Vector4 c) => new(c.X, c.Y, c.Z);
-    static Vector2 Way(double deg) => new((float)Math.Cos(deg * Math.PI / 180), (float)Math.Sin(deg * Math.PI / 180));
-    static double Deg(Vector2 way) => Math.Atan2(way.Y, way.X) * 180 / Math.PI;
 
     /// <summary>Paints the moment under the playhead.</summary>
     /// <param name="shotsAt">How far into the beat its shots are, 0 to 1. It is the playhead's place in the beat while that moves; while it rests on a whole beat they are shown over and over.</param>
@@ -315,16 +293,6 @@ internal sealed class GroundScene3D
         }
     }
 
-    void Model(in Figure figure, Vector3 side, float alpha)
-    {
-        foreach (var face in figure.Model.Faces)
-        {
-            var normal = Vector3.Normalize(figure.Way(face.Turns ? figure.Turned(face.Normal) : face.Normal));
-            var colour = GroundModel3D.Colour(face.Paint, side);
-            _raster.Solid(figure.Point(face.A, face.Turns), figure.Point(face.B, face.Turns), figure.Point(face.C, face.Turns), face.Paint == GroundPaint.Lens ? colour : colour * (GroundRelief.Light(normal) * 1.15f), alpha);
-        }
-    }
-
     /// <summary>The bank of earth before a group that has dug in: higher the deeper it is, across the arc in which it helps.</summary>
     void Bank(Placed group, float alpha)
     {
@@ -351,23 +319,6 @@ internal sealed class GroundScene3D
     }
 
     // ----- marks on the ground -----
-
-    void Disc(Vector3 at, float radius, Vector4 colour, int sides) => Ring(at, 0, radius, colour, sides);
-
-    void Ring(Vector3 at, float inner, float outer, Vector4 colour, int sides)
-    {
-        Vector3 On(int i, float radius)
-        {
-            float angle = i * MathF.Tau / sides;
-            return _relief.On(at.X + radius * MathF.Cos(angle), at.Y + radius * MathF.Sin(angle), 1);
-        }
-        for (int i = 0; i < sides; i++)
-        {
-            _raster.Flat(On(i, inner), On(i, outer), On(i + 1, outer), colour);
-            if (inner > 0)
-                _raster.Flat(On(i, inner), On(i + 1, outer), On(i + 1, inner), colour);
-        }
-    }
 
     /// <summary>A band along the ground, whole or broken.</summary>
     void Strip(Vector2 from, Vector2 to, float half, Vector4 colour, bool broken)
@@ -401,17 +352,7 @@ internal sealed class GroundScene3D
         var at = _relief.On((float)_clash.ObjectiveXM, (float)_clash.ObjectiveYM);
         float radius = (float)_clash.ObjectiveRadiusM;
         Ring(at, radius - 0.6f * _size, radius + 0.6f * _size, new Vector4(0.98f, 0.73f, 0.29f, 0.8f), 48);
-        float high = 9 * _size, wide = 0.15f * _size;
-        void Both(Vector3 a, Vector3 b, Vector3 c, Vector3 colour)
-        {
-            _raster.Solid(a, b, c, colour);
-            _raster.Solid(a, c, b, colour);
-        }
-        // The pole and the flag face the camera.
-        Vector3 right = Vector3.Normalize(Camera.Right with { Z = 0 }), top = at + new Vector3(0, 0, high);
-        Both(at - right * wide, at + right * wide, top + right * wide, new(0.8f, 0.8f, 0.8f));
-        Both(at - right * wide, top + right * wide, top - right * wide, new(0.8f, 0.8f, 0.8f));
-        Both(top, top - new Vector3(0, 0, 0.36f * high), top - new Vector3(0, 0, 0.18f * high) + right * 0.5f * high, new(0.98f, 0.73f, 0.29f));
+        Flag(at, new(0.98f, 0.73f, 0.29f));
     }
 
     /// <summary>The marks of the shells and strikes that have come down in the last beats.</summary>
@@ -759,7 +700,7 @@ internal sealed class GroundScene3D
             if (fire.BeamShare is { } share)
             {
                 if (shooter != null)
-                    Beam(Gun(0), Aim(0), smoke, (float)share, GroundShots3D.Pulse(t, salt), fire.Hits > 0);
+                    Beam(Gun(0), Aim(0), Along(smoke, Gun(0), Aim(0), 32), (float)share,GroundShots3D.Pulse(t, salt), fire.Hits > 0);
                 continue;
             }
             var path = fire.FromAbove ? GroundPath.Dive : GroundPath.Flat;
@@ -783,75 +724,6 @@ internal sealed class GroundScene3D
                     else
                         _raster.Cloud(to + new Vector3(0, 0, 1.5f * _size * burst), (1 + 2 * burst) * _size, new Vector4(0.55f, 0.47f, 0.36f, 0.6f * (1 - burst)), 0.3f);
             }
-        }
-    }
-
-    /// <summary>What is left of the beam at each place on its way shows in how bright it is.</summary>
-    void Beam(Vector3 from, Vector3 to, float[] smoke, float share, float pulse, bool hits)
-    {
-        if (pulse <= 0)
-            return;
-        const int stretches = 32;
-        var thick = Along(smoke, from, to, stretches);
-        var left = GroundShots3D.BeamLeft(thick, share);
-        for (int i = 0; i < stretches; i++)
-        {
-            Vector3 a = Vector3.Lerp(from, to, (float)i / stretches), b = Vector3.Lerp(from, to, (i + 1f) / stretches);
-            float bright = pulse * left[i], after = pulse * left[i + 1];
-            _raster.Line(a, b, new Vector4(1, 0.10f, 0.12f, 0.45f * bright), new Vector4(1, 0.10f, 0.12f, 0.45f * after), 7);
-            _raster.Line(a, b, new Vector4(1, 0.45f, 0.42f, bright), new Vector4(1, 0.45f, 0.42f, after), 2.4f);
-            // The light that the smoke takes out of the beam lights the smoke.
-            if (thick[i] > 0.02f)
-                _raster.Glow(a, 30, 5, new Vector4(1, 0.12f, 0.10f, MathF.Min(0.6f, 6 * (bright - after))));
-        }
-        _raster.Glow(from, 1.6f * _size, 8, new Vector4(1, 0.30f, 0.25f, 0.9f * pulse));
-        _raster.Glow(to, 2.6f * _size, hits ? 13 : 6, new Vector4(1, 0.45f, 0.25f, pulse * share * (hits ? 1 : 0.4f)));
-    }
-
-    /// <summary>A round on its way, with its trail, and the flash where it was fired.</summary>
-    void Round(GroundPath path, Vector3 from, Vector3 to, float flight, Vector4 colour)
-    {
-        bool missile = path is GroundPath.Dive or GroundPath.RoofFromOrbit or GroundPath.BunkerFromOrbit;
-        float tail = path switch { GroundPath.Flat => 0.16f, GroundPath.Lobbed => 0.13f, GroundPath.Dive => 0.6f, _ => 0.4f };
-        int parts = path == GroundPath.Flat ? 2 : 14;
-        for (int i = 0; i < parts; i++)
-        {
-            float a = MathF.Max(0, flight - tail * (i + 1) / parts), b = MathF.Max(0, flight - tail * i / parts), left = 1 - (float)i / parts;
-            if (b <= a)
-                continue;
-            Vector3 pa = GroundShots3D.At(path, from, to, a), pb = GroundShots3D.At(path, from, to, b);
-            _raster.Line(pa, pb, colour with { W = 0.85f * (left - 1f / parts) }, colour with { W = 0.85f * left }, missile ? 3.2f : 2.4f);
-        }
-        var head = GroundShots3D.At(path, from, to, flight);
-        _raster.Glow(head, 1.2f * _size, missile ? 8 : path == GroundPath.Lobbed ? 6 : 5, colour);
-        if (flight < 0.3f && path is GroundPath.Flat or GroundPath.Lobbed or GroundPath.Dive)
-        {
-            float flash = Math.Clamp(1 - flight / 0.3f, 0, 1);
-            _raster.Glow(from, 3 * _size, 11, new Vector4(1, 0.75f, 0.35f, flash));
-            _raster.Cloud(from, (1 + 5 * flight) * _size, new Vector4(0.7f, 0.68f, 0.64f, 0.4f * flash), 0.6f);
-        }
-    }
-
-    /// <summary>A burst: a flash, sparks and dust; one that goes deep throws up a pillar of earth instead.</summary>
-    void Burst(Vector3 at, float share, float size, int salt, bool deep)
-    {
-        float left = 1 - share;
-        if (share < 0.5f)
-            _raster.Glow(at, size * (0.9f + 1.4f * share), 9, new Vector4(1, 0.62f, 0.24f, 1 - 2 * share));
-        for (int i = 0; i < 9; i++)
-        {
-            float turn = GroundRelief.Chance(salt, i) * MathF.Tau, out_ = (0.7f + 0.9f * GroundRelief.Chance(salt, i + 10)) * size;
-            Vector3 Spark(float s) => at + new Vector3(MathF.Cos(turn) * out_ * s, MathF.Sin(turn) * out_ * s, out_ * (2.2f * s - 2.4f * s * s));
-            float to = MathF.Min(1, share * 1.6f), from = MathF.Max(0, to - 0.22f);
-            if (share < 0.6f)
-                _raster.Line(Spark(from), Spark(to), new Vector4(1, 0.5f, 0.15f, 0), new Vector4(1, 0.85f, 0.45f, 1 - share / 0.6f), 1.8f);
-        }
-        int puffs = deep ? 9 : 4;
-        for (int i = 0; i < puffs; i++)
-        {
-            float turn = GroundRelief.Chance(salt, i + 20) * MathF.Tau, high = deep ? 3.6f * size * MathF.Sqrt(share) * (i + 0.5f) / puffs : size * (0.3f + 0.8f * share);
-            float off = size * (deep ? 0.18f : 0.5f * share + 0.1f);
-            _raster.Cloud(at + new Vector3(off * MathF.Cos(turn), off * MathF.Sin(turn), high), size * (deep ? 0.55f + 0.4f * share : 0.45f + 0.7f * share), new Vector4(0.42f, 0.35f, 0.27f, 0.72f * left), GroundRelief.Chance(salt, i + 30));
         }
     }
 

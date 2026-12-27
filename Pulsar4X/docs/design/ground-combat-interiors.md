@@ -163,6 +163,40 @@ that runs along several others is drawn along all of them, so that the ways betw
 `InteriorLayout` and `InteriorPlayer` need no window. `GroundSiegePreviews`, an explicit test, saves pictures of all of it in the folder for temporary files,
 and `ColonyLayoutAssaultTests.Draw` of some colonies.
 
+### The fight in 3D
+
+The switch *2D plan / 3D* over the picture, in this window and in *Ship Boarding*, shows the same moment with the roofs off: `InteriorField3D` with an
+`InteriorScene3D`. It opens with the plan, as the playback of a battle outside opens with its map. The time controls, the log and *As it is now* are the same.
+Camera, raster, figures and fire are those of the [field in 3D](ground-combat-battle.md#playback): what both need is in `GroundPainter3D`.
+
+- **Places** are those of the plan (`InteriorLayout`, on a sheet of 1,000 by 620, more for over 18 rooms), so both pictures always agree. Rooms are therefore not to
+  scale, and people are drawn larger than they are; the picture says so.
+- **Cut open.** Walls are knee-high all round, and full height only where one looks at them from inside: the near ones never hide a room. What stands
+  along a room's north wall is cut down when one looks from the north.
+- **Decks.** All rooms of a ship are on one deck, as on the plan. Of two that stand one above the other in the design the upper one is raised, and the way to it
+  is a ramp.
+- **A ship** has its hull's outline as a deck with a shell round it, what stands on the hull, nozzles behind its engines, and stars. Without its design it is a
+  bare deck. Boarders wait on a craft alongside.
+- **A colony** has ground and sky by the air outside, pavement round its buildings, streets between them, and small craters where there is no air.
+- **Rooms** show what they are for, along the north wall, where the plan has the name and so no group stands: screens, bunks, tanks, reactors, guns; blocks of
+  flats, cooling towers, halls with stacks, crops, containers, headframes. This is `InteriorRoomView.Kind`: the kind of a facility's lot, or the role of a ship's
+  component. It is read from the ship or colony as it is now and not saved with the fight; without it the room's name decides, and else there are cabinets.
+- **Cover** (`InteriorRoomView.Cover`) is crates and low walls on the open floor, the more the higher it is, never where a group stands or goes, and crates before
+  defenders. It shows how much there is; where it stands means nothing to the rules.
+- **States.** The floor has the colour of the air and an edge in the colour of who holds the room, and gets black with damage. Doors are green when open, pale when
+  closed, amber when locked. What was blown in is a jagged hole with debris; a whole wall is only a wall. Smoke, fires and air that rushes out are as
+  thick or strong as on the plan. A flag marks an objective.
+- **People.** One figure is one fit person, up to ten in a group; they are thinned out in proportion above that. Those who have fallen stay where their group was, those who
+  gave up are pale, and those pinned (suppression from 70) lie down. A group that has fired a laser has one.
+- **A beat** is shown in the order in which it is fought: charges go off, groups go through the door between their rooms (from outside round the ship or
+  colony), and then they shoot, through the doorway when they are in different rooms. At most eight rounds are drawn for a group's fire, with the hits in proportion. While
+  the playhead rests on a beat the fire of the one before is repeated.
+- **Controls.** Left button turns, right or middle button moves, the wheel goes nearer; *Overview*, *Reset*, *Close Up* (the group picked, or the fighting),
+  *Follow*, *Bars* (how many are fit, and how hard they are pressed) and *Names*. A click picks a group. Tooltips are those of the plan.
+
+It only reads the view and changes nothing in the game. Old saves need nothing new. `InteriorScene3DTests` has the checks, and its explicit `Draw` saves pictures (`interior-3d-*.png`) in the
+folder for temporary files.
+
 ## Boarding ships
 
 Ground troops can be aboard a ship (`ShipTroopsDB`); [planetfall](ground-combat-planetfall.md) has how they get there and down again. They defend it, and the order *Board Ship* (`BoardShipCommand`) sends all that are fit across to a

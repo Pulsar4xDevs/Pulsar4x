@@ -59,9 +59,12 @@ public sealed class GroundCamera3D : IGroundRasterCamera
         Settle();
     }
 
-    void Whole(float yawDeg, float pitchDeg)
+    void Whole(float yawDeg, float pitchDeg) => Frame(Vector2.Zero, new Vector2(_relief.LengthM, _relief.WidthM), yawDeg, pitchDeg);
+
+    /// <summary>A part of the field, from its south-west corner to its north-east one, as near as shows all of it.</summary>
+    public void Frame(Vector2 min, Vector2 max, float yawDeg, float pitchDeg)
     {
-        var middle = new Vector2(_relief.LengthM, _relief.WidthM) / 2;
+        var middle = (min + max) / 2;
         // As near as shows all four corners.
         float near = NearestM, far = FarthestM;
         for (int i = 0; i < 24; i++)
@@ -70,7 +73,7 @@ public sealed class GroundCamera3D : IGroundRasterCamera
             Look(middle, yawDeg, pitchDeg, distance);
             bool all = true;
             for (int corner = 0; corner < 4; corner++)
-                all &= Project(_relief.On(corner % 2 * _relief.LengthM, corner / 2 * _relief.WidthM), out var at, out _)
+                all &= Project(_relief.On(corner % 2 == 0 ? min.X : max.X, corner / 2 == 0 ? min.Y : max.Y), out var at, out _)
                     && at.X > 0.02f * Size.X && at.X < 0.98f * Size.X && at.Y > 0.02f * Size.Y && at.Y < 0.98f * Size.Y;
             if (all)
                 far = distance;

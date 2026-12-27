@@ -76,7 +76,8 @@ internal sealed unsafe class GroundRaster3D
     Vector2 _groundM;
 
     static readonly float[] _puff = Puff();
-    static readonly Vector3 _skyLow = new(0.33f, 0.36f, 0.41f), _skyHigh = new(0.09f, 0.11f, 0.15f);
+    /// <summary>The sky at the bottom of the picture, which is also the colour of the haze, and at the top. To be set before the first picture.</summary>
+    public (Vector3 Low, Vector3 High) SkyColours { get; init; } = (new(0.33f, 0.36f, 0.41f), new(0.09f, 0.11f, 0.15f));
 
     public int Width => _width;
     public int Height => _height;
@@ -398,7 +399,7 @@ internal sealed unsafe class GroundRaster3D
         }
     }
 
-    Vector3 Sky(float y) => Vector3.Lerp(_skyHigh, _skyLow, Math.Clamp(y / _height, 0, 1));
+    Vector3 Sky(float y) => Vector3.Lerp(SkyColours.High, SkyColours.Low,Math.Clamp(y / _height, 0, 1));
 
     void Fill(ref Face f, uint* pixels, float* depths, uint* ground, int wide, int top, int bottom)
     {
@@ -471,7 +472,7 @@ internal sealed unsafe class GroundRaster3D
                 _depth[here] = depth;
                 var colour = new Vector3(red, green, blue) / (255f * _times * _times);
                 if (depth > 0 && 1 / depth > hazeFrom)
-                    colour = Vector3.Lerp(colour, _skyLow, MathF.Min(0.55f, (1 / depth - hazeFrom) * haze));
+                    colour = Vector3.Lerp(colour, SkyColours.Low,MathF.Min(0.55f, (1 / depth - hazeFrom) * haze));
                 _picture[here] = Pack(colour);
             }
     }
