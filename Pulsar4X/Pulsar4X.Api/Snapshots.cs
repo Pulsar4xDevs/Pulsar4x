@@ -874,7 +874,8 @@ public sealed record MarketGoodView(
     long BuyQuantity, decimal Bid,
     long SellQuantity, decimal Ask,
     bool Relocation = false,
-    string Note = "") : IComponentView;
+    string Note = "",
+    bool BuyerCantPay = false) : IComponentView;
 
 /// <summary>The book a faction is allowed to see. The owner, or a viewer granted Trade.</summary>
 public sealed record MarketView(

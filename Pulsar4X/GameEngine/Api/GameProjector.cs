@@ -2647,6 +2647,10 @@ namespace Pulsar4X.Engine.Api
                 long stock = listing.Relocation
                     ? PopulationOf(entity, listing.CargoId)
                     : StockOf(entity, owner, listing.CargoId);
+                bool buyerCantPay = !listing.Relocation && listing.BuyQuantity > 0 && listing.Bid > 0
+                    && (owner == null
+                        || owner.Money.GetCurrentFunds() < listing.Bid
+                        || (game != null && Pulsar4X.Factions.FactionSpending.IsBlocked(game, entity.FactionOwnerID)));
                 goods.Add(new MarketGoodView(
                     listing.CargoId,
                     CargoName(viewer, listing.CargoId),
@@ -2657,7 +2661,8 @@ namespace Pulsar4X.Engine.Api
                     listing.SellQuantity,
                     listing.Ask,
                     listing.Relocation,
-                    listing.Relocation ? RelocationNote(entity, listing) : ""));
+                    listing.Relocation ? RelocationNote(entity, listing) : "",
+                    buyerCantPay));
             }
 
             bool canEdit = owned;

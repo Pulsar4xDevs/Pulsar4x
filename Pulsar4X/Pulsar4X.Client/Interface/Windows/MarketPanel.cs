@@ -298,18 +298,6 @@ namespace Pulsar4X.Client
 
         /// <summary>The listing as a sentence: "Sells up to 1,000 at $2.50 · buys up to 500 at $2.00 · keeps 200".</summary>
         static string ListingText(MarketGoodView good, bool own)
-        {
-            var parts = new List<string>();
-            if (good.SellQuantity > 0)
-                parts.Add($"{(own ? "sells" : "sells")} up to {Qty(good.SellQuantity)} at {Money(good.Ask)}");
-            if (good.BuyQuantity > 0)
-                parts.Add($"buys up to {Qty(good.BuyQuantity)} at {Money(good.Bid)}");
-            if (good.Reserve > 0)
-                parts.Add($"keeps {Qty(good.Reserve)}");
-            if (parts.Count == 0)
-                return "listed, neither buying nor selling";
-            string text = string.Join(" · ", parts);
-            return char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
-        }
+            => MarketTabUi.ListingSummary(good, CultureInfo.CurrentCulture);
     }
 }

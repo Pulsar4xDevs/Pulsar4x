@@ -184,16 +184,39 @@ public static class BlocDemand
     public static double Premium(MarketPolicyRow row, DateTime now)
         => row.ShortSince is DateTime since ? Math.Max(row.BidFactor > 0 ? 1 / row.BidFactor : 1, 1 + Math.Min(1, Math.Max(0, (now - since).TotalDays) / PremiumDays)) : 1;
 
+    /// <summary>Share of spare funds above reserve an NPC economy may spend on one good in a single same-body pass,
+    /// so one bulk water or input order cannot drain the entire treasury in a day.</summary>
+    public const decimal SinglePassBudgetShare = 0.25m;
+
+    /// <summary>Funds the colony's faction has above its accrued unpaid bills and running-cost reserve.</summary>
+    public static decimal SpareFunds(Entity colony)
+    {
+        var info = InfoOf(colony);
+        if (info == null)
+            return 0;
+        decimal spare = FactionSpending.FundsAfterOwed(info) - ReserveFor(colony);
+        return spare > 0 ? spare : 0;
+    }
+
     /// <summary>Units the colony's faction can pay for at <paramref name="price"/> above the reserve.</summary>
     public static long Affordable(Entity colony, decimal price)
     {
         if (price <= 0)
             return long.MaxValue;
-        var info = InfoOf(colony);
-        if (info == null)
-            return 0;
-        decimal spare = info.Money.GetCurrentFunds() - ReserveFor(colony);
+        decimal spare = SpareFunds(colony);
         return spare <= 0 ? 0 : (long)Math.Floor(spare / price);
+    }
+
+    /// <summary>Units the colony's faction can pay for on one good in a single same-body pass without blowing its whole spare treasury.</summary>
+    internal static long SinglePassAffordable(Entity colony, decimal price)
+    {
+        if (price <= 0)
+            return long.MaxValue;
+        decimal spare = SpareFunds(colony);
+        if (spare < price)
+            return 0;
+        decimal budget = Math.Min(spare, Math.Max(spare * SinglePassBudgetShare, Math.Max(MinLotCredits, price)));
+        return (long)Math.Floor(budget / price);
     }
 
     /// <summary>
@@ -219,11 +242,15 @@ public static class BlocDemand
         if (sellers.Count == 0)
             return 0;
 
+        bool npcEconomy = FactionSpending.IsNpcEconomy(game, buyer.FactionOwnerID);
         long total = 0;
         foreach (var want in wants.Where(w => w.units > 0 && w.bid > 0).OrderBy(w => w.cargoId, StringComparer.Ordinal))
         {
-            bool demand = want.demand;
+            bool enforceReserve = want.demand || npcEconomy;
             long left = want.units;
+            decimal goodBudgetLeft = enforceReserve
+                ? Math.Min(SpareFunds(buyer), Math.Max(SpareFunds(buyer) * SinglePassBudgetShare, Math.Max(MinLotCredits, want.bid)))
+                : decimal.MaxValue;
             var offers = new List<(Entity seller, MarketListing listing)>();
             foreach (var seller in sellers)
             {
@@ -236,8 +263,12 @@ public static class BlocDemand
                 if (left <= 0)
                     break;
                 long units = left;
-                if (demand && seller.FactionOwnerID != buyer.FactionOwnerID)
-                    units = Math.Min(units, Affordable(buyer, sell.Ask));
+                if (enforceReserve && seller.FactionOwnerID != buyer.FactionOwnerID)
+                {
+                    long afford = Affordable(buyer, sell.Ask);
+                    long withinPass = sell.Ask > 0 ? (long)Math.Floor(Math.Max(0m, goodBudgetLeft) / sell.Ask) : long.MaxValue;
+                    units = Math.Min(units, Math.Min(afford, withinPass));
+                }
                 if (units <= 0)
                     break;
                 var sellerInfo = InfoOf(seller);
@@ -251,6 +282,8 @@ public static class BlocDemand
                         out _, out _))
                     continue;
                 long got = Math.Max(0, MarketBook.Stock(buyer, cargo) - before);
+                if (enforceReserve && seller.FactionOwnerID != buyer.FactionOwnerID && got > 0 && sell.Ask > 0)
+                    goodBudgetLeft = Math.Max(0m, goodBudgetLeft - got * sell.Ask);
                 left -= got;
                 total += got;
             }

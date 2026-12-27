@@ -502,7 +502,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
         { "Id": "default-design-water-works-city", "Amount": 1 },
@@ -776,7 +776,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
         { "Id": "default-design-water-works-city", "Amount": 1 },
@@ -1040,7 +1040,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
         { "Id": "default-design-water-works-city", "Amount": 1 },

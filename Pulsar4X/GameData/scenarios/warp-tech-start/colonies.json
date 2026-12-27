@@ -495,6 +495,7 @@
       "Stance": "Friendly",
       "StartingFunds": 2000000,
       "NpcEconomy": true,
+      "TaxPerPersonPerMonth": 24,
       "AiProfile": "NimbleExpansion",
       "Market": [
         { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 360, "BidFactor": 0.75, "GapPerDay": 0.8 },
@@ -796,6 +797,7 @@
       "Stance": "Friendly",
       "StartingFunds": 100000,
       "NpcEconomy": true,
+      "TaxPerPersonPerMonth": 42,
       "AiProfile": "ColonyEconomy",
       "SeatAdministrator": true,
       "Market": [
@@ -921,7 +923,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
@@ -1247,7 +1249,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
@@ -1567,7 +1569,7 @@
       "StartingFunds": 50000000,
       "TechFromStartingItems": true,
       "NpcEconomy": true,
-      "TaxPerPersonPerMonth": 3,
+      "TaxPerPersonPerMonth": 5,
       "AiProfile": "BureaucraticBloc",
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 1 },
