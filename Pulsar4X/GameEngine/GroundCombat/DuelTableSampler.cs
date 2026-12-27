@@ -29,7 +29,7 @@ namespace Pulsar4X.GroundCombat;
 public sealed class DuelTableSampler
 {
     /// <summary>Raise when a change to the sampling, the scenes or the classification changes tables without changing their data.</summary>
-    public const string Version = "4";
+    public const string Version = "5";
 
     static readonly (GroundAspect Aspect, GroundExposure Exposure)[] Views =
     {
@@ -223,6 +223,8 @@ public sealed class DuelTableSampler
         return new SimpleDamageEngine(new DamageEngineContext(new Dictionary<string, string>
         {
             [SimpleDamageEngine.WreckEnergyOption] = wreck.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            // A crew is made of people, whatever they sit in.
+            [SimpleDamageEngine.CrewWreckEnergyOption] = _rules.SimpleWreckEnergyOfPersonJPerKg.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
             [SimpleDamageEngine.KineticArmourShareOption] = round.ArmourShare.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         }));
     }
@@ -236,6 +238,19 @@ public sealed class DuelTableSampler
         if (scene.Materials.All(m => m.Key != material.Key))
             scene = scene with { Materials = scene.Materials.Append(material).ToList() };
         return scene with { SceneHash = key };
+    }
+
+    /// <summary>
+    /// What a level shot at a vehicle's flat plan can meet: the armour, and the parts at the height it comes in at. Without this the
+    /// tracks, which are as long as the hull and low down, would stop every shot at its side. A hit on the roof goes down through all of them.
+    /// </summary>
+    static ShipScene AtHeightOf(DamageEvent shot, ShipScene scene, GroundTarget target, GroundAspect aspect)
+    {
+        if (target.IsPerson || aspect == GroundAspect.Roof || scene.Kind == SceneKind.GroundUnit)
+            return scene;
+        var missed = target.Scene.Geometry3D!.Modules.Where(m => Math.Abs(m.CenterM.Z - shot.Impact.EntryM.Z) > m.HalfExtentsM.Z).Select(m => m.SlotId).ToHashSet();
+        var plan = scene.Slices[0];
+        return scene with { Slices = new[] { plan with { Blocks = plan.Blocks.Where(b => !missed.Contains(b.SlotId)).ToList() } } };
     }
 
     List<GroundAimLine> LinesOf(GroundTarget target, GroundAspect aspect, GroundExposure exposure, SceneKind kind)
@@ -279,7 +294,7 @@ public sealed class DuelTableSampler
         int first = hit.Shot < _rules.EarlyStopShots ? 0 : _rules.EarlyStopShots, number = hit.Shot - first;
         ulong together = SeedOf(table.Key, hit.Aspect, hit.Exposure, hit.SpeedBand, first);
         ulong seed = engine is IDamageSampler ? together + (ulong)number * SampleSeedStep : SeedTree.Derive(together, "shot", number);
-        using var prepared = engine.PrepareScene(scene, null);
+        using var prepared = engine.PrepareScene(AtHeightOf(shot, scene, target, hit.Aspect), null);
         var result = engine.Resolve(prepared, new DamageBatch("duel", seed, new[] { shot }, DateTime.UnixEpoch), new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)));
         if (result.Status != DamageStatus.Completed)
         {
@@ -356,7 +371,7 @@ public sealed class DuelTableSampler
         {
             if (upTo == fired || (fired > 0 && counts[0] == fired))
                 continue;
-            var results = Fire(engine, scene, shots.GetRange(fired, upTo - fired), SeedOf(key, aspect, exposure, band, fired), cancel);
+            var results = Fire(engine, scene, target, aspect, shots.GetRange(fired, upTo - fired), SeedOf(key, aspect, exposure, band, fired), cancel);
             if (results.Status != DamageStatus.Completed)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -375,7 +390,7 @@ public sealed class DuelTableSampler
     }
 
     /// <summary>Separate shots at the untouched scene.</summary>
-    static SampleResult Fire(IDamageEngine engine, ShipScene scene, IReadOnlyList<DamageEvent> shots, ulong seed, CancellationToken cancel)
+    static SampleResult Fire(IDamageEngine engine, ShipScene scene, GroundTarget target, GroundAspect aspect, IReadOnlyList<DamageEvent> shots, ulong seed, CancellationToken cancel)
     {
         if (engine is IDamageSampler sampler)
             return sampler.Sample(scene, shots, seed, cancel);
@@ -383,7 +398,7 @@ public sealed class DuelTableSampler
         for (int i = 0; i < shots.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
-            using var prepared = engine.PrepareScene(scene, null);
+            using var prepared = engine.PrepareScene(AtHeightOf(shots[i], scene, target, aspect), null);
             var result = engine.Resolve(prepared, new DamageBatch("duel", SeedTree.Derive(seed, "shot", i), new[] { shots[i] }, DateTime.UnixEpoch), DamageBudget.Unlimited);
             if (result.Status != DamageStatus.Completed)
                 return new SampleResult(result.Status, Array.Empty<SampleShot>(), result.Message);
