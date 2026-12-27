@@ -193,6 +193,7 @@ namespace Pulsar4X.Colonies
             // A scenario colony's grid batteries start charged, like its fuel runway: an empty bank
             // would make the first daily passes burn extra fuel to fill it. Batteries built later start empty.
             Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colonyEntity);
+            Pulsar4X.GroundCombat.GroundTraining.FillStartingPool(colonyEntity);
 
             // Add starting launch queue entries
             if (colonyBlueprint.LaunchQueue != null && colonyEntity.TryGetDataBlob<LaunchComplexDB>(out var launchDB))

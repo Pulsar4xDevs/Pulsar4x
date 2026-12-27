@@ -19,7 +19,6 @@ namespace Pulsar4X.Client
         private static ComponentDesignsSnapshot? designs;
         private static List<ComponentTemplateSummary> filteredTemplates = new();
         private static Dictionary<string, List<StatDelta>> _upgradeDeltas = new();
-        private static bool _hideObsolete = true;
 
         /// <summary>One working draft: the template picked, the design on the sliders and the template list's filter.</summary>
         private sealed class Draft
@@ -27,6 +26,10 @@ namespace Pulsar4X.Client
             public required ComponentDesignDisplay Display;
             public ComponentTemplateSummary? Template;
             public readonly DesignFilterWidget Filter = new();
+            /// <summary>The filter of the saved designs in the lower panel.</summary>
+            public readonly DesignFilterWidget DesignFilter = new();
+            /// <summary>The saved design loaded on the sliders, kept while it is looked at; null for a new one.</summary>
+            public string? Loaded;
             // Opened with no design: the embedded designer shows the template list to start from.
             public bool New = true;
         }
@@ -79,6 +82,7 @@ namespace Pulsar4X.Client
             if (design == null || template == null)
                 return;
             draft.Template = template;
+            draft.Loaded = design.Id;
             draft.Display.SetFromComponent(design, _uiState);
         }
 
@@ -156,23 +160,14 @@ namespace Pulsar4X.Client
                 RefreshDerivedData(snapshot);
 
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            bool templates = withList || draft.New || draft.Display.Template == null;
-            float designShare = withList ? 0.7f : templates ? 0.85f : 1f;
-            if (templates)
-            {
-                if (ImGui.BeginChild("ComponentDesignSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
-                    DisplayTemplateSelection(draft, offered);
-                ImGui.EndChild();
-                ImGui.SameLine();
-            }
-            if (withList)
-            {
-                if (ImGui.BeginChild("ComponentSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
-                    DisplayComponentList(draft);
-                ImGui.EndChild();
-                ImGui.SameLine();
-            }
-            if (ImGui.BeginChild("ComponentDesign", new Vector2(windowContentSize.X * designShare - (windowContentSize.X * 0.01f), windowContentSize.Y), ImGuiChildFlags.None))
+            // The Ground Kit Designer's sidebar: templates on top, every saved design of this kind under them, always in view.
+            var sidebar = new Vector2(DesignerSidebar.Width(windowContentSize.X), windowContentSize.Y);
+            bool facility = ReferenceEquals(draft, _facilityDraft);
+            DesignerSidebar.Draw(facility ? "facility-sidebar" : "component-sidebar", sidebar,
+                () => DisplayTemplateSelection(draft, offered),
+                () => DisplayDesignList(draft, facility, withList));
+            ImGui.SameLine();
+            if (ImGui.BeginChild("ComponentDesign", new Vector2(0, windowContentSize.Y), ImGuiChildFlags.None))
             {
                 if (draft.Template != null)
                     draft.Display.Display(_uiState);
@@ -208,6 +203,7 @@ namespace Pulsar4X.Client
                 if (ImGui.Selectable(template.Name + "###component-" + template.Id, isSelected))
                 {
                     draft.Template = template;
+                    draft.Loaded = null;
                     draft.Display.SetTemplate(template, _uiState);
                 }
                 TutorialHighlight.Item("componentdesign-template:" + template.Id);
@@ -215,24 +211,51 @@ namespace Pulsar4X.Client
             }
         }
 
-        void DisplayComponentList(Draft draft)
+        /// <summary>Whether a saved design is a colony facility, by its template's mounts (<see cref="DesignTabs.IsFacility"/>).</summary>
+        static bool IsFacilityDesign(ComponentDesignSummary design)
+            => designs?.Templates.FirstOrDefault(t => t.Id == design.TemplateId) is { } template && DesignTabs.IsFacility(template);
+
+        static ComponentTemplateSummary? TemplateOf(ComponentDesignSummary design)
+            => designs?.Templates.FirstOrDefault(t => t.Id == design.TemplateId);
+
+        /// <summary>A saved design's filter entry: its template's categories and type, plus whether it is one's own or from the game data.</summary>
+        static DesignFilterEntry DescribeDesign(ComponentDesignSummary design)
         {
-            DisplayHelpers.Header("Current Component Designs of this type",
+            var template = TemplateOf(design);
+            var categories = (template != null ? DesignFilterWidget.TemplateCategories(template) : Array.Empty<string>())
+                .Append(DesignerSidebar.IsCustomDesign(design.Id) ? "Your own" : "Stock design").ToList();
+            return new DesignFilterEntry(design.Name, categories, template?.ComponentType ?? "", template?.Description) { IsObsolete = design.IsObsolete };
+        }
+
+        /// <summary>
+        /// The lower panel: every saved design of this kind (Ship Kit, Facilities, or all of them in the standalone window).
+        /// A click loads it on the sliders, as a click in the old list of designs of the picked template did.
+        /// </summary>
+        void DisplayDesignList(Draft draft, bool facility, bool standalone)
+        {
+            bool tab = !standalone;
+            string title = !tab ? "All Component Designs" : facility ? "All Facilities" : "All Ship Kit";
+            DisplayHelpers.Header(title,
+                                  "Click a design to put it on the sliders, to look at it or to make another from it.\n" +
+                                  "Designs of your own are green; designs that came with the game data are white.\n" +
                                   "Right-click a design to mark it obsolete or current.\n" +
                                   "An obsolete design is not offered for new production; parts already built keep working.");
 
-            if (designs != null && draft.Template is { } selectedTemplate)
+            if (designs != null)
             {
-                var ofTemplate = designs.Designs.Where(d => d.TemplateId == selectedTemplate.Id).ToList();
-                if (ObsoleteDesignUi.AnyObsolete(ofTemplate, d => d.IsObsolete))
-                    ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-components", ref _hideObsolete);
+                var ofKind = designs.Designs.Where(d => !tab || IsFacilityDesign(d) == facility).ToList();
+                draft.DesignFilter.Draw("##design-filter", ofKind, DescribeDesign, out var filtered);
 
                 // Prototypes are read from the local design data; the summary snapshot does not carry it.
                 FactionInfoDB? designInfo = null;
                 if (_uiState.Lifecycle is IDesignDataProvider provider && provider.TryGetDesignData(out var found, out _))
                     designInfo = found;
 
-                foreach (var design in ObsoleteDesignUi.Visible(ofTemplate, d => d.IsObsolete, _hideObsolete))
+                string? loaded = draft.Display.EditedDesignId ?? draft.Loaded;
+                foreach (var design in filtered
+                             .OrderByDescending(d => DesignerSidebar.IsCustomDesign(d.Id))
+                             .ThenBy(d => TemplateOf(d)?.ComponentType ?? "", StringComparer.CurrentCulture)
+                             .ThenBy(d => d.Name, StringComparer.CurrentCulture))
                 {
                     bool prototype = designInfo != null && designInfo.ComponentDesigns.TryGetValue(design.Id, out var local)
                         && DesignerWidgetHelper.IsPrototype(designInfo.Data, local);
@@ -247,12 +270,17 @@ namespace Pulsar4X.Client
                         ImGui.SameLine();
                     }
 
-                    bool tint = prototype || design.IsObsolete;
+                    bool custom = DesignerSidebar.IsCustomDesign(design.Id);
+                    bool tint = prototype || design.IsObsolete || custom;
                     if (tint)
-                        ImGui.PushStyleColor(ImGuiCol.Text, prototype ? PrototypeDesignUi.Colour : Styles.DescriptiveColor);
+                        ImGui.PushStyleColor(ImGuiCol.Text, prototype ? PrototypeDesignUi.Colour : design.IsObsolete ? Styles.DescriptiveColor : Styles.GoodColor);
                     string label = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
-                    if (ImGui.Selectable(label + "###component-" + design.Id, false))
+                    if (ImGui.Selectable(label + "###design-" + design.Id, design.Id == loaded))
                     {
+                        if (TemplateOf(design) is { } template)
+                            draft.Template = template;
+                        draft.Loaded = design.Id;
+                        draft.New = false;
                         draft.Display.SetFromComponent(design, _uiState);
                     }
                     if (tint)
@@ -283,13 +311,12 @@ namespace Pulsar4X.Client
                 }
             }
 
-            ImGui.BeginDisabled();
-            if(ImGui.Button("Create Template", new Vector2(204f, 0f)))
+            if (standalone)
             {
-
+                ImGui.BeginDisabled();
+                ImGui.Button("Create Template", new Vector2(204f, 0f));
+                ImGui.EndDisabled();
             }
-            ImGui.EndDisabled();
-
         }
 
         static string FormatUpgradeTooltip(List<StatDelta> improved)

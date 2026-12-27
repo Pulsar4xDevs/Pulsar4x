@@ -1209,6 +1209,18 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-ground-training-base",
+      "Name": "Ground Training Base",
+      "TemplateId": "ground-training-base",
+      "Properties": [
+        { "Key": "Training Places", "Value": 200 },
+        { "Key": "Course Length", "Value": 1 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-fission-plant-75",
       "Name": "Fission Plant 75 MW",
       "TemplateId": "fission-plant",

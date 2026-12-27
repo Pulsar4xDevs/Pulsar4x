@@ -121,7 +121,7 @@ public static class FactionAppraisal
         }
 
         decimal ledger = info.Money.GetCurrentFunds();
-        decimal wages = info.AccruedWages + info.AccruedStaffWages;
+        decimal wages = info.AccruedWages + info.AccruedStaffWages + info.AccruedArmyWages;
         decimal labs = info.AccruedResearch;
         var bank = Math.Round(ledger - wages - labs, 2);
         var tech = Math.Round((decimal)TechCredits(game, factionId, info), 2);

@@ -205,6 +205,9 @@ public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCo
 /// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
 public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
 
+/// <summary>Disband an army that is not in combat, returning surviving soldiers to its home colony. Targets the army.</summary>
+public sealed record DisbandArmyCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
 /// <summary>"Support Ground Battle": the guns and ground attack missiles of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
 public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId)
 {

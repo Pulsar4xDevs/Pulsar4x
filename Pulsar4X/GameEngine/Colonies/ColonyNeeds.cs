@@ -370,6 +370,8 @@ namespace Pulsar4X.Colonies
             WaterSector.TreatDays(colony, days);
             // Scrap and residue above their warehouse cap go to the colony's dumps (industry progression plan §4.2).
             Pulsar4X.Industry.Dumps.RunDay(colony);
+            Pulsar4X.GroundCombat.GroundTraining.RunDays(colony, days);
+            Pulsar4X.GroundCombat.GroundArmyUpkeep.ConsumeSupplies(colony, days, now);
             bool foodShort = gotFood + 0.5 < needFood;
             bool waterShort = people > 0 && perPerson < WaterShortPerPerson;
 
@@ -587,7 +589,7 @@ namespace Pulsar4X.Colonies
                 Workforce.Recalc(info.OwningEntity);
         }
 
-        static double Draw(Entity colony, string id, double need)
+        internal static double Draw(Entity colony, string id, double need)
         {
             if (need <= 0)
                 return 0;

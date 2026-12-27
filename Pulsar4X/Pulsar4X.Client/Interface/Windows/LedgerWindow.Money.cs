@@ -203,6 +203,9 @@ public partial class LedgerWindow
                 ? $"{f.StaffOnPayroll + f.CommutersOnPayroll:N0} staff, not paid yet"
                 : $"{f.StaffOnPayroll + f.CommutersOnPayroll:N0} staff × {Stringify.Money(f.StaffWagePerDay, 2, CultureInfo.CurrentCulture)} a day"
                   + (f.CommutersOnPayroll > 0 ? $" ({f.CommutersOnPayroll:N0} commute)" : ""),
+            ["Army wages"] = f.ArmyWagePerDay <= 0 && f.ArmyWagesPerDay <= 0
+                ? $"{f.SoldiersOnPayroll:N0} soldiers, not paid yet"
+                : $"{f.SoldiersOnPayroll:N0} soldiers × {Stringify.Money(f.ArmyWagePerDay, 2, CultureInfo.CurrentCulture)} a day",
             ["Research labs"] = f.LabCostsPerMonth > 0 ? "labs researching today" : "no lab is researching",
         };
         decimal biggest = Math.Max(1m, CostParts(f).Max(c => c.Amount));

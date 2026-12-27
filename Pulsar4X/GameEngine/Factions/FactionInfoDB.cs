@@ -123,7 +123,7 @@ namespace Pulsar4X.Factions
 
         /// <summary>Everything accrued this month and not yet billed, cr.</summary>
         [JsonIgnore]
-        public decimal AccruedOwed => AccruedWages + AccruedResearch + AccruedStaffWages;
+        public decimal AccruedOwed => AccruedWages + AccruedResearch + AccruedStaffWages + AccruedArmyWages;
 
         /// <summary>Multi-faction phase 6: an NPC with its own economy (the Earth blocs): pays crew and staff wages,
         /// collects tax, and stops bidding below three months of running costs. Other NPCs (Luna, Ceres) are exempt.</summary>
@@ -156,6 +156,26 @@ namespace Pulsar4X.Factions
         /// <summary>The part of <see cref="AccruedStaffWages"/> owed to each bloc for its commuters, by bloc faction id.</summary>
         [JsonProperty]
         public Dictionary<int, decimal> AccruedCommuterWages { get; internal set; } = new();
+
+        /// <summary>Standing army wages owed for <see cref="AccrualMonth"/>, cr.</summary>
+        [JsonProperty]
+        public decimal AccruedArmyWages { get; internal set; }
+
+        /// <summary>Soldier-days behind <see cref="AccruedArmyWages"/>.</summary>
+        [JsonProperty]
+        public long AccruedArmySoldierDays { get; internal set; }
+
+        /// <summary>Pending 1s game-time Hostile reciprocations keyed by aggressor faction id -> dueAt.</summary>
+        [JsonProperty]
+        public Dictionary<int, DateTime> PendingHostileReactions { get; internal set; } = new();
+
+        /// <summary>Next scheduled lightweight NPC ground-combat AI check for this faction.</summary>
+        [JsonProperty]
+        public DateTime? NextGroundAiCheck { get; internal set; }
+
+        /// <summary>Last time the NPC ground-combat AI ran for this faction.</summary>
+        [JsonProperty]
+        public DateTime? LastGroundAiCheck { get; internal set; }
 
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
@@ -289,6 +309,11 @@ namespace Pulsar4X.Factions
             AccruedStaffWages = factionDB.AccruedStaffWages;
             AccruedStaffDays = factionDB.AccruedStaffDays;
             AccruedCommuterWages = new Dictionary<int, decimal>(factionDB.AccruedCommuterWages ?? new Dictionary<int, decimal>());
+            AccruedArmyWages = factionDB.AccruedArmyWages;
+            AccruedArmySoldierDays = factionDB.AccruedArmySoldierDays;
+            PendingHostileReactions = new Dictionary<int, DateTime>(factionDB.PendingHostileReactions ?? new Dictionary<int, DateTime>());
+            NextGroundAiCheck = factionDB.NextGroundAiCheck;
+            LastGroundAiCheck = factionDB.LastGroundAiCheck;
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);

@@ -239,6 +239,9 @@ public sealed record FactionSnapshot(
     /// <summary>The ledger category name of a staff wage line (and of a bloc's contract staff income).</summary>
     public const string StaffWagesCategory = "StaffWages";
 
+    /// <summary>The ledger category name of standing army wages, billed on the 1st of each game month.</summary>
+    public const string ArmyWagesCategory = "ArmyWages";
+
     /// <summary>The ledger category name of a bloc's monthly tax income.</summary>
     public const string TaxCategory = "Tax";
 
@@ -260,6 +263,21 @@ public sealed record FactionSnapshot(
 
     /// <summary>The staff wage part of <see cref="AccruedThisMonth"/>, cr.</summary>
     public decimal AccruedStaffWagesThisMonth { get; init; }
+
+    /// <summary>Active soldiers on payroll across the faction's armies and troop transports.</summary>
+    public long SoldiersOnPayroll { get; init; }
+
+    /// <summary>Average daily wage per active soldier, cr (includes +25% billeting surcharge for soldiers over base housing capacity).</summary>
+    public decimal ArmyWagePerDay { get; init; }
+
+    /// <summary>Total standing army wages per day, cr.</summary>
+    public decimal ArmyWagesPerDay { get; init; }
+
+    /// <summary><see cref="ArmyWagesPerDay"/> × <see cref="DaysInMonth"/>, cr.</summary>
+    public decimal ArmyWagesPerMonth { get; init; }
+
+    /// <summary>The standing army wage part of <see cref="AccruedThisMonth"/>, cr.</summary>
+    public decimal AccruedArmyWagesThisMonth { get; init; }
 
     /// <summary>Tax income per month (blocs only: residents × GameSettings.BlocTaxPerPersonPerMonth), cr; 0 for others.</summary>
     public decimal TaxIncomePerMonth { get; init; }

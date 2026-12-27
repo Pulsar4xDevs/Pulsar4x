@@ -85,9 +85,17 @@ public static class ArmyRaising
     public static string? Refusal(Entity colony, ArmyCost cost, GroundRaisingRulesBlueprint rules)
     {
         var missing = new List<string>();
-        int spare = PeopleToSpare(colony, rules);
-        if (cost.People > spare)
-            missing.Add($"{cost.People:N0} people, and the colony can spare {spare:N0}");
+        if (cost.People > 0)
+        {
+            int trained = GroundTraining.TrainedSoldiers(colony);
+            if (cost.People > trained)
+            {
+                if (!GroundTraining.HasBase(colony))
+                    missing.Add($"{cost.People:N0} trained soldiers (needs a Ground Training Base; {trained:N0} ready)");
+                else
+                    missing.Add($"{cost.People:N0} trained soldiers, and only {trained:N0} are ready");
+            }
+        }
         foreach (var (good, kg) in cost.Goods)
             if (StockKg(colony, good) is var stock && stock < kg)
                 missing.Add($"{kg / 1000:N1} t of {GoodOf(colony, good)?.Name ?? good}, and it has {stock / 1000:N1} t");
@@ -97,7 +105,7 @@ public static class ArmyRaising
     /// <summary>Takes the price from the colony (<see cref="Refusal"/> was null).</summary>
     internal static void Pay(Entity colony, ArmyCost cost)
     {
-        NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), cost.People);
+        GroundTraining.TakeTrained(colony, cost.People);
         foreach (var (good, kg) in cost.Goods)
             if (GoodOf(colony, good) is { } item)
                 colony.Need<CargoStorageDB>().RemoveCargoByUnit(item, (long)Math.Ceiling(kg / item.MassPerUnit));

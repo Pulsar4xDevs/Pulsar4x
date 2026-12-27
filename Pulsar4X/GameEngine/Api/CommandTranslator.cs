@@ -214,6 +214,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DeleteGroundKitDesignCommand)] = TranslateDeleteGroundKitDesign,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
+                [typeof(DisbandArmyCommand)] = TranslateDisbandArmy,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
                 [typeof(BoardShipCommand)] = TranslateBoardShip,
                 [typeof(EmbarkArmyCommand)] = TranslatePlanetfall,
@@ -338,6 +339,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Faction has no info.");
 
             info.Stances[set.OtherFactionId] = set.Stance;
+            StanceReaction.OnStanceChanged(_game, faction.Id, set.OtherFactionId, set.Stance);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -4479,6 +4481,17 @@ namespace Pulsar4X.Engine.Api
             if (!commanded.HasDataBlob<ArmyDB>())
                 return CommandResult.Reject("Only an army takes this order.");
             GroundArmies.SetPosture(commanded, (ArmyPosture)((SetArmyPostureCommand)command).Posture);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateDisbandArmy(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.TryGetDataBlob<ArmyDB>(out var army))
+                return CommandResult.Reject("Only an army can be disbanded.");
+            if (army.BattleId >= 0 || army.AssaultId >= 0)
+                return CommandResult.Reject("Cannot disband an army while it is in combat.");
+            if (!GroundArmies.Disband(commanded))
+                return CommandResult.Reject("Could not disband the army.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

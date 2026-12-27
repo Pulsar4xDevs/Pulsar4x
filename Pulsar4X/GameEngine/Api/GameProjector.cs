@@ -96,7 +96,10 @@ namespace Pulsar4X.Engine.Api
             // Each colony pays its staff at its own wage level; the faction wage shown is the average per head.
             decimal staffPerDay = Pulsar4X.Factions.FactionSpending.StaffWagesPerDay(info, baseStaffWage);
             decimal staffWage = staff + commuters > 0 ? staffPerDay / (staff + commuters) : baseStaffWage;
-            decimal running = payroll + labCosts + staffPerDay;
+            decimal baseArmyWage = Pulsar4X.Factions.FactionSpending.ArmyWagePerDay(_game, factionId);
+            decimal armyPerDay = Pulsar4X.GroundCombat.GroundArmyUpkeep.ArmyWagesPerDay(_game, factionId, baseArmyWage, out long soldiers, out _);
+            decimal armyWage = soldiers > 0 ? armyPerDay / soldiers : baseArmyWage;
+            decimal running = payroll + labCosts + staffPerDay + armyPerDay;
             // Monthly billing: costs accrue daily and are billed on the 1st; a month's bill is the daily rate x its days.
             DateTime now = _game.TimePulse.GameGlobalDateTime;
             int daysInMonth = Pulsar4X.Factions.FactionSpending.DaysInMonth(now);
@@ -130,6 +133,11 @@ namespace Pulsar4X.Engine.Api
                 StaffWagesPerDay = staffPerDay,
                 StaffWagesPerMonth = staffPerDay * daysInMonth,
                 AccruedStaffWagesThisMonth = info.AccruedStaffWages,
+                SoldiersOnPayroll = soldiers,
+                ArmyWagePerDay = armyWage,
+                ArmyWagesPerDay = armyPerDay,
+                ArmyWagesPerMonth = armyPerDay * daysInMonth,
+                AccruedArmyWagesThisMonth = info.AccruedArmyWages,
                 TaxIncomePerMonth = info.NpcEconomy && Pulsar4X.Factions.FactionSpending.PaysWages(_game, factionId)
                     ? Pulsar4X.Factions.FactionSpending.Residents(info) * _game.Settings.BlocTaxPerPersonPerMonth : 0,
                 BidReserve = info.NpcEconomy

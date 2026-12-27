@@ -108,6 +108,7 @@ namespace Pulsar4X.Factions.Ai
             if (game == null || !game.Settings.FactionAiEnabled || game.LocalHumanFactionId < 0)
                 return;
             AttachMissing(game);
+            Pulsar4X.GroundCombat.NpcGroundCombatAi.Tick(game, now);
             PirateSpawner.Tick(game, now);
             foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
             {

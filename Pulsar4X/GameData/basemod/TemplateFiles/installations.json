@@ -2810,6 +2810,141 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "ground-training-base",
+      "Name": "Ground Training Base",
+      "Formulas": {
+        "Description": "Trains unemployed civilians into standing soldiers and houses ground forces.",
+        "Mass": "30000 + (PropertyValue('Training Places') * 50)",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "10 + (PropertyValue('Training Places') / 20)",
+        "ResearchCost": "0",
+        "CreditCost": "80",
+        "BuildPointCost": "[Mass] * 0.5"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "academy",
+          "Albedo": 0.4,
+          "Hardness": "Medium",
+          "HeightM": 10,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "structural-steel": 0.3
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
+          },
+          {
+            "Id": "barracks-block",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.08,
+            "W": 0.42,
+            "H": 0.75,
+            "Resources": {
+              "structural-steel": 1.0,
+              "space-crete": 1.0,
+              "light-structure": 1.0,
+              "power-harness": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "drill-ground",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.38,
+            "H": 0.75,
+            "Resources": {
+              "space-crete": 0.5
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per staff.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * (10 + (PropertyValue('Training Places') / 20))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Training Places",
+          "DescriptionFormula": "'Training seats and barracks housing capacity. Trains this many soldiers per course and houses standing soldiers without billeting surcharge.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000",
+          "MinFormula": "50",
+          "StepFormula": "50",
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Course Length",
+          "DescriptionFormula": "'Months per basic training course.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "6",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Training Places'), PropertyValue('Course Length'))",
+          "AttributeType": "Pulsar4X.GroundCombat.GroundTrainingBaseAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "4000 + PropertyValue('Training Places') * 20"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {
