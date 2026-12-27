@@ -509,6 +509,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
                 Order(client, new MarchArmyCommand(army.Id, goal));
             Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
         }
+        if (army.BattleId < 0 && army.AssaultId < 0)
+        {
+            Kit.SameLineIfFits(90, 12);
+            if (Kit.Button("Disband", Kit.Tone.Danger, height: 28, px: Kit.SmallPx))
+                Order(client, new DisbandArmyCommand(army.Id));
+            Kit.Tip("Disband this army and return its surviving soldiers to its home colony population.");
+        }
         if (army.BattleId < 0 && army.AssaultId < 0 && army.Ships.Count > 0)
         {
             int ship = Pick("##carrier", army.Ships.Select(s => (s.ShipId, s.Name)).ToList(), _carriers.GetValueOrDefault(army.Id, -1), 180);
@@ -581,7 +588,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in it.", Kit.Success, Kit.SmallPx);
         else
         {
-            enough = Price("People", people, home.PeopleToSpare, n => $"{n:N0}", $"A colony spares at most {forces.Raising.MostShareOfPeople:P0} of its people for one army, and only those without work.");
+            string trainedTip = home.HasTrainingBase
+                ? $"Trained soldiers ready at {home.Name}'s Ground Training Base ({home.HousingCapacity:N0} housing places{(home.InTraining > 0 ? $", {home.InTraining:N0} in training" : "")})."
+                : $"{home.Name} has no Ground Training Base. Build one to train standing soldiers.";
+            enough = Price("Trained soldiers", people, home.TrainedSoldiers, n => $"{n:N0}", trainedTip);
             foreach (var (good, name) in forces.GoodNames)
                 if (chosen.Sum(d => counts[d.Id] * d.GoodsKg.GetValueOrDefault(good)) is var kg and > 0)
                     enough &= Price(name, kg, home.StockKg.GetValueOrDefault(good), Weight, $"From the stock of {home.Name}.");

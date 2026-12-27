@@ -38,7 +38,7 @@ public partial class ArmyTests
         var raised = server.SubmitCommand(session, new RaiseArmyCommand(home.Id, "First army", TestForce, GroundPosture.Attack));
         Assert.That(raised.Accepted, Is.True, raised.RejectionReason);
         var after = server.GetGroundForces(session);
-        Assert.That(Workforce.PopulationOf(home), Is.EqualTo(people - needs));
+        Assert.That(GroundTraining.TrainedSoldiers(home), Is.EqualTo(site.TrainedSoldiers - needs));
         foreach (string good in before.GoodNames.Keys)
         {
             double took = site.StockKg[good] - after.Sites.Single(s => s.ColonyId == home.Id).StockKg[good];
@@ -79,7 +79,7 @@ public partial class ArmyTests
         var refused = server.SubmitCommand(session, command);
         TestContext.Out.WriteLine(refused.RejectionReason);
         Assert.That(refused.Accepted, Is.False);
-        Assert.That(refused.RejectionReason, Does.Contain("112 people").And.Contain("the colony can spare 100").And.Contain("iron").IgnoreCase);
+        Assert.That(refused.RejectionReason, Does.Contain("112 trained soldiers").And.Contain("Ground Training Base").And.Contain("iron").IgnoreCase);
         Assert.That((Workforce.PopulationOf(home), server.GetGroundForces(session).Armies.Count), Is.EqualTo((1000, 0)), "nothing was taken");
 
         world.Game.Settings.FreeArmies = true;

@@ -377,6 +377,13 @@ public sealed record GroundSiteView(int ColonyId, string Name, int BodyId, strin
 {
     /// <summary>For one's own: the people it can spare for one army, and the kilograms it has of each good that armies cost.</summary>
     public int PeopleToSpare { get; init; }
+    /// <summary>Trained soldiers ready to be raised into standing armies at this colony.</summary>
+    public int TrainedSoldiers { get; init; }
+    /// <summary>Civilians currently in basic training at this colony's Ground Training Base(s).</summary>
+    public int InTraining { get; init; }
+    /// <summary>Total soldier housing and training capacity across Ground Training Bases on this colony.</summary>
+    public int HousingCapacity { get; init; }
+    public bool HasTrainingBase { get; init; }
     public IReadOnlyDictionary<string, double> StockKg { get; init; } = new Dictionary<string, double>();
     public double LatitudeDeg { get; init; }
     public double LongitudeDeg { get; init; }
