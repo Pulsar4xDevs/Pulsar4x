@@ -94,12 +94,15 @@ namespace Pulsar4X.Client
         internal double GravityMps2 { get; }
 
         /// <summary>Planetary traffic 1222: the body as drawn now (centre and radius on screen, its axes in the view, spin and axial
-        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
+        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>), seen on a colony's ground from the
+        /// camera's eye over it (<see cref="Camera.SurfaceEyeFrom"/>, in radii).</summary>
         internal PlanetFrame Frame(Camera camera)
         {
             var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
-            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera));
+            double radiusM = WorldRadiusM;
+            var eye = radiusM > 0 ? camera.SurfaceEyeFrom(WorldPosition_m).Scaled(1 / radiusM) : SurfaceEye.None;
+            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera), eye);
         }
 
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
@@ -341,7 +344,7 @@ namespace Pulsar4X.Client
                 var hugeAxes = Axes(lwx, lwy, camera);
                 _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, hugeAxes, lightView, MeanColour(),
                     haze: _haze);
-                DrawColonies(rendererPtr, cx, cy, radius, viewW, viewH, hugeAxes, lightView);
+                DrawColonies(rendererPtr, cx, cy, radius, viewW, viewH, hugeAxes, lightView, camera);
                 return;
             }
 
@@ -554,7 +557,7 @@ namespace Pulsar4X.Client
             if (rings)
                 _rings!.DrawFront(renderer);
 
-            DrawColonies(renderer, cx, cy, radius, viewW, viewH, axes, lightView);
+            DrawColonies(renderer, cx, cy, radius, viewW, viewH, axes, lightView, camera);
             return true;
         }
 
@@ -600,40 +603,49 @@ namespace Pulsar4X.Client
         /// Each colony on the body at its site, turned with the surface (spin and axial tilt), on the side facing the viewer: a small
         /// square (designer-fixes item 7) far out, and, zoomed in, its ground patch with its facilities in 3D
         /// (<see cref="ColonyGroundPatch"/>, colony ground patch 1223), the one fading in as the other fades out
-        /// (<see cref="ColonyGroundPatchFade"/>). Only an owned colony has a layout sent to us; another keeps its square.
+        /// (<see cref="ColonyGroundPatchFade"/>). Only an owned colony has a layout sent to us; another keeps its square. On a colony's
+        /// ground close in, both are seen in perspective from the camera's eye over it (<see cref="Camera.SurfaceEyeFrom"/>), and a colony
+        /// under that eye's horizon is left out.
         /// </summary>
         void DrawColonies(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
-            (double x, double y, double z) lightView)
+            (double x, double y, double z) lightView, Camera camera)
         {
             var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
             if (system == null)
                 return;
             double radiusM = WorldRadiusM;
             double ppm = radiusM > 0 ? radius / radiusM : 0;
+            var eye = camera.SurfaceEyeFrom(WorldPosition_m);
             foreach (var entity in system.Entities)
             {
                 if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } colony || on != _entityId)
                     continue;
                 var frame = ColonySurfaceFrame.InView(axes, lat, lon, radiusM);
-                if (frame.Up.Z <= 0)
+                var site = frame.OffsetM(0, 0, 0);
+                if (!eye.Faces(site, radiusM))
                     continue;
-                double sx = cx + frame.Up.X * radius, sy = cy - frame.Up.Y * radius;
+                var (seenX, seenY) = eye.Seen(site);
+                double sx = cx + seenX * ppm, sy = cy - seenY * ppm;
                 double patchAlpha = 0;
                 if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
                 {
                     var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
-                    double spanPx = patch.SpanM * ppm, reachPx = patch.ReachM * ppm;
+                    // How far from the site's drawn place the patch can be drawn: its reach at the largest scale it can be seen at, and
+                    // what the scale's spread over its depth moves it by, at its distance across from what the eye looks at.
+                    double reachM = patch.ReachM + patch.TopM, most = eye.Scale(site.Z + reachM), least = eye.Scale(site.Z - reachM);
+                    double across = Math.Sqrt((site.X - eye.Look.X) * (site.X - eye.Look.X) + (site.Y - eye.Look.Y) * (site.Y - eye.Look.Y));
+                    double spanPx = patch.SpanM * ppm, reachPx = (reachM * most + across * (most - least)) * ppm;
                     patchAlpha = ColonyGroundPatchFade.Alpha(spanPx, frame.Up.Z);
                     if (patchAlpha > 0 && sx + reachPx > 0 && sy + reachPx > 0 && sx - reachPx < viewW && sy - reachPx < viewH)
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
-                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready);
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye);
                         drawer.Draw(renderer);
                     }
                 }
                 byte markerAlpha = (byte)Math.Round(255 * ColonyGroundPatchFade.MarkerAlpha(patchAlpha));
-                if (markerAlpha == 0 || sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
+                if (markerAlpha == 0 || eye.Behind(site.Z) || sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
                     continue;
                 float fx = (float)sx, fy = (float)sy;
                 SDL.GetRenderDrawBlendMode(renderer, out var oldBlend);

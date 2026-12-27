@@ -205,6 +205,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A colony's ground is in perspective, the planet under it is not
+
+2026-12-28, job ada-colony-surface-perspective. Close in on a pinned colony, the patch, its buildings, the planet's traffic and armies are seen from a true perspective eye over the ground in the middle of the window (`Camera.SurfaceEyeFrom`, `SurfaceEye`; full within a 4 km window, none from 40 km). The planet itself (`SpherePatch`, its detail tiles, clouds and air) and the map plane stay orthographic. So at a low elevation the patch narrows toward the horizon while the planet's ground round it does not, there is no sky over a horizon, and a colony far off on the same body is left out by the eye's horizon (`SurfaceEye.Faces`), not drawn small at it. Making `SpherePatch` cast its rays from the same eye would close this; not started. Also left as they were: the patch's texture level and the "under a pixel" trim cull go by the zoom, not by each piece's distance, and the ground pick takes the site's tangent plane, not the patch's bend to the sphere (2 cm 500 m out on Earth, 12 m on a 10 km moon). Tests: `ColonySurfacePerspectiveTests`.
+
 ### PlainTextTests finds six raw ImGui format calls after the ground combat merge
 
 Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job did not touch. `ClientInterface_PassesOnlyPlainLiteralsToImGuiFormatCalls` lists `ColonyConstructionDisplay.cs:183`, `ColonyStaffingDisplay.cs:116`, `121` and `126`, `SalvageDisplay.cs:187` and `FleetWindow.cs:3936`. Each has to go through `PlainText` or `ImGui.TextUnformatted`.

@@ -297,7 +297,7 @@ namespace Pulsar4X.Client
             //_drawPoints[0] = mtrx.TransformToSDL_Point(_bodyrelativePos.X, _bodyrelativePos.Y);
             // [0] is the position of the object.
             _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y };
-            bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+            bool perspective = camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0;
             var origin = WorldPosition_m;
             // Walk decreasing true-anomaly (same as OrbitEllipseIcon) so alpha fades
             // behind the ship, not ahead of it.
