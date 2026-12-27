@@ -546,7 +546,7 @@ namespace Pulsar4X.Client
         {
             var medics = forces.Components.Where(c => c.MedicalCare > 0).Select(c => c.Id).ToHashSet();
             var mechanics = forces.Components.Where(c => c.RepairSkill > 0).Select(c => c.Id).ToHashSet();
-            string TypeOf(GroundDesignView d) => (d.Species.Length == 0 ? "Vehicle or gun" : "Soldier") + (d.Components.Any(medics.Contains) ? ", medic" : "") + (d.Components.Any(mechanics.Contains) ? ", mechanic" : "");
+            string TypeOf(GroundDesignView d) => GroundUnitDesigner.KindOf(d) + (d.Components.Any(medics.Contains) ? ", medic" : "") + (d.Components.Any(mechanics.Contains) ? ", mechanic" : "");
             var units = all.Where(d => Shown(d.Name, TypeOf(d), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
             if (units.Count == 0)
             {
@@ -558,7 +558,7 @@ namespace Pulsar4X.Client
             }
             var names = forces.Components.Where(c => !c.ComesWithGun).ToDictionary(c => c.Id, c => c.Name);
             GroundTiles("ground-unit-", units, u => u.Id, u => u.Name, TypeOf,
-                u => (u.CustomHull != null ? "Custom hull, " : "") + string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
+                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
                 "Units already raised from it, and groups that have it, keep it.", (faction, id) => new DeleteGroundDesignCommand(faction, id));
         }
 

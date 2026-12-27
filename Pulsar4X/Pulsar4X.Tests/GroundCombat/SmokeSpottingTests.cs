@@ -110,11 +110,11 @@ public class SmokeSpottingTests
         field.Rules.Beats = 5;
         double HitsPerRound(double smoke)
         {
-            var shots = Shots(Enumerable.Range(1, 150).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "anti-tank-gun-team", 2500) }, new[] { Group(field, 101, "supply-column", 3000) }), _ => smoke))), 1);
+            var shots = Shots(Enumerable.Range(1, 150).Select(seed => field.Runner.Run(Under(field, Setup(seed, new[] { Group(field, 1, "anti-tank-gun-team", 2750) }, new[] { Group(field, 101, "supply-column", 3000) }), _ => smoke))), 1);
             return shots.Sum(s => s.Hits) / (double)shots.Sum(s => s.Rounds);
         }
-        // Smoke of 8 over 500 m is a haze of 40.
-        double clear = HitsPerRound(0), hazy = HitsPerRound(8), expected = 1 - (1 - field.Rules.Smoke.HitShare) * 0.4;
+        // Smoke of 16 over 250 m is a haze of 40.
+        double clear = HitsPerRound(0), hazy = HitsPerRound(16), expected = 1 - (1 - field.Rules.Smoke.HitShare) * 0.4;
         TestContext.Out.WriteLine(FormattableString.Invariant($"hits for a round {clear:0.0000}, in thin smoke {hazy:0.0000}"));
         Assert.That(hazy / clear, Is.EqualTo(expected).Within(0.12));
     }
@@ -174,7 +174,7 @@ public class SmokeSpottingTests
                 var design = data.GroundDesigns[id];
                 Assert.That(design.Components.Count(c => c == item), Is.EqualTo(1), id);
                 Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, id);
-                var without = new GroundDesignBlueprint { UniqueID = id, Name = design.Name, Species = design.Species, Components = design.Components.Where(c => c != item).ToList() };
+                var without = new GroundDesignBlueprint { UniqueID = id, Name = design.Name, Species = design.Species, Components = design.Components.Where(c => c != item).ToList(), CustomHull = design.CustomHull };
                 Assert.That(GroundSceneBuilder.Build(design, data).Scene.SceneHash, Is.EqualTo(GroundSceneBuilder.Build(without, data).Scene.SceneHash), "it is hit as before");
             }
         }

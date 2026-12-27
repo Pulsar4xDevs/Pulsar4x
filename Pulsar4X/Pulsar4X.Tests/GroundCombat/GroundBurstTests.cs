@@ -82,8 +82,9 @@ public class GroundBurstTests
         Add(kit);
         _field.Data.GroundComponents["howitzer-105mm"].Round = Explosive;
         _field.Data.GroundComponents["howitzer-105mm"].AlsoFires = new() { Fragments };
-        foreach (var box in _field.Data.GroundDesigns.Values.Where(d => d.Components.Contains("howitzer-105mm")))
-            box.Components = box.Components.Where(c => !c.StartsWith("shell-box-105mm")).Append("launcher-he-load").Append("launcher-frag-load").ToList();
+        foreach (var design in _field.Data.GroundDesigns.Values.Where(d => d.Components.Contains("howitzer-105mm")).ToList())
+            _field.Data.GroundDesigns[design.UniqueID] = GroundDesigner.Draft(new GroundDesignSpec(design.Name, "", design.Components.Where(c => !c.StartsWith("shell-box-105mm")).Append("launcher-he-load").Append("launcher-frag-load").ToList(), 1)
+                { CustomHull = design.CustomHull!.Asked }, _field.Data, design.UniqueID, 1);
         string battery = _field.Data.GroundGroups.Values.First(g => g.Members.Keys.Any(d => _field.Data.GroundDesigns[d].Components.Contains("howitzer-105mm"))).UniqueID;
         var terrain = _field.Terrain(1);
         GroupState Of(int id, string group, Vec2d at, double facing, double level) => GroupState.Fresh(id, _field.Data.GroundGroups[group], 1, at, facing, level, _field.Runner);

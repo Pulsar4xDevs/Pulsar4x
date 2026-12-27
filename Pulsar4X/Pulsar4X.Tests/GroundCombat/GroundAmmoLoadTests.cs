@@ -36,6 +36,7 @@ public class GroundAmmoLoadTests
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _start = Save(created.game);
@@ -61,6 +62,9 @@ public class GroundAmmoLoadTests
 
     GroundDesignStats Look(string species, IEnumerable<string> parts, params string[] picked)
         => _server.PreviewGroundDesign(_session, new GroundDesignSpec("Test", species, parts.ToList(), 1) { AmmoPickedFor = picked });
+
+    /// <summary>As it is in the data, on the table.</summary>
+    static GroundDesignSpec SpecOf(GroundDesignBlueprint design, string name = "Test") => new(name, design.Species, design.Components.ToList(), 0) { CustomHull = design.CustomHull?.Asked };
 
     /// <summary>The id of a design that is saved with a group of <paramref name="members"/>.</summary>
     string Saved(string name, string species, IEnumerable<string> parts, int members, params string[] picked)
@@ -106,18 +110,18 @@ public class GroundAmmoLoadTests
         foreach (var (id, design) in Data.GroundDesigns.Where(d => d.Value.OwnerFactionId == null).ToList())
         {
             double kg = design.Components.Sum(c => Data.GroundComponents[c].MassKg);
-            var again = Look(design.Species, design.Components);
+            var again = _server.PreviewGroundDesign(_session, SpecOf(design));
             Assert.That(again.Problem, Is.Empty, id);
             Assert.That(again.KitKg, Is.EqualTo(ArmyRaising.CostOf(design, Data).KitKg).Within(1e-6), id);
             Assert.That(again.Ammo.SelectMany(a => a.Packs).Sum(p => p.Count), Is.EqualTo(design.Components.Count - WithoutAmmo(id).Count()), id);
             Assert.That(again.Ammo.SelectMany(a => a.Packs), Has.All.Matches<GroundAmmoPackView>(p => p.Most >= p.Count), id);
 
-            string copied = Saved("Copy of " + id, design.Species, design.Components, 0);
+            string copied = _server.SubmitCommand(_session, new SaveGroundDesignCommand(_red, SpecOf(design, "Copy of " + id))).CommandId!;
             var copy = Data.GroundDesigns[copied];
             Assert.That(copy.Components, Is.EquivalentTo(design.Components), id);
             Assert.That(copy.Components.Sum(c => Data.GroundComponents[c].MassKg), Is.EqualTo(kg).Within(1e-6), id);
             Assert.That(_game.GroundCombat.Runner.FullAmmo(new Dictionary<string, int> { [copy.UniqueID] = 1 }), Is.EquivalentTo(_game.GroundCombat.Runner.FullAmmo(new Dictionary<string, int> { [id] = 1 })), id);
-            if (id != "field-howitzer-smoke")
+            if (id is not ("field-howitzer-smoke" or "lift-gunship"))
                 Assert.That(GroundDesigner.Draft(new GroundDesignSpec("", design.Species, WithoutAmmo(id).ToList(), 0), Data, "x", _red).Components, Is.EquivalentTo(design.Components), id);
         }
         Assert.That(BattleAmmo(_game, "tank-squad").Where(a => a.Key.StartsWith("round-75mm") || a.Key == "round-machine-gun").Select(a => (a.Key, a.Value / Data.GroundGroups["tank-squad"].Members["tank"])),
@@ -128,21 +132,19 @@ public class GroundAmmoLoadTests
     public void AVehicleWithALighterOrHeavierLoad_WeighsAndFiresThatMuch_AlsoAfterALoad()
     {
         var bare = WithoutAmmo("tank").Append("machine-gun-belts").ToList();
-        double Kg(IEnumerable<string> parts) => Look("", parts).KitKg;
+        // The hull is as large as it takes to go round them.
+        double Kg(IEnumerable<string> parts) => Look("", parts) is var look ? look.KitKg - look.Hull!.MassKg : 0;
         var light = bare.Append("shell-rack-75mm-he").ToList();
         int most = Pack(Look("", light), "shell-rack-75mm-he").Most;
         TestContext.Out.WriteLine($"{most} racks; {Look("", light).AmmoRoom}");
-        Assert.That(most, Is.GreaterThan(4));
+        Assert.That(most, Is.EqualTo(40), "a hull grows with what is in it, up to a point");
         var heavy = bare.Concat(Of("shell-rack-75mm-he", most)).ToList();
         Assert.That(Look("", light).Problem, Is.Empty);
         Assert.That(Kg(light), Is.EqualTo(Kg(bare) - 2 * 145 - 160).Within(1e-6), "two sabot racks and one of fragmentation shells less than the standard load");
         Assert.That(Look("", heavy).Problem, Is.Empty);
         Assert.That(Kg(heavy), Is.EqualTo(Kg(light) + (most - 1) * 160).Within(1e-6));
 
-        // One more is too many, and that is said.
-        var over = Look("", heavy.Append("shell-rack-75mm-he"));
-        Assert.That(over.Problem, Does.Contain("does not fit: no bay that takes Ammunition has room"));
-        Assert.That((Pack(over, "shell-rack-75mm-he").Count, Pack(over, "shell-rack-75mm-he").Most), Is.EqualTo((most + 1, most)));
+        Assert.That(Look("", heavy).Hull!.MassKg, Is.GreaterThan(Look("", light).Hull!.MassKg));
 
         string lights = Saved("Light load", "", light, 2), heavies = Saved("Heavy load", "", heavy, 2);
         foreach (var game in new[] { _game, Game.Load(new MemoryStream(Save(_game))) })

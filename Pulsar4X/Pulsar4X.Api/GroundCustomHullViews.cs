@@ -27,7 +27,7 @@ public enum GroundEnginePlace : byte
 public sealed record GroundPartPlace(string Component, int Number, double XM, double YM, double ZM);
 
 /// <summary>
-/// A hull that is wrapped round the parts of a design, in place of a chassis among its components. The parts are arranged by themselves, all but
+/// The hull that is wrapped round the parts of a vehicle. The parts are arranged by themselves, all but
 /// those in <see cref="Places"/>. The outside follows from where they are.
 /// </summary>
 public sealed record GroundCustomHullSpec

@@ -203,11 +203,26 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-28, job small-arms-amr-tuning. A 13 mm armour-piercing shot got through the 16 mm side of the `troop-carrier` with some 5 kJ left and did nothing, for two reasons: the crew took the wreck energy of a vehicle (3000 J/kg), and in the flat plan the tracks stood in the way of nearly every shot at the side. Now the crew takes that of a person, and a level shot meets only the parts at its own height: 22 % of the hits wound somebody (DamageSim3D: 16 %). What it did to larger guns is in [ground-combat-tables.md](design/ground-combat-tables.md#scenes). `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot`.
 
+### Two ground kit tests fail since there are aircraft (fixed)
+
+2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
+
 ## Open
 
-### Two ground kit tests fail since there are aircraft
+### The Ground Unit Designer has no fixed hulls: what that left
 
-Seen 28 December 2026 beside the custom hulls, which touch neither the code nor the data they check; not run on a clean 544d5723f. `GroundKitEngineTests.AnEngineThatIsTooBig_...` expects five chassis for an engine and gets ten: the aircraft and the anti-aircraft truck are not in its list. `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`: the attack rotorcraft has one box of each 30 mm belt, and `GroundDesigner.AmmoOf` says that none fits (`Most` 0), so the slider warns of too many. It looks as if `Most` puts the kind it counts last, where `GroundPlacer` finds no room for it in that order.
+2026-12-28, job ground-combat-unit-designer-overhaul. Every vehicle and aircraft gets a hull wrapped round its parts, and the game data have eight basic designs, eight groups and six formations ([ground-combat-tables.md](design/ground-combat-tables.md#hulls)). The twelve Hull components and the designs, groups and formations that are gone were taken out of `groundCombat.json`; `RetiredRoster` in the tests has the like of them for the rules that the basic ones do not touch (lasers, medics, towed guns, rotors, thrusters).
+
+- A saved game has its own copy of the data, so its old designs load and fight as they did. On the table their parts get a new hull. Not tried on a save of Jon's.
+- A saved faction profile whose design names a removed hull does not get that design in a new game.
+- Low chassis were spotted from less far (`SpottedShare`, 0.75 for the light tank's). No hull has that now; only its size counts.
+- On the Simple engine 75 mm armour-piercing shot does nothing to the front or sides of the basic tank, and hurts its crew now and then from behind. On DamageSim3D, the default, it does harm from every side.
+- In the Ground Combat Test start there are no lasers, forward observers or towed guns any more, because no basic design has them.
+- Defaults chosen: a click on a saved design replaces what is on the table without asking, as before; a copy is named "<name> copy"; a new vehicle has medium armour, and a new aircraft 1.2 mm of steel; at most 40 ammunition packs of a kind.
+
+### The AI turns a relief army round on its way to a battle
+
+2026-12-28, job ground-combat-unit-designer-overhaul. In the Ground Combat Test start the "Dune Reserve" never reaches the battle: `NpcGroundCombatAi.RunBody` (step 3) sees the player's relief march at the enemy's camp, finds no defender there, and sends the first free army home, although that one is 10 km from the battle and would be in it 20 minutes later. So `GroundCombatTestStartTests.AClashIsThereToPlayBack_...` fails at "the second armies have come", with both seeds. Nothing in that rule reads the designs, and that job did not touch it; not run on the commit before. An army that is about to join a battle could count as committed.
 
 ### PlainTextTests finds six raw ImGui format calls after the ground combat merge
 

@@ -66,7 +66,7 @@ public partial class AirforceTests
         }
         var bands = new[] { GroundAirBand.Low, GroundAirBand.Medium, GroundAirBand.High };
         var guns = bands.Select(b => Fired("anti-air-gun-section", b)).ToList();
-        var missiles = bands.Select(b => Fired("surface-to-air-section", b)).ToList();
+        var missiles = bands.Select(b => Fired("anti-air-section", b)).ToList();
         TestContext.Out.WriteLine($"guns {string.Join(", ", guns)}\nmissiles {string.Join(", ", missiles)}");
         Assert.That(guns[0].Hits, Is.Positive);
         Assert.That(guns[1].Hits, Is.LessThan(guns[0].Hits / 2), "medium is at the end of their reach");
@@ -241,7 +241,7 @@ public partial class AirforceTests
             return sum;
         }
         var alone = Directed();
-        var missiles = Directed(("surface-to-air-section", new Vec2d(3400, 1800)), ("surface-to-air-section", new Vec2d(3400, 2200)));
+        var missiles = Directed(("anti-air-section", new Vec2d(3400, 1800)), ("anti-air-section", new Vec2d(3400, 2200)));
         TestContext.Out.WriteLine($"alone {alone}, over missiles {missiles}");
         Assert.That(alone.Shelled, Is.GreaterThan(20));
         Assert.That(missiles.Beats, Is.LessThan(0.6 * alone.Beats), "shot down or driven off");

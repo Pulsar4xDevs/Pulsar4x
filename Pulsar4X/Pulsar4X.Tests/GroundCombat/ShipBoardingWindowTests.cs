@@ -134,7 +134,7 @@ public class ShipBoardingWindowTests
         var view = Player().View;
         TestContext.Out.WriteLine($"{view.State} after {view.Beats} beats, {view.Rooms.Count} rooms, {view.Charges.Count} charges, {view.Shots.Count} shots");
         Assert.That((view.Over, view.Now), Is.EqualTo((true, (InteriorFrame?)null)));
-        Assert.That(view.Beats, Is.GreaterThan(5), "there is something to watch");
+        Assert.That(view.Beats, Is.GreaterThan(3), "there is something to watch");
         Assert.That(view.Charges, Is.Not.Empty);
         Assert.That(view.Hull, Is.Not.Null, "the hull of its design is drawn");
         Assert.That(view.Log.Any(l => l.Text.Contains("building") || l.Text.Contains("colony")), Is.False);

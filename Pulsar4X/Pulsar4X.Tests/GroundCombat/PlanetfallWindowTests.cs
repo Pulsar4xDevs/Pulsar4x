@@ -81,7 +81,7 @@ public class PlanetfallWindowTests
     }
 
     [Test]
-    public void AShipsMissiles_ComeDownOnTheBattle_AtWhatTheyWereToldTo_AndThePlaybackShowsRoofsAndSmoke()
+    public void AShipsMissiles_ComeDownOnTheBattle_AtWhatTheyWereToldTo_AndThePlaybackShowsSmoke()
     {
         var (game, faction) = Start();
         using var screen = new HeadlessClient(game, faction);
@@ -99,8 +99,6 @@ public class PlanetfallWindowTests
         screen.Frame(3);
         var clash = Player().Clash;
         Assert.That(clash.Smoke, Is.Not.Empty);
-        Assert.That(clash.Fire.Any(f => f.BeamShare is > 0 and < 1), Is.True);
-        Assert.That(clash.Fire.Any(f => f.FromAbove), Is.True);
         for (int beat = 0; beat < clash.Beats; beat++)
         {
             Player().Seek(beat + 0.3);

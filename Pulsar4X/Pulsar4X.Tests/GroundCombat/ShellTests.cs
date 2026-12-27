@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.GroundCombat;
 
@@ -81,8 +82,8 @@ public class ShellTests
         {
             var field = new ClashTestField();
             if (solid)
-                field.Data.GroundDesigns["tank"].Components = field.Data.GroundDesigns["tank"].Components.Where(c => c != "coaxial-machine-gun" && c != "machine-gun-belts")
-                    .Select(c => c.StartsWith("shell-rack-75mm") ? "shell-rack-75mm" : c == "tank-gun-75mm" ? "gun-75mm" : c).ToList();
+                field.Data.GroundDesigns["tank"] = GroundDesigner.Draft(new GroundDesignSpec("Tank", "", field.Data.GroundDesigns["tank"].Components.Where(c => c != "coaxial-machine-gun" && c != "machine-gun-belts")
+                    .Select(c => c.StartsWith("shell-rack-75mm") ? "shell-rack-75mm" : c == "tank-gun-75mm" ? "gun-75mm" : c).ToList(), 1) { CustomHull = field.Data.GroundDesigns["tank"].CustomHull!.Asked }, field.Data, "tank", 1);
             var ends = Enumerable.Range(1, 100).Select(seed => field.Runner.Run(Range(field, seed, "rifle-section", dugIn))).ToList();
             Assert.That(ends[0].Events.OfType<GroupFired>().Any(f => f.RoundId == Solid), Is.EqualTo(solid));
             return (ends.Average(r => ClashTestField.Out(r.Sides[1])), ends.Average(r => r.Sides[1].End.Average(g => g.Suppression)));

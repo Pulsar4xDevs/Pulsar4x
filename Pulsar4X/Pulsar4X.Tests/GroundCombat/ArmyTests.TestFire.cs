@@ -10,8 +10,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 public partial class ArmyTests
 {
     /// <summary>
-    /// Fire was a button far under the picture that only counted, and nothing was seen of its shots. Pressed here with the mouse, with an
-    /// anti-tank gun as the other design, as a player does.
+    /// Pressed with the mouse, with an anti-tank gun as the other design, as a player does.
     /// </summary>
     [Test]
     public void TestFire_WithAnAntiTankGun_ShowsItsShotInThePicture()
@@ -28,14 +27,13 @@ public partial class ArmyTests
             DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
             screen.Frame(3);
             var designer = GroundUnitDesignWindow.GetInstance().DesignerForTest;
-            foreach (var (name, value) in new (string, object)[] { ("_species", ""), ("_parts", _heavyTank.ToList()), ("_against", "anti-tank-gun") })
+            foreach (var (name, value) in new (string, object)[] { ("_species", ""), ("_flies", false), ("_parts", _heavyTank.ToList()), ("_against", "anti-tank-gun") })
                 typeof(GroundUnitDesigner).GetField(name, HeadlessClient.Any)!.SetValue(designer, value);
             screen.Frame(3);
             bool Fired() => viewer.Shot != null || typeof(GroundDesignViewer).GetField("_firing", HeadlessClient.Any)!.GetValue(viewer) != null;
-            // Down past the picture, till the button is met.
-            for (float y = 530; y < 660 && !Fired(); y += 8)
-                screen.Click(1020, y);
-            Assert.That(Fired(), Is.True, "the button is under the picture");
+            screen.Click("tab-Test Fire");
+            screen.Click("fire");
+            Assert.That(Fired(), Is.True);
             for (int i = 0; i < 1200 && viewer.Shot == null; i++)
             {
                 Thread.Sleep(50);

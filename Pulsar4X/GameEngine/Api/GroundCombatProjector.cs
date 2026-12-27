@@ -163,7 +163,7 @@ internal sealed partial class GroundCombatProjector
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)
                 {
-                    Deleted = d.Deleted, CustomHull = d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? d.Components.Select(c => data.GroundComponents[c]).Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs)
+                    Deleted = d.Deleted, CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? d.Components.Select(c => data.GroundComponents[c]).Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs)
                         : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.Components.Select(c => data.GroundComponents[c]), d.Species != ""), _game.GroundCombat.Rules.Clash!),
                     Seats = d.Components.Sum(c => data.GroundComponents[c].Seats), HasEngine = d.Components.Any(c => data.GroundComponents[c].Kind == Blueprints.GroundComponentKind.Engine),
