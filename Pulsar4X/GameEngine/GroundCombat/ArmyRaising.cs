@@ -32,11 +32,23 @@ public static class ArmyRaising
         var parts = design.Components.Select(id => data.GroundComponents[id]).ToList();
         var goods = new SortedDictionary<string, double>(StringComparer.Ordinal);
         foreach (var part in parts)
-            // Supplies are mostly ammunition, whatever they are packed in.
-            if (rules != null && rules.GoodsPerKg.TryGetValue(ClashRunner.SuppliesOf(part) > 0 ? GroundComponentKind.Ammunition : part.Kind, out var perKg))
-                foreach (var (good, share) in perKg)
-                    goods[good] = goods.GetValueOrDefault(good) + share * part.MassKg;
+            foreach (var (good, kg) in GoodsOf(part, rules))
+                goods[good] = goods.GetValueOrDefault(good) + kg;
         return new ArmyCost(design.Species != "" ? 1 : parts.Count(p => p.Kind == GroundComponentKind.Crew), goods, parts.Where(p => p.Kind != GroundComponentKind.Crew).Sum(p => p.MassKg));
+    }
+
+    /// <summary>Kilograms of each cargo good that a component takes; none when the data have no rules for it.</summary>
+    internal static Dictionary<string, double> GoodsOf(GroundComponentBlueprint part, GroundRaisingRulesBlueprint? rules)
+    {
+        var goods = new Dictionary<string, double>();
+        // Supplies are mostly ammunition, whatever they are packed in.
+        if (rules == null || !rules.GoodsPerKg.TryGetValue(ClashRunner.SuppliesOf(part) > 0 ? GroundComponentKind.Ammunition : part.Kind, out var perKg))
+            return goods;
+        foreach (var (good, share) in perKg)
+            goods[good] = share * part.MassKg;
+        foreach (var (good, kg) in part.ExtraGoods)
+            goods[good] = goods.GetValueOrDefault(good) + kg;
+        return goods;
     }
 
     public static ArmyCost CostOf(GroundGroupBlueprint group, ModDataStore data) => Sum(group.Members.Select(m => (CostOf(data.GroundDesigns[m.Key], data), m.Value)));

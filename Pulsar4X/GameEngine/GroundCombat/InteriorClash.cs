@@ -492,7 +492,7 @@ public sealed class InteriorClash
                 double worth = 0;
                 foreach (var (piece, members) in kinds)
                 {
-                    worth += chance * (beam ? GroundBeams.HitShare(through, bands) : 1) * members.Count / target.Alive.Count * Mean(shell, piece, beam ? GroundBeams.Band(through, bands, 0.5) : 0);
+                    worth += chance * (beam ? GroundBeams.HitShare(through, bands) : 1) * members.Count / target.Alive.Count * Mean(shell, piece, beam ? GroundBeams.Band(through, bands, 0.5) : 0) * ClashState.PelletsOn(shell.Round, piece.FrontM2 * shown, range);
                     if (shell.Fragment != null)
                         worth += members.Count * (FragmentChance(shell.Round.Burst!, piece) * Mean(shell.Fragment, piece, 0) + BlastChance(shell.Round.Burst!) * (1 + _rules.ChargeOutShare) / 2);
                 }
@@ -518,17 +518,23 @@ public sealed class InteriorClash
                     // What smoke does to a laser comes on top of what it does to whoever aims.
                     bool beam = round.Beam != null;
                     int hits = ClashState.Binomial(rounds, chance * (beam ? GroundBeams.HitShare(through, bands) : 1), u.Random.NextDouble());
-                    void Hit(ClashRunner.Shell with, List<int> members, int band)
+                    void Hit(ClashRunner.Shell with, List<int> members, int band, bool aimed = false)
                     {
                         int member = members[u.Random.Next(members.Count)];
                         var duel = _of._runner.DuelOf(with, target.Pieces[member]);
                         _coarse |= duel.Coarse;
                         var row = duel.Rows[View(), band];
-                        var (effect, shot) = row.DrawShot(u.Random.NextDouble());
-                        u.Hits.Add((target.Index, member, round.UniqueID, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+                        // The pellets of a cartridge of buckshot hit the same man.
+                        int pellets = aimed && round.Pellets > 1 ? (int)(ClashState.PelletsOn(round, target.Pieces[member].FrontM2 * shown, range) + u.Random.NextDouble()) : 1;
+                        for (int i = 0; i < pellets; i++)
+                        {
+                            var (effect, shot) = row.DrawShot(u.Random.NextDouble());
+                            u.Hits.Add((target.Index, member, round.UniqueID, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+                        }
+                        hits += pellets - 1;
                     }
-                    for (int i = 0; i < hits; i++)
-                        Hit(shell, target.Alive, beam ? GroundBeams.Band(through, bands, u.Random.NextDouble()) : 0);
+                    for (int i = 0, struck = hits; i < struck; i++)
+                        Hit(shell, target.Alive, beam ? GroundBeams.Band(through, bands, u.Random.NextDouble()) : 0, aimed: true);
                     if (shell.Fragment != null)
                     {
                         foreach (var (piece, members) in kinds)

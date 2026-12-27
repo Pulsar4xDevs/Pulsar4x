@@ -271,7 +271,7 @@ public static class GroundDesigner
             foreach (string id in gun.AlsoFires.Prepend(gun.Round))
                 if (data.GroundRounds.TryGetValue(id, out var round) && Rounds(parts, id) is var count and > 0)
                     Add("Weapons", "   " + round.Name, round.Beam is { } beam ? $"{count} pulses of {Energy(beam.EnergyJ)}; smoke weakens it" : round.Smoke > 0 ? $"{count} rounds, laid on enemies with lasers, and before enemies who could stop an advance over open ground; the smoke hides who is in it or behind it{(round.BlocksThermal ? ", from thermal sights too" : "")}"
-                        : $"{count} rounds, {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
+                        : $"{count} rounds, {(round.Pellets > 1 ? $"{round.Pellets} pellets each, " : "")}{round.MuzzleSpeedMs:0} m/s, {Energy(round.Pellets * round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
         }
 
         var items = parts.Where(IsEquipment).ToList();

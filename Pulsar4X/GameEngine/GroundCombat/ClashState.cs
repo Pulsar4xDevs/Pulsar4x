@@ -1292,18 +1292,25 @@ internal sealed class ClashState
         var (shell, at, _) = BestRound(g, target, aimedAt, range, weapon);
         var round = shell!.Round;
         int rounds = Math.Min(most, g.Ammo[round.UniqueID]);
-        void Hit(ClashRunner.Shell with, List<int> members, int view, int band)
+        void Hit(ClashRunner.Shell with, List<int> members, int view, int band, int pellets = 1)
         {
             int member = members[g.Random.Next(members.Count)];
             var duel = DuelOf(with, target.Pieces[member]);
             _coarse |= duel.Coarse;
             var row = duel.Rows[view, band];
-            var (effect, shot) = row.DrawShot(g.Random.NextDouble());
-            g.Hits.Add((target.Index, member, round.UniqueID, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+            for (int i = 0; i < pellets; i++)
+            {
+                var (effect, shot) = row.DrawShot(g.Random.NextDouble());
+                g.Hits.Add((target.Index, member, round.UniqueID, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+            }
         }
-        int hits = Binomial(rounds, at.HitChance, g.Random.NextDouble());
-        for (int i = 0; i < hits; i++)
-            Hit(shell, target.Kinds[aimedAt].Members, at.View, round.Beam == null ? at.Band : GroundBeams.Band(Math.Exp(-at.Slowing), _runner.Rules.SpeedBands, g.Random.NextDouble()));
+        int struck = Binomial(rounds, at.HitChance, g.Random.NextDouble()), hits = 0;
+        for (int i = 0; i < struck; i++)
+        {
+            int pellets = round.Pellets > 1 ? (int)(at.Pellets + g.Random.NextDouble()) : 1;
+            Hit(shell, target.Kinds[aimedAt].Members, at.View, round.Beam == null ? at.Band : GroundBeams.Band(Math.Exp(-at.Slowing), _runner.Rules.SpeedBands, g.Random.NextDouble()), pellets);
+            hits += pellets;
+        }
         if (shell.Fragment != null)
             // They fly at everyone in the group, whoever the shell was meant for.
             foreach (var (piece, members) in target.Kinds)
@@ -1408,7 +1415,7 @@ internal sealed class ClashState
             foreach (var profile in weapon.Gun.Profiles.Count == 0 ? Straight : weapon.Gun.Profiles)
             {
                 var at = AimAt(g, e, aimedAt, range, shell.Round, weapon.Gun, profile);
-                double worth = at.HitChance * DuelOf(shell, aimedAt).Worth[at.View, at.Band];
+                double worth = at.HitChance * at.Pellets * DuelOf(shell, aimedAt).Worth[at.View, at.Band];
                 if (shell.Fragment != null)
                     foreach (var (piece, members) in e.Kinds)
                         worth += AimAt(g, e, piece, range, shell.Round, weapon.Gun, profile).FragmentChance * members.Count * DuelOf(shell.Fragment, piece).Worth[at.View == 1 ? 0 : at.View, 0];
@@ -1421,10 +1428,12 @@ internal sealed class ClashState
 
     static readonly List<AttackProfile> Straight = new() { AttackProfile.Direct };
 
+    /// <param name="HitChance">Of one round; of buckshot, that any of its pellets hit.</param>
+    /// <param name="Pellets">How many pellets then hit the same target, on average: 1 for anything but buckshot.</param>
     /// <param name="FragmentChance">For a shell that bursts, the chance for each member that one round's fragments hit it.</param>
     /// <param name="View">Row of the duel table (<see cref="ClashRunner.Duel"/>).</param>
     /// <param name="Slowing">The speed left is e to minus this, of the muzzle speed; for a laser, the energy left.</param>
-    readonly record struct Aim(double HitChance, double FragmentChance, int View, int Band, double Slowing, double SuppressionShare, AttackProfile Profile);
+    readonly record struct Aim(double HitChance, double FragmentChance, int View, int Band, double Slowing, double SuppressionShare, AttackProfile Profile, double Pellets);
 
     /// <summary>What one round of a group finds at a member of another: chance to hit, side met, speed left.</summary>
     Aim AimAt(Group g, Group e, ClashRunner.Piece piece, double range, GroundRoundBlueprint round, GroundComponentBlueprint gun, AttackProfile profile)
@@ -1448,8 +1457,9 @@ internal sealed class ClashState
         double fragments = round.Burst == null ? 0 : Math.Min(1, area * GroundBursts.HitsPerM2(round.Burst, _rules) * (dugIn ? round.Burst.DugInShare[level] : 1));
         if (dugIn && !above)
             area *= _rules.DugInExposure[level];
-        double spread = gun.SpreadMrad / 1000 * range, place = piece.IsPerson ? _rules.PersonPlaceErrorM : _rules.VehiclePlaceErrorM;
-        double hit = 1 - Math.Exp(-area / (2 * Math.PI * (spread * spread + place * place)));
+        // Each pellet has the same chance. They fly close together, so that they come as fewer hits of several each.
+        double pellets = PelletsOn(round, area, range);
+        double hit = HitChance(area, gun, round, range, piece.IsPerson, g.Moved, _rules) * round.Pellets / pellets;
 
         // As in a room, whoever aims through smoke hits less.
         double aim = 1 - (1 - _rules.Smoke.HitShare) * Haze(g, e) / 100;
@@ -1468,7 +1478,26 @@ internal sealed class ClashState
         int band = 0;
         while (slowing > _bandSlowing[band])
             band++;
-        return new Aim(hit, fragments, view, band, slowing, dugIn && !above ? _rules.DugInSuppression[level] : 1, profile);
+        return new Aim(hit, fragments, view, band, slowing, dugIn && !above ? _rules.DugInSuppression[level] : 1, profile, pellets);
+    }
+
+    /// <summary>The chance that one round, or one pellet of buckshot, hits a target that shows this area, in clear air.</summary>
+    /// <param name="moved">The shooters are on the move: scopes and bipods are of no use to them.</param>
+    internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules)
+    {
+        double spread = (moved && gun.MovingSpreadMrad > 0 ? gun.MovingSpreadMrad : gun.SpreadMrad) / 1000 * range, pattern = round.PatternMrad / 1000 * range;
+        double place = (person ? rules.PersonPlaceErrorM : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
+        return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern)));
+    }
+
+    /// <summary>How many pellets of a cartridge hit a target that shows this area when it is in the middle of the pattern: at least 1, and all of them close by.</summary>
+    internal static double PelletsOn(GroundRoundBlueprint round, double areaM2, double range)
+    {
+        if (round.Pellets <= 1)
+            return 1;
+        // The width of the load as it leaves the barrel, and what it opens by.
+        double pattern = 0.01 + round.PatternMrad / 1000 * range;
+        return Math.Max(1, round.Pellets * (1 - Math.Exp(-areaM2 / (2 * Math.PI * pattern * pattern))));
     }
 
     /// <summary>What the air does to solid shot over a distance (<see cref="Aim.Slowing"/>).</summary>

@@ -442,7 +442,8 @@
       "CartridgeKg": 0.012,
       "MuzzleSpeedMs": 940,
       "DragCoefficient": 0.3,
-      "Material": "round-steel"
+      "Material": "round-lead",
+      "WoundShare": 1.15
     }
   },
   {
@@ -524,7 +525,8 @@
       "CartridgeKg": 0.026,
       "MuzzleSpeedMs": 840,
       "DragCoefficient": 0.3,
-      "Material": "round-steel"
+      "Material": "round-lead",
+      "WoundShare": 1.15
     }
   },
   {
@@ -694,7 +696,7 @@
       "Kind": "WornArmour",
       "MassKg": 9,
       "Layers": [
-        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 12, "GapMm": 2 }
+        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 6, "GapMm": 2 }
       ]
     }
   },
@@ -758,8 +760,8 @@
       "Kind": "WornArmour",
       "MassKg": 15,
       "Layers": [
-        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 18, "GapMm": 2 },
-        { "Zones": [ "Broadside" ], "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2 }
+        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 9.5, "GapMm": 2 },
+        { "Zones": [ "Broadside" ], "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 }
       ]
     }
   },
@@ -796,7 +798,7 @@
       "Kind": "WornArmour",
       "MassKg": 4.1,
       "Layers": [
-        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 12, "GapMm": 2 }
+        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 6, "GapMm": 2 }
       ]
     }
   },
@@ -808,7 +810,7 @@
       "Kind": "WornArmour",
       "MassKg": 6,
       "Layers": [
-        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 18, "GapMm": 2 }
+        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 9.5, "GapMm": 2 }
       ]
     }
   },
@@ -832,7 +834,7 @@
       "Kind": "WornArmour",
       "MassKg": 5.5,
       "Layers": [
-        { "Area": "limbs", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2 }
+        { "Area": "limbs", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 }
       ]
     }
   },

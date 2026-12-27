@@ -213,6 +213,12 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.
 
+### On the Simple engine no small arm can harm a vehicle, not even through a pierced side
+
+2026-12-27. A 13 mm armour-piercing shot gets through the 16 mm side of the `troop-carrier` with some 5 kJ left, and does nothing: `SimpleWreckEnergyOfVehicleJPerKg` (3000)
+goes for the crew as well, so to wound an 80 kg crewman takes 24 kJ. The same for a truck's cab. Ground combat always uses Simple with the DamageSim3D 0.9.0 in `lib`.
+Crew at the wreck energy of a person (500) would change every gun's table against every vehicle, so it needs a balance pass of its own.
+
 ### Slugs that skip off the air still strike a colony with all their energy
 
 2026-12-24, job ground-combat-slice3. A slug fired from low orbit at a colony near the horizon comes in at less than about 6°. `AtmosphericEntry` then ends with it climbing out of the air again (`EndAltitudeM` > 0, `AirBurst` false), and `GroundStrike.ThroughTheAir` passes that on as a round that landed: a 45 kg slug at 11.5 km/s, 2.9 GJ, where one at 7° lands with 0.05 MJ. Battles leave such rounds out (`BattleStrikes.Land`). Colony strikes were left alone, because that job was told not to change them.

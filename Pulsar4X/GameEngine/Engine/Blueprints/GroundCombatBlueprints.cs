@@ -136,6 +136,23 @@ namespace Pulsar4X.Blueprints
         public double CartridgeKg { get; set; }
         public double MuzzleSpeedMs { get; set; }
         public double DragCoefficient { get; set; }
+        /// <summary>
+        /// For buckshot: how many pellets a cartridge throws. <see cref="CalibreMm"/>, <see cref="MassKg"/> and the duel tables are then those of one
+        /// pellet, and <see cref="CartridgeKg"/> and what ammunition counts are of the whole cartridge.
+        /// </summary>
+        public int Pellets { get; set; } = 1;
+        /// <summary>For buckshot: how far the pellets fly apart (one sigma, thousandths of a radian), on top of the spread of the gun.</summary>
+        public double PatternMrad { get; set; }
+        /// <summary>
+        /// What armour takes out of it in the Simple engine, against plain steel shot of its calibre: less than 1 for a hard core that is thinner
+        /// than the bore. DamageSim3D goes by <see cref="Material"/> and calibre and does not read it.
+        /// </summary>
+        public double ArmourShare { get; set; } = 1;
+        /// <summary>
+        /// What it does to the parts of a person, against plain steel shot of the same energy, in every damage engine: more than 1 for lead that
+        /// flattens, less for a hard core that goes straight through. Nothing to vehicles.
+        /// </summary>
+        public double WoundShare { get; set; } = 1;
         /// <summary>A particle material (PartMat) id.</summary>
         public string Material { get; set; } = "";
         /// <summary>Multiplies the suppression of the gun that fires it (<see cref="GroundComponentBlueprint.SuppressionPerRound"/>).</summary>
@@ -287,6 +304,15 @@ namespace Pulsar4X.Blueprints
         public double FlightSpeedMs { get; set; }
         /// <summary>Gun only: spread of its shots in a fight (one sigma, thousandths of a radian), aiming errors included.</summary>
         public double SpreadMrad { get; set; }
+        /// <summary>Gun only: its <see cref="SpreadMrad"/> in a beat in which its group moves, when neither a bipod nor a scope is of use. 0: the same.</summary>
+        public double MovingSpreadMrad { get; set; }
+        /// <summary>
+        /// Gun only: how far off its shooters are about where a target is that they hardly see, against plain sights
+        /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorM"/>). Less than 1 for a scope, and only from a halt.
+        /// </summary>
+        public double PlaceErrorShare { get; set; } = 1;
+        /// <summary>Kilograms of cargo goods that it takes on top of those that its weight does (<see cref="GroundRaisingRulesBlueprint.GoodsPerKg"/>): for fine work that weighs little.</summary>
+        public Dictionary<string, double> ExtraGoods { get; set; } = new();
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
         /// <summary>

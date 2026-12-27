@@ -96,7 +96,9 @@ stretches of the body's length, each with the sides of it that belong to the are
 back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
 without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
 
-One hit of a rifle from ahead, share of the hits, each over the uniform:
+One hit of a rifle from ahead, share of the hits, each over the uniform. It was measured on DamageSim3D with steel bullets and plates of 12 mm (torso)
+and 8 mm (limbs). Since then [ball is lead](ground-kit-templates.md#small-arms), torso plates are 6 mm, or 9.5 mm for the heavy ones, and limb plates 5 mm;
+measure it again when the DamageSim3D in `lib` takes ground targets:
 
 | Worn | Out of the fight | Cannot walk | Hurt or worse |
 |---|---|---|---|

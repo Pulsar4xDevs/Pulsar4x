@@ -27,8 +27,8 @@ soldier carries it, as for the weapons of the game data.
 
 ## The weapon templates
 
-- **Chemical Slugthrower**, 4.5 to 155 mm: calibre, barrel length, propellant charge, loading, rate of fire, indirect fire, and ball,
-  armour-piercing, sabot, high-explosive, fragmentation and smoke rounds. Muzzle speed comes from the energy of the propellant (4 MJ/kg), of
+- **Chemical Slugthrower**, 4.5 to 155 mm: calibre, barrel length, propellant charge, loading, rate of fire, [optics and support](#small-arms),
+  indirect fire, and ball, buckshot, armour-piercing, sabot, high-explosive, fragmentation and smoke rounds. Muzzle speed comes from the energy of the propellant (4 MJ/kg), of
   which a longer barrel uses more; recoil from the momentum of shot and gas; the mount from the recoil. A direct shot reaches as far as air
   drag leaves it fast enough. A howitzer lobs to about a third of the range it would have without air.
 - **Energy Weapon**: pulse energy and length, wavelength, aperture, focus distance, firing rate, capacitor reserve. The spot is that of a
@@ -39,6 +39,46 @@ soldier carries it, as for the weapons of the game data.
 A soldier can carry a weapon of at most 20 kg that kicks with at most 75 N s, or a laser of at most 20 kg with a lens of at most 150 mm. Rails
 are at most 1.2 m for that. Heavier ones go in a vehicle or on a carriage, and have the size of a gun there: whether one fits is up to the bay of
 the chassis.
+
+### Small arms
+
+**Rate of fire.** `RoundsPerMinute` is what fights use, not a limit: `RoundsPerBeat` is 5 times it, for a beat of 5 minutes (`Clash.BeatMinutes`). A group
+that moves or is suppressed fires half of it, a pinned one a quarter. Inside, a weapon fires `Interior.FireRateFactor` (6) times as fast. The
+line *Limit of the loading* only says how far the slider may go with that loading and those cartridges.
+
+**Optics and support** are for a weapon that a soldier carries. A vehicle or carriage aims and steadies its gun already, so there they do and weigh
+nothing. The defaults, iron sights and no support, change nothing.
+
+| | Weight | Precision parts | Spread | Place error | On the move |
+|---|---|---|---|---|---|
+| Red dot | 0.25 kg | 0.5 kg | x 0.85 | x 0.9 | spread x 0.85 |
+| Magnified scope | 0.7 kg | 2 kg | x 0.45 | x 0.6 | nothing |
+| Ballistic optic | 1.1 kg | 5 kg | x 0.3 | x 0.45 | nothing |
+| Bipod | 0.3 kg + 4 % of the gun | | aim x 0.7, rate of fire x 0.4 | | nothing |
+| Tripod | 4 kg + 30 % of the gun | | aim x 0.5, rate of fire x 0.2 | | nothing |
+
+Spread is (14 x aim + 0.7 x rate of fire a minute) x optics, times the barrel's share. The place error is `Clash.PersonPlaceErrorM`: how far off
+shooters are about where a target lies (5 m). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
+Precision parts are cargo goods on top of those by weight (`ExtraGoods`). Fights inside have one chance to hit for all weapons, and take no
+notice of either.
+
+**Ball and armour-piercing.** Ball is lead (`round-lead`). Below 30 mm armour-piercing shot is a hard core in a jacket, more so the smaller the
+bore, fully from 15 mm down. Two shares of a round say what the material alone does not:
+
+- `ArmourShare`: what armour takes out of it, against full-calibre steel shot. 0.2 for armour-piercing at 5.5 mm, 0.44 at 13 mm, 1 from 30 mm.
+  Only the Simple engine reads it, which knows neither the hardness nor the core of a round.
+- `WoundShare`: what it does to the parts of a person, on every engine. Ball 1.15, a pellet 2, a small high-explosive shell 1.5.
+  Armour-piercing up to 9 mm 0.45, which is under the half of a vital part that puts a person out (`LostAtDamage`): one hit wounds, and a second one
+  puts out. It grows to 0.65 at 13 mm and 1 from 20 mm; a sabot dart has 0.05 less. A vehicle takes no notice of it.
+
+**Small bores with large rounds.** Sabot and high explosive begin at 12 mm, fragmentation at 20 mm: a smaller shell has too little case to break up.
+
+**Buckshot**, for 12 to 20 mm and at most 45 calibres of barrel: half as many 8.4 mm pellets as the bore has millimetres. A round with `Pellets` has the
+calibre, weight and duel tables of one pellet. They fly apart by `PatternMrad`, and those that hit all hit the same man (`ClashState.PelletsOn`),
+in the open and inside. Each counts as a hit in the reports, so there can be more hits than rounds. A weapon for buckshot alone has a lighter
+barrel and mount.
+
+A game that was saved before these keeps the template it was saved with, and its plates and rounds: they are there in new games only.
 
 ## The engine templates
 
@@ -136,5 +176,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

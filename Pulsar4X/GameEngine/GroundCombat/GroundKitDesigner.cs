@@ -58,11 +58,12 @@ public static class GroundKitDesigner
         var stats = template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Kit", s.Name, formulas.Text(s.Text))).ToList();
         foreach (var (round, load) in rounds.Zip(ammunition))
             stats.Add(new GroundStatView("Rounds", round.Name, (round.Beam is { } beam ? $"{Energy(beam.EnergyJ)} a pulse, {beam.SpotRadiusM * 2000:0.#} mm spot"
-                : $"{Weight(round.MassKg)} at {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}")
+                : $"{Shot(round)} at {round.MuzzleSpeedMs:0} m/s, {Energy(round.Pellets * round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}")
                 + (round.Burst is { BlastKg: > 0 } burst ? $", bursts like {Weight(burst.BlastKg)} of TNT" : round.Burst != null ? ", bursts" : round.Smoke > 0 ? ", smoke" : "") + $"; {load.Rounds} weigh {Weight(load.MassKg)}"));
         return new Kit(part, rounds, ammunition, stats, problem);
     }
 
+    static string Shot(GroundRoundBlueprint round) => (round.Pellets > 1 ? $"{round.Pellets} pellets of " : "") + Weight(round.MassKg);
     static string Weight(double kg) => kg < 1 ? $"{kg * 1000:0.#} g" : kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.0} t";
     static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
 
@@ -91,10 +92,18 @@ public static class GroundKitDesigner
         {
             Add("Aimed rate of fire", $"{part.RoundsPerBeat / data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.BeatMinutes:0.##} a minute");
             Add("Range", part.Indirect ? $"{part.MinRangeM:#,0} to {part.RangeM:#,0} m over hills, {part.DirectRangeM:#,0} m straight" : $"{part.RangeM:#,0} m");
-            Add("Spread", $"{part.SpreadMrad:0.0} mrad");
+            Add("Spread", $"{part.SpreadMrad:0.0} mrad" + (part.MovingSpreadMrad > 0 ? $", {part.MovingSpreadMrad:0.0} on the move" : ""));
+            if (!part.Indirect && rounds.TryGetValue(part.Round, out var first))
+            {
+                // By the rule of battles, for a man of ordinary size who has gone to ground.
+                var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+                double area = clash.SpotAreaM2 * clash.StillPersonExposure;
+                Add("Hits a still soldier", string.Join("\n", new[] { 100, 300, 600, part.RangeM }.Where(m => m <= part.RangeM).Distinct()
+                    .Select(m => $"{100 * ClashState.HitChance(area, part, first, m, true, false, clash) * first.Pellets / ClashState.PelletsOn(first, area, m):0.0##} % of rounds at {m:0} m")));
+            }
             Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
             Add("Rounds", string.Join("\n", part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]).Select(r => r.Beam is { } beam
-                ? $"{r.Name}: {Energy(beam.EnergyJ)}, {beam.SpotRadiusM * 2000:0.#} mm spot" : $"{r.Name}: {Weight(r.MassKg)} at {r.MuzzleSpeedMs:0} m/s")));
+                ? $"{r.Name}: {Energy(beam.EnergyJ)}, {beam.SpotRadiusM * 2000:0.#} mm spot" : $"{r.Name}: {Shot(r)} at {r.MuzzleSpeedMs:0} m/s")));
             var bursts = part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id])
                 .Select(r => (r.Name, Burst: RoundDamage.BurstOf(part, r, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!))).Where(r => r.Burst != null).ToList();
             if (bursts.Count > 0)
@@ -153,10 +162,7 @@ public static class GroundKitDesigner
         try
         {
             var kit = Make(template, spec, "draft", factionId);
-            var goods = new Dictionary<string, double>();
-            if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } raising && raising.GoodsPerKg.TryGetValue(kit.Part.Kind, out var perKg))
-                foreach (var (good, share) in perKg)
-                    goods[good] = share * kit.Part.MassKg;
+            var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
             if (kit.Part.Kind == GroundComponentKind.Engine)
                 kit.Stats.AddRange(Chassis(kit.Part, data, factionId));
             return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)

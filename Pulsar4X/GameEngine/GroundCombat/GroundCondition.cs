@@ -32,9 +32,11 @@ public static class GroundConditions
     /// <summary>How many different sets of flags a hit can give: a row counts its shots in an array of this length, by the flags' value.</summary>
     public const int Combinations = 32;
 
-    public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules)
+    /// <param name="woundShare">Of the round (<see cref="GroundRoundBlueprint.WoundShare"/>). It counts for people only.</param>
+    public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules, double woundShare = 1)
     {
-        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => d.Destroyed ? 1.0 : 1.0 - d.NewHealth);
+        double wounds = target.IsPerson ? woundShare : 1;
+        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => wounds * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
         if (lostShare.Count == 0)
             return GroundCondition.NoEffect;
         bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role];

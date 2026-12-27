@@ -63,7 +63,10 @@ public sealed class DuelTableSampler
     public string KeyOf(GroundRoundBlueprint round, GroundTarget target) => GroundSceneBuilder.Hash(new
     {
         Sampler = Version,
-        Round = round.Beam != null ? (object)new { round.UniqueID, round.Beam } : new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round) },
+        Round = round.Beam != null ? new { round.UniqueID, round.Beam }
+            // Without the shares when they do nothing, so that rounds from before there were any keep their tables.
+            : round is { ArmourShare: 1, WoundShare: 1 } ? new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round) }
+            : (object)new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round), round.ArmourShare, round.WoundShare },
         Defender = target.Scene.SceneHash,
         Roles = target.Roles.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value}"),
         Rules = TableRules(),
@@ -99,7 +102,7 @@ public sealed class DuelTableSampler
             note = $"{_info.DisplayName} could not make this table: {note ?? "it did not start"}";
         }
 
-        var simple = SimpleFor(target);
+        var simple = SimpleFor(target, round);
         var coarse = Rows(simple, target.SimpleScene, round, target, key, out string? failure, cancel)
             ?? throw new InvalidOperationException($"no table of {round.UniqueID} against {target.DesignId}: {failure}");
         return new DuelTable(key, round.UniqueID, target.DesignId, simple.Info.Id, simple.Info.Version, true, note, coarse);
@@ -130,12 +133,13 @@ public sealed class DuelTableSampler
         return engine.Resolve(prepared, new DamageBatch("look", 0, Array.Empty<DamageEvent>(), DateTime.UnixEpoch), new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full))).Replay?.Model;
     }
 
-    SimpleDamageEngine SimpleFor(GroundTarget target)
+    SimpleDamageEngine SimpleFor(GroundTarget target, GroundRoundBlueprint round)
     {
         double wreck = target.IsPerson ? _rules.SimpleWreckEnergyOfPersonJPerKg : _rules.SimpleWreckEnergyOfVehicleJPerKg;
         return new SimpleDamageEngine(new DamageEngineContext(new Dictionary<string, string>
         {
             [SimpleDamageEngine.WreckEnergyOption] = wreck.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            [SimpleDamageEngine.KineticArmourShareOption] = round.ArmourShare.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         }));
     }
 
@@ -178,7 +182,7 @@ public sealed class DuelTableSampler
             return null;
         }
 
-        var engine = table.Coarse ? SimpleFor(target) : _registry.Create(_engineId, _context);
+        var engine = table.Coarse ? SimpleFor(target, round) : _registry.Create(_engineId, _context);
         if (engine.Info.Id != table.EngineId)
         {
             problem = $"The damage engine '{table.EngineId}' did not start.";
@@ -201,7 +205,7 @@ public sealed class DuelTableSampler
         var (ahead, up) = GroundAim.Upright(target);
         double bearing = Math.Atan2(line.From.Dot(new Vec3d(0, 1, 0)), line.From.Dot(ahead)) * 180 / Math.PI;
         double elevation = Math.Asin(Math.Clamp(line.From.Dot(up), -1, 1)) * 180 / Math.PI;
-        return new DuelReplay(scene, shot, result, GroundConditions.Classify(target, result.Components, _rules), row.ImpactSpeedMs, bearing, elevation, seed);
+        return new DuelReplay(scene, shot, result, GroundConditions.Classify(target, result.Components, _rules, round.WoundShare), row.ImpactSpeedMs, bearing, elevation, seed);
     }
 
     /// <summary>Every cell's row, or null with the reason when the engine fails on one.</summary>
@@ -236,7 +240,7 @@ public sealed class DuelTableSampler
                     }
                     foreach (var shot in results.Shots)
                     {
-                        var effect = GroundConditions.Classify(target, shot.Components, _rules);
+                        var effect = GroundConditions.Classify(target, shot.Components, _rules, round.WoundShare);
                         counts[(int)effect]++;
                         done.Append(DuelRow.ResultOf(effect));
                     }
