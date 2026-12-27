@@ -100,16 +100,15 @@ stretches of the body's length, each with the sides of it that belong to the are
 back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
 without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
 
-One hit of a rifle from ahead, share of the hits, each over the uniform. It was measured on DamageSim3D with steel bullets and plates of 12 mm (torso)
-and 8 mm (limbs). Since then [ball is lead](ground-kit-templates.md#small-arms), torso plates are 6 mm, or 9.5 mm for the heavy ones, and limb plates 5 mm;
-measure it again when the DamageSim3D in `lib` takes ground targets:
+One hit of a rifle with [lead ball](ground-kit-templates.md#small-arms) from ahead, share of the hits, each over the uniform. Torso plates are 6 mm and limb
+plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_SavesWhatIsBehindIt` prints it):
 
 | Worn | Out of the fight | Cannot walk | Hurt or worse |
 |---|---|---|---|
-| Uniform only | 16 % | 30 % | 80 % |
-| Chest plates | 4 % | 30 % | 43 % |
-| Limb plates | 16 % | 1 % | 53 % |
-| Rifle plates (whole front and back) | 4 % | 0 % | 7 % |
+| Uniform only | 14 % | 28 % | 77 % |
+| Chest plates | 3 % | 30 % | 40 % |
+| Limb plates | 14 % | 0 % | 40 % |
+| Rifle plates (whole front and back) | 3 % | 0 % | 7 % |
 
 ### Groups and formations
 
@@ -158,7 +157,21 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
 - A hull without `Blocks` is a tube with cut corners, as before (`Stations`). There a corner that leans enough counts as roof or belly.
 - **Walkers** are not built. Their legs could be blocks beside one another (`CentreYM`), with bays for the parts in them.
 - **Simple** gets a flat scene instead: a level cut through a standing torso, or the vehicle's plan. Head and legs are not in the cut,
-  so a coarse table never has a soldier who cannot walk.
+  so a coarse table never has a soldier who cannot walk. And there most hits on a soldier are vital: ball puts out some 72 % of the unarmoured, where
+  DamageSim3D, which shoots at the whole body, has 14 to 20 %.
+- **What a shot at a vehicle meets on Simple** (since sampler version 5): the armour of the side, then the parts at the height it comes in at
+  (`DuelTableSampler.AtHeightOf`). Before, the tracks, as long as the hull and low down, stopped nearly every shot at the side. A hit on the roof
+  still meets every part. A crew member takes the wreck energy of a person (`SimpleWreckEnergyOfPersonJPerKg`), other parts that of a vehicle.
+  Share of the hits on the side that do anything:
+
+  | Round at the side of | Simple before | Simple now | DamageSim3D |
+  |---|---|---|---|
+  | 7.62 mm ball, `troop-carrier` | 0 % | 0 % | 0 % |
+  | 13 mm armour-piercing, `troop-carrier` | 0 % | 22 % | 16 % |
+  | 30 mm armour-piercing, `troop-carrier` | 0 % | 22 % | 48 % |
+  | 75 mm armour-piercing, `troop-carrier` | 98 % | 62 % | 62 % |
+  | 13 mm armour-piercing, `tank` | 0 % | 0 % | 0 % |
+  | 105 mm sabot, `tank` | 99 % | 80 % | 79 % |
 
 ## Tables
 
