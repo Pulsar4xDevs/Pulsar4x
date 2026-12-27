@@ -76,7 +76,7 @@ public partial class ArmyTests
         {
             Assert.That(w.Game.StartingGameData.GroundFormations[battalion].Formations, Is.EquivalentTo(new Dictionary<string, int> { [company] = 2 }));
             Assert.That(w.Game.StartingGameData.GroundFormations.ContainsKey(brigade), Is.False);
-            w.Run(TimeSpan.FromHours(60));
+            w.Run(TimeSpan.FromHours(72));
             var report = w.Battles.Single().Reports[0];
             var ours = report.Sides.SelectMany(s => s.Start).Where(g => g.GroupDesignId == hunters || g.GroupDesignId == mixed).Select(g => g.Id).ToHashSet();
             Assert.That(ours, Has.Count.EqualTo(6));

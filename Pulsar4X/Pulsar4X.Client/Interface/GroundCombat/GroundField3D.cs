@@ -73,22 +73,8 @@ internal sealed class GroundField3D : IDisposable
         bool hovered = ImGui.IsItemHovered();
         var io = ImGui.GetIO();
         var camera = _scene.Camera;
-        if (ImGui.IsItemActivated())
-            _dragged = 0;
-        if (ImGui.IsItemActive())
-        {
-            _dragged += io.MouseDelta.Length();
-            if (_dragged >= 4 && io.MouseDelta != Vector2.Zero)
-                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
-                    camera.Orbit(io.MouseDelta);
-                else
-                    Free(() => camera.Pan(io.MouseDelta));
-        }
-        if (hovered && io.MouseWheel != 0)
-        {
-            ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
-            camera.Zoom(io.MouseWheel);
-        }
+        if (Steer(camera, ref _dragged))
+            _followed = -1;
         if (_followed >= 0 && _scene.Groups.TryGetValue(_followed, out var followed))
             camera.Look(new Vector2(followed.Foot.X, followed.Foot.Y), camera.Yaw * 180 / MathF.PI, camera.Pitch * 180 / MathF.PI, camera.Distance);
 
@@ -112,7 +98,7 @@ internal sealed class GroundField3D : IDisposable
         dl.AddRectFilled(origin, origin + new Vector2(Kit.Measure(sizes, Kit.SmallPx).X + 20, 52), Kit.U32(new Vector4(0.05f, 0.06f, 0.08f, 0.6f)), 4);
         Kit.TextAt(origin + new Vector2(10, 8), player.Clock, Kit.Text, 20);
         Kit.TextAt(origin + new Vector2(10, 32), sizes, Kit.Muted, Kit.SmallPx);
-        Compass(dl, origin + new Vector2(size.X - 34, 34));
+        Compass(dl, camera, origin + new Vector2(size.X - 34, 34));
         dl.PopClipRect();
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line));
 
@@ -129,7 +115,36 @@ internal sealed class GroundField3D : IDisposable
         return null;
     }
 
-    static void Words(ImDrawListPtr dl, Vector2 at, string text, Vector4 colour)
+    /// <summary>The mouse on the picture, which is the last item: the left button circles, the others move over the ground and the wheel goes nearer.</summary>
+    /// <param name="dragged">How far the mouse has gone since its button went down.</param>
+    /// <returns>Whether it was moved over the ground.</returns>
+    internal static bool Steer(GroundCamera3D camera, ref float dragged)
+    {
+        var io = ImGui.GetIO();
+        bool pans = false;
+        if (ImGui.IsItemActivated())
+            dragged = 0;
+        if (ImGui.IsItemActive())
+        {
+            dragged += io.MouseDelta.Length();
+            if (dragged >= 4 && io.MouseDelta != Vector2.Zero)
+                if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    camera.Orbit(io.MouseDelta);
+                else
+                {
+                    camera.Pan(io.MouseDelta);
+                    pans = true;
+                }
+        }
+        if (ImGui.IsItemHovered() && io.MouseWheel != 0)
+        {
+            ImGui.SetItemKeyOwner(ImGuiKey.MouseWheelY);
+            camera.Zoom(io.MouseWheel);
+        }
+        return pans;
+    }
+
+    internal static void Words(ImDrawListPtr dl, Vector2 at, string text, Vector4 colour)
     {
         var half = Kit.Measure(text, Kit.SmallPx) / 2;
         dl.AddRectFilled(at - half - new Vector2(4, 2), at + half + new Vector2(4, 2), Kit.U32(new Vector4(0.05f, 0.06f, 0.08f, 0.72f)), 3);
@@ -224,9 +239,8 @@ internal sealed class GroundField3D : IDisposable
     }
 
     /// <summary>Which way north is.</summary>
-    void Compass(ImDrawListPtr dl, Vector2 c)
+    internal static void Compass(ImDrawListPtr dl, GroundCamera3D camera, Vector2 c)
     {
-        var camera = _scene.Camera;
         // North on the screen, as flat as the ground is seen.
         var north = new Vector2(camera.Right.Y, camera.Ahead.Y >= 0 ? -MathF.Sqrt(MathF.Max(0, 1 - camera.Right.Y * camera.Right.Y)) : MathF.Sqrt(MathF.Max(0, 1 - camera.Right.Y * camera.Right.Y)));
         var across = new Vector2(-north.Y, north.X);

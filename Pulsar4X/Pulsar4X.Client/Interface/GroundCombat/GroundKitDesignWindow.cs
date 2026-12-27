@@ -22,6 +22,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
         [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
+        [GroundPartKind.Lift] = "Wings, rotors and thrusters",
     };
 
     readonly DesignFilterWidget _templateFilter = new(), _kitFilter = new();

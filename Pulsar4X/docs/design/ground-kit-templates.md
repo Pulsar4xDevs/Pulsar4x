@@ -162,7 +162,9 @@ now, and keep every figure they were saved with.
 `DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units*,
 *Ground Kit* and *Ground Groups* (the [builder](ground-combat-tables.md#groups-and-formations) of the Ground Forces panel). *All designs* has tiles of each kind, and of missiles.
 
-- **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
+- **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`, laid out as the other designers are. The sidebar has the two kinds of unit
+  (and a soldier's species) on top, and under them every saved unit design, one's own in green. A click puts a copy on the table. Beside it are the
+  parts, the picture with the test fire, the figures and the save button; a narrower panel has the picture and the figures as two tabs. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
   *Put it in a group* leads back.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
   is. A click on a design of one's own, or on a stock weapon or engine, puts it on the sliders; a click on anything else shows what it is. *Compare With*

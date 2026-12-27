@@ -172,7 +172,7 @@ public static class InteriorMaps
     {
         "storage" or "cargo" or "fuel" or "industry" or "refinery" or "shipyard" or "power" or "mine" => 0.6,
         "admin" or "command" or "control" or "academy" or "habitat" or "research" => 0.5,
-        "farm" or "spaceport" or "survey" => 0.2,
+        "farm" or "spaceport" or "airfield" or "survey" => 0.2,
         _ => 0.4,
     };
 

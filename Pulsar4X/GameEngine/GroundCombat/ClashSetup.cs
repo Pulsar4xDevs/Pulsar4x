@@ -99,14 +99,14 @@ public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOn
 /// <param name="SuppressionRadiusM">And within this they keep their heads down.</param>
 public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, double LethalRadiusM = 0, double SuppressionRadiusM = 0)
 {
-    /// <summary>The group of forward observers that directed it, or null.</summary>
+    /// <summary>The group of forward observers that directed it, or minus the id of the scouts in the air that did (<see cref="ClashAir.IsAir"/>), or null.</summary>
     public int? ObserverId { get; init; }
     /// <summary>What a missile was aimed at. One for the roof looks for a vehicle near where it comes down, whoever is there.</summary>
     public AttackProfile Profile { get; init; }
 }
 
 /// <summary>The point that a side's spotters call for fire on. A target that moves has gone on from there, less far when an observer leads it.</summary>
-/// <param name="ObserverId">The group of forward observers that sees it, or null when only others have spotted it.</param>
+/// <param name="ObserverId">The group of forward observers that sees it, as for a <see cref="StrikeLanding"/>, or null when only others have spotted it.</param>
 public readonly record struct FireCall(Vec2d AtM, int? ObserverId);
 
 /// <summary>
@@ -122,4 +122,6 @@ public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain 
     public StrikeSource? Strikes { get; init; }
     /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
     public double? OxygenKPa { get; init; }
+    /// <summary>The air groups that fly to it.</summary>
+    public IReadOnlyList<ClashAir> Air { get; init; } = Array.Empty<ClashAir>();
 }

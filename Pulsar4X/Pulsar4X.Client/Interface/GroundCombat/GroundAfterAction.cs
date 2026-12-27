@@ -47,6 +47,8 @@ internal static class GroundAfterAction
                 ImGui.SameLine(0, 12);
                 Kit.Small($"{unseen} {(unseen == 1 ? "group" : "groups")} that your side never saw left out");
             }
+            if (Air(sides[side]) is { Length: > 0 } air)
+                Kit.Small(air);
             if (ImGui.BeginTable("##after-action", _columns.Length, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg))
             {
                 foreach (var column in _columns)
@@ -82,6 +84,14 @@ internal static class GroundAfterAction
         }
         return clicked;
     }
+
+    /// <summary>How a side did in the air; empty when there is nothing to tell.</summary>
+    internal static string Air(GroundSideReport side)
+        => string.Join("; ", new[]
+        {
+            side.MinutesOfAirSuperiority is { } minutes ? minutes > 0 ? $"Air superiority for {TimeSpan.FromMinutes(minutes):h\\:mm} h" : "Never had air superiority" : "",
+            side.AircraftShotDown > 0 ? $"{side.AircraftShotDown} enemy aircraft shot down" : "",
+        }.Where(t => t != ""));
 
     /// <summary>The cells of a row, from the column that the cursor is in.</summary>
     static void Row(GroundGroupReport row, Vector4 colour)

@@ -86,17 +86,17 @@ public static class GroundCombatTestStart
         double km = LandRoutes.LengthKm(road, radius) / 2;
         var met = system.StarSysDateTime + UntilNextClash - TimeSpan.FromHours(rules.Battle!.HoursBetweenClashes);
         ArmyDB marched = ours.Need<ArmyDB>(), stood = theirs.Need<ArmyDB>();
-        marched.Route = road;
-        marched.RouteStarted = met.AddDays(-(km - rules.Battle.ContactKm) / rules.Battle.MarchKmPerDay);
-        stood.Route = new() { LandRoutes.At(road, km, radius) };
-        stood.RouteStarted = met.AddHours(-rules.Battle.HoursToDigIn);
+        // On the road since such a time that it is near the middle of it at another.
+        void SetOut(ArmyDB army, List<RoutePoint> way, DateTime near)
+        {
+            GroundArmies.SetOut(army, way, near, startingBody);
+            army.RouteStarted = near.AddDays(-army.DaysTo(km - rules.Battle.ContactKm, rules.Battle));
+        }
+        SetOut(marched, road, met);
+        stood.StandAt(LandRoutes.At(road, km, radius), met.AddHours(-rules.Battle.HoursToDigIn));
         // Fresh troops of both sides come up the road in the next clash.
         foreach (var (from, name, groups, posture, way) in new[] { (home, PlayerRelief, _playerRelief, ArmyPosture.Attack, road), (camp, EnemyRelief, _enemyRelief, ArmyPosture.Defend, Enumerable.Reverse(road).ToList()) })
-        {
-            var relief = GroundArmies.Raise(from, name, groups, posture).Need<ArmyDB>();
-            relief.Route = way;
-            relief.RouteStarted = system.StarSysDateTime + UntilNextClash + UntilRelief - TimeSpan.FromDays((km - rules.Battle.ContactKm) / rules.Battle.MarchKmPerDay);
-        }
+            SetOut(GroundArmies.Raise(from, name, groups, posture).Need<ArmyDB>(), way, system.StarSysDateTime + UntilNextClash + UntilRelief);
         var battle = GroundArmies.HaveMet(ours, theirs, met);
 
         GroundArmies.Raise(home, PlayerGuard, _playerGuard, ArmyPosture.Defend);

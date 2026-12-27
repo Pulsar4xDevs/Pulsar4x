@@ -202,6 +202,9 @@ namespace Pulsar4X.Engine.Api
                 [typeof(MoveConstructionJobToIndexCommand)] = TranslateMoveConstructionJobToIndex,
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
                 [typeof(RaiseArmyCommand)] = TranslateRaiseArmy,
+                [typeof(RaiseAirGroupCommand)] = TranslateAirGroup,
+                [typeof(MoveAirGroupCommand)] = TranslateAirGroup,
+                [typeof(SetAirGroupStandbyCommand)] = TranslateAirGroup,
                 [typeof(SaveGroundDesignCommand)] = TranslateSaveGroundDesign,
                 [typeof(SaveGroundKitCommand)] = TranslateSaveGroundDesign,
                 [typeof(SaveGroundGroupCommand)] = TranslateSaveGroundDesign,
@@ -4332,6 +4335,8 @@ namespace Pulsar4X.Engine.Api
             var groups = all.Where(g => g.Value != 0).ToDictionary(g => g.Key, g => (int)Math.Min(1_000_000, g.Value));
             if (groups.Keys.Any(id => !data.GroundGroups.TryGetValue(id, out var group) || (group.OwnerFactionId ?? faction.Id) != faction.Id))
                 return CommandResult.Reject("The army has a group that is not in the game data.");
+            if (groups.Keys.Select(id => data.GroundGroups[id]).FirstOrDefault(g => GroundFlight.IsAirGroup(g, data)) is { } flies)
+                return CommandResult.Reject($"{flies.Name} has aircraft: it is raised at an airfield, not with an army.");
             if (groups.Count == 0)
                 return CommandResult.Reject("The army needs at least one group.");
             int most = rules.Clash!.MostGroupsPerSide;
@@ -4348,6 +4353,36 @@ namespace Pulsar4X.Engine.Api
             }
             var army = GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Air groups: raising one, sending it to another base, and whether it flies when there is a battle in its reach.</summary>
+        private CommandResult TranslateAirGroup(Entity faction, Entity commanded, GameCommand command)
+        {
+            var data = _game.StartingGameData;
+            if (command is RaiseAirGroupCommand raise)
+            {
+                if (string.IsNullOrWhiteSpace(raise.Name))
+                    return CommandResult.Reject("The air group needs a name.");
+                if (!data.GroundGroups.TryGetValue(raise.GroupDesignId, out var design) || design.Deleted || (design.OwnerFactionId ?? faction.Id) != faction.Id)
+                    return CommandResult.Reject("There is no such group in the game data.");
+                if (!commanded.HasDataBlob<ColonyInfoDB>() || Airfields.WhyNotRaise(commanded, design) is not { } whyNot)
+                    return commanded.HasDataBlob<ColonyInfoDB>() ? Done(Airfields.Raise(commanded, raise.Name.Trim(), design))
+                        : CommandResult.Reject("Aircraft are raised at a colony that has an airfield.");
+                return CommandResult.Reject(whyNot);
+            }
+            int number = command is MoveAirGroupCommand move ? move.Number : ((SetAirGroupStandbyCommand)command).Number;
+            if (Airfields.GroupsAt(commanded).FirstOrDefault(g => g.Number == number) is not { } group)
+                return CommandResult.Reject("There is no such air group at that airfield.");
+            if (command is SetAirGroupStandbyCommand standby)
+            {
+                group.StandsBy = standby.StandsBy;
+                return Done(group);
+            }
+            if (!TryResolve(((MoveAirGroupCommand)command).ToColonyId, out var to))
+                return CommandResult.Reject("There is no such colony.");
+            return Airfields.WhyNotMove(commanded, group, to) is { } refusal ? CommandResult.Reject(refusal) : Done(Airfields.Move(commanded, group, to));
+
+            static CommandResult Done(AirGroup of) => CommandResult.Ok(of.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>Unit designs, the weapons for them, and the groups and formations made of them.</summary>

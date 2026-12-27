@@ -136,7 +136,7 @@ public partial class ArmyTests
         var onTheMarch = Save(world.Game);
         foreach (var w in new[] { world, new World(onTheMarch) })
         {
-            w.Run(TimeSpan.FromHours(60));
+            w.Run(TimeSpan.FromHours(72));
             var report = w.Battles.Single().Reports[0];
             Assert.That(report.Sides.SelectMany(s => s.Start).Select(g => g.GroupDesignId), Is.SupersetOf(new[] { id, gunners }));
             var ours = report.Sides.SelectMany(s => s.Start).Where(g => g.GroupDesignId == id).Select(g => g.Id).ToHashSet();

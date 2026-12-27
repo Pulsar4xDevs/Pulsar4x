@@ -25,9 +25,7 @@ public partial class ArmyTests
     /// <summary>Puts an army where it is told, as if it had stood there for a day, and has it look round.</summary>
     static Entity StandAt(Entity army, RoutePoint at, ArmyPosture posture)
     {
-        var db = army.Blob<ArmyDB>();
-        db.Route = new() { at };
-        db.RouteStarted = army.Manager.StarSysDateTime.AddDays(-1);
+        army.Blob<ArmyDB>().StandAt(at, army.Manager.StarSysDateTime.AddDays(-1));
         GroundArmies.SetPosture(army, posture);
         return army;
     }

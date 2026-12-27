@@ -71,7 +71,7 @@ public static class GroundDesigner
             GroundComponentKind.Gun => c.Secondary ? 6 : 1,
             GroundComponentKind.Crew => 2,
             GroundComponentKind.Engine => 3,
-            GroundComponentKind.RunningGear => 4,
+            GroundComponentKind.RunningGear or GroundComponentKind.Lift => 4,
             GroundComponentKind.Ammunition => c.Secondary ? 7 : 5,
             _ => 8,
         }).ToList();
@@ -109,6 +109,9 @@ public static class GroundDesigner
     /// <summary>What a soldier wears or carries; everything else has a size, and a place in a vehicle.</summary>
     internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && c.SizeM.All(m => m == 0);
 
+    /// <summary>On a moon like Earth's.</summary>
+    const double LowGravityMs2 = 1.62;
+
     /// <summary>What is wrong with a design, or null when it can be raised and fight.</summary>
     /// <param name="members">Of a group of it; 0 for none.</param>
     /// <param name="spec">What the player asked for, when the design is a draft of it.</param>
@@ -139,11 +142,24 @@ public static class GroundDesigner
                 return "A vehicle needs one chassis.";
             if (parts.All(p => p.Kind != GroundComponentKind.Crew))
                 return "It needs a crew.";
-            if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
+            bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            if (flies && parts.Any(p => p.Kind == GroundComponentKind.RunningGear))
+                return "It has room for tracks and wheels, or for wings, rotors and thrusters, and not for both.";
+            if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && !flies && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks or wheels.";
-            if (guns.Count == 0 && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
+            var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
+            // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
+            if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
+                return rating.Problem;
+            if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
+                return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
+            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
                 return "It needs a gun, supplies or soldiers to carry, or the gear of a medic or a mechanic.";
-            if (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1)
+            if (flies && guns.Count > air!.MostWeapons)
+                return $"An aircraft has room for {air.MostWeapons} guns and racks.";
+            if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0) is { } airborne)
+                return $"{airborne.Name} is for an aircraft.";
+            if (!flies && (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1))
                 return "It has room for one main gun and one machine gun.";
             if (parts.Where(p => p.Outside).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
                 return $"There is place on the outside for one set of {twice.First().Name.ToLowerInvariant()}.";
@@ -218,6 +234,14 @@ public static class GroundDesigner
         bool person = design.Species != "";
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
 
+        // A vehicle without wheels or tracks yet is not on foot for that.
+        void CrossCountry(double speedMs)
+        {
+            if ((person || parts.Any(p => p.Kind == GroundComponentKind.RunningGear)) && GroundGoing.ViewOf(GroundGoing.MobilityOf(parts, person), clash) is { } mobility)
+                stats.Add(new GroundStatView("Unit", "Cross-country", mobility.Note)
+                    { Tip = string.Join("\n", mobility.Going.Select(g => $"{g.Ground}: {100 * g.Share:0} %, {speedMs * g.Share * 3.6:0.0} km/h")) });
+        }
+
         double kg = parts.Sum(p => p.MassKg);
         Add("Unit", person ? "Carries" : "Weight", Weight(kg));
         if (!person)
@@ -228,17 +252,43 @@ public static class GroundDesigner
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
             double fuel = parts.Sum(p => p.FuelKg), burns = parts.Sum(p => p.FuelKgPerKm);
             double speed = ClashRunner.SpeedOf(parts, false, clash);
-            Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
+            bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            if (flies)
+            {
+                foreach (var (name, world) in new[] { ("On Earth", FlightWorld.Earth), ("On a moon without air", new FlightWorld(0, LowGravityMs2, 0)) })
+                    Add("Flight", name, GroundFlight.Rate(parts, data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world) is { Problem: "" } can
+                        ? $"attacks up to {can.RadiusKm:N0} km away with {100 * can.Load:0} % of its munitions, at {can.SpeedMs * 3.6:0} km/h" : "it cannot fly");
+                if (parts.Max(p => p.LeastAirKgM3) is > 0 and var thin)
+                    Add("Flight", "Air", $"needs {thin:0.##} kg/m³; Earth's has {FlightWorld.Earth.AirKgM3:0.##}");
+                Add("Flight", "Lift", $"{Weight(parts.Sum(p => p.LiftKg))} on Earth");
+                var role = GroundFlight.RoleOf(parts);
+                Add("Flight", "Flies as", role switch
+                {
+                    GroundAirRole.Fighter => "a fighter: it circles over the battlefield and meets the enemy's aircraft",
+                    GroundAirRole.Recon => "a scout: it circles over the battlefield, finds the enemy and directs fire on them",
+                    _ => "a ground-attack aircraft: it comes when it is called in on somebody",
+                });
+                Add("Flight", "Highest over a battlefield", parts.Where(p => p.Lift != GroundLiftKind.None).Min(p => p.Ceiling) switch
+                {
+                    GroundAirBand.Low => "low: in reach of guns and missiles", GroundAirBand.Medium => "medium: hard to reach for guns, and best for missiles", _ => "high: out of reach of guns",
+                } + (role == GroundAirRole.Strike ? "; it attacks from low" : ""));
+            }
+            else
+                Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
                 : speed < clash.VehicleSpeedMs ? $", too heavy for its engine: at up to {Weight(parts.Sum(p => p.HaulsKg))} it would do {clash.VehicleSpeedMs * 3.6:0.0} km/h" : ""));
+            CrossCountry(speed);
             if (burns > 0)
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
             else if (driven)
                 Add("Unit", "Fuel", "it needs none");
             if (ClashRunner.NeedsOxygenOf(parts) is > 0 and var oxygen)
-                Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot move in a fight");
+                Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot {(flies ? "fly" : "move in a fight")}");
         }
         else
+        {
             Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
+            CrossCountry(clash.PersonSpeedMs);
+        }
 
         GroundTarget? shape = null;
         try
@@ -256,6 +306,8 @@ public static class GroundDesigner
             Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's");
             Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}");
             Add("Spotting", "Spotting range", $"{From(sight)} to a moving soldier" + (sight > 1 ? $", {100 * sight:0} % of plain eyes" : ", with plain eyes"));
+            if (parts.Any(p => p.Lift != GroundLiftKind.None) && parts.Max(p => p.AirSpotsShare) is > 0 and var fromAir)
+                Add("Spotting", "From the air", $"{From(fromAir)} to a moving soldier in the open");
             Add("Spotting", "Through smoke", ClashRunner.SeeThroughOf(parts) is > 0 and var through ? $"sees through {100 * through:0} % of ordinary smoke, and no better than plain eyes through smoke that hides heat"
                 : "plain eyes: thin smoke shortens its sight and spoils its aim, thick smoke hides the enemy");
         }
@@ -281,7 +333,14 @@ public static class GroundDesigner
 
         foreach (var gun in parts.Where(p => p.Kind == GroundComponentKind.Gun).DistinctBy(p => p.UniqueID))
         {
-            if (gun.Indirect)
+            if (gun.AirToAirRangeM > 0)
+                Add("Weapons", gun.Name, $"at other aircraft to {gun.AirToAirRangeM:0} m, {gun.AirRounds} each time they meet" + (gun.AirHitChance > 0 ? $", {100 * gun.AirHitChance:0} % of them hit" : ""));
+            else if (parts.Any(p => p.Lift != GroundLiftKind.None))
+                Add("Weapons", gun.Name, $"{gun.RoundsPerBeat:0} in an attack" + (gun.Indirect ? $", some {gun.ScatterM * clash.IndirectFire.ObservedScatterShare:0} m off when a forward observer calls it in, some {gun.ScatterM:0} m off otherwise"
+                    : gun.Profiles.Contains(AttackProfile.TopAttack) ? ", at vehicles only" : ", on the roof and the side towards it"));
+            else if (gun.RangeM <= 0)
+                Add("Weapons", gun.Name, "for aircraft only");
+            else if (gun.Indirect)
             {
                 Add("Weapons", gun.Name, $"artillery: {gun.RoundsPerBeat / clash.BeatMinutes:0.#} a minute over hills, at what others have spotted {gun.MinRangeM:0} to {gun.RangeM:0} m away"
                     + (gun.DirectRangeM > 0 ? $"; straight at an enemy it sees within {gun.DirectRangeM:0} m" : ""));
@@ -291,6 +350,9 @@ public static class GroundDesigner
             }
             else
                 Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
+            if (gun.AirRangeM > 0)
+                Add("Weapons", "   At aircraft", $"to {gun.AirRangeM:0} m, {gun.AirRounds:0} at each attack" + (gun.AirHitChance > 0 ? $", {100 * gun.AirHitChance:0} % of them hit" : "")
+                    + (gun.AirBandShare.Count == 0 ? "" : "; accuracy by altitude: " + string.Join(", ", gun.AirBandShare.Select((s, band) => $"{((GroundAirBand)band).ToString().ToLowerInvariant()} {(s <= 0 ? "does not fire" : $"{100 * s:0} %")}"))));
             if (gun.Profiles.Count > 0)
                 Add("Weapons", "   Aim points", string.Join(", ", gun.Profiles.Select(p => p switch { AttackProfile.TopAttack => "the roof", AttackProfile.BunkerBuster => "dug-in positions", _ => "straight ahead" })) + "; the crew takes the best");
             foreach (string id in gun.AlsoFires.Prepend(gun.Round))
@@ -453,6 +515,7 @@ public static class GroundDesigner
             _ when IsEquipment(c) => string.Join("; ", new[]
             {
                 c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
+                c.AirSpotsShare > 1 ? $"in an aircraft it finds those on the ground {c.AirSpotsShare:0.#} times as far away" : "",
                 c.SelfSmokeCharges > 0 && data.GroundRounds.TryGetValue(c.SelfSmokeRound, out var smoke) ? $"{c.SelfSmokeCharges} x {smoke.Name}: {SelfSmoke(smoke.BlocksThermal)}" : "",
                 c.SmokeSeeThrough > 0 ? $"sees through {100 * c.SmokeSeeThrough:0} % of ordinary smoke" : "",
                 c.MedicalCare > 0 ? $"medic for {c.MedicalCare:0.#} people: fewer die, and more of the wounded come back" : "",
@@ -461,11 +524,16 @@ public static class GroundDesigner
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),
             GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
+            GroundComponentKind.Lift => $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
+                + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
+            GroundComponentKind.Gun when c.AirToAirRangeM > 0 => $"for an aircraft, at other aircraft to {c.AirToAirRangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
+            GroundComponentKind.Gun when c.AirRangeM > 0 => $"at aircraft to {c.AirRangeM:0} m" + (c.RangeM > 0 ? $", at the ground to {c.RangeM:0} m" : "") + "; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.RunningGear => GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
             _ => "",
         };
     }

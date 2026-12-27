@@ -23,6 +23,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundTroopShipView> TroopShips { get; init; } = Array.Empty<GroundTroopShipView>();
     /// <summary>Troops on their way up to a ship or down from one, the next to get there first.</summary>
     public IReadOnlyList<GroundFlightView> Flights { get; init; } = Array.Empty<GroundFlightView>();
+    /// <summary>The faction's colonies that have an airfield.</summary>
+    public IReadOnlyList<GroundAirbaseView> Airbases { get; init; } = Array.Empty<GroundAirbaseView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -100,6 +102,8 @@ public enum GroundPartKind
     Sensor,
     /// <summary>Optics, the gear of an observer, a medic or a mechanic, and supplies for others: what any unit can take along.</summary>
     Equipment,
+    /// <summary>Wings, rotors or thrusters: with them it is an aircraft.</summary>
+    Lift,
 }
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
@@ -211,13 +215,26 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
+    public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
+    /// <summary>What it goes on, and how that fares over the ground. Null when the game data do not say.</summary>
+    public GroundMobilityView? Mobility { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
     public int Seats { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
 }
+
+/// <summary>How one kind of mobility fares over the ground in a fight.</summary>
+/// <param name="Note">In a few words: "Tracks: good cross-country, slowest in woods and on ice".</param>
+/// <param name="Going">By ground, in the same order for every kind.</param>
+public sealed record GroundMobilityView(string Note, IReadOnlyList<GroundGoingView> Going);
+
+/// <param name="Ground">"Sand", "Lowland, uphill 1 in 5".</param>
+/// <param name="Share">Of the full speed.</param>
+public sealed record GroundGoingView(string Ground, double Share);
 
 /// <summary>A design as a player has put it together.</summary>
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
@@ -243,7 +260,11 @@ public sealed record GroundGroupSpec(string Id, string Name, IReadOnlyDictionary
 /// <param name="Groups">How many of each group, by its id, and <paramref name="Formations"/> of each other formation.</param>
 public sealed record GroundFormationSpec(string Id, string Name, IReadOnlyDictionary<string, int> Groups, IReadOnlyDictionary<string, int> Formations);
 
-public sealed record GroundStatView(string Section, string Name, string Value);
+public sealed record GroundStatView(string Section, string Name, string Value)
+{
+    /// <summary>More about it, for a tooltip; empty for none.</summary>
+    public string Tip { get; init; } = "";
+}
 
 /// <summary>What a design would be like. The price is that of one of it.</summary>
 /// <param name="Problem">Empty when it can be built.</param>
@@ -293,7 +314,7 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public DateTime? ReadyAt { get; init; }
     /// <summary>The colony it is fighting in, or -1.</summary>
     public int AssaultId { get; init; } = -1;
-    /// <summary>How far it can march in a day, how many soldiers of it go on foot unless they ride, and the seats there are for them.</summary>
+    /// <summary>How far it can march in a day over open and level ground, how many soldiers of it go on foot unless they ride, and the seats there are for them.</summary>
     public double KmPerDay { get; init; }
     public int OnFoot { get; init; }
     public int Seats { get; init; }
@@ -313,10 +334,17 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public double GoalLongitudeDeg { get; init; }
     /// <summary>What is left of its way over land at <see cref="AsOf"/>: from where it is, through the bends, to its goal, joined by great circles. Empty when it does not march.</summary>
     public IReadOnlyList<GroundPlace> Route { get; init; } = Array.Empty<GroundPlace>();
-    /// <summary>The time in the game that its place is of, and, while it marches, when it is there. It goes at one pace all the way.</summary>
+    /// <summary>The time in the game that its place is of, and, while it marches, when it is there. How it gets on in between, <see cref="Progress"/> says.</summary>
     public DateTime AsOf { get; init; }
     public DateTime? ArrivesAt { get; init; }
+    /// <summary>When it is how far along <see cref="Route"/>, by the ground there; between two of these it goes at one pace. Empty when it goes at one pace all the way.</summary>
+    public IReadOnlyList<GroundProgress> Progress { get; init; } = Array.Empty<GroundProgress>();
+    /// <summary>What the ground makes of its pace on this march, in a sentence. Empty when it makes nothing of it, or the army stands.</summary>
+    public string Going { get; init; } = "";
 }
+
+/// <summary>How far an army on the march is at a time, as a share of the way it had left, 0 to 1.</summary>
+public readonly record struct GroundProgress(DateTime At, double Share);
 
 /// <summary>A place on a body's surface, as a colony's site is given.</summary>
 public readonly record struct GroundPlace(double LatitudeDeg, double LongitudeDeg);
@@ -395,6 +423,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
 {
     /// <summary>How many of each design are in it, by design id.</summary>
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
+    /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
+    public bool Flies { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
 }
@@ -436,6 +466,10 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     public IReadOnlyList<GroundShellingView> Shelling { get; init; } = Array.Empty<GroundShellingView>();
 
+    /// <summary>The air groups that flew in it, and their sorties in the order in which they came.</summary>
+    public IReadOnlyList<GroundClashAirView> Air { get; init; } = Array.Empty<GroundClashAirView>();
+    public IReadOnlyList<GroundSortieView> Sorties { get; init; } = Array.Empty<GroundSortieView>();
+
     /// <summary>What each group did, by side: in this clash, and in all clashes of the battle that had been fought when this was asked for.</summary>
     public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();
     public IReadOnlyList<GroundSideReport> BattleReport { get; init; } = Array.Empty<GroundSideReport>();
@@ -445,7 +479,13 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 }
 
 /// <summary>One side of a fight in the after-action report: its groups, those who did the most first, then its strikes from orbit, or who stayed out of it.</summary>
-public sealed record GroundSideReport(string Name, IReadOnlyList<GroundGroupReport> Groups);
+public sealed record GroundSideReport(string Name, IReadOnlyList<GroundGroupReport> Groups)
+{
+    /// <summary>How long it alone had fighters over the battlefield; null when neither side ever had any.</summary>
+    public double? MinutesOfAirSuperiority { get; init; }
+    /// <summary>Of the enemy's, from the ground and from the air.</summary>
+    public int AircraftShotDown { get; init; }
+}
 
 /// <summary>What a group did in a fight, and what it cost. All of it is from the fight's log.</summary>
 /// <param name="Id">The group's, or -1 for a row that is no group that fought.</param>
@@ -525,6 +565,8 @@ public enum GroundUnitKind
     Carrier,
     /// <summary>Vehicles without, that carry soldiers.</summary>
     TroopTruck,
+    /// <summary>With guns or missiles for aircraft.</summary>
+    AntiAir,
 }
 
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
@@ -573,12 +615,18 @@ public sealed record GroundSmokeView(int Beat, IReadOnlyList<int> Cells, IReadOn
 /// <summary>Shells that artillery lobbed at a group in one beat.</summary>
 /// <param name="Observer">The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
 /// <param name="Landed">Where each came down.</param>
-public sealed record GroundShellingView(int Beat, int From, int To, int Rounds, int Hits, int Observer, IReadOnlyList<(double XM, double YM)> Landed, double LethalRadiusM, double SuppressionRadiusM);
+public sealed record GroundShellingView(int Beat, int From, int To, int Rounds, int Hits, int Observer, IReadOnlyList<(double XM, double YM)> Landed, double LethalRadiusM, double SuppressionRadiusM)
+{
+    /// <summary>The scout in the air that directed it, by its place in <see cref="GroundClashView.Air"/>, or -1.</summary>
+    public int AirObserver { get; init; } = -1;
+}
 
 public sealed record GroundStrikeView(int Beat, double XM, double YM, double LethalRadiusM, double SuppressionRadiusM)
 {
     /// <summary>The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</summary>
     public int Observer { get; init; } = -1;
+    /// <summary>As for a <see cref="GroundShellingView"/>.</summary>
+    public int AirObserver { get; init; } = -1;
     public AttackProfile Profile { get; init; }
 }
 
@@ -609,6 +657,8 @@ public sealed record GroundHitView(int BattleId, int Clash, int Event, DateTime 
 {
     /// <summary>For a laser, the energy of the pulse that was fired again, J; 0 for anything else. It has no speeds.</summary>
     public double BeamJ { get; init; }
+    /// <summary>It was from an aircraft.</summary>
+    public bool FromAir { get; init; }
     /// <summary>It was a missile from orbit.</summary>
     public bool FromOrbit { get; init; }
 

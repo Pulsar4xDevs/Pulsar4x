@@ -20,10 +20,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The Space Master's tool that makes armies free, registered by the host.</summary>
     internal const string FreeArmiesTool = "ground-free-armies";
 
-    internal enum View { Overview, Map, Raise, Formations }
+    internal enum View { Overview, Map, Raise, Formations, Air }
 
-    static readonly string[] _views = { "Overview", "Map", "Raise", "Formations" };
-    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Globe, Kit.Glyph.Plus, Kit.Glyph.Person };
+    static readonly string[] _views = { "Overview", "Map", "Raise", "Formations", "Air" };
+    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Globe, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Rocket };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
@@ -48,6 +48,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>By ship, the place picked for its troops to go down to, and the latitude and longitude typed in for any other. By army, the ship picked for it.</summary>
     readonly Dictionary<int, int> _landings = new(), _carriers = new();
     readonly Dictionary<int, Vector2> _typed = new();
+    readonly GroundAirbases _airbases = new();
 
     internal static GroundForcesWindow GetInstance()
     {
@@ -112,6 +113,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     void Build(IGameClient client, GroundForcesView forces) => Builder().Draw(client, forces, Watch, id =>
     {
+        if (forces.GroupDesigns.Any(g => g.Id == id && g.Flies))
+        {
+            _airbases.Picked = id;
+            Open(View.Air);
+            return;
+        }
         // An army of this, and nothing else.
         bool formation = forces.Formations.Any(f => f.Id == id);
         _formations.Clear();
@@ -192,6 +199,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
                 Raise(client, forces);
             else if (_view == View.Map)
                 _map.Draw(client, _uiState, forces);
+            else if (_view == View.Air)
+                _airbases.Draw(forces, command => Order(client, command));
             else
                 Overview(client, forces);
             ImGui.Dummy(new Vector2(0, 6));
@@ -466,8 +475,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
-        Kit.Small($"Marches {army.KmPerDay:0} km a day." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
-        Kit.Tip("An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.");
+        Kit.Small($"Marches {army.KmPerDay:0} km a day over open, level ground." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
+        Kit.Tip("An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.\nSand, rock, ice and climbs slow a march. On each stretch the army waits for whoever is slowest there: trucks on wheels lose most, tracks least.");
+        if (army.Going.Length > 0)
+            Kit.Wrapped(army.Going, Kit.Text, Kit.SmallPx);
         var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
         Kit.DrawBar(ImGui.GetWindowDrawList(), bar, new Vector2(140, 6), (float)army.Fit / Math.Max(1, army.Strength), army.Fit * 2 < army.Strength ? Kit.Warning : Kit.Success);
         ImGui.Dummy(new Vector2(140, 6));
@@ -570,7 +581,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most);
         Kit.Eyebrow("Its other groups");
-        foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted))
+        foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted && !d.Flies))
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))

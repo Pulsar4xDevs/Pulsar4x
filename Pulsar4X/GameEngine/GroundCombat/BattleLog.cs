@@ -38,7 +38,8 @@ public static class BattleLog
                 => groups.Sum(g => g.Members.Where(m => (data.GroundDesigns[m.DesignId].Species != "") == people && (m.Condition & GroundCondition.Out) != 0).Sum(m => m.Count));
             var ids = side.Start.Select(g => g.Id).ToHashSet();
             var shelled = report.Events.OfType<GroupShelled>().Where(f => ids.Contains(f.GroupId)).ToList();
-            var rounds = report.Events.OfType<GroupFired>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds)).Concat(shelled.Select(f => (f.RoundId, f.Rounds)))
+            var rounds = report.Events.OfType<GroupFired>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds))
+                .Concat(report.Events.OfType<AirFired>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds))).Concat(shelled.Select(f => (f.RoundId, f.Rounds)))
                 .Concat(report.Events.OfType<GroupSmoked>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds)))
                 .GroupBy(f => f.RoundId).OrderBy(r => r.Key, StringComparer.Ordinal)
                 .Select(r => $"{r.Sum(f => f.Rounds)} x {data.GroundRounds[r.Key].Name}").ToList();
@@ -52,6 +53,8 @@ public static class BattleLog
                 text.Append(culture, $" Took the objective at {When(taken)}.");
             if (side.WithdrewBeat is { } gave)
                 text.Append(culture, $" Broke off at {When(gave)}.");
+            if (AirSuperiority.BeatsHeld(report, i, data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!.Beats) is > 0 and var held)
+                text.Append(culture, $" Had air superiority for {When(held)}.");
         }
         foreach (var entered in report.Events.OfType<GroupEntered>().GroupBy(e => e.Beat))
             text.Append(culture, $"\n    {entered.Count()} groups came onto the map at {When(entered.Key)}.");
@@ -59,6 +62,10 @@ public static class BattleLog
         if (strikes.Count > 0)
             foreach (var by in strikes.GroupBy(s => s.Landing.BySide))
                 text.Append(culture, $"\n    {by.Count()} strikes from orbit for {report.Sides[by.Key].Name}{(by.Count(s => s.Landing.ObserverId != null) is > 0 and var directed ? $", {directed} directed by forward observers" : "")}: {report.Events.OfType<MemberHit>().Count(h => h.ByGroupId == -1 - by.Key && (h.After & ~h.Before & GroundCondition.Out) != 0)} out.");
+        foreach (var a in report.Air.Where(a => a.Sorties > 0))
+            text.Append(culture, $"\n    {a.Name} of {report.Sides[a.Side].Name}: {a.Sorties} sorties, {report.Events.Count(e => e is SortieDrivenOff off && off.AirId == a.Id)} driven off, {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost: {report.Events.OfType<MemberHit>().Count(h => h.ByGroupId == -a.Id && (h.After & ~h.Before & GroundCondition.Out) != 0)} out")
+                .Append(report.Events.Count(e => e is SortieShotDown down && down.ByGroupId == -a.Id) is > 0 and var downed ? $", {downed} aircraft shot down" : "")
+                .Append(report.Events.Count(e => e is GroupSpotted spotted && spotted.ByAirId == a.Id) is > 0 and var found ? $", found the enemy {found} times" : "").Append('.');
         return text.ToString();
     }
 }

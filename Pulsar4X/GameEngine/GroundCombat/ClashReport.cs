@@ -22,6 +22,8 @@ public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent
 {
     /// <summary>The enemy has lost sight of it only because of the smoke between them.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool BySmoke { get; init; }
+    /// <summary>The air group that found it, when nobody on the ground did.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? ByAirId { get; init; }
 }
 
 /// <summary>A move, or a turn on the spot.</summary>
@@ -42,7 +44,7 @@ public sealed record GroupFired(int Beat, int GroupId, int TargetId, string Roun
 /// One kind of gun of a group lobs its shells at a group that others have spotted. The <see cref="MemberHit"/> events of its shells, on
 /// whomever they fell, are the next <paramref name="Hits"/> events of the report.
 /// </summary>
-/// <param name="ObserverId">The group of forward observers that directed it, or null.</param>
+/// <param name="ObserverId">The group of forward observers that directed it, or minus the id of the scouts in the air that did (<see cref="ClashAir.IsAir"/>), or null.</param>
 /// <param name="LandedM">Where each shell came down.</param>
 /// <param name="LethalRadiusM">As for a <see cref="StrikeLanding"/>.</param>
 public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, int? ObserverId, IReadOnlyList<Vec2d> LandedM,
@@ -65,8 +67,8 @@ public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure
 
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
 /// <param name="ByGroupId">
-/// The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty. For one hurt in a transport
-/// that was knocked out, the transport, and the round is empty too.
+/// The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty. Minus the id of an air
+/// group for one of those (<see cref="ClashAir.IsAir"/>). For one hurt in a transport that was knocked out, the transport, and the round is empty too.
 /// </param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
@@ -126,4 +128,6 @@ public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMi
     public Vec2d ObjectiveM { get; init; }
     /// <summary>Groups that were not on the map at the start: they came later, or never, or sat in a transport.</summary>
     public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
+    /// <summary>The air groups that could fly to it.</summary>
+    public IReadOnlyList<ClashAirResult> Air { get; init; } = Array.Empty<ClashAirResult>();
 }

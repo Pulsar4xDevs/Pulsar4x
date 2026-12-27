@@ -49,7 +49,7 @@ internal sealed class ArmyMarks
 
     /// <summary>An army in words, for the pointer over it.</summary>
     public static string Tip(ArmyTrack track)
-        => $"{track.Army.Name}\n{MissionName(track.Army.Mission)}: it {(track.Army.BattleId >= 0 ? "is " : "")}{track.Army.Doing}.\n{track.Army.Fit} of {track.Army.Strength} fit";
+        => $"{track.Army.Name}\n{MissionName(track.Army.Mission)}: it {(track.Army.BattleId >= 0 ? "is " : "")}{track.Army.Doing}.\n{(track.Army.Going.Length > 0 ? track.Army.Going + "\n" : "")}{track.Army.Fit} of {track.Army.Strength} fit";
 
     public void Clear()
     {

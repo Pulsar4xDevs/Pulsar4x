@@ -61,6 +61,10 @@ public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, doub
     public double ZM { get; init; }
     /// <summary>It goes through the hull, as an engine does.</summary>
     public bool Straddles { get; init; }
+    /// <summary>What it is for: the kind of a colony's facility ("habitat", "power"), or what a ship's component does ("bridge", "engine"); empty when that is not known, and for a building.</summary>
+    public string Kind { get; init; } = "";
+    /// <summary>How much there is in it to hide behind, 0 to 1.</summary>
+    public double Cover { get; init; }
 }
 
 /// <summary>A place in the plan of a ship, in metres: X to the bow, Y to port.</summary>
@@ -100,7 +104,11 @@ public sealed record InteriorGroupFrame(int Room, int Fit, double Suppression, d
 public sealed record InteriorFrame(IReadOnlyList<InteriorRoomFrame> Rooms, IReadOnlyList<InteriorPassageFrame> Passages, IReadOnlyList<InteriorGroupFrame> Groups);
 
 /// <summary>One group shoots at another. Groups are named by their place in <see cref="GroundInteriorView.Groups"/>.</summary>
-public sealed record InteriorShotView(int Beat, int Group, int Target, int Rounds, int Hits);
+public sealed record InteriorShotView(int Beat, int Group, int Target, int Rounds, int Hits)
+{
+    /// <summary>For a laser, the share of its energy that got through the smoke, 0 to 1; null for everything else.</summary>
+    public double? BeamShare { get; init; }
+}
 
 /// <param name="Passage">The door or wall it was set at, or -1 for one thrown into the room.</param>
 /// <param name="Room">The room that the blast went into, or -1 for outside.</param>

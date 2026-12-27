@@ -20,7 +20,7 @@ namespace Pulsar4X.Engine.Api;
 /// Ground combat as the client sees it (docs/design/ground-combat-battle.md): a faction's armies and battles, a clash to play back, and a hit
 /// fired again. It copies what it reads, and changes nothing but the store of hit replays.
 /// </summary>
-internal sealed class GroundCombatProjector
+internal sealed partial class GroundCombatProjector
 {
     readonly Game _game;
     readonly GroundInteriorProjector _interiors;
@@ -109,6 +109,7 @@ internal sealed class GroundCombatProjector
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
+                    Progress = ProgressOf(army, system.StarSysDateTime, rules), Going = GoingOf(army),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
@@ -138,12 +139,14 @@ internal sealed class GroundCombatProjector
         List<T> InOrder<T>(IEnumerable<T> all, Func<T, int?> owner) where T : Blueprints.Blueprint
             => all.Where(x => Has(owner(x))).OrderBy(x => owner(x) ?? -1).ThenBy(x => owner(x) == null ? 0 : x.UniqueID.Length).ThenBy(x => x.UniqueID, StringComparer.Ordinal).ToList();
         var groupDesigns = InOrder(data.GroundGroups.Values, g => g.OwnerFactionId);
+        string flownOn = _game.GroundCombat.Rules.Air?.FuelGood ?? "";
         return new GroundForcesView(armies, battles, sites, groupDesigns.Select(g =>
         {
             var cost = ArmyRaising.CostOf(g, data);
-            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members), Deleted = g.Deleted };
+            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members), Deleted = g.Deleted, Flies = GroundFlight.IsAirGroup(g, data) };
         }).ToList(), fleets, "")
         {
+            Airbases = _game.Systems.ToArray().SelectMany(s => Airbases(s, factionId, groupDesigns, known?.GetAny(flownOn)?.Name ?? flownOn)).ToList(),
             Formations = InOrder(data.GroundFormations.Values, f => f.OwnerFactionId).Select(f => new GroundFormationView(f.UniqueID, f.Name, f.OwnerFactionId != null, new Dictionary<string, int>(f.Groups),
                 new Dictionary<string, int>(f.Formations), GroundFormations.Expand(new Dictionary<string, int> { [f.UniqueID] = 1 }, data, out _) ?? new())).ToList(),
             Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
@@ -158,12 +161,34 @@ internal sealed class GroundCombatProjector
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)
                 {
-                    Deleted = d.Deleted, SpeedMs = ClashRunner.SpeedOf(d.Components.Select(c => data.GroundComponents[c]).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                    Deleted = d.Deleted, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? d.Components.Select(c => data.GroundComponents[c]).Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs)
+                        : ClashRunner.SpeedOf(d.Components.Select(c => data.GroundComponents[c]).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                    Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.Components.Select(c => data.GroundComponents[c]), d.Species != ""), _game.GroundCombat.Rules.Clash!),
                     Seats = d.Components.Sum(c => data.GroundComponents[c].Seats), HasEngine = d.Components.Any(c => data.GroundComponents[c].Kind == Blueprints.GroundComponentKind.Engine),
                 }).ToList(),
             MarchKmPerDay = _game.GroundCombat.Rules.Battle?.MarchKmPerDay ?? 0, MountedMarchKmPerDay = _game.GroundCombat.Rules.Battle?.MountedMarchKmPerDay ?? 0,
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
+    }
+
+    /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>
+    static IReadOnlyList<GroundProgress> ProgressOf(ArmyDB army, DateTime now, Blueprints.GroundBattleRulesBlueprint rules)
+    {
+        if (!army.Marching || army.Profile is not { } profile)
+            return Array.Empty<GroundProgress>();
+        double gone = army.MarchedKm(now, rules), left = profile.Km - gone;
+        return left <= 0 ? Array.Empty<GroundProgress>()
+            : profile.Points.Where(p => p.Km > gone).Select(p => new GroundProgress(army.RouteStarted.AddDays(p.Days), (p.Km - gone) / left)).ToList();
+    }
+
+    /// <summary>What the ground makes of an army's pace on the whole of its route, in a sentence. Empty when that is hardly anything.</summary>
+    static string GoingOf(ArmyDB army)
+    {
+        if (!army.Marching || army.Profile is not { } profile)
+            return "";
+        double average = profile.Km / profile.Days;
+        return Math.Abs(average / army.KmPerDay - 1) < 0.01 ? ""
+            : FormattableString.Invariant($"Over this route it averages {average:0} km a day") + (average < army.KmPerDay ? $", slowed {profile.SlowedBy}." : ".");
     }
 
     List<GroundCountView> Counts(IEnumerable<GroupState> groups)
@@ -295,7 +320,7 @@ internal sealed class GroundCombatProjector
     static GroundUnitKind KindOf(IEnumerable<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry
+        return most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
@@ -332,6 +357,7 @@ internal sealed class GroundCombatProjector
             return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.After != hit.Before, hit.Shot is { Shot: >= 0 });
         }
         var ground = battle.Terrain;
+        var (air, sorties) = SortiesOf(report, places);
         var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
@@ -342,15 +368,15 @@ internal sealed class GroundCombatProjector
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
-                { Observer = s.Landing.ObserverId is { } by ? places[by] : -1, Profile = s.Landing.Profile }).ToList(),
-            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
+                { Observer = OnGround(s.Landing.ObserverId, places), AirObserver = InAir(s.Landing.ObserverId, report), Profile = s.Landing.Profile }).ToList(),
+            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
-            Homes = homes,
+            Homes = homes, Air = air, Sorties = sorties,
             Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data),
             BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
-            Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, s.ObserverId is { } by ? places[by] : -1,
-                s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM)).ToList(),
+            Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, OnGround(s.ObserverId, places),
+                s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
         };
     }
 
@@ -378,11 +404,12 @@ internal sealed class GroundCombatProjector
         var runner = _game.GroundCombat.Runner;
         var data = runner.Data;
         var names = ClashLog.Names(report, data);
-        // A missile from orbit was fired by no group.
+        // A missile from orbit was fired by no group, and an air group is not on the field.
+        var flight = ClashAir.IsAir(hit.ByGroupId) ? report.Air.First(a => a.Id == -hit.ByGroupId) : null;
         var fire = hit.ByGroupId < 0 ? null : (GroupFired)report.Events[ClashLog.Lines(report, data).First(l => l.Hits.Contains(hitEvent)).Event];
         var design = data.GroundDesigns[hit.DesignId];
         bool person = design.Species != "", fragment = hit.Shot!.RoundId != hit.RoundId;
-        var shooter = report.Sides.SelectMany(s => s.Start).FirstOrDefault(g => g.Id == hit.ByGroupId);
+        var shooter = flight?.Start ?? report.Sides.SelectMany(s => s.Start).FirstOrDefault(g => g.Id == hit.ByGroupId);
         // The log says which group fired which round; in it, those who have a gun for that round.
         string weapon = shooter == null ? report.Events.Take(hitEvent).OfType<StrikeLanded>().Last().Landing.What : string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
             .Select(w => $"{w.Gun.Name} of {data.GroundDesigns[d].Name}")));
@@ -390,10 +417,10 @@ internal sealed class GroundCombatProjector
             + (hit.Shot.Exposure == GroundExposure.HullDown ? ", only its upper part showing" : "");
         string Words(GroundCondition c) => ClashLog.Words(c, person);
         string Condition(GroundCondition c) => c == GroundCondition.NoEffect ? "fit" : Words(c);
-        return new GroundHitView(battleId, clash, hitEvent, record.GameTime, shooter == null ? report.Sides[-1 - hit.ByGroupId].Name : names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
+        return new GroundHitView(battleId, clash, hitEvent, record.GameTime, flight != null ? flight.Name : shooter == null ? report.Sides[-1 - hit.ByGroupId].Name : names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
             data.GroundRounds[hit.Shot.RoundId].Name, fire?.RangeM ?? 0, from, shot.BearingDeg, shot.ElevationDeg, fragment || fire == null ? shot.SpeedMs : fire.ImpactSpeedMs, shot.SpeedMs, shot.Seed, shot.Result.EngineId,
             Words(hit.Shot.Effect), Words(shot.Effect), shot.Effect == hit.Shot.Effect, Condition(hit.Before), Condition(hit.After),
             record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "")
-            { BeamJ = (shot.Shot as BeamHit)?.EnergyJ ?? 0, FromOrbit = fire == null };
+            { BeamJ = (shot.Shot as BeamHit)?.EnergyJ ?? 0, FromAir = flight != null, FromOrbit = shooter == null };
     }
 }

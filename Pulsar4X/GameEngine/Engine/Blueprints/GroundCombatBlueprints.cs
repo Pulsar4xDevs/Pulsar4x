@@ -44,6 +44,20 @@ namespace Pulsar4X.Blueprints
         /// gear of a medic (<see cref="GroundComponentBlueprint.MedicalCare"/>) or a mechanic (<see cref="GroundComponentBlueprint.RepairSkill"/>).
         /// </summary>
         Equipment,
+        /// <summary>Wings, rotors or thrusters: what an aircraft has in place of tracks or wheels (<see cref="GroundComponentBlueprint.Lift"/>).</summary>
+        Lift,
+    }
+
+    /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
+    public enum GroundMobility
+    {
+        Feet,
+        Wheels,
+        /// <summary>Wheels in front and tracks behind.</summary>
+        HalfTrack,
+        Tracks,
+        Legs,
+        Hover,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -275,6 +289,11 @@ namespace Pulsar4X.Blueprints
         public GroundHullBlueprint? Hull { get; set; }
         /// <summary>Worn armour only, outermost first.</summary>
         public List<GroundLayerBlueprint> Layers { get; set; } = new();
+        /// <summary>
+        /// Running gear only: what kind it is. Null, as in data from before there were kinds: its vehicle goes by the speeds that all share
+        /// (<see cref="GroundClashRulesBlueprint.GroundSpeed"/>).
+        /// </summary>
+        public GroundMobility? Mobility { get; set; }
         /// <summary>Gun: the round it is made for. Ammunition: the round it holds; empty, the one of the design's first gun.</summary>
         public string Round { get; set; } = "";
         /// <summary>Gun only: other rounds it can fire. In each beat its crew takes the one worth most against the target.</summary>
@@ -338,10 +357,37 @@ namespace Pulsar4X.Blueprints
         public double HaulsKg { get; set; }
         /// <summary>Engine only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
         public double NeedsOxygenKPa { get; set; }
+        /// <summary>Lift only: how it holds its aircraft up. A design with such a part is an aircraft (<see cref="Pulsar4X.GroundCombat.GroundFlight"/>).</summary>
+        public GroundLiftKind Lift { get; set; }
+        /// <summary>Lift only: the weight it holds up in the air and the gravity at the ground of Earth. All those of an aircraft add up.</summary>
+        public double LiftKg { get; set; }
+        /// <summary>Lift only: in thinner air than this it holds nothing up. Air at the ground of Earth has 1.225 kg/m³. 0: it needs none.</summary>
+        public double LeastAirKgM3 { get; set; }
+        /// <summary>Lift only: how fast the aircraft flies.</summary>
+        public double AirSpeedMs { get; set; }
+        /// <summary>Lift only: the highest that the aircraft flies over a battlefield.</summary>
+        public GroundAirBand Ceiling { get; set; } = GroundAirBand.High;
+        /// <summary>
+        /// Gun of an aircraft only: how far it reaches other aircraft, for which it has <see cref="AirRounds"/>, <see cref="AirHitChance"/> and
+        /// <see cref="AirDeterrence"/>. One with no <see cref="RangeM"/> is of use for nothing else, and an aircraft with only such guns is a fighter.
+        /// </summary>
+        public double AirToAirRangeM { get; set; }
+        /// <summary>Gun only: what is left of its chance to hit aircraft, by <see cref="GroundAirBand"/>, the lowest first. 0: it does not fire at them there. Empty: the same in all.</summary>
+        public List<double> AirBandShare { get; set; } = new();
+        /// <summary>Gun only: how far it reaches aircraft. 0: it does not fire at them. One with no <see cref="RangeM"/> fires at nothing else.</summary>
+        public double AirRangeM { get; set; }
+        /// <summary>Gun only: how many rounds it gets off at a sortie that comes within its reach.</summary>
+        public int AirRounds { get; set; }
+        /// <summary>Gun only: for a missile that homes on aircraft, the chance that it hits. 0: it is aimed, and its spread decides.</summary>
+        public double AirHitChance { get; set; }
+        /// <summary>Gun only: the chance that a sortie breaks off its attack because this gun fires at it.</summary>
+        public double AirDeterrence { get; set; }
         /// <summary>From how far its unit is spotted, on top of its size: less than 1 for a low, quiet chassis. That of every component counts.</summary>
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
         public double SpotsShare { get; set; }
+        /// <summary>The same for the ground below an aircraft: cameras that look down from far away. 0: from the air it sees no further than <see cref="SpotsShare"/>.</summary>
+        public double AirSpotsShare { get; set; }
         /// <summary>
         /// Thermal sights and their like: the share of ordinary smoke that its unit sees through, 0 to 1. 0 for optics that only magnify. The best
         /// component counts. Smoke that <see cref="GroundRoundBlueprint.BlocksThermal"/> hides things from it as from anybody.
@@ -522,10 +568,14 @@ namespace Pulsar4X.Blueprints
         public double VehicleSpeedMs { get; set; }
         /// <summary>A vehicle without an engine, pushed by its crew.</summary>
         public double PushedSpeedMs { get; set; }
-        /// <summary>By kind of ground, on 1; 0 cannot be crossed.</summary>
+        /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
-        /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less.</summary>
+        /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
         public double ClimbSlowdown { get; set; }
+        /// <summary>How each kind of mobility fares over the ground. One that is not here goes by <see cref="GroundSpeed"/> and <see cref="ClimbSlowdown"/>.</summary>
+        public Dictionary<GroundMobility, GroundMobilityBlueprint> Mobility { get; set; } = new();
+        /// <summary>Ground with at least this much cover counts as woods for <see cref="GroundMobilityBlueprint.WoodsSpeed"/>.</summary>
+        public double WoodsAtCover { get; set; } = 0.3;
 
         // ----- digging in -----
         /// <summary>Beats of holding still, not suppressed, for one level. Levels go to 3.</summary>
@@ -610,6 +660,22 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>How fast one kind of mobility is over the ground, on 1 for its full speed.</summary>
+    public class GroundMobilityBlueprint
+    {
+        /// <summary>
+        /// By kind of ground, more than 0. One that is not here has the value that all share
+        /// (<see cref="GroundClashRulesBlueprint.GroundSpeed"/>), and what nobody can cross there cannot be crossed whatever stands here.
+        /// </summary>
+        public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
+        /// <summary>In woods, scrub, rocks or ruins, unless the ground there is slower still.</summary>
+        public double WoodsSpeed { get; set; } = 1;
+        /// <summary>On a road. For later: no battlefield has roads yet.</summary>
+        public double RoadSpeed { get; set; } = 1;
+        /// <summary>As <see cref="GroundClashRulesBlueprint.ClimbSlowdown"/>, which it has when this is null.</summary>
+        public double? ClimbSlowdown { get; set; }
     }
 
     /// <summary>
@@ -1316,5 +1382,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Armies aboard ships and down again; without it they stay where they are. Not part of a duel table's key.</summary>
         public GroundPlanetfallRulesBlueprint? Planetfall { get; set; }
+
+        /// <summary>Air groups; without it nothing flies. Not part of a duel table's key.</summary>
+        public GroundAirRulesBlueprint? Air { get; set; }
     }
 }

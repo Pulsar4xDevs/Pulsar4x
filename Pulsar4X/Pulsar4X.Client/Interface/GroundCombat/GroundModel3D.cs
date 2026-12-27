@@ -27,7 +27,7 @@ internal sealed partial class GroundModel3D
 
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
         Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
-        MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam();
+        MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam(), AntiAirGun = MakeAntiAir(false), AntiAirMissiles = MakeAntiAir(true), Jet = MakeJet(), Fighter = MakeFighter(false), ScoutJet = MakeFighter(true), Rotorcraft = MakeRotorcraft(), Gunship = MakeGunship();
 
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, GroundPaint paint, bool turns)
     {
@@ -110,6 +110,89 @@ internal sealed partial class GroundModel3D
         .Wheel(new(2.4f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(2.4f, -1.05f, 0.5f), 0.5f, 0.18f)
         .Wheel(new(-1.6f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(-1.6f, -1.05f, 0.5f), 0.5f, 0.18f)
         .Wheel(new(-2.8f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(-2.8f, -1.05f, 0.5f), 0.5f, 0.18f);
+
+    /// <summary>A truck with twin guns that point up, or with a box of missiles, on a mount that turns.</summary>
+    static GroundModel3D MakeAntiAir(bool missiles)
+    {
+        var truck = new GroundModel3D { Pivot = new(-1.4f, 0, 0), Muzzle = missiles ? new(0.6f, 0, 3.7f) : new(1.6f, 0, 3.9f), HeightM = 3.6f }
+            .Box(new(-3.4f, -1.1f, 0.8f), new(3.2f, 1.1f, 1.2f), GroundPaint.Dark)
+            .Box(new(1.3f, -1.15f, 1.2f), new(3.3f, 1.15f, 2.5f), GroundPaint.Side, front: 0.8f)
+            .Box(new(-3.4f, -1.15f, 1.2f), new(1.1f, 1.15f, 1.5f), GroundPaint.SideDark)
+            .Box(new(-2.1f, -0.7f, 1.5f), new(-0.7f, 0.7f, 2.3f), GroundPaint.SideDark, true, 0.2f, 0.2f, 0.1f, GroundPaint.Side)
+            .Wheel(new(2.4f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(2.4f, -1.05f, 0.5f), 0.5f, 0.18f)
+            .Wheel(new(-1.4f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(-1.4f, -1.05f, 0.5f), 0.5f, 0.18f)
+            .Wheel(new(-2.7f, 1.05f, 0.5f), 0.5f, 0.18f).Wheel(new(-2.7f, -1.05f, 0.5f), 0.5f, 0.18f);
+        foreach (float y in new[] { -0.55f, 0.55f })
+            if (missiles)
+                truck.Pole(new(-2.4f, y, 1.9f), new(0.6f, y, 3.7f), 0.4f, GroundPaint.Side, true);
+            else
+                truck.Pole(new(-1.4f, y, 2.1f), new(1.6f, y, 3.9f), 0.09f, GroundPaint.Metal, true);
+        return truck;
+    }
+
+    // Aircraft have their middle at 0, and what turns are rotors.
+
+    static GroundModel3D MakeJet() => new GroundModel3D { Muzzle = new(5.5f, 0, -0.4f), HeightM = 2.5f }
+        .Box(new(-5, -0.7f, -0.7f), new(3.2f, 0.7f, 0.6f), GroundPaint.Side, back: 0.8f, sides: 0.2f)
+        .Box(new(3.2f, -0.45f, -0.6f), new(6, 0.45f, 0.3f), GroundPaint.SideDark, front: 1.6f, sides: 0.15f)
+        .Box(new(1.2f, -0.4f, 0.5f), new(3.2f, 0.4f, 1.1f), GroundPaint.Glass, front: 0.9f, back: 0.5f, sides: 0.1f)
+        .Box(new(-1.6f, 0.6f, -0.15f), new(1.2f, 6, 0.1f), GroundPaint.Side, front: 0.6f).Box(new(-1.6f, -6, -0.15f), new(1.2f, -0.6f, 0.1f), GroundPaint.Side, front: 0.6f)
+        .Box(new(-5.4f, 0.4f, 0), new(-3.8f, 2.4f, 0.18f), GroundPaint.SideDark, front: 0.5f).Box(new(-5.4f, -2.4f, 0), new(-3.8f, -0.4f, 0.18f), GroundPaint.SideDark, front: 0.5f)
+        .Box(new(-5.5f, -0.1f, 0.4f), new(-3.4f, 0.1f, 2.4f), GroundPaint.SideDark, front: 1.3f)
+        .Box(new(-0.9f, 2.4f, -0.7f), new(0.9f, 2.8f, -0.2f), GroundPaint.Metal).Box(new(-0.9f, -2.8f, -0.7f), new(0.9f, -2.4f, -0.2f), GroundPaint.Metal);
+
+    /// <summary>A thin wing to both sides that is swept back.</summary>
+    /// <param name="root">Its rear and front edge at the fuselage, and <paramref name="tip"/> at the ends.</param>
+    GroundModel3D Wing((float Rear, float Front) root, (float Rear, float Front) tip, float from, float to, float z, GroundPaint paint)
+    {
+        foreach (int side in new[] { 1, -1 })
+        {
+            Vector3 a = new(root.Rear, side * from, z), b = new(root.Front, side * from, z), c = new(tip.Front, side * to, z), d = new(tip.Rear, side * to, z), under = new(0, 0, -0.12f);
+            Quad(side > 0 ? a : d, side > 0 ? b : c, side > 0 ? c : b, side > 0 ? d : a, paint, false);
+            Quad((side > 0 ? d : a) + under, (side > 0 ? c : b) + under, (side > 0 ? b : c) + under, (side > 0 ? a : d) + under, paint, false);
+        }
+        return this;
+    }
+
+    /// <summary>A slim jet with swept wings: with missiles under them, or with cameras in its belly.</summary>
+    static GroundModel3D MakeFighter(bool scout)
+    {
+        var jet = new GroundModel3D { Muzzle = new(6.4f, 0, 0), HeightM = 2.8f }
+            .Box(new(-5.6f, -0.65f, -0.55f), new(3, 0.65f, 0.6f), GroundPaint.Side, back: 0.3f, sides: 0.2f)
+            .Box(new(3, -0.45f, -0.45f), new(7, 0.45f, 0.4f), GroundPaint.SideDark, front: 2.2f, sides: 0.15f)
+            .Box(new(0.9f, -0.38f, 0.5f), new(3.4f, 0.38f, 1.1f), GroundPaint.Glass, front: 1.1f, back: 0.7f, sides: 0.12f)
+            .Box(new(-5.9f, -0.5f, -0.4f), new(-5.6f, 0.5f, 0.45f), GroundPaint.Dark)
+            .Wing((-3.2f, 1.8f), (-3.6f, -2.2f), 0.6f, 4.6f, -0.05f, GroundPaint.Side)
+            .Wing((-5.8f, -4.2f), (-6.6f, -5.6f), 0.5f, 2.3f, 0.05f, GroundPaint.SideDark)
+            .Box(new(-5.9f, -0.08f, 0.5f), new(-3.2f, 0.08f, 2.7f), GroundPaint.SideDark, front: 1.7f);
+        if (scout)
+            return jet.Box(new(-1.4f, -0.42f, -1.1f), new(1.6f, 0.42f, -0.5f), GroundPaint.Glass, front: -0.3f, back: -0.3f);
+        foreach (int side in new[] { -1, 1 })
+            jet.Pole(new(-2.2f, side * 2.6f, -0.45f), new(0.9f, side * 2.6f, -0.45f), 0.14f, GroundPaint.Metal).Pole(new(-3.2f, side * 4.6f, -0.1f), new(-0.4f, side * 4.6f, -0.1f), 0.12f, GroundPaint.Metal);
+        return jet;
+    }
+
+    static GroundModel3D MakeRotorcraft() => new GroundModel3D { Muzzle = new(3.4f, 0, -1), HeightM = 3 }
+        .Box(new(-2, -0.75f, -1), new(2.2f, 0.75f, 0.9f), GroundPaint.Side, front: 0.5f, back: 0.6f, sides: 0.15f)
+        .Box(new(1.7f, -0.6f, -0.9f), new(3.3f, 0.6f, 0.5f), GroundPaint.Glass, front: 1.1f, sides: 0.15f)
+        .Pole(new(-1.8f, 0, 0.4f), new(-6.2f, 0, 0.6f), 0.28f, GroundPaint.SideDark)
+        .Box(new(-6.6f, -0.08f, 0.4f), new(-5.6f, 0.08f, 2), GroundPaint.Side, front: 0.4f)
+        .Box(new(-0.6f, -2.2f, -0.3f), new(0.5f, 2.2f, -0.1f), GroundPaint.SideDark)
+        .Box(new(-0.8f, 1.5f, -0.8f), new(0.9f, 2.1f, -0.3f), GroundPaint.Metal).Box(new(-0.8f, -2.1f, -0.8f), new(0.9f, -1.5f, -0.3f), GroundPaint.Metal)
+        .Pole(new(0, 0, 0.8f), new(0, 0, 1.6f), 0.14f, GroundPaint.Metal)
+        .Box(new(-5.6f, -0.18f, 1.55f), new(5.6f, 0.18f, 1.65f), GroundPaint.Dark, true).Box(new(-0.18f, -5.6f, 1.55f), new(0.18f, 5.6f, 1.65f), GroundPaint.Dark, true);
+
+    static GroundModel3D MakeGunship()
+    {
+        var ship = new GroundModel3D { Muzzle = new(4.3f, 0, -0.8f), HeightM = 2.6f }
+            .Box(new(-3.6f, -1.2f, -0.9f), new(2.6f, 1.2f, 1), GroundPaint.Side, front: 0.4f, back: 0.7f, sides: 0.3f)
+            .Box(new(2.3f, -0.85f, -0.7f), new(4.2f, 0.85f, 0.7f), GroundPaint.Glass, front: 1.2f, sides: 0.2f);
+        foreach (float x in new[] { -2.6f, 1.6f })
+            foreach (float y in new[] { -2, 2 })
+                ship.Box(new(x - 0.3f, MathF.Min(0, y), -0.1f), new(x + 0.3f, MathF.Max(0, y), 0.15f), GroundPaint.SideDark)
+                    .Box(new(x - 0.7f, y - 0.6f, -0.9f), new(x + 0.7f, y + 0.6f, 0.7f), GroundPaint.SideDark, front: 0.2f, back: 0.2f, sides: 0.15f, top: GroundPaint.Metal);
+        return ship;
+    }
 
     static GroundModel3D MakeAntiTankGun() => new GroundModel3D { Muzzle = new(4.2f, 0, 1.15f), HeightM = 1.8f }
         .Box(new(0.3f, -1.3f, 0.35f), new(0.55f, 1.3f, 1.75f), GroundPaint.Side, true, back: -0.35f, front: 0.35f)

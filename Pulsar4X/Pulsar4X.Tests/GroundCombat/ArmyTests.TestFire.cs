@@ -33,8 +33,8 @@ public partial class ArmyTests
             screen.Frame(3);
             bool Fired() => viewer.Shot != null || typeof(GroundDesignViewer).GetField("_firing", HeadlessClient.Any)!.GetValue(viewer) != null;
             // Down past the picture, till the button is met.
-            for (float y = 600; y < 700 && !Fired(); y += 8)
-                screen.Click(935, y);
+            for (float y = 530; y < 660 && !Fired(); y += 8)
+                screen.Click(1020, y);
             Assert.That(Fired(), Is.True, "the button is under the picture");
             for (int i = 0; i < 1200 && viewer.Shot == null; i++)
             {

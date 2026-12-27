@@ -29,7 +29,7 @@ does not alter a battle under way.
 2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
    nearest a flank march turn on it, unless they are suppressed. Then those under fire who need it hide in [smoke of their own](#who-lays-smoke-and-when).
 3. **Spotting.** By range, size, optics, cover, smoke, movement and firing, along a line of sight over the terrain. See [below](#spotting).
-4. **Movement.** All at once, a cell's length at a time.
+4. **Movement.** All at once, a cell's length at a time, as fast as [the ground](#going-over-the-ground) lets them.
 5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
    from the duel table for the side it met and its speed there. Artillery lobs its shells at what others see instead.
 6. **Suppression, then morale.** Every round adds suppression, hit or miss. Suppressed at 35: half speed and half fire. Pinned at 70: no
@@ -50,6 +50,32 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
 - what [smoke](#smoke-and-sight) on the way leaves of it.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
+
+## Going over the ground
+
+Running gear says what kind it is (`Mobility` on the component): `Wheels`, `HalfTrack`, `Tracks`, `Legs` or `Hover`. Soldiers go on `Feet`, and so does a gun or
+vehicle without running gear. In the game data tanks and troop carriers have tracks, trucks and guns have wheels, and nothing has the other three yet.
+`Clash.Mobility` has the share of its full speed that each keeps, by kind of ground (`GroundGoing.Share`):
+
+| Ground | Feet | Wheels | HalfTrack | Tracks | Legs | Hover |
+|---|---|---|---|---|---|---|
+| Road (for later: there are none yet) | 1 | 1.3 | 1.15 | 1 | 0.9 | 1.2 |
+| Lowland | 1 | 1 | 1 | 1 | 1 | 1.1 |
+| Regolith | 0.9 | 0.7 | 0.85 | 0.95 | 0.9 | 1 |
+| Sand | 0.8 | 0.45 | 0.7 | 0.85 | 0.8 | 1 |
+| Rock | 0.85 | 0.5 | 0.7 | 0.85 | 1 | 0.6 |
+| Ice, sea ice | 0.7 | 0.5 | 0.65 | 0.8 | 0.75 | 0.9 |
+| Woods | 0.8 | 0.4 | 0.6 | 0.7 | 0.85 | 0.3 |
+| `ClimbSlowdown` | 3.5 | 7 | 5 | 4 | 2 | 6 |
+
+- **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
+- **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
+- **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
+  running gear is lost keeps its kind and slows the group down as before.
+- **Sea, lava and cloud** nobody crosses: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
+  kind and for data without the table, such as saves from before there was one.
+
+The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
 
 ## Artillery and forward observers
 
@@ -197,7 +223,7 @@ charges it was 45 times: whoever was pinned hid until he could go on. Going roun
 
 ## Mixed groups
 
-A group of several designs moves as fast as its slowest. An enemy aims at one of the designs in it, by what its round is worth against that
+A group of several designs moves as fast as its slowest [on that ground](#going-over-the-ground). An enemy aims at one of the designs in it, by what its round is worth against that
 one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
 people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
 `ResupplyWithinM`. It does not go to others: only groups without guns do.

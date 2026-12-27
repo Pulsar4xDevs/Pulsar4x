@@ -31,10 +31,21 @@ public partial class ArmyTests
         Assert.That((Slowest(guns).Id, Slowest(guns).SpeedMs), Is.EqualTo(("anti-tank-gun", rules.PushedSpeedMs)));
         Assert.That(forces.Slowest(new string[0]), Is.Null);
 
-        // As the unit designer has it, for every design there is.
-        foreach (var design in forces.Designs)
+        // As the unit designer has it, for every design there is that goes over the ground.
+        foreach (var design in forces.Designs.Where(d => !d.Flies))
             Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0)).Stats.Single(s => s.Name == "Speed in a fight").Value,
                 Does.StartWith($"{design.SpeedMs * 3.6:0.0} km/h"), design.Id);
+
+        // And how they fare over the ground: by whoever is slowest there.
+        var country = GroundFormationBuilder.CrossCountry(forces, new[] { "tank", "troop-truck" })!.Value;
+        Assert.That(country.Line, Does.StartWith("Wheels: poor cross-country").And.Contains(forces.Designs.Single(d => d.Id == "troop-truck").Name));
+        Assert.That(country.Tip, Does.Contain($"Sand: {rules.VehicleSpeedMs * 0.45 * 3.6:0.0} km/h"));
+        Assert.That(GroundFormationBuilder.CrossCountry(forces, new[] { "tank" })!.Value.Line, Does.StartWith("Tracks: good cross-country").And.Contains("in woods"));
+        Assert.That(GroundFormationBuilder.CrossCountry(forces, new string[0]), Is.Null);
+        var soldier = server.PreviewGroundDesign(session, new GroundDesignSpec("", forces.Designs.Single(d => d.Id == "rifle-soldier").Species, forces.Designs.Single(d => d.Id == "rifle-soldier").Components, 0));
+        var stat = soldier.Stats.Single(s => s.Name == "Cross-country");
+        Assert.That(stat.Value, Does.StartWith("On foot: good cross-country"));
+        Assert.That(stat.Tip, Does.Contain("Ice: 70 %"));
 
         string Shown(string formation) => GroundFormationBuilder.SpeedOf(forces, forces.Formations.Single(f => f.Id == formation));
         Assert.That((Shown(company), Shown(battalion)), Is.EqualTo(($"{rules.PersonSpeedMs * 3.6:0.0} km/h", $"{rules.PushedSpeedMs * 3.6:0.0} km/h")));

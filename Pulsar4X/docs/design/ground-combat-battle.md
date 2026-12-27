@@ -15,15 +15,40 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 | `ArmyDB` | On an army's entity: home colony, groups, posture, route and when it set out. Its place is worked out, not stored |
 | `GroundBattleDB` | On a battle's entity: the battle, its site and the two factions |
 | `LandRoutes` | Routes over land on a body's surface |
+| `MarchProfile` | How long an army takes along its route, by the ground |
 | `GroundArmies` | Marching, meeting, supply and what follows a battle |
 | `BattleStrikes` | Ships that support a battle |
 
 ## Armies
 
-An army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
+Over open, level ground an army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
 [transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. It keeps together, so with one section too many for
 the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
 1°. With no way over land there is no route. Sea ice counts as land.
+
+### The ground on the march
+
+When an army sets out, `GroundArmies.SetOut` works out how long each stretch of its route takes, and saves that with it (`ArmyDB.Profile`, a `MarchProfile`: km
+and days since the start). Its place, its arrival and its meetings follow from the profile and the clock. The shares of the pace that sand, rock, ice and climbs
+leave are those of [a fight](ground-combat-clash.md#going-over-the-ground), `Clash.Mobility`. A battle and a colony's assault end a route; the way home, the way on and a march after a landing get profiles of their own.
+
+Defaults of slice 2 of terrain and mobility:
+
+- **Whoever is slowest on a stretch sets the pace there**, each at their own pace times their own share. Soldiers without a seat go on `Feet` at 300 km a day. Those with
+  one do not count, only their transport does. Vehicles go on their running gear at 600. Guns without an engine roll on their own wheels at 600 when there is a vehicle to tow
+  each; otherwise their crews drag them, on `Feet` at 300 (`GroundTransports.MoversOf`).
+- **A stretch is 25 km**, or 1 % of the body's radius when that is shorter. The kind of ground is that at its middle, the climb that between its ends. So the slopes are
+  those of the land at large, and gentle on a planet; single hills are not seen. Downhill counts as level.
+- **The map has no woods**, so cover is 0.
+- **Water, lava** and the like on a route are fords, bridges or a colony on the shore, and go as lowland. Sea ice is ground of its own. Heights are those of the water's surface.
+- **At least 5 % of the pace** is left anywhere, so every march ends.
+- **One pace all the way**, as before, when the data have no table of mobility, the body has no surface, or the army was on the road already in an older save. Its next march has a profile.
+- **The route is still the shortest**, not the quickest.
+- **The search for meetings** steps by the fastest that each of the two goes anywhere on its route, which can be more than its pace (`Hover`). As before a step is a minute at the least.
+- **The client** gets the points ahead (`GroundArmyView.Progress`), so the maps draw an army where it is, and a sentence (`Going`) with the average of the whole route and what costs the
+  most time, when the average is 1 % or more off the pace over open ground.
+
+### Arrivals and meetings
 
 Arrivals and contacts are worked out to the second and booked as interrupts, not polled. `NextEvent` holds the booked time, so an interrupt
 of another time is out of date and does nothing. Any change of an army books again.

@@ -27,6 +27,10 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
     bool _ship;
     InteriorPlayer? _player;
     InteriorLayout? _layout;
+    static readonly string[] _pictures = { "2D plan", "3D" };
+    /// <summary>0 for the plan from above, 1 for the rooms in 3D.</summary>
+    int _picture;
+    InteriorField3D? _field;
     string _problem = "";
     long _asked;
     int _speed = 1, _show;
@@ -75,7 +79,11 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
     internal override void Display()
     {
         if (_client != _uiState.GameClient)
+        {
             (_client, _colonyId, _player) = (_uiState.GameClient, -1, null);
+            _field?.Dispose();
+            _field = null;
+        }
         if (!IsActive || _client is not { } client)
             return;
         var work = ImGui.GetMainViewport();
@@ -127,8 +135,20 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
                 Report(player.View);
             else
             {
+                Kit.Segmented("siege-view", ref _picture, _pictures);
+                Kit.Tip("The same fight on a plan from above, or in 3D with the roofs off. The time controls and the log are the same.");
+                bool deep = _picture == 1;
+                if (deep)
+                {
+                    (_field ??= new InteriorField3D(player.View)).Show(player.View);
+                    _field.Controls(player, Now != null);
+                }
                 var area = ImGui.GetContentRegionAvail();
-                Building(player, new Vector2(area.X, MathF.Max(160, area.Y - (Now == null ? 122 : 56))));
+                var picture = new Vector2(area.X, MathF.Max(160, area.Y - (Now == null ? 122 : 56)));
+                if (deep)
+                    _field!.Display(player, Now, picture);
+                else
+                    Building(player, picture);
                 Legend();
                 if (Now == null)
                     Controls(player);
@@ -199,7 +219,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
 
     // ----- the building -----
 
-    static Vector4 AirColour(InteriorAir air) => air switch
+    internal static Vector4 AirColour(InteriorAir air) => air switch
     {
         InteriorAir.Good => new(0.13f, 0.29f, 0.33f, 1),
         InteriorAir.Thin => new(0.36f, 0.27f, 0.10f, 1),
@@ -208,7 +228,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         _ => new(0.42f, 0.15f, 0.08f, 1),
     };
 
-    static string AirName(InteriorAir air) => air switch
+    internal static string AirName(InteriorAir air) => air switch
     {
         InteriorAir.Good => "breathable",
         InteriorAir.Thin => "too thin",
@@ -454,27 +474,43 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         for (int i = places.Length - 1; i >= 0; i--)
             if (new RoomShape(places[i], InteriorLayout.Token / 2, false).Contains(mouse))
             {
-                var (g, f) = (view.Groups[i], frame.Groups[i]);
-                PlainText.Tooltip($"{g.Name}, {g.Party}\n{f.Fit} of {g.Strength} fit{(f.Status.Length > 0 ? ", " + f.Status : "")}\nMorale {f.Morale:0} ({f.Mood}), suppression {f.Suppression:0}\nBreaching charges: {f.Charges}");
+                PlainText.Tooltip(GroupTip(view, i, frame));
                 return;
             }
         foreach (var p in view.Passages)
             if (Vector2.Distance(layout.Passages[p.Id].At, mouse) < 13)
             {
-                var f = frame.Passages[p.Id];
-                string Side(int room) => room < 0 ? "outside" : view.Rooms[room].Name;
-                PlainText.Tooltip($"{(p.IsDoor ? "Door" : "Wall")}, {Side(p.RoomA)} to {Side(p.RoomB)}: {(p.IsDoor || f.State == InteriorDoor.Breached ? DoorName(f.State) : "whole")}\n{f.Strength:P0} of its strength is left"
-                    + (Math.Abs(f.FlowKPa) >= 0.5 ? $"\nAir rushes to {(f.FlowKPa > 0 ? Side(p.RoomB) : Side(p.RoomA))}, driven by {Math.Abs(f.FlowKPa):0} kPa" : ""));
+                PlainText.Tooltip(PassageTip(view, p.Id, frame));
                 return;
             }
         foreach (var r in view.Rooms.OrderBy(r => layout.Rooms[r.Id].Half.X))
             if (layout.Rooms[r.Id].Contains(mouse))
             {
-                var f = frame.Rooms[r.Id];
-                PlainText.Tooltip($"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}{layout.DeckOf(r.Id) switch { > 0 => ", upper deck", < 0 => ", lower deck", _ => "" }}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%{(f.LaserShare < 0.995 ? $" (lets {f.LaserShare:P0} of a laser through)" : "")}, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
-                    + (f.LeakM2 > 0 ? $"\nLeaks through {f.LeakM2:0.##} m2" : "") + (view.SideNames.Count > 0 ? $"\nHeld by {view.SideNames[f.HeldBy]}" : ""));
+                PlainText.Tooltip(RoomTip(view, r.Id, layout.DeckOf(r.Id), frame));
                 return;
             }
+    }
+
+    internal static string GroupTip(GroundInteriorView view, int group, InteriorFrame frame)
+    {
+        var (g, f) = (view.Groups[group], frame.Groups[group]);
+        return $"{g.Name}, {g.Party}\n{f.Fit} of {g.Strength} fit{(f.Status.Length > 0 ? ", " + f.Status : "")}\nMorale {f.Morale:0} ({f.Mood}), suppression {f.Suppression:0}\nBreaching charges: {f.Charges}";
+    }
+
+    internal static string PassageTip(GroundInteriorView view, int passage, InteriorFrame frame)
+    {
+        var (p, f) = (view.Passages[passage], frame.Passages[passage]);
+        string Side(int room) => room < 0 ? "outside" : view.Rooms[room].Name;
+        return $"{(p.IsDoor ? "Door" : "Wall")}, {Side(p.RoomA)} to {Side(p.RoomB)}: {(p.IsDoor || f.State == InteriorDoor.Breached ? DoorName(f.State) : "whole")}\n{f.Strength:P0} of its strength is left"
+            + (Math.Abs(f.FlowKPa) >= 0.5 ? $"\nAir rushes to {(f.FlowKPa > 0 ? Side(p.RoomB) : Side(p.RoomA))}, driven by {Math.Abs(f.FlowKPa):0} kPa" : "");
+    }
+
+    /// <param name="deck">1 on the upper deck, -1 on the lower one, 0 where there is only one.</param>
+    internal static string RoomTip(GroundInteriorView view, int room, int deck, InteriorFrame frame)
+    {
+        var (r, f) = (view.Rooms[room], frame.Rooms[room]);
+        return $"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}{deck switch { > 0 => ", upper deck", < 0 => ", lower deck", _ => "" }}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%{(f.LaserShare < 0.995 ? $" (lets {f.LaserShare:P0} of a laser through)" : "")}, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
+            + (f.LeakM2 > 0 ? $"\nLeaks through {f.LeakM2:0.##} m2" : "") + (view.SideNames.Count > 0 ? $"\nHeld by {view.SideNames[f.HeldBy]}" : "");
     }
 
     static void Legend()

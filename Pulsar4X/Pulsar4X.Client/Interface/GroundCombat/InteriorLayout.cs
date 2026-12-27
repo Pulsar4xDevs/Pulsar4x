@@ -62,9 +62,9 @@ internal readonly record struct PassageShape(Vector2 At, Vector2 Way, Vector2 Fr
 internal sealed class InteriorLayout
 {
     public static readonly Vector2 Token = new(36, 20);
-    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34;
-    /// <summary>The height of a room's label when its name takes two lines.</summary>
-    public const float WrappedLabelPx = 48;
+    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34;
+    /// <summary>The height of a room's label, over which no group stands, and that when its name takes two lines.</summary>
+    public const float LabelPx = 34, WrappedLabelPx = 48;
 
     public RoomShape[] Rooms { get; }
     public PassageShape[] Passages { get; }

@@ -83,6 +83,10 @@ public sealed class GroundBattle
     public List<BattleArmy> Armies { get; init; } = new();
     /// <summary>Strikes that no clash has used yet, in order of time.</summary>
     public List<StrikeEntry> StrikeLedger { get; set; } = new();
+    /// <summary>The air groups that fly to the clash whose window is open.</summary>
+    public List<ClashAir> Air { get; set; } = new();
+    /// <summary>Every air group that has flown to it, by a name of its base's: its place here gives it its number.</summary>
+    public List<string> AirGroups { get; init; } = new();
     /// <summary>By side, the last point its spotters called for.</summary>
     public Vec2d?[] Marks { get; init; } = new Vec2d?[2];
     public int QuietClashes { get; set; }
@@ -98,6 +102,15 @@ public sealed class GroundBattle
     public List<BattleNote> Notes { get; init; } = new();
 
     public IEnumerable<BattleArmy> Present(int side) => Armies.Where(a => a.Side == side && !a.Gone);
+
+    /// <summary>The number that an air group has in all the clashes of the battle (<see cref="ClashAir.Id"/>).</summary>
+    internal int AirNumber(string airGroup)
+    {
+        if (!AirGroups.Contains(airGroup))
+            AirGroups.Add(airGroup);
+        return ClashAir.FirstId + AirGroups.IndexOf(airGroup);
+    }
+
     public DateTime WindowCloses(ClashRunner runner) => WindowOpens.AddMinutes(runner.Clash.Beats * runner.Clash.BeatMinutes);
 
     /// <summary>When the window of a clash that has been fought opened: so many days before the one that comes next.</summary>
@@ -268,7 +281,8 @@ public sealed class GroundBattle
             }
         }
 
-        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa });
+        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air });
+        Air = new();
         Reports.Add(report);
         foreach (var end in report.Sides.SelectMany(s => s.End))
         {
@@ -277,7 +291,7 @@ public sealed class GroundBattle
         }
         MarkTheGround(report, runner);
         // With those it had already: after a load the runner knows only what has been used since.
-        Tables = runner.TablesAgainst(Armies.SelectMany(a => a.Groups).SelectMany(g => g.Members).Select(m => m.DesignId).ToHashSet())
+        Tables = runner.TablesAgainst(Armies.SelectMany(a => a.Groups).Concat(report.Air.Select(a => a.Start)).SelectMany(g => g.Members).Select(m => m.DesignId).ToHashSet())
             .Concat(Tables).DistinctBy(t => t.Key).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         for (int side = 0; side < 2; side++)
             if (report.Sides[side].ObjectiveBeat != null && report.Sides[side].WithdrewBeat == null)
@@ -354,6 +368,14 @@ public sealed class GroundBattle
                     int wreck = Terrain.CellAt(at[x.GroupId]);
                     Terrain.Wrecks[wreck]++;
                     Hide(wreck, rules.WreckCover);
+                    break;
+                // Rockets hardly scratch the ground.
+                case SortieAttacked x when runner.Data.GroundRounds.TryGetValue(x.RoundId, out var bomb) && bomb.Burst?.BlastKg >= runner.Rules.Air?.CraterFromKg:
+                    foreach (var hole in x.LandedM.Where(l => l == Terrain.OnMap(l)).Select(Terrain.CellAt))
+                    {
+                        Terrain.Craters[hole]++;
+                        Hide(hole, rules.CraterCover);
+                    }
                     break;
                 case StrikeLanded { Landing: var landing } when landing.AtM == Terrain.OnMap(landing.AtM):
                     int crater = Terrain.CellAt(landing.AtM);
