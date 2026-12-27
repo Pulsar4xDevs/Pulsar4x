@@ -118,7 +118,7 @@ namespace Pulsar4X.Client
             all.Add(new Entry("Raise an army", "Ground Forces", () => GroundForcesWindow.GetInstance().Open(GroundForcesWindow.View.Raise)));
             all.Add(new Entry("Ground groups and formations", "Ground Forces", () => GroundForcesWindow.GetInstance().Open(GroundForcesWindow.View.Formations)));
             all.Add(new Entry("Ground unit designer", "Design", () => DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null)));
-            all.Add(new Entry("Ground kit designer", "Design", () => DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundKit, null)));
+            all.Add(new Entry("Ground parts designer", "Design", () => DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundKit, null)));
             all.Add(new Entry("Ground group designer", "Design", () => DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundGroup, null)));
             all.Add(new Entry("Ground battle playback", "Window", () => GroundBattleWindow.GetInstance().SetActive(true)));
             all.Add(new Entry("Measure distance", "Map tool", () => DistanceRuler.GetInstance().SetActive(true)));

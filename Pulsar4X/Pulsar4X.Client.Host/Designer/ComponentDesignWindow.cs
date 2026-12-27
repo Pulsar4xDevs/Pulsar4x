@@ -234,7 +234,7 @@ namespace Pulsar4X.Client
         void DisplayDesignList(Draft draft, bool facility, bool standalone)
         {
             bool tab = !standalone;
-            string title = !tab ? "All Component Designs" : facility ? "All Facilities" : "All Ship Kit";
+            string title = !tab ? "All Component Designs" : facility ? "All Facilities" : "All Ship Parts";
             DisplayHelpers.Header(title,
                                   "Click a design to put it on the sliders, to look at it or to make another from it.\n" +
                                   "Designs of your own are green; designs that came with the game data are white.\n" +

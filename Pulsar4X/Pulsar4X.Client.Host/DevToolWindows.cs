@@ -26,7 +26,7 @@ public static class DevToolWindows
         });
 
         state.RegisterDevTool(new DevToolRegistration(
-            DesignTabs.GroundKit, "Design new ground kit",
+            DesignTabs.GroundKit, "Design new ground parts",
             () => GroundKitDesignWindow.GetInstance().ToggleActive(),
             () => GroundKitDesignWindow.GetInstance().GetActive(),
             DevToolPlacement.DesignPanel)
@@ -182,9 +182,21 @@ public static class DevToolWindows
         {
             ToolbarIcon = () => state.Img_DesignShip(),
             Order = 110,
-            OpenDesign = id => ShipDesignWindow.GetInstance().Open(id),
-            ResumeDesign = () => ShipDesignWindow.GetInstance().Resume(),
-            DrawDesigner = () => ShipDesignWindow.GetInstance().DrawEmbedded(),
+            OpenDesign = id => ShipDesignWindow.GetInstance().Open(id, station: false),
+            ResumeDesign = () => ShipDesignWindow.GetInstance().Resume(station: false),
+            DrawDesigner = () => ShipDesignWindow.GetInstance().DrawEmbedded(station: false),
+        });
+
+        // The same designer on stations only, with its own draft (the Design panel's Stations tab).
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.Station, "Design a new station",
+            () => ShipDesignWindow.GetInstance().ToggleActive(),
+            () => ShipDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => ShipDesignWindow.GetInstance().Open(id, station: true),
+            ResumeDesign = () => ShipDesignWindow.GetInstance().Resume(station: true),
+            DrawDesigner = () => ShipDesignWindow.GetInstance().DrawEmbedded(station: true),
         });
 
         state.RegisterDevTool(new DevToolRegistration(

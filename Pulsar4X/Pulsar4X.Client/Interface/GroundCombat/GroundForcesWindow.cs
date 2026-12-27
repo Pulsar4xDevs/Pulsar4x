@@ -184,7 +184,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             if (Kit.Button("Open Ground Unit Designer", Kit.Tone.Secondary, Kit.Glyph.Ruler, height: 28, px: Kit.SmallPx))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
-            Kit.Tip("Soldiers and vehicles are designed in the Design panel, under Ground Units, and their weapons under Ground Kit.");
+            Kit.Tip("Soldiers and vehicles are designed in the Design panel, under Ground Units, and their weapons under Ground Parts.");
         }
         if (_view == View.Formations)
         {

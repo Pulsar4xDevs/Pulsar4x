@@ -4681,6 +4681,7 @@ namespace Pulsar4X.Engine.Api
                 .OrderBy(d => d.Name, StringComparer.Ordinal)
                 .Select(d => new ShipDesignSummary(d.UniqueID, d.Name)
                 {
+                    IsStation = d.Station,
                     Version = d.DesignVersion,
                     IsObsolete = d.IsObsolete,
                     IsValid = d.IsValid,

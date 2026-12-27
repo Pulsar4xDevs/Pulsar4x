@@ -26,9 +26,9 @@ public class DesignTabsTests
     [Test]
     public void EachTab_LeadsToItsDesigner_AndIsLitWhileItShows()
     {
-        Assert.That(DesignTabs.Labels, Is.EqualTo(new[] { "All designs", "Ships", "Ship Kit", "Facilities", "Ground Units", "Ground Kit", "Ground Groups" }));
-        Assert.That(Enumerable.Range(0, 7).Select(DesignTabs.KeyAt),
-            Is.EqualTo(new[] { null, "ship-design", "component-design", "facility-design", "ground-unit-design", "ground-kit-design", "ground-group-design" }));
+        Assert.That(DesignTabs.Labels, Is.EqualTo(new[] { "All designs", "Ships", "Stations", "Ship Parts", "Facilities", "Ground Units", "Ground Parts", "Ground Groups" }));
+        Assert.That(Enumerable.Range(0, 8).Select(DesignTabs.KeyAt),
+            Is.EqualTo(new[] { null, "ship-design", "station-design", "component-design", "facility-design", "ground-unit-design", "ground-kit-design", "ground-group-design" }));
         for (int i = 0; i < DesignTabs.Labels.Length; i++)
             Assert.That(DesignTabs.IndexOf(DesignTabs.KeyAt(i)), Is.EqualTo(i));
         Assert.That(DesignTabs.IndexOf(DesignTabs.Missile), Is.EqualTo(-1), "the missile designer lights no tab");
@@ -61,6 +61,24 @@ public class DesignTabsTests
         Assert.That(DesignTabs.DesignerFor(DesignTabs.Component, null, designs), Is.EqualTo(DesignTabs.Component));
         Assert.That(DesignTabs.DesignerFor(DesignTabs.Ship, "d-mine", designs), Is.EqualTo(DesignTabs.Ship));
         Assert.That(DesignTabs.DesignerFor(DesignTabs.Missile, null, null), Is.EqualTo(DesignTabs.Missile));
+    }
+
+    [Test]
+    public void ASavedStation_OpensUnderStations_AndAShipUnderShips()
+    {
+        var designs = new ComponentDesignsSnapshot
+        {
+            ShipDesigns = new[]
+            {
+                new ShipDesignSummary("s-ship", "Courier"),
+                new ShipDesignSummary("s-station", "Orbital Depot") { IsStation = true },
+            },
+        };
+        Assert.That(DesignTabs.DesignerFor(DesignTabs.Ship, "s-station", designs), Is.EqualTo(DesignTabs.Station));
+        Assert.That(DesignTabs.DesignerFor(DesignTabs.Ship, "s-ship", designs), Is.EqualTo(DesignTabs.Ship));
+        Assert.That(DesignTabs.DesignerFor(DesignTabs.Ship, null, designs), Is.EqualTo(DesignTabs.Ship), "a new design stays where it was asked for");
+        Assert.That(DesignTabs.DesignerFor(DesignTabs.Ship, "s-missing", designs), Is.EqualTo(DesignTabs.Ship));
+        Assert.That(DesignTabs.DesignerFor(DesignTabs.Station, "s-ship", designs), Is.EqualTo(DesignTabs.Station));
     }
 }
 
@@ -161,6 +179,34 @@ public class DesignTabDraftTests : ApiTestBase
 
         window.Open(secondFarm.UniqueID, facility: true);
         Assert.That(window.DisplayForTest(true).AutotestDesigner, Is.Not.SameAs(facility), "another design replaces the draft");
+    }
+
+    [Test]
+    public void ShipsAndStations_KeepSeparateDrafts_EachOfItsOwnKind()
+    {
+        var battery = Save("battery-bank", "Test Battery");
+        var shipDesign = new ShipDesign(_info, "Test Ship", new List<(ComponentDesign, int)> { (battery, 1) }, (_info.Data.Armor.Values.First(), 3f));
+        var stationDesign = new ShipDesign(_info, "Test Station", new List<(ComponentDesign, int)> { (battery, 2) }, (_info.Data.Armor.Values.First(), 3f), station: true);
+        _info.ShipDesigns[shipDesign.UniqueID] = shipDesign;
+        _info.ShipDesigns[stationDesign.UniqueID] = stationDesign;
+        var window = ShipDesignWindow.GetInstance();
+
+        window.Open(shipDesign.UniqueID, station: false);
+        var shipDraft = window.AutotestWorkingDesign!;
+        Assert.That(shipDraft.Station, Is.False);
+        shipDraft.Components.Add((battery, 4));
+
+        window.Open(stationDesign.UniqueID, station: true);
+        var stationDraft = window.AutotestWorkingDesign!;
+        Assert.That(stationDraft.Name, Is.EqualTo("Test Station"));
+
+        window.Resume(station: false);
+        Assert.That(window.ScopeForTest, Is.False);
+        Assert.That(window.AutotestWorkingDesign, Is.SameAs(shipDraft), "the Ships tab comes back to its own draft");
+        Assert.That(shipDraft.Components.Select(c => c.count), Is.EqualTo(new[] { 1, 4 }), "with its unsaved edit");
+
+        window.Resume(station: true);
+        Assert.That(window.AutotestWorkingDesign, Is.SameAs(stationDraft), "and the Stations tab to its own");
     }
 
     [Test]
