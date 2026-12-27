@@ -10,7 +10,7 @@ using Pulsar4X.Interfaces;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// What fights leave of a colony's building (<see cref="ColonyRuinsDB"/>): doors and walls blown in, leaks, rooms wrecked, burnt or without
+/// What fights leave of a colony's facilities or building (<see cref="ColonyRuinsDB"/>): doors and walls blown in, leaks, rooms wrecked, burnt or without
 /// air. The colony repairs some of it every day, and an assault before it is done finds it as it is then.
 /// </summary>
 public static class ColonyRuins
@@ -18,7 +18,37 @@ public static class ColonyRuins
     /// <summary>After this long the air is as good as at rest.</summary>
     const double AirSettlesS = 3600;
 
-    static InteriorMap Whole(GroundStructureBlueprint structure, RoomAir outside, Game game) => InteriorMaps.Of(structure, outside, game.GroundCombat.Rules.Interior!);
+    /// <summary>What was fought over as it is when nothing is broken: the facilities as they are laid out now, or a building of the data; null when these no longer have it.</summary>
+    internal static InteriorMap? Whole(Entity colony, string structureId, RoomAir outside)
+    {
+        var game = colony.Manager.Game;
+        return structureId == InteriorMaps.ColonyLayoutId ? InteriorMaps.OfColony(colony, outside)
+            : game.StartingGameData.GroundStructures.TryGetValue(structureId, out var structure) ? InteriorMaps.Of(structure, outside, game.GroundCombat.Rules.Interior!) : null;
+    }
+
+    /// <summary>
+    /// What is broken in <paramref name="map"/>, in <paramref name="whole"/>. A building has to be the same, or the ruins are of an older plan
+    /// and forgotten (null). A colony can have built and lost facilities since: what is broken stays with those that are still there.
+    /// </summary>
+    static InteriorMap? Onto(InteriorMap map, InteriorMap whole, string structureId)
+    {
+        if (structureId != InteriorMaps.ColonyLayoutId)
+            return map.Rooms.Count == whole.Rooms.Count && map.Passages.Count == whole.Passages.Count ? map : null;
+        static (string, string, PassageKind) Key(InteriorMap of, InteriorPassage p)
+        {
+            string a = p.RoomA == InteriorMap.Outside ? "" : of.Rooms[p.RoomA].SlotId, b = p.RoomB == InteriorMap.Outside ? "" : of.Rooms[p.RoomB].SlotId;
+            return string.CompareOrdinal(a, b) <= 0 ? (a, b, p.Kind) : (b, a, p.Kind);
+        }
+        var rooms = map.Rooms.ToDictionary(r => r.SlotId);
+        var passages = map.Passages.ToDictionary(p => Key(map, p));
+        return whole with
+        {
+            Rooms = whole.Rooms.Select(r => !rooms.TryGetValue(r.SlotId, out var was) ? r
+                : r with { Air = was.Air, Fire = was.Fire, HeldBy = was.HeldBy, LeakM2 = was.LeakM2, Damage = was.Damage, Burnt = was.Burnt }).ToList(),
+            Passages = whole.Passages.Select(p => !passages.TryGetValue(Key(whole, p), out var was) ? p
+                : p with { HitPoints = was.HitPoints, MostHitPoints = was.MostHitPoints, State = was.State == PassageState.Breached ? was.State : p.State, AreaM2 = was.AreaM2 }).ToList(),
+        };
+    }
 
     /// <summary>The map after the air has moved and fires have burnt from one time to another.</summary>
     static InteriorMap Aired(InteriorMap map, DateTime from, DateTime to, Game game)
@@ -28,30 +58,26 @@ public static class ColonyRuins
         return map;
     }
 
-    /// <summary>The building as an assault finds it: whole, or what the last one and the repairs since then have left of it. The defenders hold all of it.</summary>
-    internal static InteriorMap MapOf(Entity colony, GroundStructureBlueprint structure, RoomAir outside, DateTime at)
+    /// <summary>The place as an assault finds it: whole, or what the last one and the repairs since then have left of it. The defenders hold all of it.</summary>
+    internal static InteriorMap MapOf(Entity colony, string structureId, RoomAir outside, DateTime at)
     {
-        var game = colony.Manager.Game;
-        var whole = Whole(structure, outside, game);
-        if (!colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) || !Fits(ruins, whole))
+        var whole = Whole(colony, structureId, outside)!;
+        if (!colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) || ruins.StructureId != structureId || Onto(ruins.Map, whole, structureId) is not { } left)
             return whole;
-        var map = Aired(ruins.Map with { OutsideAir = outside }, ruins.AiredAt, at, game);
+        var map = Aired(left with { OutsideAir = outside }, ruins.AiredAt, at, colony.Manager.Game);
         return map with { Rooms = map.Rooms.Select(r => r with { HeldBy = 1 }).ToList() };
     }
-
-    /// <summary>Whether the ruins are of the building as the data now have it; those of an older plan are forgotten.</summary>
-    static bool Fits(ColonyRuinsDB ruins, InteriorMap whole) => ruins.Map.Rooms.Count == whole.Rooms.Count && ruins.Map.Passages.Count == whole.Passages.Count;
 
     /// <summary>Whether nothing is left to repair.</summary>
     static bool IsWhole(InteriorMap map)
         => map.Passages.All(p => p.HitPoints >= p.MostHitPoints && p.State != PassageState.Breached) && map.Rooms.All(r => r.LeakM2 <= 0 && r.Damage <= 0 && r.Fire <= 0);
 
-    /// <summary>A fight is over: what it has left of the building stays.</summary>
+    /// <summary>A fight is over: what it has left of the place stays.</summary>
     internal static void Leave(Entity colony, string structureId, InteriorMap map, DateTime at)
     {
-        var plan = Whole(colony.Manager.Game.StartingGameData.GroundStructures[structureId], map.OutsideAir, colony.Manager.Game);
-        // Whoever has it now shuts and locks what is still there.
-        map = map with { Passages = map.Passages.Select(p => p.State == PassageState.Breached ? p : p with { State = plan.Passages[p.Id].State }).ToList() };
+        if (Whole(colony, structureId, map.OutsideAir) is { } whole && Onto(map, whole, structureId) is { } left)
+            // Whoever has it now shuts and locks what is still there.
+            map = left with { Passages = left.Passages.Select(p => p.State == PassageState.Breached ? p : p with { State = whole.Passages[p.Id].State }).ToList() };
         if (IsWhole(map))
         {
             if (colony.HasDataBlob<ColonyRuinsDB>())
@@ -76,7 +102,7 @@ public static class ColonyRuins
             return;
         var game = colony.Manager.Game;
         var rules = game.GroundCombat.Rules.Assault;
-        if (rules == null || !game.StartingGameData.GroundStructures.TryGetValue(ruins.StructureId, out var structure) || Whole(structure, ruins.Map.OutsideAir, game) is not { } whole || !Fits(ruins, whole))
+        if (rules == null || Whole(colony, ruins.StructureId, ruins.Map.OutsideAir) is not { } whole || Onto(ruins.Map, whole, ruins.StructureId) is not { } left)
         {
             colony.RemoveDataBlob<ColonyRuinsDB>();
             return;
@@ -88,7 +114,7 @@ public static class ColonyRuins
             return;
         }
 
-        var map = Aired(ruins.Map, ruins.AiredAt, at, game);
+        var map = Aired(left, ruins.AiredAt, at, game);
         double hitPoints = rules.RepairHitPointsPerDay, leakM2 = rules.RepairLeakM2PerDay;
         var passages = map.Passages.ToArray();
         foreach (var p in map.Passages.Where(p => p.HitPoints < p.MostHitPoints).OrderByDescending(p => p.LeadsOutside).ThenByDescending(p => p.State == PassageState.Breached).ThenBy(p => p.Id))

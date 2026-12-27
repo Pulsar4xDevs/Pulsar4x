@@ -56,12 +56,15 @@ internal readonly record struct PassageShape(Vector2 At, Vector2 Way, Vector2 Fr
 
 /// <summary>
 /// Where the rooms, doors and groups of a building or ship go in a picture. The rooms of a building stand as in its plan, north up, and are
-/// as large as their floors, but none so small that nobody fits into it. Those of a ship stand as in its design (<see cref="ShipPlan"/>).
+/// as large as their floors, but none so small that nobody fits into it. Those of a ship stand as in its design (<see cref="ShipPlan"/>),
+/// and a colony's facilities as they are laid out, put in place in the same way: the largest can be hundreds of times as long as the smallest.
 /// </summary>
 internal sealed class InteriorLayout
 {
     public static readonly Vector2 Token = new(36, 20);
     const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34;
+    /// <summary>The height of a room's label when its name takes two lines.</summary>
+    public const float WrappedLabelPx = 48;
 
     public RoomShape[] Rooms { get; }
     public PassageShape[] Passages { get; }
@@ -71,6 +74,8 @@ internal sealed class InteriorLayout
     public IReadOnlyList<(Vector2 Min, Vector2 Max)> Fittings => _plan?.Fittings ?? Array.Empty<(Vector2, Vector2)>();
     /// <summary>1 for a ship's room above another, -1 for one below, 0 for the rest.</summary>
     public int DeckOf(int room) => _plan?.Decks[room] ?? 0;
+    /// <summary>Whether a name that is too long for its room goes on in a second line: there is room for it in a colony's facilities.</summary>
+    public bool WrapsNames { get; }
     readonly GroundInteriorView _view;
     readonly ShipPlan? _plan;
     readonly Vector2 _origin, _size;
@@ -78,7 +83,10 @@ internal sealed class InteriorLayout
     public InteriorLayout(GroundInteriorView view, Vector2 origin, Vector2 size)
     {
         (_view, _origin, _size) = (view, origin, size);
-        _plan = view.IsShip ? new ShipPlan(view, origin, size) : null;
+        bool facilities = WrapsNames = !view.IsShip && view.Rooms.Any(r => r.LengthM > 0);
+        // The attackers of a colony stand to the west of it.
+        var aside = new Vector2(OutsideMargin - Margin, 0);
+        _plan = view.IsShip ? new ShipPlan(view, origin, size) : facilities ? new ShipPlan(view, origin + aside, size - aside) : null;
         Rooms = _plan?.Rooms ?? Floors();
 
         var passages = new PassageShape[view.Passages.Count];
@@ -106,7 +114,12 @@ internal sealed class InteriorLayout
                 continue;
             }
             int room = Math.Max(p.RoomA, p.RoomB);
-            var out_ = Enumerable.Range(0, 24).Select(i => new Vector2(MathF.Cos(i * MathF.PI / 12), MathF.Sin(i * MathF.PI / 12))).MaxBy(way =>
+            var ways = Enumerable.Range(0, 24).Select(i => new Vector2(MathF.Cos(i * MathF.PI / 12), MathF.Sin(i * MathF.PI / 12))).ToList();
+            // Of a facility, on a side from which one gets out of the colony without going over another.
+            if (facilities && new[] { -Vector2.UnitX, Vector2.UnitY, -Vector2.UnitY, Vector2.UnitX }.Where(way => !Rooms.Where((_, i) => i != room)
+                    .Any(r => r.Meets(Rooms[room].Edge(way), Rooms[room].Edge(way) + way * size.Length()))).ToList() is { Count: > 0 } free)
+                ways = free;
+            var out_ = ways.MaxBy(way =>
             {
                 var at = Rooms[room].Edge(way) + way * 4;
                 float free = Rooms.Where((_, i) => i != room).Select(r => r.DistanceTo(at)).Concat(placed.Select(o => Vector2.Distance(o, at))).DefaultIfEmpty(enough).Min();
@@ -292,7 +305,7 @@ internal sealed class InteriorLayout
         var step = Token + new Vector2(5, 5);
         var (min, max) = room < 0 ? (_origin + new Vector2(6, 34), _origin + _size - new Vector2(6)) : (Rooms[room].Centre - Rooms[room].Half + new Vector2(3), Rooms[room].Centre + Rooms[room].Half - new Vector2(3));
         if (room >= 0 && !Rooms[room].Round)
-            min.Y += LabelPx;
+            min.Y += WrapsNames ? WrappedLabelPx : LabelPx;
         int columns = Math.Max(1, (int)((max.X - min.X) / step.X)), rows = Math.Max(1, (int)((max.Y - min.Y) / step.Y));
         var from = (min + max) / 2 - new Vector2(columns - 1, rows - 1) * step / 2;
         for (int row = 0; row < rows; row++)

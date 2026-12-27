@@ -60,7 +60,7 @@ public class InteriorFightDB : BaseDataBlob
 {
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public InteriorFight? Fight { get; internal set; }
 
-    /// <summary>The <see cref="Blueprints.GroundStructureBlueprint"/> that is fought over; empty for a ship.</summary>
+    /// <summary>The <see cref="Blueprints.GroundStructureBlueprint"/> that is fought over, or <see cref="InteriorMaps.ColonyLayoutId"/> for a colony's own facilities; empty for a ship.</summary>
     [JsonProperty] public string StructureId { get; internal set; } = "";
     [JsonIgnore] public bool IsShip => StructureId == "";
     [JsonProperty] public DateTime Started { get; internal set; }
@@ -95,9 +95,10 @@ public class InteriorFightDB : BaseDataBlob
     };
 }
 
-/// <summary>What a fight has left of a colony's building, until it is repaired (<see cref="ColonyRuins"/>). The next assault starts from it.</summary>
+/// <summary>What a fight has left of a colony's facilities or building, until it is repaired (<see cref="ColonyRuins"/>). The next assault starts from it.</summary>
 public class ColonyRuinsDB : BaseDataBlob
 {
+    /// <summary>As <see cref="InteriorFightDB.StructureId"/>.</summary>
     [JsonProperty] public string StructureId { get; internal set; } = "";
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public InteriorMap Map { get; internal set; } = null!;
     [JsonProperty] public DateTime Since { get; internal set; }

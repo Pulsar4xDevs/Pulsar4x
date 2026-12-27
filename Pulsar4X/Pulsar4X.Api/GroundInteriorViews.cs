@@ -6,7 +6,7 @@ namespace Pulsar4X.Api;
 /// <summary>A colony that is or was assaulted, lies in ruins or is occupied, or a ship that is or was boarded (<see cref="IsShip"/>), for those who had a part in it.</summary>
 /// <param name="ColonyId">Of the colony or ship.</param>
 /// <param name="BodyId">Where it is: -1 for a ship in deep space.</param>
-/// <param name="Building">The kind of building that was fought over; the class of a ship.</param>
+/// <param name="Building">The kind of building that was fought over, "Facilities" for the colony's own; the class of a ship.</param>
 /// <param name="SideNames">The attackers and the defenders; empty when no fight is known.</param>
 /// <param name="YourSide">0 or 1, or null for one who only looks on.</param>
 /// <param name="Over">False while it is being fought.</param>
@@ -51,10 +51,10 @@ public enum InteriorDoor
     Breached,
 }
 
-/// <summary>A room of a building, in metres from its middle; or one of a ship, whose bow is at +X and whose port side is at +Y.</summary>
+/// <summary>A room of a building, or a facility of a colony, in metres from the middle of it, north at +Y; or one of a ship, whose bow is at +X and whose port side is at +Y.</summary>
 public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, double XM, double YM, bool Objective)
 {
-    /// <summary>What a ship's component takes up in the plan of its design, along the ship and across it; 0 when that is not known, and for a building.</summary>
+    /// <summary>What a ship's component takes up in the plan of its design, along the ship and across it, or a facility on the ground, east to west and south to north; 0 when that is not known, and for a building.</summary>
     public double LengthM { get; init; }
     public double WidthM { get; init; }
     /// <summary>How far above the middle plane of the ship it is.</summary>
@@ -122,7 +122,7 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
     public bool IsShip { get; init; }
     /// <summary>The hull of a ship; null for a building, and when the ship's design does not have all of its rooms (any more).</summary>
     public InteriorHullView? Hull { get; init; }
-    /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, and for one who has no part in the colony now.</summary>
+    /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, when the colony has other facilities since, and for one who has no part in the colony now.</summary>
     public InteriorFrame? Now { get; init; }
 
     public int Beats => Frames.Count - 1;

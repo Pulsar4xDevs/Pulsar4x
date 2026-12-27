@@ -22,9 +22,9 @@ public readonly record struct RoomAir(double OxygenKPa, double InertKPa, double 
     public static RoomAir operator *(RoomAir a, double s) => new(a.OxygenKPa * s, a.InertKPa * s, a.PoisonKPa * s, a.Smoke * s, a.VolatileKPa * s);
 }
 
-/// <summary>One room of a building, or one component of a ship that people can go into.</summary>
+/// <summary>One room of a building, one lot of a colony's facilities, or one component of a ship that people can go into.</summary>
 /// <param name="Id">Its place in <see cref="InteriorMap.Rooms"/>.</param>
-/// <param name="CentreM">In a ship, in the ship's own frame.</param>
+/// <param name="CentreM">In a ship, in the ship's own frame; of a facility, where it stands in the <see cref="Pulsar4X.Colonies.Layout.ColonyLayout"/>.</param>
 public sealed record InteriorRoom(int Id, string Name, double VolumeM3, double Cover, Vec3d CentreM, RoomAir Air)
 {
     /// <summary>How strongly it burns, 0 to 100.</summary>
@@ -39,8 +39,11 @@ public sealed record InteriorRoom(int Id, string Name, double VolumeM3, double C
     public double Damage { get; init; }
     /// <summary>What fires have wrecked of it, all beats together. In a ship its component suffers it (<see cref="ShipBoarding"/>).</summary>
     public double Burnt { get; init; }
-    /// <summary>The ship's component slot that it is, or empty for a building's room.</summary>
+    /// <summary>The ship's component slot that it is, or that of one installation of a colony's lot; empty for a building's room.</summary>
     public string SlotId { get; init; } = "";
+    /// <summary>The ground that a colony's lot takes up, east to west and south to north; 0 for a ship's or building's room.</summary>
+    public double LengthM { get; init; }
+    public double WidthM { get; init; }
 }
 
 /// <summary>A door or a wall between two rooms, or between a room and the outside.</summary>

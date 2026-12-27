@@ -1,18 +1,18 @@
 # Ground combat inside ships and buildings
 
-One set of rules for fights from room to room in a dome, a bunker or a ship. [Assaults on colonies](#assaults-on-colonies) and
+One set of rules for fights from room to room in a colony's facilities, a building or a ship. [Assaults on colonies](#assaults-on-colonies) and
 [boarding of ships](#boarding-ships) use them. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
-Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, for colonies `ArmyTests.Assaults.cs`, and for boarding
+Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, for colonies `ArmyTests.Assaults.cs` and `ColonyLayoutAssaultTests.cs`, and for boarding
 `ShipBoardingTests.cs` and `ShipBoardingWindowTests.cs`.
 
 | File | What it has |
 |---|---|
 | `InteriorMap.cs` | Rooms, doors and walls, and the air in each room |
-| `InteriorMaps.cs` | Makes the map from a building's plan or from a live ship, and sets charges off in the live ship |
+| `InteriorMaps.cs` | Makes the map from a colony's facilities, a building's plan or a live ship, and sets charges off in the live ship |
 | `InteriorAtmosphere.cs` | Air that goes out or in, smoke and fire |
 | `InteriorFight.cs` | The state of a fight, what is logged, and `InteriorFightDB`, which saves it on the ship or building |
 | `InteriorClash.cs` | The fight, beat by beat |
-| `ColonyAssaults.cs` | Who goes into a colony's building, the fight on the game's clock, and its end |
+| `ColonyAssaults.cs` | Who goes into a colony, the fight on the game's clock, and its end |
 | `ColonyRuins.cs` | What a fight leaves broken, and its repair |
 | `ColonyCapture.cs` | A colony that changes hands, and its occupation |
 | `ShipBoarding.cs` | Troops aboard ships, their way to another ship, the fight in it on the game's clock, and its end |
@@ -25,7 +25,16 @@ Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`
   leak. Some rooms are objectives.
 - A **passage** joins two rooms, or a room and the outside. A *door* is open, closed, locked or breached. A *bulkhead* is a wall: whole or breached.
   Both have hit points. Defenders have the keys of every door.
-- **Buildings** are `GroundStructure` entries of the mod data: `habitat-dome`, `command-bunker` and `hab-block`. `"outside"` in a passage is
+- **Colonies** give their facilities as `ColonyLayoutBuilder` lays them out (`InteriorMaps.OfColony`; the `Colony...` numbers).
+  - Each lot is a room, where it stands and as large as it is. Above 16 lots the closest are made one room ("Refinery and 1 more"), objectives last.
+    The volume is 30 % of what the lot encloses, 50 to 20,000 m³. Cover goes by kind: 60 % between machines and stores, 20 % on fields and pads.
+  - The shortest set of doors joins them all. Other neighbours, no more than a road apart, have a door between them where people can breathe
+    outside, and a wall where they cannot.
+  - A room with a side that nothing stands before has a way in from outside. An objective has only a wall there, unless nothing else has a door.
+  - In air that cannot be breathed the inner doors are shut and the outer ones locked, so the colony holds its air until something is blown in. In good air inner
+    doors stand open and outer ones are shut. The doors of objectives are always locked.
+  - The objectives are the lots of the kinds admin, command, control, academy and habitat; without any it is the largest lot.
+- **Buildings** are what a colony without facilities is fought over in: `GroundStructure` entries of the mod data, `habitat-dome`, `command-bunker` and `hab-block`. `"outside"` in a passage is
   the world outside.
 - **Ships** give their live components. Each internal component large enough is a room. The shortest set of doors joins them all, other close pairs have
   a bulkhead between them, and the hull is round the outermost, with one hatch. The bridges are the objectives; without one it is the room with the most
@@ -80,8 +89,9 @@ rooms nothing is lost. The outside never changes.
 An army with orders to attack that stands within 5 km of a hostile colony goes in, with every other army of its faction there that has such orders.
 A hostile army there is fought [outside](ground-combat-battle.md) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
 
-- **The building** comes from the colony's installations: the first entry of `Assault.Structures` that fits. A naval academy or admin complex gives a
-  `command-bunker`. Otherwise it is a `habitat-dome` where the air cannot be breathed and a `hab-block` where it can. Outside is the body's own air.
+- **Where**: in the colony's facilities as they are laid out when the fight begins (`InteriorFightDB.StructureId` is `colony-layout`). Outside is the body's own
+  air. A colony without facilities is one building, the first entry of `Assault.Structures` that fits: a `habitat-dome` where the air cannot be
+  breathed and a `hab-block` where it can.
 - **Who defends**: the armies of the colony's faction there, also those just beaten outside, and a militia of one rifle section for each 2,500
   people, 1 to 6 of them. They hold the objectives first. Nobody takes up arms for an occupier.
 - **Who goes in**: people who are neither broken nor running. Vehicles wait outside. Where the air is bad everybody gets a sealed suit
@@ -105,9 +115,12 @@ At 100 the occupation is over. At 0 the people rise and the colony goes back to 
 
 ### Ruins
 
-`ColonyRuinsDB` keeps the building as the fight left it: holes, broken doors, leaks, wrecked rooms and the air. The next assault is fought in it. The colony
+`ColonyRuinsDB` keeps the facilities as the fight left them: holes, broken doors, leaks, wrecked rooms and the air. The next assault is fought in it. The colony
 repairs 60 hit points, 1 m² of leaks and 5 points of a wrecked room each day, the outside first, and a room that is tight again gets its air back.
 When all is whole the blob is taken off.
+
+What the colony builds or loses meanwhile changes the map: damage stays with the facilities that are still there, by their slot. Ruins of a building of the
+data, from an older save, are fought over and repaired as that building, and after that it is the facilities.
 
 ### The Colony Assault window
 
@@ -115,10 +128,16 @@ When all is whole the blob is taken off.
 the rooms where the plan has them, in the colour of their air, doors and walls by state, the groups of both sides, charges, shots, fires and air that rushes out.
 
 - *The fight* follows an assault that goes on, and plays back one that is over, beat by beat, with its log in words. It is kept until the next.
-- *As it is now* shows the ruins and how far the repairs are, beside control and the garrison.
-- Both sides see the whole building. A faction that was not in the fight and does not own the colony sees none of it.
+- *As it is now* shows the ruins and how far the repairs are, beside control and the garrison. It is not there when the colony has built or lost
+  facilities since the fight.
+- Both sides see the whole colony. A faction that was not in the fight and does not own the colony sees none of it.
 
-`InteriorLayout` and `InteriorPlayer` need no window. `GroundSiegePreviews`, an explicit test, saves pictures of all of it in the folder for temporary files.
+Facilities are laid out by `ShipPlan`, as the rooms of a [ship](#boarding-ships) are, without a hull: north up, in the order in which they stand, and each large
+enough for a name in two lines and a group. That is not to scale, as a colony can have a battery of 6 m beside farms of kilometres. A facility
+that runs along several others is drawn along all of them, so that the ways between them are short.
+
+`InteriorLayout` and `InteriorPlayer` need no window. `GroundSiegePreviews`, an explicit test, saves pictures of all of it in the folder for temporary files,
+and `ColonyLayoutAssaultTests.Draw` of some colonies.
 
 ## Boarding ships
 
@@ -170,6 +189,7 @@ A garrison without suits loses to the vacuum before it loses to the attackers.
 ## Known limits
 
 - Only people fight inside. Vehicles are refused.
+- The damage that a colony's facilities have from strikes does not weaken their doors, and a fight in them does not damage the installations.
 - Fire does not spread from room to room, and nobody puts it out.
 - Nobody repairs a door or a wall during the fight.
 - Fights are short when the attackers are many: 70 against a militia of 60 take a dome in 9 to 12 beats.

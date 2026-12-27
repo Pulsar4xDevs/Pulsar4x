@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
@@ -11,9 +12,15 @@ using Pulsar4X.Weapons;
 
 namespace Pulsar4X.GroundCombat;
 
-/// <summary>Makes the map of rooms that is fought over (<see cref="InteriorClash"/>), from a building's plan or from a live ship.</summary>
+/// <summary>Makes the map of rooms that is fought over (<see cref="InteriorClash"/>), from a building's plan, a colony's facilities or a live ship.</summary>
 public static class InteriorMaps
 {
+    /// <summary>Stands in <see cref="InteriorFightDB.StructureId"/> for a colony's own facilities (<see cref="OfColony"/>), which are no building of the data.</summary>
+    public const string ColonyLayoutId = "colony-layout";
+
+    /// <summary>The kinds of facility (<see cref="ColonyLot.Kind"/>) that a colony is held from.</summary>
+    static readonly string[] _keyKinds = { "admin", "command", "control", "academy", "habitat" };
+
     /// <summary>A building as its plan says, whole and with good air.</summary>
     /// <param name="outside">The air round it (<see cref="InteriorAtmosphere.Of(Entity, Modding.ModDataStore)"/>).</param>
     public static InteriorMap Of(GroundStructureBlueprint plan, RoomAir outside, GroundInteriorRulesBlueprint rules)
@@ -80,21 +87,11 @@ public static class InteriorMaps
         }
 
         // Doors: the shortest set that joins every room to every other. Bulkheads: the other close pairs.
-        var pairs = (from a in Enumerable.Range(0, modules.Count) from b in Enumerable.Range(a + 1, modules.Count - a - 1)
-                     let gap = Gap(At(a), At(b)) orderby gap, (At(a).Center - At(b).Center).Length, a, b select (A: a, B: b, Gap: gap)).ToList();
-        var joined = Enumerable.Range(0, modules.Count).ToArray();
-        foreach (var (a, b, gap) in pairs)
+        foreach (var (a, b, gap, between, joins) in Pairs(Enumerable.Range(0, modules.Count).Select(At).ToList()))
         {
-            var between = (Nearest(At(a), At(b).Center) + Nearest(At(b), At(a).Center)) * 0.5;
             double weaker = Math.Min(Health(a), Health(b));
-            if (joined[a] != joined[b])
-            {
+            if (joins)
                 Join(a, b, PassageKind.Door, rules.ShipDoorM2, rules.ShipDoorHitPoints * weaker, between);
-                int old = joined[b];
-                for (int i = 0; i < joined.Length; i++)
-                    if (joined[i] == old)
-                        joined[i] = joined[a];
-            }
             else if (gap <= rules.ShipBulkheadGapM)
                 Join(a, b, PassageKind.Bulkhead, rules.ShipBulkheadM2, rules.ShipBulkheadHitPoints * weaker, between);
         }
@@ -106,6 +103,120 @@ public static class InteriorMaps
         var rooms = modules.Select((m, i) => new InteriorRoom(i, m.Name, m.VolumeM3 * rules.ShipOpenShare, rules.ShipCover, new Vec3d(At(i).Center.X, At(i).Center.Y, 0),
             leaks[i] > 0 ? default : new RoomAir(rules.OxygenKPa, rules.InertKPa)) { Objective = Objective(m), SlotId = m.SlotId, LeakM2 = leaks[i] }).ToList();
         return Checked(new InteriorMap(rooms, passages, default), scene.DesignId);
+    }
+
+    /// <summary>Whether a colony has facilities to be fought over in.</summary>
+    internal static bool HasLayout(Entity colony) => colony.TryGetDataBlob<ComponentInstancesDB>(out var parts) && parts.AllComponents.Count > 0;
+
+    /// <summary>One or more lots of a colony that are one room, named after the largest.</summary>
+    sealed record Site(Rect2d AtM, ColonyLot Lot, int Lots, double VolumeM3, bool Key);
+
+    /// <summary>
+    /// A colony as it is laid out now (<see cref="ColonyLayoutBuilder"/>): a room for each lot, where it stands. Doors join all of them by the
+    /// shortest ways, and those that can be reached from outside the colony have doors there. Where people can breathe outside, these are
+    /// open or shut like any door, and neighbours have ways between them. Where they cannot, all doors are shut, the outer ones are locked
+    /// airlocks, and between other neighbours are walls. The seats of its administration and its habitats are the objectives, behind locked
+    /// doors; without any it is the largest lot. A colony without facilities is the building that the rules give it (<see cref="ColonyAssaults.StructureOf"/>).
+    /// </summary>
+    /// <param name="outside">The air round it.</param>
+    public static InteriorMap OfColony(Entity colony, RoomAir outside)
+    {
+        var game = colony.Manager!.Game;
+        var rules = game.GroundCombat.Rules.Interior!;
+        if (!HasLayout(colony))
+            return Of(ColonyAssaults.StructureOf(colony), outside, rules);
+
+        var layout = ColonyLayoutBuilder.Build(colony.Need<ComponentInstancesDB>(), game.StartingGameData);
+        var sites = layout.Lots.Select(l => new Site(new Rect2d(l.RectM.MinX, l.RectM.MinY, l.RectM.Length, l.RectM.Width), l, 1,
+            l.Cells.Count * l.Footprint.AreaM2 * l.Footprint.HeightM * rules.ColonyOpenShare, _keyKinds.Contains(l.Kind))).ToList();
+        while (sites.Count > Math.Max(1, rules.ColonyMostRooms) && Merged(sites))
+        {
+        }
+        var largest = sites.MaxBy(s => s.AtM.Area);
+        bool Objective(int room) => sites.Any(s => s.Key) ? sites[room].Key : sites[room] == largest;
+        bool breathable = InteriorAtmosphere.Danger(outside, rules) < rules.BadAirOutChance;
+
+        var passages = new List<InteriorPassage>();
+        void Join(int a, int b, PassageKind kind, PassageState state, Vec2d at)
+        {
+            double hitPoints = kind == PassageKind.Door ? rules.ColonyDoorHitPoints : rules.ColonyWallHitPoints;
+            passages.Add(new InteriorPassage(passages.Count, a, b, kind, state, kind == PassageKind.Door ? rules.ColonyDoorM2 : rules.ColonyWallM2, hitPoints, hitPoints) { AtM = new Vec3d(at.X, at.Y, 0) });
+        }
+        foreach (var (a, b, gap, between, joins) in Pairs(sites.Select(s => s.AtM).ToList()))
+            // Neighbours have no more than a road between them.
+            if (joins || gap <= 1.01 * layout.RoadM)
+            {
+                var kind = joins || breathable ? PassageKind.Door : PassageKind.Bulkhead;
+                Join(a, b, kind, kind == PassageKind.Bulkhead || Objective(a) || Objective(b) ? PassageState.Locked : breathable ? PassageState.Open : PassageState.Closed, between);
+            }
+
+        var outer = Enumerable.Range(0, sites.Count).Select(r => (Room: r, Way: WayOut(sites, r))).Where(r => r.Way != null).ToList();
+        // What they come for has a door of its own to the outside only when nothing else has one.
+        bool others = outer.Any(r => !Objective(r.Room));
+        foreach (var (room, way) in outer)
+            if (Objective(room) && others)
+                Join(room, InteriorMap.Outside, PassageKind.Bulkhead, PassageState.Locked, way!.Value);
+            else
+                Join(room, InteriorMap.Outside, PassageKind.Door, breathable && !Objective(room) ? PassageState.Closed : PassageState.Locked, way!.Value);
+
+        var rooms = sites.Select((s, i) => new InteriorRoom(i, s.Lots == 1 ? s.Lot.Design.Name : $"{s.Lot.Design.Name} and {s.Lots - 1} more", Math.Clamp(s.VolumeM3, rules.ColonyLeastRoomM3, rules.ColonyMostRoomM3),
+            CoverOf(s.Lot.Kind), new Vec3d(s.AtM.Center.X, s.AtM.Center.Y, 0), new RoomAir(rules.OxygenKPa, rules.InertKPa))
+        {
+            Objective = Objective(i), SlotId = s.Lot.Cells[0].SlotIds[0], LengthM = s.AtM.Width, WidthM = s.AtM.Height,
+        }).ToList();
+        return Checked(new InteriorMap(rooms, passages, outside), ColonyLayoutId);
+    }
+
+    /// <summary>Between machines and stores there is much to hide behind, on fields and landing pads little.</summary>
+    static double CoverOf(string kind) => kind switch
+    {
+        "storage" or "cargo" or "fuel" or "industry" or "refinery" or "shipyard" or "power" or "mine" => 0.6,
+        "admin" or "command" or "control" or "academy" or "habitat" or "research" => 0.5,
+        "farm" or "spaceport" or "survey" => 0.2,
+        _ => 0.4,
+    };
+
+    /// <summary>
+    /// Makes one of the two sites that together take up the least ground with nothing else on it; an objective stays by itself as long as
+    /// others are left. False when no two can be one.
+    /// </summary>
+    static bool Merged(List<Site> sites)
+    {
+        var pairs = (from a in Enumerable.Range(0, sites.Count) from b in Enumerable.Range(a + 1, sites.Count - a - 1)
+                     let all = Around(sites[a].AtM, sites[b].AtM) where !sites.Where((s, i) => i != a && i != b && Gap(s.AtM, all) <= 0).Any()
+                     orderby sites[a].Key || sites[b].Key, all.Area, a, b select (A: a, B: b, All: all)).ToList();
+        if (pairs.Count == 0)
+            return false;
+        var (first, second, ground) = pairs[0];
+        Site one = sites[first], other = sites[second];
+        sites[first] = new Site(ground, (one.AtM.Area >= other.AtM.Area ? one : other).Lot, one.Lots + other.Lots, one.VolumeM3 + other.VolumeM3, one.Key || other.Key);
+        sites.RemoveAt(second);
+        return true;
+    }
+
+    /// <summary>The least rectangle round two others.</summary>
+    static Rect2d Around(Rect2d a, Rect2d b)
+    {
+        double x = Math.Min(a.X, b.X), y = Math.Min(a.Y, b.Y);
+        return new Rect2d(x, y, Math.Max(a.MaxX, b.MaxX) - x, Math.Max(a.MaxY, b.MaxY) - y);
+    }
+
+    /// <summary>The middle of a side of a site that nothing stands before, of several the one nearest to the edge of the colony; null when it is built in.</summary>
+    static Vec2d? WayOut(List<Site> sites, int room)
+    {
+        var at = sites[room].AtM;
+        var colony = sites.Select(s => s.AtM).Aggregate(Around);
+        var others = sites.Where((_, i) => i != room).Select(s => s.AtM).ToList();
+        var abreast = others.Where(o => o.Y < at.MaxY && o.MaxY > at.Y).ToList();
+        var inLine = others.Where(o => o.X < at.MaxX && o.MaxX > at.X).ToList();
+        var sides = new (bool Free, double ToEdgeM, Vec2d AtM)[]
+        {
+            (!abreast.Any(o => o.X < at.X), at.X - colony.X, new Vec2d(at.X, at.Center.Y)),
+            (!abreast.Any(o => o.X > at.X), colony.MaxX - at.MaxX, new Vec2d(at.MaxX, at.Center.Y)),
+            (!inLine.Any(o => o.Y < at.Y), at.Y - colony.Y, new Vec2d(at.Center.X, at.Y)),
+            (!inLine.Any(o => o.Y > at.Y), colony.MaxY - at.MaxY, new Vec2d(at.Center.X, at.MaxY)),
+        };
+        return sides.Where(s => s.Free).OrderBy(s => s.ToEdgeM).Select(s => (Vec2d?)s.AtM).FirstOrDefault();
     }
 
     /// <summary>
@@ -191,6 +302,25 @@ public static class InteriorMaps
     }
 
     static InteriorMap Checked(InteriorMap map, string of) => map.Problem() is { } problem ? throw new ArgumentException($"nobody can fight in '{of}': {problem}") : map;
+
+    /// <summary>
+    /// Every two rooms, the nearest to each other first, with the place half way between them. Those that join (<c>Joins</c>) are the shortest
+    /// set of ways from every room to every other.
+    /// </summary>
+    static IEnumerable<(int A, int B, double GapM, Vec2d Between, bool Joins)> Pairs(IReadOnlyList<Rect2d> at)
+    {
+        var pairs = (from a in Enumerable.Range(0, at.Count) from b in Enumerable.Range(a + 1, at.Count - a - 1)
+                     let gap = Gap(at[a], at[b]) orderby gap, (at[a].Center - at[b].Center).Length, a, b select (A: a, B: b, Gap: gap)).ToList();
+        var joined = Enumerable.Range(0, at.Count).ToArray();
+        foreach (var (a, b, gap) in pairs)
+        {
+            int one = joined[a], other = joined[b];
+            for (int i = 0; i < joined.Length; i++)
+                if (joined[i] == other)
+                    joined[i] = one;
+            yield return (a, b, gap, (Nearest(at[a], at[b].Center) + Nearest(at[b], at[a].Center)) * 0.5, one != other);
+        }
+    }
 
     /// <summary>The empty space between two rectangles; 0 when they touch.</summary>
     static double Gap(Rect2d a, Rect2d b)

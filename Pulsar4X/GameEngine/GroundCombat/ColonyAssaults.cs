@@ -15,8 +15,8 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Assaults on colonies. An army with orders to attack that stands at a hostile colony, with no hostile army left in its way, goes in: its
-/// people fight from room to room (<see cref="InteriorClash"/>) for a building that the colony's installations give, against the armies
-/// there and a militia of its people. Whoever holds the building in the end has the colony (<see cref="ColonyCapture"/>). An instance
+/// people fight from room to room (<see cref="InteriorClash"/>) through the colony's facilities as they are laid out, against the armies
+/// there and a militia of its people. Whoever holds them in the end has the colony (<see cref="ColonyCapture"/>). An instance
 /// processor fights a few beats at a time, at the times that the clock would have them fought.
 /// </summary>
 public static class ColonyAssaults
@@ -27,7 +27,7 @@ public static class ColonyAssaults
     internal static int Living(IEnumerable<GroupState> groups) => groups.Sum(g => g.Members.Where(IsLiving).Sum(m => m.Count));
 
     /// <summary>
-    /// The building that a colony is fought over in: the first of the rules that fits what it has and the air it is in. Data without one that
+    /// The building that a colony without facilities is fought over in: the first of the rules that fits what it has and the air it is in. Data without one that
     /// fits give the first building there is.
     /// </summary>
     public static GroundStructureBlueprint StructureOf(Entity colony)
@@ -41,6 +41,10 @@ public static class ColonyAssaults
             && (c.Installations.Count == 0 || c.Installations.Any(has.Contains)));
         return choice != null ? data.GroundStructures[choice.Structure] : data.GroundStructures.Values.OrderBy(s => s.UniqueID, StringComparer.Ordinal).First();
     }
+
+    /// <summary>What is fought over (<see cref="InteriorFightDB.StructureId"/>), in words.</summary>
+    internal static string NameOf(Game game, string structureId) => structureId == InteriorMaps.ColonyLayoutId ? "Facilities"
+        : game.StartingGameData.GroundStructures.TryGetValue(structureId, out var structure) ? structure.Name : structureId;
 
     // ----- who goes in -----
 
@@ -102,9 +106,11 @@ public static class ColonyAssaults
         int attacker = army.FactionOwnerID, defender = colony.FactionOwnerID;
         string FactionName(int id) => game.Factions[id].Need<NameDB>().DefaultName;
 
-        var structure = colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) && game.StartingGameData.GroundStructures.TryGetValue(ruins.StructureId, out var ruined) ? ruined : StructureOf(colony);
+        // A building of the data that lies in ruins is fought over again until it is repaired.
+        string structureId = colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) && game.StartingGameData.GroundStructures.ContainsKey(ruins.StructureId) ? ruins.StructureId
+            : InteriorMaps.HasLayout(colony) ? InteriorMaps.ColonyLayoutId : StructureOf(colony).UniqueID;
         var outside = InteriorAtmosphere.Of(body, game.StartingGameData);
-        var map = ColonyRuins.MapOf(colony, structure, outside, at);
+        var map = ColonyRuins.MapOf(colony, structureId, outside, at);
         bool badAir = map.Rooms.Select(r => r.Air).Append(outside).Any(air => InteriorAtmosphere.Danger(air, interior) >= interior.BadAirOutChance);
 
         var parties = new List<AssaultParty>();
@@ -150,9 +156,9 @@ public static class ColonyAssaults
         ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "colony-assault", at.Ticks);
         seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
         var fight = clash.Start(seed, map, groups);
-        var db = new InteriorFightDB { Fight = fight, StructureId = structure.UniqueID, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight } };
+        var db = new InteriorFightDB { Fight = fight, StructureId = structureId, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight } };
         colony.SetDataBlob(db);
-        Tell(colony, at, $"{string.Join(" and ", parties.Where(p => p.Side == 0).Select(p => p.Name))} of {FactionName(attacker)} assaults the {structure.Name.ToLowerInvariant()} of "
+        Tell(colony, at, $"{string.Join(" and ", parties.Where(p => p.Side == 0).Select(p => p.Name))} of {FactionName(attacker)} assaults the {NameOf(game, structureId).ToLowerInvariant()} of "
             + $"{colony.Need<NameDB>().DefaultName}. {Living(groups.Where(g => g.Side == 1).Select(g => g.State))} people of {FactionName(defender)} defend it.", attacker, defender);
         Schedule(colony, db, at);
     }

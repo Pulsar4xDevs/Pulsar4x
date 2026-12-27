@@ -26,8 +26,6 @@ internal sealed class GroundInteriorProjector
 
     static int? SideOf(InteriorFightDB db, int factionId) => Array.IndexOf(db.Factions, factionId) is >= 0 and var side ? side : null;
 
-    string BuildingName(string structureId) => _game.StartingGameData.GroundStructures.TryGetValue(structureId, out var structure) ? structure.Name : structureId;
-
     string StateOf(InteriorFightDB db) => db.Fight?.Outcome switch
     {
         InteriorOutcome.Captured => $"{FactionName(db.Factions[0])} took it",
@@ -60,7 +58,7 @@ internal sealed class GroundInteriorProjector
         var occupied = colony.TryGetDataBlob<ColonyOccupationDB>(out var held) && (sees || held.FormerOwnerId == factionId) ? held : null;
         if (fight == null && ruins == null && occupied == null)
             return null;
-        return new GroundSiegeView(colony.Id, colony.GetName(factionId), info.PlanetEntity.Id, info.PlanetEntity.GetName(factionId), BuildingName(fight?.StructureId ?? ruins?.StructureId ?? ""),
+        return new GroundSiegeView(colony.Id, colony.GetName(factionId), info.PlanetEntity.Id, info.PlanetEntity.GetName(factionId), ColonyAssaults.NameOf(_game, fight?.StructureId ?? ruins?.StructureId ?? ""),
             fight?.Factions.Select(FactionName).ToArray() ?? Array.Empty<string>(), fight == null ? null : SideOf(fight, factionId), fight?.Over ?? true, fight == null ? "" : StateOf(fight), fight?.Started, yours)
         {
             Ruins = ruins == null ? Array.Empty<string>() : Broken(ruins.Map),
@@ -132,7 +130,11 @@ internal sealed class GroundInteriorProjector
         if ((db?.Fight?.Map ?? ruins?.Map) is not { } map)
             return GroundInteriorView.None(colonyId, "Its building is whole, and no fight in it is known.");
         // Whole again when no ruins are left: as the plan has it. What a ship is like now its own windows show.
-        var now = db is { Over: false } || !sees || siege.IsShip ? null : ruins?.Map ?? (_game.StartingGameData.GroundStructures.TryGetValue(db!.StructureId, out var plan) ? InteriorMaps.Of(plan, map.OutsideAir, _game.GroundCombat.Rules.Interior!) : null);
+        var now = db is { Over: false } || !sees || siege.IsShip ? null : ruins?.Map ?? ColonyRuins.Whole(colony, db!.StructureId, map.OutsideAir);
+        // It is shown in the rooms of the fight, so not any more once the colony has built or lost some.
+        static IEnumerable<object> Plan(InteriorMap of) => of.Rooms.Select(r => (object)r.SlotId).Concat(of.Passages.Select(p => (object)(p.RoomA, p.RoomB, p.Kind)));
+        if (now != null && !Plan(now).SequenceEqual(Plan(map)))
+            now = null;
         // Who has the colony has all of it.
         int holder = db != null && colony.FactionOwnerID == db.Factions[0] ? 0 : 1;
         now = now == null ? null : now with { Rooms = now.Rooms.Select(r => r with { HeldBy = holder }).ToList() };
@@ -141,7 +143,7 @@ internal sealed class GroundInteriorProjector
         var places = groups.Select((g, i) => (g.Id, i)).ToDictionary(g => g.Id, g => g.i);
         var design = colony.TryGetDataBlob<ShipInfoDB>(out var ship) ? DesignOf(map, ship.Design.Layout) : null;
         return new GroundInteriorView(colonyId, siege.ColonyName, siege.Building, siege.SideNames, siege.YourSide, db?.Started ?? ruins!.Since, _game.GroundCombat.Rules.Interior!.BeatSeconds, siege.Over, siege.State,
-            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective)).ToList(),
+            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective) { LengthM = r.LengthM, WidthM = r.WidthM }).ToList(),
             map.Passages.Select(p => new InteriorPassageView(p.Id, p.RoomA, p.RoomB, p.Kind == PassageKind.Door)).ToList(), groups,
             db?.Frames.ToArray().Select(f => Frame(f.Map, f.Groups)).ToList() ?? new(),
             fight?.Events.OfType<GroupFired>().Select(f => new InteriorShotView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList() ?? new(),
@@ -209,7 +211,7 @@ internal sealed class GroundInteriorProjector
                         Tell(off.GroupId, off.RoomId, $"{off.TntKg:0.#} kg of charges {(off.Breached ? "blow in" : "do not break")} {PassageName(map, map.Passages[off.PassageId])}.", true);
                         break;
                     case GroupEnteredRoom went:
-                        Tell(went.GroupId, went.RoomId, went.RoomId < 0 ? $"{Name(went.GroupId)} gets out of the {(db.IsShip ? "ship" : "building")}." : $"{Name(went.GroupId)} goes into {RoomName(map, went.RoomId)}.");
+                        Tell(went.GroupId, went.RoomId, went.RoomId < 0 ? $"{Name(went.GroupId)} gets out of the {(db.IsShip ? "ship" : db.StructureId == InteriorMaps.ColonyLayoutId ? "colony" : "building")}." : $"{Name(went.GroupId)} goes into {RoomName(map, went.RoomId)}.");
                         break;
                     case GroupFired { Hits: > 0 } shot:
                         Tell(shot.GroupId, -1, $"{Name(shot.GroupId)} fires on {Name(shot.TargetId)}: {shot.Rounds} rounds, {shot.Hits} hit{(shot.BeamShare is < 0.995 and var share ? $", {share:P0} of the light gets through the smoke" : "")}.");
