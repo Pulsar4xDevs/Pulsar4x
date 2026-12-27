@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// An assault on a colony, seen into its building from above: the rooms and what the air in them is, doors and walls, both sides' groups,
+/// An assault on a colony, seen into its facilities from above: the rooms and what the air in them is, doors and walls, both sides' groups,
 /// charges, shots and air that rushes out; or the same of a ship that is boarded, its bow to the right. It follows a fight that goes on, and
 /// plays one back; and it shows the building as it is now, with
 /// the occupation. It draws <see cref="GroundInteriorView"/>; nothing here can change the game.
@@ -231,7 +231,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         Hull(dl, layout);
         // The largest first: others may stand in it.
         foreach (var room in view.Rooms.OrderByDescending(r => layout.Rooms[r.Id].Half.X))
-            Room(dl, layout.Rooms[room.Id], room, before.Rooms[room.Id], after.Rooms[room.Id], share, siege: view, time, layout.DeckOf(room.Id));
+            Room(dl, layout.Rooms[room.Id], room, before.Rooms[room.Id], after.Rooms[room.Id], share, siege: view, time, layout.DeckOf(room.Id), layout.WrapsNames);
         var places = now != null ? Array.Empty<Vector2>() : layout.Places(before).Zip(layout.Places(after)).Select((p, i) => layout.Between(p.First, before.Groups[i].Room, p.Second, after.Groups[i].Room, Math.Clamp(share * 1.6f - 0.4f, 0, 1))).ToArray();
         foreach (var p in view.Passages)
         {
@@ -293,7 +293,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         dl.AddPolyline(ref hull[0], hull.Length, Kit.U32(new Vector4(0.80f, 0.84f, 0.90f, 0.9f)), ImDrawFlags.Closed, 2.5f);
     }
 
-    static void Room(ImDrawListPtr dl, RoomShape shape, InteriorRoomView room, InteriorRoomFrame before, InteriorRoomFrame after, float share, GroundInteriorView siege, float time, int deck)
+    static void Room(ImDrawListPtr dl, RoomShape shape, InteriorRoomView room, InteriorRoomFrame before, InteriorRoomFrame after, float share, GroundInteriorView siege, float time, int deck, bool wraps)
     {
         void Fill(Vector4 colour)
         {
@@ -341,12 +341,25 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             var tip = text + new Vector2(4, deck > 0 ? 3 : 12);
             dl.AddTriangleFilled(tip, tip + new Vector2(-4, 8 * deck), tip + new Vector2(4, 8 * deck), Kit.U32(Kit.Accent));
         }
+        // On the roof of one that is too narrow for it and a name.
+        bool onRoof = wraps && shape.Half.X < 40;
         if (room.Objective)
+            Kit.DrawGlyph(dl, Kit.Glyph.Flag, onRoof ? new Vector2(max.X - 5, min.Y - 8) : new Vector2(max.X - 11, min.Y + 12), 15, Kit.U32(GroundSymbols.Side(held, siege.YourSide)));
+        float mark = deck == 0 ? 0 : 11, wide = MathF.Max(30, max.X - text.X - mark - (room.Objective && !onRoof ? 22 : 4));
+        if (wraps && Kit.Measure(name, Kit.SmallPx).X > wide)
         {
-            Kit.DrawGlyph(dl, Kit.Glyph.Flag, new Vector2(max.X - 11, min.Y + 12), 15, Kit.U32(GroundSymbols.Side(held, siege.YourSide)));
+            // As many whole words as fit, or the first one.
+            int end = name.IndexOf(' ');
+            for (int next = end; next > 0 && Kit.Measure(name[..next], Kit.SmallPx).X <= wide; next = name.IndexOf(' ', next + 1))
+                end = next;
+            if (end > 0)
+            {
+                Kit.TextFit(text, name[..end], wide, Kit.Text, Kit.SmallPx);
+                text.Y += 14;
+                name = name[(end + 1)..];
+            }
         }
-        float mark = deck == 0 ? 0 : 11;
-        Kit.TextFit(text + new Vector2(mark, 0), name, MathF.Max(30, max.X - text.X - mark - (room.Objective ? 22 : 4)), Kit.Text, Kit.SmallPx);
+        Kit.TextFit(text + new Vector2(mark, 0), name, wide, Kit.Text, Kit.SmallPx);
         Kit.TextFit(text + new Vector2(0, 14), air, MathF.Max(30, max.X - text.X - 2), state.Air == InteriorAir.Good ? Kit.Muted : Kit.Warning, Kit.SmallPx);
     }
 

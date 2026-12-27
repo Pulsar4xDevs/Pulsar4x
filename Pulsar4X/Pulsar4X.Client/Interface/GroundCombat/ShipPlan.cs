@@ -11,6 +11,8 @@ namespace Pulsar4X.Client;
 /// port at the top. A room is where its component is and as large, but never too small for a name and a group. So rooms are pushed apart where
 /// they would lie over one another, never past each other: from stern to bow and from port to starboard they keep the order they have in the
 /// design (<see cref="IsAcross"/>). Of two that stand one above the other, the upper one is drawn nearer the top. The hull is drawn round them, wider where they need it.
+/// The facilities of a colony are put in place in the same way, without a hull: east is to the right and north at the top. One that is as long
+/// as several others beside it is drawn along all of them, so that the ways between them are short.
 /// </summary>
 internal sealed class ShipPlan
 {
@@ -47,6 +49,8 @@ internal sealed class ShipPlan
         var boxes = view.Rooms.Select(r => r.LengthM > 0 && r.WidthM > 0 ? new Box(r.XM, r.YM, r.ZM, r.LengthM, r.WidthM)
             : new Box(r.XM, r.YM, r.ZM, Math.Cbrt(r.VolumeM3), Math.Cbrt(r.VolumeM3))).ToArray();
         int count = boxes.Length;
+        // A facility's name can take a second line.
+        float leastY = view.IsShip ? Least.Y : InteriorLayout.WrappedLabelPx + InteriorLayout.Token.Y;
         var outline = view.Hull?.OutlineM ?? Array.Empty<InteriorPoint>();
         Decks = boxes.Select((a, i) => boxes.Where((b, j) => j != i && a.GapX(b) < 0 && a.GapY(b) < -0.5 * Math.Min(a.Width, b.Width) && Math.Abs(a.Z - b.Z) > 0.5)
             .Select(b => Math.Sign(a.Z - b.Z)).FirstOrDefault()).ToArray();
@@ -84,7 +88,7 @@ internal sealed class ShipPlan
                     lengths = fits;
         lengths ??= Sizes(b => b.Length, 0, Least.X);
         // Too many one after another for the picture: neighbours that are close to abreast stand beside each other instead.
-        var least_ = Sizes(b => b.Width, 0, Least.Y);
+        var least_ = Sizes(b => b.Width, 0, leastY);
         var tried = new HashSet<(int, int)>();
         while (!alongAxis.Fits(lengths))
         {
@@ -100,11 +104,16 @@ internal sealed class ShipPlan
         }
         float[]? widths = null;
         foreach (float share in new[] { 1, 0.85f, 0.7f, 0.5f, 0 })
-            if (widths == null && Sizes(b => b.Width, scaleY * share, Least.Y) is var fits && acrossAxis.Fits(fits))
+            if (widths == null && Sizes(b => b.Width, scaleY * share, leastY) is var fits && acrossAxis.Fits(fits))
                 widths = fits;
         widths ??= least_;
         var xs = alongAxis.Places(ref lengths);
         var ys = acrossAxis.Places(ref widths);
+        if (!view.IsShip)
+        {
+            Spread(xs, lengths, ys, widths, (a, b) => boxes[a].Length >= boxes[b].Length && boxes[a].GapX(boxes[b]) < -0.01);
+            Spread(ys, widths, xs, lengths, (a, b) => boxes[a].Width >= boxes[b].Width && boxes[a].GapY(boxes[b]) < -0.01);
+        }
         Rooms = Enumerable.Range(0, count).Select(i => new RoomShape(new Vector2(xs[i], ys[i]), new Vector2(lengths[i], widths[i]), false)).ToArray();
         if (outline.Count < 3)
             return;
@@ -170,6 +179,31 @@ internal sealed class ShipPlan
         }).Reverse().ToArray();
         Fittings = view.Hull!.Fittings.Select(f => (Map(f.XM - f.LengthM / 2, f.YM + f.WidthM / 2), Map(f.XM + f.LengthM / 2, f.YM - f.WidthM / 2)))
             .Select(f => (Vector2.Min(f.Item1, f.Item2), Vector2.Max(f.Item1, f.Item2))).ToList();
+    }
+
+    /// <summary>Makes rooms longer on one axis of the picture, along the others that they are beside in the plan, as far as nothing stands in the way.</summary>
+    /// <param name="spans">Whether the first room is the longer one of two that are beside each other.</param>
+    static void Spread(float[] at, float[] half, float[] acrossAt, float[] acrossHalf, Func<int, int, bool> spans)
+    {
+        for (int i = 0; i < at.Length; i++)
+        {
+            float low = at[i] - half[i], high = at[i] + half[i], first = low, last = high, least = float.MinValue, most = float.MaxValue;
+            for (int j = 0; j < at.Length; j++)
+            {
+                if (j == i)
+                    continue;
+                if (spans(i, j))
+                    (first, last) = (MathF.Min(first, at[j] - half[j]), MathF.Max(last, at[j] + half[j]));
+                if (MathF.Abs(acrossAt[i] - acrossAt[j]) >= acrossHalf[i] + acrossHalf[j] + Gap - 1)
+                    continue;
+                if (at[j] < at[i])
+                    least = MathF.Max(least, at[j] + half[j] + Gap);
+                else
+                    most = MathF.Min(most, at[j] - half[j] - Gap);
+            }
+            (low, high) = (MathF.Min(low, MathF.Max(first, least)), MathF.Max(high, MathF.Min(last, most)));
+            (at[i], half[i]) = ((low + high) / 2, (high - low) / 2);
+        }
     }
 
     static int[] Rank(IEnumerable<int> order)
