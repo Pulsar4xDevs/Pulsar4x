@@ -27,6 +27,10 @@ internal static class GroundSymbols
         _ => "supply",
     };
 
+    public static string RoleName(GroundAirRole role) => role switch { GroundAirRole.Fighter => "fighters", GroundAirRole.Recon => "scouts", _ => "ground attack" };
+
+    public static string BandName(GroundAirBand band) => band switch { GroundAirBand.Low => "low", GroundAirBand.Medium => "at medium height", _ => "high" };
+
     public static void Draw(ImDrawListPtr dl, Vector2 c, GroundUnitKind kind, Vector4 colour, float alpha, float scale = 1)
     {
         var half = Half * scale;
@@ -70,11 +74,15 @@ internal static class GroundSymbols
         }
     }
 
-    /// <summary>An aircraft that flies to a point on the screen: a dart in its side's colour.</summary>
+    /// <summary>An aircraft that flies to a point on the screen: a dart in its side's colour, with a bar across it for a fighter, and in a ring for a scout.</summary>
     /// <param name="way">Its direction on the screen, of length 1.</param>
-    public static void DrawAircraft(ImDrawListPtr dl, Vector2 c, Vector2 way, Vector4 colour)
+    public static void DrawAircraft(ImDrawListPtr dl, Vector2 c, Vector2 way, Vector4 colour, GroundAirRole role)
     {
         var across = new Vector2(-way.Y, way.X);
+        if (role == GroundAirRole.Fighter)
+            dl.AddLine(c + across * 12, c - across * 12, Kit.U32(colour), 2.5f);
+        else if (role == GroundAirRole.Recon)
+            dl.AddCircle(c, 15, Kit.U32(colour), 24, 1.5f);
         Vector2 nose = c + way * 11, left = c - way * 8 + across * 9, right = c - way * 8 - across * 9, tail = c - way * 3;
         dl.AddTriangleFilled(nose, left, tail, Kit.U32(colour));
         dl.AddTriangleFilled(nose, tail, right, Kit.U32(colour));

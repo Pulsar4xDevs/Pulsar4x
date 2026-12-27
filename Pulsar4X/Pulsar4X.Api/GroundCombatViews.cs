@@ -465,7 +465,13 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 }
 
 /// <summary>One side of a fight in the after-action report: its groups, those who did the most first, then its strikes from orbit, or who stayed out of it.</summary>
-public sealed record GroundSideReport(string Name, IReadOnlyList<GroundGroupReport> Groups);
+public sealed record GroundSideReport(string Name, IReadOnlyList<GroundGroupReport> Groups)
+{
+    /// <summary>How long it alone had fighters over the battlefield; null when neither side ever had any.</summary>
+    public double? MinutesOfAirSuperiority { get; init; }
+    /// <summary>Of the enemy's, from the ground and from the air.</summary>
+    public int AircraftShotDown { get; init; }
+}
 
 /// <summary>What a group did in a fight, and what it cost. All of it is from the fight's log.</summary>
 /// <param name="Id">The group's, or -1 for a row that is no group that fought.</param>
@@ -595,12 +601,18 @@ public sealed record GroundSmokeView(int Beat, IReadOnlyList<int> Cells, IReadOn
 /// <summary>Shells that artillery lobbed at a group in one beat.</summary>
 /// <param name="Observer">The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
 /// <param name="Landed">Where each came down.</param>
-public sealed record GroundShellingView(int Beat, int From, int To, int Rounds, int Hits, int Observer, IReadOnlyList<(double XM, double YM)> Landed, double LethalRadiusM, double SuppressionRadiusM);
+public sealed record GroundShellingView(int Beat, int From, int To, int Rounds, int Hits, int Observer, IReadOnlyList<(double XM, double YM)> Landed, double LethalRadiusM, double SuppressionRadiusM)
+{
+    /// <summary>The scout in the air that directed it, by its place in <see cref="GroundClashView.Air"/>, or -1.</summary>
+    public int AirObserver { get; init; } = -1;
+}
 
 public sealed record GroundStrikeView(int Beat, double XM, double YM, double LethalRadiusM, double SuppressionRadiusM)
 {
     /// <summary>The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</summary>
     public int Observer { get; init; } = -1;
+    /// <summary>As for a <see cref="GroundShellingView"/>.</summary>
+    public int AirObserver { get; init; } = -1;
     public AttackProfile Profile { get; init; }
 }
 

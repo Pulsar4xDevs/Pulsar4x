@@ -46,6 +46,8 @@ public sealed class ClashRunner
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
         /// <summary>It has a gun or missiles for aircraft.</summary>
         public bool IsAntiAir { get; } = Weapons.Any(w => w.Gun.AirRangeM > 0);
+        /// <summary>How far an aircraft spots those on the ground, against plain eyes.</summary>
+        public double AirSight { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
@@ -218,7 +220,7 @@ public sealed class ClashRunner
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
                 Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson),
-                SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill),
+                AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
         }

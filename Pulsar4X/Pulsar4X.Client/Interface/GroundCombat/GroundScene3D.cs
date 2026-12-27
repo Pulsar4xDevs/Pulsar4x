@@ -186,8 +186,9 @@ internal sealed class GroundScene3D
             if (fire.Beat == beat && fire.From == group && !_player.Unseen(group, beat) && fire.Landed.Count > 0 && _clash.Frames[beat][group] is var from)
                 return Deg(new Vector2((float)(fire.Landed[0].XM - from.XM), (float)(fire.Landed[0].YM - from.YM)));
         foreach (var sortie in _clash.Sorties)
-            if (sortie.EndBeat == beat && sortie.Fire.Any(f => f.From == group) && !_player.Unseen(group, beat) && _clash.Frames[beat][group] is var from)
-                return Deg(new Vector2((float)(sortie.XM - from.XM), (float)(sortie.YM - from.YM)) + 900 * Way(sortie.FromDeg));
+            if (sortie.Fire.Any(f => f.Beat == beat && f.From == group) && !_player.Unseen(group, beat) && _clash.Frames[beat][group] is var from
+                && GroundAir3D.Lead(_relief, sortie, _clash.Air[sortie.Air].Lift, Objective, beat + 0.3) is var at)
+                return Deg(new Vector2(at.X - (float)from.XM, at.Y - (float)from.YM));
         return null;
     }
 
@@ -482,7 +483,12 @@ internal sealed class GroundScene3D
 
     // ----- aircraft -----
 
-    static GroundModel3D ModelOf(GroundLift lift) => lift switch { GroundLift.Rotors => GroundModel3D.Rotorcraft, GroundLift.Thrusters => GroundModel3D.Gunship, _ => GroundModel3D.Jet };
+    static GroundModel3D ModelOf(GroundClashAirView air) => air.Lift switch
+    {
+        GroundLift.Rotors => GroundModel3D.Rotorcraft,
+        GroundLift.Thrusters => GroundModel3D.Gunship,
+        _ => air.Role switch { GroundAirRole.Fighter => GroundModel3D.Fighter, GroundAirRole.Recon => GroundModel3D.ScoutJet, _ => GroundModel3D.Jet },
+    };
 
     Vector2 Objective => new((float)_clash.ObjectiveXM, (float)_clash.ObjectiveYM);
 
@@ -503,19 +509,25 @@ internal sealed class GroundScene3D
                 continue;
             var air = _clash.Air[sortie.Air];
             var bright = GroundSymbols.Side(air.Side, yourSide);
-            var model = ModelOf(air.Lift);
+            var model = ModelOf(air);
             Vector3? lead = null;
+            if (sortie.Loiters)
+                Trail(sortie, air, bright);
             for (int i = 0; i < sortie.Aircraft; i++)
             {
                 if (GroundAir3D.At(_relief, sortie, air.Lift, Objective, _player.At, i, _size) is not { } craft)
                     continue;
                 var figure = new Figure(model, craft.At, craft.Ahead * _size, Vector3.Cross(craft.Up, craft.Ahead) * _size, craft.Up * _size, air.Lift == GroundLift.Rotors ? seconds * 23 % MathF.Tau : 0);
                 Aircraft.Add((s, figure));
-                lead ??= craft.At;
-                // Its shadow, fainter the higher it flies.
+                // Its shadow, fainter the higher it flies, and for the first a line down to it, that shows how high that is.
                 float over = craft.At.Z - _relief.HeightAt(craft.At.X, craft.At.Y);
                 if (craft.At.X >= 0 && craft.At.X <= _relief.LengthM && craft.At.Y >= 0 && craft.At.Y <= _relief.WidthM)
+                {
                     Disc(craft.At, 5 * _size, new Vector4(0, 0, 0, Math.Clamp(0.5f - over / 2500, 0.18f, 0.45f)), 10);
+                    if (lead == null && craft.Fall < 0)
+                        _raster.Line(craft.At, craft.At with { Z = craft.At.Z - over }, bright with { W = 0.45f }, bright with { W = 0.1f }, 1.2f);
+                }
+                lead ??= craft.At;
                 Model(figure, Rgb(bright) * Rgb(bright) * 0.95f, 1);
                 Vector3 tail = figure.Point(new Vector3(-5.2f, 0, 0));
                 if (craft.Fall >= 0)
@@ -533,12 +545,18 @@ internal sealed class GroundScene3D
                         _raster.Line(figure.Point(new Vector3(x, y, -0.9f)), figure.Point(new Vector3(x - 0.6f, y, -4.4f)), new Vector4(0.6f, 0.85f, 1, 0.9f), new Vector4(0.5f, 0.7f, 1, 0), 3);
             }
             if (lead is { } first)
-                _notes.Add((first + new Vector3(0, 0, 6 * _size), $"{air.Name}, sortie {sortie.Number}"));
+            {
+                string fights = sortie.Fights.Any(f => f.Beat == _player.Beat) ? $", fights {_clash.Air[sortie.Fights.First(f => f.Beat == _player.Beat).Other].Name}" : "";
+                _notes.Add((first + new Vector3(0, 0, 6 * _size), $"{air.Name}, {GroundSymbols.RoleName(air.Role)}{(sortie.Path.Count > 0 ? ", " + GroundSymbols.BandName(sortie.Path[0].Band) : "")}{fights}"));
+            }
+            AntiAir(sortie, air.Lift, t);
+            Dogfight(sortie, air.Lift, t);
+            Finds(sortie, air, lead, bright);
+            int lost = sortie.Lost.Count(l => l.Beat == _player.Beat);
+            if (lost > 0 && t > GroundAir3D.Falls)
+                _notes.Add((GroundAir3D.Down(_relief, sortie, sortie.Lost.TakeWhile(l => l.Beat < _player.Beat).Count(), _size) + new Vector3(0, 0, 12 * _size), lost == 1 ? "shot down" : $"{lost} shot down"));
             if (_player.Beat != sortie.EndBeat)
                 continue;
-            AntiAir(sortie, air.Lift, t);
-            if (sortie.Lost.Count > 0 && t > GroundAir3D.Falls)
-                _notes.Add((_relief.On((float)sortie.Lost[0].XM, (float)sortie.Lost[0].YM, 12 * _size), sortie.Lost.Count == 1 ? "shot down" : $"{sortie.Lost.Count} shot down"));
             if (sortie.End == GroundSortieEnd.DrivenOff && t > GroundAir3D.Release && lead is { } turned)
                 _notes.Add((turned + new Vector3(0, 0, 14 * _size), "driven off"));
             if (sortie.End == GroundSortieEnd.Attacked)
@@ -546,56 +564,103 @@ internal sealed class GroundScene3D
         }
     }
 
-    /// <summary>What the ground fires at a sortie on its run in: streams of tracers, and missiles that follow it.</summary>
+    /// <summary>What the ground fires at a sortie in this beat.</summary>
     void AntiAir(GroundSortieView sortie, GroundLift lift, float t)
     {
-        int number = 0;
         foreach (var fire in sortie.Fire)
         {
-            int salt = fire.From * 53 + sortie.EndBeat;
+            if (fire.Beat != _player.Beat)
+                continue;
             // Of an enemy who fires unseen only the bursts show.
-            Placed? guns = _player.Unseen(fire.From, sortie.EndBeat) ? null : _placed.GetValueOrDefault(fire.From);
-            Vector3 Gun(int i) => guns!.Figures.Count > 0 ? guns.Figures[i % guns.Figures.Count].Muzzle : guns.Foot + new Vector3(0, 0, 3 * _size);
-            Vector3? Mark(int i, float at) => GroundAir3D.At(_relief, sortie, lift, Objective, sortie.EndBeat + at, sortie.Aircraft - 1 - i % sortie.Aircraft, _size)?.At;
-            int rounds = fire.Missiles ? Math.Clamp(fire.Rounds, 1, 4) : 7;
-            for (int i = 0; i < rounds; i++, number++)
+            Placed? guns = _player.Unseen(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
+            AtAircraft(sortie, lift, t, fire.Rounds, fire.Hits, fire.Missiles, fire.From * 53 + fire.Beat,
+                (i, _) => guns == null ? null : guns.Figures.Count > 0 ? guns.Figures[i % guns.Figures.Count].Muzzle : guns.Foot + new Vector3(0, 0, 3 * _size));
+        }
+    }
+
+    /// <summary>What a sortie fires at other aircraft in this beat.</summary>
+    void Dogfight(GroundSortieView sortie, GroundLift lift, float t)
+    {
+        foreach (var fight in sortie.Fights)
+        {
+            if (fight.Beat != _player.Beat || _clash.Sorties.FirstOrDefault(s => s.Air == fight.Other && s.Beat <= fight.Beat && s.EndBeat >= fight.Beat) is not { } other)
+                continue;
+            var own = GroundAir3D.Targets(sortie, fight.Beat);
+            AtAircraft(other, _clash.Air[fight.Other].Lift, t, fight.Rounds, fight.Hits, fight.Missiles, sortie.Air * 67 + fight.Beat,
+                (i, at) => GroundAir3D.At(_relief, sortie, lift, Objective, fight.Beat + at, own[i % own.Count], _size)?.At);
+        }
+    }
+
+    /// <summary>Fire at a sortie: streams of tracers, and missiles that follow it.</summary>
+    /// <param name="gun">Where a round leaves from, by its number and when in the beat that is, or null when that is not to be seen.</param>
+    void AtAircraft(GroundSortieView sortie, GroundLift lift, float t, int fired, int hit, bool missiles, int salt, Func<int, float, Vector3?> gun)
+    {
+        var targets = GroundAir3D.Targets(sortie, _player.Beat);
+        Vector3? Mark(int i, float at) => GroundAir3D.At(_relief, sortie, lift, Objective, _player.Beat + at, targets[i % targets.Count], _size)?.At;
+        int rounds = missiles ? Math.Clamp(fired, 1, 4) : 7;
+        for (int i = 0; i < rounds; i++)
+        {
+            float leaves = missiles ? 0.10f + 0.05f * i : 0.14f + 0.045f * i, flies = missiles ? 0.22f : 0.05f, share = (t - leaves) / flies;
+            bool hits = i < hit;
+            if (share is >= 0 and < 1 && gun(i, leaves) is { } from && Mark(i, leaves + flies) is { } to)
             {
-                float leaves = fire.Missiles ? 0.10f + 0.05f * i : 0.14f + 0.045f * i, flies = fire.Missiles ? 0.22f : 0.05f, share = (t - leaves) / flies;
-                bool hits = i < fire.Hits;
-                if (share is >= 0 and < 1 && guns != null && Mark(i, leaves + flies) is { } to)
+                if (!hits)
+                    to += new Vector3(GroundRelief.Chance(salt, i) - 0.5f, GroundRelief.Chance(salt, i + 9) - 0.5f, GroundRelief.Chance(salt, i + 18) - 0.2f) * 26 * _size;
+                Vector3 On(float at) => Vector3.Lerp(from, to, at) + new Vector3(0, 0, missiles ? 260 * at * (1 - at) : 0);
+                int parts = missiles ? 12 : 3;
+                float tail = missiles ? 0.7f : 0.3f;
+                for (int part = 0; part < parts; part++)
                 {
-                    var from = Gun(i);
-                    if (!hits)
-                        to += new Vector3(GroundRelief.Chance(salt, i) - 0.5f, GroundRelief.Chance(salt, i + 9) - 0.5f, GroundRelief.Chance(salt, i + 18) - 0.2f) * 26 * _size;
-                    Vector3 On(float at) => Vector3.Lerp(from, to, at) + new Vector3(0, 0, fire.Missiles ? 260 * at * (1 - at) : 0);
-                    int parts = fire.Missiles ? 12 : 3;
-                    float tail = fire.Missiles ? 0.7f : 0.3f;
-                    for (int part = 0; part < parts; part++)
-                    {
-                        float a = MathF.Max(0, share - tail * (part + 1) / parts), b = MathF.Max(0, share - tail * part / parts), left = 1 - (float)part / parts;
-                        var colour = fire.Missiles ? new Vector4(0.95f, 0.95f, 0.92f, 0.8f) : new Vector4(1, 0.85f, 0.35f, 0.95f);
-                        if (b > a)
-                            _raster.Line(On(a), On(b), colour with { W = colour.W * (left - 1f / parts) }, colour with { W = colour.W * left }, fire.Missiles ? 3.4f : 2.2f);
-                    }
-                    _raster.Glow(On(share), 1.2f * _size, fire.Missiles ? 8 : 4, new Vector4(1, 0.8f, 0.45f, 1));
-                    if (share < 0.3f)
-                        _raster.Glow(from, 3 * _size, 9, new Vector4(1, 0.75f, 0.35f, 1 - share / 0.3f));
+                    float a = MathF.Max(0, share - tail * (part + 1) / parts), b = MathF.Max(0, share - tail * part / parts), left = 1 - (float)part / parts;
+                    var colour = missiles ? new Vector4(0.95f, 0.95f, 0.92f, 0.8f) : new Vector4(1, 0.85f, 0.35f, 0.95f);
+                    if (b > a)
+                        _raster.Line(On(a), On(b), colour with { W = colour.W * (left - 1f / parts) }, colour with { W = colour.W * left }, missiles ? 3.4f : 2.2f);
                 }
-                float burst = (t - leaves - flies) / 0.12f;
-                if (burst is >= 0 and < 1 && (hits || fire.Missiles) && Mark(i, leaves + flies) is { } at)
-                {
-                    _raster.Glow(at, (hits ? 6 : 3) * _size, 8, new Vector4(1, 0.65f, 0.25f, 1 - burst));
-                    _raster.Cloud(at, (2 + 4 * burst) * _size, new Vector4(0.25f, 0.24f, 0.24f, 0.7f * (1 - burst)), GroundRelief.Chance(salt, i));
-                }
+                _raster.Glow(On(share), 1.2f * _size, missiles ? 8 : 4, new Vector4(1, 0.8f, 0.45f, 1));
+                if (share < 0.3f)
+                    _raster.Glow(from, 3 * _size, 9, new Vector4(1, 0.75f, 0.35f, 1 - share / 0.3f));
+            }
+            float burst = (t - leaves - flies) / 0.12f;
+            if (burst is >= 0 and < 1 && (hits || missiles) && Mark(i, leaves + flies) is { } there)
+            {
+                _raster.Glow(there, (hits ? 6 : 3) * _size, 8, new Vector4(1, 0.65f, 0.25f, 1 - burst));
+                _raster.Cloud(there, (2 + 4 * burst) * _size, new Vector4(0.25f, 0.24f, 0.24f, 0.7f * (1 - burst)), GroundRelief.Chance(salt, i));
             }
         }
+    }
+
+    /// <summary>The way that one that circles has just flown.</summary>
+    void Trail(GroundSortieView sortie, GroundClashAirView air, Vector4 colour)
+    {
+        const int parts = 32;
+        double from = Math.Max(sortie.Beat, _player.At - 1.5);
+        Vector3 At(int i) => GroundAir3D.Lead(_relief, sortie, air.Lift, Objective, from + (_player.At - from) * i / parts);
+        for (int i = 0; i < parts; i++)
+            _raster.Line(At(i), At(i + 1), colour with { W = 0.45f * i / parts }, colour with { W = 0.45f * (i + 1) / parts }, 1.6f);
+    }
+
+    /// <summary>Lines from one's own scouts to the enemies that they have just found.</summary>
+    void Finds(GroundSortieView sortie, GroundClashAirView air, Vector3? from, Vector4 colour)
+    {
+        if (from is not { } scout || _player.SeenBy is { } side && side != air.Side)
+            return;
+        int number = 0;
+        foreach (var find in sortie.Found)
+            if (find.Beat == _player.Beat && _placed.TryGetValue(find.Group, out var found))
+            {
+                _raster.Line(scout, found.Top, colour with { W = 0.15f }, colour with { W = 0.8f }, 1.6f);
+                Ring(found.Foot, found.RadiusM + 3 * _size, found.RadiusM + 4 * _size, new Vector4(1, 0.92f, 0.45f, 0.9f), 32);
+                number++;
+            }
+        if (number > 0)
+            _notes.Add((scout - new Vector3(0, 0, 10 * _size), $"finds {number} {(number == 1 ? "enemy group" : "enemy groups")}"));
     }
 
     /// <summary>What a sortie lets go of at the end of its run in, and what that does.</summary>
     void AirAttack(GroundSortieView sortie, GroundLift lift, float t, int? yourSide)
     {
         var there = _relief.On((float)sortie.XM, (float)sortie.YM);
-        Directs(sortie.Observer, there, yourSide);
+        Directs(sortie.Observer, sortie.AirObserver, there, yourSide);
         // Those who are left let go of it.
         int left = Math.Max(1, sortie.Aircraft - sortie.Lost.Count), salt = sortie.Air * 41 + sortie.EndBeat;
         var target = _placed.GetValueOrDefault(sortie.Target);
@@ -640,13 +705,13 @@ internal sealed class GroundScene3D
         foreach (var sortie in _clash.Sorties)
             for (int i = 0; i < sortie.Lost.Count; i++)
             {
-                float age = _player.Beat - sortie.EndBeat + (_player.AtEnd ? 1 : t) - GroundAir3D.Falls - GroundAir3D.FallsFor - 0.04f * i;
+                float age = _player.Beat - sortie.Lost[i].Beat + (_player.AtEnd ? 1 : t) - GroundAir3D.Falls - GroundAir3D.FallsFor - 0.04f * i;
                 if (age < 0)
                     continue;
                 var foot = GroundAir3D.Down(_relief, sortie, i, _size);
                 float turn = GroundRelief.Chance(sortie.Air, i) * MathF.Tau;
                 Vector3 up = _relief.Normal(foot.X, foot.Y, 3 * _size), left = Vector3.Normalize(Vector3.Cross(up, new Vector3(MathF.Cos(turn), MathF.Sin(turn), 0)));
-                Burns(new Figure(ModelOf(_clash.Air[sortie.Air].Lift), foot, Vector3.Cross(left, up) * _size, left * _size, up * _size, 0.4f), age, seconds, sortie.Air + 60, sortie.EndBeat, i);
+                Burns(new Figure(ModelOf(_clash.Air[sortie.Air]), foot, Vector3.Cross(left, up) * _size, left * _size, up * _size, 0.4f), age, seconds, sortie.Air + 60, sortie.Lost[i].Beat, i);
             }
     }
 
@@ -790,13 +855,18 @@ internal sealed class GroundScene3D
         }
     }
 
-    /// <summary>A broken line from a forward observer to where the fire falls that it directs, if one's own side knows of it.</summary>
-    void Directs(int observer, Vector3 to, int? yourSide)
+    /// <summary>A broken line from a forward observer on the ground, or a scout in the air, to where the fire falls that it directs, if one's own side knows of it.</summary>
+    void Directs(int observer, int airObserver, Vector3 to, int? yourSide)
     {
-        if (observer < 0 || _player.IsEnemy(observer) || !_placed.TryGetValue(observer, out var by))
+        Vector3 from;
+        int side;
+        if (observer >= 0 && !_player.IsEnemy(observer) && _placed.TryGetValue(observer, out var by))
+            (from, side) = (by.Top, _clash.Groups[observer].Side);
+        else if (airObserver >= 0 && (_player.SeenBy ?? _clash.Air[airObserver].Side) == _clash.Air[airObserver].Side && Aircraft.Any(a => _clash.Sorties[a.Sortie].Air == airObserver))
+            (from, side) = (Aircraft.First(a => _clash.Sorties[a.Sortie].Air == airObserver).Figure.Foot, _clash.Air[airObserver].Side);
+        else
             return;
-        var colour = GroundSymbols.Side(_clash.Groups[observer].Side, yourSide) with { W = 0.75f };
-        var from = by.Top;
+        var colour = GroundSymbols.Side(side, yourSide) with { W = 0.75f };
         int parts = (int)Math.Clamp(Vector3.Distance(from, to) / (6 * _size), 4, 60);
         for (int i = 0; i < parts; i++)
             _raster.Line(Vector3.Lerp(from, to, (float)i / parts), Vector3.Lerp(from, to, (i + 0.5f) / parts), colour, colour, 1.6f);
@@ -832,7 +902,7 @@ internal sealed class GroundScene3D
                     Burst(to, burst, MathF.Max((float)fire.LethalRadiusM, 4.5f * _size), salt + i, false);
             }
             var middle = sum / fire.Landed.Count;
-            Directs(fire.Observer, _relief.On(middle.X, middle.Y), yourSide);
+            Directs(fire.Observer, fire.AirObserver, _relief.On(middle.X, middle.Y), yourSide);
         }
     }
 
@@ -846,7 +916,7 @@ internal sealed class GroundScene3D
             var path = GroundShots3D.PathOf(strike.Profile);
             var to = _relief.On((float)strike.XM, (float)strike.YM);
             var (flight, burst) = GroundShots3D.Phase(path, number++ % 4, 4, strike.Beat, t);
-            Directs(strike.Observer, to, yourSide);
+            Directs(strike.Observer, strike.AirObserver, to, yourSide);
             var colour = path switch { GroundPath.RoofFromOrbit => new Vector4(1, 0.55f, 0.95f, 1), GroundPath.BunkerFromOrbit => new Vector4(0.45f, 0.95f, 1, 1), _ => new Vector4(1, 0.80f, 0.45f, 1) };
             if (flight >= 0)
                 Round(path, to, to, flight, colour);
@@ -885,9 +955,11 @@ internal sealed class GroundScene3D
     public Vector2 Action(int beat)
     {
         var hit = _clash.Fire.Where(f => f.Beat == beat && _placed.ContainsKey(f.To)).OrderByDescending(f => f.Hits).Select(f => _placed[f.To].Foot).ToList();
-        // An air attack before anything else.
-        if (_clash.Sorties.FirstOrDefault(s => s.EndBeat == beat && (s.End == GroundSortieEnd.Attacked || s.Lost.Count > 0)) is { } sortie)
+        // An air attack before anything else, and then where an aircraft comes down.
+        if (_clash.Sorties.FirstOrDefault(s => s.EndBeat == beat && s.End == GroundSortieEnd.Attacked) is { } sortie)
             return new Vector2((float)sortie.XM, (float)sortie.YM);
+        if (_clash.Sorties.SelectMany(s => s.Lost).FirstOrDefault(l => l.Beat == beat) is { } lost)
+            return Vector2.Clamp(new Vector2((float)lost.XM, (float)lost.YM), Vector2.Zero, new Vector2(_relief.LengthM, _relief.WidthM));
         return hit.Count > 0 ? new Vector2(hit[0].X, hit[0].Y) : new Vector2((float)_clash.ObjectiveXM, (float)_clash.ObjectiveYM);
     }
 }

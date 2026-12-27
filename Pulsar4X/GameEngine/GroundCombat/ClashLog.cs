@@ -56,6 +56,9 @@ public static class ClashLog
         var culture = CultureInfo.InvariantCulture;
         var names = Names(report, data);
         var flights = report.Air.ToDictionary(a => a.Id, a => $"{report.Sides[a.Side].Name} {a.Name}");
+        var roles = report.Air.ToDictionary(a => a.Id, a => a.Role);
+        // A shooter or an observer, on the ground or in the air.
+        string Who(int id) => ClashAir.IsAir(id) ? flights[-id] : names[id];
         string Round(string id) => data.GroundRounds[id].Name;
         static string Ordinal(int n) => n switch { 1 => "first", 2 => "second", 3 => "third", _ => $"{n}th" };
         var actions = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => g.Action);
@@ -110,7 +113,7 @@ public static class ClashLog
                         Tell($"{names[x.GroupId]} pursues the enemy{Way(x.GroupId)}.");
                         break;
                     case GroupSpotted { Seen: true } x:
-                        Tell($"{names[x.GroupId]} is spotted.");
+                        Tell($"{names[x.GroupId]} is spotted{(x.ByAirId is { } scouts ? $" from the air by {flights[scouts]}" : "")}.");
                         break;
                     case GroupSpotted { BySmoke: true } x:
                         Tell($"{names[x.GroupId]} is lost from sight in the smoke.");
@@ -137,7 +140,7 @@ public static class ClashLog
                             break;
                         }
                         Tell(string.Create(culture, $"{names[x.GroupId]} shells {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)} from {x.RangeM:0} m, ")
-                            + (x.ObserverId is { } observer ? $"directed by {names[observer]}: " : "without an observer: ") + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
+                            + (x.ObserverId is { } observer ? $"directed by {Who(observer)}: " : "without an observer: ") + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
                         break;
                     case GroupSmoked x:
                         Tell($"{names[x.GroupId]} hides itself in smoke with {x.Rounds} x {Round(x.RoundId)}: {x.Reason}.");
@@ -184,27 +187,36 @@ public static class ClashLog
                         Tell($"{report.Sides[x.Side].Name} HAS THE OBJECTIVE ({names[x.ByGroupId]}).");
                         break;
                     case StrikeLanded x:
-                        Tell(string.Create(culture, $"{x.Landing.What}{Aimed(x.Landing.Profile)} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + names[by] : "")}."));
+                        Tell(string.Create(culture, $"{x.Landing.What}{Aimed(x.Landing.Profile)} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + Who(by) : "")}."));
                         break;
                     case SortieArrived x:
-                        Tell($"{flights[x.AirId]} comes in from the {Api.GroundCompass.Name(Math.Cos(x.FromDeg * Math.PI / 180), Math.Sin(x.FromDeg * Math.PI / 180))} with {x.Aircraft} aircraft, on its {Ordinal(x.Sortie)} sortie.");
+                        Tell($"{flights[x.AirId]} comes in from the {Api.GroundCompass.Name(Math.Cos(x.FromDeg * Math.PI / 180), Math.Sin(x.FromDeg * Math.PI / 180))} with {x.Aircraft} aircraft, on its {Ordinal(x.Sortie)} sortie"
+                            + (roles[x.AirId] == Api.GroundAirRole.Strike ? "."
+                                : (roles[x.AirId] == Api.GroundAirRole.Fighter ? ", and patrols over the battlefield at " : ", and watches the battlefield from ")
+                                    + beat.Select(o => o.Event).OfType<SortieMoved>().First(m => m.AirId == x.AirId).Band.ToString().ToLowerInvariant() + " altitude."));
+                        break;
+                    case SortieFired x:
+                        Tell(string.Create(culture, $"{flights[x.AirId]} fires {x.Rounds} x {Round(x.RoundId)} at {flights[x.TargetAirId]}, {x.RangeM:0} m: {(x.Hits == 0 ? "no hits" : x.Hits == 1 ? "1 hit" : $"{x.Hits} hits")}."));
+                        break;
+                    case AirSuperiority x:
+                        Tell(x.Contested ? "Fighters of both sides are over the battlefield." : x.Side is { } holder ? $"{report.Sides[holder].Name} HAS AIR SUPERIORITY." : "No side has fighters over the battlefield any more.");
                         break;
                     case AirFired x:
                         Tell(string.Create(culture, $"{names[x.GroupId]} fires {x.Rounds} x {Round(x.RoundId)} at {flights[x.AirId]}, {x.RangeM:0} m: {(x.Hits == 0 ? "no hits" : x.Hits == 1 ? "1 hit" : $"{x.Hits} hits")}."));
                         break;
                     case SortieShotDown x:
-                        Tell($"{names[x.ByGroupId]} SHOOTS DOWN one of {flights[x.AirId]}.");
+                        Tell($"{Who(x.ByGroupId)} SHOOTS DOWN one of {flights[x.AirId]}.");
                         break;
                     case SortieDrivenOff x:
-                        Tell($"{flights[x.AirId]} is driven off by the fire of {names[x.ByGroupId]} and attacks nobody.");
+                        Tell($"{flights[x.AirId]} is driven off by the fire of {Who(x.ByGroupId)}{(roles[x.AirId] == Api.GroundAirRole.Strike ? " and attacks nobody" : "")}.");
                         break;
                     case SortieAttacked x:
                         its = Enumerable.Range(index + 1, x.Hits).ToList();
-                        Tell($"{flights[x.AirId]} attacks {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}{Aimed(x.Profile)}{(x.ObserverId is { } called ? ", called in by " + names[called] : "")}: "
+                        Tell($"{flights[x.AirId]} attacks {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}{Aimed(x.Profile)}{(x.ObserverId is { } called ? ", called in by " + Who(called) : "")}: "
                             + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
                         break;
                     case SortieWentHome { Attacked: false } x when !beat.Any(o => o.Event is SortieDrivenOff off && off.AirId == x.AirId):
-                        Tell($"{flights[x.AirId]} goes home without an attack.");
+                        Tell($"{flights[x.AirId]} goes home{(roles[x.AirId] == Api.GroundAirRole.Strike ? " without an attack" : "")}.");
                         break;
                 }
             }

@@ -62,6 +62,8 @@ internal sealed partial class ClashState
         public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
         /// <summary>Enemies would see it, but for the smoke between them.</summary>
         public bool BehindSmoke;
+        /// <summary>The air group that has just found it, when nobody on the ground did.</summary>
+        public int? FoundBy;
         /// <summary>In its last beat it stopped before an enemy who is close.</summary>
         public bool Blocked;
         /// <summary>The transport it sits in, or null. It is not <see cref="OnMap"/> then: it goes where that goes, and only what that has decides.</summary>
@@ -588,7 +590,7 @@ internal sealed partial class ClashState
         => _groups.Where(g => g.Side != side && g.InFight && g.Spotted).Select(g => (Group: g, Observer: ObserverOf(side, g), AimM: onlyObserved ? AimPoint(g, _beatS, observed: true) : g.At))
             .Where(t => (!onlyObserved || t.Observer != null) && !DangerClose(side, t.Group.At, 0) && !DangerClose(side, t.AimM, 0))
             .OrderByDescending(t => t.Observer != null).ThenByDescending(t => t.Group.Alive.Count)
-            .Select(t => (FireCall?)new FireCall(t.AimM, t.Observer?.Start.Id)).FirstOrDefault();
+            .Select(t => (FireCall?)new FireCall(t.AimM, t.Observer)).FirstOrDefault();
 
     /// <summary>
     /// Where fire comes down that takes <paramref name="lagS"/> seconds from the report to the target: as far behind a group as it went in that
@@ -607,15 +609,18 @@ internal sealed partial class ClashState
         return false;
     }
 
-    /// <summary>The nearest forward observer of a side that sees a group itself, or null. Pinned or running it directs nothing.</summary>
-    Group? ObserverOf(int side, Group target)
+    /// <summary>
+    /// The nearest forward observer of a side that sees a group itself, by its id, or else minus the id of scouts in the air that see it, or null.
+    /// On the ground, pinned or running it directs nothing.
+    /// </summary>
+    int? ObserverOf(int side, Group target)
     {
-        Group? found = null;
+        int? found = null;
         double nearest = double.PositiveInfinity;
         foreach (var g in _groups)
             if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && Sees(g, target) && (g.At - target.At).Length is var distance && distance < nearest)
-                (nearest, found) = (distance, g);
-        return found;
+                (nearest, found) = (distance, g.Start.Id);
+        return found ?? -SpottedFromAir(side, target).By?.Air.Id;
     }
 
     /// <summary>
@@ -1057,6 +1062,10 @@ internal sealed partial class ClashState
 
     // ----- 3. spotting -----
 
+    /// <summary>From how far plain eyes find a group as it is now, when nothing is in the way.</summary>
+    double SpottedFromM(Group g) => _rules.SpotRangeM * g.Visibility * (g.Moved ? 1 : _rules.StillSpotShare)
+        * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
+
     void Spot()
     {
         for (int i = 0; i < _groups.Length; i++)
@@ -1065,8 +1074,7 @@ internal sealed partial class ClashState
             double roll = g.Random.NextDouble();
             if (!g.OnMap)
                 continue;
-            double range = _rules.SpotRangeM * g.Visibility * (g.Moved ? 1 : _rules.StillSpotShare)
-                * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
+            double range = SpottedFromM(g);
             bool inSight = false;
             double chance = 0;
             g.BehindSmoke = false;
@@ -1083,14 +1091,16 @@ internal sealed partial class ClashState
                     if (clear > 0)
                         chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * e.Sight * clear));
                 }
-            bool seen = inSight && (g.Spotted || roll < chance);
+            var (air, airChance) = SpottedFromAir(1 - g.Side, g);
+            bool seen = (inSight || air != null) && (g.Spotted || roll < Math.Max(chance, airChance));
+            g.FoundBy = seen && !g.Spotted && roll >= chance ? air?.Air.Id : null;
             g.SpottedChanged = seen != g.Spotted;
             g.Spotted = seen;
         }
         foreach (var g in _groups)
         {
             if (g.SpottedChanged)
-                _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted) { BySmoke = !g.Spotted && g.BehindSmoke });
+                _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted) { BySmoke = !g.Spotted && g.BehindSmoke, ByAirId = g.FoundBy });
             g.SpottedChanged = false;
         }
     }
@@ -1403,7 +1413,7 @@ internal sealed partial class ClashState
         if (shells.Count == 0)
             return;
         var gun = weapon.Gun;
-        var targets = new List<(Group Group, Group? Observer, double ScatterM, Vec2d AimM)>();
+        var targets = new List<(Group Group, int? Observer, double ScatterM, Vec2d AimM)>();
         foreach (var e in _groups)
         {
             double distance = (e.At - g.At).Length;
@@ -1440,7 +1450,7 @@ internal sealed partial class ClashState
 
     /// <summary>Its shells of one kind come down round a place, fewer without an observer.</summary>
     /// <param name="covers">For a smoke screen, whom it is for.</param>
-    void Lob(Group g, GroundComponentBlueprint gun, GroundRoundBlueprint round, int most, Group target, Group? by, double scatterM, Vec2d aimM, Group? covers = null)
+    void Lob(Group g, GroundComponentBlueprint gun, GroundRoundBlueprint round, int most, Group target, int? by, double scatterM, Vec2d aimM, Group? covers = null)
     {
         int rounds = Math.Min(by != null ? most : (int)(most * _rules.IndirectFire.UnobservedFireShare + g.Random.NextDouble()), g.Ammo[round.UniqueID]);
         if (rounds <= 0)
@@ -1449,7 +1459,7 @@ internal sealed partial class ClashState
         for (int i = 0; i < rounds; i++)
             landed[i] = aimM + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
         double size = Math.Cbrt(round.Burst?.BlastKg ?? 0);
-        g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by?.Start.Id, landed,
+        g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by, landed,
             round.Burst == null ? 0 : GroundBursts.LobbedRadiusM(round.Burst, _rules), _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
         g.Ammo[round.UniqueID] -= rounds;
     }

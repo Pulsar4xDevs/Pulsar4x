@@ -550,12 +550,31 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
     }
 
-    /// <summary>A broken line from a forward observer to where the fire falls that it directs, if one's own side knows of it.</summary>
-    static void Directs(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, int observer, Vector2 to)
+    /// <summary>A broken line from a forward observer on the ground, or a scout in the air, to where the fire falls that it directs, if one's own side knows of it.</summary>
+    void Directs(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, int observer, int airObserver, Vector2 to)
     {
-        if (observer < 0 || player.IsEnemy(observer) || !places.TryGetValue(observer, out var from))
+        var clash = player.Clash;
+        Vector2 from;
+        int side;
+        if (observer >= 0 && !player.IsEnemy(observer) && places.TryGetValue(observer, out var by))
+            (from, side) = (by, clash.Groups[observer].Side);
+        else if (airObserver >= 0 && (player.SeenBy ?? clash.Air[airObserver].Side) == clash.Air[airObserver].Side
+            && clash.Sorties.FirstOrDefault(s => s.Air == airObserver && s.Beat <= player.Beat && s.EndBeat >= player.Beat) is { } scout)
+        {
+            var place = Lead(clash, scout, player.At);
+            (from, side) = (at(place.X, place.Y), clash.Air[airObserver].Side);
+        }
+        else
             return;
-        GroundSymbols.DrawTrail(dl, from, to, GroundMotion.Withdrawing, GroundSymbols.Side(player.Clash.Groups[observer].Side, battle.YourSide), 0.8f);
+        GroundSymbols.DrawTrail(dl, from, to, GroundMotion.Withdrawing, GroundSymbols.Side(side, battle.YourSide), 0.8f);
+    }
+
+    /// <summary>Where the 3D picture has the first of a sortie.</summary>
+    Vector3 Lead(GroundClashView clash, GroundSortieView sortie, double beats)
+    {
+        if (_over.Clash != clash)
+            _over = (clash, new GroundRelief(clash.Map));
+        return GroundAir3D.Lead(_over.Relief!, sortie, clash.Air[sortie.Air].Lift, new Vector2((float)clash.ObjectiveXM, (float)clash.ObjectiveYM), beats);
     }
 
     /// <summary>
@@ -578,7 +597,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 dl.AddCircle(bursts[i], MathF.Max(6, (float)fire.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.25f + 0.4f * flash)), 20, 1.2f);
             }
             var aim = bursts.Aggregate(Vector2.Zero, (sum, b) => sum + b) / bursts.Count;
-            Directs(dl, player, battle, places, fire.Observer, aim);
+            Directs(dl, player, battle, places, at, fire.Observer, fire.AirObserver, aim);
             // Of an enemy who fires unseen only the bursts show.
             if (player.Unseen(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from))
                 continue;
@@ -600,12 +619,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         dl.AddTriangleFilled(tip, tip - new Vector2(7, 10), tip - new Vector2(-7, 10), colour);
     }
 
-    static void Strikes(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, float scale)
+    void Strikes(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, float scale)
     {
         foreach (var strike in player.Clash.Strikes.Where(s => s.Beat == player.Beat && !player.AtEnd))
         {
             var c = at(strike.XM, strike.YM);
-            Directs(dl, player, battle, places, strike.Observer, c);
+            Directs(dl, player, battle, places, at, strike.Observer, strike.AirObserver, c);
             dl.AddCircleFilled(c, MathF.Max(3, (float)strike.LethalRadiusM * scale), Kit.U32(new Vector4(1, 0.45f, 0.1f, 0.55f)), 24);
             dl.AddCircle(c, MathF.Max(5, (float)strike.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.7f)), 32, 1.5f);
             if (strike.Profile == AttackProfile.Direct)
@@ -621,28 +640,59 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         var clash = player.Clash;
         if (player.AtEnd || clash.Sorties.Count == 0)
             return;
-        if (_over.Clash != clash)
-            _over = (clash, new GroundRelief(clash.Map));
-        var objective = new Vector2((float)clash.ObjectiveXM, (float)clash.ObjectiveYM);
         float t = (float)(player.At - player.Beat);
         foreach (var sortie in clash.Sorties.Where(s => player.Beat >= s.Beat && player.Beat <= s.EndBeat))
         {
             var air = clash.Air[sortie.Air];
             var colour = GroundSymbols.Side(air.Side, battle.YourSide);
-            Vector3 now = GroundAir3D.Lead(_over.Relief!, sortie, air.Lift, objective, player.At), next = GroundAir3D.Lead(_over.Relief!, sortie, air.Lift, objective, player.At + 0.01);
+            Vector3 now = Lead(clash, sortie, player.At), next = Lead(clash, sortie, player.At + 0.01);
             var c = at(now.X, now.Y);
-            string text = $"{air.Name}, {sortie.Aircraft} aircraft";
+            int down = sortie.Lost.Count(l => l.Beat < player.Beat || l.Beat == player.Beat && t >= GroundAir3D.Falls);
+            string text = $"{air.Name}, {sortie.Aircraft - down} {GroundSymbols.RoleName(air.Role)}{(sortie.Path.Count > 0 ? ", " + GroundSymbols.BandName(sortie.Path[0].Band) : "")}";
+            if (sortie.Loiters)
+            {
+                // The way it has just flown.
+                double since = Math.Max(sortie.Beat, player.At - 1.5);
+                var before = Lead(clash, sortie, since);
+                for (int i = 1; i <= 24; i++)
+                {
+                    var then = Lead(clash, sortie, since + (player.At - since) * i / 24);
+                    dl.AddLine(at(before.X, before.Y), at(then.X, then.Y), Kit.U32(Kit.Alpha(colour, 0.5f * i / 24)), 1.5f);
+                    before = then;
+                }
+            }
+            foreach (var fight in sortie.Fights.Where(f => f.Beat == player.Beat))
+                if (clash.Sorties.FirstOrDefault(s => s.Air == fight.Other && s.Beat <= fight.Beat && s.EndBeat >= fight.Beat) is { } other)
+                {
+                    var target = Lead(clash, other, player.At);
+                    if (t < GroundAir3D.Release)
+                        dl.AddLine(c, at(target.X, target.Y), Kit.U32(fight.Hits > 0 ? new Vector4(1, 0.5f, 0.2f, 0.9f) : new Vector4(1, 0.92f, 0.55f, 0.7f)), fight.Missiles ? 2 : 1.2f);
+                    if (!text.Contains(", fights"))
+                        text += $", fights {clash.Air[fight.Other].Name}";
+                }
+            foreach (var fire in sortie.Fire)
+                if (fire.Beat == player.Beat && !player.Unseen(fire.From, fire.Beat) && places.TryGetValue(fire.From, out var from) && t < GroundAir3D.Release)
+                    dl.AddLine(from, c, Kit.U32(fire.Hits > 0 ? new Vector4(1, 0.5f, 0.2f, 0.9f) : new Vector4(1, 0.92f, 0.55f, 0.7f)), fire.Missiles ? 2 : 1.2f);
+            if (player.SeenBy is not { } side || side == air.Side)
+                foreach (var find in sortie.Found)
+                    if (find.Beat == player.Beat && places.TryGetValue(find.Group, out var found))
+                    {
+                        dl.AddLine(c, found, Kit.U32(Kit.Alpha(colour, 0.6f)), 1.2f);
+                        dl.AddCircle(found, 22, Kit.U32(new Vector4(1, 0.92f, 0.45f, 0.9f)), 28, 1.8f);
+                    }
+            if (t >= GroundAir3D.Falls)
+                foreach (var lost in sortie.Lost.Where(l => l.Beat == player.Beat))
+                    Kit.DrawGlyph(dl, Kit.Glyph.Cross, at(Math.Clamp(lost.XM, 0, clash.Map.Columns * clash.Map.CellM), Math.Clamp(lost.YM, 0, clash.Map.Rows * clash.Map.CellM)), 14, Kit.U32(Kit.Danger));
+            if (down > 0)
+                text += $", {down} shot down";
             if (player.Beat == sortie.EndBeat)
             {
                 var target = at(sortie.XM, sortie.YM);
                 if (sortie.End == GroundSortieEnd.Attacked)
                 {
-                    Directs(dl, player, battle, places, sortie.Observer, target);
+                    Directs(dl, player, battle, places, at, sortie.Observer, sortie.AirObserver, target);
                     dl.AddLine(c, target, Kit.U32(Kit.Alpha(colour, 0.6f)), 1.5f);
                 }
-                foreach (var fire in sortie.Fire)
-                    if (!player.Unseen(fire.From, sortie.EndBeat) && places.TryGetValue(fire.From, out var from) && t < GroundAir3D.Release)
-                        dl.AddLine(from, c, Kit.U32(fire.Hits > 0 ? new Vector4(1, 0.5f, 0.2f, 0.9f) : new Vector4(1, 0.92f, 0.55f, 0.7f)), fire.Missiles ? 2 : 1.2f);
                 if (t >= GroundAir3D.Release)
                     foreach (var attack in sortie.Attacks)
                     {
@@ -651,18 +701,13 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                         if (attack.Weapon == GroundAirWeapon.Missiles)
                             FromAbove(dl, target);
                     }
-                if (t >= GroundAir3D.Falls)
-                    foreach (var lost in sortie.Lost)
-                        Kit.DrawGlyph(dl, Kit.Glyph.Cross, at(lost.XM, lost.YM), 14, Kit.U32(Kit.Danger));
-                if (sortie.Lost.Count > 0)
-                    text += $", {sortie.Lost.Count} shot down";
                 if (sortie.End == GroundSortieEnd.DrivenOff)
                     text += ", driven off";
-                if (sortie.End == GroundSortieEnd.ShotDown && t >= GroundAir3D.Falls)
+                if (down >= sortie.Aircraft)
                     continue;
             }
             var way = at(next.X, next.Y) - c;
-            GroundSymbols.DrawAircraft(dl, c, way.Length() > 0.001f ? Vector2.Normalize(way) : new Vector2(0, -1), colour);
+            GroundSymbols.DrawAircraft(dl, c, way.Length() > 0.001f ? Vector2.Normalize(way) : new Vector2(0, -1), colour, air.Role);
             Kit.TextAt(c + new Vector2(13, -7), text, colour, Kit.SmallPx);
         }
     }
@@ -762,6 +807,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.Small("over a symbol: soldiers ride in it");
                 Kit.Wrapped("An arc is artillery that lobs its shells, with a burst where each lands. A broken line goes from the forward observer who directs them, or a strike from orbit, to where they fall.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("An arrow from above is a missile that comes down on the roof. A red line is a laser, fainter the less of it gets through. Grey clouds are smoke, from shells, blasts and burning vehicles.", Kit.Muted, Kit.SmallPx);
+                if (clash.Sorties.Count > 0)
+                    Kit.Wrapped("A dart is a flight of aircraft: with a bar across it fighters, in a ring scouts, else ground attack. Fighters and scouts leave a trail as they circle. A line between two darts is fire from the one at the other, one from the ground is anti-aircraft fire, "
+                        + $"and those from your scouts go to the enemies whom they have just found{(_view == 1 ? ". The line under each flight goes down to the ground below it" : "")}.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
                     + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
                 foreach (var motion in Enum.GetValues<GroundMotion>().Where(m => m != GroundMotion.None))

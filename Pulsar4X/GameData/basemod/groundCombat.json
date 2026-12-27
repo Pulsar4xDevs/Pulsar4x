@@ -432,8 +432,21 @@
         "ArrivesAtBeat": 1,
         "StationBeats": 6,
 
+        "Bands": [
+          { "HeightM": 600, "InterceptChance": 0.6 },
+          { "HeightM": 2000, "InterceptChance": 0.9 },
+          { "HeightM": 6000, "InterceptChance": 0.8 }
+        ],
+        "FighterBand": "High",
+        "ReconBand": "Medium",
+        "LoiterBeats": 10,
+        "LoiterM": 900,
+        "LoiterTurnDeg": 80,
+        "PatrolBackM": 1000,
+        "LoiterFireShare": 0.25,
+        "MostSpeedAdvantage": 1.5,
+
         "RunM": 4000,
-        "HeightM": 600,
         "DiveDeg": 35,
         "AttackRangeM": 900,
         "CallLagS": 60,
@@ -766,6 +779,19 @@
       "MassKg": 0.8,
       "CartridgeKg": 95,
       "MuzzleSpeedMs": 1800,
+      "DragCoefficient": 0,
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-air-to-air",
+      "Name": "air-to-air missile",
+      "CalibreMm": 35,
+      "MassKg": 0.6,
+      "CartridgeKg": 85,
+      "MuzzleSpeedMs": 1700,
       "DragCoefficient": 0,
       "Material": "steel"
     }
@@ -2084,7 +2110,8 @@
       "Lift": "Rotors",
       "LiftKg": 5400,
       "LeastAirKgM3": 0.7,
-      "AirSpeedMs": 70
+      "AirSpeedMs": 70,
+      "Ceiling": "Low"
     }
   },
   {
@@ -2099,7 +2126,8 @@
       "Material": "steel",
       "Lift": "Thrusters",
       "LiftKg": 4000,
-      "AirSpeedMs": 90
+      "AirSpeedMs": 90,
+      "Ceiling": "Medium"
     }
   },
   {
@@ -2269,6 +2297,144 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "fighter-airframe",
+      "Name": "Fighter fuselage",
+      "Kind": "Hull",
+      "MassKg": 3000,
+      "Hull": {
+        "Blocks": [
+          { "Name": "pylon left", "CentreYM": 2.0, "Levels": [
+            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
+            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
+          ] },
+          { "Name": "pylon right", "CentreYM": -2.0, "Levels": [
+            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
+            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
+          ] },
+          { "Name": "wing", "Levels": [
+            { "ZM": -0.5, "RearM": -2.2, "FrontM": 1.0, "HalfWidthM": 4.2 },
+            { "ZM": -0.2, "RearM": -2.1, "FrontM": 0.8, "HalfWidthM": 4.1 }
+          ] },
+          { "Name": "tailplane", "Levels": [
+            { "ZM": -0.32, "RearM": -5.8, "FrontM": -4.2, "HalfWidthM": 2.0 },
+            { "ZM": -0.2, "RearM": -5.8, "FrontM": -4.3, "HalfWidthM": 2.0 }
+          ] },
+          { "Name": "fuselage", "Levels": [
+            { "ZM": -0.2, "RearM": -5.5, "FrontM": 5.2, "HalfWidthM": 0.65 },
+            { "ZM": 0.5, "RearM": -5.8, "FrontM": 6.8, "HalfWidthM": 0.7 },
+            { "ZM": 1.05, "RearM": -5.6, "FrontM": 3.6, "HalfWidthM": 0.5 }
+          ] },
+          { "Name": "canopy", "Levels": [
+            { "ZM": 1.05, "RearM": 0.8, "FrontM": 3.2, "HalfWidthM": 0.4 },
+            { "ZM": 1.55, "RearM": 1.2, "FrontM": 2.3, "HalfWidthM": 0.26 }
+          ] },
+          { "Name": "fin", "Levels": [
+            { "ZM": 1.05, "RearM": -5.6, "FrontM": -3.4, "HalfWidthM": 0.06 },
+            { "ZM": 2.8, "RearM": -5.9, "FrontM": -5.0, "HalfWidthM": 0.05 }
+          ] }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1 }
+        ],
+        "Bays": [
+          { "Id": "nose", "Accepts": [ "Gun" ], "CentreM": [4.3, 0, 0.25], "SizeM": [1.6, 0.6, 0.5] },
+          { "Id": "cockpit", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, 0.5], "SizeM": [0.6, 0.6, 0.9] },
+          { "Id": "gun-bay", "Accepts": [ "Ammunition" ], "CentreM": [3.0, 0, 0.15], "SizeM": [0.9, 0.95, 0.5] },
+          { "Id": "engine", "Accepts": [ "Engine" ], "CentreM": [-3.4, 0, 0.35], "SizeM": [3.4, 0.95, 0.95] },
+          { "Id": "avionics", "Accepts": [ "Equipment" ], "CentreM": [0.2, 0, 0.3], "SizeM": [1.6, 0.8, 0.6] },
+          { "Id": "wing", "Accepts": [ "Lift" ], "CentreM": [-0.6, 0, -0.35], "SizeM": [2.4, 7.6, 0.24] },
+          { "Id": "pylon-left", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, 2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] },
+          { "Id": "pylon-right", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, -2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "swept-wing",
+      "Name": "Swept aircraft wing",
+      "Kind": "Lift",
+      "MassKg": 450,
+      "HitPoints": 50,
+      "SizeM": [2.2, 3.5, 0.2],
+      "Material": "steel",
+      "Lift": "Wings",
+      "LiftKg": 4800,
+      "LeastAirKgM3": 0.4,
+      "AirSpeedMs": 320
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "fighter-cannon-30mm",
+      "Name": "30 mm air-to-air cannon",
+      "Kind": "Gun",
+      "MassKg": 240,
+      "HitPoints": 22,
+      "SizeM": [1.3, 0.3, 0.3],
+      "Material": "steel",
+      "Round": "round-30mm-he",
+      "AlsoFires": [ "round-30mm-ap" ],
+      "StandardLoad": [ "shell-box-30mm-he", "shell-box-30mm-ap" ],
+      "SpreadMrad": 4,
+      "AirToAirRangeM": 1200,
+      "AirRounds": 20,
+      "AirDeterrence": 0.15
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "air-to-air-missile-rack",
+      "Name": "Air-to-air missile rack",
+      "Kind": "Gun",
+      "MassKg": 50,
+      "HitPoints": 12,
+      "SizeM": [0.4, 0.4, 0.1],
+      "Material": "steel",
+      "Round": "round-air-to-air",
+      "StandardLoad": [ "air-to-air-missiles", "air-to-air-missiles" ],
+      "AirToAirRangeM": 8000,
+      "AirRounds": 1,
+      "AirHitChance": 0.3,
+      "AirDeterrence": 0.25
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "air-to-air-missiles",
+      "Name": "Two air-to-air missiles",
+      "Kind": "Ammunition",
+      "MassKg": 170,
+      "HitPoints": 20,
+      "SizeM": [1.6, 0.45, 0.3],
+      "Material": "steel",
+      "Round": "round-air-to-air",
+      "Rounds": 2
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "recon-camera-suite",
+      "Name": "Reconnaissance cameras",
+      "Kind": "Equipment",
+      "MassKg": 220,
+      "HitPoints": 8,
+      "SizeM": [1.0, 0.7, 0.5],
+      "Material": "steel",
+      "Observer": true,
+      "SpotsShare": 1.5,
+      "AirSpotsShare": 6,
+      "SmokeSeeThrough": 0.4
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "anti-air-truck-body",
       "Name": "Anti-aircraft truck body",
       "Kind": "Hull",
@@ -2330,6 +2496,7 @@
       "SuppressionPerRound": 0.6,
       "AirRangeM": 2500,
       "AirRounds": 20,
+      "AirBandShare": [ 1, 0.35, 0 ],
       "AirDeterrence": 0.15
     }
   },
@@ -2348,6 +2515,7 @@
       "AirRangeM": 8000,
       "AirRounds": 2,
       "AirHitChance": 0.2,
+      "AirBandShare": [ 1, 1.2, 1 ],
       "AirDeterrence": 0.18
     }
   },
@@ -2616,6 +2784,47 @@
   {
     "Type": "GroundDesign",
     "Payload": {
+      "UniqueID": "fighter-jet",
+      "Name": "Fighter jet",
+      "Components": [
+        "fighter-airframe", "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "swept-wing", "swept-wing",
+        "shell-box-30mm-he", "shell-box-30mm-ap", "air-to-air-missiles", "air-to-air-missiles"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "recon-jet",
+      "Name": "Reconnaissance jet",
+      "Components": [ "fighter-airframe", "crewman", "jet-engine", "swept-wing", "swept-wing", "recon-camera-suite" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "lift-interceptor",
+      "Name": "Lift interceptor",
+      "Components": [
+        "lift-gunship-airframe", "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "crewman", "rocket-turbopump",
+        "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster",
+        "shell-box-30mm-he", "shell-box-30mm-ap", "air-to-air-missiles", "air-to-air-missiles"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "lift-scout",
+      "Name": "Lift scout",
+      "Components": [
+        "lift-gunship-airframe", "crewman", "crewman", "rocket-turbopump", "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster", "recon-camera-suite"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
       "UniqueID": "anti-air-gun-truck",
       "Name": "Anti-aircraft gun truck",
       "Components": [
@@ -2657,6 +2866,38 @@
       "UniqueID": "lift-gunship-flight",
       "Name": "lift gunship flight",
       "Members": { "lift-gunship": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "fighter-jet-flight",
+      "Name": "fighter jet flight",
+      "Members": { "fighter-jet": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "recon-jet-flight",
+      "Name": "reconnaissance jet",
+      "Members": { "recon-jet": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "lift-interceptor-flight",
+      "Name": "lift interceptor flight",
+      "Members": { "lift-interceptor": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "lift-scout-flight",
+      "Name": "lift scout",
+      "Members": { "lift-scout": 1 }
     }
   },
   {
