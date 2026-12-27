@@ -392,7 +392,7 @@ public class ColonyGroundPatchTests
         camera.SetZoomLevel((float)Camera.MaxZoomLevel);
         camera.SnapView();
         Assert.That(camera.TiltRad, Is.GreaterThan(0.5), "zoomed in on the colony the view is tilted");
-        Assert.That(camera.PerspectiveBlend, Is.EqualTo(0), "and orthographic");
+        Assert.That(camera.MapPerspectiveBlend, Is.EqualTo(0), "and the map plane and the planet orthographic");
         Assert.That(camera.IsBehindCamera(centre, 6.371e6), Is.False, "the planet is never behind the eye");
         camera.Orbit(150, 40);
 

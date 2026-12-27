@@ -215,7 +215,7 @@ public class CameraTransitionTests
         Assert.That(frames * Dt, Is.EqualTo(CameraPath.MaxSeconds).Within(0.1));
         Assert.That(labels, Is.EqualTo(frames), "the labels go with the zoom");
         Assert.That(camera.ZoomLevel, Is.EqualTo(target));
-        Assert.That(camera.PerspectiveBlend, Is.EqualTo(0));
+        Assert.That(camera.MapPerspectiveBlend, Is.EqualTo(0), "the planet and the map plane are orthographic on the colony");
         Assert.That(camera.PinnedEntityGuid, Is.EqualTo(City));
         Assert.That(SiteOffPx(camera, 0.002 * frames), Is.LessThan(0.01));
 
@@ -241,9 +241,11 @@ public class CameraTransitionTests
         MapZoomTo.ZoomAndPin(state, City, Sol);
         for (int i = 0; i < 60; i++)
             Frame(state);
+        double onColony = camera.PerspectiveBlend;
         MapZoomTo.ZoomAndPin(state, Earth, Sol);
         Assert.That(camera.PinnedOnSurface, Is.False);
-        Assert.That(camera.PerspectiveBlend, Is.EqualTo(0).Within(1e-9), "still the colony's view");
+        Assert.That(camera.MapPerspectiveBlend, Is.EqualTo(0).Within(1e-9), "still the colony's view");
+        Assert.That(camera.PerspectiveBlend, Is.EqualTo(onColony).Within(1e-9), "its ground's perspective too");
         var planet = camera.SphereOnScreen(EarthAt);
         for (int i = 0; i < 60; i++)
         {
@@ -383,20 +385,20 @@ public class CameraTransitionTests
         var camera = state.Camera;
         var frame = FrameOf(state, colony, spin);
         var corners = new[] { new Vector3(0, 0, 0), new Vector3(200, 0, 0), new Vector3(0, 150, 0), new Vector3(-90, 60, 40) };
-        var before = corners.Select(c => OnScreen(camera, frame, c)).ToArray();
+        var before = OnScreen(camera, frame, corners[0]);
 
-        // Dragged 30 right and 20 down, then 40 left, a frame between: everything goes with the mouse, pixel for pixel.
+        // Dragged from the site 30 right and 20 down, then 40 left, a frame between: the ground under the mouse goes with it, pixel for
+        // pixel. (In perspective only that ground does: what is nearer or farther moves more or less.)
+        camera.SetMouseForTest(670, 380);
         camera.WorldOffset_m(-30, -20);
         Frame(state, spin);
+        camera.SetMouseForTest(630, 380);
         camera.WorldOffset_m(40, 0);
         for (int i = 0; i < 30; i++)
             Frame(state, spin);
-        for (int i = 0; i < corners.Length; i++)
-        {
-            var now = OnScreen(camera, frame, corners[i]);
-            Assert.That(now.X - before[i].X, Is.EqualTo(-10).Within(0.05), $"{i}");
-            Assert.That(now.Y - before[i].Y, Is.EqualTo(20).Within(0.05), $"{i}");
-        }
+        var now = OnScreen(camera, frame, corners[0]);
+        Assert.That(now.X - before.X, Is.EqualTo(-10).Within(0.05));
+        Assert.That(now.Y - before.Y, Is.EqualTo(20).Within(0.05));
 
         // The body turns: the ground in the middle of the screen stays there.
         var middle = GroundInMiddle(camera, frame);
@@ -462,7 +464,8 @@ public class CameraTransitionTests
             Assert.That(camera.TiltRad, Is.EqualTo(0), "off a ship or planet the map eases to straight down");
             return;
         }
-        Assert.That((camera.TiltRad, camera.Azimuth, camera.PerspectiveBlend), Is.EqualTo((tilt, azimuth, 0.0)), "the ground holds still");
+        Assert.That((camera.TiltRad, camera.Azimuth, camera.MapPerspectiveBlend, camera.PerspectiveBlend), Is.EqualTo((tilt, azimuth, 0.0, blend)),
+            "the ground holds still, seen as before");
         Assert.That((camera.ViewCoordinateV2_m(EarthAt) - earth).Length(), Is.LessThan(0.01));
 
         // Zoomed out, it is the map's own view.
@@ -509,8 +512,20 @@ public class CameraTransitionTests
         Assert.That(at.Y, Is.EqualTo(360).Within(0.05));
     }
 
-    // Where a point of an Earth colony's site is drawn: from the body's centre on screen, as the patch is.
+    // Where a point of an Earth colony's site is drawn: from the body's centre on screen, seen from the camera's eye over the ground, as
+    // the patch is (Camera.SurfaceEyeFrom).
     static Vector2 OnScreen(Camera camera, ColonySurfaceFrame frame, Vector3 localM)
+    {
+        var at = frame.OffsetM(localM.X, localM.Y, localM.Z);
+        var (x, y, z) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth, camera.Roll);
+        (x, y) = camera.SurfaceEyeFrom(EarthAt).Seen(new Vector3(x, y, z));
+        var body = camera.ViewCoordinateV2_m(EarthAt);
+        double ppm = camera.ZoomLevel / Au;
+        return new Vector2(body.X + x * ppm, body.Y - y * ppm);
+    }
+
+    // The same in the orthographic view, where the ground in the middle of the screen is the same.
+    static Vector2 Orthographic(Camera camera, ColonySurfaceFrame frame, Vector3 localM)
     {
         var at = frame.OffsetM(localM.X, localM.Y, localM.Z);
         var (x, y, _) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth, camera.Roll);
@@ -522,9 +537,9 @@ public class CameraTransitionTests
     // The point of the site's ground drawn in the middle of the screen.
     static Vector3 GroundInMiddle(Camera camera, ColonySurfaceFrame frame)
     {
-        var o = OnScreen(camera, frame, Vector3.Zero);
-        var e = OnScreen(camera, frame, new Vector3(100, 0, 0)) - o;
-        var n = OnScreen(camera, frame, new Vector3(0, 100, 0)) - o;
+        var o = Orthographic(camera, frame, Vector3.Zero);
+        var e = Orthographic(camera, frame, new Vector3(100, 0, 0)) - o;
+        var n = Orthographic(camera, frame, new Vector3(0, 100, 0)) - o;
         double dx = 640 - o.X, dy = 360 - o.Y, det = e.X * n.Y - e.Y * n.X;
         return new Vector3(100 * (dx * n.Y - dy * n.X) / det, 100 * (e.X * dy - e.Y * dx) / det, 0);
     }
@@ -627,13 +642,15 @@ public class CameraTransitionTests
             AssertSeen(camera, frame, seen);
             AssertInMiddle(camera, frame, middle);
 
-            // At any hour a drag goes with the mouse, and back again.
-            var before = OnScreen(camera, frame, corner);
+            // At any hour a drag from the middle goes with the mouse, and back again.
+            var before = OnScreen(camera, frame, middle);
+            camera.SetMouseForTest(670, 380);
             camera.WorldOffset_m(-30, -20);
             Frame(state, spin);
-            var after = OnScreen(camera, frame, corner);
+            var after = OnScreen(camera, frame, middle);
             Assert.That((after.X - before.X, after.Y - before.Y), Is.EqualTo((30.0, 20.0)).Using<(double X, double Y)>(
                 (a, b) => Math.Abs(a.X - b.X) < 0.05 && Math.Abs(a.Y - b.Y) < 0.05), $"{spin}");
+            camera.SetMouseForTest(640, 360);
             camera.WorldOffset_m(30, 20);
         }
     }

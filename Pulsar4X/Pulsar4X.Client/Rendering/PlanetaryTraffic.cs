@@ -137,12 +137,26 @@ namespace Pulsar4X.Client.Rendering
 
     /// <summary>
     /// A planet as drawn this frame: its centre on screen (<see cref="CentreX"/>, <see cref="CentreY"/>, pixels), its radius on screen
-    /// (<see cref="RadiusPx"/>) and its body axes in the view (<see cref="Axes"/>). Planet view frame points (radii) to screen.
+    /// (<see cref="RadiusPx"/>) and its body axes in the view (<see cref="Axes"/>). Planet view frame points (radii) to screen. The planet
+    /// itself is drawn orthographically; on a colony's ground close in what is about it is seen in perspective, from <see cref="Eye"/>
+    /// (radii, <see cref="Camera.SurfaceEyeFrom"/>; none: orthographic).
     /// </summary>
-    public readonly record struct PlanetFrame(double CentreX, double CentreY, double RadiusPx, BodyAxes Axes)
+    public readonly record struct PlanetFrame(double CentreX, double CentreY, double RadiusPx, BodyAxes Axes, SurfaceEye Eye = default)
     {
-        /// <summary>A planet view frame point (radii) on screen, pixels (screen Y runs down).</summary>
-        public Vector2 ToScreen(Vector3 v) => new(CentreX + v.X * RadiusPx, CentreY - v.Y * RadiusPx);
+        /// <summary>A planet view frame point (radii) on screen, pixels (screen Y runs down), as <see cref="Eye"/> sees it.</summary>
+        public Vector2 ToScreen(Vector3 v)
+        {
+            var (x, y) = Eye.Seen(v);
+            return new(CentreX + x * RadiusPx, CentreY - y * RadiusPx);
+        }
+
+        /// <summary>The drawn size of something at planet view frame point <paramref name="v"/> over the planet's own scale there
+        /// (<see cref="SurfaceEye.Scale"/>; 1 with no eye).</summary>
+        public double ScaleAt(Vector3 v) => Eye.Scale(v.Z);
+
+        /// <summary>Whether the point <paramref name="v"/> of the planet's ground (radii) is in sight: on the near half, or with an eye,
+        /// over its horizon from there (<see cref="SurfaceEye.Faces"/>).</summary>
+        public bool InSight(Vector3 v) => Eye.Faces(v, 1);
 
         /// <summary>A colony site at <paramref name="latDeg"/>, <paramref name="lonDeg"/> as a unit planet view frame direction.</summary>
         public Vector3 Site(double latDeg, double lonDeg)
@@ -155,11 +169,16 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Something drawn at screen point (<paramref name="screenX"/>, <paramref name="screenY"/>) with view depth
         /// <paramref name="depthM"/> above the planet centre's (metres), on a planet of <paramref name="radiusM"/>, in the planet view
-        /// frame (radii). Taking the screen point keeps the far end on the ship's icon exactly, perspective and all.
+        /// frame (radii). Taking the screen point keeps the far end on the ship's icon exactly, perspective and all: the inverse of
+        /// <see cref="ToScreen"/> at that depth.
         /// </summary>
         public Vector3 FromScreen(double screenX, double screenY, double depthM, double radiusM)
-            => RadiusPx > 0 && radiusM > 0
-                ? new Vector3((screenX - CentreX) / RadiusPx, -(screenY - CentreY) / RadiusPx, depthM / radiusM)
-                : new Vector3(0, 0, 0);
+        {
+            if (!(RadiusPx > 0) || !(radiusM > 0))
+                return new Vector3(0, 0, 0);
+            double z = depthM / radiusM;
+            var (x, y) = Eye.Unseen((screenX - CentreX) / RadiusPx, -(screenY - CentreY) / RadiusPx, z);
+            return new Vector3(x, y, z);
+        }
     }
 }
