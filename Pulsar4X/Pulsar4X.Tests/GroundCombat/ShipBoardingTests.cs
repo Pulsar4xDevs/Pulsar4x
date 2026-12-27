@@ -395,6 +395,38 @@ public class ShipBoardingTests
         Assert.That(SalvageFactionDB.Of(_faction).Prisoners[_enemy.Id], Is.EqualTo(3), "a truck is no prisoner");
     }
 
+    /// <summary>What each group did, in the window of the boarding: with the crew, those who stayed aboard, and the prisoners.</summary>
+    [Test]
+    public void TheReportOfABoarding_TellsWhatEachGroupDid_AndWhoWasTaken()
+    {
+        var (ours, theirs) = (Ship(_faction, "Boarder"), Ship(_enemy, "Quarry"));
+        ShipBoarding.Embark(ours, new Dictionary<string, int> { [Lorried("assault-trooper")] = 6, ["tank-squad"] = 1 });
+        ShipBoarding.Embark(theirs, new Dictionary<string, int> { ["rifle-section"] = 1 });
+        Sees(_faction, theirs);
+        Board(ours, theirs);
+        RunToTheEnd(_game, theirs);
+        var fight = theirs.Blob<InteriorFightDB>().Fight!;
+        Assert.That(fight.Outcome, Is.EqualTo(InteriorOutcome.Captured));
+
+        using var screen = new HeadlessClient(_game, _faction.Id);
+        var report = screen.Client.GetGroundInterior(theirs.Id).Report;
+        foreach (var row in report.SelectMany(s => s.Groups))
+            TestContext.Out.WriteLine(string.Join(" | ", GroundAfterAction.Cells(row)));
+        AfterActionTests.AssertAddsUp(report);
+        var boarders = report[0].Groups.Where(g => g.Id >= 0).ToList();
+        Assert.That(boarders.Select(g => (g.Force, g.Started, g.Captured)), Is.EqualTo(Enumerable.Repeat(("Boarder", 10, 0), 6)));
+        Assert.That(boarders.Select(g => g.Note), Is.All.Contain("ehicles stayed aboard their ship"));
+        Assert.That(report[0].Groups.Single(g => g.Id < 0).Note, Is.EqualTo("Vehicles only, stayed aboard their ship"));
+        Assert.That(report[1].Groups.Select(g => g.Force).Distinct(), Is.EquivalentTo(new[] { "Troops", "Crew" }));
+        Assert.That(report[1].Groups.Select(g => g.Left), Is.All.Zero, "whoever is alive is a prisoner");
+        Assert.That(report[1].Groups.Sum(g => g.Captured), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out))));
+
+        var window = GroundSiegeWindow.GetInstance();
+        window.Open(theirs.Id, report: true);
+        screen.Frame(3);
+        window.SetActive(false);
+    }
+
     /// <summary>The ship is lost with a fight going on in it, by its own crew's scuttling as by a hit from outside: the fight ends with it.</summary>
     [TestCase(false)]
     [TestCase(true)]

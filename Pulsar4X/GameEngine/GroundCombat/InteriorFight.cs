@@ -52,6 +52,11 @@ public sealed record InteriorFight(ulong Seed, int Beat, InteriorMap Map, IReadO
 /// <param name="ArmyId">The entity of the army, or of the ship that the troops are from; -1 for the people of the place itself.</param>
 public sealed record AssaultParty(int Number, int Side, int ArmyId, string Name);
 
+/// <summary>What of a party's group did not go in: all of it, or the vehicles of one whose soldiers did.</summary>
+/// <param name="Id">The id that the group has in the fight, or would have.</param>
+/// <param name="Strength">People and vehicles of it that stayed and were not out.</param>
+public sealed record AssaultBystander(int Id, string GroupDesignId, int Strength, bool OnlyVehicles);
+
 /// <summary>
 /// The fight for a colony (<see cref="ColonyAssaults"/>) or a ship (<see cref="ShipBoarding"/>), which has this. It stays there when it is
 /// over, to be looked at, until the next one.
@@ -67,6 +72,8 @@ public class InteriorFightDB : BaseDataBlob
     /// <summary>The attackers' faction and the defenders'.</summary>
     [JsonProperty] public int[] Factions { get; internal set; } = { -1, -1 };
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<AssaultParty> Parties { get; internal set; } = new();
+    /// <summary>Who stayed out of it, only to be told in <see cref="AfterActionReport"/>. Null for a fight that began before this was kept.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<AssaultBystander>? StayedOutside { get; internal set; }
     /// <summary>The fight as it was at the start and after every beat, each without its events, for playing it back.</summary>
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<InteriorFight> Frames { get; internal set; } = new();
 
@@ -91,7 +98,7 @@ public class InteriorFightDB : BaseDataBlob
     public override object Clone() => new InteriorFightDB
     {
         Fight = Fight, StructureId = StructureId, Started = Started, Factions = (int[])Factions.Clone(), Parties = new(Parties), Frames = new(Frames), NextEvent = NextEvent,
-        KnownHealth = new(KnownHealth),
+        KnownHealth = new(KnownHealth), StayedOutside = StayedOutside?.ToList(),
     };
 }
 

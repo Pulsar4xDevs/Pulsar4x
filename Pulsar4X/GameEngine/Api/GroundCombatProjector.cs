@@ -324,6 +324,7 @@ internal sealed class GroundCombatProjector
             return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.After != hit.Before, hit.Shot is { Shot: >= 0 });
         }
         var ground = battle.Terrain;
+        var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
                 (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()),
@@ -337,6 +338,8 @@ internal sealed class GroundCombatProjector
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Homes = homes,
+            Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data),
+            BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, s.ObserverId is { } by ? places[by] : -1,
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM)).ToList(),

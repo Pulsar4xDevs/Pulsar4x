@@ -131,6 +131,8 @@ data, from an older save, are fought over and repaired as that building, and aft
 the rooms where the plan has them, in the colour of their air, doors and walls by state, the groups of both sides, charges, shots, fires and air that rushes out.
 
 - *The fight* follows an assault that goes on, and plays back one that is over, beat by beat, with its log in words. It is kept until the next.
+- *After action* tells what each group did and what it cost, as [after a battle](ground-combat-battle.md#the-windows), also of boardings: with who surrendered, the doors
+  and walls each group blew in, and who stayed outside (`InteriorFightDB.StayedOutside`; a fight from before that was kept does not list groups of vehicles only).
 - *As it is now* shows the ruins and how far the repairs are, beside control and the garrison. It is not there when the colony has built or lost
   facilities since the fight.
 - Both sides see the whole colony. A faction that was not in the fight and does not own the colony sees none of it.

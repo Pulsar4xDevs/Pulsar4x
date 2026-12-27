@@ -145,6 +145,11 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
+- **After action**, the third view of the playback and a button on a battle's card: a row for each group with its strength at the start and end, losses, rounds fired,
+  the round that did most, hits, enemies put out and hurt, and what became of it, for the whole battle or one clash. `AfterActionReport` adds it up from the
+  saved log, so older battles have it too. A hit counts for the group that the log names as the shooter. What a side did to itself, or a wrecked transport to those in it, is
+  in the notes and in nobody's score; strikes from orbit have a row of their own. The log does not tell the dead from those who are down, so both are "out".
+  *Spotted only* leaves out the enemy groups that were never seen, and says how many. The [fights inside](ground-combat-interiors.md#the-colony-assault-window) have the same table.
 - **The field in 3D**, with the switch *2D map / 3D* over the map. The time controls, the log, the group picked and *Spotted only* are the same. Left drag
   turns the camera, right or middle drag moves it over the field, the wheel zooms. *Overview*, *Low Angle* and *Reset* are views, *Follow* goes with the group
   picked, *Bars* and *Names* are the words over the groups. A round mark under a group is a hit of the beat: a click fires it again, as in the log.

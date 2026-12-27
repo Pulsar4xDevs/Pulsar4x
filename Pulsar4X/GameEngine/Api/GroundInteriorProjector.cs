@@ -151,6 +151,7 @@ internal sealed class GroundInteriorProjector
             fight == null ? new List<InteriorLogLine>() : Log(db!, groups, places), "")
         {
             Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip, Hull = design?.Hull,
+            Report = fight == null ? Array.Empty<GroundSideReport>() : AfterActionReport.OfInterior(db!, siege.SideNames, groups.ToDictionary(g => g.Id), _game.StartingGameData),
         };
     }
 

@@ -364,9 +364,46 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     public IReadOnlyList<GroundShellingView> Shelling { get; init; } = Array.Empty<GroundShellingView>();
 
+    /// <summary>What each group did, by side: in this clash, and in all clashes of the battle that had been fought when this was asked for.</summary>
+    public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();
+    public IReadOnlyList<GroundSideReport> BattleReport { get; init; } = Array.Empty<GroundSideReport>();
+
     /// <summary>The smoke that lies on the field at the end of a beat; no entry for a beat without any.</summary>
     public IReadOnlyList<GroundSmokeView> Smoke { get; init; } = Array.Empty<GroundSmokeView>();
 }
+
+/// <summary>One side of a fight in the after-action report: its groups, those who did the most first, then its strikes from orbit, or who stayed out of it.</summary>
+public sealed record GroundSideReport(string Name, IReadOnlyList<GroundGroupReport> Groups);
+
+/// <summary>What a group did in a fight, and what it cost. All of it is from the fight's log.</summary>
+/// <param name="Id">The group's, or -1 for a row that is no group that fought.</param>
+/// <param name="Force">The army, ship or militia it is of.</param>
+/// <param name="Fired">Rounds, without smoke; strikes for those from orbit.</param>
+/// <param name="Hits">On the enemy, also those that did nothing.</param>
+/// <param name="PeopleOut">Enemies it put out of the fight, and <paramref name="VehiclesOut"/> their vehicles and guns.</param>
+/// <param name="EnemyHurt">Enemies, people and vehicles, that it was the first to hurt, without putting them out.</param>
+/// <param name="Note">What became of it and what else it did, in a line.</param>
+public sealed record GroundGroupReport(int Id, string Name, string Force, int Fired, int Hits, int PeopleOut, int VehiclesOut, int EnemyHurt, string Note)
+{
+    /// <summary>People and vehicles that could fight at the start, and those still with it who can.</summary>
+    public int Started { get; init; }
+    public int Left { get; init; }
+    /// <summary>Dead, down or knocked out: the log does not tell the dead from those who cannot go on.</summary>
+    public int Out { get; init; }
+    /// <summary>Wounded who were taken from the field between two clashes.</summary>
+    public int CarriedOff { get; init; }
+    public int Captured { get; init; }
+    /// <summary>Wounded or damaged at the end, and not out.</summary>
+    public int Hurt { get; init; }
+    /// <summary>What it fired, the most effective first. Breaching charges have no rounds.</summary>
+    public IReadOnlyList<GroundWeaponReport> Weapons { get; init; } = Array.Empty<GroundWeaponReport>();
+    /// <summary>Who of it went out, by what did it.</summary>
+    public IReadOnlyList<GroundCountView> LostTo { get; init; } = Array.Empty<GroundCountView>();
+    /// <summary>The enemy had it in sight at some time.</summary>
+    public bool Seen { get; init; } = true;
+}
+
+public sealed record GroundWeaponReport(string Name, int Rounds, int Hits, int Out);
 
 /// <summary>The place on the map's edge that an army has its rear at.</summary>
 public sealed record GroundHomeView(int Side, string Army, double XM, double YM);
