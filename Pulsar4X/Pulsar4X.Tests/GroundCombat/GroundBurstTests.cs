@@ -194,6 +194,7 @@ public class GroundBurstTests
             var fight = OneBeat(start);
             var hits = fight.Events.OfType<MemberHit>().ToList();
             Assert.That(hits.Where(h => h.GroupId < 100 == h.ByGroupId < 100), Is.Empty);
+            Assert.That(hits.Where(h => (h.Before & GroundCondition.Out) != 0), Is.Empty, "a burst does not catch the fallen again");
             blasts += hits.Count(h => h.Shot == null);
             Assert.That(JsonConvert.SerializeObject(new InteriorClash(_field.NewRunner(backwards: true)).Run(start, 1)), Is.EqualTo(JsonConvert.SerializeObject(fight)));
         }
