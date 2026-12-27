@@ -13,7 +13,8 @@ namespace Pulsar4X.GroundCombat;
 /// blow in what is locked, throw charges into rooms that enemies hold and storm them; defenders hold their rooms and take back objectives.
 /// What a hit does comes from the duel tables, and suppression and morale work as in a clash in the open.
 /// <para>In every step of a beat each group reads what all were at the start of the step, so the order the groups are gone through cannot
-/// matter. Every group has a random stream of its own for each beat.</para>
+/// matter. Every group has a random stream of its own for each beat. In the shooting, where one group's fire counts for what the others still
+/// have to shoot at, the order is drawn from the seed of the beat.</para>
 /// </summary>
 public sealed class InteriorClash
 {
@@ -81,9 +82,13 @@ public sealed class InteriorClash
         public string? GivesUp;
         public bool GivesIn;
 
-        public readonly List<GroupFired> Shots = new();
-        /// <summary>Those by the blast of a shell have no shot.</summary>
-        public readonly List<(int Target, int Member, string Round, GroundCondition Effect, HitShot? Shot)> Hits = new();
+        /// <summary>Those of <see cref="Alive"/> whom the fire of this beat has not put out yet: whom others can still shoot at. All who are alive shoot.</summary>
+        public List<int> Standing = new();
+        /// <summary>Whom it fires at now, or null.</summary>
+        public Aim? Aim;
+        /// <summary>How many of it shoot, and how many enemies have it as their target.</summary>
+        public int Shooters, AimedAtBy;
+        public readonly List<Volley> Volleys = new();
         // What came in: suppression, the share of its members lost, and whether anybody meant it.
         public double Incoming, Lost;
         public bool ShotAt;
@@ -92,6 +97,30 @@ public sealed class InteriorClash
         public int Side => Start.Side;
         public bool InFight => !Withdrawn && !Surrendered && Alive.Count > 0;
         public bool AllSealed => Alive.All(m => Sealed[m]);
+    }
+
+    /// <summary>What a group's fire at a target goes by, which is the same for the whole beat.</summary>
+    /// <param name="Door">The passage it shoots through, or null in one room.</param>
+    /// <param name="Chance">That a round hits.</param>
+    /// <param name="Through">The share of a laser's energy that gets through the smoke.</param>
+    /// <param name="Views">The sides that hits come from, each as likely as the others.</param>
+    /// <param name="Crowded">How many times as close together they are as a group in the open.</param>
+    /// <param name="Shown">What cover leaves of them for a burst.</param>
+    /// <param name="Aspect">What the report has for <paramref name="Views"/>.</param>
+    sealed record Aim(Unit Target, InteriorPassage? Door, double RangeM, double Chance, double Through, int[] Views, double Crowded, double Shown, GroundAspect Aspect);
+
+    /// <summary>What the guns of one kind of a group mean to fire in the beat.</summary>
+    /// <param name="Phase">When in its turn each round is fired, 0 to 1.</param>
+    sealed record Volley(Unit By, ClashRunner.Weapon Weapon, ClashRunner.Shell Shell, int Rounds, double Phase)
+    {
+        /// <summary>What it has fired, by target.</summary>
+        public readonly List<Fired> Fired = new();
+    }
+
+    sealed class Fired
+    {
+        public required Aim At;
+        public int Rounds, Hits;
     }
 
     /// <summary>One beat.</summary>
@@ -162,20 +191,7 @@ public sealed class InteriorClash
                 if (InTurn(i) is { InFight: true } u)
                     Decide(u);
             Act();
-            for (int i = 0; i < _units.Length; i++)
-                Fire(InTurn(i));
-            foreach (var u in _units)
-            {
-                _events.AddRange(u.Shots);
-                foreach (var shot in u.Shots)
-                {
-                    var target = _units.First(e => e.Id == shot.TargetId);
-                    target.Incoming += shot.Suppression;
-                    target.ShotAt = true;
-                }
-                foreach (var (hit, member, round, effect, shot) in u.Hits)
-                    _events.Add(Hurt(_units[hit], member, effect, (before, after) => new MemberHit(_beat, _units[hit].Id, u.Id, round, _units[hit].Pieces[member].Id, before, after) { Shot = shot }));
-            }
+            Shoot();
             Breathe();
             foreach (var u in _units)
                 Settle(u);
@@ -442,7 +458,116 @@ public sealed class InteriorClash
 
         // ----- 3. shooting -----
 
-        void Fire(Unit u)
+        /// <summary>
+        /// All fire at once: whoever was alive before the first round fires all of theirs, also when they are put out meanwhile. The rounds
+        /// of every gun are spread evenly over the beat, and each goes to somebody who still stands when its turn comes. So the kills go to
+        /// those whose rounds come first, whatever the ids of their groups.
+        /// </summary>
+        void Shoot()
+        {
+            foreach (var u in _units)
+                u.Standing = u.Alive.ToList();
+            // Who chooses a target after others sees whom they have chosen, so the order is drawn anew for each beat.
+            var volleys = new List<Volley>();
+            foreach (var u in Enumerable.Range(0, _units.Length).Select(InTurn).OrderBy(u => SeedTree.Derive(_seed, "fire", u.Id)).ThenBy(u => u.Id).ToList())
+            {
+                TakeAim(u);
+                volleys.AddRange(u.Volleys);
+            }
+            var hits = new List<ClashEvent>();
+            foreach (var (volley, _) in volleys.SelectMany(v => Enumerable.Range(0, v.Rounds).Select(i => (Volley: v, At: (i + v.Phase) / v.Rounds))).OrderBy(r => r.At))
+            {
+                var u = volley.By;
+                // The rest is for others in the same room; when nobody stands there any more, it is not fired.
+                if (u.Aim is { Target.Standing.Count: 0 } done)
+                    AimAt(u, EnemiesIn(done.Target.Room, u.Side).Select(e => (e, done.Door)));
+                if (u.Aim != null)
+                    FireRound(volley, u.Aim, hits);
+            }
+            foreach (var u in _units)
+                foreach (var volley in u.Volleys)
+                {
+                    var round = volley.Shell.Round;
+                    u.Ammo[round.UniqueID] += volley.Rounds - volley.Fired.Sum(f => f.Rounds);
+                    foreach (var fired in volley.Fired)
+                    {
+                        var at = fired.At;
+                        var shot = new GroupFired(_beat, u.Id, at.Target.Id, round.UniqueID, fired.Rounds, fired.Hits, at.RangeM, at.Aspect, GroundExposure.Open,
+                            round.MuzzleSpeedMs, fired.Rounds * volley.Weapon.Gun.SuppressionPerRound * round.SuppressionShare * _clash.SuppressionScale) { BeamShare = round.Beam != null ? at.Through : null };
+                        _events.Add(shot);
+                        at.Target.Incoming += shot.Suppression;
+                        at.Target.ShotAt = true;
+                    }
+                }
+            _events.AddRange(hits);
+        }
+
+        /// <summary>Of these, the one that the fewest shoot at for each who still stands; of equals one by chance, a large group sooner than a small one.</summary>
+        void AimAt(Unit u, IEnumerable<(Unit Unit, InteriorPassage? Door)> targets)
+        {
+            static double Load(Unit e) => (double)e.AimedAtBy / e.Standing.Count;
+            u.Aim = null;
+            var standing = targets.Where(t => t.Unit.Standing.Count > 0).ToList();
+            if (standing.Count == 0)
+                return;
+            double least = standing.Min(t => Load(t.Unit));
+            standing.RemoveAll(t => Load(t.Unit) > least);
+            double pick = u.Random.NextDouble() * standing.Sum(t => t.Unit.Standing.Count);
+            var (target, door) = standing.First(t => (pick -= t.Unit.Standing.Count) < 0);
+            target.AimedAtBy += u.Shooters;
+
+            double cover = target.Room == InteriorMap.Outside ? 0 : _rooms[target.Room].Cover;
+            double smoke = Math.Max(AirOf(u.Room).Smoke, AirOf(target.Room).Smoke) / 100;
+            double chance = _rules.HitChance * (target.Moved ? _rules.EnteringExposure : 1 - cover) * (1 - (1 - _rules.SmokeHitShare) * smoke)
+                * (Pinned(target) ? _clash.PinnedPersonExposure : 1);
+            // In one room they are all among each other, so a hit comes from any side: a quarter from the front, a quarter from behind. Those
+            // who fight somebody in their own room have their side to whoever shoots in from another.
+            bool turned = EnemiesIn(target.Room, target.Side).Any();
+            var views = door == null ? new[] { 0, 3, 2, 2 } : new[] { turned ? 2 : 0 };
+            double range = door == null ? 0 : u.Room == InteriorMap.Outside || target.Room == InteriorMap.Outside ? (_rooms[Math.Max(u.Room, target.Room)].CentreM - door.AtM).Length
+                : (_rooms[u.Room].CentreM - _rooms[target.Room].CentreM).Length;
+            double crowded = target.Room == InteriorMap.Outside ? 1 : Math.Max(1, FootprintM2 * _rules.RoomHeightM / _rooms[target.Room].VolumeM3);
+            u.Aim = new Aim(target, door, range, chance, GroundBeams.Through(100 * smoke, _clash.Smoke), views, crowded, target.Moved ? 1 : 1 - cover,
+                door == null || turned ? GroundAspect.Side : GroundAspect.Front);
+        }
+
+        // A shell that bursts does so among those it is fired at, and only they are hit: whoever shoots takes care where friends are, so
+        // nobody blasts their own side, as a thrown charge can. What it does to a group spread over its footprint in the open, it does
+        // to one crowded together on the floor of a room, and the walls add to the blast alone (GroundBursts).
+        double FootprintM2 => Math.PI * _clash.Strike.FootprintM * _clash.Strike.FootprintM;
+
+        double FragmentChance(GroundBurstBlueprint burst, ClashRunner.Piece piece, Aim aim)
+            => Math.Min(1, burst.HitsPerM2 * aim.Crowded * piece.FrontM2 * aim.Shown * (Pinned(aim.Target) ? _clash.PinnedPersonExposure : 1));
+
+        double BlastChance(GroundBurstBlueprint burst, Aim aim)
+        {
+            double radius = GroundBursts.BlastRadiusM(burst, _clash);
+            return Math.Min(1, _clash.Strike.DirectBlastShare * Math.PI * radius * radius / FootprintM2 * aim.Crowded * aim.Shown
+                * (aim.Target.Room == InteriorMap.Outside ? 1 : GroundBursts.EnclosedBlast(_rooms[aim.Target.Room].VolumeM3, _rules)));
+        }
+
+        /// <summary>What smoke does to a laser comes on top of what it does to whoever aims.</summary>
+        double HitChance(ClashRunner.Shell shell, Aim aim) => aim.Chance * (shell.Round.Beam != null ? GroundBeams.HitShare(aim.Through, _of._runner.Rules.SpeedBands) : 1);
+
+        /// <summary>What one round can be expected to do to the target, on the scale of a duel's worth: 1 for each one it takes out. Without a roll.</summary>
+        double Worth(ClashRunner.Shell shell, Aim aim)
+        {
+            double Mean(ClashRunner.Shell with, ClashRunner.Piece piece, int band) => aim.Views.Average(view => _of._runner.DuelOf(with, piece).Worth[view, band]);
+            int band = shell.Round.Beam != null ? GroundBeams.Band(aim.Through, _of._runner.Rules.SpeedBands, 0.5) : 0;
+            double worth = 0;
+            foreach (var members in aim.Target.Standing.GroupBy(m => aim.Target.Pieces[m]))
+            {
+                var piece = members.Key;
+                int count = members.Count();
+                worth += HitChance(shell, aim) * count / aim.Target.Standing.Count * Mean(shell, piece, band);
+                if (shell.Fragment != null)
+                    worth += count * (FragmentChance(shell.Round.Burst!, piece, aim) * Mean(shell.Fragment, piece, 0) + BlastChance(shell.Round.Burst!, aim) * (1 + _rules.ChargeOutShare) / 2);
+            }
+            return worth;
+        }
+
+        /// <summary>Whom a group fires at first, and with what. The rounds are taken from its ammunition; what is not fired comes back.</summary>
+        void TakeAim(Unit u)
         {
             if (!u.InFight || u.Mood >= GroupMood.Routing || u.SetsAt >= 0 || u.Throws >= 0)
                 return;
@@ -452,101 +577,77 @@ public sealed class InteriorClash
                     foreach (var e in EnemiesIn(p.Beyond(u.Room), u.Side))
                         if (targets.All(t => t.Unit != e))
                             targets.Add((e, p));
-            if (targets.Count == 0)
+            // Whoever has no rounds does not count as shooting at the target.
+            bool Loaded(ClashRunner.Shell s) => s.Round.Smoke <= 0 && u.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0;
+            var shooters = u.Alive.Where(m => (u.Conditions[m] & GroundCondition.WeaponOut) == 0 && u.Pieces[m].Weapons.Any(w => !w.Gun.Indirect && w.Shells.Any(Loaded))).ToList();
+            if (targets.Count == 0 || shooters.Count == 0)
                 return;
-            double pick = u.Random.NextDouble() * targets.Sum(t => t.Unit.Alive.Count);
-            var (target, door) = targets.First(t => (pick -= t.Unit.Alive.Count) < 0);
+            u.Shooters = shooters.Count;
+            AimAt(u, targets);
+            var aim = u.Aim!;
+            if (aim.Door != null)
+            {
+                shooters = shooters.Take(Math.Max(1, (int)(_rules.ShootersPerM2 * aim.Door.AreaM2))).ToList();
+                aim.Target.AimedAtBy += shooters.Count - u.Shooters;
+                u.Shooters = shooters.Count;
+            }
 
             double share = (Pinned(u) ? _clash.PinnedFireShare : Suppressed(u) ? _clash.SuppressedFireShare : 1) * (u.Moved ? _clash.MovingFireShare : 1)
                 * (u.Mood == GroupMood.Shaken ? _clash.ShakenFireShare : 1);
-            double cover = target.Room == InteriorMap.Outside ? 0 : _rooms[target.Room].Cover;
-            double smoke = Math.Max(AirOf(u.Room).Smoke, AirOf(target.Room).Smoke) / 100, through = GroundBeams.Through(100 * smoke, _clash.Smoke);
-            var bands = _of._runner.Rules.SpeedBands;
-            double chance = _rules.HitChance * (target.Moved ? _rules.EnteringExposure : 1 - cover) * (1 - (1 - _rules.SmokeHitShare) * smoke)
-                * (Pinned(target) ? _clash.PinnedPersonExposure : 1);
-            // In one room they are all among each other, so a hit comes from any side: a quarter from the front, a quarter from behind. Those
-            // who fight somebody in their own room have their side to whoever shoots in from another.
-            var views = door == null ? new[] { 0, 3, 2, 2 } : new[] { EnemiesIn(target.Room, target.Side).Any() ? 2 : 0 };
-            int View() => views.Length == 1 ? views[0] : views[u.Random.Next(views.Length)];
-            var kinds = target.Alive.GroupBy(m => target.Pieces[m]).Select(k => (Piece: k.Key, Members: k.ToList())).ToList();
-            double range = door == null ? 0 : u.Room == InteriorMap.Outside || target.Room == InteriorMap.Outside ? (_rooms[Math.Max(u.Room, target.Room)].CentreM - door.AtM).Length
-                : (_rooms[u.Room].CentreM - _rooms[target.Room].CentreM).Length;
-
-            // A shell that bursts does so among those it is fired at, and only they are hit: whoever shoots takes care where friends are, so
-            // nobody blasts their own side, as a thrown charge can. What it does to a group spread over its footprint in the open, it does
-            // to one crowded together on the floor of a room, and the walls add to the blast alone (GroundBursts).
-            double footprintM2 = Math.PI * _clash.Strike.FootprintM * _clash.Strike.FootprintM;
-            double crowded = target.Room == InteriorMap.Outside ? 1 : Math.Max(1, footprintM2 * _rules.RoomHeightM / _rooms[target.Room].VolumeM3);
-            double shown = target.Moved ? 1 : 1 - cover;
-            double FragmentChance(GroundBurstBlueprint burst, ClashRunner.Piece piece) => Math.Min(1, burst.HitsPerM2 * crowded * piece.FrontM2 * shown * (Pinned(target) ? _clash.PinnedPersonExposure : 1));
-            double BlastChance(GroundBurstBlueprint burst)
-            {
-                double radius = GroundBursts.BlastRadiusM(burst, _clash);
-                return Math.Min(1, _clash.Strike.DirectBlastShare * Math.PI * radius * radius / footprintM2 * crowded * shown * (target.Room == InteriorMap.Outside ? 1 : GroundBursts.EnclosedBlast(_rooms[target.Room].VolumeM3, _rules)));
-            }
-            // What one round can be expected to do to the target, on the scale of a duel's worth: 1 for each one it takes out. Without a roll.
-            double Worth(ClashRunner.Shell shell)
-            {
-                bool beam = shell.Round.Beam != null;
-                double Mean(ClashRunner.Shell with, ClashRunner.Piece piece, int band) => views.Average(view => _of._runner.DuelOf(with, piece).Worth[view, band]);
-                double worth = 0;
-                foreach (var (piece, members) in kinds)
-                {
-                    worth += chance * (beam ? GroundBeams.HitShare(through, bands) : 1) * members.Count / target.Alive.Count * Mean(shell, piece, beam ? GroundBeams.Band(through, bands, 0.5) : 0);
-                    if (shell.Fragment != null)
-                        worth += members.Count * (FragmentChance(shell.Round.Burst!, piece) * Mean(shell.Fragment, piece, 0) + BlastChance(shell.Round.Burst!) * (1 + _rules.ChargeOutShare) / 2);
-                }
-                return worth;
-            }
-
-            var shooters = u.Alive.Where(m => (u.Conditions[m] & GroundCondition.WeaponOut) == 0 && u.Pieces[m].Weapons.Any(w => !w.Gun.Indirect));
-            if (door != null)
-                shooters = shooters.Take(Math.Max(1, (int)(_rules.ShootersPerM2 * door.AreaM2)));
-            foreach (var same in shooters.GroupBy(m => u.Pieces[m]).ToList())
+            foreach (var same in shooters.GroupBy(m => u.Pieces[m]))
                 foreach (var weapon in same.Key.Weapons.Where(w => !w.Gun.Indirect))
                 {
-                    var left = weapon.Shells.Where(s => s.Round.Smoke <= 0 && u.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0).ToList();
+                    var left = weapon.Shells.Where(Loaded).ToList();
                     if (left.Count == 0)
                         continue;
                     // The one that can be expected to do most here; of equals the first.
-                    var shell = left.Count == 1 ? left[0] : left.MaxBy(Worth)!;
-                    var round = shell.Round;
+                    var shell = left.Count == 1 ? left[0] : left.MaxBy(s => Worth(s, aim))!;
                     double wanted = same.Count() * weapon.Gun.RoundsPerBeat * _rules.FireRateFactor * _rules.BeatSeconds / (_clash.BeatMinutes * 60) * share;
-                    int rounds = Math.Min((int)(wanted + u.Random.NextDouble()), u.Ammo[round.UniqueID]);
+                    int rounds = Math.Min((int)(wanted + u.Random.NextDouble()), u.Ammo[shell.Round.UniqueID]);
                     if (rounds <= 0)
                         continue;
-                    // What smoke does to a laser comes on top of what it does to whoever aims.
-                    bool beam = round.Beam != null;
-                    int hits = ClashState.Binomial(rounds, chance * (beam ? GroundBeams.HitShare(through, bands) : 1), u.Random.NextDouble());
-                    void Hit(ClashRunner.Shell with, List<int> members, int band)
-                    {
-                        int member = members[u.Random.Next(members.Count)];
-                        var duel = _of._runner.DuelOf(with, target.Pieces[member]);
-                        _coarse |= duel.Coarse;
-                        var row = duel.Rows[View(), band];
-                        var (effect, shot) = row.DrawShot(u.Random.NextDouble());
-                        u.Hits.Add((target.Index, member, round.UniqueID, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
-                    }
-                    for (int i = 0; i < hits; i++)
-                        Hit(shell, target.Alive, beam ? GroundBeams.Band(through, bands, u.Random.NextDouble()) : 0);
-                    if (shell.Fragment != null)
-                    {
-                        foreach (var (piece, members) in kinds)
-                        {
-                            int fragments = ClashState.Binomial(rounds * members.Count, FragmentChance(round.Burst!, piece), u.Random.NextDouble());
-                            for (int i = 0; i < fragments; i++)
-                                Hit(shell.Fragment, members, 0);
-                            hits += fragments;
-                        }
-                        int blasted = ClashState.Binomial(rounds * target.Alive.Count, BlastChance(round.Burst!), u.Random.NextDouble());
-                        for (int i = 0; i < blasted; i++)
-                            u.Hits.Add((target.Index, target.Alive[u.Random.Next(target.Alive.Count)], round.UniqueID, u.Random.NextDouble() < _rules.ChargeOutShare ? GroundCondition.Out : GroundCondition.CrewHurt, null));
-                        hits += blasted;
-                    }
-                    u.Ammo[round.UniqueID] -= rounds;
-                    u.Shots.Add(new GroupFired(_beat, u.Id, target.Id, round.UniqueID, rounds, hits, range, door == null || EnemiesIn(target.Room, target.Side).Any() ? GroundAspect.Side : GroundAspect.Front, GroundExposure.Open,
-                        round.MuzzleSpeedMs, rounds * weapon.Gun.SuppressionPerRound * round.SuppressionShare * _clash.SuppressionScale) { BeamShare = beam ? through : null });
+                    u.Ammo[shell.Round.UniqueID] -= rounds;
+                    u.Volleys.Add(new Volley(u, weapon, shell, rounds, u.Random.NextDouble()));
                 }
+        }
+
+        void FireRound(Volley volley, Aim aim, List<ClashEvent> hits)
+        {
+            var (u, target, shell, round) = (volley.By, aim.Target, volley.Shell, volley.Shell.Round);
+            if (volley.Fired.Count == 0 || volley.Fired[^1].At != aim)
+                volley.Fired.Add(new Fired { At = aim });
+            var fired = volley.Fired[^1];
+            fired.Rounds++;
+
+            void Harm(int member, GroundCondition effect, HitShot? shot)
+            {
+                fired.Hits++;
+                hits.Add(Hurt(target, member, effect, (before, after) => new MemberHit(_beat, target.Id, u.Id, round.UniqueID, target.Pieces[member].Id, before, after) { Shot = shot }));
+                if ((target.Conditions[member] & GroundCondition.Out) != 0)
+                    target.Standing.Remove(member);
+            }
+            void Hit(ClashRunner.Shell with, int member, int band)
+            {
+                var duel = _of._runner.DuelOf(with, target.Pieces[member]);
+                _coarse |= duel.Coarse;
+                var row = duel.Rows[aim.Views.Length == 1 ? aim.Views[0] : aim.Views[u.Random.Next(aim.Views.Length)], band];
+                var (effect, shot) = row.DrawShot(u.Random.NextDouble());
+                Harm(member, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect));
+            }
+
+            if (u.Random.NextDouble() < HitChance(shell, aim))
+                Hit(shell, target.Standing[u.Random.Next(target.Standing.Count)], round.Beam != null ? GroundBeams.Band(aim.Through, _of._runner.Rules.SpeedBands, u.Random.NextDouble()) : 0);
+            if (shell.Fragment == null)
+                return;
+            // The burst can catch everybody who still stands, each by a fragment and by the blast.
+            double blast = BlastChance(round.Burst!, aim);
+            foreach (int member in target.Standing.ToList())
+            {
+                if (u.Random.NextDouble() < FragmentChance(round.Burst!, target.Pieces[member], aim))
+                    Hit(shell.Fragment, member, 0);
+                if ((target.Conditions[member] & GroundCondition.Out) == 0 && u.Random.NextDouble() < blast)
+                    Harm(member, u.Random.NextDouble() < _rules.ChargeOutShare ? GroundCondition.Out : GroundCondition.CrewHurt, null);
+            }
         }
 
         // ----- 4. air and fire -----

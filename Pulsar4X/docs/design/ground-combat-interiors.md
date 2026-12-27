@@ -2,7 +2,7 @@
 
 One set of rules for fights from room to room in a colony's facilities, a building or a ship. [Assaults on colonies](#assaults-on-colonies) and
 [boarding of ships](#boarding-ships) use them. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
-Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, for colonies `ArmyTests.Assaults.cs` and `ColonyLayoutAssaultTests.cs`, and for boarding
+Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs`, `InteriorFireTests.cs` and `InteriorShipTests.cs`, for colonies `ArmyTests.Assaults.cs` and `ColonyLayoutAssaultTests.cs`, and for boarding
 `ShipBoardingTests.cs` and `ShipBoardingWindowTests.cs`.
 
 | File | What it has |
@@ -51,20 +51,26 @@ A beat is 30 seconds. After 120 beats (an hour) the defenders have held.
 3. **Shooting.** What a hit does comes from the [duel tables](ground-combat-tables.md). In one room hits come from any side, through a doorway from ahead.
    Few can shoot through a door at once. Smoke, cover and suppression lower the chance to hit; whoever has just come in is easier to hit.
    Lasers [lose their power](ground-combat-clash.md#lasers-and-smoke) in smoke on top of that: the thicker of the two rooms counts.
+   - A group fires at the enemy group that the fewest shoot at so far, for each of its people. Among equals chance decides.
+   - All fire at once: whoever was alive before the first round fires all of theirs, also when hit meanwhile. The rounds of each gun are spread evenly over
+     the beat, whichever group it is of, so kills do not go by the ids of the groups.
+   - Nobody shoots at the fallen. When all of a group are down, the rest of the rounds go to another enemy group in the same room. When nobody stands
+     there, they are not fired and stay in the ammunition. The next beat is for other rooms.
 4. **Air and fire.**
 5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md). A routing group runs. With an enemy in the room and
    no way out it surrenders.
 
 The attackers win with every objective in their hands. The defenders win when no attacker is left who fights.
 
-**Repeatable.** Every group has its own random stream for each beat, and no result depends on the order of the groups. All state is in `InteriorFight`, so a
+**Repeatable.** Every group has its own random stream for each beat, and no result depends on the order of the groups. Who chooses a target first is drawn
+from the seed of the beat. All state is in `InteriorFight`, so a
 fight saved at any beat goes on exactly as it would have.
 
 ## Shells that burst inside
 
 A weapon that soldiers carry can have high-explosive and fragmentation shells, such as a launcher of 20 mm or more from the kit designer.
 
-- **A burst hits everybody in the group it is fired at by chance.** What it does to a group spread over 30 m in the open, it does to one crowded on the
+- **A burst hits everybody who still stands in the group it is fired at by chance**, each at most once by a fragment and once by the blast. What it does to a group spread over 30 m in the open, it does to one crowded on the
   floor of the room, so far more. Cover helps. Fragments draw from the duel table of `shell-fragment`; the blast goes past armour, and puts out or
   wounds as a thrown charge does (`ChargeOutShare`).
 - **The walls add to the blast only**: three times as much in rooms up to 300 m³ (`EnclosedBlast`, `EnclosedUpToM3`), and in larger ones less, so that a hall is nearly the open.
@@ -195,12 +201,11 @@ so nothing more is saved with a fight. `ShipPlan` lays them out:
 
 ## How it comes out
 
-Out of 12 assaults on two armoured rifle sections, in good air, on Simple's tables:
+Out of 12 assaults on two armoured rifle sections, in good air, on Simple's tables (`InteriorTests.EveryFightEnds_AndNumbersCount` prints them):
 
 | Attackers (sections of ten) | Dome | Bunker | Hab block |
 |---|---|---|---|
-| 1 | 1 | 7 | 5 |
-| 2 | 12 | 12 | 10 |
+| 1 | 5 | 5 | 2 |
 | 3 | 12 | 12 | 12 |
 
 A garrison without suits loses to the vacuum before it loses to the attackers.
