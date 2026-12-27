@@ -211,11 +211,22 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public bool Deleted { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
+    /// <summary>What it goes on, and how that fares over the ground. Null when the game data do not say.</summary>
+    public GroundMobilityView? Mobility { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
     public int Seats { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
 }
+
+/// <summary>How one kind of mobility fares over the ground in a fight.</summary>
+/// <param name="Note">In a few words: "Tracks: good cross-country, slowest in woods and on ice".</param>
+/// <param name="Going">By ground, in the same order for every kind.</param>
+public sealed record GroundMobilityView(string Note, IReadOnlyList<GroundGoingView> Going);
+
+/// <param name="Ground">"Sand", "Lowland, uphill 1 in 5".</param>
+/// <param name="Share">Of the full speed.</param>
+public sealed record GroundGoingView(string Ground, double Share);
 
 /// <summary>A design as a player has put it together.</summary>
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
@@ -234,7 +245,11 @@ public sealed record GroundGroupSpec(string Id, string Name, IReadOnlyDictionary
 /// <param name="Groups">How many of each group, by its id, and <paramref name="Formations"/> of each other formation.</param>
 public sealed record GroundFormationSpec(string Id, string Name, IReadOnlyDictionary<string, int> Groups, IReadOnlyDictionary<string, int> Formations);
 
-public sealed record GroundStatView(string Section, string Name, string Value);
+public sealed record GroundStatView(string Section, string Name, string Value)
+{
+    /// <summary>More about it, for a tooltip; empty for none.</summary>
+    public string Tip { get; init; } = "";
+}
 
 /// <summary>What a design would be like. The price is that of one of it.</summary>
 /// <param name="Problem">Empty when it can be built.</param>

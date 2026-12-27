@@ -46,6 +46,8 @@ public sealed class ClashRunner
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
+        /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
+        public GroundMobility? Mobility { get; init; }
         /// <summary>The oxygen that its engines need.</summary>
         public double NeedsOxygenKPa { get; init; }
         /// <param name="oxygenKPa">Of the air there; null: enough.</param>
@@ -212,7 +214,7 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
-                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts),
+                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson),
                 SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
