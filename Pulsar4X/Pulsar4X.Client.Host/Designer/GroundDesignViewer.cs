@@ -116,7 +116,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             return;
         }
         Toolbar(shown);
-        Canvas(shown, new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(ImGui.GetWindowHeight() * 0.5f, 240, 520)));
+        // No taller than its width allows, or a tank would stick out at the sides.
+        float width = ImGui.GetContentRegionAvail().X;
+        Canvas(shown, new Vector2(width, Math.Clamp(MathF.Min(ImGui.GetWindowHeight() * 0.5f, width * 0.75f), 240, 520)));
         if (shown.Missing.Length > 0)
             Kit.Wrapped("Not in the picture: " + shown.Missing, Kit.Warning, Kit.SmallPx);
         if (!shown.Exact)
