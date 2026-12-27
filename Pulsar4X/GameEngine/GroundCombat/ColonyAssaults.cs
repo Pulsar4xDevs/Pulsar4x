@@ -102,6 +102,12 @@ public static class ColonyAssaults
         };
     }
 
+    /// <summary>What of a party's groups does not go in with those who are fit to.</summary>
+    /// <param name="number">The party's (<see cref="AssaultParty.Number"/>).</param>
+    internal static IEnumerable<AssaultBystander> StayOutside(int number, IEnumerable<GroupState> groups, IReadOnlyCollection<GroupState> fit, ClashRunner runner)
+        => groups.Select(g => fit.Any(f => f.Id == g.Id) ? Parked(g, runner) : g).OfType<GroupState>().Where(g => g.Members.Any(IsLiving))
+            .Select(g => new AssaultBystander(number * 1000 + g.Id, g.GroupDesignId, Living(new[] { g }), g.Members.Where(IsLiving).All(m => !IsPerson(m, runner))));
+
     /// <summary>The soldiers of a group are back with what stayed outside of it: their morale is the group's.</summary>
     internal static GroupState Rejoined(GroupState parked, GroupState back)
         => back with
@@ -157,6 +163,7 @@ public static class ColonyAssaults
 
         var parties = new List<AssaultParty>();
         var groups = new List<InteriorGroup>();
+        var stayedOutside = new List<AssaultBystander>();
         var posts = Posts(map);
         int posted = 0;
         void GoesIn(int side, int armyId, string name, IEnumerable<GroupState> fit)
@@ -182,6 +189,7 @@ public static class ColonyAssaults
                 if (side == 0 && fit.Count == 0)
                     continue;
                 GoesIn(side, entity.Id, entity.Need<NameDB>().DefaultName, fit);
+                stayedOutside.AddRange(StayOutside(parties.Count, its.Groups, fit, runner));
                 (its.AssaultId, its.NextEvent) = (colony.Id, null);
                 // Whoever was still on the road to it is in it now.
                 (its.Route, its.RouteStarted) = (new() { site }, at);
@@ -198,7 +206,7 @@ public static class ColonyAssaults
         ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "colony-assault", at.Ticks);
         seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
         var fight = clash.Start(seed, map, groups);
-        var db = new InteriorFightDB { Fight = fight, StructureId = structureId, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight } };
+        var db = new InteriorFightDB { Fight = fight, StructureId = structureId, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight }, StayedOutside = stayedOutside };
         colony.SetDataBlob(db);
         Tell(colony, at, $"{string.Join(" and ", parties.Where(p => p.Side == 0).Select(p => p.Name))} of {FactionName(attacker)} assaults the {NameOf(game, structureId).ToLowerInvariant()} of "
             + $"{colony.Need<NameDB>().DefaultName}. {Living(groups.Where(g => g.Side == 1).Select(g => g.State))} people of {FactionName(defender)} defend it.", attacker, defender);

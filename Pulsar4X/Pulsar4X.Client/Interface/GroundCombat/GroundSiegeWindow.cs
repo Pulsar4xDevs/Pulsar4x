@@ -19,7 +19,8 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
     const float SideWidth = 380;
     static readonly double[] _speeds = { 0.5, 1, 2, 4 };
     static readonly string[] _speedNames = { "1/2x", "1x", "2x", "4x" };
-    static readonly string[] _shows = { "The fight", "As it is now" };
+    static readonly string[] _shows = { "The fight", "After action", "As it is now" };
+    const int ShowFight = 0, ShowReport = 1, ShowNow = 2;
 
     IGameClient? _client;
     int _colonyId = -1;
@@ -41,15 +42,19 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
 
     /// <summary>Shows a colony's assault, or what it left, or the boarding of a ship.</summary>
     /// <param name="now">The building as it is now, not the fight.</param>
-    internal void Open(int colonyId, bool now = false)
+    /// <param name="report">What each group did, not the fight.</param>
+    internal void Open(int colonyId, bool now = false, bool report = false)
     {
         SetActive();
         _client = _uiState.GameClient;
         // The list may be from before this fight began.
         GroundForcesSource.Refresh();
-        (_colonyId, _player, _show, _beatInView) = (colonyId, null, now ? 1 : 0, -1);
+        (_colonyId, _player, _show, _beatInView) = (colonyId, null, now ? ShowNow : report ? ShowReport : ShowFight, -1);
         if (_client != null)
             Load(_client);
+        // The log and the numbers beside a report are those of the end, too.
+        if (report && _player is { View.Over: true } player)
+            player.Seek(player.View.Beats);
     }
 
     /// <summary>Asks for the fight again: for its next beats, or for the repairs since.</summary>
@@ -118,11 +123,16 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         var size = ImGui.GetContentRegionAvail();
         if (ImGui.BeginChild("##siege-left", new Vector2(MathF.Max(320, size.X - SideWidth - 8), 0)))
         {
-            var area = ImGui.GetContentRegionAvail();
-            Building(player, new Vector2(area.X, MathF.Max(160, area.Y - (Now == null ? 122 : 56))));
-            Legend();
-            if (Now == null)
-                Controls(player);
+            if (_show == ShowReport && Now == null)
+                Report(player.View);
+            else
+            {
+                var area = ImGui.GetContentRegionAvail();
+                Building(player, new Vector2(area.X, MathF.Max(160, area.Y - (Now == null ? 122 : 56))));
+                Legend();
+                if (Now == null)
+                    Controls(player);
+            }
         }
         ImGui.EndChild();
         ImGui.SameLine();
@@ -142,7 +152,13 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
     }
 
     /// <summary>The building as it is now, while that is shown; null while the fight is.</summary>
-    InteriorFrame? Now => _player?.View is { } view && (_show == 1 || view.Frames.Count == 0) ? view.Now : null;
+    InteriorFrame? Now => _player?.View is { } view && (_show == ShowNow || view.Frames.Count == 0) ? view.Now : null;
+
+    static void Report(GroundInteriorView view)
+    {
+        Kit.Small(view.Over ? view.State + "." : view.State + ". The report grows with the fight.", view.Over ? Kit.Muted : Kit.Warning);
+        GroundAfterAction.Display(view.Report, view.SideNames.Select((name, side) => (side == 0 ? "Attack: " : "Defence: ") + name).ToList(), view.YourSide, null, -1);
+    }
 
     internal static string Place(GroundSiegeView siege) => siege.BodyName.Length == 0 ? " in deep space" : (siege.IsShip ? " at " : " on ") + siege.BodyName;
 
@@ -170,11 +186,14 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             ImGui.SameLine();
         }
         Kit.Small(siege.State, siege.Over ? Kit.Muted : Kit.Warning);
-        if (_player?.View is { Now: not null, Frames.Count: > 0 })
+        if (_player?.View is { Frames.Count: > 0 } view)
         {
-            Kit.SameLineIfFits(210, 14);
-            Kit.Segmented("siege-show", ref _show, _shows);
-            Kit.Tip("The fight: every beat of it, to play back.\nAs it is now: what is broken still, and how the repairs go.");
+            // While it is fought over, and for a ship, there is no other state to show.
+            if (view.Now == null && _show == ShowNow)
+                _show = ShowFight;
+            Kit.SameLineIfFits(view.Now == null ? 210 : 330, 14);
+            Kit.Segmented("siege-show", ref _show, view.Now == null ? _shows[..ShowNow] : _shows);
+            Kit.Tip("The fight: every beat of it, to play back.\nAfter action: what each group did, and what it cost." + (view.Now == null ? "" : "\nAs it is now: what is broken still, and how the repairs go."));
         }
     }
 

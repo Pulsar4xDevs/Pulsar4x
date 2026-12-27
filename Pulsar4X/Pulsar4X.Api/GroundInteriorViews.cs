@@ -125,6 +125,9 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
     /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, when the colony has other facilities since, and for one who has no part in the colony now.</summary>
     public InteriorFrame? Now { get; init; }
 
+    /// <summary>What each group did, the attackers' and then the defenders', as far as it has been fought; empty when no fight is known.</summary>
+    public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();
+
     public int Beats => Frames.Count - 1;
 
     public static GroundInteriorView None(int colonyId, string reason) => new(colonyId, "", "", Array.Empty<string>(), null, default, 1, true, "", InteriorAir.Good, 0,

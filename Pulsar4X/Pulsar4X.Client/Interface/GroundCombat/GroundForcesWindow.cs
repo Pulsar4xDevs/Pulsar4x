@@ -269,6 +269,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             if (Kit.Button("Watch the last clash", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
                 GroundBattleWindow.GetInstance().Open(battle.Id, last.Index);
             Kit.Tip("Plays it back on its map, with a log in which every hit can be seen again in 3D.");
+            Kit.SameLineIfFits(120);
+            if (Kit.Button("After action", Kit.Tone.Secondary, Kit.Glyph.List, height: 28, px: Kit.SmallPx))
+                GroundBattleWindow.GetInstance().Open(battle.Id, last.Index, report: true);
+            Kit.Tip("What each group did, and what it cost.");
             foreach (var clash in battle.Clashes.SkipLast(1).Reverse())
             {
                 Kit.SameLineIfFits(110);
@@ -314,6 +318,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Wrapped($"{siege.Ruins.Count} things in it are still broken.", Kit.Muted, Kit.SmallPx);
         if (siege.SideNames.Count > 0 && Kit.Button(siege.Over ? siege.IsShip ? "Watch the boarding" : "Watch the assault" : "Watch it live", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
             GroundSiegeWindow.GetInstance().Open(siege.ColonyId);
+        if (siege.SideNames.Count > 0)
+        {
+            Kit.SameLineIfFits(120);
+            if (Kit.Button("After action", Kit.Tone.Secondary, Kit.Glyph.List, height: 28, px: Kit.SmallPx))
+                GroundSiegeWindow.GetInstance().Open(siege.ColonyId, report: true);
+            Kit.Tip("What each group did, and what it cost.");
+        }
         if (siege.Over && (siege.Ruins.Count > 0 || siege.Occupation != null && siege.Yours))
         {
             Kit.SameLineIfFits(170);

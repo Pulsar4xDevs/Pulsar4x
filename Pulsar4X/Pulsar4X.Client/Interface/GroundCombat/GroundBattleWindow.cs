@@ -23,7 +23,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     static readonly double[] _speeds = { 0.5, 1, 2, 4, 8 };
     static readonly string[] _speedNames = { "1/2x", "1x", "2x", "4x", "8x" };
     static readonly string[] _sights = { "Spotted only", "All units" };
-    static readonly string[] _views = { "2D map", "3D" };
+    static readonly string[] _views = { "2D map", "3D", "After action" };
+    static readonly string[] _scopes = { "Whole battle", "This clash" };
+    const int ReportView = 2;
 
     IGameClient? _client;
     int _battleId = -1;
@@ -34,8 +36,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     int _sight;
     /// <summary>The group picked, by its place in the clash, or -1.</summary>
     int _group = -1;
-    /// <summary>0 for the map from above and 1 for the field in 3D.</summary>
+    /// <summary>0 for the map from above, 1 for the field in 3D and <see cref="ReportView"/> for what each group did.</summary>
     int _view;
+    /// <summary>What the report is on: 0 for the whole battle, 1 for the clash.</summary>
+    int _scope;
+    /// <summary>The report on the whole battle, and how many clashes that was after.</summary>
+    (IReadOnlyList<GroundSideReport> Sides, int Clashes) _battleReport = (Array.Empty<GroundSideReport>(), 0);
     GroundField3D? _field;
     GroundHitView? _hit;
     /// <summary>One's own side never saw who fired it.</summary>
@@ -59,10 +65,13 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     }
 
     /// <summary>Shows a battle, at one of its clashes or at the last.</summary>
-    internal void Open(int battleId, int clash = -1)
+    /// <param name="report">What each group did, not the playback.</param>
+    internal void Open(int battleId, int clash = -1, bool report = false)
     {
         SetActive();
         _battleId = battleId;
+        if (report || _view == ReportView)
+            _view = report ? ReportView : 0;
         Drop();
         if (_uiState.GameClient is not { } client)
             return;
@@ -82,6 +91,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         _problem = view.Reason;
         if (view.Reason.Length > 0 || view.Frames.Count == 0)
             return;
+        // The list may be from before the last clash; then the report is asked for once more.
+        _battleReport = (view.BattleReport, GroundForcesSource.Get(client).Battles.FirstOrDefault(b => b.Id == _battleId)?.Clashes.Count ?? 0);
         _player = new GroundClashPlayer(view) { BeatsPerSecond = _speeds[_speed] };
         _middle = new Vector2(0.5f);
         _zoom = 1;
@@ -158,14 +169,19 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         float left = MathF.Max(300, size.X - SideWidth - 8);
         if (ImGui.BeginChild("##ground-left", new Vector2(left, 0)))
         {
-            Views(player);
+            Views(player, battle);
             var area = ImGui.GetContentRegionAvail();
             var picture = new Vector2(area.X, MathF.Max(120, area.Y - 92 - (_hit != null ? HitPanelHeight : 0)));
-            if (_view == 0)
-                Map(player, battle, picture);
-            else if ((_field ??= new GroundField3D(player)).Display(player, battle, picture, ref _group) is var (line, hit))
-                Inspect(client, player, line, hit);
-            Controls(player);
+            if (_view == ReportView)
+                Report(client, player, battle, area.Y - (_hit != null ? HitPanelHeight : 0));
+            else
+            {
+                if (_view == 0)
+                    Map(player, battle, picture);
+                else if ((_field ??= new GroundField3D(player)).Display(player, battle, picture, ref _group) is var (line, hit))
+                    Inspect(client, player, line, hit);
+                Controls(player);
+            }
             if (_hit != null)
                 Hit(_hit);
         }
@@ -186,7 +202,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         {
             foreach (var other in battles)
                 if (ImGui.Selectable($"{other.Name}##{other.Id}", other.Id == battle.Id) && other.Id != battle.Id)
-                    Open(other.Id);
+                    Open(other.Id, report: _view == ReportView);
             ImGui.EndCombo();
         }
         // A battle of many days has a clash for each.
@@ -225,13 +241,39 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
     }
 
-    /// <summary>The switch between the map and the field in 3D, and the views of that.</summary>
-    void Views(GroundClashPlayer player)
+    /// <summary>The switch between the map, the field in 3D and the report, and what there is to choose in each.</summary>
+    void Views(GroundClashPlayer player, GroundBattleView battle)
     {
         Kit.Segmented("ground-view", ref _view, _views);
-        Kit.Tip("The same clash from above with symbols, or as a field in 3D. The time controls, the log and the group picked are the same.");
+        Kit.Tip("The same clash from above with symbols, or as a field in 3D. The time controls, the log and the group picked are the same.\nAfter action: what each group did, and what it cost.");
         if (_view == 1)
             (_field ??= new GroundField3D(player)).Controls(player, _group);
+        if (_view == ReportView && battle.Clashes.Count > 1)
+        {
+            ImGui.SameLine(0, 14);
+            Kit.Segmented("ground-scope", ref _scope, _scopes);
+        }
+    }
+
+    // ----- the report -----
+
+    void Report(IGameClient client, GroundClashPlayer player, GroundBattleView battle, float height)
+    {
+        // Another clash has been fought since.
+        if (_battleReport.Clashes != battle.Clashes.Count)
+            _battleReport = (client.GetGroundClash(_battleId, player.Clash.Clash).BattleReport, battle.Clashes.Count);
+        if (ImGui.BeginChild("##ground-report", new Vector2(0, height)))
+        {
+            Kit.Small(battle.Clashes.Count == 1 || _scope == 1 ? $"Clash {player.Clash.Clash + 1}, from its start to its end." : $"All {battle.Clashes.Count} clashes fought so far, together.");
+            ImGui.SameLine();
+            Kit.Small("Click a group to see it and find it in the log.", Kit.Faint);
+            var sides = battle.Clashes.Count > 1 && _scope == 0 ? _battleReport.Sides : player.Clash.Report;
+            int picked = _group < 0 ? -1 : player.Clash.Groups[_group].Id;
+            if (GroundAfterAction.Display(sides, battle.SideNames, battle.YourSide, player.SeenBy, picked) is { } id)
+                // One that was not in this clash is not on its map.
+                _group = player.Clash.Groups.ToList().FindIndex(g => g.Id == id);
+        }
+        ImGui.EndChild();
     }
 
     // ----- the map -----

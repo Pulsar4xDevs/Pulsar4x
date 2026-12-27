@@ -199,6 +199,7 @@ public static class ShipBoarding
 
         var parties = new List<AssaultParty>();
         var groups = new List<InteriorGroup>();
+        var stayedAboard = new List<AssaultBystander>();
         var posts = ColonyAssaults.Posts(map);
         int posted = 0;
         void GoesIn(int side, int shipId, string name, bool suited, IEnumerable<GroupState> fit)
@@ -220,6 +221,8 @@ public static class ShipBoarding
         {
             troops.Groups = troops.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
             var fit = ColonyAssaults.Fit(game, troops.Groups, troops.Since, at);
+            // Theirs is the next party.
+            stayedAboard.AddRange(ColonyAssaults.StayOutside(parties.Count + 1, troops.Groups, fit, runner));
             for (int i = 0; i < fit.Count; i++)
             {
                 int aboard = troops.Groups.FindIndex(g => g.Id == fit[i].Id);
@@ -244,7 +247,7 @@ public static class ShipBoarding
         var fight = clash.Start(seed, map, groups);
         var db = new InteriorFightDB
         {
-            Fight = fight, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight }, KnownHealth = InteriorMaps.HealthOf(ship, map),
+            Fight = fight, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight }, StayedOutside = stayedAboard, KnownHealth = InteriorMaps.HealthOf(ship, map),
         };
         ship.SetDataBlob(db);
         Tell(ship, at, $"{ColonyAssaults.Living(groups.Where(g => g.Side == 0).Select(g => g.State))} people of {FactionName(game, attacker)} from {NameOf(from)} board {NameOf(ship)}. "
