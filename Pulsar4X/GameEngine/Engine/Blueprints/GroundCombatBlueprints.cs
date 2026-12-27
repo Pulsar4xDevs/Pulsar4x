@@ -1000,6 +1000,20 @@ namespace Pulsar4X.Blueprints
         public double ShipHullGapM { get; set; }
         /// <summary>The leak where an armour plate has a hole.</summary>
         public double ShipLeakM2 { get; set; }
+
+        // ----- a colony's facilities (data from before they were rooms have none of these) -----
+        /// <summary>Above this the smallest facilities that stand side by side are one room.</summary>
+        public int ColonyMostRooms { get; set; } = 16;
+        /// <summary>Share of a facility's volume that is air and room to move, and the least and the most that is fought in.</summary>
+        public double ColonyOpenShare { get; set; } = 0.3;
+        public double ColonyLeastRoomM3 { get; set; } = 50;
+        public double ColonyMostRoomM3 { get; set; } = 20000;
+        /// <summary>Doors join all the facilities, and lead outside. Hit points of a whole one, and its opening.</summary>
+        public double ColonyDoorHitPoints { get; set; } = 140;
+        public double ColonyDoorM2 { get; set; } = 4;
+        /// <summary>The same of the walls that charges can go through, and the most that a breach opens.</summary>
+        public double ColonyWallHitPoints { get; set; } = 250;
+        public double ColonyWallM2 { get; set; } = 6;
     }
 
     /// <summary>

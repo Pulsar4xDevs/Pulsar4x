@@ -316,7 +316,16 @@
         "ShipBulkheadM2": 4,
         "ShipBulkheadGapM": 1.5,
         "ShipHullGapM": 3,
-        "ShipLeakM2": 0.05
+        "ShipLeakM2": 0.05,
+
+        "ColonyMostRooms": 16,
+        "ColonyOpenShare": 0.3,
+        "ColonyLeastRoomM3": 50,
+        "ColonyMostRoomM3": 20000,
+        "ColonyDoorHitPoints": 140,
+        "ColonyDoorM2": 4,
+        "ColonyWallHitPoints": 250,
+        "ColonyWallM2": 6
       },
       "Assault": {
         "Structures": [
