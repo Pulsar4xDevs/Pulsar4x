@@ -58,7 +58,8 @@ internal sealed class GroundCombatProjector
             var mine = system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && (SeesAll(factionId) || a.FactionOwnerID == factionId)).OrderBy(a => a.Id).ToList();
             var bodies = colonies.Where(c => c.Entity.FactionOwnerID == factionId).Select(c => c.Info!.PlanetEntity).Concat(mine.Select(BodyOf)).ToHashSet();
             sites.AddRange(colonies.Where(c => bodies.Contains(c.Info!.PlanetEntity))
-                .Select(c => new GroundSiteView(c.Entity.Id, c.Entity.GetName(factionId), c.Info!.PlanetEntity.Id, c.Info.PlanetEntity.GetName(factionId), c.Entity.FactionOwnerID == factionId))
+                .Select(c => new GroundSiteView(c.Entity.Id, c.Entity.GetName(factionId), c.Info!.PlanetEntity.Id, c.Info.PlanetEntity.GetName(factionId), c.Entity.FactionOwnerID == factionId)
+                    { LatitudeDeg = c.Info.SiteLatitudeDeg!.Value, LongitudeDeg = c.Info.SiteLongitudeDeg!.Value })
                 .Select(s => !s.Yours || raising == null || !system.TryGetEntityById(s.ColonyId, out var colony) ? s : s with
                 {
                     PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising), StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
@@ -99,6 +100,10 @@ internal sealed class GroundCombatProjector
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
                     KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Sum(g => GroundTransports.OnFoot(g, data)), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
+                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), Marching = army.Marching,
+                    GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
+                    Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
+                    AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
@@ -152,6 +157,31 @@ internal sealed class GroundCombatProjector
 
     List<GroundCountView> Counts(IEnumerable<GroupState> groups)
         => groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList();
+
+    /// <summary>
+    /// What an army is about where its road ends. Only what its faction knows counts: the colonies of the body and the battles it has a side in,
+    /// and not a hostile army that happens to stand there.
+    /// </summary>
+    GroundMission MissionOf(Entity entity, ArmyDB army, Entity body)
+    {
+        if (army.BattleId >= 0)
+            return GroundMission.Battle;
+        if (army.AssaultId >= 0)
+            return GroundMission.Assault;
+        if (army.ReadyAt != null)
+            return GroundMission.Muster;
+        if (army.Posture == ArmyPosture.Withdraw)
+            return GroundMission.Withdraw;
+        double reachKm = _game.GroundCombat.Rules.Battle!.ContactKm;
+        bool AtGoal(RoutePoint place) => LandRoutes.DistanceKm(army.Route[^1], place, RadiusM(body)) <= reachKm;
+        var there = body.ColoniesOnBody().Where(c => c.IsValid && GroundArmies.SiteOf(c) is { } site && AtGoal(site)).ToList();
+        if (army.Posture == ArmyPosture.Defend)
+            return there.Any(c => c.FactionOwnerID == entity.FactionOwnerID) ? GroundMission.Garrison : GroundMission.Defend;
+        bool enemy = there.Any(c => GroundArmies.Hostile(_game, entity.FactionOwnerID, c.FactionOwnerID))
+            || body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Any(b => b.IsValid && BodyOf(b) == body && b.TryGetDataBlob<GroundBattleDB>(out var fought) && !fought.Battle.Over
+                && AtGoal(fought.Site) && GroundArmies.SideOf(_game, fought, entity.FactionOwnerID) != null);
+        return enemy || !army.Marching ? GroundMission.Attack : GroundMission.March;
+    }
 
     const int MostBoardingTargets = 12;
 

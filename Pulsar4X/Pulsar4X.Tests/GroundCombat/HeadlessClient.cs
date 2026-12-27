@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
+using Pulsar4X.Client.Rendering;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using SDL3;
@@ -26,11 +27,21 @@ sealed class HeadlessClient : IDisposable
     readonly IntPtr _mainBefore = SDL3Window.MainRenderer, _window, _renderer, _context;
     readonly ImGuiSDL3Renderer _imgui;
     readonly GlobalUIState _state;
+    // Its textures are of one renderer.
+    static readonly FieldInfo _surfaces = typeof(BodySurfaceCache).GetField("s_shared", BindingFlags.Static | BindingFlags.NonPublic)!;
+    readonly object? _surfacesBefore = _surfaces.GetValue(null);
 
     public IGameClient Client { get; }
+    /// <summary>Draws the map under the windows, with the renderer.</summary>
+    public Action<IntPtr>? Map { get; set; }
 
     public HeadlessClient(Game game, int factionId)
     {
+        _surfaces.SetValue(null, null);
+        // Where the panels are does not hang on the test before: clicks go to places on the screen.
+        typeof(DockLayout).GetField("_wideOnlyFrame", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, -10);
+        typeof(DockLayout).GetField("_panelWidth", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, 0f);
+        DockLayout.BarRight = 0;
         Client = ClientFactory.CreateLocalClient(new EngineGameServer(game));
         Assert.That(Client.ConnectAsync(new ConnectRequest { PlayerName = "Tester", FactionId = factionId }).Result.Success, Is.True);
         Client.Update();
@@ -77,6 +88,7 @@ sealed class HeadlessClient : IDisposable
             SDL.RenderClear(_renderer);
             _imgui.NewFrame();
             ImGui.NewFrame();
+            Map?.Invoke(_renderer);
             _state.WindowManager.RenderActiveWindows();
             ImGui.Render();
             _imgui.RenderDrawData(ImGui.GetDrawData());
@@ -105,6 +117,7 @@ sealed class HeadlessClient : IDisposable
 
     public void Dispose()
     {
+        _surfaces.SetValue(null, _surfacesBefore);
         Styles.MediumFont = _fontBefore;
         UpdateWindowState._uiState = _stateBefore;
         typeof(SDL3Window).GetProperty("MainRenderer")!.SetValue(null, _mainBefore);

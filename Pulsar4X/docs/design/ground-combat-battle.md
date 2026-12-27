@@ -123,14 +123,24 @@ the enemy never saw; the window leaves that out. The colonies of a body are know
 
 Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
 
-- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has three views:
+- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has four views:
   - *Overview*: battles, colonies and ships fought over, troops aboard ships, and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
     that has been fought opens in the playback window.
+  - *Map*: a planet unfolded flat, picked from those with a colony or an army of the player's, with colonies, armies, their ways and missions (`GroundFlatMap`).
+    The wheel zooms, a drag moves it, a click on an army tells more. *Show on the globe* goes to the planet on the system map; *Map* on an army's card comes here.
   - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
     designers do.
 - **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
   *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons and engines](ground-kit-templates.md).
+- **Armies on the globe.** On the system map a planet of 48 pixels radius or more, the size from which its colonies are marked, has the faction's armies on it
+  (`ArmyGlobeLayer`). An army is the infantry symbol over its place, blue for one's own. Its way over land is a line with arrowheads to the goal, and what it
+  is about there hangs under the goal as a round badge; an army that stays has the badge beside it. A broken line is where an army goes when it has
+  mustered, straight, as its road is not known yet. The far side of the globe is left out. Both maps draw the same icons (`ArmyMarks`) and move armies by the clock
+  (`ArmyTrack`) between answers of the server, which come at most once a second.
+- **The missions** (`GroundMission`) are, the first that fits: *In battle*; *Assault* inside a colony; *Muster*; *Withdraw*, by its posture; with the posture Defend *Garrison* when a
+  colony of its own is at the goal, else *Defend*; with the posture Attack *Attack* when a hostile colony or a battle it has a side in is at the goal, or when it stands still, else
+  *On the march*. A hostile army at the goal is not given away by it.
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.

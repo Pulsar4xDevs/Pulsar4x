@@ -10,7 +10,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The Ground Forces function: a faction's battles, assaults on colonies and armies with their orders, the form that raises an army and says what it costs, and
+/// The Ground Forces function: a faction's battles, assaults on colonies and armies with their orders, the map of a planet with them (<see cref="GroundFlatMap"/>), the form that raises an army and says what it costs, and
 /// the builder of its groups and formations. A battle's playback and an assault open in windows of their own, and the units themselves are
 /// designed in the Design panel (<see cref="GroundUnitDesignWindow"/>).
 /// </summary>
@@ -20,10 +20,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The Space Master's tool that makes armies free, registered by the host.</summary>
     internal const string FreeArmiesTool = "ground-free-armies";
 
-    internal enum View { Overview, Raise, Formations }
+    internal enum View { Overview, Map, Raise, Formations }
 
-    static readonly string[] _views = { "Overview", "Raise", "Formations" };
-    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Person };
+    static readonly string[] _views = { "Overview", "Map", "Raise", "Formations" };
+    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Globe, Kit.Glyph.Plus, Kit.Glyph.Person };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
@@ -31,6 +31,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     readonly CommandRefusalNotice _refusal = new();
     readonly GroundFormationBuilder _builder = new();
+    readonly GroundFlatMap _map = new();
     /// <summary>What the army of the form has, of groups and of formations.</summary>
     readonly Dictionary<string, int> _groups = new(), _formations = new();
     View _view;
@@ -126,7 +127,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (_notice.Length > 0 && Kit.Callout("ground-notice", Kit.Glyph.Flag, Kit.Warning, "Space Master", _notice, "OK"))
             _notice = "";
 
-        if (_view != View.Raise)
+        if (_view is View.Overview or View.Formations)
         {
             if (Kit.Button("Open Ground Unit Designer", Kit.Tone.Secondary, Kit.Glyph.Ruler, height: 28, px: Kit.SmallPx))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
@@ -152,6 +153,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             if (_view == View.Raise)
                 Raise(client, forces);
+            else if (_view == View.Map)
+                _map.Draw(client, _uiState, forces);
             else
                 Overview(client, forces);
             ImGui.Dummy(new Vector2(0, 6));
@@ -424,6 +427,14 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Small($"{army.Fit} of {army.Strength} fit");
         Kit.Tip("People, and vehicles and guns, that can fight.");
 
+        Kit.SameLineIfFits(80, 12);
+        if (Kit.Button("Map", Kit.Tone.Ghost, Kit.Glyph.Globe, height: 24, px: Kit.SmallPx))
+        {
+            _map.Show(army);
+            _view = View.Map;
+        }
+        Kit.Tip("Where it is on its planet, and where it goes.");
+
         int posture = (int)army.Posture;
         if (Kit.Segmented("posture" + army.Id, ref posture, _postures))
             Order(client, new SetArmyPostureCommand(army.Id, (GroundPosture)posture));
@@ -572,7 +583,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
     /// <summary>A list to pick one from; the first when what was picked is not in it.</summary>
-    static int Pick(string label, IReadOnlyList<(int Id, string Name)> from, int picked, float width)
+    internal static int Pick(string label, IReadOnlyList<(int Id, string Name)> from, int picked, float width)
     {
         var now = from.FirstOrDefault(f => f.Id == picked, from[0]);
         ImGui.SetNextItemWidth(width);

@@ -56,6 +56,10 @@ public class ArmyDB : BaseDataBlob
     public RoutePoint PlaceAt(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
         => LandRoutes.At(Route, Math.Max(0, (at - RouteStarted).TotalDays) * Pace(rules), radiusM);
 
+    /// <summary>What it has yet to go of the route: from its place on, through the points ahead, to the end.</summary>
+    internal List<RoutePoint> RouteLeft(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
+        => LandRoutes.Rest(Route, Math.Max(0, (at - RouteStarted).TotalDays) * Pace(rules), radiusM);
+
     /// <summary>The whole second in which it reaches the end of its route.</summary>
     internal DateTime ArrivesAt(GroundBattleRulesBlueprint rules, double radiusM)
         => RouteStarted.AddSeconds(Math.Ceiling(LandRoutes.LengthKm(Route, radiusM) / Pace(rules) * 86400));
