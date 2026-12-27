@@ -224,6 +224,11 @@ internal sealed class GroundFormationBuilder
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
             if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
+            if (CrossCountry(forces, groups.SelectMany(g => g.Group!.Units.Keys).Distinct()) is { } country)
+            {
+                Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
+                Kit.Tip(country.Tip);
+            }
             // As an army of all its groups, each as many times as it is in it.
             var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
             if (marching.Count > 0)
