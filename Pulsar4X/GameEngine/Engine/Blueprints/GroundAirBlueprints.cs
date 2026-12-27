@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Pulsar4X.Api;
+
 namespace Pulsar4X.Blueprints
 {
     /// <summary>What holds an aircraft up. See docs/design/ground-combat-air.md.</summary>
@@ -41,9 +44,24 @@ namespace Pulsar4X.Blueprints
         /// <summary>Beats that a sortie waits near by for somebody to call it in.</summary>
         public int StationBeats { get; set; }
 
-        /// <summary>The run in to the target, over the ground, and how high it begins.</summary>
+        /// <summary>By <see cref="GroundAirBand"/>, the lowest first. Those that attack the ground come in at the lowest.</summary>
+        public List<GroundAirBandBlueprint> Bands { get; set; } = new();
+        /// <summary>Where fighters and scouts circle, unless their aircraft cannot get so high (<see cref="GroundComponentBlueprint.Ceiling"/>).</summary>
+        public GroundAirBand FighterBand { get; set; } = GroundAirBand.High;
+        public GroundAirBand ReconBand { get; set; } = GroundAirBand.Medium;
+        /// <summary>Beats that they stay over the battlefield, the radius of their circle round the objective, and how far round it they get in a beat.</summary>
+        public int LoiterBeats { get; set; }
+        public double LoiterM { get; set; }
+        public double LoiterTurnDeg { get; set; }
+        /// <summary>Fighters circle so far on their own side of the objective.</summary>
+        public double PatrolBackM { get; set; }
+        /// <summary>Of the rounds that a gun gets off at a run in, and of the fear of it, so much at one that circles: it keeps its distance where it can.</summary>
+        public double LoiterFireShare { get; set; }
+        /// <summary>A faster aircraft hits a slower one more often, and is hit less often, by as much as it is faster, but no more than this many times.</summary>
+        public double MostSpeedAdvantage { get; set; } = 1;
+
+        /// <summary>The run in to the target, over the ground.</summary>
         public double RunM { get; set; }
-        public double HeightM { get; set; }
         /// <summary>How steeply it dives at the target.</summary>
         public double DiveDeg { get; set; }
         /// <summary>How far from the target it fires its guns and turns away.</summary>
@@ -59,5 +77,14 @@ namespace Pulsar4X.Blueprints
         public double TrackingMs { get; set; }
         /// <summary>Chance that a sortie breaks off when all of it are shot down, in proportion for fewer. On top of what the fire itself does (<see cref="GroundComponentBlueprint.AirDeterrence"/>).</summary>
         public double BreakOffPerLoss { get; set; }
+    }
+
+    /// <summary>A layer of the air over a battlefield.</summary>
+    public class GroundAirBandBlueprint
+    {
+        /// <summary>Over the ground.</summary>
+        public double HeightM { get; set; }
+        /// <summary>The chance in each beat that a fighter over the battlefield meets an enemy aircraft that flies there: least near the ground, which hides it.</summary>
+        public double InterceptChance { get; set; }
     }
 }

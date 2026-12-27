@@ -63,6 +63,9 @@ public static class AfterActionReport
                 case SortieAttacked x:
                     Fired(-x.AirId, x.RoundId, x.Rounds);
                     break;
+                case SortieFired x:
+                    Fired(-x.AirId, x.RoundId, x.Rounds);
+                    break;
                 case SortieHit x:
                     bool down = Falls(x.Before, x.After);
                     tallies[x.ByGroupId].Hits++;
@@ -149,7 +152,9 @@ public static class AfterActionReport
         var carriers = events.OfType<GroupMounted>().Select(e => e.TransportId).ToHashSet();
         var suppliers = events.OfType<GroupResupplied>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId).ToHashSet();
         var takers = events.OfType<ObjectiveTaken>().Select(e => e.ByGroupId).ToHashSet();
-        var observers = events.OfType<GroupShelled>().Select(e => e.ObserverId).Concat(events.OfType<StrikeLanded>().Select(e => e.Landing.ObserverId)).OfType<int>().ToHashSet();
+        var observers = events.OfType<GroupShelled>().Select(e => e.ObserverId).Concat(events.OfType<StrikeLanded>().Select(e => e.Landing.ObserverId))
+            .Concat(events.OfType<SortieAttacked>().Select(e => e.ObserverId)).OfType<int>().ToHashSet();
+        int beats = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.Beats;
 
         GroundGroupReport Group(int id, int side)
         {
@@ -197,6 +202,12 @@ public static class AfterActionReport
             var notes = new List<string> { Many(flew.Sum(a => a.Sorties), "sortie") };
             if (away > 0)
                 notes.Add($"{away} driven off");
+            if (events.Count(e => e is SortieShotDown down && down.ByGroupId == -id) is > 0 and var downed)
+                notes.Add($"shot {downed} aircraft down");
+            if (events.Count(e => e is GroupSpotted spotted && spotted.ByAirId == id) is > 0 and var found)
+                notes.Add("found the enemy " + Many(found, "time"));
+            if (observers.Contains(-id))
+                notes.Add("directed fire");
             if (left == 0)
                 notes.Add("wiped out");
             return Row(-1, flew[0].Name, "Air group", tallies[-id], notes, data) with { Started = Living(flew[0].Start), Left = left, Out = flew.Sum(a => a.Lost), Hurt = Hurt(flew[^1].End), Seen = true };
@@ -207,7 +218,12 @@ public static class AfterActionReport
             rows.AddRange(InOrder(sides.Where(s => s.Value == side && s.Key < 0).Select(s => Flight(-s.Key)).OfType<GroundGroupReport>()));
             if (tallies[-1 - side].Fired > 0)
                 rows.Add(Row(-1, "Strikes from orbit", "", tallies[-1 - side], Array.Empty<string>(), data));
-            return new GroundSideReport(name, rows);
+            // Only when there were fighters at all.
+            return new GroundSideReport(name, rows)
+            {
+                MinutesOfAirSuperiority = events.OfType<AirSuperiority>().Any() ? clashes.Sum(c => AirSuperiority.BeatsHeld(c, side, beats) * c.BeatMinutes) : null,
+                AircraftShotDown = events.OfType<SortieShotDown>().Count(e => sides[-e.AirId] != side),
+            };
         }).ToList();
     }
 

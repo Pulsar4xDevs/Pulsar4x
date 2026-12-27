@@ -23,7 +23,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 /// <summary>Aircraft in ground combat (docs/design/ground-combat-air.md): what flies where, airfields, sorties, and what shoots them down.</summary>
 [TestFixture]
 [NonParallelizable]
-public class AirforceTests
+public partial class AirforceTests
 {
     const string Jet = "attack-jet", Rotorcraft = "attack-rotorcraft", Gunship = "lift-gunship";
     const string JetFlight = "attack-jet-flight", RotorcraftFlight = "attack-rotorcraft-flight", GunshipFlight = "lift-gunship-flight";
@@ -110,7 +110,7 @@ public class AirforceTests
         var fresh = GroupState.Fresh(1, _field.Data.GroundGroups[group], 1, default, 0, 0, _field.Runner);
         return new ClashAir(ClashAir.FirstId + number, side, "Flight " + (number + 1), fresh with { Ammo = fresh.Ammo.ToDictionary(a => a.Key, a => 3 * a.Value) }, side == 0 ? 180 : 0)
         {
-            ArrivesAtBeat = 1, TurnaroundBeats = 10, MostSorties = sorties, FuelKgPerAircraft = 100, SpeedMs = group == JetFlight ? 200 : 70,
+            ArrivesAtBeat = 1, TurnaroundBeats = 10, MostSorties = sorties, FuelKgPerAircraft = 100, SpeedMs = group switch { JetFlight => 200, FighterFlight or ScoutFlight => 320, _ => 70 },
         };
     }
 
@@ -366,7 +366,8 @@ public class AirforceTests
         WithAirfield(world, "Red home");
         var airbase = server.GetGroundForces(session).Airbases.Single();
         Assert.That((airbase.Stands, airbase.Taken, airbase.Groups.Count), Is.EqualTo((12, 0, 0)));
-        Assert.That(airbase.Offers.Select(o => o.GroupDesignId), Is.EquivalentTo(new[] { JetFlight, RotorcraftFlight, GunshipFlight }));
+        Assert.That(airbase.Offers.Select(o => o.GroupDesignId), Is.EquivalentTo(new[] { JetFlight, RotorcraftFlight, GunshipFlight, FighterFlight, ScoutFlight, LiftFighterFlight, LiftScoutFlight }));
+        Assert.That(airbase.Offers.Select(o => (o.GroupDesignId, o.Role, o.Band)), Has.Member((FighterFlight, GroundAirRole.Fighter, GroundAirBand.High)).And.Member((ScoutFlight, GroundAirRole.Recon, GroundAirBand.Medium)));
         Refused(server.SubmitCommand(session, new RaiseAirGroupCommand(home.Id, "First", "tank-squad")), "nothing else");
         Refused(server.SubmitCommand(session, new RaiseArmyCommand(home.Id, "Army", new Dictionary<string, int> { [JetFlight] = 1 }, GroundPosture.Attack)), "airfield");
 

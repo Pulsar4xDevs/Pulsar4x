@@ -47,6 +47,7 @@ internal sealed class GroundAirbases
         Kit.SameLineIfFits(110, 10);
         Kit.Pill(flying ? "In battle" : group.Ready ? group.StandsBy ? "Standing by" : "Grounded" : group.ReadyAt != null ? "Getting ready" : "Cannot fly", colour);
         Kit.Wrapped($"{group.Aircraft} aircraft, {group.Design}. It {group.Doing}.", Kit.Text, Kit.SmallPx);
+        Kit.Small(Task(group.Role, group.Band));
         if (group.Rating.Problem.Length > 0)
             Kit.Wrapped(group.Rating.Problem, Kit.Warning, Kit.SmallPx);
         else
@@ -58,7 +59,12 @@ internal sealed class GroundAirbases
         bool stands = group.StandsBy;
         if (Kit.Toggle("stands-by", "Flies to battles in reach", ref stands))
             order(new SetAirGroupStandbyCommand(airbase.ColonyId, group.Number, stands));
-        Kit.Tip("When the fighting of a battle begins it is over the field, and attacks what your troops there have spotted. Forward observers bring it in more exactly.");
+        Kit.Tip("When the fighting of a battle begins it is over the field. " + group.Role switch
+        {
+            GroundAirRole.Fighter => "It circles there, and fights the enemy's fighters, his scouts, and what comes to attack your troops.",
+            GroundAirRole.Recon => "It circles there, finds enemies that your troops do not see, and directs artillery and air attacks at them until it is driven off.",
+            _ => "It attacks what your troops there have spotted. Forward observers and scouts bring it in more exactly.",
+        });
         if (group.Bases.Count > 0)
         {
             Kit.SameLineIfFits(290, 12);
@@ -94,6 +100,7 @@ internal sealed class GroundAirbases
         int picked = GroundForcesWindow.Pick("Aircraft", designs.Select((d, i) => (i, $"{d.Design.Members} x {d.Design.Name}{(d.Design.Yours ? " (yours)" : "")}")).ToList(), Math.Max(0, designs.FindIndex(d => d.Design.Id == Picked)), 240);
         var (offer, design) = designs[picked];
         Picked = design.Id;
+        Kit.Small(Task(offer.Role, offer.Band));
         if (offer.Rating.Problem.Length == 0)
             Kit.Small(Rating(offer.Rating));
         if (!forces.Raising.Free)
@@ -111,6 +118,14 @@ internal sealed class GroundAirbases
         Kit.EndCard();
     }
 
+    static string Task(GroundAirRole role, GroundAirBand band)
+        => $"Role: {GroundSymbols.RoleName(role)}. Flies {GroundSymbols.BandName(band)} over a battlefield" + band switch
+        {
+            GroundAirBand.Low => ", where anti-aircraft guns and missiles reach it.",
+            GroundAirBand.Medium => ", where missiles reach it, and guns only just.",
+            _ => ", where only missiles reach it.",
+        };
+
     static string Rating(GroundAirRating rating)
-        => $"Attacks up to {rating.RadiusKm:N0} km away at {rating.SpeedMs * 3.6:N0} km/h" + (Math.Abs(rating.Load - 1) > 0.005 ? $", with {rating.Load:P0} of its usual munitions" : "");
+        => $"Flies to battles up to {rating.RadiusKm:N0} km away at {rating.SpeedMs * 3.6:N0} km/h" + (Math.Abs(rating.Load - 1) > 0.005 ? $", with {rating.Load:P0} of its usual munitions" : "");
 }

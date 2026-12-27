@@ -342,15 +342,15 @@ internal sealed partial class GroundCombatProjector
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
-                { Observer = s.Landing.ObserverId is { } by ? places[by] : -1, Profile = s.Landing.Profile }).ToList(),
+                { Observer = OnGround(s.Landing.ObserverId, places), AirObserver = InAir(s.Landing.ObserverId, report), Profile = s.Landing.Profile }).ToList(),
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Homes = homes, Air = air, Sorties = sorties,
             Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data),
             BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
-            Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, s.ObserverId is { } by ? places[by] : -1,
-                s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM)).ToList(),
+            Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, OnGround(s.ObserverId, places),
+                s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
         };
     }
 

@@ -365,6 +365,15 @@ namespace Pulsar4X.Blueprints
         public double LeastAirKgM3 { get; set; }
         /// <summary>Lift only: how fast the aircraft flies.</summary>
         public double AirSpeedMs { get; set; }
+        /// <summary>Lift only: the highest that the aircraft flies over a battlefield.</summary>
+        public GroundAirBand Ceiling { get; set; } = GroundAirBand.High;
+        /// <summary>
+        /// Gun of an aircraft only: how far it reaches other aircraft, for which it has <see cref="AirRounds"/>, <see cref="AirHitChance"/> and
+        /// <see cref="AirDeterrence"/>. One with no <see cref="RangeM"/> is of use for nothing else, and an aircraft with only such guns is a fighter.
+        /// </summary>
+        public double AirToAirRangeM { get; set; }
+        /// <summary>Gun only: what is left of its chance to hit aircraft, by <see cref="GroundAirBand"/>, the lowest first. 0: it does not fire at them there. Empty: the same in all.</summary>
+        public List<double> AirBandShare { get; set; } = new();
         /// <summary>Gun only: how far it reaches aircraft. 0: it does not fire at them. One with no <see cref="RangeM"/> fires at nothing else.</summary>
         public double AirRangeM { get; set; }
         /// <summary>Gun only: how many rounds it gets off at a sortie that comes within its reach.</summary>
@@ -377,6 +386,8 @@ namespace Pulsar4X.Blueprints
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
         public double SpotsShare { get; set; }
+        /// <summary>The same for the ground below an aircraft: cameras that look down from far away. 0: from the air it sees no further than <see cref="SpotsShare"/>.</summary>
+        public double AirSpotsShare { get; set; }
         /// <summary>
         /// Thermal sights and their like: the share of ordinary smoke that its unit sees through, 0 to 1. 0 for optics that only magnify. The best
         /// component counts. Smoke that <see cref="GroundRoundBlueprint.BlocksThermal"/> hides things from it as from anybody.

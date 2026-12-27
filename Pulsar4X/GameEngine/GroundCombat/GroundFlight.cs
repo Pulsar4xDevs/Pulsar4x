@@ -47,6 +47,23 @@ public static class GroundFlight
     public static bool IsAirGroup(GroundGroupBlueprint group, ModDataStore data)
         => group.Members.Keys.Any(m => data.GroundDesigns.TryGetValue(m, out var design) && IsAircraft(design, data));
 
+    /// <summary>What an aircraft of these parts flies for: one with any gun, rack or pod for the ground attacks it, one with only weapons for the air is a fighter, and one with none looks.</summary>
+    internal static GroundAirRole RoleOf(IReadOnlyCollection<GroundComponentBlueprint> parts)
+        => parts.Any(p => p.Kind == GroundComponentKind.Gun && p.RangeM > 0) ? GroundAirRole.Strike : parts.Any(p => p.Kind == GroundComponentKind.Gun && p.AirToAirRangeM > 0) ? GroundAirRole.Fighter : GroundAirRole.Recon;
+
+    /// <summary>What a whole group flies for, and how high: what the first in the order of <see cref="GroundAirRole"/> of its aircraft does, and no higher than all of them can.</summary>
+    public static (GroundAirRole Role, GroundAirBand Band) TaskOf(IEnumerable<string> designs, ModDataStore data)
+    {
+        var all = designs.Select(d => data.GroundDesigns[d].Components.Select(c => data.GroundComponents[c]).ToList()).ToList();
+        var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
+        if (all.Count == 0 || rules == null)
+            return default;
+        var role = all.Min(RoleOf);
+        var wanted = role switch { GroundAirRole.Fighter => rules.FighterBand, GroundAirRole.Recon => rules.ReconBand, _ => GroundAirBand.Low };
+        var ceiling = all.SelectMany(parts => parts).Where(p => p.Lift != GroundLiftKind.None).Min(p => p.Ceiling);
+        return (role, wanted < ceiling ? wanted : ceiling);
+    }
+
     public static FlightRating Rate(GroundDesignBlueprint design, ModDataStore data, FlightWorld world)
         => Rate(design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world);
 

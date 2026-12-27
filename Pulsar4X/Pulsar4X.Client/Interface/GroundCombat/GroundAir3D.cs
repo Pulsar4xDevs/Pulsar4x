@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Pulsar4X.Api;
 
@@ -6,15 +8,19 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// The way of a sortie over the field. A clash keeps in which beat it came, attacked or was hit, and not where it was in between: it circles off to the side it
-/// came from until it is called in, runs in through its last beat, lets go of what it has at <see cref="Release"/>, and turns away. Who is shot down falls out of
-/// its run.
+/// came from until it is called in, runs in through its last beat, lets go of what it has at <see cref="Release"/>, and turns away. Fighters and scouts have a
+/// place for each beat (<see cref="GroundSortieView.Path"/>), and fly from one to the next; a fighter that fires at another aircraft turns towards it for that.
+/// Who is shot down falls out of its way.
 /// </summary>
 public static class GroundAir3D
 {
     /// <summary>Shares of the beat of its attack: when it is nearest to its target, when the first of those that are hit begins to fall, and how long that takes.</summary>
     public const float Release = 0.5f, Falls = 0.34f, FallsFor = 0.22f;
 
-    const float OutM = 3400, CircleM = 420, HighM = 650;
+    const float OutM = 3400, CircleM = 420;
+
+    /// <summary>How high each layer of the air is drawn: nearer together than they are, to be in one picture with the ground.</summary>
+    static float HighM(GroundAirBand band) => band switch { GroundAirBand.Low => 650, GroundAirBand.Medium => 1100, _ => 1600 };
 
     /// <summary>An aircraft at a moment.</summary>
     /// <param name="Fall">How far it has fallen, 0 to 1; -1 for one that flies.</param>
@@ -28,12 +34,42 @@ public static class GroundAir3D
     static Vector3 Waits(GroundRelief relief, GroundSortieView sortie, Vector2 objective)
     {
         var at = new Vector3(objective, 0) + Way(sortie.FromDeg) * OutM;
-        return relief.On(Math.Clamp(at.X, -300, relief.LengthM + 300), Math.Clamp(at.Y, -300, relief.WidthM + 300), HighM);
+        return Over(relief, at.X, at.Y, GroundAirBand.Low);
+    }
+
+    /// <summary>In a layer of the air, and not far off the map.</summary>
+    static Vector3 Over(GroundRelief relief, double x, double y, GroundAirBand band) => relief.On((float)Math.Clamp(x, -300, relief.LengthM + 300), (float)Math.Clamp(y, -300, relief.WidthM + 300), HighM(band));
+
+    /// <summary>A fighter or a scout on its way over the battlefield.</summary>
+    static Vector3 Circles(GroundRelief relief, GroundSortieView sortie, double beats)
+    {
+        int beat = (int)Math.Floor(beats), i = beat - sortie.Beat;
+        float t = (float)(beats - beat);
+        Vector3 Point(int n)
+        {
+            var place = sortie.Path[Math.Clamp(n, 0, sortie.Path.Count - 1)];
+            return Over(relief, place.XM, place.YM, place.Band);
+        }
+        Vector3 a = Point(i), b = Point(i + 1);
+        var at = Bent(a, a + (b - Point(i - 1)) / 6, b - (Point(i + 2) - a) / 6, b, t);
+        // Home again at the end of its last beat.
+        if (beat >= sortie.EndBeat && t > Release)
+            at += Way(sortie.FromDeg) * (3800 * MathF.Pow((t - Release) / (1 - Release), 2));
+        foreach (var fight in sortie.Fights)
+            if (fight.Beat == beat)
+            {
+                // It is there when the first begin to fall, and turns about whom it fights.
+                float near = MathF.Pow(MathF.Sin(MathF.PI * (t < 0.4f ? t / 0.8f : 0.5f + (t - 0.4f) / 1.2f)), 2), turn = sortie.Air * 2.4f + t * 2 * MathF.Tau;
+                return Vector3.Lerp(at, Over(relief, fight.XM, fight.YM, sortie.Path[0].Band) + 120 * new Vector3(MathF.Cos(turn), MathF.Sin(turn), 0.3f), near);
+            }
+        return at;
     }
 
     /// <summary>Where the first of a sortie is, in beats since the start of the clash. From its coming to the end of its last beat.</summary>
     public static Vector3 Lead(GroundRelief relief, GroundSortieView sortie, GroundLift lift, Vector2 objective, double beats)
     {
+        if (sortie.Loiters)
+            return Circles(relief, sortie, beats);
         Vector3 run = Way(sortie.FromDeg), middle = Waits(relief, sortie, objective), far = middle + run * 2600 + new Vector3(0, 0, 250);
         // It comes to the circle, and leaves it, where the circle goes the way that it flies.
         float turn = (float)((sortie.FromDeg + 90) * Math.PI / 180);
@@ -71,8 +107,8 @@ public static class GroundAir3D
         if (beats < sortie.Beat || beats >= sortie.EndBeat + 1)
             return null;
         int loss = number - (sortie.Aircraft - sortie.Lost.Count);
-        double falls = sortie.EndBeat + Falls + 0.04 * loss;
-        bool falling = loss >= 0 && beats >= falls;
+        double falls = loss >= 0 ? sortie.Lost[loss].Beat + Falls + 0.04 * loss : double.PositiveInfinity;
+        bool falling = beats >= falls;
         double when = falling ? falls : beats;
         Vector3 at = Lead(relief, sortie, lift, objective, when), next = Lead(relief, sortie, lift, objective, when + 0.004), then = Lead(relief, sortie, lift, objective, when + 0.03);
         var ahead = Vector3.Normalize(next - at);
@@ -99,6 +135,13 @@ public static class GroundAir3D
         return new Craft(place, nose, Upright(nose, Vector3.UnitZ * MathF.Cos(roll) + left * MathF.Sin(roll) + level * 0.2f), fall);
     }
 
+    /// <summary>The aircraft of a sortie that are fired at in a beat, by their numbers: those that come down in it first, and none that already has.</summary>
+    public static List<int> Targets(GroundSortieView sortie, int beat)
+    {
+        int stay = sortie.Aircraft - sortie.Lost.Count;
+        return Enumerable.Range(0, sortie.Aircraft).Where(n => n < stay || sortie.Lost[n - stay].Beat >= beat).OrderBy(n => n >= stay && sortie.Lost[n - stay].Beat == beat ? 0 : 1).ToList();
+    }
+
     static Vector3 Upright(Vector3 ahead, Vector3 up) => Vector3.Normalize(up - ahead * Vector3.Dot(up, ahead));
 
     /// <summary>Where one that is shot down comes to lie.</summary>
@@ -106,7 +149,7 @@ public static class GroundAir3D
     public static Vector3 Down(GroundRelief relief, GroundSortieView sortie, int loss, float size)
     {
         var lost = sortie.Lost[loss];
-        float turn = GroundRelief.Chance(sortie.Air * 17 + sortie.EndBeat, loss) * MathF.Tau;
+        float turn = GroundRelief.Chance(sortie.Air * 17 + lost.Beat, loss) * MathF.Tau;
         return relief.On(Math.Clamp((float)lost.XM + 12 * size * MathF.Cos(turn), 0, relief.LengthM), Math.Clamp((float)lost.YM + 12 * size * MathF.Sin(turn), 0, relief.WidthM));
     }
 }

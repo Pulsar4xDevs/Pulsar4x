@@ -9,8 +9,10 @@ using Pulsar4X.Engine;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// The aircraft over a clash. They are no groups on the field: a sortie comes, waits for somebody on the ground to call it in, runs in through
-/// the fire of the anti-aircraft guns, attacks once and goes home. Each air group has a random stream of its own for each beat.
+/// The aircraft over a clash, each sortie at a place over the map and in a layer of the air. One that attacks the ground waits near by for
+/// somebody to call it in, runs in through fighters and the fire of the anti-aircraft guns, attacks once and goes home. Fighters and scouts
+/// circle over the battlefield until their time is up: fighters meet the enemy's aircraft, and scouts watch the ground
+/// (<see cref="SpottedFromAir"/>). Each air group has random streams of its own for each beat.
 /// </summary>
 internal sealed partial class ClashState
 {
@@ -19,6 +21,12 @@ internal sealed partial class ClashState
         public required ClashAir Air;
         public required ClashRunner.Piece[] Pieces;
         public required GroundCondition[] Conditions;
+        public required GroundAirRole Role;
+        public required GroundAirBand Band;
+        /// <summary>Where one that circles is, and where it was a beat before.</summary>
+        public Vec2d At, From;
+        /// <summary>It has met other aircraft in this beat, and meets no more.</summary>
+        public bool Fought;
         /// <summary>What its base still holds for it, and what the sortie that is out has aboard.</summary>
         public SortedDictionary<string, int> Store = new(StringComparer.Ordinal), Aboard = new(StringComparer.Ordinal);
         public int Sorties, NextBeat;
@@ -30,6 +38,8 @@ internal sealed partial class ClashState
 
         public IEnumerable<int> Flying => (Out ?? Enumerable.Range(0, Pieces.Length)).Where(m => (Conditions[m] & GroundCondition.Out) == 0);
         public IEnumerable<int> Armed => Flying.Where(m => Usable(Conditions[m]));
+        /// <summary>It is over the battlefield, and stays there.</summary>
+        public bool Circles => Role != GroundAirRole.Strike && Since != null && Flying.Any();
     }
 
     readonly Flight[] _flights;
@@ -37,7 +47,8 @@ internal sealed partial class ClashState
     Flight FlightOf(ClashAir air)
     {
         var members = air.Group.Members.SelectMany(m => Enumerable.Repeat((Piece: _runner.PieceOf(m.DesignId), m.Condition), m.Count)).ToList();
-        var flight = new Flight { Air = air, Pieces = members.Select(m => m.Piece).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(), NextBeat = air.ArrivesAtBeat };
+        var (role, band) = GroundFlight.TaskOf(air.Group.Members.Select(m => m.DesignId), _runner.Data);
+        var flight = new Flight { Air = air, Role = role, Band = band, Pieces = members.Select(m => m.Piece).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(), NextBeat = air.ArrivesAtBeat };
         foreach (var (what, count) in air.Group.Ammo)
             flight.Store[what] = count;
         return flight;
@@ -53,7 +64,7 @@ internal sealed partial class ClashState
             Members = f.Pieces.Zip(f.Conditions).GroupBy(m => (m.First.Id, m.Second)).OrderBy(m => m.Key.Id, StringComparer.Ordinal).ThenBy(m => m.Key.Second)
                 .Select(m => new GroupMembers(m.Key.Id, m.Key.Second, m.Count())).ToList(),
             Ammo = f.Store,
-        }, f.Sorties);
+        }, f.Sorties) { Role = f.Role };
     }
 
     /// <summary>What the sorties do in this beat.</summary>
@@ -63,7 +74,20 @@ internal sealed partial class ClashState
             return;
         foreach (var f in _flights)
         {
-            if (f.Since == null && (_beat < f.NextBeat || f.Sorties >= f.Air.MostSorties || !TakeOff(f)))
+            f.Fought = false;
+            if (f.Since == null && _beat >= f.NextBeat && f.Sorties < f.Air.MostSorties)
+                TakeOff(f);
+        }
+        foreach (var f in _flights.Where(f => f.Circles))
+            Circle(f, rules);
+        foreach (var f in _flights)
+            if (Hunts(f))
+                Patrol(f, rules, new Pcg32Random(SeedTree.Derive(beatSeed, "patrol", f.Air.Id)));
+        foreach (var f in _flights.Where(f => f.Circles).ToList())
+            Stay(f, rules, new Pcg32Random(SeedTree.Derive(beatSeed, "loiter", f.Air.Id)));
+        foreach (var f in _flights)
+        {
+            if (f.Role != GroundAirRole.Strike || f.Since == null)
                 continue;
             if (AirCall(f) is not { } call)
             {
@@ -73,26 +97,194 @@ internal sealed partial class ClashState
             }
             var random = new Pcg32Random(SeedTree.Derive(beatSeed, "air", f.Air.Id));
             var run = Direction(f.Air.FromDeg);
-            if (Intercept(f, call.Target, run, rules, random))
+            _events.Add(new SortieMoved(_beat, f.Air.Id, call.Target.At + run * rules.RunM, call.Target.At, f.Band));
+            if (MeetsFighters(f, call.Target.At + run * rules.RunM, rules, beatSeed) && Intercept(f, call.Target, run, rules, random))
                 Attack(f, call.Target, call.Observer, run, rules, random);
             else
                 GoHome(f, attacked: false);
         }
+        // Whoever has fighters there now, with something to fire.
+        bool Has(int side) => _flights.Any(f => f.Air.Side == side && f.Role == GroundAirRole.Fighter && f.Circles);
+        var superiority = Has(0) == Has(1) ? ((int?)null, Has(0)) : (Has(0) ? 0 : 1, false);
+        if (superiority != _superiority)
+            _events.Add(new AirSuperiority(_beat, superiority.Item1, superiority.Item2));
+        _superiority = superiority;
     }
 
-    /// <summary>Loads the aircraft that can fight, and has them there. False when its base has not the fuel for them, or nothing for them to drop.</summary>
-    bool TakeOff(Flight f)
+    /// <summary>As the events so far tell it (<see cref="AirSuperiority"/>).</summary>
+    (int? Side, bool Contested) _superiority;
+
+    static double HeightM(GroundAirRulesBlueprint rules, GroundAirBand band) => rules.Bands[(int)band].HeightM;
+
+    // ----- over the battlefield -----
+
+    /// <summary>One more beat on its circle round the objective, that of fighters a little on their own side of it. It joins it from where it came.</summary>
+    void Circle(Flight f, GroundAirRulesBlueprint rules)
+    {
+        var from = Direction(f.Air.FromDeg);
+        var centre = _setup.ObjectiveM + from * (f.Role == GroundAirRole.Fighter ? rules.PatrolBackM : 0);
+        f.From = _beat == f.Since ? centre + from * rules.RunM : f.At;
+        f.At = centre + Direction(f.Air.FromDeg + rules.LoiterTurnDeg * (_beat - f.Since!.Value)) * rules.LoiterM;
+        _events.Add(new SortieMoved(_beat, f.Air.Id, f.From, f.At, f.Band));
+    }
+
+    /// <summary>It is free to fight other aircraft, and has something for it.</summary>
+    static bool Hunts(Flight f) => f.Role == GroundAirRole.Fighter && f.Circles && !f.Fought && HasForAir(f);
+
+    static bool HasForAir(Flight f) => f.Armed.Any(m => f.Pieces[m].Weapons.Any(w => w.Gun.AirToAirRangeM > 0 && Aboard(f, w) != null));
+
+    /// <summary>A fighter looks for those that circle for the enemy: for its fighters first, and then for the nearest.</summary>
+    void Patrol(Flight f, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        var enemy = _flights.Where(e => e.Air.Side != f.Air.Side && e.Circles && !e.Fought).OrderBy(e => e.Role).ThenBy(e => (e.At - f.At).Length).FirstOrDefault();
+        if (enemy != null && random.NextDouble() < rules.Bands[(int)enemy.Band].InterceptChance)
+            Dogfight(f, enemy, (f.At + enemy.At) * 0.5, rules, random);
+    }
+
+    /// <summary>
+    /// The enemy's fighters that have not met anybody in this beat may catch a sortie as it begins its run in. Those that its own side's
+    /// fighters keep busy cannot: that is what an escort is for. False when it does not go on.
+    /// </summary>
+    bool MeetsFighters(Flight f, Vec2d at, GroundAirRulesBlueprint rules, ulong beatSeed)
+    {
+        foreach (var fighter in _flights)
+        {
+            if (fighter.Air.Side == f.Air.Side || !Hunts(fighter))
+                continue;
+            var random = new Pcg32Random(SeedTree.Derive(beatSeed, "intercept", fighter.Air.Id));
+            if (random.NextDouble() < rules.Bands[(int)f.Band].InterceptChance && !Dogfight(fighter, f, at, rules, random))
+                return false;
+        }
+        return f.Armed.Any();
+    }
+
+    /// <summary>Two sorties meet, and each fires at the other at the same time, if it can. False when the second does not go on with what it was about.</summary>
+    bool Dogfight(Flight one, Flight other, Vec2d at, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        one.Fought = other.Fought = true;
+        int came = one.Flying.Count(), met = other.Flying.Count();
+        var first = Volley(one, other, rules, random);
+        var second = Volley(other, one, rules, random);
+        double calm = Land(one, other, first, at, random), counter = Land(other, one, second, at, random);
+        if (second.Count > 0)
+            GoesOn(one, came, counter, -other.Air.Id, at, rules, random);
+        return GoesOn(other, met, calm, -one.Air.Id, at, rules, random);
+    }
+
+    /// <summary>What the aircraft of a sortie fire at those of another before either is hit.</summary>
+    List<(ClashRunner.Weapon Weapon, ClashRunner.Shell Shell, int Planes, int Rounds, int Hits, int View, int Band)> Volley(Flight f, Flight at, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        var fired = new List<(ClashRunner.Weapon, ClashRunner.Shell, int, int, int, int, int)>();
+        var target = at.Pieces[at.Flying.First()];
+        double faster = Math.Clamp(f.Air.SpeedMs / at.Air.SpeedMs, 1 / rules.MostSpeedAdvantage, rules.MostSpeedAdvantage), fast = at.Air.SpeedMs / rules.TrackingMs;
+        foreach (var kind in f.Armed.GroupBy(m => f.Pieces[m]).OrderBy(k => k.Key.Id, StringComparer.Ordinal))
+            foreach (var weapon in kind.Key.Weapons.OrderByDescending(w => w.Gun.AirToAirRangeM))
+            {
+                var gun = weapon.Gun;
+                double range = gun.AirToAirRangeM / 2;
+                if (range <= 0 || Aboard(f, weapon) == null)
+                    continue;
+                // Fighters turn about each other; the rest are caught from behind or abeam.
+                int view = at.Role == GroundAirRole.Fighter ? new[] { 0, 2, 3, 4 }[random.Next(4)] : random.Next(3) == 0 ? 2 : 3;
+                var (shell, band) = weapon.Shells.Where(s => f.Aboard.GetValueOrDefault(s.Round.UniqueID) > 0).Select(s => (Shell: s, Band: BandOf(s.Round, range)))
+                    .MaxBy(s => DuelOf(s.Shell, target).Worth[view, s.Band]);
+                string round = shell.Round.UniqueID;
+                int rounds = Math.Min(kind.Count() * gun.AirRounds, f.Aboard[round]);
+                double chance = gun.AirHitChance > 0 ? gun.AirHitChance
+                    : HitChance(view == 2 ? target.SideM2 : view == 4 ? target.TopM2 : target.FrontM2, gun, shell.Round, range, person: false, moved: false, _rules) / (1 + fast * fast);
+                f.Aboard[round] -= rounds;
+                fired.Add((weapon, shell, kind.Count(), rounds, Binomial(rounds, Math.Min(1, chance * faster), random.NextDouble()), view, band));
+            }
+        return fired;
+    }
+
+    /// <summary>What was fired gets there.</summary>
+    /// <returns>The chance that those it was fired at do not take fright.</returns>
+    double Land(Flight f, Flight at, List<(ClashRunner.Weapon Weapon, ClashRunner.Shell Shell, int Planes, int Rounds, int Hits, int View, int Band)> fired, Vec2d place, Pcg32Random random)
+    {
+        double calm = 1;
+        foreach (var (weapon, shell, planes, rounds, hits, view, band) in fired)
+        {
+            calm *= Math.Pow(1 - weapon.Gun.AirDeterrence, planes);
+            _events.Add(new SortieFired(_beat, f.Air.Id, at.Air.Id, shell.Round.UniqueID, rounds, hits, weapon.Gun.AirToAirRangeM / 2, place));
+            HitAircraft(at, at.Flying.ToList(), shell, hits, view, band, -f.Air.Id, place, random);
+        }
+        return calm;
+    }
+
+    /// <summary>
+    /// Whether what is left of a sortie after fire at it goes on. If not, that is told when some of it are left, and one that circles goes home.
+    /// </summary>
+    /// <param name="came">How many of them there were before the fire.</param>
+    /// <param name="calm">The chance that the fire alone does not make them turn away.</param>
+    /// <param name="by">Whose fire was worst, as <see cref="SortieDrivenOff"/> has it, or null when nobody fired.</param>
+    bool GoesOn(Flight f, int came, double calm, int? by, Vec2d at, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        int left = f.Flying.Count();
+        bool goesOn = left > 0;
+        if (goesOn && by is { } worst && random.NextDouble() < 1 - calm * (1 - rules.BreakOffPerLoss * (came - left) / came))
+        {
+            _events.Add(new SortieDrivenOff(_beat, f.Air.Id, worst, at));
+            goesOn = false;
+        }
+        if (!goesOn && f.Role != GroundAirRole.Strike)
+            GoHome(f, attacked: false);
+        return goesOn;
+    }
+
+    /// <summary>The guns below fire at one that circles where it came nearest to them in this beat. It goes home when its time or its ammunition is up.</summary>
+    void Stay(Flight f, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        var way = f.At - f.From;
+        double length = way.Length, high = HeightM(rules, f.Band);
+        var heading = Towards(f.From, f.At);
+        int came = f.Flying.Count();
+        var (calm, worst) = AntiAir(f, g => (f.From + heading * Math.Clamp(Dot(g.At - f.From, heading), 0, length), high), heading, rules.LoiterFireShare, rules, random);
+        if (GoesOn(f, came, calm, worst, f.At, rules, random) && (_beat - f.Since >= rules.LoiterBeats || f.Role == GroundAirRole.Fighter && !HasForAir(f)))
+            GoHome(f, attacked: false);
+    }
+
+    /// <summary>
+    /// The scouts of a side in the air that see a group best, and the chance that they find it in a beat; none when nothing that has the gear
+    /// for it is near enough, or the ground, or thick smoke over the group, is in the way.
+    /// </summary>
+    (Flight? By, double Chance) SpottedFromAir(int side, Group g)
+    {
+        (Flight? By, double Chance) best = default;
+        foreach (var f in _flights)
+        {
+            if (f.Air.Side != side || !f.Circles || _runner.Rules.Air is not { } rules)
+                continue;
+            var observers = f.Flying.Select(m => f.Pieces[m]).Where(p => p.Observer).ToList();
+            if (observers.Count == 0)
+                continue;
+            double haze = 100 * HazeOver(g, observers.Max(p => p.SmokeSeeThrough));
+            if (_rules.Smoke.BlocksSightAt > 0 && haze >= _rules.Smoke.BlocksSightAt)
+                continue;
+            double high = HeightM(rules, f.Band), level = (g.At - f.At).Length;
+            double reach = SpottedFromM(g) * observers.Max(p => p.AirSight) * GroundBeams.Share(_rules.Smoke.SightShare, haze);
+            double chance = 1 - Math.Sqrt(level * level + high * high) / reach;
+            if (chance > best.Chance && _terrain.Shown(f.At, high, g.At, g.Looks.TallM).OfB > 0)
+                best = (f, chance);
+        }
+        return best;
+    }
+
+    // ----- sorties -----
+
+    /// <summary>Loads the aircraft that can fight, and has them there. Not when its base has not the fuel for them, or nothing for them to fire or drop; scouts need nothing.</summary>
+    void TakeOff(Flight f)
     {
         int fuel = (int)Math.Ceiling(f.Armed.Count() * f.Air.FuelKgPerAircraft);
         if (!f.Armed.Any() || f.Store.GetValueOrDefault(ClashRunner.Fuel) < fuel)
-            return false;
+            return;
         var load = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var (round, rounds) in f.Armed.SelectMany(m => f.Pieces[m].Magazine))
             load[round] = load.GetValueOrDefault(round) + rounds;
         foreach (string round in load.Keys.ToList())
             load[round] = Math.Min((int)Math.Round(load[round] * f.Air.Load), f.Store.GetValueOrDefault(round));
-        if (load.Values.Sum() == 0)
-            return false;
+        if (load.Values.Sum() == 0 && f.Role != GroundAirRole.Recon)
+            return;
         foreach (var (round, rounds) in load)
             f.Store[round] = f.Store.GetValueOrDefault(round) - rounds;
         if (fuel > 0)
@@ -102,7 +294,6 @@ internal sealed partial class ClashState
         f.Since = _beat;
         f.Sorties++;
         _events.Add(new SortieArrived(_beat, f.Air.Id, f.Sorties, f.Armed.Count(), f.Air.FromDeg));
-        return true;
     }
 
     /// <summary>What it still has aboard goes back to the base with those who get there.</summary>
@@ -124,14 +315,14 @@ internal sealed partial class ClashState
     /// The enemy that it is called in on: one that a forward observer sees when there is any, and then the largest, a vehicle counting as three
     /// people. None near its own side's groups.
     /// </summary>
-    (Group Target, Group? Observer)? AirCall(Flight f)
+    (Group Target, int? Observer)? AirCall(Flight f)
         => _groups.Where(g => g.Side != f.Air.Side && g.InFight && g.Spotted && g.Alive.Count > 0 && !DangerClose(f.Air.Side, g.At, 0) && f.Armed.Any(m => HasUse(f, m, g)))
             .Select(g => (Target: g, Observer: ObserverOf(f.Air.Side, g))).OrderByDescending(t => t.Observer != null)
-            .ThenByDescending(t => t.Target.Alive.Sum(m => t.Target.Pieces[m].IsPerson ? 1 : 3)).Select(t => ((Group, Group?)?)t).FirstOrDefault();
+            .ThenByDescending(t => t.Target.Alive.Sum(m => t.Target.Pieces[m].IsPerson ? 1 : 3)).Select(t => ((Group, int?)?)t).FirstOrDefault();
 
     /// <summary>An aircraft has something aboard that can be used on a group.</summary>
     static bool HasUse(Flight f, int member, Group target)
-        => f.Pieces[member].Weapons.Any(w => Aboard(f, w) != null && (!FromAbove(w) || target.Alive.Any(m => !target.Pieces[m].IsPerson)));
+        => f.Pieces[member].Weapons.Any(w => w.Gun.RangeM > 0 && Aboard(f, w) != null && (!FromAbove(w) || target.Alive.Any(m => !target.Pieces[m].IsPerson)));
 
     static ClashRunner.Shell? Aboard(Flight f, ClashRunner.Weapon weapon) => weapon.Shells.FirstOrDefault(s => f.Aboard.GetValueOrDefault(s.Round.UniqueID) > 0);
 
@@ -140,39 +331,54 @@ internal sealed partial class ClashState
     // ----- the run in -----
 
     /// <summary>
-    /// Every group on the ground with guns or missiles for it fires at the sortie where it comes nearest to them. An aircraft that loses its
-    /// engine, its wings or its crew comes down. False when none that can attack is left, or when the rest turn away.
+    /// Every group on the ground with guns or missiles for it fires at the sortie where it comes nearest to them. False when none that can
+    /// attack is left, or when the rest turn away.
     /// </summary>
     /// <param name="run">From the target back along the way it comes.</param>
     bool Intercept(Flight f, Group target, Vec2d run, GroundAirRulesBlueprint rules, Pcg32Random random)
     {
-        int came = f.Flying.Count(), worst = -1;
-        double calm = 1, worstFear = 0;
+        int came = f.Flying.Count();
         double dive = rules.DiveDeg * Math.PI / 180, near = rules.AttackRangeM * Math.Cos(dive), low = rules.AttackRangeM * Math.Sin(dive);
+        var (calm, worst) = AntiAir(f, g =>
+        {
+            double along = Math.Clamp(Dot(g.At - target.At, run), near, rules.RunM);
+            return (target.At + run * along, low + (HeightM(rules, f.Band) - low) * (along - near) / Math.Max(1, rules.RunM - near));
+        }, run * -1, 1, rules, random);
+        return GoesOn(f, came, calm, worst, target.At + run * near, rules, random) && f.Armed.Any();
+    }
+
+    /// <summary>The fire of all on the ground that have guns or missiles for a sortie, reach as high as it is and see it.</summary>
+    /// <param name="nearest">Where on its way it is nearest to a group, and how high it is there.</param>
+    /// <param name="fireShare">Of the rounds that their guns get off at a run in.</param>
+    /// <returns>The chance that the fire alone does not make it turn away, and the group whose fire was worst, or null when nobody fired.</returns>
+    (double Calm, int? Worst) AntiAir(Flight f, Func<Group, (Vec2d At, double HighM)> nearest, Vec2d heading, double fireShare, GroundAirRulesBlueprint rules, Pcg32Random random)
+    {
+        int? worst = null;
+        double calm = 1, worstFear = 0;
         foreach (var g in _groups)
         {
-            if (g.Side == f.Air.Side || !g.Holds || Pinned(g))
+            if (g.Side == f.Air.Side || !g.Holds || Pinned(g) || !g.Guns.Any(p => p.IsAntiAir))
                 continue;
-            // Where on its run it is nearest, and how high it is there.
-            double along = Math.Clamp(Dot(g.At - target.At, run), near, rules.RunM);
-            var at = target.At + run * along;
-            double high = low + (rules.HeightM - low) * (along - near) / Math.Max(1, rules.RunM - near);
+            var (at, high) = nearest(g);
             double level = (g.At - at).Length, range = Math.Sqrt(level * level + high * high);
-            double haze = HazeOver(g);
+            double haze = HazeOver(g, g.SmokeSeeThrough);
+            // The lower it is, the sooner a ridge hides it.
+            bool shown = _terrain.Shown(g.At, g.Looks.TallM, at, high).OfB > 0;
             foreach (var piece in g.Guns)
                 foreach (var weapon in piece.Weapons)
                 {
                     var gun = weapon.Gun;
                     var flying = f.Flying.ToList();
-                    if (gun.AirRangeM <= 0 || flying.Count == 0)
+                    double bandShare = gun.AirBandShare.Count == 0 ? 1 : gun.AirBandShare[(int)f.Band];
+                    if (gun.AirRangeM <= 0 || bandShare <= 0 || !shown || flying.Count == 0)
                         continue;
                     // Seen from as far as its size and their sights allow, and less far through smoke.
                     double seen = rules.SpotRangeM * flying.Max(m => f.Pieces[m].Visibility) * g.Sight * (1 - haze);
                     if (range > Math.Min(gun.AirRangeM, seen))
                         continue;
                     int guns = g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m]));
-                    double share = (Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1) * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
-                    double ahead = -Dot(Towards(at, g.At), run);
+                    double share = fireShare * (Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1) * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
+                    double ahead = Dot(Towards(at, g.At), heading);
                     int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
                     var aimedAt = f.Pieces[flying[random.Next(flying.Count)]];
                     var best = weapon.Shells.Where(s => g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0 && s.Round.Smoke <= 0)
@@ -186,54 +392,53 @@ internal sealed partial class ClashState
                     double fast = f.Air.SpeedMs / rules.TrackingMs;
                     double chance = gun.AirHitChance > 0 ? gun.AirHitChance
                         : HitChance(view == 2 ? aimedAt.SideM2 : aimedAt.FrontM2, gun, round, range, person: false, g.Moved, _rules) / (1 + fast * fast);
-                    int hits = Binomial(rounds, chance * (1 - (1 - _rules.Smoke.HitShare) * haze), random.NextDouble());
+                    int hits = Binomial(rounds, Math.Min(1, chance * bandShare) * (1 - (1 - _rules.Smoke.HitShare) * haze), random.NextDouble());
                     g.Ammo[round.UniqueID] -= rounds;
                     _events.Add(new AirFired(_beat, g.Start.Id, f.Air.Id, round.UniqueID, rounds, hits, range));
                     double fear = 1 - Math.Pow(1 - gun.AirDeterrence, guns * share);
                     calm *= 1 - fear;
                     if (fear > worstFear)
                         (worstFear, worst) = (fear, g.Start.Id);
-                    for (int i = 0; i < hits && flying.Count > 0; i++)
-                    {
-                        int member = flying[random.Next(flying.Count)];
-                        var duel = DuelOf(best.Shell, f.Pieces[member]);
-                        _coarse |= duel.Coarse;
-                        var row = duel.Rows[view, best.Band];
-                        var (effect, shot) = row.DrawShot(random.NextDouble());
-                        var before = f.Conditions[member];
-                        var after = GroundConditions.Add(before, effect);
-                        // What cannot stay up is lost with all in it.
-                        bool down = (after & (GroundCondition.Out | GroundCondition.MobilityOut)) != 0;
-                        if (down)
-                            after |= GroundCondition.Out | GroundCondition.Catastrophic;
-                        f.Conditions[member] = after;
-                        _events.Add(new SortieHit(_beat, f.Air.Id, g.Start.Id, f.Pieces[member].Id, before, after, new HitShot(round.UniqueID, row.Aspect, row.Exposure, best.Band, shot, effect)));
-                        if (!down)
-                            continue;
-                        // With all that it had aboard.
-                        foreach (string what in f.Aboard.Keys.ToList())
-                            f.Aboard[what] = f.Aboard[what] * (flying.Count - 1) / flying.Count;
-                        flying.Remove(member);
-                        _events.Add(new SortieShotDown(_beat, f.Air.Id, g.Start.Id, f.Pieces[member].Id, at));
-                    }
+                    HitAircraft(f, flying, best.Shell, hits, view, best.Band, g.Start.Id, at, random);
                 }
         }
-        int left = f.Flying.Count();
-        if (left == 0)
-            return false;
-        if (worst >= 0 && random.NextDouble() < 1 - calm * (1 - rules.BreakOffPerLoss * (came - left) / came))
-        {
-            _events.Add(new SortieDrivenOff(_beat, f.Air.Id, worst, target.At + run * near));
-            return false;
-        }
-        return f.Armed.Any();
+        return (calm, worst);
     }
 
-    /// <summary>The smoke that a group has over itself when it looks up, 0 to 1. Thermal sights see through some of the ordinary kind.</summary>
-    double HazeOver(Group g)
+    /// <summary>Hits on a sortie, drawn from the duel tables. An aircraft that loses its engine, its wings or its crew comes down.</summary>
+    /// <param name="by">As for a <see cref="SortieHit"/>.</param>
+    void HitAircraft(Flight f, List<int> flying, ClashRunner.Shell shell, int hits, int view, int band, int by, Vec2d at, Pcg32Random random)
+    {
+        for (int i = 0; i < hits && flying.Count > 0; i++)
+        {
+            int member = flying[random.Next(flying.Count)];
+            var duel = DuelOf(shell, f.Pieces[member]);
+            _coarse |= duel.Coarse;
+            var row = duel.Rows[view, band];
+            var (effect, shot) = row.DrawShot(random.NextDouble());
+            var before = f.Conditions[member];
+            var after = GroundConditions.Add(before, effect);
+            // What cannot stay up is lost with all in it.
+            bool down = (after & (GroundCondition.Out | GroundCondition.MobilityOut)) != 0;
+            if (down)
+                after |= GroundCondition.Out | GroundCondition.Catastrophic;
+            f.Conditions[member] = after;
+            _events.Add(new SortieHit(_beat, f.Air.Id, by, f.Pieces[member].Id, before, after, new HitShot(shell.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+            if (!down)
+                continue;
+            // With all that it had aboard.
+            foreach (string what in f.Aboard.Keys.ToList())
+                f.Aboard[what] = f.Aboard[what] * (flying.Count - 1) / flying.Count;
+            flying.Remove(member);
+            _events.Add(new SortieShotDown(_beat, f.Air.Id, by, f.Pieces[member].Id, at));
+        }
+    }
+
+    /// <summary>The smoke over a group for whoever looks up or down through it, 0 to 1. Thermal sights see through some of the ordinary kind.</summary>
+    double HazeOver(Group g, double seeThrough)
     {
         int cell = _terrain.CellAt(g.At);
-        return Math.Min(1, (_smoke[cell] * (1 - g.SmokeSeeThrough) + _thermalSmoke[cell]) / 100);
+        return Math.Min(1, (_smoke[cell] * (1 - seeThrough) + _thermalSmoke[cell]) / 100);
     }
 
     int BandOf(GroundRoundBlueprint round, double range)
@@ -248,11 +453,11 @@ internal sealed partial class ClashState
     // ----- the attack -----
 
     /// <summary>One pass with all that is of use on the target. Then it goes home.</summary>
-    void Attack(Flight f, Group target, Group? observer, Vec2d run, GroundAirRulesBlueprint rules, Pcg32Random random)
+    void Attack(Flight f, Group target, int? observer, Vec2d run, GroundAirRulesBlueprint rules, Pcg32Random random)
     {
         bool attacked = false;
         foreach (var kind in f.Armed.GroupBy(m => f.Pieces[m]).OrderBy(k => k.Key.Id, StringComparer.Ordinal).ToList())
-            foreach (var weapon in kind.Key.Weapons)
+            foreach (var weapon in kind.Key.Weapons.Where(w => w.Gun.RangeM > 0))
             {
                 if (target.Alive.Count == 0)
                     break;
@@ -266,11 +471,11 @@ internal sealed partial class ClashState
     }
 
     /// <summary>Tells of an attack before the hits that it has just made, those after <paramref name="told"/> events.</summary>
-    void Tell(Flight f, Group target, Group? observer, ClashRunner.Shell shell, int rounds, int told, Vec2d at, IReadOnlyList<Vec2d> landed, double lethalM, double suppressionM,
+    void Tell(Flight f, Group target, int? observer, ClashRunner.Shell shell, int rounds, int told, Vec2d at, IReadOnlyList<Vec2d> landed, double lethalM, double suppressionM,
         AttackProfile profile = AttackProfile.Direct)
     {
         f.Aboard[shell.Round.UniqueID] -= rounds;
-        _events.Insert(told, new SortieAttacked(_beat, f.Air.Id, target.Start.Id, observer?.Start.Id, shell.Round.UniqueID, rounds, _events.Count - told, at, landed, lethalM, suppressionM) { Profile = profile });
+        _events.Insert(told, new SortieAttacked(_beat, f.Air.Id, target.Start.Id, observer, shell.Round.UniqueID, rounds, _events.Count - told, at, landed, lethalM, suppressionM) { Profile = profile });
         CountMembers(target);
     }
 
@@ -278,7 +483,7 @@ internal sealed partial class ClashState
     double AimThroughSmoke(Group target) => 1 - (1 - _rules.Smoke.HitShare) * SmokeIn(_terrain.CellAt(target.At)) / 100;
 
     /// <summary>Missiles that look for a vehicle and come down on its roof.</summary>
-    bool OnTheRoof(Flight f, Group target, Group? observer, ClashRunner.Weapon weapon, int most, Pcg32Random random)
+    bool OnTheRoof(Flight f, Group target, int? observer, ClashRunner.Weapon weapon, int most, Pcg32Random random)
     {
         var vehicles = target.Alive.Where(m => !target.Pieces[m].IsPerson).ToList();
         if (Aboard(f, weapon) is not { } shell || vehicles.Count == 0)
@@ -297,7 +502,7 @@ internal sealed partial class ClashState
     /// Bombs and rockets come down round where the target was when it was called for, and hit whoever is there, by the rules of lobbed shells. Not
     /// when its own side is so near that their scatter could reach it.
     /// </summary>
-    bool Drop(Flight f, Group target, Group? observer, ClashRunner.Weapon weapon, int most, GroundAirRulesBlueprint rules, Pcg32Random random)
+    bool Drop(Flight f, Group target, int? observer, ClashRunner.Weapon weapon, int most, GroundAirRulesBlueprint rules, Pcg32Random random)
     {
         double scatterM = weapon.Gun.ScatterM * (observer != null ? _rules.IndirectFire.ObservedScatterShare : 1);
         var aim = AimPoint(target, rules.CallLagS, observer != null);
@@ -321,7 +526,7 @@ internal sealed partial class ClashState
     }
 
     /// <summary>Cannon fire in a dive: what it meets is the roof, or the side that is towards it, by how much of each it sees.</summary>
-    bool Strafe(Flight f, Group target, Group? observer, ClashRunner.Weapon weapon, int most, Vec2d run, GroundAirRulesBlueprint rules, Pcg32Random random)
+    bool Strafe(Flight f, Group target, int? observer, ClashRunner.Weapon weapon, int most, Vec2d run, GroundAirRulesBlueprint rules, Pcg32Random random)
     {
         double dive = rules.DiveDeg * Math.PI / 180, range = Math.Min(rules.AttackRangeM, weapon.Gun.RangeM), ahead = Dot(run, target.Facing);
         int dugIn = ahead >= _cosDugIn ? target.DugInLevel : 0, side = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
