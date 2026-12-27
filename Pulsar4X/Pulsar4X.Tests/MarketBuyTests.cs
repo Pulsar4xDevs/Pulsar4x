@@ -124,6 +124,32 @@ public class MarketBuyTests
         Assert.That(after.Bid, Is.EqualTo((seed + 2m) * (decimal)StockRules.ShortageBidCap));
     }
 
+    /// <summary>
+    /// ADA-494: a water rule's Buy below (MarketMin) is the player's buy limit. Earth's water runway
+    /// (<see cref="ColonyNeeds.HoldUnits"/>) is far above its stock, and the market used to bid for that runway as soon as
+    /// any water rule gave it a bid, so it bought water with the stock above the limit, even at a limit of 0.
+    /// </summary>
+    [TestCase(0)]
+    [TestCase(1)]
+    public void AWaterRule_WithStockAboveItsBuyBelow_BuysNoWater(long marketMin)
+    {
+        string water = ColonyNeeds.Good(_earth, ColonyNeeds.WaterId);
+        var cargo = _faction.Blob<FactionInfoDB>().Data.CargoGoods.GetAny(water)!;
+        var storage = _earth.Blob<CargoStorageDB>();
+        long WaterStock() => storage.GetUnitsStoredByDesign(cargo, false);
+        // Drunk down to half the runway: still far above the buy limit, but under the runway the market used to bid for.
+        long runway = ColonyNeeds.HoldUnits(_earth, water);
+        storage.RemoveCargoByUnit(cargo, WaterStock() - runway / 2);
+        Assert.That(WaterStock(), Is.GreaterThan(marketMin).And.LessThan(runway));
+
+        Run(StartMarketBuy(water, marketMin, 1));
+        for (int day = 0; day < 5; day++)
+        {
+            Assert.That(MarketBook.TryGet(_earth, water, out var listing) ? listing.BuyQuantity : 0, Is.EqualTo(0), $"no water bid on day {day}");
+            Run(@"{ ""days"": 1 }");
+        }
+    }
+
     [Test]
     public void APlayerPricedBid_IsLeftAlone()
     {
