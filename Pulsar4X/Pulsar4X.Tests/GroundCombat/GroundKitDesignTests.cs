@@ -31,10 +31,12 @@ public class GroundKitDesignTests
     public void TwoFactions()
     {
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _blue = FactionFactory.CreateBasicFaction(created.game, "Blue", "BLU", 0).Id;
@@ -78,6 +80,7 @@ public class GroundKitDesignTests
     {
         var data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", data);
+        RetiredRoster.AddTo(data);
         return data.GroundKitTemplates.Values.Where(t => t.Kind == "Weapon").SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
     }
 

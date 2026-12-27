@@ -22,10 +22,10 @@ public class GroundCustomHullTests
     {
         _data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
     }
 
-    /// <summary>The parts of a stock vehicle without its chassis.</summary>
-    List<string> PartsOf(string design) => _data.GroundDesigns[design].Components.Where(c => _data.GroundComponents[c].Kind != GroundComponentKind.Hull).ToList();
+    List<string> PartsOf(string design) => _data.GroundDesigns[design].Components.ToList();
 
     GroundDesignBlueprint Draft(GroundCustomHullSpec hull, IEnumerable<string> parts) => GroundDesigner.Draft(new GroundDesignSpec("Test", "", parts.ToList(), 1) { CustomHull = hull }, _data, "test", 1);
 
@@ -34,7 +34,7 @@ public class GroundCustomHullTests
     static readonly string[] _vehicles =
     {
         "tank", "light-scout-tank", "heavy-tank", "anti-tank-gun", "supply-truck", "field-howitzer", "self-propelled-howitzer", "troop-carrier", "troop-truck", "ambulance", "recovery-truck",
-        "attack-jet", "attack-rotorcraft", "lift-gunship", "fighter-jet", "recon-jet", "lift-interceptor", "lift-scout", "anti-air-gun-truck", "surface-to-air-truck",
+        "attack-jet", "attack-rotorcraft", "lift-gunship", "fighter-jet", "recon-jet", "lift-interceptor", "lift-scout", "anti-air-gun-truck", "anti-air-vehicle",
     };
 
     static Vec3d Centre(GroundDesignBlueprint design, string part, int number = 1)
@@ -224,11 +224,12 @@ public class GroundCustomHullTests
         var heavy = Draft(spec with { SidesMm = 230 }, PartsOf("tank"));
         Assert.That(GroundCustomHull.ViewOf(heavy.CustomHull!, spec, heavy.PartsIn(_data)).WidthM - GroundCustomHull.ViewOf(hull, spec, tank.PartsIn(_data)).WidthM, Is.EqualTo(0.4).Within(0.003));
 
-        // It is paid for like any chassis, and pulled by its engine.
+        // It is paid for by its weight, and pulled by its engine.
         var cost = ArmyRaising.CostOf(tank, _data);
         var stock = ArmyRaising.CostOf(_data.GroundDesigns["tank"], _data);
-        Assert.That(stock.KitKg - cost.KitKg, Is.EqualTo(24000 - hull.Hull.MassKg).Within(1e-6));
-        Assert.That(stock.Goods["iron"] - cost.Goods["iron"], Is.EqualTo(0.85 * (24000 - hull.Hull.MassKg)).Within(1e-6));
+        double stockKg = _data.GroundDesigns["tank"].CustomHull!.Hull.MassKg;
+        Assert.That(stock.KitKg - cost.KitKg, Is.EqualTo(stockKg - hull.Hull.MassKg).Within(1e-6));
+        Assert.That(stock.Goods["iron"] - cost.Goods["iron"], Is.EqualTo(0.85 * (stockKg - hull.Hull.MassKg)).Within(1e-6));
         double Speed(GroundDesignBlueprint of) => ClashRunner.SpeedOf(of.PartsIn(_data).ToList(), false, _data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!);
         var block = Draft(spec with { FrontMm = 400, SidesMm = 400, RearMm = 400 }, PartsOf("tank"));
         Assert.That(Speed(tank), Is.EqualTo(Speed(_data.GroundDesigns["tank"])));
@@ -240,20 +241,6 @@ public class GroundCustomHullTests
         Assert.That((odd.CustomHull!.Spec.Material, odd.CustomHull.Spec.FrontMm, odd.CustomHull.Spec.RoofMm), Is.EqualTo(("armour-steel", 1.0, 400.0)));
     }
 
-    /// <summary>The frame's weight per square metre is chosen for this: a stock chassis worked out in the same way weighs about what its data say.</summary>
-    [Test]
-    public void StockChassis_WeighAboutWhatCustomOnesOfTheirShapeWould()
-    {
-        foreach (var (id, part) in _data.GroundComponents.Where(c => c.Value.Hull is { Blocks.Count: > 0 }))
-        {
-            var faces = GroundHullShape.Faces(part.Hull!.Blocks);
-            double plates = faces.Sum(f => GroundCustomHull.AreaM2(f) * part.Hull.Layers.Where(l => l.Zones.Contains(f.Zone)).Sum(l => l.ThicknessMm / 1000 * _data.ParticleMaterials[l.Material].Density)), area = faces.Sum(GroundCustomHull.AreaM2);
-            TestContext.Out.WriteLine(FormattableString.Invariant($"{id}: {part.MassKg} kg, plates {plates:0}, {area:0} m2, so {(part.MassKg - plates) / area:0} kg/m2 of frame"));
-            if (id is "tank-hull" or "heavy-tank-hull" or "troop-carrier-hull")
-                Assert.That(plates + 35 * area, Is.EqualTo(part.MassKg).Within(20).Percent, id);
-        }
-    }
-
     [Test]
     public void ACustomHull_NeedsWhatAnyVehicleNeeds()
     {
@@ -262,7 +249,6 @@ public class GroundCustomHullTests
         Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks or wheels."));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "aircraft-wing"), Does.Contain("not for both"));
-        Assert.That(Of("crewman", "tank-hull", "tank-gun-75mm"), Is.EqualTo("A vehicle needs one chassis."), "not two");
         Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");
         var empty = new GroundDesignSpec("Test", "", Array.Empty<string>(), 1) { CustomHull = new() };
         Assert.That(GroundDesigner.Problem(GroundDesigner.Draft(empty, _data, "test", 1), 1, _data, empty), Does.StartWith("Pick its components"));
@@ -338,7 +324,7 @@ public class GroundCustomHullTests
         Assert.That(gunship["Radius there"], Is.Not.EqualTo(On("lift-gunship", mars)["Radius there"]));
         Assert.That(gunship["Lifts there"].Split(' ')[0], Is.EqualTo($"{GroundFlight.LiftedKg(_data.GroundDesigns["lift-gunship"].PartsIn(_data), FlightWorld.Earth) * 9.81 / 1.62 / 1000:0.0}"), "six times what it lifts on Earth");
 
-        double kg = _data.GroundDesigns["tank"].Components.Sum(c => _data.GroundComponents[c].MassKg);
+        double kg = _data.GroundDesigns["tank"].PartsIn(_data).Sum(c => c.MassKg);
         var (home, low) = (On("tank", FlightWorld.Earth), On("tank", moon));
         Assert.That(home["Weighs there"], Does.StartWith($"{kg * 9.81 / 1000:0.0#} kN"));
         Assert.That(home["Ground pressure there"], Does.StartWith($"{kg * 9.81 / 1000 / 3.8:0} kPa on about 3.8 m²"));

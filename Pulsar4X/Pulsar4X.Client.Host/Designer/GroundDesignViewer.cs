@@ -40,7 +40,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     readonly XRayOptions _options = new() { ShowBulkheads = false };
     readonly XRayCamera _camera = new() { FovDeg = 35 };
     object? _built;
-    (bool Person, bool CustomHull, double LengthM)? _framed;
+    (bool Person, bool CustomHull, float SizeM, float Shape)? _framed;
 
     Game? _game;
     string _engine = "";
@@ -82,9 +82,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     public GroundTestShot? Shot => _shot;
     public GroundDesignPreview? Shown => _shot?.Target ?? _preview;
 
-    /// <summary>Draws it, over the width there is.</summary>
+    /// <summary>Draws it, over all the room there is.</summary>
     /// <param name="against">The other design of the test fire.</param>
-    /// <param name="hull">Of a custom hull, whose parts can be picked and moved here.</param>
+    /// <param name="hull">Of a vehicle, whose parts can be picked and moved here.</param>
     void GroundUnitDesigner.IPicture.Draw(GroundDesignSpec spec, string against, GroundHullEditor hull)
     {
         if (GameLifecycle.Instance?.Game is not { } game)
@@ -93,7 +93,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor)
             || !GroundCustomHullSpec.Same(_customHull, spec.CustomHull))
         {
-            // Its parts are what is to be seen.
+            // The parts of a vehicle are what is to be seen.
             if (_customHull == null && spec.CustomHull != null && Looks == Look.Outside)
                 Looks = Look.Cutaway;
             (_game, _engine, _species, _parts, _ammoPicked, _customHull) = (game, engine, spec.Species, spec.Components.ToList(), spec.AmmoPickedFor.ToList(), spec.CustomHull);
@@ -127,17 +127,19 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 
         if (Shown is not { } shown)
         {
-            Kit.Empty("ground-preview-none", Kit.Glyph.Wrench, "Nothing to see yet", _customHull != null ? "Pick its components, and the hull is wrapped round them." : _species == "" ? "Pick a chassis." : _problem);
+            Kit.Empty("ground-preview-none", Kit.Glyph.Wrench, "Nothing to see yet", _customHull != null ? "Add its components, and the hull is wrapped round them." : _problem);
             return;
         }
         Toolbar(shown);
-        // No taller than its width allows, or a tank would stick out at the sides.
-        float width = ImGui.GetContentRegionAvail().X;
-        Canvas(shown, hull, new Vector2(width, Math.Clamp(MathF.Min(ImGui.GetWindowHeight() * 0.5f, width * 0.75f), 240, 520)));
+        var notes = new List<string>();
         if (shown.Missing.Length > 0)
-            Kit.Wrapped("Not in the picture: " + shown.Missing, Kit.Warning, Kit.SmallPx);
+            notes.Add("Not in the picture: " + shown.Missing);
         if (!shown.Exact)
-            Kit.Wrapped("Only its shape: the damage engine in use fights on a flat plan and has no 3D armour to show.", Kit.Warning, Kit.SmallPx);
+            notes.Add("Only its shape: the damage engine in use fights on a flat plan and has no 3D armour to show.");
+        var room = ImGui.GetContentRegionAvail();
+        Canvas(shown, hull, new Vector2(room.X, MathF.Max(160, room.Y - notes.Count * 40)));
+        foreach (string note in notes)
+            Kit.Wrapped(note, Kit.Warning, Kit.SmallPx);
     }
 
     void ClearShot() => (_shot, _firing, _shotProblem, _playing) = (null, null, "", false);
@@ -245,12 +247,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         var model = replay.Model!;
         bool person = shown.Target.IsPerson;
         // A change of a part leaves the view as it is; another body or hull is looked at afresh.
-        // A custom hull grows and shrinks all the time, so only when it no longer suits the picture.
-        double length = shown.Target.Scene.Hull!.LengthM;
-        if (_framed is not { } framed || (framed.Person, framed.CustomHull) != (person, _customHull != null) || (_customHull == null ? framed.LengthM != length : _drag == null && length / framed.LengthM is < 0.7 or > 1.4))
+        // A custom hull grows and shrinks all the time, so only when it no longer suits the picture. So is a picture of another shape, as while the window is laid out.
+        var (min, max) = XRayRenderer.Bounds(model);
+        float across = (max - min).Length(), shape = size.X / size.Y;
+        if (_framed is not { } framed || (framed.Person, framed.CustomHull) != (person, _customHull != null) || shape / framed.Shape is < 0.97f or > 1.15f || (_customHull == null ? framed.SizeM != across : _drag == null && across / framed.SizeM is < 0.7f or > 1.4f))
         {
-            _framed = (person, _customHull != null, length);
-            Frame(model, person);
+            _framed = (person, _customHull != null, across, shape);
+            Frame(model, person, size);
         }
 
         var origin = ImGui.GetCursorScreenPos();
@@ -274,7 +277,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             _camera.Zoom(io.MouseWheel);
         }
         if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-            Frame(model, person);
+            Frame(model, person, size);
 
         double time = 0;
         if (_shot != null)
@@ -408,12 +411,27 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             Kit.TextAt(ImGui.GetIO().MousePos + new Vector2(14, 14), $"{part.Place.XM:0.00}, {part.Place.YM:0.00}, {part.Place.ZM:0.00} m", part.Overlaps ? Kit.Danger : Kit.Text, Kit.SmallPx);
     }
 
-    void Frame(ReplayModel3D model, bool person)
+    void Frame(ReplayModel3D model, bool person, Vector2 size)
     {
         _camera.Standing = person;
         _camera.NearestM = person ? 0.4f : 2;
         _camera.Frame(model);
         _camera.SetView(35, 15);
+        // Back until all of it is in the picture: a narrow one has less room for wings.
+        var corners = model.Vertices.Select(V).ToList();
+        foreach (var part in model.Modules)
+            foreach (double x in new[] { part.Min.X, part.Max.X })
+                foreach (double y in new[] { part.Min.Y, part.Max.Y })
+                    foreach (double z in new[] { part.Min.Z, part.Max.Z })
+                        corners.Add(new Vector3((float)x, (float)y, (float)z));
+        var margin = size * 0.03f;
+        for (int i = 0; i < 30; i++)
+        {
+            _camera.Update(Vector2.Zero, size);
+            if (corners.All(c => _camera.Project(c, out var at, out _) && at.X > margin.X && at.Y > margin.Y && at.X < size.X - margin.X && at.Y < size.Y - margin.Y))
+                break;
+            _camera.Distance *= 1.08f;
+        }
     }
 
     Vector3 MaterialColour(string key) => _palette[Math.Max(0, _materials.IndexOf(key)) % _palette.Length];
@@ -538,7 +556,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             return;
         // Once a shot was fired, another choice fires another.
         bool fired = _shot != null || _firing != null;
-        bool changed = Kit.Segmented("preview-way", ref _way, new[] { $"{OtherName()} at this", $"This at {OtherName()}" });
+        bool changed = Kit.Segmented("preview-way", ref _way, new[] { "Hits on this", "Hits on the other" });
         Kit.Tip("Which of the two is shot at in the picture.");
         if (changed && Duel() is var (_, others))
             rounds = others;

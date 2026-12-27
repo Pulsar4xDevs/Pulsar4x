@@ -46,8 +46,7 @@ weapon they carry: `GroundGroupView` does not say which one that is.
   which bounds muzzle velocity for a rail length. Capacitors and cooling come from the energy of a shot and the rate.
 
 A soldier can carry a weapon of at most 20 kg that kicks with at most 75 N s, or a laser of at most 20 kg with a lens of at most 150 mm. Rails
-are at most 1.2 m for that. Heavier ones go in a vehicle or on a carriage, and have the size of a gun there: whether one fits is up to the bay of
-the chassis.
+are at most 1.2 m for that. Heavier ones go in a vehicle, and have the size of a gun there. Its hull is wrapped round it.
 
 ### Small arms
 
@@ -96,7 +95,7 @@ A game that was saved before these keeps the template it was saved with, and its
 - **Gas Turbine**, 60 to 3000 kW: much lighter and smaller, and thirstier, small ones most of all. A heat exchanger saves up to 30 % of the fuel
   for weight and room.
 - **Electric Drive**, 30 to 1500 kW: motors with a *fuel cell*, which goes about 1.8 times as far on the same fuel as a diesel, runs in thinner air
-  and is easily damaged; or with a *micro-reactor*, which needs neither fuel nor air, weighs from 3.6 t and fits only the engine rooms of tanks.
+  and is easily damaged; or with a *micro-reactor*, which needs neither fuel nor air, and weighs from 3.6 t.
 
 All have power, fuel tanks (a reactor has none), a casing that takes more hits for more weight, and a switch for **oxygen of its own**, with which
 an engine runs in a vacuum and goes less than a quarter as far. The weight counts the full tanks, as that of the stock engines seems to.
@@ -162,20 +161,21 @@ now, and keep every figure they were saved with.
 `DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units*,
 *Ground Kit* and *Ground Groups* (the [builder](ground-combat-tables.md#groups-and-formations) of the Ground Forces panel). *All designs* has tiles of each kind, and of missiles.
 
-- **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`, laid out as the other designers are. The sidebar has the two kinds of unit
-  (and a soldier's species) on top, and under them every saved unit design, one's own in green. A click puts a copy on the table. Beside it are the
-  parts, the picture with the test fire, the figures and the save button; a narrower panel has the picture and the figures as two tabs. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
-  *Put it in a group* leads back.
+- **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`, laid out as the ship designer is. On top is a bar with the name, whether
+  the design can be saved, the planet it is for, and *Save*. The sidebar has the tabs *Parts* (a click on *+ Add* puts one in) and *Inspect* (the part that is picked: its place,
+  ammunition and figures), and under them *All Ground Units* with *Create New Design* (soldier, vehicle or aircraft) and *Copy Design*. The picture is in the middle. On the right are the tabs *Design*
+  (arrangement, components and armour), *Stats*, *Test Fire* and *Check* (what is wrong, with links to parts that overlap, saving, and *Put it in a group*). Under 800 pixels the right side
+  and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table, and a right click deletes one's own.
+  *Open Ground Unit Designer* in the Ground Forces panel leads to it.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
   is. A click on a design of one's own, or on a stock weapon or engine, puts it on the sliders; a click on anything else shows what it is. *Compare With*
-  sets any stock design or one's own beside the sliders. *All designs* has the stock ones after one's own, marked *Stock*. For an engine, the box
-  that has a weapon's rounds lists the chassis that take engines, and whether this one fits. One that fits none can still be saved, as a gun can;
-  the unit designer refuses it in a chassis that has no room.
+  sets any stock design or one's own beside the sliders. *All designs* has the stock ones after one's own, marked *Stock*. An engine fits any vehicle,
+  because the [hull](ground-combat-tables.md#hulls) is wrapped round it.
 
 ### What a round does
 
 The *Rounds* box has a table for each round (`GroundKitStats.Damage`): the share of hits that put a target out of the fight, and after a + the share
-that only wound somebody or break something. The targets are five designs of the game data, from a soldier to a heavy tank, hit from ahead and in the open. The numbers are
+that only wound somebody or break something. The targets are four designs of the game data, the soldier, truck, carrier and tank, hit from ahead and in the open. The numbers are
 those of the [duel tables](ground-combat-tables.md#tables), and there is no other measure of damage.
 
 - **Distance.** A column for each speed band that the round is in on its way, to its range, in air as dense as Earth's. A laser weakens evenly, so

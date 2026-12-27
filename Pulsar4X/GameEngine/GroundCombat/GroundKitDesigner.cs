@@ -132,27 +132,6 @@ public static class GroundKitDesigner
             : Math.Clamp(value, property.Min, property.Max);
     }
 
-    /// <summary>Whether an engine finds room in each chassis that takes one.</summary>
-    static IEnumerable<GroundStatView> Chassis(GroundComponentBlueprint engine, ModDataStore data, int factionId)
-    {
-        foreach (var hull in data.GroundComponents.Values.Where(c => c.Hull != null && (c.OwnerFactionId ?? factionId) == factionId))
-        {
-            var bays = hull.Hull!.Bays.Where(b => b.Accepts.Contains(engine.Kind)).ToList();
-            if (bays.Count == 0)
-                continue;
-            string fits;
-            try
-            {
-                fits = "fits in the " + GroundPlacer.Place(hull.Hull, new[] { engine })[0].BayId.Replace('-', ' ');
-            }
-            catch (ArgumentException)
-            {
-                fits = "too big for the " + string.Join(" or ", bays.Select(b => FormattableString.Invariant($"{b.Id.Replace('-', ' ')} of {b.SizeM[0]:0.##} x {b.SizeM[1]:0.##} x {b.SizeM[2]:0.##} m")));
-            }
-            yield return new GroundStatView("Chassis", hull.Name, fits);
-        }
-    }
-
     /// <summary>What the player is told about a weapon or engine.</summary>
     internal static GroundKitStats Stats(Game game, int factionId, GroundKitSpec spec)
     {
@@ -163,8 +142,6 @@ public static class GroundKitDesigner
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
-            if (kit.Part.Kind == GroundComponentKind.Engine)
-                kit.Stats.AddRange(Chassis(kit.Part, data, factionId));
             return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),

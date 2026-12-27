@@ -11,7 +11,7 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// The Design panel's Ground Kit tab, laid out as the ship kit and facility designer is: templates on the left, then the sliders, and on the
-/// right what they make, its rounds or the chassis it fits in, and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
+/// right what they make, its rounds, and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
 /// a click shows what it is, or puts a weapon or engine that has a template on the sliders, one's own or a stock one. The engine works it all out
 /// (<see cref="IGameClient.PreviewGroundKit"/>).
 /// </summary>
@@ -19,6 +19,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
 {
     static readonly Dictionary<GroundPartKind, string> _kindNames = new()
     {
+        // Only in games from before every hull was wrapped round its parts.
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
         [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
@@ -268,8 +269,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             DisplayHelpers.Header("Specifications",
                 "Configure the specifications below.\n\n" +
                 "Different settings will determine the statistics and capabilities\n" +
-                "of a weapon, and whether a soldier can carry it, or of an engine,\n" +
-                "and which chassis it fits in.");
+                "of a weapon, and whether a soldier can carry it, or of an engine.");
             Presets(template);
             foreach (var property in template.Properties)
             {
@@ -284,13 +284,13 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.EndGroup();
         ImGui.SameLine();
 
-        // Right column: statistics and costs on top, the rounds or the chassis in the middle, finalize at the bottom.
+        // Right column: statistics and costs on top, the rounds in the middle, finalize at the bottom.
         var position = ImGui.GetCursorPos();
         if (ImGui.BeginChild("GroundKitStatistics", new Vector2(room.X * 0.49f, room.Y * 0.36f), ImGuiChildFlags.Borders))
         {
             Comparison(forces, template, stats);
             DisplayHelpers.Header("Statistics");
-            Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section is not ("Rounds" or "Chassis")).Select(s => (s.Name, s.Value)));
+            Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section != "Rounds").Select(s => (s.Name, s.Value)));
             ImGui.NewLine();
             DisplayHelpers.Header("Resources Required");
             Table("GroundKitCostsTable", "Resource", "Quantity Needed", stats.Goods.Where(g => g.Value > 0).Select(g => (forces.GoodNames.GetValueOrDefault(g.Key, g.Key), Stringify.Mass(g.Value, "0.##"))));
@@ -300,31 +300,28 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.368f));
         if (ImGui.BeginChild("GroundKitRounds", new Vector2(room.X * 0.49f, room.Y * 0.424f), ImGuiChildFlags.Borders))
         {
-            bool engine = stats.Stats.Any(s => s.Section == "Chassis");
-            if (engine)
-                DisplayHelpers.Header("Chassis", "The chassis that take an engine, and whether this one finds room in them.");
-            else
-            {
-                DisplayHelpers.Header("Rounds",
-                    "The weapon comes with them: a unit takes along as many as it has room for.\n\n" +
-                    "The tables say what a hit from ahead does to a target in the open, by the same rules as in battles.\n" +
-                    "The first figure is the share of hits that put the target out of the fight, the one after the + that of\n" +
-                    "hits which only wound somebody, or break a weapon or what it drives on. A second wound puts a soldier out.\n" +
-                    "The distances are for air as dense as Earth's. How often it hits is not in this.");
-                if (stats.Damage.All(d => d.Ready))
-                    _rough = stats.Damage.Any(d => d.Rough);
-                if (stats.Damage.Any(d => !d.Ready || d.Rows.Count > 0))
-                    PlainText.Wrapped("Hits that put the target out of the fight, + those that only hurt it." + (_rough ? " Rough: by the simple damage engine, as battles are here." : ""));
-                Bursts(stats);
-            }
+            var rounds = stats.Stats.Where(s => s.Section == "Rounds").ToList();
+            DisplayHelpers.Header("Rounds",
+                "The weapon comes with them.\n\n" +
+                "The tables say what a hit from ahead does to a target in the open, by the same rules as in battles.\n" +
+                "The first figure is the share of hits that put the target out of the fight, the one after the + that of\n" +
+                "hits which only wound somebody, or break a weapon or what it drives on. A second wound puts a soldier out.\n" +
+                "The distances are for air as dense as Earth's. How often it hits is not in this.");
+            if (rounds.Count == 0)
+                PlainText.Wrapped("An engine fires none. It fits any vehicle: the hull is wrapped round it.");
+            if (stats.Damage.All(d => d.Ready))
+                _rough = stats.Damage.Any(d => d.Rough);
+            if (stats.Damage.Any(d => !d.Ready || d.Rows.Count > 0))
+                PlainText.Wrapped("Hits that put the target out of the fight, + those that only hurt it." + (_rough ? " Rough: by the simple damage engine, as battles are here." : ""));
+            Bursts(stats);
             int n = 0;
-            foreach (var line in stats.Stats.Where(s => s.Section == (engine ? "Chassis" : "Rounds")))
+            foreach (var line in rounds)
             {
                 ImGui.TextUnformatted(line.Name);
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                 PlainText.Wrapped(line.Value);
                 ImGui.PopStyleColor();
-                if (!engine && n < stats.Damage.Count)
+                if (n < stats.Damage.Count)
                     Damage(stats.Damage[n++], stats.DamageTargets);
             }
         }

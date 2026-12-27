@@ -91,7 +91,7 @@ public partial class ArmyTests
     static readonly string[] _heavyTank =
     {
         // Picked in no good order: the designer finds room for them all.
-        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "heavy-tank-hull", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
+        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
     };
 
     [Test]
@@ -104,15 +104,15 @@ public partial class ArmyTests
         var blue = server.Connect(new ConnectRequest { PlayerName = "Other", FactionId = world.Colony("Blue home").FactionOwnerID }).Session!;
         int red = world.Colony("Red home").FactionOwnerID, home = world.Colony("Red home").Id;
 
-        var tank = new GroundDesignSpec("Mammoth", "", _heavyTank, 2);
+        var tank = new GroundDesignSpec("Mammoth", "", _heavyTank, 2) { CustomHull = new() { FrontMm = 180, SidesMm = 80, RearMm = 60, RoofMm = 30, BellyMm = 30 } };
         var stats = server.PreviewGroundDesign(session, tank with { TestAgainst = "tank" });
         foreach (var s in stats.Stats)
             TestContext.Out.WriteLine($"{s.Section}: {s.Name} {s.Value}");
         Assert.That(stats.Problem, Is.Empty);
-        Assert.That((stats.People, stats.KitKg), Is.EqualTo((4, 38000.0 + 2400 + 1300 + 2 * 2800 + 200 + 230)));
+        Assert.That((stats.People, stats.KitKg), Is.EqualTo((4, stats.Hull!.MassKg + 2400 + 1300 + 2 * 2800 + 200 + 230)));
         Assert.That(stats.Stats.Single(s => s.Section == "Armour" && s.Name == "Front").Value, Is.EqualTo("180 mm armour steel"));
-        Assert.That(stats.Stats.Count(s => s.Section == "Its hits on Tank"), Is.EqualTo(2), "each round it carries");
-        Assert.That(stats.Stats.Count(s => s.Section == "Hits of Tank on it"), Is.EqualTo(4));
+        Assert.That(stats.Stats.Count(s => s.Section == "Its hits on Basic Tank"), Is.EqualTo(2), "each round it carries");
+        Assert.That(stats.Stats.Count(s => s.Section == "Hits of Basic Tank on it"), Is.EqualTo(4));
 
         var saved = server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank));
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
@@ -170,11 +170,10 @@ public partial class ArmyTests
         Dictionary<string, string> Stats(string section, params string[] parts) => server.PreviewGroundDesign(session, new GroundDesignSpec("Test", "", parts, 1)).Stats
             .Where(s => s.Section == section).ToDictionary(s => s.Name.Trim(), s => s.Value);
 
-        // Guns bring their standard load, as much as finds room; a crew takes some of it.
+        // Guns bring their standard load.
         var tank = _heavyTank.Where(p => !p.StartsWith("shell")).Append("coaxial-machine-gun").ToArray();
         var full = Stats("Weapons", tank);
         Assert.That(new[] { "105 mm sabot shot", "105 mm high-explosive shell", "7.62 mm machine-gun round" }.Select(r => full[r][..full[r].IndexOf(' ')]), Is.EqualTo(new[] { "20", "10", "1200" }));
-        Assert.That(Enumerable.Range(0, 60).Select(n => Stats("Weapons", tank.Concat(Enumerable.Repeat("crewman", n)).ToArray()).GetValueOrDefault("105 mm sabot shot", "")), Has.Some.StartsWith("10 rounds"));
         Assert.That(Stats("Supplies", tank), Is.Empty);
 
         var truck = world.Game.StartingGameData.GroundDesigns["supply-truck"].Components;
@@ -183,10 +182,10 @@ public partial class ArmyTests
         Assert.That(server.GetGroundForces(session).Components.Where(c => c.Kind == GroundPartKind.Ammunition && !c.ComesWithGun), Is.Empty, "supplies are equipment");
 
         var heavy = Stats("Spotting", tank);
-        var light = Stats("Spotting", tank.Select(p => p == "heavy-tank-hull" ? "light-tank-hull" : p == "tank-gun-105mm" ? "autocannon-30mm" : p).Append("scout-optics").ToArray());
+        var light = Stats("Spotting", tank.Select(p => p == "tank-gun-105mm" ? "autocannon-30mm" : p).Append("scout-optics").ToArray());
         TestContext.Out.WriteLine(string.Join("; ", heavy) + "\n" + string.Join("; ", light));
         double Percent(string value) => double.Parse(value[..value.IndexOf(' ')]);
-        Assert.That(Percent(light["Visibility"]), Is.LessThan(0.75 * Percent(heavy["Visibility"])));
+        Assert.That(Percent(light["Visibility"]), Is.LessThan(Percent(heavy["Visibility"])));
         Assert.That((heavy["Spotting range"], light["Spotting range"]), Is.EqualTo(("1200 m to a moving soldier, with plain eyes", "2050 m to a moving soldier, 170 % of plain eyes")));
     }
 
@@ -200,24 +199,20 @@ public partial class ArmyTests
         const string human = "species-human";
         Assert.That(Problem(human, 5), Does.Contain("needs a weapon"));
         Assert.That(Problem(human, 5, "uniform", "rifle"), Is.Empty, "its magazines come with it");
-        // Passengers, until there is no room for a single rack.
-        Assert.That(Enumerable.Range(0, 60).Select(n => Problem("", 1, _heavyTank.Where(p => !p.StartsWith("shell")).Concat(Enumerable.Repeat("crewman", n)).ToArray())).First(p => p != ""),
-            Does.Contain("no room for the ammunition of the 105 mm tank gun"));
         Assert.That(Problem(human, 5, "rifle", "light-machine-gun", "rifle-magazines"), Does.Contain("one weapon"));
         Assert.That(Problem(human, 13, "rifle", "rifle-magazines"), Does.Contain("1 to 12"));
         Assert.That(Problem(human, 5, "rifle", "rifle-magazines", "tank-engine"), Does.Contain("cannot carry Tank engine"));
         Assert.That(Problem(human, 1, "tank-gun-105mm", "shell-rack-105mm-he"), Does.Contain("cannot carry 105 mm tank gun"));
         Assert.That(Problem("", 1, _heavyTank.Append("rifle").ToArray()), Does.Contain("Rifle is for a soldier"));
-        Assert.That(Problem("", 1, "tank-engine"), Does.Contain("one chassis"));
+        Assert.That(Problem("", 1), Does.Contain("Pick its components"));
         Assert.That(Problem("", 1, _heavyTank.Where(p => p != "crewman").ToArray()), Does.Contain("needs a crew"));
         Assert.That(Problem("", 1, _heavyTank.Where(p => p != "tank-track").ToArray()), Does.Contain("no tracks"));
         Assert.That(Problem("", 1, _heavyTank.Append("shell-rack-75mm").ToArray()), Does.Contain("No gun of it fires what is in the 75 mm shell rack"));
         Assert.That(Problem("", 1, _heavyTank.Append("tank-gun-105mm").ToArray()), Does.Contain("one main gun"));
-        Assert.That(Problem("", 1, _heavyTank.Concat(Enumerable.Repeat("tank-engine", 12)).ToArray()), Does.Contain("does not fit"));
         Assert.That(Problem("", 1, _heavyTank.Append("death-ray").ToArray()), Does.Contain("death-ray"));
         Assert.That(Problem("", 4, _heavyTank), Is.Empty);
         // Every design of the game data is one a player could make.
         foreach (var design in server.GetGroundForces(session).Designs)
-            Assert.That(Problem(design.Species, design.Members, design.Components.ToArray()), Is.Empty, design.Name);
+            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("Test", design.Species, design.Components, design.Members) { CustomHull = design.CustomHull }).Problem, Is.Empty, design.Name);
     }
 }

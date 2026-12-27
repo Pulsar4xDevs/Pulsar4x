@@ -37,14 +37,15 @@ The player picks components; Pulsar places them. The rules are all in `GroundPla
 - A bay fills from its front: across, then the next row back, then the next layer up. Rows stand centred.
 - What does not fit is an error that names the component.
 
-That is for a hull of the game data. The parts of a [custom hull](#custom-hulls) have no bays, and the player can move them.
+That is for a hull with bays, which only games from before 28 December 2026 have. The hull of a vehicle is now [wrapped round its parts](#hulls), and the
+player can move them.
 
-A new vehicle is a new Hull component with its bays, and needs no code. Worn armour goes over a soldier's skin in the order selected, the
-first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
+Worn armour goes over a soldier's skin in the order selected, the first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is
+the weapon lost.
 
-The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper`, `supply-truck`, `troop-carrier`, `troop-truck`,
-`medic`, `mechanic`, `ambulance` and `recovery-truck`.
+The game data have a few basic designs to begin with, and the player makes the rest: `rifle-soldier`, `supply-truck`, `troop-carrier`, `tank`,
+`self-propelled-howitzer`, `anti-air-vehicle`, `fighter-jet` and `attack-jet`. A vehicle or aircraft of the game data lists its parts and a `CustomHull` with
+materials, plates and gun layout; `ModLoader` has its hull made (`GroundCustomHull.MakeStock`). `StarterRosterTests` checks them, and the groups and formations of them.
 
 ## Designing a unit
 
@@ -55,17 +56,17 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 - It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
   them from other factions.
 - A saved design never changes and cannot be deleted, because battles and old reports name it.
-- The parts of a vehicle are placed gun first, then crew, engine, tracks and ammunition, whatever order they were picked in. A soldier's
+- The parts of a vehicle are arranged by what they are, whatever order they were picked in. A soldier's
   armour goes on in the order picked, the last one outermost.
-- `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
+- `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has a crew, and one main gun and one machine gun
   at most. A soldier has one weapon, or none with the gear of a medic or a mechanic. A component without a size is one for soldiers.
-- **Ammunition comes with the gun**, and a slider for each kind sets how much. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
-  go in as there is room for (`GroundDesigner.Draft`). A design that lists ammunition for a gun keeps just that, so what the sliders say is saved as
+- **Ammunition comes with the gun**, and a slider for each kind sets how much. A gun's `StandardLoad` lists its boxes, and
+  they all go in (`GroundDesigner.Draft`). A design that lists ammunition for a gun keeps just that, so what the sliders say is saved as
   components like any other. While one is on the table, `GroundDesignSpec.AmmoPickedFor` names the guns whose sliders were moved: one of those with
   nothing in it stays empty, and cannot be saved. The designer shows rounds, weight, space and beats of steady fire (`GroundAmmoView`).
-- A vehicle takes the ammunition its bays have room for. What a soldier has on top of the standard load counts towards the 25 kg of equipment below, by
+- A vehicle's hull grows round its ammunition, of which the sliders offer up to 40 packs of a kind. What a soldier has on top of the standard load counts towards the 25 kg of equipment below, by
   weight only. A soldier is no slower for it, since all on foot go at one speed.
-- **Equipment** is one list of items that any unit can take along, whatever its chassis. What an item does is in its data, and one can do several:
+- **Equipment** is one list of items that any unit can take along. What an item does is in its data, and one can do several:
 
   | Item | For | Spots (`SpotsShare`) | Directs fire (`Observer`) | Supply points (`SupplyPoints`) | Weight |
   |---|---|---|---|---|---|
@@ -83,22 +84,22 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   [thermal sight](ground-combat-clash.md#thermal-sights-and-smoke-that-hides-heat); the game data have none yet.
 
   A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
-  is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
-  a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
+  is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes any number,
+  and its hull grows.
 - **Medics and mechanics** are units with the gear for it, and need no gun. `MedicalCare` is how many people one can look after, `RepairSkill` how many
   vehicles: a medical kit (soldier, 8 kg) 5 people, a field hospital (vehicle, 600 kg) 25, a field toolkit (soldier, 15 kg) 1 vehicle, a recovery rig
   (vehicle, 1.2 t) 4. What they do: [in a clash](ground-combat-clash.md#medics-and-mechanics) and [after it](ground-combat-battle.md#between-clashes).
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
-- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. It goes where a hull takes cargo. A vehicle needs a gun,
+- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. A vehicle needs a gun,
   supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
-- The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under
-  the picture, also shows a shot in the picture.
+- The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, in the
+  tab *Test Fire*, also shows a shot in the picture.
 
-Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are three tank
-hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
+Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are
+tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
 and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
 
 **Armour on an area of the body.** A body plan cuts the body into areas (`Areas`): head, torso and limbs for a human. An area is one or more
@@ -116,32 +117,31 @@ plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_Save
 | Limb plates | 14 % | 0 % | 40 % |
 | Rifle plates (whole front and back) | 3 % | 0 % | 7 % |
 
-- **Designed for.** Above the stats the player picks a planet or moon (`GroundWorlds`): the faction's homeworld first, then its other worlds, an Earth-like
+- **Designed for.** In the bar on top the player picks a planet or moon (`GroundWorlds`): the faction's homeworld first, then its other worlds, an Earth-like
   world, a moon without air, and all it knows with solid ground. The section "On ..." says how the design does there. An aircraft: whether it flies, what it lifts
   against its weight, its munitions, radius, speed and air. A vehicle: weight, power to weight, ground pressure (estimated from the size of its tracks and
   wheels) and whether its engine gets oxygen. It is a preview only: it is not saved, and changes no battle. Battles use gravity for aircraft and falling
   shells; for vehicles only the oxygen counts, not gravity or ground pressure, and the stats say so.
 
-### Custom hulls
+### Hulls
 
-A vehicle can have a hull of its own instead of a chassis: *Custom hull* at the top of the chassis, which keeps the parts that are on the table, or
-*Vehicle with a custom hull* above the saved designs, which begins with nothing. The player picks parts and how many, `GroundHullLayout` arranges them, the player moves what
-they like, and `GroundHullWrap` puts the armour round it.
+Every vehicle and aircraft has a hull of its own. The player picks parts and how many, `GroundHullLayout` arranges them, the player moves what
+they like, and `GroundHullWrap` puts the armour round it. In code and data it is called a custom hull. A new vehicle begins with medium armour, a new aircraft with a skin of 1.2 mm of steel.
 
 - **Arranging.** Tracks and wheels low at the flanks, driver in front, ammunition low in the middle, engine at the rear, or in front when it carries people or cargo.
   With *Turret* the main gun and its crew are on top; with *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
   sides, bombs and missiles below. The same parts are always arranged in the same way.
-- **Moving.** A part is picked in the list or by a click in the picture, and moved with figures, step buttons, or its arrows in the picture. X is to the
+- **Moving.** A part is picked in the list or by a click in the picture, and moved in the tab *Inspect* with figures and step buttons, or with its arrows in the picture. X is to the
   front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the
   design cannot be saved. *Re-auto-place* arranges everything anew, and so does another style. A saved design has all of its parts put in place.
 - **Armour.** The hull follows its parts at once: a body with a sloped front, a turret when something stands above the deck, and pods, wings and tail
   for aircraft. One of `CustomHull.Materials`, with a thickness for each side. The turret has the same thickness as the hull, because the damage
   engine's plates know the side they face (`HullZone`) and not the block they are on.
-- **Weight.** Surface times thickness times density, and a frame of 35 kg (aircraft 15 kg) for each m². Those make hulls like the stock tanks weigh about
-  what the stock ones do. It costs goods as any hull does. An engine whose data set no limit moves 100 kg for each kW at full speed in such a hull; a heavier vehicle is slower.
+- **Weight.** Surface times thickness times density, and a frame of 35 kg (aircraft 15 kg) for each m². The basic designs weigh
+  within 15 % of the older ones with fixed hulls. It costs goods as any hull does. An engine whose data set no limit moves 100 kg for each kW at full speed in such a hull; a heavier vehicle is slower.
 - **What it is.** `GroundDesignBlueprint.CustomHull` holds the player's choices (`GroundCustomHullSpec`) and the finished Hull component. That component is in no
-  list of the game data. `design.PartsIn(data)` has it among the parts, so scenes, tables, battles and prices treat it as any hull. A design without one is as it
-  was, and the rules of custom hulls are not in the key of a table. The faction profile keeps custom hulls too.
+  list of the game data. `design.PartsIn(data)` has it among the parts, so scenes, tables, battles and prices treat it as any hull. A design from an older game that has
+  a fixed hull among its components keeps it, and fights as it did; put on the table, its parts get a hull of this kind. The rules of custom hulls are not in the key of a table. The faction profile keeps custom hulls too.
 
 ### Groups and formations
 
@@ -168,7 +168,7 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
 - **It is what the damage engine shoots at.** `GroundDesignPreview` builds the scene as for the duel tables and lets the engine resolve an
   empty batch of hits on it (`DuelTableSampler.ModelOf`). The replay of that batch holds the engine's own model. A test checks that a shot of the test
   fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
-- **Pulsar places the parts.** Only those of a [custom hull](#custom-hulls) can be moved, and there the picture opens as a cutaway. A design with something wrong with it shows what does go in.
+- **Pulsar places the parts**, and the player can [move them](#hulls). The picture of a vehicle opens as a cutaway. A design with something wrong with it shows what does go in.
 - **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material), or see-through.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.

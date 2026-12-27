@@ -56,12 +56,14 @@ public partial class ArmyTests
     [OneTimeSetUp]
     public void ThreeColonies() => _start = NewWorld();
 
-    internal static byte[] NewWorld()
+    internal static byte[] NewWorld(bool retired = true)
     {
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        if (retired)
+            RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         var (game, red) = (created.game, created.faction);
         var home = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == red.Id);

@@ -32,10 +32,12 @@ public class GroundKitEngineTests
     public void TwoFactions()
     {
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _blue = FactionFactory.CreateBasicFaction(created.game, "Blue", "BLU", 0).Id;
@@ -73,12 +75,13 @@ public class GroundKitEngineTests
 
     /// <summary>A stock design with another engine.</summary>
     static GroundDesignSpec With(ModDataStore data, string design, string engine, string name = "Test", int members = 3)
-        => new(name, "", data.GroundDesigns[design].Components.Select(c => data.GroundComponents[c].Kind == GroundComponentKind.Engine ? engine : c).ToList(), members);
+        => new(name, "", data.GroundDesigns[design].Components.Select(c => data.GroundComponents[c].Kind == GroundComponentKind.Engine ? engine : c).ToList(), members) { CustomHull = data.GroundDesigns[design].CustomHull!.Asked };
 
     static IEnumerable<TestCaseData> Presets()
     {
         var data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", data);
+        RetiredRoster.AddTo(data);
         return data.GroundKitTemplates.Values.Where(t => t.Kind == "Engine").SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
     }
 
@@ -109,7 +112,7 @@ public class GroundKitEngineTests
         var made = GroundDesigner.Draft(With(data, design, "test"), data, "made", 1);
         Assert.That(GroundDesigner.Problem(made, 3, data), Is.Null);
         var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
-        Assert.That(ClashRunner.SpeedOf(made.Components.Select(c => data.GroundComponents[c]).ToList(), false, rules), Is.EqualTo(rules.VehicleSpeedMs));
+        Assert.That(ClashRunner.SpeedOf(made.PartsIn(data).ToList(), false, rules), Is.EqualTo(rules.VehicleSpeedMs));
     }
 
     [Test]
@@ -153,32 +156,17 @@ public class GroundKitEngineTests
     }
 
     [Test]
-    public void AnEngineThatIsTooBig_IsRefusedLikeAnyPart_AndTheDesignerSaysWhereItFits()
+    public void AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt()
     {
         var game = Load(_start);
         using var server = new EngineGameServer(game);
         var red = Connect(server, _red);
-        Dictionary<string, string> Chassis(GroundKitSpec spec) => server.PreviewGroundKit(red, spec).Stats.Where(s => s.Section == "Chassis").ToDictionary(s => s.Name, s => s.Value);
-        string Named(string hull) => _data.GroundComponents[hull].Name;
-
-        var truck = Chassis(Preset(Combustion, "Light truck"));
-        Assert.That(truck.Keys, Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull", "truck-body", "troop-carrier-hull" }.Select(Named)), "gun carriages take none");
-        Assert.That(truck.Values, Has.All.StartsWith("fits in the "));
-        Assert.That(truck[Named("truck-body")], Is.EqualTo("fits in the bonnet"));
-        var tank = Chassis(Preset(Combustion, "Heavy tank"));
-        Assert.That(tank[Named("truck-body")], Is.EqualTo("too big for the bonnet of 1.1 x 1 x 0.8 m"));
-        Assert.That(tank[Named("troop-carrier-hull")], Does.StartWith("too big"));
-        Assert.That(tank[Named("heavy-tank-hull")], Is.EqualTo("fits in the engine room"));
-        Assert.That(Chassis(Preset(Electric, "Heavy tank, micro-reactor", "", ("PowerKw", 30))).Where(c => c.Value.StartsWith("fits")).Select(c => c.Key),
-            Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull" }.Select(Named)), "no reactor is small enough for a truck");
-        Assert.That(server.PreviewGroundKit(red, new GroundKitSpec("", "chemical-slugthrower", new Dictionary<string, double>())).Stats, Has.None.Matches<GroundStatView>(s => s.Section == "Chassis"));
-
-        // It can be saved, for a chassis to come; a truck with it cannot.
         string big = server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Combustion, "Heavy tank", "Big diesel"))).CommandId!;
-        var preview = server.PreviewGroundDesign(red, With(game.StartingGameData, "supply-truck", big));
-        Assert.That(preview.Problem, Does.Contain("Big diesel").And.Contain("does not fit"));
-        Assert.That(server.SubmitCommand(red, new SaveGroundDesignCommand(_red, With(game.StartingGameData, "supply-truck", big))).Accepted, Is.False);
-        Assert.That(server.PreviewGroundDesign(red, With(game.StartingGameData, "heavy-tank", big)).Problem, Is.Empty);
+        var (before, after) = (server.PreviewGroundDesign(red, With(game.StartingGameData, "supply-truck", "truck-engine")), server.PreviewGroundDesign(red, With(game.StartingGameData, "supply-truck", big)));
+        Assert.That((before.Problem, after.Problem), Is.EqualTo(("", "")));
+        Assert.That(after.Hull!.Parts.Any(p => p.Overlaps), Is.False);
+        Assert.That(after.Hull.MassKg, Is.GreaterThan(before.Hull!.MassKg));
+        Assert.That(server.SubmitCommand(red, new SaveGroundDesignCommand(_red, With(game.StartingGameData, "supply-truck", big))).Accepted, Is.True);
     }
 
     [Test]
@@ -290,18 +278,16 @@ public class GroundKitEngineTests
         TestContext.Out.WriteLine($"metres in the best beat: stock {stock.Max():0}, strong {strong.Max():0}, strongest {strongest.Max():0}, weak {weak.Max():0}");
         Assert.That(strong, Is.EqualTo(stock));
         Assert.That(strongest, Is.EqualTo(stock));
-        double kg = weakField.Data.GroundDesigns["test"].Components.Sum(c => weakField.Data.GroundComponents[c].MassKg);
+        double kg = weakField.Data.GroundDesigns["test"].PartsIn(weakField.Data).Sum(c => c.MassKg);
         Assert.That(weak.Max() / stock.Max(), Is.EqualTo(15_000 / kg).Within(0.02));
 
         // It is still a vehicle with an engine, and never slower than one that is pushed.
         var piece = weakField.Runner.PieceOf("test");
         Assert.That((piece.Driven, piece.SpeedMs < weakField.Rules.VehicleSpeedMs), Is.EqualTo((true, true)));
         Assert.That(Field(Make(Combustion, "Tank", ("PowerKw", 30))).Runner.PieceOf("test").SpeedMs, Is.EqualTo(weakField.Rules.PushedSpeedMs));
-        var tank = weakField.Data.GroundDesigns["tank"].Components.Select(c => weakField.Data.GroundComponents[c]).ToList();
         var engine = weakField.Data.GroundComponents["test"];
-        double hull = tank.Where(c => c.Kind != GroundComponentKind.Engine).Sum(c => c.MassKg);
-        Assert.That(ClashRunner.SpeedOf(tank.Where(c => c.Kind != GroundComponentKind.Engine).Append(engine).Append(engine).ToList(), false, weakField.Rules),
-            Is.EqualTo(weakField.Rules.VehicleSpeedMs * 30_000 / (hull + 2 * engine.MassKg)).Within(1e-9), "two pull together");
+        Assert.That(ClashRunner.SpeedOf(weakField.Data.GroundDesigns["test"].PartsIn(weakField.Data).Append(engine).ToList(), false, weakField.Rules),
+            Is.EqualTo(weakField.Rules.VehicleSpeedMs * Math.Min(1, 30_000 / (kg + engine.MassKg))).Within(1e-9), "two pull together");
     }
 
     [Test]

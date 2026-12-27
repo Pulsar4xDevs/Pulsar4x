@@ -208,8 +208,8 @@ sights, and the unit designer says what an item or a round does.
 It lays none where there is more than `EnoughSmoke` (60) already, and no screen with friends within `Strike.DangerCloseM` of the enemy. Nor does it hide an enemy whom its side outguns: one that loses `OutgunnedAt` (2)
 times the share of its group to the side's direct fire that it could take from those who advance. Then the guns want to see it. Otherwise it fires high explosive.
 
-**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The infantry of the game data has the grenades (riflemen, machine gunners,
-assault and laser troopers), and all three tanks and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
+**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The riflemen of the game data have the grenades,
+and the tank and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
 
 - is pulling back, in good order or not; the smoke stays between it and the enemy; or
 - is pinned or shaken in the open, with nothing dug and less than `OpenCover` of cover; or
@@ -257,7 +257,7 @@ Trucks and groups with supplies still give to whoever is beside them and has les
 
 ## Transports
 
-A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and a troop truck, 10 seats each, in
+A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and 10 seats, in
 groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `Ride` and `BailOut` what comes of it, and the numbers are in `Clash.Transport`.
 
 - **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides.

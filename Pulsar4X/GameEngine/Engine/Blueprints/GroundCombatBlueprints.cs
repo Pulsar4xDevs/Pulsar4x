@@ -443,12 +443,12 @@ namespace Pulsar4X.Blueprints
 
     /// <summary>
     /// A soldier, vehicle or emplacement: a list of selected components, one entry each time one is taken. Pulsar places them
-    /// (<see cref="Pulsar4X.GroundCombat.GroundPlacer"/>).
+    /// and wraps the hull of a vehicle round them (<see cref="Pulsar4X.GroundCombat.GroundCustomHull"/>).
     /// </summary>
     public class GroundDesignBlueprint : Blueprint
     {
         public string Name { get; set; } = "";
-        /// <summary>A soldier's species, whose body plan is used. Empty: a vehicle, whose components include a Hull.</summary>
+        /// <summary>A soldier's species, whose body plan is used. Empty: a vehicle.</summary>
         public string Species { get; set; } = "";
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
@@ -456,7 +456,10 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
         public bool Deleted { get; set; }
-        /// <summary>A vehicle whose hull was wrapped round its parts, instead of a Hull among its <see cref="Components"/>. Null for every other design.</summary>
+        /// <summary>
+        /// A vehicle's hull, wrapped round its parts. The game data give only its <see cref="GroundCustomHullBlueprint.Spec"/>. Null for a
+        /// soldier, and for a vehicle of an old game that has a Hull among its <see cref="Components"/>.
+        /// </summary>
         public GroundCustomHullBlueprint? CustomHull { get; set; }
     }
 
@@ -466,7 +469,9 @@ namespace Pulsar4X.Blueprints
     /// </summary>
     public class GroundCustomHullBlueprint
     {
-        /// <summary>What its designer chose, with the places of all the parts, from the hull's floor.</summary>
+        /// <summary>What its designer chose, with the places of only those parts that were put somewhere by hand. Null in games from before it was kept.</summary>
+        public GroundCustomHullSpec? Asked { get; set; }
+        /// <summary>The same with the places of all the parts, from the hull's floor.</summary>
         public GroundCustomHullSpec Spec { get; set; } = new();
         /// <summary>A component of kind Hull, with shape, armour and weight. It is in this design only, and not among the game's components.</summary>
         public GroundComponentBlueprint Hull { get; set; } = new();
@@ -490,11 +495,11 @@ namespace Pulsar4X.Blueprints
         public double MostClearanceM { get; set; } = 0.5;
         /// <summary>No part is further from where the arranging began, along any axis.</summary>
         public double MostReachM { get; set; } = 15;
-        /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make hulls like the stock ones weigh about what those do.</summary>
+        /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make a tank weigh about what tanks do.</summary>
         public double FrameKgPerM2 { get; set; } = 35;
         public double AircraftFrameKgPerM2 { get; set; } = 15;
         /// <summary>
-        /// What a kilowatt moves at full speed, for an engine whose data set no limit because it was made for a stock chassis. A hull can be made
+        /// What a kilowatt moves at full speed, for an engine whose data set no limit. A hull can be made
         /// as heavy as its designer likes, so here it has one. The engine templates of the kit designer have the same.
         /// </summary>
         public double HaulsKgPerKw { get; set; } = 100;

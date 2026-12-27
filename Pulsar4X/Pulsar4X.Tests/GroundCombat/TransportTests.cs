@@ -73,7 +73,6 @@ public class TransportTests
     }
 
     [TestCase("mechanised-company")]
-    [TestCase("motorised-company")]
     public void EverySectionOfTheCompaniesInTheGameData_HasASeat(string formation)
     {
         var groups = Field.Data.GroundFormations[formation].Groups.SelectMany(g => Enumerable.Repeat(g.Key, g.Value)).Select((g, i) => Group(i + 1, g)).ToList();
@@ -88,7 +87,7 @@ public class TransportTests
         Assert.That(GroundDesigner.Problem(data.GroundDesigns[id], 2, data), Is.Null);
         Assert.That(GroundDesigner.Describe(data.GroundComponents["troop-bench"], data), Is.EqualTo("seats for 5 soldiers"));
         // Without the benches a truck would carry nothing.
-        var empty = new GroundDesignBlueprint { UniqueID = "empty", Components = data.GroundDesigns["troop-truck"].Components.Where(c => c != "troop-bench").ToList() };
+        var empty = new GroundDesignBlueprint { UniqueID = "empty", Components = data.GroundDesigns["troop-truck"].Components.Where(c => c != "troop-bench").ToList(), CustomHull = data.GroundDesigns["troop-truck"].CustomHull };
         Assert.That(GroundDesigner.Problem(empty, 2, data), Does.Contain("soldiers to carry"));
     }
 

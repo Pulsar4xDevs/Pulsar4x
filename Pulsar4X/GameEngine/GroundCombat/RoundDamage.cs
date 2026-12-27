@@ -20,7 +20,7 @@ internal sealed class RoundDamage
     /// <summary>The designs shot at, with a name short enough for the head of a column. One that a mod has taken out is left out.</summary>
     static readonly (string Design, string Label)[] _targets =
     {
-        ("rifle-soldier", "Soldier"), ("rifle-soldier-armoured", "Body armour"), ("light-scout-tank", "Light tank"), ("tank", "Tank"), ("heavy-tank", "Heavy tank"),
+        ("rifle-soldier", "Soldier"), ("supply-truck", "Truck"), ("troop-carrier", "Carrier"), ("tank", "Tank"),
     };
 
     /// <summary>How long the sliders have to rest before new tables are made.</summary>

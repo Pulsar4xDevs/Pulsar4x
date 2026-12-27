@@ -9,8 +9,8 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The custom hull on the table of the unit designer (<see cref="GroundUnitDesigner"/>): how its parts are arranged, which of them the player moved
-/// and to where, and its armour. The picture picks and drags the parts through it too.
+/// The hull of the vehicle on the table of the unit designer (<see cref="GroundUnitDesigner"/>): how its parts are arranged, which of them the
+/// player moved and to where, and its armour. The picture picks and drags the parts through it too.
 /// </summary>
 internal sealed class GroundHullEditor
 {
@@ -24,7 +24,7 @@ internal sealed class GroundHullEditor
         ("Heavy", "Against tank guns from the front.", 150, 80, 60, 30, 25),
     };
 
-    /// <summary>Whether the design has a custom hull. Without, <see cref="Spec"/> stays for when it gets one again.</summary>
+    /// <summary>Whether the design has a hull: a soldier has none.</summary>
     public bool On { get; private set; }
     /// <summary>What the player chose; the places are those of the parts that were moved.</summary>
     public GroundCustomHullSpec Spec { get; private set; } = new();
@@ -35,26 +35,24 @@ internal sealed class GroundHullEditor
     /// <summary>The part that is picked, by its slot.</summary>
     string _picked = "";
     public GroundPlacedPartView? Picked => On ? Made?.Parts.FirstOrDefault(p => p.SlotId == _picked) : null;
-    /// <summary>One was picked in the picture, and is to be shown in the list.</summary>
+    /// <summary>One was picked in the picture, and is to be shown in the sidebar.</summary>
     public bool JustPicked { get; set; }
 
     /// <summary>How far a part goes at a time, metres.</summary>
     public double StepM => _stepsM[_step];
 
-    /// <summary>The hull of a design that was put on the table; null for one with a chassis.</summary>
-    public void Start(GroundCustomHullSpec? hull)
-    {
-        (On, Spec, _picked, Made) = (hull != null, hull ?? new(), "", null);
-    }
+    /// <summary>A soldier is on the table.</summary>
+    public void StartWithout() => (On, Spec, _picked, Made) = (false, new(), "", null);
 
-    public void TurnOff() => On = false;
-
+    /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
-    public void TurnOn(bool flies)
+    public void Start(GroundCustomHullSpec? hull, bool flies)
     {
-        On = true;
-        if (flies && Spec == new GroundCustomHullSpec())
-            Armour(0);
+        (On, Spec, _picked, Made) = (true, hull ?? new(), "", null);
+        if (hull != null || !flies)
+            return;
+        Spec = Spec with { Material = "steel" };
+        Armour(0);
     }
 
     /// <summary>What the engine made of it. The places of parts that were taken out go.</summary>
@@ -69,8 +67,19 @@ internal sealed class GroundHullEditor
 
     public void Pick(string slot) => (_picked, JustPicked) = (slot, true);
 
+    /// <summary>Picks the first part of a kind, or none when it is not in the hull. One of them that is picked already stays.</summary>
+    public void PickFirst(string component)
+    {
+        if (Picked?.Place.Component != component)
+            _picked = Made?.Parts.FirstOrDefault(p => p.Place.Component == component)?.SlotId ?? "";
+    }
+
     /// <summary>Puts a part somewhere, where it stays.</summary>
     public void Put(GroundPartPlace place) => Spec = Spec with { Places = Others(place).Append(place).ToList() };
+
+    /// <summary>That very part is taken out of the design: those of its kind after it move up a number, and stay where they are.</summary>
+    public void TakeOut(GroundPartPlace place)
+        => Spec = Spec with { Places = Others(place).Select(p => p.Component == place.Component && p.Number > place.Number ? p with { Number = p.Number - 1 } : p).ToList() };
 
     IEnumerable<GroundPartPlace> Others(GroundPartPlace place) => Spec.Places.Where(p => p.Component != place.Component || p.Number != place.Number);
 
@@ -82,10 +91,10 @@ internal sealed class GroundHullEditor
         Spec = Spec with { FrontMm = a.Front, SidesMm = a.Sides, RearMm = a.Rear, RoofMm = a.Roof, BellyMm = a.Belly };
     }
 
-    public void Draw(GroundForcesView forces)
+    public void Arrangement()
     {
-        DisplayHelpers.Header("Arrangement", "The parts find their places by themselves, and the armour is wrapped round them.\nMove any of them below, or drag its arrows in the picture.");
         int style = (int)Spec.Style, engine = (int)Spec.Engine;
+        Kit.Small("Layout");
         bool anew = Kit.Segmented("hull-style", ref style, _styles);
         Kit.Tip("Turret: the main gun and its crew are on top of the hull. Casemate: the gun is in the front of the hull, which is lower. Arranges all parts anew.");
         Kit.Small("Engine");
@@ -93,88 +102,48 @@ internal sealed class GroundHullEditor
         Kit.Tip("Auto: in front when it carries people or cargo, who get out at the back, and otherwise at the rear. Arranges all parts anew.");
         if (anew)
             Spec = Spec with { Style = (GroundHullStyle)style, Engine = (GroundEnginePlace)engine, Places = Array.Empty<GroundPartPlace>() };
-        if (Kit.Button("Re-auto-place##hull-arrange", enabled: Spec.Places.Count > 0))
+        ImGui.Spacing();
+        if (Kit.Button("Re-auto-place##hull-arrange", enabled: Spec.Places.Count > 0, px: Kit.SmallPx))
             ArrangeAll();
+        GroundUnitDesigner.ItemDrawn?.Invoke("re-auto-place");
         Kit.Tip(Spec.Places.Count == 0 ? "No part was moved by hand." : $"Arranges all parts anew, also the {Spec.Places.Count} that stay where they were put.");
-
         ImGui.Spacing();
-        DisplayHelpers.Header("Parts in the hull", "Pick one here or with a click in the picture. Red ones are in the way of another: move one of the two.");
-        if (Made == null)
-            Kit.Wrapped("None yet. Pick its components first.", Kit.Muted, Kit.SmallPx);
-        else
-        {
-            Place();
-            PartList(Made);
-        }
-
-        ImGui.Spacing();
-        DisplayHelpers.Header("Armour", "Wrapped round the parts wherever they are. The same thickness goes on the hull and the turret.");
-        ArmourSliders(forces);
-        ImGui.Dummy(new Vector2(0, 6));
     }
 
     /// <summary>Where the picked part is, to be changed.</summary>
-    void Place()
+    public void Place(GroundPlacedPartView part)
     {
-        if (Picked is not { } part)
-        {
-            Kit.Wrapped("Pick a part to move it.", Kit.Muted, Kit.SmallPx);
-            return;
-        }
-        Kit.Label(NameOf(part), part.Overlaps ? Kit.Danger : Kit.Accent);
-        Kit.Small("Step");
-        ImGui.SameLine();
-        Kit.Segmented("hull-step", ref _step, _steps);
+        if (part.Overlaps)
+            Kit.Wrapped("Another part is in the same place. Move one of the two.", Kit.Danger, Kit.SmallPx);
         var (x, y, z) = (part.Place.XM, part.Place.YM, part.Place.ZM);
         bool Axis(string label, string tip, ref double at)
         {
-            ImGui.SetNextItemWidth(MathF.Min(190, ImGui.GetContentRegionAvail().X * 0.55f));
-            bool changed = ImGui.InputDouble(label, ref at, StepM, StepM * 5, "%.2f");
+            Kit.Small(label);
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            bool changed = ImGui.InputDouble("##hull-" + label[0], ref at, StepM, StepM * 5, "%.2f");
+            GroundUnitDesigner.ItemDrawn?.Invoke("place-" + label[0]);
             Kit.Tip(tip);
             return changed;
         }
-        bool moved = Axis("X, to the front##hull-x", "Metres to the front of the hull's middle, as it was first arranged. Hold ctrl for five steps at once.", ref x);
-        moved |= Axis("Y, to the left##hull-y", "Metres to the left of the middle.", ref y);
-        moved |= Axis("Z, up##hull-z", "Metres up from the floor.", ref z);
+        bool moved = Axis("X, metres to the front", "From the hull's middle, as it was first arranged. Hold ctrl for five steps at once.", ref x);
+        moved |= Axis("Y, metres to the left", "From the middle.", ref y);
+        moved |= Axis("Z, metres up", "From the floor.", ref z);
         if (moved)
             Put(part.Place with { XM = x, YM = y, ZM = z });
+        Kit.Small("Step");
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        ImGui.Combo("##hull-step", ref _step, _steps, _steps.Length);
+        Kit.Tip("How far a part goes with each press of a button above, and along its arrows in the picture.");
         if (Kit.Button("Place it automatically##hull-release", enabled: part.Moved, px: Kit.SmallPx))
             Spec = Spec with { Places = Others(part.Place).ToList() };
-        Kit.Tip("Lets this part find its own place again. The other parts that you moved stay.");
+        GroundUnitDesigner.ItemDrawn?.Invoke("place-auto");
+        Kit.Tip(part.Moved ? "Lets this part find its own place again. The other parts that you moved stay." : "It finds its own place already.");
         ImGui.Spacing();
     }
 
     public string NameOf(GroundPlacedPartView part) => Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
 
-    void PartList(GroundCustomHullView made)
-    {
-        if (!ImGui.BeginTable("##hull-parts", 4, Styles.TableFlags))
-            return;
-        ImGui.TableSetupColumn("Part", ImGuiTableColumnFlags.WidthStretch);
-        foreach (string axis in new[] { "X", "Y", "Z" })
-            ImGui.TableSetupColumn(axis, ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableHeadersRow();
-        foreach (var part in made.Parts)
-        {
-            ImGui.TableNextColumn();
-            ImGui.PushStyleColor(ImGuiCol.Text, part.Overlaps ? Kit.Danger : part.Moved ? Kit.Accent : Kit.Text);
-            if (ImGui.Selectable($"{NameOf(part)}###hull-part-{part.SlotId}", part.SlotId == _picked, ImGuiSelectableFlags.SpanAllColumns))
-                _picked = part.SlotId;
-            if (part.SlotId == _picked && JustPicked)
-                ImGui.SetScrollHereY();
-            Kit.Tip($"{part.SizeM[0]:0.0#} x {part.SizeM[1]:0.0#} x {part.SizeM[2]:0.0#} m. " + (part.Overlaps ? "Another part is in the same place." : part.Moved ? "It stays where it was put." : "It finds its own place."));
-            foreach (double at in new[] { part.Place.XM, part.Place.YM, part.Place.ZM })
-            {
-                ImGui.TableNextColumn();
-                ImGui.TextUnformatted(at.ToString("0.00"));
-            }
-            ImGui.PopStyleColor();
-        }
-        ImGui.EndTable();
-        JustPicked = false;
-    }
-
-    void ArmourSliders(GroundForcesView forces)
+    public void ArmourSliders(GroundForcesView forces)
     {
         int material = Math.Max(0, forces.HullMaterials.ToList().FindIndex(m => m.Id == Spec.Material));
         if (Kit.Segmented("hull-material", ref material, forces.HullMaterials.Select(m => char.ToUpperInvariant(m.Name[0]) + m.Name[1..]).ToArray()))

@@ -31,7 +31,7 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     /// <summary>What new ground kit can be made from.</summary>
     public IReadOnlyList<GroundKitTemplateView> KitTemplates { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
-    /// <summary>What the armour of a custom hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
+    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
     public IReadOnlyList<(string Id, string Name)> HullMaterials { get; init; } = Array.Empty<(string, string)>();
     /// <summary>The planets and moons that a design can be looked at for: the faction's homeworld first, then its other worlds, the standard ones, and the rest that it knows.</summary>
     public IReadOnlyList<GroundWorldView> Worlds { get; init; } = Array.Empty<GroundWorldView>();
@@ -165,7 +165,7 @@ public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictio
 /// <param name="Problem">Empty when it can be saved.</param>
 /// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle or on a gun carriage.</param>
 /// <param name="MassKg">Of a weapon alone, and of an engine with its fuel.</param>
-/// <param name="Stats">In the sections Kit, for a weapon Rounds, and for an engine Chassis: which it fits in.</param>
+/// <param name="Stats">In the section Kit, and for a weapon Rounds.</param>
 /// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
 public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
 {
@@ -219,7 +219,7 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
-    /// <summary>The hull that is wrapped round its parts, with all of their places; null for one with a chassis, and for a soldier.</summary>
+    /// <summary>The hull that is wrapped round its parts, with the places of those that were put somewhere by hand; null for a soldier.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
     public bool Flies { get; init; }
@@ -254,7 +254,7 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     /// its standard load. It is only for the table of the designer: a design with an empty gun cannot be saved, so a saved one needs no such list.
     /// </summary>
     public IReadOnlyList<string> AmmoPickedFor { get; init; } = Array.Empty<string>();
-    /// <summary>For a vehicle without a chassis among its components: the hull to wrap round them.</summary>
+    /// <summary>For a vehicle: the hull to wrap round its components. Null: one with the thicknesses that a new spec has.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>The world to say how it does on (<see cref="GroundForcesView.Worlds"/>); empty, the first of them. For the figures only: it is not saved with the design.</summary>
     public string World { get; init; } = "";
@@ -282,7 +282,7 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
 {
     /// <summary>The ammunition of each of its guns, the main one first.</summary>
     public IReadOnlyList<GroundAmmoView> Ammo { get; init; } = Array.Empty<GroundAmmoView>();
-    /// <summary>The custom hull and where its parts are; null for any other design.</summary>
+    /// <summary>The hull and where its parts are; null for a soldier.</summary>
     public GroundCustomHullView? Hull { get; init; }
     /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
     public string AmmoRoom { get; init; } = "";

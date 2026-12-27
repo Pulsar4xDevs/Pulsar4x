@@ -82,12 +82,12 @@ internal static class GroundCustomHull
         double frame = surface * (flies ? rules.AircraftFrameKgPerM2 : rules.FrameKgPerM2);
         return new GroundCustomHullBlueprint
         {
-            Spec = spec with { Places = parts.Select((p, i) => new GroundPartPlace(p.UniqueID, numbers[i], centres[i].X, centres[i].Y, centres[i].Z)).ToList() },
+            Asked = spec, Spec = spec with { Places = parts.Select((p, i) => new GroundPartPlace(p.UniqueID, numbers[i], centres[i].X, centres[i].Y, centres[i].Z)).ToList() },
             MiddleM = middle, PlatesKg = plates, SurfaceM2 = surface,
             InsideM3 = blocks.Sum(VolumeM3) - plates / density,
             Hull = new GroundComponentBlueprint
             {
-                UniqueID = HullId, Name = "Custom hull", Kind = GroundComponentKind.Hull, MassKg = Math.Round(plates + frame),
+                UniqueID = HullId, Name = "Hull", Kind = GroundComponentKind.Hull, MassKg = Math.Round(plates + frame),
                 // Engines with a limit of their own bring it along.
                 HaulsKg = parts.Where(p => p.Kind == GroundComponentKind.Engine && p.HaulsKg <= 0).Sum(PowerKw) * rules.HaulsKgPerKw,
                 Hull = new GroundHullBlueprint
@@ -97,6 +97,25 @@ internal static class GroundCustomHull
                 },
             },
         };
+    }
+
+    /// <summary>
+    /// Wraps the hulls of the vehicles in the game data, which say only what their hulls are to be like. Again after each mod, since any may
+    /// have changed a part. A design with a chassis among its components keeps that.
+    /// </summary>
+    internal static void MakeStock(ModDataStore data)
+    {
+        if (!data.GroundCombatRules.ContainsKey(CoreIds.GroundCombatRules))
+            return;
+        foreach (var design in data.GroundDesigns.Values.Where(d => d.Species == "" && d.OwnerFactionId == null))
+        {
+            var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
+            if (parts.Any(p => p.Kind == GroundComponentKind.Hull))
+                continue;
+            // As the designer has them, so that a copy there is the same.
+            design.Components = GroundDesigner.Ordered("", design.Components, data);
+            design.CustomHull = Make(design.CustomHull?.Asked ?? design.CustomHull?.Spec ?? new(), design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]), data);
+        }
     }
 
     /// <summary>What an engine delivers, by the template it was made from; 0 when the data do not say.</summary>

@@ -213,11 +213,11 @@ public class SmallArmsTests(string engineId)
         var data = _field.Data;
         GroundRoundBlueprint Copy(double armour, double wound) => new() { UniqueID = "copy", Name = $"armour {armour}, wound {wound}", CalibreMm = 30, MassKg = 0.4, CartridgeKg = 0.8, MuzzleSpeedMs = 1050, Material = "hard-steel", ArmourShare = armour, WoundShare = wound };
         var tank = GroundSceneBuilder.Build(data.GroundDesigns["light-scout-tank"], data);
-        int[] Results(GroundRoundBlueprint round) => _sampler.Build(round, tank).Rows.Select(r => r.Counts[0]).ToArray();
+        double[] Results(GroundRoundBlueprint round) => _sampler.Build(round, tank).Rows.Select(r => (double)r.Counts[0] / r.Shots).ToArray();
         Assert.That(_sampler.KeyOf(Copy(0.5, 1), tank), Is.Not.EqualTo(_sampler.KeyOf(Copy(1, 1), tank)));
         var (less, whole) = (Hits(Copy(0.3, 1), "light-scout-tank").Any, Hits(Copy(1, 1), "light-scout-tank").Any);
         // Another round is another draw of what is left to chance: the same but for that.
-        Assert.That(Results(Copy(1, 3)), Is.EqualTo(Results(Copy(1, 1))).Within(20), "of up to 200 shots");
+        Assert.That(Results(Copy(1, 3)), Is.EqualTo(Results(Copy(1, 1))).Within(0.1));
         if (engineId == SimpleDamageEngine.EngineId)
             Assert.That(less, Is.GreaterThan(whole));
         else
