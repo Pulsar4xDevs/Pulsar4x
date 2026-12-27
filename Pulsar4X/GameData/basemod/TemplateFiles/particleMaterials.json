@@ -1569,6 +1569,32 @@
   {
     "Type": "PartMat",
     "Payload": {
+      "UniqueID": "round-lead",
+      "PartMatID": 49,
+      "Density": 11000,
+      "ThermalCapacity": 135,
+      "ThermalConductivity": 35,
+      "MeltingPoint": 570,
+      "MeltingZeroPoint": 570,
+      "YieldStrength": 35000000,
+      "TensileStrength": 50,
+      "HardnessBrinell": 15,
+      "YoungsModulus": 16000000000,
+      "FractureStrain": 0.3,
+      "BoilingPoint": 2022,
+      "LatentHeatFusion": 23000,
+      "LatentHeatVaporisation": 866000,
+      "SoundSpeed": 2160,
+      "HugoniotC0": 2030,
+      "HugoniotS": 1.47,
+      "Emissivity": 0.6,
+      "MolarMass": 0.2072,
+      "Source": "Hardened (antimonial) lead of a ball bullet or buckshot, standing for the whole bullet with its thin jacket, for ground combat. Rounded working values for lead with a few percent of antimony: density 11000 kg/m^3, tensile about 50 MPa, yield about 35 MPa, 15 HB, E 16 GPa, elongation 30 %; it begins to melt at about 525 K and 570 K stands for the range. Boiling point, heats of fusion and vaporisation, heat capacity, conductivity and sound speed are lead's, rounded; shock Hugoniot as lead's (C0 2.03 km/s, s 1.47; verify)."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
       "UniqueID": "zero-g-alloy",
       "PartMatID": 41,
       "Density": 5190,

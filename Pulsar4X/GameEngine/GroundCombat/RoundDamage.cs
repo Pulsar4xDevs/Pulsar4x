@@ -47,7 +47,7 @@ internal sealed class RoundDamage
         => _targets.Where(t => runner.Data.GroundDesigns.ContainsKey(t.Design)).Select(t => new GroundDamageTargetView(t.Label, runner.Data.GroundDesigns[t.Design].Name)).ToList();
 
     /// <summary>What decides a round's tables. The rest of it may change without new ones.</summary>
-    static string KeyOf(GroundRoundBlueprint round) => JsonConvert.SerializeObject(new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, round.Material, round.Beam });
+    static string KeyOf(GroundRoundBlueprint round) => JsonConvert.SerializeObject(new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, round.Material, round.Beam, round.ArmourShare, round.WoundShare });
 
     /// <summary>What is known now of each round, in the same order. It never waits: ask again until all are ready.</summary>
     public List<GroundRoundDamageView> Of(int factionId, GroundComponentBlueprint gun, IReadOnlyList<GroundRoundBlueprint> rounds)
@@ -148,6 +148,9 @@ internal sealed class RoundDamage
             else if (burst.BlastKg > 0 && runner.Rules.Interior is { } inside)
                 notes.Add(Invariant($"In a small room its blast does {inside.EnclosedBlast:0.#} times as much."));
         }
+        if (round.Pellets > 1)
+            notes.Add(Invariant($"A cartridge throws {round.Pellets} pellets, and the table is for one of them. Of those on a man in full view, ")
+                + string.Join(", ", new[] { 10, 25, 50, 100 }.Where(m => m <= reach).Select(m => Invariant($"{ClashState.PelletsOn(round, clash.SpotAreaM2, m):0.#} hit at {m} m"))) + ".");
         if (gun.Indirect)
             notes.Add(reach > 0 ? "The table is for when it is fired straight." : "It is never fired straight.");
 

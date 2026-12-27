@@ -50,6 +50,7 @@ A beat is 30 seconds. After 120 beats (an hour) the defenders have held.
    in or shoot through the doorway. Defenders stay, and take back an objective that is lost.
 3. **Shooting.** What a hit does comes from the [duel tables](ground-combat-tables.md). In one room hits come from any side, through a doorway from ahead.
    Few can shoot through a door at once. Smoke, cover and suppression lower the chance to hit; whoever has just come in is easier to hit.
+   The pellets of a cartridge of [buckshot](ground-kit-templates.md#small-arms) hit the same man, nearly all of them in one room.
    Lasers [lose their power](ground-combat-clash.md#lasers-and-smoke) in smoke on top of that: the thicker of the two rooms counts.
    - A group fires at the enemy group that the fewest shoot at so far, for each of its people. Among equals chance decides.
    - All fire at once: whoever was alive before the first round fires all of theirs, also when hit meanwhile. The rounds of each gun are spread evenly over

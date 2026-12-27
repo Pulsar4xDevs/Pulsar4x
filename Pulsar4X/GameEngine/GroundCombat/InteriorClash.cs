@@ -572,7 +572,7 @@ public sealed class InteriorClash
             {
                 var piece = members.Key;
                 int count = members.Count();
-                worth += HitChance(shell, aim) * count / aim.Target.Standing.Count * Mean(shell, piece, band);
+                worth += HitChance(shell, aim) * count / aim.Target.Standing.Count * Mean(shell, piece, band) * ClashState.PelletsOn(shell.Round, piece.FrontM2 * aim.Shown, aim.RangeM);
                 if (shell.Fragment != null)
                     worth += count * (FragmentChance(shell.Round.Burst!, piece, aim) * Mean(shell.Fragment, piece, 0) + BlastChance(shell.Round.Burst!, aim) * (1 + _rules.ChargeOutShare) / 2);
             }
@@ -639,17 +639,22 @@ public sealed class InteriorClash
                 if ((target.Conditions[member] & GroundCondition.Out) != 0)
                     target.Standing.Remove(member);
             }
-            void Hit(ClashRunner.Shell with, int member, int band)
+            void Hit(ClashRunner.Shell with, int member, int band, bool aimed = false)
             {
                 var duel = _of._runner.DuelOf(with, target.Pieces[member]);
                 _coarse |= duel.Coarse;
                 var row = duel.Rows[aim.Views.Length == 1 ? aim.Views[0] : aim.Views[u.Random.Next(aim.Views.Length)], band];
-                var (effect, shot) = row.DrawShot(u.Random.NextDouble());
-                Harm(member, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect));
+                // The pellets of a cartridge of buckshot hit the same man.
+                int pellets = aimed && round.Pellets > 1 ? (int)(ClashState.PelletsOn(round, target.Pieces[member].FrontM2 * aim.Shown, aim.RangeM) + u.Random.NextDouble()) : 1;
+                for (int i = 0; i < pellets; i++)
+                {
+                    var (effect, shot) = row.DrawShot(u.Random.NextDouble());
+                    Harm(member, effect, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect));
+                }
             }
 
             if (u.Random.NextDouble() < HitChance(shell, aim))
-                Hit(shell, target.Standing[u.Random.Next(target.Standing.Count)], round.Beam != null ? GroundBeams.Band(aim.Through, _of._runner.Rules.SpeedBands, u.Random.NextDouble()) : 0);
+                Hit(shell, target.Standing[u.Random.Next(target.Standing.Count)], round.Beam != null ? GroundBeams.Band(aim.Through, _of._runner.Rules.SpeedBands, u.Random.NextDouble()) : 0, aimed: true);
             if (shell.Fragment == null)
                 return;
             // The burst can catch everybody who still stands, each by a fragment and by the blast.
