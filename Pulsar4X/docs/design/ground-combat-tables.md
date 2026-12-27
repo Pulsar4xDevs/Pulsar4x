@@ -1,0 +1,203 @@
+# Ground combat tables
+
+How Pulsar4X finds out what one hit does to a soldier or vehicle. This is the base of ground combat (slice 1). The
+[clash](ground-combat-clash.md) draws from it. Code: `GameEngine/GroundCombat/`. Data: `GameData/basemod/groundCombat.json` and the materials in
+`particleMaterials.json`. Tests: `Pulsar4X.Tests/GroundCombat/`.
+
+## From design to table
+
+1. A **ground design** is a list of selected components, plus a species for a soldier.
+2. `GroundSceneBuilder` turns it into a scene for the damage engine.
+3. `DuelTableSampler` fires a round at the scene from each side, at three speeds, and counts what happened.
+4. `DuelTables` keeps the tables made so far, in memory.
+
+A battle then draws one result from the table for each hit, which costs almost nothing.
+
+## Data types
+
+| Type | What it is |
+|---|---|
+| `BodyPlan` | A species' body: shape, skin, parts with hit points, and the areas that armour can be worn on. It names its species; a species no body plan names cannot raise infantry |
+| `GroundRound` | Calibre, mass, speed and material of what flies |
+| `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo, Equipment (and Sensor, from before there was Equipment) |
+| `GroundDesign` | The list of components |
+| `GroundGroup` | How many of each design fight as one group (for the clash). The designs may differ |
+| `GroundFormation` | How many of which groups, and of which other formations: a company, a battalion, an army |
+| `GroundStructure` | The rooms, doors and walls of a building that is [fought over from inside](ground-combat-interiors.md) |
+| `GroundCombatRules` | Every tunable number. There are no values for them in code: without this entry ground combat stops with an error |
+
+The body plan is its own type, not a field of the species, because the species are scenario data and the body belongs in the base mod.
+
+## Placement
+
+The player picks components; Pulsar places them. The rules are all in `GroundPlacer`:
+
+- Components go in the order they were selected, at their real size.
+- Each goes in the first of the hull's bays that takes its kind and has room.
+- A bay fills from its front: across, then the next row back, then the next layer up. Rows stand centred.
+- What does not fit is an error that names the component.
+
+A new vehicle is a new Hull component with its bays, and needs no code. Worn armour goes over a soldier's skin in the order selected, the
+first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
+
+The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
+`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper`, `supply-truck`, `troop-carrier`, `troop-truck`,
+`medic`, `mechanic`, `ambulance` and `recovery-truck`.
+
+## Designing a unit
+
+The player makes designs of their own from the same components (`GroundDesigner`; *Ground Units* on the
+Design screen), and [weapons and engines of their own](ground-kit-templates.md) for them. A saved design
+goes into [groups and formations](#groups-and-formations), and those into an army.
+
+- It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
+  them from other factions.
+- A saved design never changes and cannot be deleted, because battles and old reports name it.
+- The parts of a vehicle are placed gun first, then crew, engine, tracks and ammunition, whatever order they were picked in. A soldier's
+  armour goes on in the order picked, the last one outermost.
+- `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
+  at most. A soldier has one weapon, or none with the gear of a medic or a mechanic. A component without a size is one for soldiers.
+- **Ammunition comes with the gun.** The player picks no rounds. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
+  go in as there is room for (`GroundDesigner.Draft`). A design in the mod data that lists ammunition for a gun keeps just that.
+- **Equipment** is one list of items that any unit can take along, whatever its chassis. What an item does is in its data, and one can do several:
+
+  | Item | For | Spots (`SpotsShare`) | Directs fire (`Observer`) | Supply points (`SupplyPoints`) | Weight |
+  |---|---|---|---|---|---|
+  | Field glasses | soldier | 130 % | | | 1 kg |
+  | Forward observer kit | soldier | 140 % | yes | | 9 kg |
+  | Supply pack | soldier | | | 20 | 20 kg |
+  | Commander's periscope | vehicle | 125 % | | | 30 kg |
+  | Scout optics | vehicle | 170 % | | | 120 kg |
+  | Fire-direction suite | vehicle | 150 % | yes | | 200 kg |
+  | Supply rack | vehicle | | | 150 | 150 kg |
+  | Supply crate | vehicle | | | 400 | 400 kg |
+
+  Smoke grenades (soldier, 0.6 kg) and smoke dischargers (vehicle, 40 kg) let a unit [hide itself](ground-combat-clash.md#who-lays-smoke-and-when): `SelfSmokeRound` is the smoke, and `SelfSmokeCharges` how much of
+  it there is. Dischargers are `Outside`: they take no room in the hull and are not in the shape that is shot at, and a vehicle has one set of them. An item with `SmokeSeeThrough` would be a
+  [thermal sight](ground-combat-clash.md#thermal-sights-and-smoke-that-hides-heat); the game data have none yet.
+
+  A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
+  is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
+  a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
+- **Medics and mechanics** are units with the gear for it, and need no gun. `MedicalCare` is how many people one can look after, `RepairSkill` how many
+  vehicles: a medical kit (soldier, 8 kg) 5 people, a field hospital (vehicle, 600 kg) 25, a field toolkit (soldier, 15 kg) 1 vehicle, a recovery rig
+  (vehicle, 1.2 t) 4. What they do: [in a clash](ground-combat-clash.md#medics-and-mechanics) and [after it](ground-combat-battle.md#between-clashes).
+- **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
+  needs them, as the truck does.
+- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. It goes where a hull takes cargo. A vehicle needs a gun,
+  supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
+- **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
+  the [clash](ground-combat-clash.md#spotting).
+- The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under
+  the picture, also shows a shot in the picture.
+
+Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are three tank
+hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
+and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
+
+**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`): head, torso and limbs for a human. An area is one or more
+stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
+back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
+without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
+
+One hit of a rifle from ahead, share of the hits, each over the uniform. It was measured on DamageSim3D with steel bullets and plates of 12 mm (torso)
+and 8 mm (limbs). Since then [ball is lead](ground-kit-templates.md#small-arms), torso plates are 6 mm, or 9.5 mm for the heavy ones, and limb plates 5 mm;
+measure it again when the DamageSim3D in `lib` takes ground targets:
+
+| Worn | Out of the fight | Cannot walk | Hurt or worse |
+|---|---|---|---|
+| Uniform only | 16 % | 30 % | 80 % |
+| Chest plates | 4 % | 30 % | 43 % |
+| Limb plates | 16 % | 1 % | 53 % |
+| Rifle plates (whole front and back) | 4 % | 0 % | 7 % |
+
+### Groups and formations
+
+*Formations* in the Ground Forces panel, and *Ground Groups* on the Design screen, where each group has a tile (`GroundFormationBuilder`; the
+rules are in `GroundFormations`). Both show the same builder, with the same group on the table.
+
+- A **group** has up to 12 people on foot and 4 vehicles or guns (`Raising`), of any designs. It stays together in a battle, at the speed of
+  its slowest (`ClashRunner.SpeedOf` of each design), which is shown in km/h wherever groups are listed. A formation shows its slowest group's.
+- A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
+  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
+- **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
+  a sentence that says which way it goes round.
+- Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,
+  except what a formation holds and groups that an army or a battle still has. A changed one keeps its id, and in the faction profile it
+  takes the place of what it was, also under a new name. A group or formation of the game data begins a new one.
+
+### The 3D view
+
+The designer shows the design in 3D as the player puts it together (`GroundDesignViewer`, in the client's executable, which hooks into
+`GroundUnitDesigner.DrawPreview`; the drawing is the Hit Replay's `XRayRenderer`).
+
+- **It is what the damage engine shoots at.** `GroundDesignPreview` builds the scene as for the duel tables and lets the engine resolve an
+  empty batch of hits on it (`DuelTableSampler.ModelOf`). The replay of that batch holds the engine's own model. A test checks that a shot of the test
+  fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
+- **Pulsar still places the parts.** There is nothing to move by hand. A design with something wrong with it shows what does go in.
+- **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material), or see-through.
+  The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
+  which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
+  Under the pointer it lists the layers.
+- **Weapons** (`GroundDesignPreview.Gear`) are for the looks only: barrels, and what a soldier holds. Their sizes are guesses, and nothing hits them.
+- **One shot in the picture** fires a shot of the test fire's own table again (`GroundCombatService.TestShot`), slowed down to three
+  seconds, with what it did in words. The first shot of a new round takes up to a quarter of a second, off the frame; a new part some milliseconds.
+
+A unit of another shape, such as a walker, needs a body or hull and its parts in the scene. The view draws whatever model the engine makes of it.
+
+## Scenes
+
+- **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
+  a helmet Bow. A zone runs most of the body's length. Armour on an area is sent as plates that begin and end somewhere along X
+  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so torso armour also guards the arms a
+  little from ahead.
+- **Vehicles** face +X. The hull's shape is a list of `Blocks`: each a stack of flat rectangles, one above the other, that may differ in
+  length, width and place. So a hull, a turret on it, a gun shield, or a cab and a bed, all with flat, sloped sides. `GroundHullShape` makes
+  the faces and sends each with its zone (`HullBody3D.Faces`). **A face has the armour of the side it faces, however far it leans**: front,
+  side, rear, roof or belly. The gun barrel is not in the scene.
+- A hull without `Blocks` is a tube with cut corners, as before (`Stations`). There a corner that leans enough counts as roof or belly.
+- **Walkers** are not built. Their legs could be blocks beside one another (`CentreYM`), with bays for the parts in them.
+- **Simple** gets a flat scene instead: a level cut through a standing torso, or the vehicle's plan. Head and legs are not in the cut,
+  so a coarse table never has a soldier who cannot walk.
+
+## Tables
+
+One table holds one round against one design: front, front hull-down, side, rear and roof, each at three impact speeds, so 15 cells. A cell
+fires 200 shots, or stops at 50 when none did anything.
+
+**Roof.** For what comes down from above: a plunging shell, a missile, a shot from orbit or the air. The shots come from all round, up to 30° off
+the vertical. On DamageSim3D the 75 mm gun at 735 m/s does something to the tank with half its hits on the roof and a tenth of those from ahead. Simple's flat cut
+has no roof, so there a roof hit is one from the side with `SimpleRoofMultiplier` times the mass. A table in a save from before there were roofs gives its side.
+
+**Angles.** The shots of a cell come from up to 30° either side of straight ahead, abeam or behind, and up to 5° above and below level,
+evenly spread (`ShotBearingSpreadDeg`, `ShotElevationSpreadDeg`). For each direction the aim points are spread over the outline seen from
+there. So slopes and ricochets count, and a tank shot at from 30° off its front also shows its side, at a slant: the 75 mm gun at 735 m/s
+disables it with 7 % of hits from ahead, and with none when every shot is square on. The sequence is fixed, so a table stays repeatable.
+The flat Simple engine gets the bearings only.
+
+Part damage becomes flags in `GroundConditions` only: WeaponOut, MobilityOut, CrewHurt, Out, Catastrophic. A row counts the shots for each
+set of flags, and keeps what each shot did. So a hit in a battle's log can be [fired again](ground-combat-battle.md#playback).
+
+- **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
+  every world.
+- **Lasers.** For a round with a `Beam` the bands are shares of its energy. What [air and smoke](ground-combat-clash.md#lasers-and-smoke) leave of it decides between them.
+- **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
+  weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0), and a hull of
+  `Blocks` needs `DamageCaps.HullFaces` (0.12.0). Any other engine, or one that fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
+- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's, those of [fights inside](ground-combat-interiors.md) and what an army costs), the engine with its
+  version and options, and the sampler version. A changed material asks for a new table by itself.
+- **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
+- **Threads.** A cell is one piece of work for one worker, and the engine gets one thread for it. All tables share the same workers
+  (`DuelTableSampler.MostThreads`: all processors but two), so several can be made at once without crowding the machine. This has nothing to
+  do with the threads per hit of ships; *EnforceSingleThread* turns it off. A table that several ask for is made once (`DuelTables`).
+- **Fronts.** The kit designer shows hits from ahead in the open only, so it has just those three cells made (`DuelTables.GetFront`). They
+  come as a `DuelFront`, never as a `DuelTable`. When a battle or the unit designer needs the table, the other twelve are added.
+- **Targets are kept.** A sampler builds the scene of a design once, with its aim lines and keys, and again when a part of it is replaced in the data.
+- **Speed of making one.** About 240 ms for a gun's round on DamageSim3D 0.13.0 with one thread, 60 ms with 14 (average of five rounds at five targets).
+
+## Known limits
+
+- What a design weighs costs goods, time and fuel, but seldom speed: all driven vehicles are as fast as one another, unless one is too heavy for an [engine of the player's own](ground-kit-templates.md#what-an-engine-does-in-a-fight), and so are all soldiers.
+- A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
+- In a [clash](ground-combat-clash.md) the roof is hit by guided missiles, of troops and from orbit. Shells and other strikes hit vehicles by the blast rules.
+- Not built yet: the disk cache, and starting the sampling on a background thread.

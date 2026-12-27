@@ -95,6 +95,10 @@ namespace Pulsar4X.Client.Rendering
                 lz = 1;
             // The camera's direction in the world (toward the viewer): view +Z.
             var (ex, ey, ez) = MapFrames.ViewToWorld(0, 0, 1, viewTilt);
+            // Blinn-Phong half-vector between the star and the viewer, for livery specular sheen.
+            double hx = lx + ex, hy = ly + ey, hz = lz + ez;
+            double hLen = Math.Sqrt(hx * hx + hy * hy + hz * hz);
+            if (hLen > 1e-6) { hx /= hLen; hy /= hLen; hz /= hLen; }
 
             // A hull colour its owner chose is shown as chosen, with no lean toward the tint.
             float lean = livery?.Primary == null ? TintShare : 0;
@@ -102,6 +106,7 @@ namespace Pulsar4X.Client.Rendering
             float hr = (hull.r + (tint.r - hull.r) * lean) / 255f;
             float hg = (hull.g + (tint.g - hull.g) * lean) / 255f;
             float hb = (hull.b + (tint.b - hull.b) * lean) / 255f;
+            float primarySpec = livery?.PrimarySpecular ?? 0f;
 
             int kept = 0;
             for (int k = 0; k < tris; k++)
@@ -142,12 +147,19 @@ namespace Pulsar4X.Client.Rendering
                 double wnx = nx * ch - ny * sh, wny = nx * sh + ny * ch;
                 double lit = Math.Max(0, wnx * lx + wny * ly + nz * lz);
                 double toEye = Math.Max(0, wnx * ex + wny * ey + nz * ez);
+                double ndoth = Math.Max(0, wnx * hx + wny * hy + nz * hz);
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
-                float r, g, bl;
+                float r, g, bl, bareSpec = 0f;
                 if (ShipMapModel.IsArmour(part))
+                {
                     (r, g, bl) = (hr, hg, hb);
+                    bareSpec = primarySpec;
+                }
                 else if ((ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                {
                     (r, g, bl) = (soot * hr, soot * hg, soot * hb);
+                    bareSpec = primarySpec * soot;
+                }
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
                 else if (RefuelHose.IsRefuel(part))
@@ -161,15 +173,15 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (skin == null || k >= skin.TriangleCount)
                 {
-                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha)
-                        : new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
+                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha, bareSpec, lit, toEye, ndoth)
+                        : Plain(r, g, bl, shade, alpha, bareSpec, lit, toEye, ndoth));
                     continue;
                 }
                 foreach (ref readonly var piece in skin.Bare.On(k))
-                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha));
+                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth));
                 if (paint != null)
                     foreach (ref readonly var piece in paint.On(k))
-                        AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM)));
+                        AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM), piece.Specular, lit, toEye, ndoth));
                 if (marks != null)
                     foreach (ref readonly var piece in marks.On(k))
                     {
@@ -207,11 +219,45 @@ namespace Pulsar4X.Client.Rendering
             // A mark thinner than a pixel or two fades out before it can shimmer.
             float Shown(float featureM) => (float)Math.Clamp((featureM * ppm - 0.7) / 1.3, 0, 1);
 
+            // Blinn-Phong specular sheen on painted hull surfaces (0 when specular == 0, preserving matte output identically).
+            static float SpecularBoost(float specular, double lit, double toEye, double ndoth)
+            {
+                if (specular <= 0f)
+                    return 0f;
+                float shininess = 10f + 38f * specular;
+                float starGate = (float)Math.Min(1.0, lit * 4.0);
+                return specular * (starGate * MathF.Pow((float)ndoth, shininess) * 0.85f + 0.14f * MathF.Pow((float)toEye, 10f));
+            }
+
+            static SDL.FColor Plain(float r, float g, float b, float shade, float a, float specular, double lit, double toEye, double ndoth)
+            {
+                float spec = SpecularBoost(specular, lit, toEye, ndoth);
+                if (spec <= 0f)
+                    return new SDL.FColor { R = r * shade, G = g * shade, B = b * shade, A = a };
+                return new SDL.FColor
+                {
+                    R = Math.Min(1f, r * shade + spec * (0.68f + 0.32f * r)),
+                    G = Math.Min(1f, g * shade + spec * (0.68f + 0.32f * g)),
+                    B = Math.Min(1f, b * shade + spec * (0.68f + 0.32f * b)),
+                    A = a
+                };
+            }
+
             // The lit colour under a tile, lifted by what the tile takes off on average, so the ship is as light as an untextured one.
-            static SDL.FColor Textured(float r, float g, float b, float shade, ShipTile tile, float a)
+            static SDL.FColor Textured(float r, float g, float b, float shade, ShipTile tile, float a, float specular, double lit, double toEye, double ndoth)
             {
                 float k = shade * ShipTextureAtlas.Tile(tile).Gain;
-                return new SDL.FColor { R = Math.Min(1, r * k), G = Math.Min(1, g * k), B = Math.Min(1, b * k), A = a };
+                float spec = SpecularBoost(specular, lit, toEye, ndoth);
+                if (spec <= 0f)
+                    return new SDL.FColor { R = Math.Min(1, r * k), G = Math.Min(1, g * k), B = Math.Min(1, b * k), A = a };
+                float gain = ShipTextureAtlas.Tile(tile).Gain;
+                return new SDL.FColor
+                {
+                    R = Math.Min(1f, r * k + spec * gain * (0.68f + 0.32f * r)),
+                    G = Math.Min(1f, g * k + spec * gain * (0.68f + 0.32f * g)),
+                    B = Math.Min(1f, b * k + spec * gain * (0.68f + 0.32f * b)),
+                    A = a
+                };
             }
 
             void AddWhole(int k, byte part, SDL.FColor colour)

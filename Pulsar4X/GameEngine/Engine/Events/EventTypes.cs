@@ -188,6 +188,17 @@ namespace Pulsar4X.Events
         PirateSighted,
         #endregion
 
+        #region Ground combat (appended so saved ordinals stay put)
+        /// <summary>Armies met, a clash was fought or a ground battle ended (<see cref="Pulsar4X.GroundCombat.GroundArmies"/>).</summary>
+        GroundBattle,
+        /// <summary>A colony is assaulted, held, taken, settled or lost to a revolt (<see cref="Pulsar4X.GroundCombat.ColonyAssaults"/>).</summary>
+        ColonyAssault,
+        /// <summary>A boarding party sets out, or a ship is boarded, held, taken or lost with everybody aboard (<see cref="Pulsar4X.GroundCombat.ShipBoarding"/>).</summary>
+        ShipBoarding,
+        /// <summary>An army goes aboard a ship, or troops land or drop on a body (<see cref="Pulsar4X.GroundCombat.Planetfall"/>).</summary>
+        Planetfall,
+        #endregion
+
         #region Jump transit (appended so saved ordinals stay put)
         /// <summary>A ship finished its transit through a jump gate and arrived in the destination system (<see cref="Pulsar4X.JumpPoints.ShipJumpAction"/>). The jump-point counterpart of <see cref="WarpExited"/>.</summary>
         JumpExited,

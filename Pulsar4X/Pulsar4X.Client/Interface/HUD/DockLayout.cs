@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Fleets and Ships", "Research", "Design", LedgerWindow.Title,
+            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Fleets and Ships", "Research", "Design", LedgerWindow.Title, GroundForcesWindow.Title,
         };
 
         /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>
@@ -112,7 +112,7 @@ namespace Pulsar4X.Client
                 return docked;
             }
 
-            bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0 || (title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown);
+            bool wideOnly = Array.IndexOf(_wideTitles, title) >= 0 || DesignerIn(title);
             if (!wideOnly && Array.IndexOf(_panelTitles, title) < 0)
                 return ImGuiWindowFlags.None;
 
@@ -141,8 +141,12 @@ namespace Pulsar4X.Client
 
         /// <summary>A window that sits in the function panel and can go wide or back (not one that is always wide).</summary>
         internal static bool IsPanel(string title)
-            => Array.IndexOf(_panelTitles, title) >= 0
-               && !(title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown);
+            => Array.IndexOf(_panelTitles, title) >= 0 && !DesignerIn(title);
+
+        /// <summary>A panel that shows a designer now.</summary>
+        static bool DesignerIn(string title)
+            => (title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown)
+               || (title == GroundForcesWindow.Title && GroundForcesWindow.GetInstance().DesignerShown);
 
         static int _wideOnlyFrame = -10;
 

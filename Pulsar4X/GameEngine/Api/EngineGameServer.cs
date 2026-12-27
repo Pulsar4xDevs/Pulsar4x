@@ -28,6 +28,8 @@ namespace Pulsar4X.Engine.Api
         private readonly Game _game;
         private readonly GameProjector _projector;
         private readonly CommandTranslator _commands;
+        private readonly GroundCombatProjector _ground;
+        private readonly GroundInteriorProjector _interiors;
 
         // Active subscriptions. Time is global, but faction snapshots (funds) differ per subscriber, so
         // we track the subscriptions (which know their faction), not bare sinks.
@@ -51,6 +53,8 @@ namespace Pulsar4X.Engine.Api
             _game = game;
             _projector = new GameProjector(game);
             _commands = new CommandTranslator(game);
+            _interiors = new GroundInteriorProjector(game);
+            _ground = new GroundCombatProjector(game, _interiors);
 
             // The clock advances on the engine thread with no per-tick request from clients; push a
             // TimeChanged delta (and a refreshed faction snapshot — funds track the economy) whenever it
@@ -527,6 +531,18 @@ namespace Pulsar4X.Engine.Api
             return map with { Bodies = map.Bodies.Where(b => known.Contains(b.BodyId)).ToList() };
         }
 
+        public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
+
+        public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
+
+        public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit) => GroundCombat.GroundKitDesigner.Stats(_game, session.FactionId, kit);
+
+        public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
+
+        public GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId) => _interiors.Interior(session.FactionId, colonyId);
+
+        public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent) => _ground.Hit(session.FactionId, battleId, clash, hitEvent);
+
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)
         {
             if (command is null)
@@ -620,7 +636,8 @@ namespace Pulsar4X.Engine.Api
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
                 if (command is SaveShipDesignCommand or DeleteShipDesignCommand or CreateComponentDesignCommand
-                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushProducerRefresh(session.FactionId);
 
                 // Ships already flying wear a new livery at once, paused or not.
@@ -631,8 +648,9 @@ namespace Pulsar4X.Engine.Api
 
                 // A new component design also registers a research project for itself.
                 // The obsolete flags and the ship designs are part of the design list.
-                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand
-                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand)
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushComponentDesigns(session.FactionId);
             }
 

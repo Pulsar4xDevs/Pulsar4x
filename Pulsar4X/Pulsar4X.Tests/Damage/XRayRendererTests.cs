@@ -197,5 +197,59 @@ public class XRayRendererTests
         renderer.Build(cam, replay, 1, options);
         cam.Project(new Vector3(0, -10, 0), out var to, out _);
         Assert.That(Vector2.Distance(shells().Single().B, to), Is.LessThan(1e-3));
+
+        // Seen from inside its path: the part that is ahead of the camera is still drawn.
+        cam.Distance = 4;
+        cam.SetView(90, 0);
+        cam.Update(new Vector2(100, 50), new Vector2(800, 600));
+        Assert.That(cam.Project(new Vector3(0, 10, 0), out _, out _), Is.False);
+        renderer.Build(cam, replay, 1, options);
+        Assert.That(shells(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void AStandingCamera_HasXUp_AndZAhead_AndKeepsLeftLeft()
+    {
+        var cam = new XRayCamera { Standing = true, Distance = 10 };
+        cam.SetView(0, 0);
+        cam.Update(Vector2.Zero, new Vector2(800, 600));
+        Assert.That(Vector3.Distance(cam.Eye, new Vector3(0, 0, 10)), Is.LessThan(1e-4), "it looks him in the face");
+        cam.Project(Vector3.Zero, out var middle, out _);
+        cam.Project(Vector3.UnitX, out var head, out _);
+        cam.Project(Vector3.UnitY, out var left, out _);
+        Assert.That(head.Y, Is.LessThan(middle.Y - 10));
+        Assert.That(left.X, Is.GreaterThan(middle.X + 10), "his left is on the right of the picture");
+        // The same as a vehicle seen from ahead.
+        var vehicle = new XRayCamera { Distance = 10 };
+        vehicle.SetView(0, 0);
+        vehicle.Update(Vector2.Zero, new Vector2(800, 600));
+        vehicle.Project(Vector3.UnitY, out var side, out _);
+        Assert.That(Vector2.Distance(side, left), Is.LessThan(1e-3));
+        // Dragging the picture up moves the point it looks at down him.
+        cam.Pan(0, -50);
+        Assert.That((cam.Target.X < -0.1f, cam.Target.Y, cam.Target.Z), Is.EqualTo((true, 0f, 0f)));
+    }
+
+    [Test]
+    public void ACutaway_DrawsOnlyTheHullBehindThePlane_AndTheCutPlatesAsThickAsTheyAre()
+    {
+        var replay = Replay();
+        var red = new Vector3(1, 0, 0);
+        var options = new XRayOptions { ShowBulkheads = false, ShowHullWire = false, Cut = new Plane(Vector3.UnitY, 0), PlateColour = _ => Vector3.UnitZ, SectionColour = _ => red };
+        var cam = Camera(replay, 90, 0);
+        var renderer = new XRayRenderer();
+        renderer.Build(cam, replay, -1, options);
+        uint strip = XRayRenderer.Rgba(1, 0, 0, 1);
+        var sections = renderer.Triangles.Where(t => t.Col == strip).ToList();
+        Assert.That(sections, Has.Count.EqualTo(4 * 2 * 2), "four sides cut, each of two plates, each strip of two triangles");
+        // Nothing of the hull is nearer than the plane, so the side at +Y is gone.
+        var hull = renderer.Triangles.Where(t => t.Col >> 24 == 255).ToList();
+        cam.Project(Vector3.Zero, out _, out float plane);
+        Assert.That(hull.Min(t => MathF.Min(t.DA, MathF.Min(t.DB, t.DC))), Is.GreaterThan(plane - 1e-3f));
+        // The plates are 10 mm thick, but in a hull 10 m long no strip is under a six-hundredth of that, 17 mm.
+        float Width(XRayRenderer.DrawTri t) => new[] { t.A.X, t.B.X, t.C.X }.Max() - new[] { t.A.X, t.B.X, t.C.X }.Min();
+        cam.Project(new Vector3(0, 0, 0), out var from, out _);
+        cam.Project(new Vector3(10f / 600, 0, 0), out var to, out _);
+        Assert.That(sections.Min(Width), Is.EqualTo(MathF.Abs(to.X - from.X)).Within(0.02f));
     }
 }

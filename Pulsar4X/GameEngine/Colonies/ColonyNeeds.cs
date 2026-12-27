@@ -306,14 +306,15 @@ namespace Pulsar4X.Colonies
         /// <summary>Growth stops on day 0 of a shortage.</summary>
         public static bool GrowthStopped(Entity colony) => colony.TryGetDataBlob<ColonyNeedsDB>(out var db) && db.ShortSince != null;
 
-        /// <summary>Industry, mining and research: × 0.9 below satisfaction 20, × 1.05 above 80.</summary>
+        /// <summary>Industry, mining and research: × 0.9 below satisfaction 20, × 1.05 above 80, and × what an occupier gets out of a colony it took.</summary>
         public static double OutputFactor(Entity colony)
         {
+            double occupied = Pulsar4X.GroundCombat.ColonyOccupations.OutputShare(colony);
             if (!colony.TryGetDataBlob<ColonyNeedsDB>(out var db))
-                return 1.0;
-            if (db.Satisfaction < 20) return 0.9;
-            if (db.Satisfaction > 80) return 1.05;
-            return 1.0;
+                return occupied;
+            if (db.Satisfaction < 20) return 0.9 * occupied;
+            if (db.Satisfaction > 80) return 1.05 * occupied;
+            return occupied;
         }
 
         /// <summary>

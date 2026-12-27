@@ -50,6 +50,12 @@ public sealed record KineticHit(
     /// </summary>
     public double DragCoefficient { get; init; }
 
+    /// <summary>
+    /// Contract 1.9.0. The projectile is a chunky fragment (a shell splinter), not a shaped round: an engine that tells the two apart
+    /// gives it a fragment's shape. Init-only.
+    /// </summary>
+    public bool IsFragment { get; init; }
+
     /// <summary>½mv². The burst is not included; see <see cref="InternalBurstSpec.EnergyJ"/>.</summary>
     public override double IncomingEnergyJ => 0.5 * MassKg * RelativeVelocityMs.Dot(RelativeVelocityMs);
 
@@ -113,6 +119,25 @@ public sealed record BlastHit(
     public override double IncomingEnergyJ => YieldJ;
 
     public override DamageCaps RequiredCap => DamageCaps.Blast;
+}
+
+/// <summary>
+/// Contract 1.12.0. A charge that goes off inside the ship or building, at the point it was set down: a breaching charge against a
+/// door, a bulkhead or the hull, a scuttling charge. Nothing flies in, so <see cref="ImpactGeometry.EntryM"/> is where it lies and
+/// <see cref="ImpactGeometry.Direction"/> only says which way a shaped charge points.
+/// </summary>
+/// <param name="YieldJ">Energy the charge releases.</param>
+public sealed record InsideDetonation(ImpactGeometry Impact, double YieldJ, string? SourceId = null) : DamageEvent(Impact, SourceId)
+{
+    /// <summary>A shaped charge: how deep its jet goes, metres of rolled homogeneous armour. 0: a plain charge, blast alone.</summary>
+    public double JetDepthM { get; init; }
+
+    /// <summary>Diameter of a shaped charge's cone, m. 0: the engine picks one from the yield. Used only with <see cref="JetDepthM"/>.</summary>
+    public double JetDiameterM { get; init; }
+
+    public override double IncomingEnergyJ => YieldJ;
+
+    public override DamageCaps RequiredCap => DamageCaps.Interiors;
 }
 
 /// <summary>Limits on one resolve.</summary>

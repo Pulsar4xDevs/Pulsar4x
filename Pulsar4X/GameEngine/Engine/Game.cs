@@ -81,6 +81,11 @@ namespace Pulsar4X.Engine
         public Pulsar4X.Damage.DamageService Damage => System.Threading.LazyInitializer.EnsureInitialized(ref _damage, () => new Pulsar4X.Damage.DamageService(this));
         Pulsar4X.Damage.DamageService? _damage;
 
+        /// <summary>Fights the clashes of its ground battles. Not saved; made on first use.</summary>
+        [JsonIgnore]
+        public Pulsar4X.GroundCombat.GroundCombatService GroundCombat => System.Threading.LazyInitializer.EnsureInitialized(ref _groundCombat, () => new Pulsar4X.GroundCombat.GroundCombatService(this));
+        Pulsar4X.GroundCombat.GroundCombatService? _groundCombat;
+
         [JsonProperty]
         public Player SpaceMaster { get; internal set; } = new Player("Space Master", "");
 
@@ -526,7 +531,7 @@ namespace Pulsar4X.Engine
                 {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
                     // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
-                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert, EventType.GroundBattle, EventType.ColonyAssault, EventType.ShipBoarding, EventType.Planetfall })
                     {
                         if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
                         {
@@ -573,7 +578,10 @@ namespace Pulsar4X.Engine
 
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
-            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
+            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame, out var currentMods);
+
+            // A save from before ground weapons or vehicle engines could be designed gets the templates for them.
+            Pulsar4X.GroundCombat.GroundKitDesigner.AfterLoad(loadedGame, currentMods);
 
             // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
             Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);
@@ -620,6 +628,9 @@ namespace Pulsar4X.Engine
 
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
+
+            // A save from before mixed groups could assault a colony may have an army that stands idle before one: it goes in.
+            Pulsar4X.GroundCombat.GroundArmies.AfterLoad(loadedGame);
 
             // The passenger ledgers are refreshed from the loaded colonies, wages and temperatures (a save from before the
             // ledger, or saved between daily passes, shows who wants to move at once). No daily voluntary batch is added.

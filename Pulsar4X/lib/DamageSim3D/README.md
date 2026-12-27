@@ -4,7 +4,7 @@ A damage engine plugin for Pulsar4X that resolves hits with DamageSim3D: War Thu
 De Marre penetration, ricochet, spall, APHE fuses, HEAT jets, HESH scabs, HE blast, cook-offs) against a 3D ship, with
 DamageSim3D's adaptive gas and fire simulation (venting through holes, fuel fires, fire damage) running between hits.
 
-Engine id `damagesim3d`, version 0.9.0, contract `Pulsar4X.Damage.Abstractions` 1.8.0. Wraps `DamageSim3D.Core` only.
+Engine id `damagesim3d`, version 0.13.0, contract `Pulsar4X.Damage.Abstractions` 1.12.0. Wraps `DamageSim3D.Core` only.
 
 ## Layout
 
@@ -13,7 +13,7 @@ Engine id `damagesim3d`, version 0.9.0, contract `Pulsar4X.Damage.Abstractions` 
 | `src/Pulsar4X.Damage.DamageSim3D` | the plugin |
 | `tests/Pulsar4X.Damage.DamageSim3D.Tests` | NUnit: Pulsar's conformance suite plus focused tests |
 | `vendor/pulsar` | Pulsar's contract and conformance base (see `vendor/README.md`) |
-| `vendor/damagesim3d` | DamageSim3D.Core at `82d59f8` (see `vendor/README.md`) |
+| `vendor/damagesim3d` | DamageSim3D.Core at `2740e84` (see `vendor/README.md`) |
 | `tools/package.sh` | builds Release and assembles `dist/Pulsar4X.Damage.DamageSim3D/`, the folder Pulsar loads |
 
 Build and test with the .NET 10 SDK:
@@ -25,11 +25,50 @@ Build and test with the .NET 10 SDK:
 Pulsar4X vendors the package in `Pulsar4X/lib/DamageSim3D` with its `tools/update-damagesim3d.sh --from <this checkout>`, and the build
 copies it to `damage-engines/damagesim3d/`. Then "damagesim3d" is in the Damage Engine picker of the Settings window.
 
-## Ships only
+## Ships and ground units
 
-Pulsar sends every scene through the selected engine, including ones that are not ships (a colony's side cut, a doom asteroid's
-impact site, the Earth impact slice). This engine only takes a ship's scene: first slice `plan`, no `Environment`. Anything else is
-answered with `DamageStatus.Failed`, and Pulsar resolves it with the simple engine (`AScene_ThatIsNotAShip_IsDeclined_SoPulsarUsesSimple`).
+Pulsar sends every scene through the selected engine, including ones that are neither (a colony's side cut, a doom asteroid's
+impact site, the Earth impact slice). This engine takes a scene whose first slice is `plan` (a ship, or a building's inside, `SceneKind.Interior`) and a ground unit's
+(`SceneKind.GroundUnit`). Anything else is answered with `DamageStatus.Failed`, and Pulsar resolves it with the simple engine
+(`AScene_ThatIsNotAShip_IsDeclined_SoPulsarUsesSimple`).
+
+### Ground units (0.10.0, contract 1.9.0)
+
+A person or vehicle (`DamageCaps.GroundTargets`) is built exactly as Pulsar describes it (`GroundTranslator`): the hull stations at
+their real size, each zone's own layers with the body's skin innermost, each part by its own solids and `SceneModule.HitPoints`, the
+scene's bulkheads (none when it names none). There is no least size, no default armour, no zone fallback and no packer: a scene with
+something missing is declined with the reason. A hit keeps Pulsar's line, so one that passes the body misses. Gas and fire are off.
+
+Since 0.10.1 a splinter with under 80 J left does proportionally less damage to a ground unit of any size
+(`ShipSpec.ScaleWeakFragments`), as it already did to a person. On a ship every splinter still does at least 1 hit point.
+
+Since 0.11.0 (contract 1.10.0, `DamageCaps.ArmorStretches`) a plate can be on one stretch of the hull only (`ArmorPlate3D.FromXM`,
+`ToXM`): chest armour that does not cover the legs. Such plates become `ShipSpec.ArmourBands`. A scene without them is built as before.
+
+Since 0.12.0 (contract 1.11.0, `DamageCaps.HullFaces`) a hull can come face by face (`HullBody3D.Faces`): a tank with sloped plates and
+a turret. The faces become `ShipSpec.HullFacets`. Each has the armour of the zone it states, whatever way it slopes. A scene without
+them is built from its stations as before.
+
+`KineticHit.IsFragment` makes the projectile DamageSim3D's compact, blunt fragment (`ProjectileSpec.Fragment`) instead of a slim rod,
+against ships too; Pulsar sets it on ground combat splinters only.
+
+`IDamageSampler.Sample` builds the model once and fires each shot at a fresh damage state, gas and fire off, with the seed that shot
+would have in a batch. It uses the engine's thread count and gives the same result on any.
+
+Ship results are bit for bit those of 0.9.0 (`ShipFingerprintTests`). A saved ship state from another version is not used, so ships
+in a save start from the health Pulsar holds once, as at every version change.
+
+### Charges inside, and outside air (0.13.0, contract 1.12.0, `DamageCaps.Interiors`)
+
+`InsideDetonation` is a charge set off inside the ship (or against its hull): DamageSim3D's `DamageSession.Detonate`, on the ship's own
+session like any hit. It lies at the point Pulsar gives; in a slot DamageSim3D packed itself, at the same relative point of the module.
+Charge = yield / 4.184 MJ/kg (kg TNT). It destroys no module by itself, what is round it takes the blast. With `JetDepthM` it also has
+a shaped charge's jet along the hit's direction.
+
+A scene's `Environment` with air pressure is the air outside the hull (`GasFireConfig.OutsidePressure`): a hole lets the cabin's air
+out or the world's air in, whichever way the pressure goes. Oxygen's share by mass comes from the composition (shares by mole) and the
+library's molar masses; no composition is Earth-like air. The outside is part of the gas configuration, so a saved gas state is not used
+under another air (the ship keeps its health). Gravity and `SettleS` are not used. Without an `Environment` nothing changes.
 
 ## Scene: ShipScene → ShipSpec → ShipModel
 
@@ -120,6 +159,7 @@ DamageSim3D builds its own hull (octagonal rings, sloped bow, tapered stern, fou
 | `BlastHit`, `IsContact` | HESH | charge in kg TNT; calibre from `PadRadiusM` or 120 mm × ∛(charge/4 kg); rating 150 mm × ∛(charge/4 kg) |
 | `BlastHit` | HE | charge in kg TNT × (0.5·∛charge / standoff)³ once the standoff is beyond 0.5·∛charge m; contact-fused on the first plate along the line |
 | `BeamHit` | HEAT | jet depth (mm RHA) = energy not reflected by the armour at the wavelength / (spot area × 55 GJ/m³); calibre = spot diameter; pulse length unused |
+| `InsideDetonation` | internal detonation | charge in kg TNT at the given point; optional jet (see above) |
 
 Direction: the shot keeps the hit's direction (azimuth and elevation of where it comes from). Aim: DamageSim3D lays modules out
 itself, so the hit's line is cast through Pulsar's slot boxes; the first slot it crosses is found and the shot is aimed at the same

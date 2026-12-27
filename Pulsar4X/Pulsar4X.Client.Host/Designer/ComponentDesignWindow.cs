@@ -39,7 +39,7 @@ namespace Pulsar4X.Client
 
         private ComponentDesignWindow() { }
 
-        /// <summary>Test hook: what the Design panel's Component or Facility tab has on its sliders.</summary>
+        /// <summary>Test hook: what the Design panel's Ship Kit or Facilities tab has on its sliders.</summary>
         internal ComponentDesignDisplay DisplayForTest(bool facility) => (facility ? _facilityDraft : _componentDraft).Display;
 
         internal static ComponentDesignWindow GetInstance()

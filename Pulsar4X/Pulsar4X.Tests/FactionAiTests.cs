@@ -70,6 +70,16 @@ public class FactionAiTests
     }
 
     [Test]
+    public void ALoad_LeavesTheSharedProfilesAsTheyAre()
+    {
+        FactionAi.Tick(_game, Now);
+        int[] Preferred() => FactionAiSettings.Profiles.Values.Select(p => p.PreferredTechCategories.Count).ToArray();
+        var before = Preferred();
+        Game.Load(Game.Save(_game));
+        Assert.That(Preferred(), Is.EqualTo(before));
+    }
+
+    [Test]
     public void WarpTechStart_GivesEachComputerFactionItsProfile_AndThePlayerNone()
     {
         FactionAi.Tick(_game, Now);

@@ -98,7 +98,7 @@ namespace Pulsar4X.Client
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
-        /// <summary>Each instance holds its own draft: the Design panel's Component and Facility tabs have one each.</summary>
+        /// <summary>Each instance holds its own draft: the Design panel's Ship Kit and Facilities tabs have one each.</summary>
         internal ComponentDesignDisplay() { }
 
         /// <summary>The saved design being edited, or null for a new one.</summary>
@@ -289,7 +289,7 @@ namespace Pulsar4X.Client
             var rules = designInfo.NamingRules;
             var places = TargetBodyPreview.NamePlaces(_componentDesigner, _previewBody, GameLifecycle.Instance?.Faction?.Id ?? -1, PresetStar);
             var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner) with { Body = places.Body, Star = places.Star };
-            var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
+            var existing = designInfo.ComponentDesigns.Values.Where(d => !d.IsDeleted).Select(d => d.Name).ToList();
             string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
 
             string current = Utils.StringFromBytes(_nameInputBuffer);

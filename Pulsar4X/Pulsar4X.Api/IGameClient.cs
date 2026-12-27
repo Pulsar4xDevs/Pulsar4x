@@ -51,6 +51,24 @@ public interface IGameClient
     /// <summary>ADA-284: the system's delta-v map (see <see cref="IGameServer.PreviewDeltaVMap"/>).</summary>
     DeltaVMapView PreviewDeltaVMap(string systemId);
 
+    /// <summary>This faction's armies and ground battles (see <see cref="IGameServer.GetGroundForces"/>).</summary>
+    GroundForcesView GetGroundForces();
+
+    /// <summary>What a ground unit put together like this would be (see <see cref="IGameServer.PreviewGroundDesign"/>).</summary>
+    GroundDesignStats PreviewGroundDesign(GroundDesignSpec design);
+
+    /// <summary>What a ground weapon made from a template like this would be (see <see cref="IGameServer.PreviewGroundKit"/>).</summary>
+    GroundKitStats PreviewGroundKit(GroundKitSpec kit);
+
+    /// <summary>A fought clash to play back (see <see cref="IGameServer.GetGroundClash"/>).</summary>
+    GroundClashView GetGroundClash(int battleId, int clash);
+
+    /// <summary>The assault on a colony, and its building now (see <see cref="IGameServer.GetGroundInterior"/>).</summary>
+    GroundInteriorView GetGroundInterior(int colonyId);
+
+    /// <summary>A hit of a clash's log fired again (see <see cref="IGameServer.ReplayGroundHit"/>).</summary>
+    GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent);
+
     /// <summary>The 3D model of a ship's design for the system map (see <see cref="IGameServer.GetShipModel"/>). Null when the
     /// ship is unknown or has no layout. Slow the first time for a design: call it off the frame.</summary>
     ShipMapModel? GetShipModel(int shipId);

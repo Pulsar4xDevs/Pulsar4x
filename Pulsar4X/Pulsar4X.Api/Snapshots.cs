@@ -3481,6 +3481,12 @@ public sealed class ComponentDesignsSnapshot
     /// faction has and that can be crated are listed.
     /// </summary>
     public IReadOnlyList<BootstrapCrateRequest> BootstrapDefaults { get; init; } = Array.Empty<BootstrapCrateRequest>();
+    /// <summary>Active user-space faction profile display name, or null when no profile is attached.</summary>
+    public string? ActiveProfileName { get; init; }
+    /// <summary>Whether the attached faction profile's design library import and auto-save are enabled.</summary>
+    public bool ProfileLibraryEnabled { get; init; }
+    /// <summary>How many saved profile designs are waiting on prerequisite techs or components.</summary>
+    public int PendingProfileDesignCount { get; init; }
 }
 
 /// <summary>Where a component can be mounted. Bit values match the engine's ComponentMountType.</summary>

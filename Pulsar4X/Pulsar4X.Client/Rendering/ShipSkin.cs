@@ -32,6 +32,7 @@ namespace Pulsar4X.Client.Rendering
         public SkinCorner A, B, C;
         public Vector4 Colour;
         public float FeatureM;
+        public float Specular;
         public ShipTile Tile;
     }
 
@@ -499,7 +500,7 @@ namespace Pulsar4X.Client.Rendering
                     from = to;
                     to = swap;
                 }
-                Fan(from[..n], new SkinPiece { Tile = piece.Tile, Colour = region.Colour, FeatureM = region.FeatureM }, pieces);
+                Fan(from[..n], new SkinPiece { Tile = piece.Tile, Colour = region.Colour, FeatureM = region.FeatureM, Specular = region.Specular }, pieces);
             }
         }
 

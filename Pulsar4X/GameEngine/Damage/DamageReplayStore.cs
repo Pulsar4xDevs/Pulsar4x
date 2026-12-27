@@ -188,7 +188,7 @@ public sealed record DamageReplayRecord(
     {
         KineticHit => "Kinetic",
         BeamHit => "Beam",
-        BlastHit => "Blast",
+        BlastHit or InsideDetonation => "Blast",
         _ => hit.GetType().Name,
     }, hit.Impact.EntryM, hit.Impact.Direction, hit.IncomingEnergyJ, hit.SourceId);
 }

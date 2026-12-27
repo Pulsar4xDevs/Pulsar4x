@@ -218,7 +218,7 @@ namespace Pulsar4X.Client
         internal void RefreshPartsIfChanged()
         {
             var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
-            if (AllShipComponents.Count == _factionInfoDB.ComponentDesigns.Count && ReferenceEquals(snapshot, _partsSeen))
+            if (AllShipComponents.Count == _factionInfoDB.ComponentDesigns.Values.Count(d => !d.IsDeleted) && ReferenceEquals(snapshot, _partsSeen))
                 return;
             _partsSeen = snapshot;
             RefreshComponentDesigns();
@@ -227,7 +227,7 @@ namespace Pulsar4X.Client
         void RefreshComponentDesigns()
         {
             string? shownType = _componentFilterIndex > 0 ? _sortedComponentNames?[_componentFilterIndex] : null;
-            AllShipComponents = _factionInfoDB.ComponentDesigns.Values.ToList();
+            AllShipComponents = _factionInfoDB.ComponentDesigns.Values.Where(d => !d.IsDeleted).ToList();
             // The orbital facilities and the sectors' workshops first: only a station is offered them (Offers).
             AllShipComponents.Sort((a, b) => (Stations.IsStationFacility(b), a.Name).CompareTo((Stations.IsStationFacility(a), b.Name)));
 

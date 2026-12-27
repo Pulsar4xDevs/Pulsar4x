@@ -155,6 +155,20 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   component being destroyed by the resolve, such as metal burned in a fire over game time. Pulsar counts it
   (`DamageApplication.StructureLostKg`) and logs it, but since all-in-3d phase A it no longer takes it off the ship's dry mass. DamageSim3D 0.9.0 fills it, mostly in the empty batches of `BringUpToDate`; Simple and
   SandSim leave it null.
+* Ground targets and sampling (contract 1.9.0, all optional, so a 1.8 plugin still loads): `ShipScene.Kind` (`SceneKind`: Ship by
+  default, GroundUnit, Interior), `SceneModule.HitPoints`, `HullBody3D.BulkheadsXM` (empty: none), `KineticHit.IsFragment`, the flags
+  `DamageCaps.GroundTargets` and `Interiors`, and `IDamageSampler` (every shot meets the undamaged scene; one `SampleShot` each).
+  Pulsar sends a GroundUnit scene only to an engine with `GroundTargets`; see [ground combat tables](ground-combat-tables.md).
+* Armour on a stretch of the hull (contract 1.10.0, optional, so a 1.9 plugin still loads): `ArmorPlate3D.FromXM` and `ToXM`, along the
+  scene's X. On that stretch these plates replace, in every zone, the plates that have neither. An engine that reads them sets
+  `DamageCaps.ArmorStretches`; one that does not is never sent such a target. Only ground units use it.
+* A hull of flat faces (contract 1.11.0, optional, so a 1.10 plugin still loads): `HullBody3D.Faces`, each a flat convex polygon with a
+  name and the zone whose plates are on it. They close round one body or several; `Stations` are then only the outline. An engine that
+  builds them sets `DamageCaps.HullFaces`; one that does not is never sent such a target. Only ground vehicles use it.
+* Charges inside, and air outside (contract 1.12.0, optional, so a 1.11 plugin still loads): `InsideDetonation` is a charge that goes off
+  where `Impact.EntryM` says, inside the hull, with a jet along `Impact.Direction` when it has a `JetDepthM`. An engine that resolves it
+  sets `DamageCaps.Interiors`; without the flag the hit goes to Simple. Such an engine also reads `ShipScene.Environment` as the air outside
+  the hull, which comes in where its pressure is the higher. See [ground combat inside](ground-combat-interiors.md).
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

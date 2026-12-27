@@ -61,6 +61,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>Option key overriding both <see cref="DefaultWreckEnergyJPerKg"/> and <see cref="DefaultKineticWreckEnergyJPerKg"/>.</summary>
     public const string WreckEnergyOption = "simple.wreckEnergyJPerKg";
 
+    /// <summary>
+    /// Option key: what armour soaks of a kinetic hit, against the plain rule (1). Ground combat sets it for rounds with a hard core
+    /// (<see cref="Pulsar4X.Blueprints.GroundRoundBlueprint.ArmourShare"/>); ships never do.
+    /// </summary>
+    public const string KineticArmourShareOption = "simple.kineticArmourShare";
+
     /// <summary>A projectile of unknown material is steel.</summary>
     const double DefaultProjectileDensityKgM3 = 7850;
 
@@ -87,6 +93,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
 
     readonly double _wreckJPerKg;
     readonly double _kineticWreckJPerKg;
+    readonly double _kineticArmourShare = 1;
     readonly int _threads;
 
     public SimpleDamageEngine(DamageEngineContext context)
@@ -97,6 +104,9 @@ public sealed class SimpleDamageEngine : IDamageEngine
         if (context.Options.TryGetValue(WreckEnergyOption, out var text)
             && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0)
             (_wreckJPerKg, _kineticWreckJPerKg) = (value, value);
+        if (context.Options.TryGetValue(KineticArmourShareOption, out var shareText)
+            && double.TryParse(shareText, NumberStyles.Float, CultureInfo.InvariantCulture, out var share) && share > 0)
+            _kineticArmourShare = share;
     }
 
     public DamageEngineInfo Info => StaticInfo;
@@ -234,6 +244,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
         dir = dir * (1 / dir.Length);
         var origin = new Vec2d(hit.Impact.EntryM.X, hit.Impact.EntryM.Y);
 
+        if (hit is InsideDetonation charge)
+        {
+            // It lies inside: no armour in its way and no line to follow. A shaped charge counts as a plain one.
+            plan.InternalBurst = new InternalBurstSpec(charge.YieldJ, 0);
+            plan.ThroughJ = charge.YieldJ;
+            (plan.Origin, plan.Dir) = (origin, dir);
+            plan.BurstScatter = new Dictionary<Slot, double>();
+            foreach (var slot in s.Slots)
+                plan.BurstScatter[slot] = 0.5 + rng.NextDouble();
+            return plan;
+        }
+
         // A line that misses the whole ship is re-aimed at its centre: the weapon already rolled to hit.
         if (!s.AllBounds().Any(b => RayEnters(b, origin, dir, out _)))
             origin = dir * -(s.Slice.WidthM + s.Slice.HeightM);
@@ -259,7 +281,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 double rho = k.ProjectileMaterialKey != null && s.Materials.TryGetValue(k.ProjectileMaterialKey, out var pm) ? pm.DensityKgM3 : DefaultProjectileDensityKgM3;
                 double rp = k.ProjectileRadiusM > 0 ? k.ProjectileRadiusM : Math.Cbrt(3 * Math.Max(k.MassKg, 0) / (4 * Math.PI * rho));
                 footprintM2 = Math.PI * Math.Pow(KineticCraterRadii * rp, 2);
-                strengthJm3 = armorMat?.TensileStrengthPa ?? 0;
+                strengthJm3 = _kineticArmourShare * (armorMat?.TensileStrengthPa ?? 0);
                 break;
             case BeamHit b:
                 // The armour reflects its share at this wavelength; the rest is absorbed over the spot. Fluence

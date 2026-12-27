@@ -12,6 +12,42 @@ namespace Pulsar4X.Client.Host;
 /// </summary>
 public static class DevToolWindows
 {
+    /// <summary>The Design panel's Ground Units, Ground Kit and Ground Groups tabs.</summary>
+    internal static void RegisterGroundDesigners(GlobalUIState state)
+    {
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundUnit, "Design a new ground unit",
+            () => GroundUnitDesignWindow.GetInstance().ToggleActive(),
+            () => GroundUnitDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundUnitDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => GroundUnitDesignWindow.GetInstance().DrawEmbedded(),
+        });
+
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundKit, "Design new ground kit",
+            () => GroundKitDesignWindow.GetInstance().ToggleActive(),
+            () => GroundKitDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundKitDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => GroundKitDesignWindow.GetInstance().DrawEmbedded(),
+        });
+
+        // The builder of the Ground Forces panel.
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundGroup, "Put a ground group together",
+            () => GroundForcesWindow.GetInstance().ToggleActive(),
+            () => GroundForcesWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundForcesWindow.GetInstance().EditGroup(id),
+            ResumeDesign = () => GroundForcesWindow.GetInstance().ResumeBuilder(),
+            DrawDesigner = () => GroundForcesWindow.GetInstance().DrawBuilder(),
+        });
+    }
+
     public static void Register(GlobalUIState state)
     {
         state.RegisterDevTool(new DevToolRegistration(
@@ -56,6 +92,10 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
         // A hit line in a ship's log opens the viewer on that hit.
         ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
+        // And so does a hit of a ground battle's log, in 3D.
+        GroundBattleWindow.OpenHit3D = DamageReplayWindow.OpenIn3D;
+        // The ground unit designer shows what the damage engine shoots at.
+        GroundUnitDesigner.Picture = new GroundDesignViewer();
 
         state.RegisterDevTool(new DevToolRegistration(
             "component-shape-editor", "Show Component Shape Editor",
@@ -123,7 +163,7 @@ public static class DevToolWindows
             DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(false),
         });
 
-        // The same designer on the colony facilities' templates, with its own draft (the Design panel's Facility tab).
+        // The same designer on the colony facilities' templates, with its own draft (the Design panel's Facilities tab).
         state.RegisterDevTool(new DevToolRegistration(
             DesignTabs.Facility, "Design a new facility",
             () => ComponentDesignWindow.GetInstance().ToggleActive(),
@@ -159,6 +199,8 @@ public static class DevToolWindows
             DrawDesigner = () => MissileDesignWindow.GetInstance().DrawEmbedded(),
         });
 
+        RegisterGroundDesigners(state);
+
         state.RegisterDevTool(new DevToolRegistration(
             "components-window", "Show Components Window",
             () => ComponentsWindow.GetInstance().ToggleActive(),
@@ -175,6 +217,22 @@ public static class DevToolWindows
             "sm-window", "Space Master: entities and unlocks",
             () => SMWindow.GetInstance().ToggleActive(),
             () => SMWindow.GetInstance().GetActive(),
+            DevToolPlacement.SMToolbar));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "ground-war", "Send a test army against your colony (Ground Forces)",
+            () => GroundForcesWindow.GetInstance().Open(GameLifecycle.Instance is { Game: { } game, PlayerFaction: { } player } ? TestGroundWar.Start(game, player) : "No game is running."),
+            () => false,
+            DevToolPlacement.SMToolbar));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            GroundForcesWindow.FreeArmiesTool, "Free armies: they cost nothing and are ready at once (Ground Forces)",
+            () =>
+            {
+                if (GameLifecycle.Instance?.Game is { } game)
+                    game.Settings.FreeArmies = !game.Settings.FreeArmies;
+            },
+            () => GameLifecycle.Instance?.Game?.Settings.FreeArmies == true,
             DevToolPlacement.SMToolbar));
 
         state.RegisterDevTool(new DevToolRegistration(
