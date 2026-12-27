@@ -169,6 +169,24 @@ internal sealed class GroundFormationBuilder
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
     }
 
+    /// <summary>
+    /// How a group of these units fares over the ground in a fight: a line on the one that holds it back most, and for a tooltip its speed on
+    /// each ground, with who is slowest there. Null when the game data do not say how each of them goes.
+    /// </summary>
+    internal static (string Line, string Tip)? CrossCountry(GroundForcesView forces, IEnumerable<string> units)
+    {
+        var designs = forces.Designs.Where(d => units.Contains(d.Id)).ToList();
+        if (designs.Count == 0 || designs.Any(d => d.Mobility == null))
+            return null;
+        bool alike = designs.All(d => d.Mobility!.Note == designs[0].Mobility!.Note && d.SpeedMs == designs[0].SpeedMs);
+        var slowest = designs.MinBy(d => d.SpeedMs * d.Mobility!.Going.Average(g => g.Share))!;
+        return ($"{slowest.Mobility!.Note}{(alike ? "" : $" ({slowest.Name})")}.", string.Join("\n", designs[0].Mobility!.Going.Select((ground, i) =>
+        {
+            var last = designs.MinBy(d => d.SpeedMs * d.Mobility!.Going[i].Share)!;
+            return $"{ground.Ground}: {Speed(last.SpeedMs * last.Mobility!.Going[i].Share)}{(alike ? "" : $", {last.Name}")}";
+        })));
+    }
+
     internal static string WithSpeed(string speed, string text) => speed.Length > 0 ? $"{speed}  ·  {text}" : text;
 
     internal static string Contents(GroundForcesView forces, GroundGroupDesignView group)
@@ -225,6 +243,11 @@ internal sealed class GroundFormationBuilder
                 bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
                 Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                if (CrossCountry(forces, _parts.Keys) is { } country)
+                {
+                    Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
+                    Kit.Tip(country.Tip);
+                }
             }
             if (people + vehicles > 0)
                 Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);

@@ -118,6 +118,8 @@ rules are in `GroundFormations`). Both show the same builder, with the same grou
 
 - A **group** has up to 12 people on foot and 4 vehicles or guns (`Raising`), of any designs. It stays together in a battle, at the speed of
   its slowest (`ClashRunner.SpeedOf` of each design), which is shown in km/h wherever groups are listed. A formation shows its slowest group's.
+  That is on a plain. The unit designer and the group builder also say how it fares across country, with a tooltip for each kind of
+  [ground](ground-combat-clash.md#going-over-the-ground).
 - A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
   and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
