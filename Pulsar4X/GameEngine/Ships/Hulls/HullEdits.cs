@@ -19,12 +19,15 @@ public readonly record struct HullSpot(int ParentId, ShipHullPlace Place, string
 }
 
 /// <summary>Parts lifted off a ship together, or new to it: <paramref name="RootId"/> and all it holds.</summary>
-/// <param name="Symmetry">How many of it stood round the holder.</param>
-public sealed record HullPiece(ShipHullSpec Parts, int RootId, int Symmetry = 1);
+/// <param name="Symmetry">How many of it stood round the holder, and as many on each twin of that; <see cref="HullEdits.Single"/> for one by itself.</param>
+public sealed record HullPiece(ShipHullSpec Parts, int RootId, int Symmetry = HullEdits.Single);
 
 /// <summary>Changes to a <see cref="ShipHullSpec"/>, each giving a new one. They do not check it: <see cref="HullAssembly.Build(ShipHullSpec, Func{string, ComponentDesign}, ModDataStore, out string)"/> does.</summary>
 public static class HullEdits
 {
+    /// <summary>The symmetry of a part put on by itself, with nothing on the twins of its holder.</summary>
+    public const int Single = 0;
+
     /// <summary>Clear space left between the ship and a part set down beside it, metres.</summary>
     const double BesideM = 3;
 
@@ -60,6 +63,44 @@ public static class HullEdits
         return node.Group is int group ? spec.Nodes.Where(n => n.Group == group).ToList() : new List<ShipHullNode> { node };
     }
 
+    /// <summary>The part, with all it holds, no longer a copy of its twins, which stay each other's. Copies within what it holds stay so too.</summary>
+    public static ShipHullSpec Apart(ShipHullSpec spec, int id)
+    {
+        var own = Subtree(spec, id);
+        int next = spec.Nodes.Max(n => n.Group ?? -1) + 1;
+        var groups = new Dictionary<int, int?>();
+        foreach (var group in spec.Nodes.Where(n => n.Group != null).GroupBy(n => n.Group!.Value))
+        {
+            int within = group.Count(n => own.Contains(n.Id));
+            if (within > 0 && within < group.Count())
+                groups[group.Key] = within > 1 ? next++ : null;
+        }
+        return groups.Count == 0 ? spec
+            : new ShipHullSpec(spec.Nodes.Select(n => n.Group is int g && own.Contains(n.Id) && groups.TryGetValue(g, out int? now) ? n with { Group = now } : n).ToList());
+    }
+
+    /// <summary>
+    /// The part and those twins that can be moved as one with it: evenly round each holder, and holding the same. One that was changed by
+    /// itself is not among them, nor are those round the same holder with it: put down as copies of the part, they would lose what is their own.
+    /// </summary>
+    static List<ShipHullNode> Alike(ShipHullSpec spec, int id)
+    {
+        var twins = Twins(spec, id);
+        if (twins.Count < 2)
+            return twins;
+        var children = spec.Nodes.Where(n => n.ParentId != null).ToLookup(n => n.ParentId!.Value);
+        string Held(int holder) => "(" + string.Join(",", children[holder].Select(n => n.ComponentDesignId + At(SpotOf(n)) + Held(n.Id)).OrderBy(k => k, StringComparer.Ordinal)) + ")";
+        string At(HullSpot s) => FormattableString.Invariant($"@{s.Place}/{s.ParentPoint}/{s.Point}/{s.Along:F4}/{Math.Round(s.AngleDeg, 3) % 360:F3}/{Math.Round(s.RollDeg, 3) % 360:F3}");
+        var part = twins.First(n => n.Id == id);
+        string held = Held(id);
+        var round = Round(SpotOf(part), twins.Count(t => t.ParentId == part.ParentId)).Select(At).ToHashSet();
+        var alike = twins.GroupBy(t => t.ParentId)
+            .Where(g => g.Count() == round.Count && g.All(t => Held(t.Id) == held) && round.SetEquals(g.Select(t => At(SpotOf(t))))).SelectMany(g => g).ToList();
+        return alike.Any(t => t.Id == id) ? alike : new List<ShipHullNode> { part };
+    }
+
+    static HullSpot SpotOf(ShipHullNode n) => new(n.ParentId ?? -1, n.Place, n.ParentPoint, n.Point, n.Along, n.AngleDeg, n.RollDeg);
+
     static ShipHullSpec With(ShipHullSpec spec, ShipHullNode node) => new(spec.Nodes.Select(n => n.Id == node.Id ? node : n).ToList());
 
     public static ShipHullSpec Add(ShipHullSpec spec, ShipHullNode node) => new(spec.Nodes.Append(node).ToList());
@@ -71,23 +112,29 @@ public static class HullEdits
         => new(new ShipHullSpec(new[] { new ShipHullNode(NextId(spec), design.UniqueID) { Loose = HullPose.Identity.ToSpec() } }), NextId(spec));
 
     /// <summary>
-    /// Takes the part off the ship with everything it holds. Its twins go with it, and come back when it is put down as many times over.
+    /// Takes the part off the ship with everything it holds. Its twins go with it, and come back when it is put down as many times over;
+    /// not when it is taken <paramref name="alone"/>, nor those that are no longer the same as it.
     /// The section the ship hangs from comes off with only its own components: the sections it held stay where they are.
     /// </summary>
-    public static (ShipHullSpec Ship, HullPiece Piece) Lift(HullAssembly assembly, int id)
+    public static (ShipHullSpec Ship, HullPiece Piece) Lift(HullAssembly assembly, int id, bool alone = false)
     {
         var spec = assembly.Spec;
-        var twins = Twins(spec, id);
+        var twins = alone ? new List<ShipHullNode>() : Alike(spec, id);
+        if (twins.Count < 2)
+        {
+            spec = Apart(spec, id);
+            twins = new List<ShipHullNode> { spec.Nodes.First(n => n.Id == id) };
+        }
         var node = twins.First(n => n.Id == id);
         var own = Subtree(spec, id);
         if (assembly.Root?.Id == id && own.Any(n => n != id && assembly.Find(n)!.Section != null))
-            return (Without(assembly, new HashSet<int> { id }), new HullPiece(new ShipHullSpec(spec.Nodes
+            return (Without(assembly, spec, new HashSet<int> { id }), new HullPiece(new ShipHullSpec(spec.Nodes
                 .Where(n => n.Id == id || n.ParentId == id && assembly.Find(n.Id)!.Section == null)
                 .Select(n => n.Id == id ? Free(n, assembly.Find(id)!.Pose) : n).ToList()), id));
         var gone = twins.SelectMany(t => Subtree(spec, t.Id)).ToHashSet();
         return (new ShipHullSpec(spec.Nodes.Where(n => !gone.Contains(n.Id)).ToList()),
             new HullPiece(new ShipHullSpec(spec.Nodes.Where(n => own.Contains(n.Id)).Select(n => n.Id == id ? Free(n, assembly.Find(id)!.Pose) : n).ToList()),
-                id, twins.Count(t => t.ParentId == node.ParentId)));
+                id, twins.Count < 2 ? Single : twins.Count(t => t.ParentId == node.ParentId)));
     }
 
     /// <summary>Sets a piece down loose at <paramref name="pose"/>.</summary>
@@ -99,12 +146,12 @@ public static class HullEdits
 
     /// <summary>
     /// Puts a piece on the ship at <paramref name="spot"/>, <paramref name="symmetry"/> times evenly round the holder, and as many on
-    /// each twin of the holder. All the copies are one group.
+    /// each twin of the holder. All the copies are one group. With <see cref="Single"/> it goes on once, on that holder only.
     /// </summary>
     public static ShipHullSpec Put(ShipHullSpec rest, HullPiece piece, HullSpot spot, int symmetry = 1)
     {
         var spots = new List<HullSpot>();
-        foreach (var holder in Twins(rest, spot.ParentId).OrderBy(t => t.Id == spot.ParentId ? 0 : 1))
+        foreach (var holder in Twins(rest, spot.ParentId).Where(t => symmetry != Single || t.Id == spot.ParentId).OrderBy(t => t.Id == spot.ParentId ? 0 : 1))
         {
             // A twin whose own end is taken, since it was changed by itself, is passed over.
             bool Taken(string? end) => holder.Id != spot.ParentId && rest.Nodes.Any(n => n.ParentId == holder.Id && n.ParentPoint == end && (n.Place == ShipHullPlace.End || spot.Place == ShipHullPlace.End))
@@ -176,12 +223,14 @@ public static class HullEdits
     public static ShipHullSpec Tilt(ShipHullSpec spec, int id, double byDeg)
         => spec.Nodes.First(n => n.Id == id) is { ParentId: null } node ? With(spec, node with { Loose = HullPose.Of(node.Loose).Turned(byDeg, 0).ToSpec() }) : spec;
 
-    /// <summary>Takes a part and its twins out, a section with the components in and on it. Sections it held stay where they are, loose.</summary>
-    public static ShipHullSpec Remove(HullAssembly assembly, int id)
-        => Without(assembly, Twins(assembly.Spec, id).Select(n => n.Id).ToHashSet());
+    /// <summary>Takes a part out, and its twins unless <paramref name="alone"/>; a section with the components in and on it. Sections it held stay where they are, loose.</summary>
+    public static ShipHullSpec Remove(HullAssembly assembly, int id, bool alone = false)
+        => alone ? Without(assembly, Apart(assembly.Spec, id), new HashSet<int> { id }) : Without(assembly, Twins(assembly.Spec, id).Select(n => n.Id).ToHashSet());
 
-    static ShipHullSpec Without(HullAssembly assembly, IReadOnlySet<int> gone)
-        => new(assembly.Spec.Nodes.Where(n => !gone.Contains(n.Id))
+    static ShipHullSpec Without(HullAssembly assembly, IReadOnlySet<int> gone) => Without(assembly, assembly.Spec, gone);
+
+    static ShipHullSpec Without(HullAssembly assembly, ShipHullSpec spec, IReadOnlySet<int> gone)
+        => new(spec.Nodes.Where(n => !gone.Contains(n.Id))
             .Where(n => n.ParentId is not int p || !gone.Contains(p) || assembly.Find(n.Id)!.Section != null)
             .Select(n => n.ParentId is int p && gone.Contains(p) ? Free(n, assembly.Find(n.Id)!.Pose) : n).ToList());
 
@@ -189,7 +238,7 @@ public static class HullEdits
     static HashSet<int> ShipOf(HullAssembly assembly) => assembly.Root is { } root ? Subtree(assembly.Spec, root.Id) : new HashSet<int>();
 
     /// <summary>
-    /// Puts one more copy of <paramref name="design"/> on the ship where it belongs: a section on a free end, a component that goes inside in
+    /// Puts one more copy of <paramref name="design"/>, and only one, on the ship where it belongs: a section on a free end, a component that goes inside in
     /// the fullest section with room for it, a thruster on a face that looks aft, anything else on the skin where it runs into nothing.
     /// With no such place it is set down loose beside the ship, and <paramref name="attached"/> is false.
     /// </summary>
@@ -207,7 +256,7 @@ public static class HullEdits
         if (SectionShape.Of(design) is { IsPort: false } shape)
         {
             if (EndFor(assembly, sections, shape) is { } end)
-                return Put(spec, piece, end);
+                return Put(spec, piece, end, Single);
             if (UnderNose(assembly, sections, shape, piece) is { } raised)
                 return raised;
         }
@@ -217,15 +266,14 @@ public static class HullEdits
             var home = sections.Select(s => (s.Id, Used: assembly.UsedOf(s.Id) + HullInterior.ShareOf(s.Section!, design, data)))
                 .OrderBy(s => s.Used <= 1 + 1e-9 ? 0 : 1).ThenBy(s => s.Used <= 1 + 1e-9 ? -s.Used : s.Used).ThenBy(s => s.Id).ToList();
             if (home.Count > 0)
-                return Put(spec, piece, new HullSpot(home[0].Id, ShipHullPlace.Inside));
+                return Put(spec, piece, new HullSpot(home[0].Id, ShipHullPlace.Inside), Single);
         }
         else
             foreach (var spot in SkinSpots(assembly, sections, design, data))
             {
                 var placed = HullAssembly.OnSkinOf(assembly.Find(spot.ParentId)!, design, spot.On(piece.Parts.Nodes[0]), data);
                 if (assembly.Parts.All(o => o.Inside || o.Id == spot.ParentId || !HullAssembly.Overlap(o, placed)))
-                    // By itself: only what the player puts on is repeated on the twins of its holder.
-                    return InOrder(spec.Nodes.Append(spot.On(piece.Parts.Nodes[0])));
+                    return Put(spec, piece, spot, Single);
             }
         attached = false;
         var (min, max) = assembly.Bounds();
@@ -255,8 +303,8 @@ public static class HullEdits
             || sections.FirstOrDefault(s => s.Section!.Atb.Shape == HullSectionAtb.Nose && s.Node is { ParentId: not null, Place: ShipHullPlace.End, Group: null }) is not { } nose)
             return null;
         var (rest, top) = Lift(assembly, nose.Id);
-        rest = Put(rest, piece, new HullSpot(nose.Node.ParentId!.Value, ShipHullPlace.End, nose.Node.ParentPoint, SectionShape.Aft));
-        return Put(rest, top, new HullSpot(piece.RootId, ShipHullPlace.End, SectionShape.Fore, SectionShape.Aft));
+        rest = Put(rest, piece, new HullSpot(nose.Node.ParentId!.Value, ShipHullPlace.End, nose.Node.ParentPoint, SectionShape.Aft), Single);
+        return Put(rest, top, new HullSpot(piece.RootId, ShipHullPlace.End, SectionShape.Fore, SectionShape.Aft), Single);
     }
 
     /// <summary>The spots on the skin a component could stand on, the best first.</summary>

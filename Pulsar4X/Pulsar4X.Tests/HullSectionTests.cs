@@ -518,6 +518,93 @@ public partial class HullSectionTests
         Assert.That(HullEdits.Twins(HullEdits.Ungroup(four.Spec, booster), booster), Has.Count.EqualTo(1));
     }
 
+    /// <summary>A body with four small ones round it, each with a nose, put on by symmetry.</summary>
+    ShipHullSpec FourArms()
+    {
+        var spec = Put(new ShipHullSpec(new[] { Root(0, Body) }), Short, new HullSpot(0, ShipHullPlace.Skin, "side"), 4);
+        return Put(spec, Nose, new HullSpot(1, ShipHullPlace.End, "fore", "aft"));
+    }
+
+    static int Held(ShipHullSpec spec, int id) => HullEdits.Subtree(spec, id).Count - 1;
+
+    [Test]
+    public void WithSymmetryOff_APartGoesOnOneHolderOnly()
+    {
+        var spec = Put(FourArms(), Tank, new HullSpot(2, ShipHullPlace.Inside), HullEdits.Single);
+        spec = Put(spec, Sensor, new HullSpot(3, ShipHullPlace.Skin, "side", null, 0, 90), HullEdits.Single);
+        spec = Put(spec, Engine, new HullSpot(3, ShipHullPlace.Skin, "aft"), HullEdits.Single);
+        Assert.That(new[] { 1, 2, 3, 4 }.Select(id => Held(spec, id)), Is.EqualTo(new[] { 1, 2, 3, 1 }));
+        Assert.That(spec.Nodes.Where(n => n.ComponentDesignId == Tank.UniqueID || n.ComponentDesignId == Sensor.UniqueID).Select(n => n.Group), Is.All.Null);
+    }
+
+    [Test]
+    public void WithSymmetryOff_OneOfSeveralCopies_IsMovedTurnedAndRemovedByItself()
+    {
+        var spec = FourArms();
+        var ship = Built(spec, All);
+        foreach (int arm in new[] { 1, 3 })
+        {
+            var (rest, piece) = HullEdits.Lift(ship, arm, true);
+            Assert.That(piece.Symmetry, Is.EqualTo(HullEdits.Single));
+            Assert.That(piece.Parts.Nodes, Has.Count.EqualTo(2), "it and its nose");
+            Assert.That(rest.Nodes, Has.Count.EqualTo(9 - 2));
+            var moved = HullEdits.Put(rest, piece, new HullSpot(0, ShipHullPlace.Skin, "side", null, 0.3, 20), piece.Symmetry);
+            Assert.That(moved.Nodes, Has.Count.EqualTo(9));
+            foreach (int id in HullEdits.Subtree(moved, arm))
+                Assert.That(HullEdits.Twins(moved, id), Has.Count.EqualTo(1), "what it holds goes its own way too");
+            Assert.That(HullEdits.Twins(moved, 2), Has.Count.EqualTo(3), "the others are still copies of each other");
+
+            var removed = HullEdits.Remove(ship, arm, true);
+            Assert.That(removed.Nodes.Count(n => n.ComponentDesignId == Short.UniqueID), Is.EqualTo(3));
+            Assert.That(removed.Nodes.Count(n => n.ComponentDesignId == Nose.UniqueID && n.ParentId != null), Is.EqualTo(3));
+            var rolled = HullEdits.Roll(HullEdits.Apart(spec, arm), arm, 45);
+            Assert.That(rolled.Nodes.Where(n => n.RollDeg != 0).Select(n => n.Id), Is.EqualTo(new[] { arm }));
+        }
+        Assert.That(HullEdits.Apart(Rocket(), 1), Is.EqualTo(Rocket()).Or.Matches<ShipHullSpec>(s => ShipDesignEdit.SameHull(s, Rocket())), "one with no twins is as it was");
+    }
+
+    [Test]
+    public void Apart_KeepsTheCopiesWithinAPart()
+    {
+        var spec = Put(FourArms(), Sensor, new HullSpot(1, ShipHullPlace.Skin, "side", null, 0, 90), 2);
+        int sensor = spec.Nodes.First(n => n.ComponentDesignId == Sensor.UniqueID && n.ParentId == 1).Id;
+        Assert.That(HullEdits.Twins(spec, sensor), Has.Count.EqualTo(8));
+        spec = HullEdits.Apart(spec, 1);
+        Assert.That(HullEdits.Twins(spec, sensor).Select(n => n.ParentId), Is.EqualTo(new int?[] { 1, 1 }));
+        Assert.That(HullEdits.Twins(spec, spec.Nodes.First(n => n.ComponentDesignId == Sensor.UniqueID && n.ParentId == 2).Id), Has.Count.EqualTo(6));
+    }
+
+    [Test]
+    public void BySymmetry_CopiesThatWereChanged_AreNotLost()
+    {
+        // One has a tank of its own: moving another moves only that, and the tank stays.
+        var spec = Put(FourArms(), Tank, new HullSpot(2, ShipHullPlace.Inside), HullEdits.Single);
+        var (rest, piece) = HullEdits.Lift(Built(spec, All), 1);
+        Assert.That(piece.Symmetry, Is.EqualTo(HullEdits.Single));
+        Assert.That(rest.Nodes.Any(n => n.ComponentDesignId == Tank.UniqueID));
+        Assert.That(rest.Nodes, Has.Count.EqualTo(10 - 2));
+
+        // Three left of four are no longer evenly round, and do not jump to be.
+        var three = Built(HullEdits.Remove(Built(FourArms(), All), 1, true), All);
+        Assert.That(HullEdits.Lift(three, 2).Piece.Symmetry, Is.EqualTo(HullEdits.Single));
+
+        // The noses are the same on each, so they still go together.
+        int nose = spec.Nodes.First(n => n.ComponentDesignId == Nose.UniqueID && n.ParentId == 1).Id;
+        (rest, piece) = HullEdits.Lift(Built(spec, All), nose);
+        Assert.That(piece.Symmetry, Is.EqualTo(1));
+        Assert.That(rest.Nodes.Any(n => n.ComponentDesignId == Nose.UniqueID), Is.False);
+        Assert.That(ShipDesignEdit.SameHull(HullEdits.Put(FourArms(), HullEdits.NewPiece(FourArms(), Tank), new HullSpot(1, ShipHullPlace.Inside)), FourArms()), Is.False);
+    }
+
+    [Test]
+    public void ThePartsList_AddsExactlyAsManyAsItSays_OnAHullWithCopies()
+    {
+        var parts = new List<(ComponentDesign design, int count)> { (Body, 1), (Short, 5), (Nose, 5), (Tank, 1), (Sensor, 1) };
+        var fitted = Built(HullEdits.Fitted(FourArms(), parts, _data), All);
+        foreach (var (design, count) in parts)
+            Assert.That(fitted.Parts.Count(p => p.Design == design), Is.EqualTo(count), design.Name);
+    }
+
     [Test]
     public void LiftingAndPuttingBack_ChangesNothing()
     {
