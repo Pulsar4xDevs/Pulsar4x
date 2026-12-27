@@ -12,7 +12,7 @@ namespace Pulsar4X.Client;
 /// <summary>
 /// The Design panel's Ground Kit tab, laid out as the ship kit and facility designer is: templates on the left, then the sliders, and on the
 /// right what they make, its rounds or the chassis it fits in, and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
-/// a click shows what it is, or puts a weapon or engine of one's own on the sliders. The engine works it all out
+/// a click shows what it is, or puts a weapon or engine that has a template on the sliders, one's own or a stock one. The engine works it all out
 /// (<see cref="IGameClient.PreviewGroundKit"/>).
 /// </summary>
 public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow>
@@ -32,6 +32,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     Dictionary<string, double> _values = new();
     /// <summary>The saved design that the sliders began with.</summary>
     string _from = "";
+    /// <summary>The weapon or engine whose figures stand beside those of the sliders; empty for none.</summary>
+    string _compared = "";
     string _name = "";
     /// <summary>The kit that is shown in place of the sliders; empty for none.</summary>
     string _inspected = "";
@@ -53,6 +55,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     /// <summary>Test hooks: what is on the sliders, and what is shown in their place.</summary>
     internal GroundKitSpec SpecForTest => new(_name, _template, _values);
     internal string InspectedForTest => _inspected;
+    internal string ComparedForTest => _compared;
     internal GroundKitStats? StatsForTest => _stats;
 
     /// <summary>Puts a saved weapon or engine on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
@@ -79,24 +82,24 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
 
     void Clear()
     {
-        _template = _from = _name = _inspected = _saveError = "";
+        _template = _from = _compared = _name = _inspected = _saveError = "";
         _values = new();
         _stats = null;
         _saving = null;
     }
 
-    /// <summary>One's own weapon or engine on the sliders, and anything else as it is.</summary>
+    /// <summary>A weapon or engine with a template on the sliders, one's own or a stock one, beside its own figures; anything else as it is. Saving makes a new design either way.</summary>
     void Show(string id, GroundForcesView forces)
     {
         if (forces.Components.FirstOrDefault(c => c.Id == id) is not { } kit)
             return;
-        if (!kit.Yours || forces.KitTemplates.All(t => t.Id != kit.Template))
+        if (forces.KitTemplates.All(t => t.Id != kit.Template))
         {
             _inspected = id;
             return;
         }
         Clear();
-        (_template, _from, _values) = (kit.Template, id, new(kit.TemplateValues));
+        (_template, _from, _compared, _values) = (kit.Template, id, id, new(kit.TemplateValues));
     }
 
     internal void SelectTemplate(string id)
@@ -186,20 +189,23 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         DisplayHelpers.Header("All Ground Kit",
             "What ground units are made of. Click on something to see what it is.\n" +
-            "A click on a design of your own puts it on the sliders, to make another from it.");
+            "A click on a design of your own, or on a stock weapon or engine,\n" +
+            "puts it on the sliders, to make another from it.");
         _kitFilter.Draw("##ground-kit-filter", forces.Components,
-            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
-        foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
+            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
+        foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenByDescending(c => c.Stock).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
         {
             if (kit.Yours)
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-            if (ImGui.Selectable(kit.Name + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
+            if (ImGui.Selectable(Named(kit) + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
                 Show(kit.Id, forces);
             if (kit.Yours)
                 ImGui.PopStyleColor();
             DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], kit.Text);
         }
     }
+
+    static string Named(GroundComponentView kit) => kit.Name + (kit.Stock ? " (stock)" : "");
 
     // ----- something as it is -----
 
@@ -255,6 +261,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         var position = ImGui.GetCursorPos();
         if (ImGui.BeginChild("GroundKitStatistics", new Vector2(room.X * 0.49f, room.Y * 0.36f), ImGuiChildFlags.Borders))
         {
+            Comparison(forces, template, stats);
             DisplayHelpers.Header("Statistics");
             Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section is not ("Rounds" or "Chassis")).Select(s => (s.Name, s.Value)));
             ImGui.NewLine();
@@ -304,6 +311,48 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.EndDisabled();
         }
         ImGui.EndChild();
+    }
+
+    /// <summary>What the sliders make beside a stock weapon or engine, or one of one's own, each with the figures it has in the game.</summary>
+    void Comparison(GroundForcesView forces, GroundKitTemplateView template, GroundKitStats stats)
+    {
+        var others = forces.Components.Where(c => c.Facts.Count > 0 && c.Kind == GroundPartKind.Engine == (template.Kind == "Engine")).OrderBy(c => c.Yours).ThenBy(c => c.MassKg).ToList();
+        var other = others.FirstOrDefault(c => c.Id == _compared);
+        DisplayHelpers.Header("Compare With");
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        if (ImGui.BeginCombo("##ground-kit-compared", other == null ? "Pick a stock design or one of your own..." : Named(other)))
+        {
+            if (ImGui.Selectable("Nothing", other == null))
+                _compared = "";
+            foreach (var kit in others)
+                if (ImGui.Selectable(Named(kit) + "###compared-" + kit.Id, kit.Id == _compared))
+                    _compared = kit.Id;
+            ImGui.EndCombo();
+        }
+        if (other != null)
+        {
+            if (other.Stock && other.Id == _from)
+                PlainText.Wrapped("A stock design cannot be changed. The sliders start as near to it as the template comes; what you save is a new design with the figures of the sliders.");
+            if (ImGui.BeginTable("GroundKitComparedTable", 3, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            {
+                ImGui.TableSetupColumn("Attribute", ImGuiTableColumnFlags.WidthStretch, 0.26f);
+                ImGui.TableSetupColumn("On the sliders", ImGuiTableColumnFlags.WidthStretch, 0.37f);
+                ImGui.TableSetupColumn(Named(other), ImGuiTableColumnFlags.WidthStretch, 0.37f);
+                ImGui.TableHeadersRow();
+                foreach (string name in other.Facts.Concat(stats.Facts).Select(f => f.Name).Distinct())
+                {
+                    ImGui.TableNextColumn();
+                    PlainText.Wrapped(name);
+                    foreach (var facts in new[] { stats.Facts, other.Facts })
+                    {
+                        ImGui.TableNextColumn();
+                        PlainText.Wrapped(facts.FirstOrDefault(f => f.Name == name)?.Value ?? "-");
+                    }
+                }
+                ImGui.EndTable();
+            }
+        }
+        ImGui.NewLine();
     }
 
     internal void Save(IGameClient client)

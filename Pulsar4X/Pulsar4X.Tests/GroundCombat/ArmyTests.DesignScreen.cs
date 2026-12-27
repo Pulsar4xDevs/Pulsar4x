@@ -41,8 +41,8 @@ public partial class ArmyTests
         }
 
         // Something of the game data, and back to the sliders.
-        kit.Open("tank-gun-75mm");
-        Assert.That(kit.InspectedForTest, Is.EqualTo("tank-gun-75mm"));
+        kit.Open("tank-hull");
+        Assert.That(kit.InspectedForTest, Is.EqualTo("tank-hull"));
         screen.Frame(3);
         kit.SelectTemplate("chemical-slugthrower");
         Assert.That(kit.InspectedForTest, Is.Empty);
@@ -101,7 +101,7 @@ public partial class ArmyTests
             }
         }
 
-        // And from the tile into the designer: its own is the only one there.
+        // And from the tile into the designer: its own is the first one there.
         string Clicked(int kindOfDesign)
         {
             panel.CloseDesigner();
@@ -167,6 +167,54 @@ public partial class ArmyTests
         Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("150 kg, "));
 
         // Its tile, in the list of ground kit.
+        panel.CloseDesigner();
+        panel.SetKindForTest(4);
+        screen.Frame(3);
+        panel.SetActive(false);
+        screen.Frame();
+    }
+
+    /// <summary>A stock gun on the sliders beside its own figures, and a gun of one's own made from it.</summary>
+    [Test]
+    public void AStockDesign_OpensOnTheSliders_AndSavingMakesOnesOwn()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        FunctionBar.GetInstance().SetActive();
+        GroundForcesView Forces()
+        {
+            GroundForcesSource.Refresh();
+            return GroundForcesSource.Get(screen.Client);
+        }
+        var panel = DesignPanel.GetInstance();
+        var kit = GroundKitDesignWindow.GetInstance();
+        var before = Forces().Components.Where(c => c.Stock).ToList();
+        Assert.That(before.Count, Is.EqualTo(12));
+        foreach (var stock in before)
+        {
+            panel.OpenDesigner(DesignTabs.GroundKit, stock.Id);
+            screen.Frame(3);
+            Assert.That((kit.InspectedForTest, kit.ComparedForTest, kit.SpecForTest.Template), Is.EqualTo(("", stock.Id, stock.Template)));
+            Assert.That(kit.SpecForTest.Values, Is.EquivalentTo(stock.TemplateValues));
+            Assert.That(kit.StatsForTest!.Problem, Is.Empty, stock.Id);
+        }
+
+        panel.OpenDesigner(DesignTabs.GroundKit, "rifle");
+        kit.Set("BarrelCalibres", 70);
+        kit.Rename("Rifle");
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        Assert.That(Field<string>(kit, "_saveError"), Does.Contain("already"), "a stock design is not overwritten");
+        kit.Rename("Short rifle");
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        var own = Forces().Components.Single(c => c.Yours && c.Template.Length > 0);
+        Assert.That((own.Name, own.Id != "rifle", own.TemplateValues["BarrelCalibres"]), Is.EqualTo(("Short rifle", true, 70.0)));
+        var rifle = Forces().Components.Single(c => c.Id == "rifle");
+        Assert.That((rifle.Stock, rifle.MassKg, rifle.TemplateValues["BarrelCalibres"]), Is.EqualTo((true, 3.6, 92.0)));
+        Assert.That(Forces().Components.Count(c => c.Stock), Is.EqualTo(12));
+
+        // The tiles, one's own and the stock ones.
         panel.CloseDesigner();
         panel.SetKindForTest(4);
         screen.Frame(3);

@@ -120,6 +120,8 @@ namespace Pulsar4X.Modding
             public Dictionary<string, ArmorBlueprint> Armor { get; } = new();
             public Dictionary<string, CargoTypeBlueprint> CargoTypes { get; } = new();
             public Dictionary<string, GroundKitTemplateBlueprint> GroundKitTemplates { get; } = new();
+            /// <summary>For the template and values of the stock weapons and engines.</summary>
+            public Dictionary<string, GroundComponentBlueprint> GroundComponents { get; } = new();
             /// <summary>Every UniqueID the mods read so far define, of any data type (removed ones taken out again).</summary>
             public HashSet<string> DefinedIds { get; } = new(StringComparer.Ordinal);
         }
@@ -154,7 +156,7 @@ namespace Pulsar4X.Modding
                         string? type = item["Type"]?.ToString();
                         if (type is not (nameof(ModInstruction.DataType.Tech) or nameof(ModInstruction.DataType.ComponentTemplate)
                             or nameof(ModInstruction.DataType.IndustryType) or nameof(ModInstruction.DataType.Armor) or nameof(ModInstruction.DataType.CargoType)
-                            or nameof(ModInstruction.DataType.GroundKitTemplate)))
+                            or nameof(ModInstruction.DataType.GroundKitTemplate) or nameof(ModInstruction.DataType.GroundComponent)))
                             continue;
                         var instruction = item.ToObject<ModInstruction>(serializer);
                         if (instruction?.Data == null)
@@ -178,6 +180,7 @@ namespace Pulsar4X.Modding
                     case ModInstruction.DataType.IndustryType: ApplyModGeneric(data.IndustryTypes, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.Armor: ApplyModGeneric(data.Armor, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.GroundKitTemplate: ApplyModGeneric(data.GroundKitTemplates, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.GroundComponent: ApplyModGeneric(data.GroundComponents, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.CargoType: ApplyModGeneric(data.CargoTypes, instruction, manifest.Namespace); break;
                 }
             }

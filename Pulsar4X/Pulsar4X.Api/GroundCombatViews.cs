@@ -108,10 +108,18 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public double HitPoints { get; init; }
     /// <summary>What it is made of, by the id of the material; empty when that does not matter.</summary>
     public string Material { get; init; } = "";
-    /// <summary>Designed by a player's faction and not part of the game data, and the template and values it was made with. Its ammunition has no template.</summary>
+    /// <summary>Designed by a player's faction and not part of the game data.</summary>
     public bool Yours { get; init; }
+    /// <summary>
+    /// The template and values of a designed weapon or engine; empty for all else. Its ammunition has no template. For a stock one the values are those that
+    /// come nearest to it, and what it really is stands in <see cref="Facts"/>.
+    /// </summary>
     public string Template { get; init; } = "";
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
+    /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
+    public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
+    /// <summary>A weapon or engine of the game data that opens in the designer, to compare with and to make one's own from.</summary>
+    public bool Stock => !Yours && Template.Length > 0;
 }
 
 /// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
@@ -137,6 +145,9 @@ public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictio
 /// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
 public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
 {
+    /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
+    public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
+
     public static GroundKitStats None(string problem) => new(problem, false, 0, Array.Empty<GroundStatView>(), new Dictionary<string, double>());
 }
 

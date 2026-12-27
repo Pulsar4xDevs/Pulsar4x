@@ -166,7 +166,7 @@ namespace Pulsar4X.Client
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
             var units = forces.Designs.Where(d => d.Yours).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Yours && c.Template.Length > 0).ToList();
+            var kit = forces.Components.Where(c => c.Template.Length > 0).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
             if (TutorialHighlight.Targets("design-new:component-design"))
@@ -501,8 +501,9 @@ namespace Pulsar4X.Client
         private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
         {
             var templates = forces.KitTemplates.ToDictionary(t => t.Id, t => t.Name);
-            string TypeOf(GroundComponentView c) => templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
-            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
+            string TypeOf(GroundComponentView c) => (c.Stock ? "Stock  ·  " : "") + templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
+            // One's own first, then those of the game data to compare them with.
+            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(c => c.Stock).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground kit of your own yet" : "No ground kit matches",

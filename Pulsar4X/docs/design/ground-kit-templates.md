@@ -82,6 +82,19 @@ Not built:
 - Batteries: the trucks bring kilograms of fuel, and nothing recharges.
 - As with the weapons, no template needs research.
 
+## The stock weapons and engines
+
+Nine guns and three engines of `groundCombat.json` name a `Template` and `TemplateValues` as well: rifle, light and coaxial machine gun, 30 mm autocannon, 75 mm
+gun, 75 mm and 105 mm tank guns, 105 mm howitzer, laser rifle, and the truck, troop carrier and tank engines. They open on the sliders, to compare with and to
+make one's own from.
+
+- Their own figures, rounds and ammunition count in the game, and are what they were. The values are those with which the template comes nearest, and
+  `GroundKitStockTests` says how near. After a change to a template or to a stock figure, look at that test.
+- `GroundComponentView.Facts` and `GroundKitStats.Facts` say what a weapon or engine is under the same names, so the designer shows the two side by side.
+- A copy has the figures of the sliders. That of the coaxial machine gun is a soldier's, since the template has no light gun for vehicles. The stock
+  engines pull any weight and need no air; a copy does not.
+- The guided missile launcher has no template: none has guided missiles or ways to fly them.
+
 ## Saving
 
 `PreviewGroundKit` asks what a weapon or engine would be like, and `SaveGroundKitCommand` saves it. As a unit design, it goes into the game's own copy of
@@ -91,7 +104,8 @@ factions: they do not see them, and `GroundDesigner.Problem` refuses a unit with
 it can go back on the sliders.
 
 When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
-from when there were only weapons. Those it has stay as they were saved.
+from when there were only weapons. Those it has stay as they were saved. Its stock weapons and engines get the template and values that the mods have for them
+now, and keep every figure they were saved with.
 
 ## The Design screen
 
@@ -101,9 +115,10 @@ from when there were only weapons. Those it has stay as they were saved.
 - **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
   *Put it in a group* leads back.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
-  is. A click on something of the game data shows what it is; a click on a design of one's own puts it on the sliders. For an engine, the box
+  is. A click on a design of one's own, or on a stock weapon or engine, puts it on the sliders; a click on anything else shows what it is. *Compare With*
+  sets any stock design or one's own beside the sliders. *All designs* has the stock ones after one's own, marked *Stock*. For an engine, the box
   that has a weapon's rounds lists the chassis that take engines, and whether this one fits. One that fits none can still be saved, as a gun can;
   the unit designer refuses it in a chassis that has no room.
 
-Tests: `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving),
+Tests: `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

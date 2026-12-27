@@ -421,7 +421,7 @@ public class GroundKitDesignTests
         var (game, _) = GameSetup.LoadSaveJson(json.ToString());
         var data = game.StartingGameData;
         Assert.That(data.GroundKitTemplates.Keys, Is.EquivalentTo(_data.GroundKitTemplates.Keys));
-        Assert.That(data.GroundComponents["rifle"], Has.Property("OwnerFactionId").Null.And.Property("Template").Empty.And.Property("MassKg").EqualTo(3.6));
+        Assert.That(data.GroundComponents["rifle"], Has.Property("OwnerFactionId").Null.And.Property("Template").EqualTo(Slugthrower).And.Property("MassKg").EqualTo(3.6), "it opens in the designer, and is what it was");
         Assert.That(GroundKitDesigner.Save(game, _red, Preset(Slugthrower, "Infantry rifle", "New rifle"), out string problem), Is.Not.Null, problem);
     }
 }
