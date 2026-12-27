@@ -3391,9 +3391,9 @@ namespace Pulsar4X.Engine.Api
             bool hasInstallationRate = entity.TryGetDataBlob<LocalConstructionDB>(out var localConstruction)
                 && localConstruction.PointsPerDay > 0;
 
-            // A deleted ship design is left in IndustryDesigns for its jobs under way; it is not offered.
+            // A deleted ship or component design is left in IndustryDesigns for its jobs under way; it is not offered.
             var sortedDesigns = factionInfo.IndustryDesigns.Values
-                .Where(d => d.IsValid && (d is not ShipDesign || factionInfo.ShipDesigns.ContainsKey(d.UniqueID)))
+                .Where(d => d.IsValid && (d is not ShipDesign || factionInfo.ShipDesigns.ContainsKey(d.UniqueID)) && d is not ComponentDesign { IsDeleted: true })
                 .OrderBy(d => d.Name)
                 .ToList();
 
@@ -4002,7 +4002,7 @@ namespace Pulsar4X.Engine.Api
             var ownDesigns = new List<ConstructionSiteView>();
             foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
             {
-                if (!design.IsValid || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
+                if (!design.IsValid || design.IsDeleted || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
                     continue;
                 if (isStation && Stations.InPlaceRefusal(design) == null)
                     ownDesigns.Add(new ConstructionSiteView(design.UniqueID, design.Name, Math.Max(1, design.IndustryPointCosts))
@@ -4589,6 +4589,8 @@ namespace Pulsar4X.Engine.Api
             var designs = new List<ComponentDesignSummary>(info.ComponentDesigns.Count);
             foreach (var design in info.ComponentDesigns.Values)
             {
+                if (design.IsDeleted)
+                    continue;
                 var values = new List<DesignerInput>(design.TemplatePropertyValues.Count);
                 foreach (var (propName, _, propValue) in design.TemplatePropertyValues)
                 {
@@ -4691,7 +4693,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     if (line.Count <= 0 || lines.Any(l => l.DesignId == line.DesignId))
                         continue;
-                    if (info.ComponentDesigns.TryGetValue(line.DesignId, out var design) && LocalConstructionJob.IsCrate(design))
+                    if (info.ComponentDesigns.TryGetValue(line.DesignId, out var design) && !design.IsDeleted && LocalConstructionJob.IsCrate(design))
                         lines.Add(new BootstrapCrateRequest(line.DesignId, line.Count));
                 }
             }

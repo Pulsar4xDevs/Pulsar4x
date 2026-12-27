@@ -492,6 +492,9 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (_groups.Count == 0)
             foreach (var (design, count) in _firstForce)
                 _groups[design] = count;
+        // One that was picked and then deleted is not in the list to be taken out again.
+        foreach (var gone in forces.GroupDesigns.Where(d => d.Deleted))
+            _groups[gone.Id] = 0;
         if (_name.Length == 0)
             _name = Enumerable.Range(1, forces.Armies.Count + 1).Select(n => Ordinal(n) + " Army").First(n => forces.Armies.All(a => a.Name != n));
 
@@ -511,7 +514,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         foreach (var formation in forces.Formations)
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations), most);
         Kit.Eyebrow("Its other groups");
-        foreach (var design in forces.GroupDesigns)
+        foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted))
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles", most);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
             _view = View.Formations;

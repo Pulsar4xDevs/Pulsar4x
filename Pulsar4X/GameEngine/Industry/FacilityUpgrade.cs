@@ -72,7 +72,7 @@ public static class FacilityUpgrade
         {
             if (design.UniqueID == current.UniqueID || design.TemplateID != current.TemplateID)
                 continue;
-            if (!design.IsValid || !design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation))
+            if (!design.IsValid || design.IsDeleted || !design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation))
                 continue;
             found.Add(design);
         }

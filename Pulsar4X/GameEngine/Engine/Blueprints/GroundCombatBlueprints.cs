@@ -340,6 +340,8 @@ namespace Pulsar4X.Blueprints
         public int Seats { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon with its ammunition, or an engine, that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
         public int? OwnerFactionId { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for a weapon with its ammunition, or an engine.</summary>
+        public bool Deleted { get; set; }
         /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else.</summary>
         public string Template { get; set; } = "";
         /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
@@ -369,6 +371,8 @@ namespace Pulsar4X.Blueprints
         public List<string> Components { get; set; } = new();
         /// <summary>The faction that designed it in the game (<see cref="Pulsar4X.GroundCombat.GroundDesigner"/>); null for one of the mod data, which all can raise.</summary>
         public int? OwnerFactionId { get; set; }
+        /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
+        public bool Deleted { get; set; }
     }
 
     /// <summary>
@@ -397,6 +401,8 @@ namespace Pulsar4X.Blueprints
         public Dictionary<string, int> Members { get; set; } = new();
         /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>.</summary>
         public int? OwnerFactionId { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for the group that was saved with a design and went with it.</summary>
+        public bool Deleted { get; set; }
     }
 
     /// <summary>The numbers of a clash (<see cref="Pulsar4X.GroundCombat.ClashRunner"/>). Changing one does not make new duel tables.</summary>

@@ -81,7 +81,7 @@ internal sealed class GroundFormationBuilder
         if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(false, "", "", new(), new());
         Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
-        foreach (var group in forces.GroupDesigns)
+        foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted))
             if (Row("group-" + group.Id, group.Name, group.Yours, Contents(forces, group), !_formation && _id == group.Id))
                 Open(group);
         ImGui.Dummy(new Vector2(0, 6));
@@ -182,14 +182,15 @@ internal sealed class GroundFormationBuilder
                     : Contents(forces, formation.Groups, formation.Formations), _formations, 60, !holds);
             }
             Kit.Eyebrow("Groups in it");
-            foreach (var group in forces.GroupDesigns)
+            // A deleted one that is in it can still be taken out.
+            foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted || _parts.ContainsKey(g.Id)))
                 Part("group", group.Id, group.Name, Contents(forces, group), _parts, 60, true);
         }
         else
             foreach (bool soldiers in new[] { true, false })
             {
                 Kit.Eyebrow(soldiers ? "Soldiers in it" : "Vehicles and guns in it");
-                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers))
+                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (!d.Deleted || _parts.ContainsKey(d.Id))))
                     Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), "", _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
             }
         ImGui.Dummy(new Vector2(0, 6));

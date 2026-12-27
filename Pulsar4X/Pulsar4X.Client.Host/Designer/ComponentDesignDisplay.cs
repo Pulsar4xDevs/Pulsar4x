@@ -288,7 +288,7 @@ namespace Pulsar4X.Client
             var rules = designInfo.NamingRules;
             var places = TargetBodyPreview.NamePlaces(_componentDesigner, _previewBody, GameLifecycle.Instance?.Faction?.Id ?? -1, PresetStar);
             var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner) with { Body = places.Body, Star = places.Star };
-            var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
+            var existing = designInfo.ComponentDesigns.Values.Where(d => !d.IsDeleted).Select(d => d.Name).ToList();
             string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
 
             string current = Utils.StringFromBytes(_nameInputBuffer);

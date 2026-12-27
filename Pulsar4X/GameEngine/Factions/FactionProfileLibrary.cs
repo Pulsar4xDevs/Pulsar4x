@@ -379,7 +379,7 @@ namespace Pulsar4X.Factions
             {
                 foreach (var constructable in info.IndustryDesigns.Values)
                 {
-                    if (constructable is ComponentDesign cd
+                    if (constructable is ComponentDesign { IsDeleted: false } cd
                         && string.Equals(cd.Name, entry.ComponentName, StringComparison.OrdinalIgnoreCase))
                         return cd;
                 }
@@ -387,7 +387,7 @@ namespace Pulsar4X.Factions
 
             if (!string.IsNullOrWhiteSpace(entry.FallbackId)
                 && info.IndustryDesigns.TryGetValue(entry.FallbackId, out var byId)
-                && byId is ComponentDesign fallbackCd)
+                && byId is ComponentDesign { IsDeleted: false } fallbackCd)
                 return fallbackCd;
 
             return null;
@@ -605,14 +605,14 @@ namespace Pulsar4X.Factions
             {
                 string name = reference.Substring(FactionProfileStore.CustomNamePrefix.Length);
                 return data.GroundComponents.Values
-                    .FirstOrDefault(c => (c.OwnerFactionId ?? factionId) == factionId
+                    .FirstOrDefault(c => !c.Deleted && (c.OwnerFactionId ?? factionId) == factionId
                         && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
                     ?.UniqueID;
             }
-            if (data.GroundComponents.TryGetValue(reference, out var direct) && (direct.OwnerFactionId ?? factionId) == factionId)
+            if (data.GroundComponents.TryGetValue(reference, out var direct) && !direct.Deleted && (direct.OwnerFactionId ?? factionId) == factionId)
                 return direct.UniqueID;
             return data.GroundComponents.Values
-                .FirstOrDefault(c => (c.OwnerFactionId ?? factionId) == factionId
+                .FirstOrDefault(c => !c.Deleted && (c.OwnerFactionId ?? factionId) == factionId
                     && string.Equals(c.Name, reference, StringComparison.OrdinalIgnoreCase))
                 ?.UniqueID;
         }
@@ -675,14 +675,14 @@ namespace Pulsar4X.Factions
             {
                 string name = reference.Substring(FactionProfileStore.CustomNamePrefix.Length);
                 return data.GroundDesigns.Values
-                    .FirstOrDefault(d => (d.OwnerFactionId ?? factionId) == factionId
+                    .FirstOrDefault(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId
                         && string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase))
                     ?.UniqueID;
             }
-            if (data.GroundDesigns.TryGetValue(reference, out var direct) && (direct.OwnerFactionId ?? factionId) == factionId)
+            if (data.GroundDesigns.TryGetValue(reference, out var direct) && !direct.Deleted && (direct.OwnerFactionId ?? factionId) == factionId)
                 return direct.UniqueID;
             return data.GroundDesigns.Values
-                .FirstOrDefault(d => (d.OwnerFactionId ?? factionId) == factionId
+                .FirstOrDefault(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId
                     && string.Equals(d.Name, reference, StringComparison.OrdinalIgnoreCase))
                 ?.UniqueID;
         }
@@ -695,14 +695,14 @@ namespace Pulsar4X.Factions
             {
                 string name = reference.Substring(FactionProfileStore.CustomNamePrefix.Length);
                 return data.GroundGroups.Values
-                    .FirstOrDefault(g => (g.OwnerFactionId ?? factionId) == factionId
+                    .FirstOrDefault(g => !g.Deleted && (g.OwnerFactionId ?? factionId) == factionId
                         && string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))
                     ?.UniqueID;
             }
-            if (data.GroundGroups.TryGetValue(reference, out var direct) && (direct.OwnerFactionId ?? factionId) == factionId)
+            if (data.GroundGroups.TryGetValue(reference, out var direct) && !direct.Deleted && (direct.OwnerFactionId ?? factionId) == factionId)
                 return direct.UniqueID;
             return data.GroundGroups.Values
-                .FirstOrDefault(g => (g.OwnerFactionId ?? factionId) == factionId
+                .FirstOrDefault(g => !g.Deleted && (g.OwnerFactionId ?? factionId) == factionId
                     && string.Equals(g.Name, reference, StringComparison.OrdinalIgnoreCase))
                 ?.UniqueID;
         }
@@ -1020,6 +1020,52 @@ namespace Pulsar4X.Factions
                 Formations = encodedFormations,
             };
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundFormations, entry, f => f.Name));
+        }
+
+        // ---- Designs deleted in the game ---------------------------------------------------------------------------------
+        // The entry leaves the profile as well, so that the library does not bring the design back. It stays while the faction still has a
+        // design of that name, and in the profile also while another saved design has it as a part and could not be made without it.
+
+        private static bool SameName(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        public static void ForgetComponentDesign(Entity faction, string name)
+        {
+            if (faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || info.ComponentDesigns.Values.Any(c => !c.IsDeleted && SameName(c.Name, name)))
+                return;
+            info.ProfileState?.PendingComponents?.RemoveAll(c => SameName(c.Name, name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (!p.ShipDesigns.SelectMany(s => s.Components).Concat(p.OrdnanceDesigns.SelectMany(o => o.Components)).Any(c => SameName(c.ComponentName, name)))
+                    p.ComponentDesigns.RemoveAll(c => SameName(c.Name, name));
+            });
+        }
+
+        public static void ForgetGroundKit(Game game, Entity faction, string name)
+        {
+            if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || game.StartingGameData.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == faction.Id && SameName(c.Name, name)))
+                return;
+            info.ProfileState?.PendingGroundKit?.RemoveAll(k => SameName(k.Name, name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                if (!p.GroundDesigns.SelectMany(d => d.Components).Any(c => SameName(c, FactionProfileStore.CustomNamePrefix + name)))
+                    p.GroundKitDesigns.RemoveAll(k => SameName(k.Name, name));
+            });
+        }
+
+        public static void ForgetGroundDesign(Game game, Entity faction, string name)
+        {
+            if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || game.StartingGameData.GroundDesigns.Values.Any(d => !d.Deleted && d.OwnerFactionId == faction.Id && SameName(d.Name, name)))
+                return;
+            info.ProfileState?.PendingGroundDesigns?.RemoveAll(d => SameName(d.Name, name));
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                // A formation can have the group that is saved with a design.
+                if (!p.GroundGroups.SelectMany(g => g.Members.Keys).Concat(p.GroundFormations.SelectMany(f => f.Groups.Keys)).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
+                    p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+            });
         }
 
         public static void AutoSaveLivery(Entity faction)

@@ -98,6 +98,8 @@ public static class GroundDesigner
         var parts = design.Components.Select(c => data.GroundComponents[c]).ToList();
         if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
             return "It has a component that another faction designed.";
+        if (parts.FirstOrDefault(p => p.Deleted) is { } deleted)
+            return $"{deleted.Name} was deleted, so a new design cannot have it.";
         bool person = design.Species != "";
         var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
         if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
@@ -151,7 +153,7 @@ public static class GroundDesigner
         string id = $"design-{factionId}-{n}";
         var design = Draft(spec, data, id, factionId);
         problem = design.Name.Length is 0 or > 60 ? "The design needs a name of up to 60 letters."
-            : data.GroundDesigns.Values.Any(d => (d.OwnerFactionId ?? factionId) == factionId && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
+            : data.GroundDesigns.Values.Any(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is a design named {design.Name} already. Give this one another name."
                 : Problem(design, spec.Members, data) ?? "";
         if (problem != "")
@@ -161,6 +163,22 @@ public static class GroundDesigner
         if (spec.Members > 0)
             data.GroundGroups = new(data.GroundGroups) { [id] = new GroundGroupBlueprint { UniqueID = id, Name = design.Name, Members = { [id] = spec.Members }, OwnerFactionId = factionId } };
         return id;
+    }
+
+    /// <summary>
+    /// Deletes a design of a faction's own, with the group that was saved with it. Both are only taken off the lists: armies, groups, battles
+    /// and reports go on naming them. Null, or why it cannot be.
+    /// </summary>
+    internal static string? Delete(Game game, int factionId, string id)
+    {
+        var data = game.StartingGameData;
+        if (!data.GroundDesigns.TryGetValue(id, out var design) || design.OwnerFactionId != factionId || design.Deleted)
+            return "You have no such unit design.";
+        design.Deleted = true;
+        // A group that has been given other units since is one of the player's own making.
+        if (data.GroundGroups.TryGetValue(id, out var group) && group.OwnerFactionId == factionId && group.Members.Keys.All(m => m == id))
+            group.Deleted = true;
+        return null;
     }
 
     /// <summary>What the player is told about a design: its weight, armour, guns and price, and, when asked for, how it does against another.</summary>

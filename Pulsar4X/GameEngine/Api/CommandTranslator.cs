@@ -162,6 +162,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionProfileLibraryEnabledCommand)] = TranslateSetFactionProfileLibraryEnabled,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
                 [typeof(SetComponentDesignObsoleteCommand)] = TranslateSetComponentDesignObsolete,
+                [typeof(DeleteComponentDesignCommand)] = TranslateDeleteComponentDesign,
                 [typeof(SetEmconCommand)] = TranslateSetEmcon,
                 [typeof(SetSensorPointingCommand)] = TranslateSetSensorPointing,
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
@@ -205,6 +206,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SaveGroundGroupCommand)] = TranslateSaveGroundDesign,
                 [typeof(SaveGroundFormationCommand)] = TranslateSaveGroundDesign,
                 [typeof(DeleteGroundFormationCommand)] = TranslateSaveGroundDesign,
+                [typeof(DeleteGroundDesignCommand)] = TranslateDeleteGroundDesign,
+                [typeof(DeleteGroundKitDesignCommand)] = TranslateDeleteGroundKitDesign,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
@@ -3400,6 +3403,11 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject($"Component design {entry.ComponentDesignId} not found.");
                 if (entry.Count < 0)
                     return CommandResult.Reject("Component counts cannot be negative.");
+                // A design that has a deleted part may keep it; no other design gets it.
+                if (entry.Count > 0 && componentDesign.IsDeleted
+                    && !(!string.IsNullOrEmpty(save.DesignId) && factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var before)
+                         && before.Components.Any(c => c.design.UniqueID == entry.ComponentDesignId)))
+                    return CommandResult.Reject($"{componentDesign.Name} was deleted, so a new design cannot have it.");
                 if (entry.Count > 0 && Pulsar4X.Ships.Stations.MountRefusal(componentDesign, save.Station) is { } mountRefusal)
                     return CommandResult.Reject(mountRefusal);
                 components.Add((componentDesign, entry.Count));
@@ -3721,12 +3729,29 @@ namespace Pulsar4X.Engine.Api
             if (commanded != faction)
                 return CommandResult.Reject("A component design can only be marked obsolete by commanding the faction itself.");
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
-                || !factionInfo.ComponentDesigns.TryGetValue(obsolete.DesignId, out var design))
+                || !factionInfo.ComponentDesigns.TryGetValue(obsolete.DesignId, out var design) || design.IsDeleted)
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
             if (design.IsObsolete)
                 ObsoleteDesigns.DropResearch(_game, faction, design);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateDeleteComponentDesign(Entity faction, Entity commanded, GameCommand command)
+        {
+            var delete = (DeleteComponentDesignCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A component design can only be deleted by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                || !factionInfo.ComponentDesigns.TryGetValue(delete.DesignId, out var design) || design.IsDeleted)
+                return CommandResult.Reject($"Component design {delete.DesignId} not found.");
+
+            // It stays among the designs for what was built of it and what names it; the daily sweep removes it once nothing does.
+            design.IsDeleted = true;
+            design.IsObsolete = true;
+            ObsoleteDesigns.DropResearch(_game, faction, design);
+            Pulsar4X.Factions.FactionProfileLibrary.ForgetComponentDesign(faction, design.Name);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -4267,6 +4292,9 @@ namespace Pulsar4X.Engine.Api
             if (raise.Groups.Values.Concat(raise.Formations.Values).Any(count => count < 0)
                 || raise.Formations.Keys.Any(id => !data.GroundFormations.TryGetValue(id, out var formation) || (formation.OwnerFactionId ?? faction.Id) != faction.Id))
                 return CommandResult.Reject("The army has a group or formation that is not in the game data.");
+            // A formation that has a deleted group still has it; no more of that group are raised on their own.
+            if (raise.Groups.Where(g => g.Value > 0).Select(g => data.GroundGroups.GetValueOrDefault(g.Key)).FirstOrDefault(g => g is { Deleted: true }) is { } deleted)
+                return CommandResult.Reject($"{deleted.Name} was deleted, so no more of it can be raised.");
             if (GroundFormations.Expand(raise.Formations, data, out string problem) is not { } all)
                 return CommandResult.Reject(problem);
             foreach (var (group, count) in raise.Groups)
@@ -4327,6 +4355,28 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Ok(id);
             }
             return CommandResult.Reject(problem);
+        }
+
+        private CommandResult TranslateDeleteGroundDesign(Entity faction, Entity commanded, GameCommand command)
+        {
+            string id = ((DeleteGroundDesignCommand)command).DesignId;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Unit designs are one's own faction's.");
+            if (GroundDesigner.Delete(_game, faction.Id, id) is { } refusal)
+                return CommandResult.Reject(refusal);
+            Pulsar4X.Factions.FactionProfileLibrary.ForgetGroundDesign(_game, faction, _game.StartingGameData.GroundDesigns[id].Name);
+            return CommandResult.Ok(id);
+        }
+
+        private CommandResult TranslateDeleteGroundKitDesign(Entity faction, Entity commanded, GameCommand command)
+        {
+            string id = ((DeleteGroundKitDesignCommand)command).KitId;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Ground kit is one's own faction's.");
+            if (GroundKitDesigner.Delete(_game, faction.Id, id) is { } refusal)
+                return CommandResult.Reject(refusal);
+            Pulsar4X.Factions.FactionProfileLibrary.ForgetGroundKit(_game, faction, _game.StartingGameData.GroundComponents[id].Name);
+            return CommandResult.Ok(id);
         }
 
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)

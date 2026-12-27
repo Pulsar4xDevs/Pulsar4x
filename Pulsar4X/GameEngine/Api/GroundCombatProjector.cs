@@ -136,7 +136,7 @@ internal sealed class GroundCombatProjector
         return new GroundForcesView(armies, battles, sites, groupDesigns.Select(g =>
         {
             var cost = ArmyRaising.CostOf(g, data);
-            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members) };
+            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members), Deleted = g.Deleted };
         }).ToList(), fleets, "")
         {
             Formations = InOrder(data.GroundFormations.Values, f => f.OwnerFactionId).Select(f => new GroundFormationView(f.UniqueID, f.Name, f.OwnerFactionId != null, new Dictionary<string, int>(f.Groups),
@@ -146,11 +146,11 @@ internal sealed class GroundCombatProjector
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues }).ToList(),
+                    Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Select(GroundKitDesigner.ViewOf).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
-                groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),
+                groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null) { Deleted = d.Deleted }).ToList(),
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
     }

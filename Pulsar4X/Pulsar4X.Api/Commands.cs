@@ -164,6 +164,18 @@ public sealed record SaveGroundDesignCommand(int TargetEntityId, GroundDesignSpe
 /// </summary>
 public sealed record SaveGroundKitCommand(int TargetEntityId, GroundKitSpec Kit) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Delete a unit design of the faction's own, with the group that was saved with it: no list offers them any more. Armies, groups and battles
+/// that have it keep it. Targets the faction.
+/// </summary>
+public sealed record DeleteGroundDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Delete a weapon, with its ammunition, or an engine that the faction designed: no list offers it any more. Unit designs that have it keep
+/// it. Targets the faction.
+/// </summary>
+public sealed record DeleteGroundKitDesignCommand(int TargetEntityId, string KitId) : GameCommand(TargetEntityId);
+
 /// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
 public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
 
@@ -1098,6 +1110,10 @@ public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string Des
 /// An obsolete design can no longer be started as new production; parts already built, stored or
 /// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
 public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+/// <summary>Delete a component design: no list offers it any more, and no new one is started. Parts already built, stored or
+/// mounted, ship designs that have it, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
+public sealed record DeleteComponentDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
 #endregion
 
