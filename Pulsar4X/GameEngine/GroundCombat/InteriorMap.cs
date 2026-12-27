@@ -10,16 +10,16 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>What is in the air of a room, each gas by its partial pressure. All zero is a vacuum.</summary>
 /// <param name="PoisonKPa">Gases that hurt whoever breathes them, carbon dioxide among them.</param>
 /// <param name="Smoke">How thick the smoke is, 0 to 100. It adds no pressure.</param>
-public readonly record struct RoomAir(double OxygenKPa, double InertKPa, double PoisonKPa = 0, double Smoke = 0)
+public readonly record struct RoomAir(double OxygenKPa, double InertKPa, double PoisonKPa = 0, double Smoke = 0, double VolatileKPa = 0)
 {
-    [JsonIgnore] public double PressureKPa => OxygenKPa + InertKPa + PoisonKPa;
+    [JsonIgnore] public double PressureKPa => OxygenKPa + InertKPa + PoisonKPa + VolatileKPa;
 
     /// <summary>Share of the air that is oxygen, 0 to 1.</summary>
     [JsonIgnore] public double OxygenShare => PressureKPa > 0 ? OxygenKPa / PressureKPa : 0;
 
-    public static RoomAir operator +(RoomAir a, RoomAir b) => new(a.OxygenKPa + b.OxygenKPa, a.InertKPa + b.InertKPa, a.PoisonKPa + b.PoisonKPa, a.Smoke + b.Smoke);
+    public static RoomAir operator +(RoomAir a, RoomAir b) => new(a.OxygenKPa + b.OxygenKPa, a.InertKPa + b.InertKPa, a.PoisonKPa + b.PoisonKPa, a.Smoke + b.Smoke, a.VolatileKPa + b.VolatileKPa);
     public static RoomAir operator -(RoomAir a, RoomAir b) => a + b * -1;
-    public static RoomAir operator *(RoomAir a, double s) => new(a.OxygenKPa * s, a.InertKPa * s, a.PoisonKPa * s, a.Smoke * s);
+    public static RoomAir operator *(RoomAir a, double s) => new(a.OxygenKPa * s, a.InertKPa * s, a.PoisonKPa * s, a.Smoke * s, a.VolatileKPa * s);
 }
 
 /// <summary>One room of a building, or one component of a ship that people can go into.</summary>

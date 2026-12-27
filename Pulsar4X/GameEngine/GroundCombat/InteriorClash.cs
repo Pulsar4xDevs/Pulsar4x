@@ -258,7 +258,11 @@ public sealed class InteriorClash
                         _events.Add(Hurt(u, m, by.Random.NextDouble() < _rules.ChargeOutShare ? GroundCondition.Out : GroundCondition.CrewHurt,
                             (before, after) => new MemberHit(_beat, u.Id, by.Id, "", u.Pieces[m].Id, before, after)));
             }
-            if (by.Random.NextDouble() < _rules.ChargeFireChance)
+            var air = _rooms[room].Air;
+            double fireChance = air.OxygenKPa < _rules.FireNeedsOxygenKPa ? 0
+                : air.VolatileKPa > 0 ? Math.Max(_rules.ChargeFireChance, _rules.VolatileChargeFireChance)
+                : _rules.ChargeFireChance;
+            if (by.Random.NextDouble() < fireChance)
                 _rooms[room] = _rooms[room] with { Fire = Math.Max(_rooms[room].Fire, _rules.ChargeFire) };
         }
 

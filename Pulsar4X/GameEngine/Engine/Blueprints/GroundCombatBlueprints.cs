@@ -933,6 +933,7 @@ namespace Pulsar4X.Blueprints
         public double ChargeOutShare { get; set; }
         /// <summary>The chance that a charge starts a fire there, and how strong a one (0 to 100).</summary>
         public double ChargeFireChance { get; set; }
+        public double VolatileChargeFireChance { get; set; } = 0.6;
         public double ChargeFire { get; set; }
         /// <summary>How much of a room is wrecked (<see cref="Pulsar4X.GroundCombat.InteriorRoom.Damage"/>) by each kilogram of TNT for each cubic metre of it, and by a minute of the strongest fire.</summary>
         public double WreckedPerTntKgPerM3 { get; set; }
