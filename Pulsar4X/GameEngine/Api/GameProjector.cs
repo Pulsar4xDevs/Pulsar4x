@@ -4427,6 +4427,7 @@ namespace Pulsar4X.Engine.Api
                     FocusName = focusName,
                     TutorialStepId = m.TutorialStepId,
                     ActionHint = m.ActionHint,
+                    NeedsYou = m.NeedsYou,
                     Read = m.Read,
                     Dismissed = m.Dismissed,
                 });
