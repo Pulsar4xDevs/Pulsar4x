@@ -1576,9 +1576,9 @@
       "ThermalConductivity": 35,
       "MeltingPoint": 570,
       "MeltingZeroPoint": 570,
-      "YieldStrength": 35000000,
-      "TensileStrength": 50,
-      "HardnessBrinell": 15,
+      "YieldStrength": 12000000,
+      "TensileStrength": 18,
+      "HardnessBrinell": 5,
       "YoungsModulus": 16000000000,
       "FractureStrain": 0.3,
       "BoilingPoint": 2022,
@@ -1589,7 +1589,7 @@
       "HugoniotS": 1.47,
       "Emissivity": 0.6,
       "MolarMass": 0.2072,
-      "Source": "Hardened (antimonial) lead of a ball bullet or buckshot, standing for the whole bullet with its thin jacket, for ground combat. Rounded working values for lead with a few percent of antimony: density 11000 kg/m^3, tensile about 50 MPa, yield about 35 MPa, 15 HB, E 16 GPa, elongation 30 %; it begins to melt at about 525 K and 570 K stands for the range. Boiling point, heats of fusion and vaporisation, heat capacity, conductivity and sound speed are lead's, rounded; shock Hugoniot as lead's (C0 2.03 km/s, s 1.47; verify)."
+      "Source": "Soft lead of a ball bullet's core or buckshot, standing for the whole bullet with its thin jacket, for ground combat. Rounded working values for nearly pure swaged lead: density 11000 kg/m^3, tensile about 18 MPa, yield about 12 MPa, 5 HB, E 16 GPa, elongation 30 %; 570 K stands for its melting range. DamageSim3D reads how hard a bullet is from the hardness and yield: at the 15 HB of hardened lead, 7.5 and 9 mm ball went through 6 mm rifle plates. Boiling point, heats of fusion and vaporisation, heat capacity, conductivity and sound speed are lead's, rounded; shock Hugoniot as lead's (C0 2.03 km/s, s 1.47; verify)."
     }
   },
   {

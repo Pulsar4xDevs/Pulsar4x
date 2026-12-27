@@ -71,7 +71,8 @@ shooters are about where a target lies (5 m). It counts more than the spread up 
 Precision parts are cargo goods on top of those by weight (`ExtraGoods`). Fights inside have one chance to hit for all weapons, and take no
 notice of either.
 
-**Ball and armour-piercing.** Ball is lead (`round-lead`). Below 30 mm armour-piercing shot is a hard core in a jacket, more so the smaller the
+**Ball and armour-piercing.** Ball is soft lead (`round-lead`, 5 HB). DamageSim3D takes how deep a round goes from that hardness: at the 15 HB of
+hardened lead, 9 mm ball went through 6 mm plates with 68 % of its hits, now 6 %. Below 30 mm armour-piercing shot is a hard core in a jacket, more so the smaller the
 bore, fully from 15 mm down. Two shares of a round say what the material alone does not:
 
 - `ArmourShare`: what armour takes out of it, against full-calibre steel shot. 0.2 for armour-piercing at 5.5 mm, 0.44 at 13 mm, 1 from 30 mm.

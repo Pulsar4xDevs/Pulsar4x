@@ -11,9 +11,13 @@ using Pulsar4X.GroundCombat;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
-/// <summary>What soldiers carry: sights and bipods, ball against armour-piercing, small bores with large rounds, and buckshot. On the Simple engine's tables.</summary>
-[TestFixture]
-public class SmallArmsTests
+/// <summary>
+/// What soldiers carry: sights and bipods, ball against armour-piercing, small bores with large rounds, and buckshot. On the tables of both
+/// engines; the DamageSim3D ones are ignored when the package in lib/DamageSim3D takes no ground targets.
+/// </summary>
+[TestFixture(SimpleDamageEngine.EngineId)]
+[TestFixture(DamageEngineRegistry.DamageSim3DEngineId)]
+public class SmallArmsTests(string engineId)
 {
     const string Slugthrower = "chemical-slugthrower";
     const int IronSights = 0, RedDot = 1, Scope = 2, Ballistic = 3, NoSupport = 0, Bipod = 1, Tripod = 2;
@@ -21,11 +25,19 @@ public class SmallArmsTests
     ClashTestField _field = null!;
     DuelTableSampler _sampler = null!;
 
+    /// <summary>
+    /// A clear difference between the shares of hits that put a soldier out. Simple shoots at a cut through the torso, where most hits find
+    /// something vital. DamageSim3D shoots at the whole body, and there even a 20 mm shot puts out only a quarter.
+    /// </summary>
+    double ClearlyMore => engineId == SimpleDamageEngine.EngineId ? 0.3 : 0.1;
+
     [SetUp]
     public void Basemod()
     {
-        _field = new ClashTestField(coarse: true);
-        _sampler = new DuelTableSampler(_field.Data, new DamageEngineRegistry(), SimpleDamageEngine.EngineId, DamageEngineContext.Default);
+        _field = new ClashTestField(coarse: engineId == SimpleDamageEngine.EngineId);
+        if (_field.EngineId != engineId)
+            Assert.Ignore("The DamageSim3D package here has no GroundTargets. Build with -p:DamageSim3DPath=<plugin 0.10.0 or later>, or update lib/DamageSim3D.");
+        _sampler = _field.Runner.Sampler;
     }
 
     GroundKitDesigner.Kit Make(string preset, params (string Id, double Value)[] changes)
@@ -42,13 +54,13 @@ public class SmallArmsTests
     double HitChance(GroundKitDesigner.Kit kit, double range, bool moved = false)
         => ClashState.HitChance(_field.Rules.SpotAreaM2 * _field.Rules.StillPersonExposure, kit.Part, kit.Rounds[0], range, true, moved, _field.Rules);
 
-    /// <summary>Of the hits from ahead on a stock design: those that put it out, and those that do any harm.</summary>
+    /// <summary>Of the hits on a stock design: those that put it out, and those that do any harm.</summary>
     /// <param name="speed">Share of its muzzle speed that the round has left.</param>
-    (double Out, double Any) Hits(GroundRoundBlueprint round, string design, double speed = 1)
+    (double Out, double Any) Hits(GroundRoundBlueprint round, string design, double speed = 1, GroundAspect aspect = GroundAspect.Front)
     {
-        var row = _sampler.Build(round, GroundSceneBuilder.Build(_field.Data.GroundDesigns[design], _field.Data)).Row(GroundAspect.Front, GroundExposure.Open, speed, _field.Data.GroundCombatRules[CoreIds.GroundCombatRules]);
+        var row = _sampler.Build(round, GroundSceneBuilder.Build(_field.Data.GroundDesigns[design], _field.Data)).Row(aspect, GroundExposure.Open, speed, _field.Data.GroundCombatRules[CoreIds.GroundCombatRules]);
         var hits = (row.ShareWithAny(GroundCondition.Out), 1 - (double)row.Counts[0] / row.Shots);
-        TestContext.Out.WriteLine($"{round.Name}, {round.MassKg * 1000:0.0} g at {round.MuzzleSpeedMs:0} m/s, on {design}: {hits.Item1:P0} out, {hits.Item2:P0} harmed");
+        TestContext.Out.WriteLine($"{round.Name}, {round.MassKg * 1000:0.0} g at {round.MuzzleSpeedMs:0} m/s, on {design} ({aspect}): {hits.Item1:P0} out, {hits.Item2:P0} harmed");
         return hits;
     }
 
@@ -176,7 +188,7 @@ public class SmallArmsTests
         Assert.That((ball.Material, ap.Material), Is.EqualTo(("round-lead", "hard-steel")));
         Assert.That(ball.MassKg, Is.GreaterThan(ap.MassKg));
         var (soft, plates) = ("rifle-soldier", "rifle-soldier-armoured");
-        Assert.That(Hits(ball, soft).Out, Is.GreaterThan(Hits(ap, soft).Out + 0.3), "nothing worn");
+        Assert.That(Hits(ball, soft).Out, Is.GreaterThan(Hits(ap, soft).Out + ClearlyMore), "nothing worn");
         Assert.That(Hits(ball, plates).Any, Is.LessThan(0.1), "stopped");
         Assert.That(Hits(ap, plates).Any, Is.GreaterThan(0.3), "through");
     }
@@ -201,10 +213,15 @@ public class SmallArmsTests
         var data = _field.Data;
         GroundRoundBlueprint Copy(double armour, double wound) => new() { UniqueID = "copy", Name = $"armour {armour}, wound {wound}", CalibreMm = 30, MassKg = 0.4, CartridgeKg = 0.8, MuzzleSpeedMs = 1050, Material = "hard-steel", ArmourShare = armour, WoundShare = wound };
         var tank = GroundSceneBuilder.Build(data.GroundDesigns["light-scout-tank"], data);
-        string Results(GroundRoundBlueprint round) => string.Join("|", _sampler.Build(round, tank).Rows.Select(r => r.Counts[0]));
+        int[] Results(GroundRoundBlueprint round) => _sampler.Build(round, tank).Rows.Select(r => r.Counts[0]).ToArray();
         Assert.That(_sampler.KeyOf(Copy(0.5, 1), tank), Is.Not.EqualTo(_sampler.KeyOf(Copy(1, 1), tank)));
-        Assert.That(Results(Copy(1, 3)), Is.EqualTo(Results(Copy(1, 1))));
-        Assert.That(Hits(Copy(0.3, 1), "light-scout-tank").Any, Is.GreaterThanOrEqualTo(Hits(Copy(1, 1), "light-scout-tank").Any));
+        var (less, whole) = (Hits(Copy(0.3, 1), "light-scout-tank").Any, Hits(Copy(1, 1), "light-scout-tank").Any);
+        // Another round is another draw of what is left to chance: the same but for that.
+        Assert.That(Results(Copy(1, 3)), Is.EqualTo(Results(Copy(1, 1))).Within(20), "of up to 200 shots");
+        if (engineId == SimpleDamageEngine.EngineId)
+            Assert.That(less, Is.GreaterThan(whole));
+        else
+            Assert.That(less, Is.EqualTo(whole).Within(0.1), "it works out by itself what armour stops");
         // Large bores have plain shot.
         foreach (string preset in new[] { "Autocannon", "Anti-tank gun", "Tank cannon", "Howitzer" })
             Assert.That(Make(preset).Rounds, Has.All.Property("ArmourShare").EqualTo(1).And.All.Property("WoundShare").EqualTo(1), preset);
@@ -233,14 +250,51 @@ public class SmallArmsTests
         var (ap, sabot, he) = (Round(kit, "ap"), Round(kit, "sabot"), Round(kit, "he"));
         Assert.That(Hits(ap, "rifle-soldier-armoured").Out, Is.GreaterThan(0.2));
         Assert.That(Hits(sabot, "rifle-soldier-armoured").Any, Is.GreaterThan(0.2));
-        Assert.That(Hits(he, "rifle-soldier", 0.3).Out, Is.GreaterThan(Hits(sabot, "rifle-soldier", 0.3).Out + 0.3), "far off, where only the shell still kills");
+        // On DamageSim3D a dart that finds something vital still kills at this speed, so there the shell has only its burst for it.
+        var (shell, dart) = (Hits(he, "rifle-soldier", 0.3).Out, Hits(sabot, "rifle-soldier", 0.3).Out);
+        if (engineId == SimpleDamageEngine.EngineId)
+            Assert.That(shell, Is.GreaterThan(dart + 0.3), "far off, where only the shell still kills");
+        else
+            Assert.That(shell, Is.GreaterThan(dart - 0.05), "far off, no worse");
         Assert.That(he.Burst!.BlastKg, Is.GreaterThan(0));
         Assert.That(sabot.MuzzleSpeedMs, Is.GreaterThan(1.2 * ap.MuzzleSpeedMs));
         // The heaviest plates that a soldier wears stop ball of the same bore, and neither of these.
         var designs = _field.Data.GroundDesigns;
         designs["heavy"] = new GroundDesignBlueprint { UniqueID = "heavy", Name = "heavy", Species = "species-human", Components = designs["rifle-soldier-armoured"].Components.Select(c => c == "rifle-plates" ? "heavy-plates" : c).ToList() };
         Assert.That(Hits(Round(Make("Anti-materiel rifle", ("Ball", 1)), "ball"), "heavy").Any, Is.LessThan(0.1));
-        Assert.That(new[] { Hits(ap, "heavy").Out, Hits(sabot, "heavy").Out }, Has.All.GreaterThan(0.3));
+        Assert.That(new[] { Hits(ap, "heavy").Out, Hits(sabot, "heavy").Out }, Has.All.GreaterThan(ClearlyMore));
+    }
+
+    /// <summary>What gets through a troop carrier's side finds its crew now and then, and what does not get through does nothing in there.</summary>
+    [Test]
+    public void AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot()
+    {
+        var data = _field.Data;
+        var kit = Make("Anti-materiel rifle", ("Ball", 1));
+        var ap = Round(kit, "ap");
+        var side = Hits(ap, "troop-carrier", 1, GroundAspect.Side);
+        Assert.That(side.Any, Is.InRange(0.05, 0.35));
+        Assert.That(side.Out, Is.LessThan(0.05), "it wounds, and seldom stops the vehicle");
+        Assert.That(Hits(ap, "troop-carrier").Any, Is.LessThan(side.Any / 2), "the front is thicker, and from ahead few come slantwise through the side");
+
+        var rifle = Make("Infantry rifle", ("CalibreMm", 7.5), ("Ap", 1));
+        foreach (var round in new[] { Round(kit, "ball"), Round(rifle, "ball"), Round(rifle, "ap"), data.GroundRounds["round-rifle"], data.GroundRounds["round-machine-gun"] })
+            Assert.That(Hits(round, "troop-carrier", 1, GroundAspect.Side).Any, Is.Zero, round.Name);
+    }
+
+    /// <summary>A person's wounds in a vehicle leave the vehicles' own balance: tanks shrug small arms off, and a larger gun does more.</summary>
+    [Test]
+    public void SmallArmsDoNothingToATank_AndLargerGunsDoMoreToVehicles()
+    {
+        var rounds = _field.Data.GroundRounds;
+        var level = new[] { GroundAspect.Front, GroundAspect.Side, GroundAspect.Rear };
+        foreach (var round in new[] { Round(Make("Anti-materiel rifle"), "ap"), rounds["round-rifle"], rounds["round-machine-gun"] })
+            Assert.That(level.Select(a => Hits(round, "tank", 1, a).Any), Has.All.Zero, round.Name);
+        foreach (string design in new[] { "troop-carrier", "tank" })
+        {
+            double Harm(string round) => level.Average(a => Hits(rounds[round], design, 1, a).Any);
+            Assert.That(new[] { "round-machine-gun", "round-30mm-ap", "round-75mm-ap", "round-105mm-sabot" }.Select(Harm), Is.Ordered.Ascending, design);
+        }
     }
 
     [Test]
@@ -274,8 +328,9 @@ public class SmallArmsTests
         Arm("shotguns", Make("Shotgun"));
         var (near, far, beyond) = (Shoot("shotguns", 30), Shoot("shotguns", 95), Shoot("shotguns", 400));
         Assert.That(near.Hits, Is.GreaterThan(0));
-        // Far off the pellets have lost their speed.
-        Assert.That(near.Out / (double)near.Rounds, Is.GreaterThan(1.5 * far.Out / far.Rounds));
+        // Far off the pellets have lost their speed, and on Simple they may do so little that nobody fires. On DamageSim3D one that finds
+        // something vital still kills, so there it is less of a difference.
+        Assert.That(near.Out / (double)near.Rounds, Is.GreaterThan((engineId == SimpleDamageEngine.EngineId ? 1.5 : 1.2) * far.Out / Math.Max(1, far.Rounds)));
         Assert.That(beyond.Rounds, Is.Zero);
     }
 
