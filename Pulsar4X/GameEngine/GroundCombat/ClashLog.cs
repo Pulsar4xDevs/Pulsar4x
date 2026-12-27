@@ -200,6 +200,7 @@ public static class ClashLog
     /// <summary>What a set of flags means for a person or a vehicle, the worst only.</summary>
     internal static string Words(GroundCondition c, bool person)
         => (c & GroundCondition.Catastrophic) != 0 ? "blown up"
+            : (c & GroundCondition.Stabilised) != 0 ? person ? "out of action but alive" : "knocked out but not lost"
             : (c & GroundCondition.Out) != 0 ? person ? "out of action" : "knocked out"
             : (c & GroundCondition.MobilityOut) != 0 ? person ? "hit in the legs" : "immobilised"
             : (c & GroundCondition.WeaponOut) != 0 ? person ? "hit in the arm" : "gun lost"

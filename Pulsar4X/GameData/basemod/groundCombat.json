@@ -184,6 +184,14 @@
           "PullBackM": 1500
         },
 
+        "Care": {
+          "SupportShare": 0.4,
+          "MostPeopleSaved": 0.5,
+          "MostVehiclesSaved": 0.5,
+          "MostMoraleSavedByMedics": 0.35,
+          "MostMoraleSavedByMechanics": 0.35
+        },
+
         "Terrain": {
           "LengthM": 6000,
           "WidthM": 4000,
@@ -220,6 +228,14 @@
         "RepairChance": 0.5,
         "RepairKg": 100,
         "WoundedReturnShare": 0.5,
+
+        "MostWoundedReturn": 0.8,
+        "MostWoundedBackByMorning": 0.25,
+        "WoundedKg": 5,
+        "CareWithoutSupplies": 0.5,
+        "MostRepairChance": 0.9,
+        "MostRepairKgSaved": 0.5,
+        "MostRepairedAfterBattle": 0.8,
 
         "TruckKmPerDay": 400,
         "FuelShareADay": 0.15,
@@ -1745,6 +1761,52 @@
     }
   },
   {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "medical-kit",
+      "Name": "Medical kit",
+      "Kind": "Equipment",
+      "MassKg": 8,
+      "MedicalCare": 5
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "field-toolkit",
+      "Name": "Field toolkit",
+      "Kind": "Equipment",
+      "MassKg": 15,
+      "RepairSkill": 1
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "field-hospital",
+      "Name": "Field hospital",
+      "Kind": "Equipment",
+      "MassKg": 600,
+      "HitPoints": 20,
+      "SizeM": [1.6, 1.4, 1.2],
+      "Material": "steel",
+      "MedicalCare": 25
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "recovery-rig",
+      "Name": "Recovery rig",
+      "Kind": "Equipment",
+      "MassKg": 1200,
+      "HitPoints": 40,
+      "SizeM": [1.6, 1.4, 1.0],
+      "Material": "steel",
+      "RepairSkill": 4
+    }
+  },
+  {
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "rifle-soldier",
@@ -1911,6 +1973,40 @@
     }
   },
   {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "medic",
+      "Name": "Medic",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "medical-kit", "smoke-grenades" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "mechanic",
+      "Name": "Mechanic",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "field-toolkit" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "ambulance",
+      "Name": "Ambulance",
+      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "field-hospital" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "recovery-truck",
+      "Name": "Recovery truck",
+      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "recovery-rig", "supply-rack" ]
+    }
+  },
+  {
     "Type": "GroundGroup",
     "Payload": {
       "UniqueID": "rifle-section",
@@ -2039,6 +2135,38 @@
     }
   },
   {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "rifle-section-medic",
+      "Name": "rifle section with a medic",
+      "Members": { "rifle-soldier-armoured": 9, "medic": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "tank-squad-recovery",
+      "Name": "tank squad with a recovery truck",
+      "Members": { "tank": 3, "recovery-truck": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "medical-team",
+      "Name": "medical team",
+      "Members": { "medic": 4, "ambulance": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "repair-team",
+      "Name": "repair team",
+      "Members": { "mechanic": 4, "recovery-truck": 2 }
+    }
+  },
+  {
     "Type": "GroundStructure",
     "Payload": {
       "UniqueID": "habitat-dome",
@@ -2116,6 +2244,14 @@
       "UniqueID": "artillery-support",
       "Name": "Artillery support",
       "Groups": { "field-howitzer-battery": 2, "forward-observer-team": 2, "supply-column": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "field-support",
+      "Name": "Medics and mechanics",
+      "Groups": { "medical-team": 1, "repair-team": 1, "supply-column": 1 }
     }
   },
   {

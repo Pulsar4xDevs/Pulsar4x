@@ -74,6 +74,8 @@ internal sealed class ClashState
         public readonly List<Group> Brought = new();
         /// <summary>Something has hurt or damaged a member since it last decided what to do.</summary>
         public bool Harmed;
+        /// <summary>Of what it lost in this beat, how much does not weigh on it, thanks to medics and mechanics.</summary>
+        public double Spared;
         // As the events so far tell it.
         public (Vec2d At, Vec2d Facing) ToldPlace;
         public GroupAction ToldAction;
@@ -117,6 +119,8 @@ internal sealed class ClashState
     readonly double[] _struckSuppression, _struckLost;
     /// <summary>By side, whether strikes or lobbed shells have landed on it, so that it spreads out.</summary>
     readonly bool[] _shelled = new bool[2];
+    /// <summary>By side, whether it came with a medic or a mechanic.</summary>
+    readonly bool[] _cared = new bool[2];
     readonly ClashRunner.Duel?[,] _duels;
     /// <summary>What a missile from orbit hits a roof with.</summary>
     readonly ClashRunner.Shell? _topAttack;
@@ -182,6 +186,8 @@ internal sealed class ClashState
         for (int i = 1; i < _groups.Length; i++)
             if (_groups[i].Start.Id == _groups[i - 1].Start.Id)
                 throw new ArgumentException($"two groups have the id {_groups[i].Start.Id}");
+        foreach (var g in _groups)
+            _cared[g.Side] |= g.Pieces.Any(p => p.MedicalCare > 0 || p.RepairSkill > 0);
         _shown = new float[_groups.Length, _groups.Length];
         _struckSuppression = new double[_groups.Length];
         _struckLost = new double[_groups.Length];
@@ -809,16 +815,48 @@ internal sealed class ClashState
     {
         var before = g.Conditions[member];
         var after = GroundConditions.Add(before, effect);
+        bool person = g.Pieces[member].IsPerson;
+        double care = _cared[g.Side] && after != before && (before & GroundCondition.Out) == 0 ? CareFor(g, member) : 0;
+        if (care > 0)
+            after = Stabilise(after, care, person, SeedTree.Derive(SeedTree.Derive(ClashSeed, "care", g.Start.Id), "member", member), _rules.Care);
+        // What was still to be saved blows up after all.
+        else if ((after & GroundCondition.Catastrophic) != 0)
+            after &= ~GroundCondition.Stabilised;
         g.Conditions[member] = after;
         g.Harmed |= after != before;
         _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
-        if ((after & ~before & GroundCondition.Out) != 0 && !g.Pieces[member].IsPerson && _smokeHangs)
+        if (GroundConditions.IsLost(after) && !GroundConditions.IsLost(before) && !person && _smokeHangs)
             _burning.Add((_terrain.CellAt(g.At), _rules.Smoke.WreckBeats));
-        if ((after & ~before & GroundCondition.Out) != 0)
-            lost[g.Index] += before == GroundCondition.NoEffect ? 1 : 1 - _rules.HurtLossShare;
-        else if (before == GroundCondition.NoEffect && after != before)
-            lost[g.Index] += _rules.HurtLossShare;
+        double loss = LossOf(before, after, _rules);
+        lost[g.Index] += loss;
+        g.Spared += loss * care * (person ? _rules.Care.MostMoraleSavedByMedics : _rules.Care.MostMoraleSavedByMechanics);
     }
+
+    /// <summary>What a hit counts for in the losses of a beat: 1 for a member that is out, less for one that is only hurt or damaged.</summary>
+    internal static double LossOf(GroundCondition before, GroundCondition after, GroundClashRulesBlueprint rules)
+        => (after & ~before & GroundCondition.Out) != 0 ? before == GroundCondition.NoEffect ? 1 : 1 - rules.HurtLossShare
+            : before == GroundCondition.NoEffect && after != before ? rules.HurtLossShare : 0;
+
+    /// <summary>How well a member that was hit is looked after, 0 to 1: a person by medics, a vehicle by mechanics, and nobody by themselves.</summary>
+    double CareFor(Group g, int member)
+    {
+        bool person = g.Pieces[member].IsPerson;
+        double CareOf(Group of) => of.Alive.Where(m => (of != g || m != member) && GroundCare.Able(of.Pieces[m], of.Conditions[m])).Sum(m => person ? of.Pieces[m].MedicalCare : of.Pieces[m].RepairSkill);
+        int Kind(Group of) => of.Alive.Count(m => of.Pieces[m].IsPerson == person);
+        // Those who run look after nobody but their own.
+        var others = _groups.Where(o => o != g && o.Side == g.Side && o.Holds).ToList();
+        return GroundCare.InClash(CareOf(g), Kind(g), others.Sum(CareOf), Kind(g) + others.Sum(Kind), _rules.Care);
+    }
+
+    /// <summary>
+    /// What becomes of a member that was hit, with so much care: some of those that would be lost are not, though they are out of the fight
+    /// all the same.
+    /// </summary>
+    /// <param name="seed">Of a stream for this alone, so that nobody else's chances hang on it.</param>
+    internal static GroundCondition Stabilise(GroundCondition after, double care, bool person, ulong seed, GroundCareRulesBlueprint rules)
+        => GroundConditions.IsLost(after) && (after & GroundCondition.Catastrophic) == 0
+            && new Pcg32Random(seed).NextDouble() < care * (person ? rules.MostPeopleSaved : rules.MostVehiclesSaved)
+            ? after | GroundCondition.Stabilised : after;
 
     // ----- 2. what each group does -----
 
@@ -1539,12 +1577,14 @@ internal sealed class ClashState
         var neighbours = _groups.Select(g => g.OnMap ? MoraleOfNeighbours(g) : 0).ToArray();
         foreach (var g in _groups)
         {
+            double weighs = lost[g.Index] > 0 ? 1 - g.Spared / lost[g.Index] : 1;
+            g.Spared = 0;
             if (!g.OnMap)
                 continue;
             g.QuietBeats = hit[g.Index] ? 0 : g.QuietBeats + 1;
             g.Suppression = hit[g.Index] ? Math.Min(100, g.Suppression + incoming[g.Index]) : Math.Max(0, g.Suppression - _rules.SuppressionFallPerQuietBeat);
 
-            double morale = neighbours[g.Index] + _rules.MoralePerDugInLevel * g.DugInLevel - MoraleOfLosses(lost[g.Index] / g.Pieces.Length, _rules);
+            double morale = neighbours[g.Index] + _rules.MoralePerDugInLevel * g.DugInLevel - weighs * MoraleOfLosses(lost[g.Index] / g.Pieces.Length, _rules);
             if (incoming[g.Index] > 0)
                 morale -= (_rules.MoralePerFlankedBeat * flanking[g.Index] + _rules.MoralePerRearBeat * fromBehind[g.Index]) / incoming[g.Index];
             if (Pinned(g))

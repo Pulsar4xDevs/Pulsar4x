@@ -20,8 +20,8 @@ public partial class ArmyTests
         using var server = made;
         var forces = server.GetGroundForces(session);
         var items = forces.Components.Where(c => c.Kind == GroundPartKind.Equipment).ToDictionary(c => c.Id);
-        Assert.That(items.Values.Where(c => c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "field-glasses", "forward-observer-kit", "supply-pack", "breaching-kit", "smoke-grenades" }));
-        Assert.That(items.Values.Where(c => !c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "commander-periscope", "scout-optics", "fire-direction-suite", "ammunition-crate", "supply-rack", "smoke-dischargers" }));
+        Assert.That(items.Values.Where(c => c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "field-glasses", "forward-observer-kit", "supply-pack", "breaching-kit", "smoke-grenades", "medical-kit", "field-toolkit" }));
+        Assert.That(items.Values.Where(c => !c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "commander-periscope", "scout-optics", "fire-direction-suite", "ammunition-crate", "supply-rack", "smoke-dischargers", "field-hospital", "recovery-rig" }));
         Assert.That(items.Values.Where(c => c.Observer).Select(c => c.Id), Is.EquivalentTo(new[] { "forward-observer-kit", "fire-direction-suite" }));
         Assert.That((items["ammunition-crate"].SupplyPoints, items["supply-rack"].SupplyPoints, items["supply-pack"].SupplyPoints, items["scout-optics"].SupplyPoints), Is.EqualTo((400.0, 150.0, 20.0, 0.0)));
         Assert.That(items["forward-observer-kit"].Text, Is.EqualTo("directs artillery and strikes from orbit; spots 40 % further than plain eyes"));

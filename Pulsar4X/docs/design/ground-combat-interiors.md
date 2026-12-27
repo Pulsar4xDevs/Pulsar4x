@@ -52,7 +52,7 @@ A beat is 30 seconds. After 120 beats (an hour) the defenders have held.
    Few can shoot through a door at once. Smoke, cover and suppression lower the chance to hit; whoever has just come in is easier to hit.
    Lasers [lose their power](ground-combat-clash.md#lasers-and-smoke) in smoke on top of that: the thicker of the two rooms counts.
 4. **Air and fire.**
-5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md). A routing group runs. With an enemy in the room and
+5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md), [medics](ground-combat-clash.md#medics-and-mechanics) included. A routing group runs. With an enemy in the room and
    no way out it surrenders.
 
 The attackers win with every objective in their hands. The defenders win when no attacker is left who fights.

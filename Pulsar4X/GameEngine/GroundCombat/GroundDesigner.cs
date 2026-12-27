@@ -75,7 +75,7 @@ public static class GroundDesigner
         }
     }
 
-    /// <summary>An item that is taken along for what it adds: optics, an observer's gear, supplies for others. Also those of data from before they were one kind.</summary>
+    /// <summary>An item that is taken along for what it adds: optics, the gear of an observer, a medic or a mechanic, supplies for others. Also those of data from before they were one kind.</summary>
     internal static bool IsEquipment(GroundComponentBlueprint c) => c.Kind is GroundComponentKind.Equipment or GroundComponentKind.Sensor || ClashRunner.SuppliesOf(c) > 0;
 
     /// <summary>Why a soldier cannot carry these items of equipment together, or null.</summary>
@@ -104,8 +104,11 @@ public static class GroundDesigner
         var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
         if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
             return person ? $"A soldier cannot carry {other.Name}." : $"{other.Name} is for a soldier, not for a vehicle.";
-        if (person && guns.Count != 1)
-            return guns.Count == 0 ? "A soldier needs a weapon." : "A soldier carries one weapon.";
+        bool cares = parts.Any(p => p.MedicalCare > 0 || p.RepairSkill > 0);
+        if (person && guns.Count == 0 && !cares)
+            return "A soldier needs a weapon, or the gear of a medic or a mechanic.";
+        if (person && guns.Count > 1)
+            return "A soldier carries one weapon.";
         var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
         if (person && TooMuch(parts.Where(IsEquipment).ToList(), raising) is { } tooMuch)
             return tooMuch;
@@ -117,8 +120,8 @@ public static class GroundDesigner
                 return "It needs a crew.";
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks or wheels.";
-            if (guns.Count == 0 && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
-                return "It needs a gun, or supplies or soldiers to carry.";
+            if (guns.Count == 0 && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
+                return "It needs a gun, supplies or soldiers to carry, or the gear of a medic or a mechanic.";
             if (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1)
                 return "It has room for one main gun and one machine gun.";
             if (parts.Where(p => p.Outside).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
@@ -292,6 +295,22 @@ public static class GroundDesigner
         Add("Equipment", "Smoke of its own", smoke.Count == 0 ? "none" : string.Join(", ", smoke.Select(p => $"{p.SelfSmokeCharges} x {data.GroundRounds[p.SelfSmokeRound].Name}")) + "; "
             + SelfSmoke(smoke.Any(p => data.GroundRounds[p.SelfSmokeRound].BlocksThermal)));
 
+        var battle = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle;
+        if (parts.Sum(p => p.MedicalCare) is > 0 and var medical)
+        {
+            Add("Medic", "Medical care", $"for {medical:0.#} people");
+            Add("Medic", "In a fight", $"up to {100 * clash.Care.MostPeopleSaved:0} % of those who would die in its group are kept alive, though out of the fight, and losses cost up to {100 * clash.Care.MostMoraleSavedByMedics:0} % less morale; other groups get up to {100 * clash.Care.SupportShare:0} % of that");
+            if (battle != null)
+                Add("Medic", "After it", $"up to {100 * battle.MostWoundedBackByMorning:0} % of the wounded are back for the next clash, and of the rest up to {100 * battle.MostWoundedReturn:0} % when the battle is over; without medics {100 * battle.WoundedReturnShare:0} %, and only then");
+        }
+        if (parts.Sum(p => p.RepairSkill) is > 0 and var skill)
+        {
+            Add("Mechanic", "Repair skill", $"for {skill:0.#} vehicles");
+            Add("Mechanic", "In a fight", $"up to {100 * clash.Care.MostVehiclesSaved:0} % of the vehicles knocked out in its group can be put right, though not in the fight, and their loss costs up to {100 * clash.Care.MostMoraleSavedByMechanics:0} % less morale; other groups get up to {100 * clash.Care.SupportShare:0} % of that");
+            if (battle != null)
+                Add("Mechanic", "After it", $"repairs between clashes succeed up to {100 * battle.MostRepairChance:0} % of the time, without mechanics {100 * battle.RepairChance:0} %, and take up to {100 * battle.MostRepairKgSaved:0} % less supplies; up to {100 * battle.MostRepairedAfterBattle:0} % of what is still broken is put right when the battle is over");
+        }
+
         double supplies = parts.Sum(ClashRunner.SuppliesOf);
         if (supplies > 0)
         {
@@ -371,6 +390,8 @@ public static class GroundDesigner
                 c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
                 c.SelfSmokeCharges > 0 && data.GroundRounds.TryGetValue(c.SelfSmokeRound, out var smoke) ? $"{c.SelfSmokeCharges} x {smoke.Name}: {SelfSmoke(smoke.BlocksThermal)}" : "",
                 c.SmokeSeeThrough > 0 ? $"sees through {100 * c.SmokeSeeThrough:0} % of ordinary smoke" : "",
+                c.MedicalCare > 0 ? $"medic for {c.MedicalCare:0.#} people: fewer die, and more of the wounded come back" : "",
+                c.RepairSkill > 0 ? $"mechanic for {c.RepairSkill:0.#} vehicle{(c.RepairSkill == 1 ? "" : "s")}: fewer are lost, and more are repaired" : "",
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),

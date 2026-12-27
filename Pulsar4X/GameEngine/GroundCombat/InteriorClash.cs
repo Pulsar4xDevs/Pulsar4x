@@ -85,6 +85,8 @@ public sealed class InteriorClash
         public readonly List<(int Target, int Member, string Round, HitShot Shot)> Hits = new();
         // What came in: suppression, the share of its members lost, and whether anybody meant it.
         public double Incoming, Lost;
+        /// <summary>How much of <see cref="Lost"/> does not weigh on it, thanks to medics.</summary>
+        public double Spared;
         public bool ShotAt;
 
         public int Id => Start.State.Id;
@@ -186,12 +188,23 @@ public sealed class InteriorClash
         {
             var before = u.Conditions[member];
             var after = GroundConditions.Add(before, effect);
+            double care = after != before && (before & GroundCondition.Out) == 0 ? CareFor(u, member) : 0;
+            // Members change places from beat to beat, so the stream is one of this beat.
+            if (care > 0)
+                after = ClashState.Stabilise(after, care, true, SeedTree.Derive(SeedTree.Derive(_seed, "care", u.Id), "member", member), _clash.Care);
             u.Conditions[member] = after;
-            if ((after & ~before & GroundCondition.Out) != 0)
-                u.Lost += before == GroundCondition.NoEffect ? 1 : 1 - _clash.HurtLossShare;
-            else if (before == GroundCondition.NoEffect && after != before)
-                u.Lost += _clash.HurtLossShare;
+            double loss = ClashState.LossOf(before, after, _clash);
+            u.Lost += loss;
+            u.Spared += loss * care * _clash.Care.MostMoraleSavedByMedics;
             return tell(before, after);
+        }
+
+        /// <summary>As in a clash in the open. Only people fight inside, so mechanics have nothing to do there.</summary>
+        double CareFor(Unit u, int member)
+        {
+            double CareOf(Unit of) => of.Alive.Where(m => (of != u || m != member) && GroundCare.Able(of.Pieces[m], of.Conditions[m])).Sum(m => of.Pieces[m].MedicalCare);
+            var others = _units.Where(o => o != u && o.Side == u.Side && o.InFight && o.Mood < GroupMood.Routing).ToList();
+            return GroundCare.InClash(CareOf(u), u.Alive.Count, others.Sum(CareOf), u.Alive.Count + others.Sum(o => o.Alive.Count), _clash.Care);
         }
 
         // ----- 1. charges -----
@@ -546,7 +559,7 @@ public sealed class InteriorClash
             CountMembers(u);
             u.QuietBeats = u.ShotAt ? 0 : u.QuietBeats + 1;
             u.Suppression = Math.Clamp(u.Suppression + u.Incoming - (u.ShotAt ? 0 : _clash.SuppressionFallPerQuietBeat), 0, 100);
-            double morale = -ClashState.MoraleOfLosses(u.Lost / u.Pieces.Length, _clash);
+            double morale = u.Lost > 0 ? -(1 - u.Spared / u.Lost) * ClashState.MoraleOfLosses(u.Lost / u.Pieces.Length, _clash) : 0;
             if (Pinned(u))
                 morale -= _clash.MoralePerPinnedBeat;
             else if (Suppressed(u))

@@ -52,6 +52,9 @@ public sealed class ClashRunner
         public bool HasAir(double? oxygenKPa) => !(oxygenKPa < NeedsOxygenKPa);
         /// <summary>The share of ordinary smoke that it sees through, 0 to 1.</summary>
         public double SmokeSeeThrough { get; init; }
+        /// <summary>How many people it can look after as a medic, and how many vehicles as a mechanic.</summary>
+        public double MedicalCare { get; init; }
+        public double RepairSkill { get; init; }
         /// <summary>The smoke it hides itself with: charges by round id. They are among its ammunition, but no gun fires them.</summary>
         public required IReadOnlyDictionary<string, int> SmokeCharges { get; init; }
     }
@@ -210,7 +213,7 @@ public sealed class ClashRunner
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
                 Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts),
-                SmokeSeeThrough = SeeThroughOf(parts),
+                SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
         }
