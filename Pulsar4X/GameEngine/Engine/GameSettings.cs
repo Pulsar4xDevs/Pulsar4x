@@ -40,6 +40,10 @@ namespace Pulsar4X.Engine
             { EventType.BeingPainted, true },
             { EventType.TrackedContactAlert, true },
             { EventType.ContactTrackLost, false },
+            { EventType.GroundBattle, true },
+            { EventType.ColonyAssault, true },
+            { EventType.ShipBoarding, true },
+            { EventType.Planetfall, true },
         };
 
         public string CurrentTheme { get; set; } = "default-theme";

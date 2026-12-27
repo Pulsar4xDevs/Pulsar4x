@@ -531,7 +531,7 @@ namespace Pulsar4X.Engine
                 {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
                     // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
-                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert, EventType.GroundBattle, EventType.ColonyAssault, EventType.ShipBoarding, EventType.Planetfall })
                     {
                         if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
                         {

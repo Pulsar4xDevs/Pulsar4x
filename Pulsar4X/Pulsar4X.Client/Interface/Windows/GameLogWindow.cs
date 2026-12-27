@@ -70,6 +70,10 @@ namespace Pulsar4X.Client
                 ("ContactTrackLost", "Hostile track lost"),
                 ("MissileShotDown", "Missile shot down"),
                 ("BeingPainted", "Being painted"),
+                ("GroundBattle", "Ground battle"),
+                ("ColonyAssault", "Colony assault"),
+                ("ShipBoarding", "Ship boarding"),
+                ("Planetfall", "Planetfall"),
             }),
         };
 
