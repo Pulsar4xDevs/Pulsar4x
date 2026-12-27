@@ -269,7 +269,14 @@ namespace Pulsar4X.Client
                 return;
             }
             if(SelectedExistingDesignID.IsNullOrEmpty() && !_editingNewDesign && _existingShipDesignNames.Count > 0)
-                Select(_factionInfoDB.ShipDesigns[_existingShipDesignIDs[0]]);
+            {
+                // In the Stations tab only a station is picked, and in the Ships tab only a ship.
+                string? first = _existingShipDesignIDs.FirstOrDefault(id => _scope == null || _factionInfoDB.ShipDesigns[id].Station == _scope);
+                if (first != null)
+                    Select(_factionInfoDB.ShipDesigns[first]);
+                else if (_scope is { } kind)
+                    StartNewDesign(kind);
+            }
 
             ShowNoDesigns = false;
         }
@@ -326,11 +333,18 @@ namespace Pulsar4X.Client
 
         /// <summary>Opens the designer on the saved design <paramref name="designId"/>, or on a new design when it is null.
         /// Unsaved changes to the open design are asked about first.</summary>
-        internal void Open(string? designId)
+        internal void Open(string? designId) => Open(designId, null);
+
+        /// <summary>Opens the Design panel's Ships tab (<paramref name="station"/> false) or Stations tab (true) on the saved design
+        /// <paramref name="designId"/>, or on a new design of that kind when it is null. Unsaved changes to the open design are asked about first.</summary>
+        internal void Open(string? designId, bool? station)
         {
+            UseScope(station);
             _used = true;
+            if (_scope is { } opened)
+                _scopeUsed.Add(opened);
             if (designId == null)
-                RequestIfClean(CreateNewDesign);
+                RequestIfClean(() => StartNewDesign(station ?? false));
             else if (designId != SelectedExistingDesignID && _factionInfoDB.ShipDesigns.TryGetValue(designId, out var design))
                 RequestIfClean(() => Select(design));
         }
@@ -339,11 +353,148 @@ namespace Pulsar4X.Client
         bool _used;
 
         /// <summary>The Design panel's Ship tab: the design as it was left, or a new one the first time.</summary>
-        internal void Resume()
+        internal void Resume() => Resume(null);
+
+        /// <summary>The Design panel's Ships or Stations tab: its own draft as it was left, or a new design of that kind the first time.</summary>
+        internal void Resume(bool? station)
         {
+            UseScope(station);
             if (!_used)
-                Open(null);
+                Open(null, station);
         }
+
+        // ---- Ships and Stations tabs: one draft each -------------------------------------------------------------------
+
+        /// <summary>
+        /// Which Design panel tab draws the designer: false for Ships, true for Stations, null for the standalone window.
+        /// The Ships and Stations tabs each keep their own draft, swapped in and out as the tabs change.
+        /// </summary>
+        bool? _scope;
+        readonly Dictionary<bool, ShipDraft> _parked = new();
+        // The first visit to each tab starts a new design of that kind.
+        readonly HashSet<bool> _scopeUsed = new();
+
+        /// <summary>The design being edited and everything about editing it, so a tab can put it aside and take it back later.</summary>
+        sealed class ShipDraft
+        {
+            public bool ShowNoDesigns;
+            public byte[] Name = Array.Empty<byte>();
+            public string ExistingId = string.Empty;
+            public ShipDesign Working = null!;
+            public bool Obsolete, Tanker, Station;
+            public List<(ComponentDesign design, int count)> Components = new();
+            public bool ShowLivery;
+            public ShipHullSpec? ParkedHull;
+            public ComponentDesign? Inspect;
+            public string? InspectSlotSeen;
+            public int ArmorIndex;
+            public float ArmorThickness;
+            public ArmorBlueprint? Armor;
+            public int SupportIndex;
+            public bool Dirty, EditingNew;
+            public Action? PendingDiscard;
+            public string? SaveError;
+            public bool AutoName;
+        }
+
+        ShipDraft Capture()
+        {
+            // The name field is the one being edited; keep the working design in step with it.
+            return new ShipDraft
+            {
+                ShowNoDesigns = ShowNoDesigns,
+                Name = SelectedDesignName,
+                ExistingId = SelectedExistingDesignID,
+                Working = _workingDesign,
+                Obsolete = SelectedDesignObsolete,
+                Tanker = SelectedDesignTanker,
+                Station = SelectedDesignStation,
+                Components = SelectedComponents,
+                ShowLivery = _showLivery,
+                ParkedHull = _parkedHull,
+                Inspect = _inspectDesign,
+                InspectSlotSeen = _inspectSlotSeen,
+                ArmorIndex = _armorIndex,
+                ArmorThickness = _armorThickness,
+                Armor = _armor,
+                SupportIndex = _supportIndex,
+                Dirty = _dirty,
+                EditingNew = _editingNewDesign,
+                PendingDiscard = _pendingDiscard,
+                SaveError = _saveError,
+                AutoName = _autoName.Auto,
+            };
+        }
+
+        void Restore(ShipDraft d)
+        {
+            ShowNoDesigns = d.ShowNoDesigns;
+            SelectedDesignName = d.Name;
+            SelectedExistingDesignID = d.ExistingId;
+            _workingDesign = d.Working;
+            SelectedDesignObsolete = d.Obsolete;
+            SelectedDesignTanker = d.Tanker;
+            SelectedDesignStation = d.Station;
+            SelectedComponents = d.Components;
+            _showLivery = d.ShowLivery;
+            _inspectDesign = d.Inspect;
+            _inspectSlotSeen = d.InspectSlotSeen;
+            _armorIndex = d.ArmorIndex;
+            _armorThickness = d.ArmorThickness;
+            _armor = d.Armor;
+            _supportIndex = d.SupportIndex;
+            _dirty = d.Dirty;
+            _editingNewDesign = d.EditingNew;
+            _pendingDiscard = d.PendingDiscard;
+            _saveError = d.SaveError;
+            if (d.AutoName) _autoName.StartNew(); else _autoName.KeepName();
+            OpenHull();
+            _parkedHull = d.ParkedHull;
+            DesignChanged = true;
+        }
+
+        /// <summary>Puts aside the draft of the tab drawn last and brings back the draft of <paramref name="scope"/>.</summary>
+        void UseScope(bool? scope)
+        {
+            if (scope == _scope)
+                return;
+            if (_scope is { } previous && _workingDesign != null)
+                _parked[previous] = Capture();
+            else if (_scope == null && _workingDesign != null)
+            {
+                // Leaving the standalone window: what it shows becomes the draft of the tab of its kind.
+                bool kind = SelectedDesignStation;
+                _parked[kind] = Capture();
+                _scopeUsed.Add(kind);
+            }
+            _scope = scope;
+            if (scope is not { } next)
+                return;
+            _used = _scopeUsed.Contains(next);
+            if (_parked.Remove(next, out var draft))
+                Restore(draft);
+            else if (_workingDesign != null && SelectedDesignStation != next)
+            {
+                // Nothing kept for this tab yet, and what is open is the other kind: start afresh.
+                _used = false;
+                SelectedExistingDesignID = string.Empty;
+                _editingNewDesign = false;
+                _dirty = false;
+            }
+            else if (_workingDesign != null && !_used)
+            {
+                // What is open is already of this kind (from the standalone window): keep it as this tab's draft.
+                _used = true;
+            }
+            if (_used)
+                _scopeUsed.Add(next);
+        }
+
+        /// <summary>The tab's kind, or null in the standalone window.</summary>
+        bool? ScopeStation => _scope;
+
+        /// <summary>Test hook: the Design panel tab the designer last drew for (false Ships, true Stations, null standalone).</summary>
+        internal bool? ScopeForTest => _scope;
 
         /// <summary>Test hook: the parts on offer.</summary>
         internal IReadOnlyList<ComponentDesign> PartsForTest => AvailableShipComponents;
@@ -416,6 +567,7 @@ namespace Pulsar4X.Client
                 {
                     // Drawn, so not collapsed: the size is the window's own, not just its title bar.
                     _sizeKeeper.After(ImGui.GetWindowPos(), ImGui.GetWindowSize());
+                    UseScope(null);
                     _embedded = false;
                     DrawContent();
                 }
@@ -426,8 +578,12 @@ namespace Pulsar4X.Client
         bool _embedded;
 
         /// <summary>The designer inside another window (the Design panel), without its own list of designs.</summary>
-        internal void DrawEmbedded()
+        internal void DrawEmbedded() => DrawEmbedded(null);
+
+        /// <summary>The designer inside the Design panel's Ships tab (<paramref name="station"/> false) or Stations tab (true).</summary>
+        internal void DrawEmbedded(bool? station)
         {
+            UseScope(station);
             _embedded = true;
             DrawContent();
         }
@@ -540,16 +696,11 @@ namespace Pulsar4X.Client
         {
             var content = ImGui.GetContentRegionAvail();
             var style = ImGui.GetStyle();
-            float leftWidth = Math.Clamp(content.X * 0.2f, Styles.LeftColumnWidth + 2 * style.WindowPadding.X, 300f);
             float rightWidth = Math.Clamp(content.X * 0.3f, 300f, 480f);
-            float sidebarWidth = DesignerSidebar.Width(content.X);
-            float middleWidth = Math.Max(120f, content.X - sidebarWidth - leftWidth - rightWidth - 3 * style.ItemSpacing.X);
+            float sidebarWidth = SidebarWidth(content.X);
+            float middleWidth = Math.Max(120f, content.X - sidebarWidth - rightWidth - 2 * style.ItemSpacing.X);
 
             DrawDesignSidebar();
-            ImGui.SameLine();
-            if (ImGui.BeginChild("designer-left", new Vector2(leftWidth, content.Y), ImGuiChildFlags.Borders))
-                LeftTabs();
-            ImGui.EndChild();
             ImGui.SameLine();
             if (ImGui.BeginChild("designer-middle", new Vector2(middleWidth, content.Y)))
                 ViewWithSelected();
@@ -560,40 +711,26 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        readonly DesignFilterWidget _startFilter = new(), _shipListFilter = new();
-
-        sealed record ShipStart(string Id, string Name, string Type, string Description);
-
-        static readonly ShipStart[] ShipStarts =
-        {
-            new("new-ship", "New Ship", "Ship", "Start a new ship design from nothing."),
-            new("new-station", "New Station", "Station", "Start a new station design from nothing: a station goes nowhere, and is offered the orbital facilities."),
-        };
+        readonly DesignFilterWidget _shipListFilter = new(), _stationListFilter = new();
 
         /// <summary>
-        /// The Ground Kit Designer's sidebar, for ships: starting points on top (ships have no templates), and every saved ship
-        /// and station design under them. A click on a saved design loads it, asking first if the open design has unsaved changes.
+        /// The one left column of the Ships and Stations designers: the parts on offer and the inspected part (Parts | Inspect) on
+        /// top, and every saved design of this kind under them, down to the bottom of the window. A click on a saved design loads
+        /// it, asking first if the open design has unsaved changes.
         /// </summary>
         void DrawDesignSidebar()
         {
             var room = ImGui.GetContentRegionAvail();
-            DesignerSidebar.Draw("ship-sidebar", new Vector2(DesignerSidebar.Width(room.X), room.Y), DrawShipStarts, DrawAllShips);
+            DesignerSidebar.Draw("ship-sidebar", new Vector2(SidebarWidth(room.X), room.Y), DesignerSidebar.PartsTopShare, LeftTabs, DrawAllShips);
         }
 
-        void DrawShipStarts()
+        /// <summary>The shared sidebar width, widened when needed so "Create New Design" and "Copy Design" fit side by side.</summary>
+        static float SidebarWidth(float roomX)
         {
-            DisplayHelpers.Header("Start a Design",
-                "Ships have no templates: a design starts from nothing, as a ship or as a station.\n\n" +
-                "Pick one to start a new design, or pick a saved design below to edit it or copy it.");
-            _startFilter.Draw("##ship-start-filter", ShipStarts, s => new DesignFilterEntry(s.Name, "", s.Type, s.Description), out var filtered);
-            foreach (var start in filtered)
-            {
-                bool station = start.Id == "new-station";
-                bool selected = _editingNewDesign && SelectedExistingDesignID.IsNullOrEmpty() && SelectedDesignStation == station && !ShowNoDesigns;
-                if (ImGui.Selectable(start.Name + "###ship-start-" + start.Id, selected))
-                    RequestIfClean(() => StartNewDesign(station));
-                DisplayHelpers.DescriptiveTooltip(start.Name, start.Type, start.Description);
-            }
+            var style = ImGui.GetStyle();
+            float buttons = ImGui.CalcTextSize("Create New Design").X + ImGui.CalcTextSize("Copy Design").X
+                + 4 * style.FramePadding.X + style.ItemSpacing.X + 2 * style.WindowPadding.X + 2 * style.ChildBorderSize + 4f;
+            return MathF.Max(DesignerSidebar.Width(roomX), buttons);
         }
 
         /// <summary>A new design, as a ship or as a station. A fresh design is not marked as changed by being made a station.</summary>
@@ -610,10 +747,13 @@ namespace Pulsar4X.Client
             }
         }
 
-        static DesignFilterEntry DescribeShipDesign(ShipDesign design)
+        DesignFilterEntry DescribeShipDesign(ShipDesign design)
         {
             string kind = design.Station ? "Station" : "Ship";
-            return new DesignFilterEntry(design.Name, new[] { kind, DesignerSidebar.IsCustomDesign(design.UniqueID) ? "Your own" : "Stock design" }, kind)
+            string own = DesignerSidebar.IsCustomDesign(design.UniqueID) ? "Your own" : "Stock design";
+            // Scoped to ships or to stations, the Ship/Station category would only repeat the tab.
+            var categories = _scope == null ? new[] { kind, own } : new[] { own };
+            return new DesignFilterEntry(design.Name, categories, kind)
             {
                 IsObsolete = design.IsObsolete,
             };
@@ -621,20 +761,50 @@ namespace Pulsar4X.Client
 
         void DrawAllShips()
         {
-            DisplayHelpers.Header("All Ships",
-                "Every saved ship and station design. Click one to edit it.\n" +
-                "Designs of your own are green; designs that came with the game data are white.\n" +
-                "Right-click a design to delete it, or to mark it obsolete or current. An obsolete design\n" +
-                "is not offered for new production; ships already built keep working.");
-            var all = _factionInfoDB.ShipDesigns.Values.ToList();
-            _shipListFilter.Draw("##ship-list-filter", all, DescribeShipDesign, out var filtered);
+            bool stations = _scope == true;
+            if (_scope == null)
+                DisplayHelpers.Header("All Ships & Stations",
+                    "Every saved ship and station design. Click one to edit it.\n" +
+                    "Designs of your own are green; designs that came with the game data are white.\n" +
+                    "Right-click a design to delete it, or to mark it obsolete or current. An obsolete design\n" +
+                    "is not offered for new production; ships already built keep working.");
+            else
+                DisplayHelpers.Header(stations ? "All Stations" : "All Ships",
+                    (stations ? "Every saved station design. Click one to edit it.\n" : "Every saved ship design. Click one to edit it.\n") +
+                    "Designs of your own are green; designs that came with the game data are white.\n" +
+                    "Right-click a design to delete it, or to mark it obsolete or current. An obsolete design\n" +
+                    "is not offered for new production; ships already built keep working.");
+            var all = _factionInfoDB.ShipDesigns.Values.Where(d => _scope == null || d.Station == stations).ToList();
+            var filter = stations ? _stationListFilter : _shipListFilter;
+            filter.Draw(_scope == null ? "##ship-list-filter" : stations ? "##station-list-filter" : "##ship-list-filter", all, DescribeShipDesign, out var filtered);
             filtered.Sort((a, b) =>
             {
                 int c = DesignerSidebar.IsCustomDesign(b.UniqueID).CompareTo(DesignerSidebar.IsCustomDesign(a.UniqueID));
                 if (c == 0) c = a.Station.CompareTo(b.Station);
                 return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture);
             });
-            foreach (var design in filtered)
+            // Keep the buttons in view under the list.
+            float buttonsHeight = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
+            if (ImGui.BeginChild("##ship-sidebar-list", new Vector2(0, MathF.Max(1f, ImGui.GetContentRegionAvail().Y - buttonsHeight))))
+            {
+                foreach (var design in filtered)
+                    DrawShipDesignRow(design);
+            }
+            ImGui.EndChild();
+
+            ImGui.Separator();
+            if (ImGui.Button("Create New Design###sidebar-create-new"))
+                RequestIfClean(() => StartNewDesign(_scope ?? SelectedDesignStation));
+            bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
+            if (!canCopy) ImGui.BeginDisabled();
+            ImGui.SameLine();
+            if (ImGui.Button("Copy Design###sidebar-copy") && canCopy)
+                CopySelectedDesign();
+            if (!canCopy) ImGui.EndDisabled();
+        }
+
+        void DrawShipDesignRow(ShipDesign design)
+        {
             {
                 string designID = design.UniqueID;
                 bool isSelected = designID.Equals(SelectedExistingDesignID);
@@ -689,27 +859,21 @@ namespace Pulsar4X.Client
                     ImGui.EndPopup();
                 }
             }
-
-            ImGui.Separator();
-            if (ImGui.Button("Create New Design###sidebar-create-new"))
-                RequestIfClean(CreateNewDesign);
-            bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
-            if (!canCopy) ImGui.BeginDisabled();
-            ImGui.SameLine();
-            if (ImGui.Button("Copy Design###sidebar-copy") && canCopy)
-                CopySelectedDesign();
-            if (!canCopy) ImGui.EndDisabled();
         }
 
         /// <summary>The parts on offer and the existing designs, as two tabs.</summary>
         void LeftTabs()
         {
             FollowPlanSelection();
-            int mode = SelectedDesignStation ? 1 : 0;
-            if (Kit.Segmented("designer-mode", ref mode, new[] { "Ship", "Station" }))
-                SetStation(mode == 1);
-            DesignerUiHooks.Item("designer-mode");
-            ImGui.Spacing();
+            // The Ships and Stations tabs each design one kind; only the standalone window switches between them.
+            if (!_embedded)
+            {
+                int mode = SelectedDesignStation ? 1 : 0;
+                if (Kit.Segmented("designer-mode", ref mode, new[] { "Ship", "Station" }))
+                    SetStation(mode == 1);
+                DesignerUiHooks.Item("designer-mode");
+                ImGui.Spacing();
+            }
             if (!ImGui.BeginTabBar("##designer-left-tabs"))
                 return;
             bool parts = ImGui.BeginTabItem("Parts##tab-parts");
@@ -726,16 +890,7 @@ namespace Pulsar4X.Client
                 DisplayInspector();
                 ImGui.EndTabItem();
             }
-            if (!_embedded)
-            {
-                bool designs = ImGui.BeginTabItem("Designs##tab-designs");
-                DesignerUiHooks.Item("tab-designs");
-                if (designs)
-                {
-                    DisplayExistingDesigns();
-                    ImGui.EndTabItem();
-                }
-            }
+            // The saved designs are listed under this panel, in the sidebar.
             ImGui.EndTabBar();
         }
 

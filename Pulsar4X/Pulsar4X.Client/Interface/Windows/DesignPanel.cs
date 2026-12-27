@@ -77,7 +77,7 @@ namespace Pulsar4X.Client
 
         // ---- The tabs, over the designs and every designer --------------------------------------------------------------
 
-        static readonly Kit.Glyph[] TabGlyphs = { Kit.Glyph.Grid, Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory, Kit.Glyph.Army, Kit.Glyph.Shield, Kit.Glyph.Person };
+        static readonly Kit.Glyph[] TabGlyphs = { Kit.Glyph.Grid, Kit.Glyph.Rocket, Kit.Glyph.Globe, Kit.Glyph.Wrench, Kit.Glyph.Factory, Kit.Glyph.Army, Kit.Glyph.Shield, Kit.Glyph.Person };
         static readonly Kit.Glyph[] KindGlyphs = { Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory, Kit.Glyph.Army, Kit.Glyph.Shield, Kit.Glyph.Person, Kit.Glyph.Up };
 
         private void Tabs()
@@ -179,7 +179,7 @@ namespace Pulsar4X.Client
             else if (TutorialHighlight.Targets("design-new:ship-design")) _kind = Kind.Ships;
 
             Kit.Title(Title, Kit.HeroPx);
-            string[] kinds = { $"Ships  {ships.Count}", $"Ship Kit  {parts.Count}", $"Facilities  {facilities.Count}", $"Ground Units  {units.Count}", $"Ground Kit  {kit.Count}", $"Ground Groups  {groups.Count}",$"Missiles  {missiles.Count}" };
+            string[] kinds = { $"Ships  {ships.Count}", $"Ship Parts  {parts.Count}", $"Facilities  {facilities.Count}", $"Ground Units  {units.Count}", $"Ground Parts  {kit.Count}", $"Ground Groups  {groups.Count}",$"Missiles  {missiles.Count}" };
             float segW = SwitchWidth(kinds, true);
             if (ImGui.GetItemRectSize().X + 20 + segW <= ImGui.GetContentRegionAvail().X)
             {
@@ -212,7 +212,7 @@ namespace Pulsar4X.Client
                 switch (_kind)
                 {
                     case Kind.Ships: ShipTiles(galaxy, ships); break;
-                    case Kind.Parts: PartTiles(designs, parts, "New ship kit", DesignTabs.Component); break;
+                    case Kind.Parts: PartTiles(designs, parts, "New ship part", DesignTabs.Component); break;
                     case Kind.Facilities: PartTiles(designs, facilities, "New facility", DesignTabs.Facility); break;
                     case Kind.GroundUnits: GroundUnitTiles(forces, units); break;
                     case Kind.GroundKit: GroundKitTiles(forces, kit); break;
@@ -263,10 +263,10 @@ namespace Pulsar4X.Client
             var (label, key, tutorial) = _kind switch
             {
                 Kind.Ships => ("New ship design", "ship-design", "design-new:ship-design"),
-                Kind.Parts => ("New ship kit", DesignTabs.Component, "design-new:component-design"),
+                Kind.Parts => ("New ship part", DesignTabs.Component, "design-new:component-design"),
                 Kind.Facilities => ("New facility", DesignTabs.Facility, "design-new:component-design"),
                 Kind.GroundUnits => ("New ground unit", DesignTabs.GroundUnit, null),
-                Kind.GroundKit => ("New ground kit", DesignTabs.GroundKit, null),
+                Kind.GroundKit => ("New ground part", DesignTabs.GroundKit, null),
                 Kind.GroundGroups => ("New ground group", DesignTabs.GroundGroup, null),
                 _ => ("New missile design", "missile-design", (string?)null),
             };
@@ -570,9 +570,9 @@ namespace Pulsar4X.Client
             var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(c => c.Stock).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
             if (kit.Count == 0)
             {
-                if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground kit of your own yet" : "No ground kit matches",
+                if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground parts of your own yet" : "No ground part matches",
                         all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer, and engines for their vehicles. The designer also shows all the kit there is.",
-                        all.Count == 0 && forces.Reason.Length == 0 ? "New ground kit" : null))
+                        all.Count == 0 && forces.Reason.Length == 0 ? "New ground part" : null))
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;
             }

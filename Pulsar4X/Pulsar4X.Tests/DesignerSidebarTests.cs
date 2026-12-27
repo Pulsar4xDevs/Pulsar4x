@@ -41,4 +41,17 @@ public class DesignerSidebarTests
         Assert.That(DesignerSidebar.IsCustomDesign(Guid.NewGuid().ToString()), Is.True);
         Assert.That(DesignerSidebar.IsCustomDesign(Guid.NewGuid().ToString("N")), Is.True);
     }
+
+    [Test]
+    public void ShipsSidebar_GivesThePartsListTheLargerShare_AndTheDesignsTheRest()
+    {
+        var sidebar = new System.Numerics.Vector2(240f, 800f);
+        var top = DesignerSidebar.TopSize(sidebar, DesignerSidebar.PartsTopShare);
+        var bottom = DesignerSidebar.BottomSize(sidebar, 8f, DesignerSidebar.PartsTopShare);
+        Assert.That(DesignerSidebar.PartsTopShare, Is.EqualTo(0.55f).Within(0.001f));
+        Assert.That(top.Y, Is.EqualTo(440f).Within(0.01f));
+        Assert.That(bottom.Y, Is.EqualTo(352f).Within(0.01f));
+        Assert.That(top.Y + bottom.Y + 8f, Is.EqualTo(sidebar.Y).Within(0.01f), "the lower panel reaches the bottom");
+        Assert.That(top.Y, Is.GreaterThan(bottom.Y));
+    }
 }

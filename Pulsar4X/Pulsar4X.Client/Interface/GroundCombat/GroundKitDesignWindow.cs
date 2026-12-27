@@ -138,7 +138,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (!IsActive)
             return;
         ImGui.SetNextWindowSize(new Vector2(1200, 780), ImGuiCond.FirstUseEver);
-        using var w = Window.Scope("Ground Kit Designer", ref IsActive, _flags);
+        using var w = Window.Scope("Ground Parts Designer", ref IsActive, _flags);
         if (w.Visible)
             DrawEmbedded();
     }
@@ -151,7 +151,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         var forces = GroundForcesSource.Get(client);
         if (forces.Reason.Length > 0)
         {
-            Kit.Empty("ground-kit-none", Kit.Glyph.Shield, "No ground kit", forces.Reason);
+            Kit.Empty("ground-kit-none", Kit.Glyph.Shield, "No ground parts", forces.Reason);
             return;
         }
         FinishSaving();
@@ -183,7 +183,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     void Templates(GroundForcesView forces)
     {
         DisplayHelpers.Header("Select a Template",
-            "Ground kit templates act as a framework for designing weapons and engines.\n\n" +
+            "Ground part templates act as a framework for designing weapons and engines.\n\n" +
             "Select a template and then design its attributes to your specification.\n" +
             "Once the design is saved it can be put in your ground units.");
         _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
@@ -194,12 +194,12 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, template.Description);
         }
         if (forces.KitTemplates.Count == 0)
-            PlainText.Wrapped("The game data have no templates for ground kit.");
+            PlainText.Wrapped("The game data have no templates for ground parts.");
     }
 
     void List(GroundForcesView forces)
     {
-        DisplayHelpers.Header("All Ground Kit",
+        DisplayHelpers.Header("All Ground Parts",
             "What ground units are made of. Click on something to see what it is.\n" +
             "A click on a design of your own, or on a stock weapon or engine,\n" +
             "puts it on the sliders, to make another from it.");

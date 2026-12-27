@@ -3601,6 +3601,8 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
 /// <summary>One of the faction's ship designs. Ships built from it carry its id in <see cref="ShipView.DesignId"/>.</summary>
 public sealed record ShipDesignSummary(string Id, string Name)
 {
+    /// <summary>A station design: the Design panel opens it under Stations rather than Ships.</summary>
+    public bool IsStation { get; init; }
     public int Version { get; init; }
     public bool IsObsolete { get; init; }
     /// <summary>False when the design cannot fly as drawn (the ship designer lists the reasons).</summary>
