@@ -4,6 +4,10 @@ using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Damage;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Extensions;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Movement;
@@ -143,10 +147,11 @@ internal sealed class GroundInteriorProjector
         var places = groups.Select((g, i) => (g.Id, i)).ToDictionary(g => g.Id, g => g.i);
         var design = colony.TryGetDataBlob<ShipInfoDB>(out var ship) ? DesignOf(map, ship.Design.Layout) : null;
         return new GroundInteriorView(colonyId, siege.ColonyName, siege.Building, siege.SideNames, siege.YourSide, db?.Started ?? ruins!.Since, _game.GroundCombat.Rules.Interior!.BeatSeconds, siege.Over, siege.State,
-            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective) { LengthM = r.LengthM, WidthM = r.WidthM }).ToList(),
+            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, (design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective) { LengthM = r.LengthM, WidthM = r.WidthM }).ToList())
+                .Zip(KindsOf(colony, map), (r, kind) => r with { Kind = kind, Cover = map.Rooms[r.Id].Cover }).ToList(),
             map.Passages.Select(p => new InteriorPassageView(p.Id, p.RoomA, p.RoomB, p.Kind == PassageKind.Door)).ToList(), groups,
             db?.Frames.ToArray().Select(f => Frame(f.Map, f.Groups)).ToList() ?? new(),
-            fight?.Events.OfType<GroupFired>().Select(f => new InteriorShotView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList() ?? new(),
+            fight?.Events.OfType<GroupFired>().Select(f => new InteriorShotView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare }).ToList() ?? new(),
             fight?.Events.OfType<ChargesWentOff>().Select(c => new InteriorChargeView(c.Beat, places[c.GroupId], c.PassageId, c.RoomId, c.TntKg, c.Breached)).ToList() ?? new(),
             fight == null ? new List<InteriorLogLine>() : Log(db!, groups, places), "")
         {
@@ -174,6 +179,28 @@ internal sealed class GroundInteriorProjector
         var fittings = layout.Slots.Where(s => s.Side != SlotSide.Inside && map.Rooms.All(r => r.SlotId != s.SlotId))
             .Select(s => new InteriorFittingView(s.RectM.Centre.X, s.RectM.Centre.Y, s.RectM.Length, s.RectM.Width)).ToList();
         return (rooms, new InteriorHullView(layout.ArmorOutlineM.Vertices.Select(v => new InteriorPoint(v.X, v.Y)).ToList(), fittings));
+    }
+
+    /// <summary>
+    /// What each room is for (<see cref="InteriorRoomView.Kind"/>), read from the ship or colony as it is now, so that it need not be saved with
+    /// the fight; for a ship's component that the fight destroyed, from the ship's design. Empty for a facility that is gone, and for a building of the data.
+    /// </summary>
+    IEnumerable<string> KindsOf(Entity place, InteriorMap map)
+    {
+        if (!place.TryGetDataBlob<ComponentInstancesDB>(out var parts))
+            return map.Rooms.Select(_ => "");
+        if (!place.TryGetDataBlob<ShipInfoDB>(out var ship))
+        {
+            var layout = ColonyLayoutBuilder.Build(parts, _game.StartingGameData);
+            return map.Rooms.Select(r => layout.LotOf(r.SlotId)?.Kind ?? "");
+        }
+        return map.Rooms.Select(r =>
+        {
+            var design = parts.BySlot.TryGetValue(r.SlotId, out var part) ? part.Design : ship.Design.Components.Select(c => c.design).FirstOrDefault(d => r.SlotId.EndsWith(":" + d.UniqueID, StringComparison.Ordinal));
+            if (design == null)
+                return "";
+            return (DamageRoles.All(design).Contains(ModuleRole.Bridge) ? ModuleRole.Bridge : DamageRoles.Of(design)).ToString().ToLowerInvariant();
+        });
     }
 
     List<InteriorGroupView> GroupsOf(InteriorFightDB db)
