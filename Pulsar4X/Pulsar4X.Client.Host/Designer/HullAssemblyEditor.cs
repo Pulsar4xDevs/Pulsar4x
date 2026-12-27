@@ -33,7 +33,8 @@ namespace Pulsar4X.Client
         /// <summary>The steps a part goes along and round a section in, unless Shift is held.</summary>
         const double SnapM = 0.5, SnapDeg = 15;
 
-        static readonly int[] Symmetries = { 1, 2, 3, 4, 6, 8 };
+        /// <summary>Off, one on each copy of what holds it, and so many round it.</summary>
+        static readonly int[] Symmetries = { HullEdits.Single, 1, 2, 3, 4, 6, 8 };
 
         /// <summary>How far (pixels) the mouse goes with the button down before a press on a part is a drag.</summary>
         const float DragPx = 5;
@@ -71,6 +72,8 @@ namespace Pulsar4X.Client
             public double RollBefore;
             public int PointStep;
             public Vector3 Grab;
+            /// <summary>The symmetry to go back to after the drag, which has that of the part picked up; null when the player has changed it since.</summary>
+            public int? SymmetryBefore;
 
             public bool Inside;
 
@@ -85,7 +88,7 @@ namespace Pulsar4X.Client
         }
 
         Drag? _drag;
-        int _symmetry = 1;
+        int _symmetry = HullEdits.Single;
         // A press on a part, not yet a drag: the part a drag would take, and the one a click would choose.
         (int Drag, int Click, Vector2 At, Vector3 Hit)? _press;
         // Esc put the drag back: nothing more comes of this press until the button is up.
@@ -107,8 +110,12 @@ namespace Pulsar4X.Client
 
         public XRayCamera Camera => _camera;
 
-        /// <summary>How many of a part go on at once.</summary>
+        /// <summary>How many of a part go on at once; <see cref="HullEdits.Single"/> when symmetry is off, and each part is put on, moved and turned by itself.</summary>
         public int Symmetry => _symmetry;
+
+        bool Alone => _symmetry == HullEdits.Single;
+
+        string SymmetryName => Alone ? "Off" : $"{_symmetry}x";
 
         /// <summary>The hull worked out; null only before <see cref="Open"/>.</summary>
         public HullAssembly? Assembly => _assembly;
@@ -135,8 +142,7 @@ namespace Pulsar4X.Client
             _undo.Clear();
             _redo.Clear();
             _selected = null;
-            _drag = null;
-            _press = null;
+            EndDrag();
             _frameNext = _frameFresh = true;
             _status = "";
             _assembly = null;
@@ -278,11 +284,13 @@ namespace Pulsar4X.Client
             if (Small("Redo", "##hull"))
                 Step(_redo, _undo);
             ImGui.EndDisabled();
-            if (Small($"Symmetry: {_symmetry}x", "###hull-symmetry", 16))
+            if (Small($"Symmetry: {SymmetryName}", "###hull-symmetry", 16))
                 NextSymmetry(ImGui.GetIO().KeyShift);
             DesignerUiHooks.Item("hull-symmetry");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("How many of a part go on at once, evenly round the hull (X; Shift+X back).");
+                ImGui.SetTooltip("Off: every part is put on, moved, turned and removed by itself.\n"
+                    + "2x to 8x: so many go on at once, evenly round the hull and on every copy of it, and are then changed together.\n"
+                    + "1x, on a ship with copies: one goes on each copy.\n(X; Shift+X back)");
             float hull = _options.SectionAlpha ?? 1f;
             const float width = 70;
             Place(2 * width + 8, 16);
@@ -299,7 +307,24 @@ namespace Pulsar4X.Client
         }
 
         void NextSymmetry(bool back)
-            => _symmetry = Symmetries[(Array.IndexOf(Symmetries, _symmetry) + (back ? Symmetries.Length - 1 : 1)) % Symmetries.Length];
+        {
+            // One on each copy is the same as off where there are no copies.
+            bool copies = (_drag?.Rest.Spec ?? _spec).Nodes.Where(n => n.Group != null).GroupBy(n => n.Group).Any(g => g.Count() > 1);
+            var steps = Symmetries.Where(s => s != 1 || copies).ToList();
+            _symmetry = steps[(Math.Max(0, steps.IndexOf(_symmetry)) + (back ? steps.Count - 1 : 1)) % steps.Count];
+            if (_drag != null)
+                _drag.SymmetryBefore = null;
+        }
+
+        void EndDrag()
+        {
+            _symmetry = _drag?.SymmetryBefore ?? _symmetry;
+            _drag = null;
+            _press = null;
+        }
+
+        /// <summary>The hull for a change to a part: with symmetry off it is first made a part of its own.</summary>
+        ShipHullSpec For(int id) => Alone ? HullEdits.Apart(_spec, id) : _spec;
 
         static Vector3 V(Vec3d v) => new((float)v.X, (float)v.Y, (float)v.Z);
         static Vec3d D(Vector3 v) => new(v.X, v.Y, v.Z);
@@ -441,8 +466,7 @@ namespace Pulsar4X.Client
                     _drag.PointStep++;
                 if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
                 {
-                    _drag = null;
-                    _press = null;
+                    EndDrag();
                     _cancelled = true;
                 }
                 return;
@@ -459,7 +483,7 @@ namespace Pulsar4X.Client
             else if (_selected is int id && !ctrl)
             {
                 if (ImGui.IsKeyPressed(ImGuiKey.R, false))
-                    Commit(HullEdits.Roll(_spec, id, shift ? -45 : 45));
+                    Commit(HullEdits.Roll(For(id), id, shift ? -45 : 45));
                 else if (ImGui.IsKeyPressed(ImGuiKey.F, false))
                     Flip(id);
                 else if (ImGui.IsKeyPressed(ImGuiKey.Delete, false) || ImGui.IsKeyPressed(ImGuiKey.Backspace, false))
@@ -479,7 +503,7 @@ namespace Pulsar4X.Client
         void PickUp(int id, Vector3 grab)
         {
             _press = null;
-            var (ship, piece) = HullEdits.Lift(_assembly!, id);
+            var (ship, piece) = HullEdits.Lift(_assembly!, id, Alone);
             // The whole of the ship in hand has nowhere to go: the view pans instead.
             if (ship.Nodes.Count == 0)
                 return;
@@ -487,7 +511,8 @@ namespace Pulsar4X.Client
             if (!TakeInHand(ship, piece, grab, false))
                 return;
             _drag!.RollDeg = _drag.RollBefore = node.RollDeg;
-            _symmetry = Symmetries.Contains(piece.Symmetry) ? piece.Symmetry : 1;
+            if (_symmetry != piece.Symmetry)
+                (_drag.SymmetryBefore, _symmetry) = (_symmetry, piece.Symmetry);
         }
 
         bool TakeInHand(ShipHullSpec ship, HullPiece piece, Vector3 grab, bool fromList)
@@ -630,8 +655,7 @@ namespace Pulsar4X.Client
         void Drop()
         {
             var drag = _drag!;
-            _drag = null;
-            _press = null;
+            EndDrag();
             string name = drag.Held.Design.Name;
             bool section = drag.Held.Section != null;
             if (drag.Would is not { } would)
@@ -672,7 +696,7 @@ namespace Pulsar4X.Client
         {
             var part = _assembly!.Find(id)!;
             bool heldSections = part.Section != null && _assembly.Parts.Any(p => p.Section != null && p.Node.ParentId == id);
-            if (Commit(HullEdits.Remove(_assembly, id)))
+            if (Commit(HullEdits.Remove(_assembly, id, Alone)))
                 SetStatus(part.Section == null ? $"{part.Design.Name} taken out." : heldSections ? $"{part.Design.Name} taken out with what was in and on it. Join up the sections it held."
                     : $"{part.Design.Name} taken out with what was in and on it.");
         }
@@ -699,7 +723,7 @@ namespace Pulsar4X.Client
                 SetStatus($"{part.Design.Name} has no other way to be held here.", true);
                 return;
             }
-            Commit(HullEdits.Hold(_spec, id, points[(Math.Max(0, points.IndexOf(node.Point ?? "")) + 1) % points.Count]));
+            Commit(HullEdits.Hold(For(id), id, points[(Math.Max(0, points.IndexOf(node.Point ?? "")) + 1) % points.Count]));
         }
 
         // ---- picking with the mouse ----
@@ -840,7 +864,7 @@ namespace Pulsar4X.Client
 
             var help = _drag != null
                 ? new[] { _drag.Would == null ? "Let go here to take it out" : _drag.Inside ? "Let go on a section to stow it inside" : sectionInHand ? "Let go at an end, or on a side" : "Let go on the hull to attach it",
-                    $"X: symmetry ({_symmetry}x)", "R: roll", _drag.Held.Section?.Atb.Shape == HullSectionAtb.Disk ? "F: face, rim" : "F: other way", "Shift: no snapping", "Esc: put it back" }
+                    $"X: symmetry ({SymmetryName})", "R: roll", _drag.Held.Section?.Atb.Shape == HullSectionAtb.Disk ? "F: face, rim" : "F: other way", "Shift: no snapping", "Esc: put it back" }
                 : ship.Parts.Count == 0 ? Array.Empty<string>() : new[] { "Drag a part: move it", "off the view: take it out", "drag beside the ship: pan", "right drag: orbit", "wheel: zoom" };
             // On as many lines as the view is wide for.
             var line = origin + new Vector2(8, 6);
@@ -903,7 +927,7 @@ namespace Pulsar4X.Client
                     ? (part.Inside ? "inside " : node.Place == ShipHullPlace.End ? $"on the {node.ParentPoint} end of " : "on the skin of ") + _assembly.Find(on)!.Design.Name
                     : part.Id == _assembly.Root!.Id && part.Section != null ? "the ship hangs from it" : "loose";
                 int twins = HullEdits.Twins(_spec, id).Count;
-                ImGui.Text(twins > 1 ? $"{part.Design.Name}, one of {twins}" : part.Design.Name);
+                ImGui.Text(twins > 1 ? $"{part.Design.Name}, one of {twins}{(Alone ? "" : " changed together")}" : part.Design.Name);
                 string about = $"{where}   {part.SizeM.X:0.#} x {part.SizeM.Y:0.#} x {part.SizeM.Z:0.#} m";
                 if (ImGui.CalcTextSize(about).X < ImGui.GetContentRegionAvail().X - ImGui.GetItemRectSize().X - 8)
                     ImGui.SameLine();
@@ -919,7 +943,7 @@ namespace Pulsar4X.Client
                         ImGui.SetTooltip(tip);
                     ImGui.SameLine();
                 }
-                Do("Roll", "Turn it 45 degrees about its joint (R; Shift+R the other way).", !part.Inside, () => Commit(HullEdits.Roll(_spec, id, ImGui.GetIO().KeyShift ? -45 : 45)));
+                Do("Roll", "Turn it 45 degrees about its joint (R; Shift+R the other way).", !part.Inside, () => Commit(HullEdits.Roll(For(id), id, ImGui.GetIO().KeyShift ? -45 : 45)));
                 if (node.ParentId == null)
                     Do("Tilt", "Turn it over a quarter, with all it holds: a disk from upright to level (F; Shift+F the other way).", true, () => Flip(id));
                 else

@@ -12,9 +12,10 @@ Justin's direction (26 Dec): no hull mounts. The player puts down sections of hu
 - Drag a part from the Parts list onto the view, or a part in the view to move it with all it holds. A ghost shows where it goes: green where it is good, orange where it runs into something or there is no room, grey when it would be loose.
 - A **section** joins the end of another, or its side. A **part that goes inside** goes into the section under the mouse, which shows how full it would be. A **part for the skin** stands where the mouse is, in steps of 15° and 0.5 m (Shift: no steps). An engine held near a stern takes its middle.
 - A **Hull Port** goes on the skin as a component does, and gives other sections an end to join: a 9 m port on the side of a 27 m hull takes a 9 m hull at a right angle. It stands on straight sections, spheres, and the rim and faces of a disk.
-- X is symmetry: 1, 2, 3, 4, 6 or 8 at once, evenly round the hull. They are then one group: picked up, turned and removed together, and what is put on or in one of them goes on or in all. Separate makes them parts of their own.
+- X is symmetry, **Off** to begin with: every part is put on, moved, turned and removed by itself, also one that was put on as one of several, so a ship can be as lopsided as the player likes. At 2, 3, 4, 6 or 8, so many go on at once, evenly round the hull. They are then one group: with symmetry on they are picked up, turned and removed together, and what is put on or in one of them goes on or in all. 1x, offered on a ship with such copies, puts one on each. Separate makes them parts of their own.
+- A copy changed by itself leaves the group, with what it holds. With symmetry on, one whose twins hold something else, or are no longer evenly round, is moved alone, so nothing of theirs is lost.
 - R rolls 45°, F takes another end or side, Delete removes, Ctrl+Z / Ctrl+Y undo and redo, Esc puts a drag back, and a part dropped off the view is taken out. A second click on a section chooses the part inside it.
-- "+ Add" and the counts in the design's list work as before: each new part goes where it belongs, or lies loose beside the ship.
+- "+ Add" and the counts in the design's list work as before, one part at a time whatever the symmetry: each new part goes where it belongs, or lies loose beside the ship.
 
 ## Rules
 
