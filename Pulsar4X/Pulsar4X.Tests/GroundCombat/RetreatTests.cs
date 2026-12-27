@@ -43,6 +43,9 @@ public class RetreatTests
                 var report = field.Runner.Run(setup);
                 foreach (var step in StepsBack(report, id => setup.Sides[id > 100 ? 1 : 0].HomeM))
                 {
+                    // Where the ridge is far to the west, Red's trucks start behind the edge of the map, and go home by coming onto it.
+                    if (step.FromM.X < 0)
+                        continue;
                     Assert.That(step.HomewardsM, Is.GreaterThan(-1), $"seed {seed}, {setup.Sides[0].Plan}: {step}");
                     // Red came from the west and Blue from the east.
                     Assert.That(step.Side == 0 ? step.Step.X : -step.Step.X, Is.LessThan(1), $"seed {seed}, {setup.Sides[0].Plan}: {step}");

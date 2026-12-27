@@ -331,6 +331,7 @@ internal sealed class GroundUnitDesigner
             Kit.Small(stat.Name);
             ImGui.SameLine(names);
             Kit.Wrapped(stat.Value, px: Kit.SmallPx);
+            Kit.Tip(stat.Tip);
         }
     }
 

@@ -232,6 +232,14 @@ public static class GroundDesigner
         bool person = design.Species != "";
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
 
+        // A vehicle without wheels or tracks yet is not on foot for that.
+        void CrossCountry(double speedMs)
+        {
+            if ((person || parts.Any(p => p.Kind == GroundComponentKind.RunningGear)) && GroundGoing.ViewOf(GroundGoing.MobilityOf(parts, person), clash) is { } mobility)
+                stats.Add(new GroundStatView("Unit", "Cross-country", mobility.Note)
+                    { Tip = string.Join("\n", mobility.Going.Select(g => $"{g.Ground}: {100 * g.Share:0} %, {speedMs * g.Share * 3.6:0.0} km/h")) });
+        }
+
         double kg = parts.Sum(p => p.MassKg);
         Add("Unit", person ? "Carries" : "Weight", Weight(kg));
         if (!person)
@@ -255,6 +263,7 @@ public static class GroundDesigner
             else
                 Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
                 : speed < clash.VehicleSpeedMs ? $", too heavy for its engine: at up to {Weight(parts.Sum(p => p.HaulsKg))} it would do {clash.VehicleSpeedMs * 3.6:0.0} km/h" : ""));
+            CrossCountry(speed);
             if (burns > 0)
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
             else if (driven)
@@ -263,7 +272,10 @@ public static class GroundDesigner
                 Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot {(flies ? "fly" : "move in a fight")}");
         }
         else
+        {
             Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
+            CrossCountry(clash.PersonSpeedMs);
+        }
 
         GroundTarget? shape = null;
         try
@@ -500,6 +512,7 @@ public static class GroundDesigner
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.RunningGear => GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
             _ => "",
         };
     }

@@ -48,6 +48,18 @@ namespace Pulsar4X.Blueprints
         Lift,
     }
 
+    /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
+    public enum GroundMobility
+    {
+        Feet,
+        Wheels,
+        /// <summary>Wheels in front and tracks behind.</summary>
+        HalfTrack,
+        Tracks,
+        Legs,
+        Hover,
+    }
+
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
     public class GroundStationBlueprint
     {
@@ -277,6 +289,11 @@ namespace Pulsar4X.Blueprints
         public GroundHullBlueprint? Hull { get; set; }
         /// <summary>Worn armour only, outermost first.</summary>
         public List<GroundLayerBlueprint> Layers { get; set; } = new();
+        /// <summary>
+        /// Running gear only: what kind it is. Null, as in data from before there were kinds: its vehicle goes by the speeds that all share
+        /// (<see cref="GroundClashRulesBlueprint.GroundSpeed"/>).
+        /// </summary>
+        public GroundMobility? Mobility { get; set; }
         /// <summary>Gun: the round it is made for. Ammunition: the round it holds; empty, the one of the design's first gun.</summary>
         public string Round { get; set; } = "";
         /// <summary>Gun only: other rounds it can fire. In each beat its crew takes the one worth most against the target.</summary>
@@ -540,10 +557,14 @@ namespace Pulsar4X.Blueprints
         public double VehicleSpeedMs { get; set; }
         /// <summary>A vehicle without an engine, pushed by its crew.</summary>
         public double PushedSpeedMs { get; set; }
-        /// <summary>By kind of ground, on 1; 0 cannot be crossed.</summary>
+        /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
-        /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less.</summary>
+        /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
         public double ClimbSlowdown { get; set; }
+        /// <summary>How each kind of mobility fares over the ground. One that is not here goes by <see cref="GroundSpeed"/> and <see cref="ClimbSlowdown"/>.</summary>
+        public Dictionary<GroundMobility, GroundMobilityBlueprint> Mobility { get; set; } = new();
+        /// <summary>Ground with at least this much cover counts as woods for <see cref="GroundMobilityBlueprint.WoodsSpeed"/>.</summary>
+        public double WoodsAtCover { get; set; } = 0.3;
 
         // ----- digging in -----
         /// <summary>Beats of holding still, not suppressed, for one level. Levels go to 3.</summary>
@@ -628,6 +649,22 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>How fast one kind of mobility is over the ground, on 1 for its full speed.</summary>
+    public class GroundMobilityBlueprint
+    {
+        /// <summary>
+        /// By kind of ground, more than 0. One that is not here has the value that all share
+        /// (<see cref="GroundClashRulesBlueprint.GroundSpeed"/>), and what nobody can cross there cannot be crossed whatever stands here.
+        /// </summary>
+        public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
+        /// <summary>In woods, scrub, rocks or ruins, unless the ground there is slower still.</summary>
+        public double WoodsSpeed { get; set; } = 1;
+        /// <summary>On a road. For later: no battlefield has roads yet.</summary>
+        public double RoadSpeed { get; set; } = 1;
+        /// <summary>As <see cref="GroundClashRulesBlueprint.ClimbSlowdown"/>, which it has when this is null.</summary>
+        public double? ClimbSlowdown { get; set; }
     }
 
     /// <summary>

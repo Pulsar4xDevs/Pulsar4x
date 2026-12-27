@@ -33,7 +33,7 @@ internal sealed partial class ClashState
         public List<(ClashRunner.Piece Piece, List<int> Members)> Kinds = new();
         /// <summary>The design most of them are, by which the group behaves.</summary>
         public ClashRunner.Piece Looks = null!;
-        /// <summary>It moves together: as fast as the slowest.</summary>
+        /// <summary>It moves together: as fast as the slowest, here on good level ground (<see cref="SpeedOf"/> has the rest).</summary>
         public double SpeedMs;
         /// <summary>What fire on it counts for, by how many of them are people.</summary>
         public double SuppressionShare = 1;
@@ -1133,14 +1133,17 @@ internal sealed partial class ClashState
     /// <summary>It cannot move: nobody in it can, an engine in it has no air, or it is out of fuel.</summary>
     static bool Stuck(Group g) => g.SpeedMs <= 0 || g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
 
+    /// <summary>
+    /// The pace of the member that is slowest on this very ground and slope: a truck, as fast as the tanks beside it on a plain, holds them
+    /// back on sand. One that can no longer move by itself still counts with what it goes on, because the others take it along.
+    /// </summary>
     double SpeedOf(Group g, Vec2d goal)
     {
         int cell = _terrain.CellAt(g.At);
         double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double speed = Stuck(g) ? 0 : g.SpeedMs * (1 - 0.5 * stuck / g.Alive.Count);
-        return speed * _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[cell], 1) / (1 + _rules.ClimbSlowdown * Math.Max(0, climb))
-            * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules));
+        return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
 
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>

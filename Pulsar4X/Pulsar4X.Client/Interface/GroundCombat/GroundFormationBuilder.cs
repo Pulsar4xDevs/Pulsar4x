@@ -169,6 +169,24 @@ internal sealed class GroundFormationBuilder
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
     }
 
+    /// <summary>
+    /// How a group of these units fares over the ground in a fight: a line on the one that holds it back most, and for a tooltip its speed on
+    /// each ground, with who is slowest there. Null when the game data do not say how each of them goes.
+    /// </summary>
+    internal static (string Line, string Tip)? CrossCountry(GroundForcesView forces, IEnumerable<string> units)
+    {
+        var designs = forces.Designs.Where(d => units.Contains(d.Id)).ToList();
+        if (designs.Count == 0 || designs.Any(d => d.Mobility == null))
+            return null;
+        bool alike = designs.All(d => d.Mobility!.Note == designs[0].Mobility!.Note && d.SpeedMs == designs[0].SpeedMs);
+        var slowest = designs.MinBy(d => d.SpeedMs * d.Mobility!.Going.Average(g => g.Share))!;
+        return ($"{slowest.Mobility!.Note}{(alike ? "" : $" ({slowest.Name})")}.", string.Join("\n", designs[0].Mobility!.Going.Select((ground, i) =>
+        {
+            var last = designs.MinBy(d => d.SpeedMs * d.Mobility!.Going[i].Share)!;
+            return $"{ground.Ground}: {Speed(last.SpeedMs * last.Mobility!.Going[i].Share)}{(alike ? "" : $", {last.Name}")}";
+        })));
+    }
+
     internal static string WithSpeed(string speed, string text) => speed.Length > 0 ? $"{speed}  ·  {text}" : text;
 
     internal static string Contents(GroundForcesView forces, GroundGroupDesignView group)
@@ -206,6 +224,11 @@ internal sealed class GroundFormationBuilder
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
             if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
+            if (CrossCountry(forces, groups.SelectMany(g => g.Group!.Units.Keys).Distinct()) is { } country)
+            {
+                Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
+                Kit.Tip(country.Tip);
+            }
             // As an army of all its groups, each as many times as it is in it.
             var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
             if (marching.Count > 0)
@@ -225,6 +248,11 @@ internal sealed class GroundFormationBuilder
                 bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
                 Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                if (CrossCountry(forces, _parts.Keys) is { } country)
+                {
+                    Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
+                    Kit.Tip(country.Tip);
+                }
             }
             if (forces.Designs.Any(d => d.Flies && _parts.ContainsKey(d.Id)))
                 Kit.Wrapped("It flies: it is raised at an airfield, needs nothing but aircraft in it, and marches with no army.", Kit.Text, Kit.SmallPx);
