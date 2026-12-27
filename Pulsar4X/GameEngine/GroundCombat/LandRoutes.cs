@@ -59,6 +59,23 @@ public static class LandRoutes
         return route[^1];
     }
 
+    /// <summary>What is left of a route after so many km: from <see cref="At"/> on, and only its end when it is shorter.</summary>
+    public static List<RoutePoint> Rest(IReadOnlyList<RoutePoint> route, double km, double radiusM)
+    {
+        var rest = new List<RoutePoint> { At(route, km, radiusM) };
+        for (int i = 1; i < route.Count; i++)
+        {
+            double leg = DistanceKm(route[i - 1], route[i], radiusM);
+            if (km < leg)
+            {
+                rest.AddRange(route.Skip(i));
+                break;
+            }
+            km -= leg;
+        }
+        return rest;
+    }
+
     /// <summary>The route between two places, both of them on it, or null when no land joins them.</summary>
     public static List<RoutePoint>? Find(BodySurface surface, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules)
     {

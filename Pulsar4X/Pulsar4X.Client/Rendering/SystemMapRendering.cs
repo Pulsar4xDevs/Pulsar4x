@@ -64,6 +64,7 @@ namespace Pulsar4X.Client.Rendering
         ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
         // Planetary traffic 1222: drop pods coming down and Spaceport launches going up, drawn round the planet spheres.
         readonly PlanetaryTrafficLayer _traffic = new ();
+        readonly ArmyGlobeLayer _armies = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
@@ -1077,6 +1078,7 @@ namespace Pulsar4X.Client.Rendering
 
             // Planetary traffic over the planets (and the ships at them); what is behind a planet's disc was left out.
             _traffic.Draw(_window.Renderer);
+            DrawArmies();
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
@@ -1113,6 +1115,33 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawLabels.End();
 
             s_DrawUpdatePerfMark.End();
+        }
+
+        // Armies and their ways on the planets that are big enough on screen. The server is asked (at most once a second) only while there is one.
+        void DrawArmies()
+        {
+            if (_state.GameClient is not { } client || client.Galaxy.Time is not { } time)
+                return;
+            bool tilted = MapDistanceCull.Active(_camera.DepthTiltRad);
+            var io = ImGuiNET.ImGui.GetIO();
+            foreach (var (id, icon) in _bodyIcons)
+            {
+                if (icon is not SysBodyIcon body || ArmyGlobeLayer.Visibility(body.TrueRadiusPx) <= 0 || _culled.Contains(id)
+                    || _camera.IsBehindCamera(body.WorldPosition_m, body.WorldRadiusM) || !OnScreen(body, body.TrueRadiusPx))
+                    continue;
+                double depth = _camera.ViewDepth(body.WorldPosition_m);
+                Func<Vector2, bool>? hidden = !tilted ? null : at =>
+                {
+                    foreach (var (x, y, r, discDepth, other) in _occluders)
+                        if (other != id && MapDistanceCull.HiddenBehindDisc(at.X, at.Y, depth, x, y, r, discDepth))
+                            return true;
+                    return false;
+                };
+                var over = _armies.Draw(ImGuiNET.ImGui.GetBackgroundDrawList(), body.Frame(_camera), id, GroundForcesSource.Tracks(client), MapDisplayClock.Shared.Now(time),
+                    io.WantCaptureMouse ? null : io.MousePos, hidden);
+                if (over != null)
+                    PlainText.Tooltip(ArmyMarks.Tip(over));
+            }
         }
 
         bool BehindADisc(EntityLabel label)

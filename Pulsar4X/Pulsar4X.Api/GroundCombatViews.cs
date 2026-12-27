@@ -190,6 +190,45 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public double BerthKg { get; init; }
     /// <summary>The faction's ships in orbit of the body it stands on.</summary>
     public IReadOnlyList<GroundEmbarkView> Ships { get; init; } = Array.Empty<GroundEmbarkView>();
+    public int FactionId { get; init; } = -1;
+    /// <summary>It is an army of the faction that asks; the Space Master sees everybody's.</summary>
+    public bool Yours { get; init; }
+    /// <summary>What it is about where it goes, or where it stands.</summary>
+    public GroundMission Mission { get; init; }
+    /// <summary>It is on the road, to the last point of <see cref="Route"/>.</summary>
+    public bool Marching { get; init; }
+    /// <summary>Where it marches to, or will when it has mustered. Its own place when it goes nowhere.</summary>
+    public double GoalLatitudeDeg { get; init; }
+    public double GoalLongitudeDeg { get; init; }
+    /// <summary>What is left of its way over land at <see cref="AsOf"/>: from where it is, through the bends, to its goal, joined by great circles. Empty when it does not march.</summary>
+    public IReadOnlyList<GroundPlace> Route { get; init; } = Array.Empty<GroundPlace>();
+    /// <summary>The time in the game that its place is of, and, while it marches, when it is there. It goes at one pace all the way.</summary>
+    public DateTime AsOf { get; init; }
+    public DateTime? ArrivesAt { get; init; }
+}
+
+/// <summary>A place on a body's surface, as a colony's site is given.</summary>
+public readonly record struct GroundPlace(double LatitudeDeg, double LongitudeDeg);
+
+/// <summary>What an army is about, for its icon on a map.</summary>
+public enum GroundMission
+{
+    /// <summary>It has orders to attack, and goes to a place where it knows of no enemy.</summary>
+    March,
+    /// <summary>It has orders to attack, and goes to a hostile colony or a battle, or stands ready to.</summary>
+    Attack,
+    /// <summary>It holds a place, or goes there to hold it.</summary>
+    Defend,
+    /// <summary>The same at a colony of its own faction.</summary>
+    Garrison,
+    /// <summary>It fights inside a colony.</summary>
+    Assault,
+    /// <summary>It fights in a ground battle.</summary>
+    Battle,
+    /// <summary>It breaks off, and goes home.</summary>
+    Withdraw,
+    /// <summary>It is being raised at its colony.</summary>
+    Muster,
 }
 
 /// <summary>What a missile is aimed at.</summary>
@@ -228,6 +267,8 @@ public sealed record GroundSiteView(int ColonyId, string Name, int BodyId, strin
     /// <summary>For one's own: the people it can spare for one army, and the kilograms it has of each good that armies cost.</summary>
     public int PeopleToSpare { get; init; }
     public IReadOnlyDictionary<string, double> StockKg { get; init; } = new Dictionary<string, double>();
+    public double LatitudeDeg { get; init; }
+    public double LongitudeDeg { get; init; }
 }
 
 /// <param name="Yours">Made by this faction, not part of the game data.</param>
