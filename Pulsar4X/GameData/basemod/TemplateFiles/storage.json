@@ -5,7 +5,7 @@
       "UniqueID": "fluid-tank",
       "Name": "Fluid Tank",
       "Formulas": {
-        "Description": "A generic stainless fluid tank for ships and colonies. It holds one fluid at a time (waste water today; the same tank takes any fluid-tank good): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Ship fuel tanks are separate.",
+        "Description": "A generic stainless fluid tank for ships. It holds one fluid at a time (waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Colony fluid storage is the Fluid Tank Farm; ship fuel tanks are separate.",
         "Mass": "PropertyValue('Tank Volume') * 20 + 50",
         "Volume": "PropertyValue('Tank Volume') * 1.1",
         "HTK": "0.5",
@@ -62,7 +62,131 @@
         "Hardpoints": []
       },
       "ComponentType":"Cargo Hold",
-      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Tank Volume",
+          "Units": "m^3",
+          "DescriptionFormula": "'Fluid the tank holds, m^3 (a tonne of water a m^3).'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "100000",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fluid-storage', PropertyValue('Tank Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "fluid-tank-farm",
+      "Name": "Fluid Tank Farm",
+      "Formulas": {
+        "Description": "Bulk fluid storage on the ground: structural steel tanks at near-atmospheric pressure, with bunds, pipework and pumps. Each tank holds one fluid at a time (waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. It carries no flight loads, so it is built from structural steel rather than pressure vessels and goes up far faster than a ship fluid tank. Colonies only; ship fluid tanks and ship fuel tanks are separate.",
+        "Mass": "PropertyValue('Tank Volume') * 20 + 50",
+        "Volume": "PropertyValue('Tank Volume') * 1.1",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1",
+        "BuildPointCost": "[Mass] * 0.0225"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.80",
+        "fluid-system": "[Mass] * 0.20"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "fuel",
+          "Albedo": 0.4,
+          "Hardness": "Medium",
+          "HeightM": 8
+        },
+        "Zones": [
+          {
+            "Id": "bund-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
+          },
+          {
+            "Id": "tank-west",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.04,
+            "W": 0.44,
+            "H": 0.85,
+            "Resources": {
+              "structural-steel": 1.0,
+              "fluid-system": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "fluid-west",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.06,
+            "W": 0.4,
+            "H": 0.78,
+            "Resources": {},
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
+          },
+          {
+            "Id": "tank-east",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.52,
+            "W": 0.44,
+            "H": 0.85,
+            "Resources": {
+              "structural-steel": 1.0,
+              "fluid-system": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "fluid-east",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.54,
+            "W": 0.4,
+            "H": 0.78,
+            "Resources": {},
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "installation-construction",
       "Properties": [

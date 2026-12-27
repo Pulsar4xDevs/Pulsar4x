@@ -44,8 +44,9 @@ namespace Pulsar4X.Client
         Vector3 ToEye => new(MathF.Cos(Pitch) * MathF.Cos(Yaw), MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch));
         public Vector3 Eye => Target + Distance * Upright(ToEye);
         // The picture's own directions, with up at Z.
-        Vector3 Right => Vector3.Normalize(Vector3.Cross(-ToEye, Vector3.UnitZ));
-        Vector3 Up => Vector3.Cross(Right, -ToEye);
+        public Vector3 Forward => Vector3.Normalize(Target - Eye);
+        public Vector3 Right => Vector3.Normalize(Vector3.Cross(-ToEye, Vector3.UnitZ));
+        public Vector3 Up => Vector3.Cross(Right, -ToEye);
 
         public void SetView(float yawDeg, float pitchDeg)
         {

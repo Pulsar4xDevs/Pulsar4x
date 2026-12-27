@@ -1858,6 +1858,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm",
+      "Name": "Fluid Tank Farm 100",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-recycler",
       "Name": "Recycler",
       "TemplateId": "recycler",
