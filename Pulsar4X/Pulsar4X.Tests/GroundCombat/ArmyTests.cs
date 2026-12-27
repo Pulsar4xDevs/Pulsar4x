@@ -39,14 +39,14 @@ namespace Pulsar4X.Tests.GroundCombat;
 public partial class ArmyTests
 {
     /// <summary>In the middle of Africa.</summary>
-    static readonly RoutePoint RedSite = new(2, 18), BlueSite = new(2, 24), NorthSite = new(8.5, 21);
+    internal static readonly RoutePoint RedSite = new(2, 18), BlueSite = new(2, 24), NorthSite = new(8.5, 21);
 
     static readonly Dictionary<string, int> TestForce = new() { ["rifle-section"] = 6, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 2, ["supply-column"] = 1 };
 
     /// <summary>The game before any army is raised, saved: every test loads its own.</summary>
     byte[] _start = Array.Empty<byte>();
 
-    static byte[] Save(Game game)
+    internal static byte[] Save(Game game)
     {
         using var bytes = new MemoryStream();
         Game.Save(game, bytes);
@@ -54,7 +54,9 @@ public partial class ArmyTests
     }
 
     [OneTimeSetUp]
-    public void ThreeColonies()
+    public void ThreeColonies() => _start = NewWorld();
+
+    internal static byte[] NewWorld()
     {
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
@@ -72,11 +74,11 @@ public partial class ArmyTests
             ColonySites.Place(colony, site.LatitudeDeg, site.LongitudeDeg);
             colony.Blob<NameDB>().SetName(blue.Id, name);
         }
-        _start = Save(game);
+        return Save(game);
     }
 
     /// <summary>One loaded copy of the game, and what the tests look at in it.</summary>
-    sealed class World
+    internal sealed class World
     {
         public Game Game { get; }
         public World(byte[] save)
@@ -465,7 +467,7 @@ public partial class ArmyTests
         Assert.That(clash.Groups.Select(g => g.Id), Is.EqualTo(end.Select(g => g.Id)));
         Assert.That(clash.Frames[^1].Select(g => (g.XM, g.YM, g.FacingDeg, g.Fit, g.Morale, g.Suppression, g.DugIn, g.Withdrawn)),
             Is.EqualTo(end.Select(g => (g.PositionM.X, g.PositionM.Y, g.FacingDeg, g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count), g.Morale, g.Suppression, g.DugIn, g.Withdrawn))), "E1");
-        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>().Where(k => k is not (GroundUnitKind.Artillery or GroundUnitKind.Carrier or GroundUnitKind.TroopTruck))));
+        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>().Where(k => k is not (GroundUnitKind.Artillery or GroundUnitKind.Carrier or GroundUnitKind.TroopTruck or GroundUnitKind.AntiAir))));
         Assert.That(clash.Fire.Sum(f => f.Hits), Is.EqualTo(report.Events.OfType<MemberHit>().Count(h => h.ByGroupId >= 0)));
         Assert.That(clash.Log.SelectMany(l => l.Hits).Count(), Is.EqualTo(report.Events.OfType<MemberHit>().Count()));
     }

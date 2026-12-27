@@ -23,6 +23,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundTroopShipView> TroopShips { get; init; } = Array.Empty<GroundTroopShipView>();
     /// <summary>Troops on their way up to a ship or down from one, the next to get there first.</summary>
     public IReadOnlyList<GroundFlightView> Flights { get; init; } = Array.Empty<GroundFlightView>();
+    /// <summary>The faction's colonies that have an airfield.</summary>
+    public IReadOnlyList<GroundAirbaseView> Airbases { get; init; } = Array.Empty<GroundAirbaseView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -100,6 +102,8 @@ public enum GroundPartKind
     Sensor,
     /// <summary>Optics, the gear of an observer, a medic or a mechanic, and supplies for others: what any unit can take along.</summary>
     Equipment,
+    /// <summary>Wings, rotors or thrusters: with them it is an aircraft.</summary>
+    Lift,
 }
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
@@ -211,6 +215,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
+    public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
@@ -388,6 +394,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
 {
     /// <summary>How many of each design are in it, by design id.</summary>
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
+    /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
+    public bool Flies { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
 }
@@ -428,6 +436,10 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
     public IReadOnlyList<GroundHomeView> Homes { get; init; } = Array.Empty<GroundHomeView>();
 
     public IReadOnlyList<GroundShellingView> Shelling { get; init; } = Array.Empty<GroundShellingView>();
+
+    /// <summary>The air groups that flew in it, and their sorties in the order in which they came.</summary>
+    public IReadOnlyList<GroundClashAirView> Air { get; init; } = Array.Empty<GroundClashAirView>();
+    public IReadOnlyList<GroundSortieView> Sorties { get; init; } = Array.Empty<GroundSortieView>();
 
     /// <summary>What each group did, by side: in this clash, and in all clashes of the battle that had been fought when this was asked for.</summary>
     public IReadOnlyList<GroundSideReport> Report { get; init; } = Array.Empty<GroundSideReport>();
@@ -518,6 +530,8 @@ public enum GroundUnitKind
     Carrier,
     /// <summary>Vehicles without, that carry soldiers.</summary>
     TroopTruck,
+    /// <summary>With guns or missiles for aircraft.</summary>
+    AntiAir,
 }
 
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
@@ -602,6 +616,8 @@ public sealed record GroundHitView(int BattleId, int Clash, int Event, DateTime 
 {
     /// <summary>For a laser, the energy of the pulse that was fired again, J; 0 for anything else. It has no speeds.</summary>
     public double BeamJ { get; init; }
+    /// <summary>It was from an aircraft.</summary>
+    public bool FromAir { get; init; }
     /// <summary>It was a missile from orbit.</summary>
     public bool FromOrbit { get; init; }
 

@@ -122,4 +122,6 @@ public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain 
     public StrikeSource? Strikes { get; init; }
     /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
     public double? OxygenKPa { get; init; }
+    /// <summary>The air groups that fly to it.</summary>
+    public IReadOnlyList<ClashAir> Air { get; init; } = Array.Empty<ClashAir>();
 }

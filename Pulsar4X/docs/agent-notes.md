@@ -221,6 +221,10 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.
 
+### Two more ground combat tests fail beside the air groups
+
+Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_TellsTheClashInWords`: nobody is "out of action" in the log of seed 3, `PinAndFlank`; the other seeds tried (1 to 6) have it. `BattleTests.D1_AnEvenBattleLasts3To6Clashes...`: some battle is not over, perhaps as in the note on seeds 315 and 622. Not run on ca800286e; but with all data of the air groups taken out, clashes of seeds 1 to 6 are the same to the byte, seed 3 too, so they most likely failed before. Not looked into further.
+
 ### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
 
 2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.

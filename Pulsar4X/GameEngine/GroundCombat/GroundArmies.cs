@@ -394,15 +394,19 @@ public static class GroundArmies
         if (battle.WindowOpen)
         {
             var report = battle.CloseWindow(service.Runner);
+            Airfields.BringHome(entity, report, at);
             int Lost(ClashSideResult side) => side.End.Sum(g => g.CountWithAny(GroundCondition.Out)) - side.Start.Sum(g => g.CountWithAny(GroundCondition.Out));
             Tell(entity, at, $"Clash {report.ClashIndex + 1} of the {entity.Need<NameDB>().DefaultName}: "
-                + string.Join(", ", report.Sides.Select(s => $"{s.Name} lost {Lost(s)} people and vehicles")) + ".");
+                + string.Join(", ", report.Sides.Select((s, side) => $"{s.Name} lost {Lost(s)} people and vehicles"
+                    + (report.Air.Where(a => a.Side == side).Sum(a => a.Lost) is > 0 and var aircraft ? $" and {aircraft} aircraft" : ""))) + ".");
         }
         else
         {
             foreach (var army in battle.Armies.Where(a => !a.Gone))
                 army.RouteOpen = ArmyOf(army, entity) is { } its && SuppliesComeUp(its, at);
             battle.OpenWindow(service.Runner);
+            if (battle.WindowOpen)
+                Airfields.SendTo(entity, at);
         }
 
         foreach (var army in battle.Armies)

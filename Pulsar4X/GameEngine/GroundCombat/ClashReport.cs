@@ -65,8 +65,8 @@ public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure
 
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
 /// <param name="ByGroupId">
-/// The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty. For one hurt in a transport
-/// that was knocked out, the transport, and the round is empty too.
+/// The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty. Minus the id of an air
+/// group for one of those (<see cref="ClashAir.IsAir"/>). For one hurt in a transport that was knocked out, the transport, and the round is empty too.
 /// </param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
@@ -126,4 +126,6 @@ public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMi
     public Vec2d ObjectiveM { get; init; }
     /// <summary>Groups that were not on the map at the start: they came later, or never, or sat in a transport.</summary>
     public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
+    /// <summary>The air groups that could fly to it.</summary>
+    public IReadOnlyList<ClashAirResult> Air { get; init; } = Array.Empty<ClashAirResult>();
 }

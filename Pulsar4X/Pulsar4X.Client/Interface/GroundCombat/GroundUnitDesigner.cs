@@ -36,7 +36,8 @@ internal sealed class GroundUnitDesigner
     static readonly (GroundPartKind Kind, string Title)[] _vehicleParts =
     {
         (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Equipment, "Equipment"),
-        (GroundPartKind.Engine, "Engine"), (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo and seats"),
+        (GroundPartKind.Engine, "Engine"), (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Lift, "Wings, rotors and thrusters"),
+(GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo and seats"),
     };
     static readonly string[] _kinds = { "Soldier", "Vehicle or gun" };
 
