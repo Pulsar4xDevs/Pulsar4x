@@ -350,7 +350,7 @@ public sealed class GroundBattle
                     int here = Terrain.CellAt(at[x.GroupId]);
                     Terrain.Trench[here] = Math.Max(Terrain.Trench[here], (int)(x.DugIn + 1e-6));
                     break;
-                case MemberHit x when (x.After & ~x.Before & GroundCondition.Out) != 0 && !runner.PieceOf(x.DesignId).IsPerson:
+                case MemberHit x when GroundConditions.IsLost(x.After) && !GroundConditions.IsLost(x.Before) && !runner.PieceOf(x.DesignId).IsPerson:
                     int wreck = Terrain.CellAt(at[x.GroupId]);
                     Terrain.Wrecks[wreck]++;
                     Hide(wreck, rules.WreckCover);
@@ -369,7 +369,8 @@ public sealed class GroundBattle
 
     /// <summary>
     /// What happens to an army between two clashes: the wounded are taken away, supplies come up as far as its trucks and its route allow,
-    /// vehicles are put right, morale comes back, and those who ran form up again.
+    /// vehicles are put right, morale comes back, and those who ran form up again. Medics get some of the wounded back by the morning, and
+    /// mechanics put more vehicles right.
     /// </summary>
     void Night(BattleArmy army, ClashRunner runner)
     {
@@ -389,12 +390,10 @@ public sealed class GroundBattle
             foreach (var m in g.Members)
             {
                 bool leaves = (m.Condition & GroundCondition.Out) == 0 && m.Condition != GroundCondition.NoEffect && runner.PieceOf(m.DesignId).IsPerson;
-                members.Add(leaves ? m with { Condition = m.Condition | GroundCondition.Out | GroundCondition.CarriedOff } : m);
+                // Carried off, and looked after tonight like those the medics kept alive; those carried off on earlier nights are not looked after again.
+                members.Add(leaves ? m with { Condition = m.Condition | GroundCondition.Out | GroundCondition.CarriedOff | GroundCondition.Stabilised } : m);
                 if (leaves)
-                {
-                    army.Wounded[m.DesignId] = army.Wounded.GetValueOrDefault(m.DesignId) + m.Count;
                     wounded += m.Count;
-                }
             }
             var ammo = new SortedDictionary<string, int>(g.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal);
             if (ammo.TryGetValue(ClashRunner.Fuel, out int fuel))
@@ -404,22 +403,66 @@ public sealed class GroundBattle
         }).ToList();
 
         // What the trucks hold and what they can fetch, against what is missing and what repairs take: everyone gets the same share.
-        var trucks = groups.Where(g => g.Ammo.ContainsKey(ClashRunner.Supplies)).ToList();
-        double carried = trucks.Sum(g => g.Ammo[ClashRunner.Supplies]);
-        var carriers = trucks.SelectMany(Living).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Count)).ToList();
-        double load = carriers.Sum(m => m.Count * m.Piece.SuppliesKg);
+        List<(ClashRunner.Piece Piece, int Count)> Carriers() => groups.Where(g => g.Ammo.ContainsKey(ClashRunner.Supplies)).SelectMany(Living)
+            .Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (runner.PieceOf(m.DesignId), m.Count)).ToList();
+        double carried = groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies));
         // Nobody walks to the depot with a pack, or gets there with an engine that has no air.
-        double trucked = carriers.Where(m => m.Piece.Driven && m.Piece.HasAir(OxygenKPa)).Sum(m => m.Count * m.Piece.SuppliesKg);
-        double fetched = !army.RouteOpen ? 0 : trucked * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm);
+        double trucked = Carriers().Where(m => m.Piece.Driven && m.Piece.HasAir(OxygenKPa)).Sum(m => m.Count * m.Piece.SuppliesKg);
+        double fetched = !army.RouteOpen ? 0 : trucked * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm), left = carried + fetched;
+
+        // First the wounded and the vehicles that were knocked out: whoever is back by the morning needs ammunition like the others.
+        double mechanics = GroundCare.Coverage(GroundCare.Of(groups, people: false, runner), groups.Sum(g => g.Members.Where(m => IsBroken(m, runner)).Sum(m => m.Count)));
+        double repairChance = rules.RepairChance + Math.Max(0, rules.MostRepairChance - rules.RepairChance) * mechanics, repairKg = rules.RepairKg * (1 - rules.MostRepairKgSaved * mechanics);
+        double backShare = rules.MostWoundedBackByMorning * GroundCare.AfterClash(GroundCare.Of(groups, people: true, runner), wounded, ref left, rules);
+        // A stream of its own, so that nobody else's chances hang on it.
+        var care = new Pcg32Random(SeedTree.Derive(SeedTree.Derive(Seed, "care", ClashIndex), "army", army.Number));
+        int recovered = 0, repaired = 0;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var members = new List<GroupMembers>();
+            foreach (var m in groups[i].Members)
+            {
+                if ((m.Condition & GroundCondition.Stabilised) == 0)
+                {
+                    members.Add(m);
+                    continue;
+                }
+                bool person = runner.PieceOf(m.DesignId).IsPerson;
+                for (int n = 0; n < m.Count; n++)
+                {
+                    var condition = m.Condition;
+                    if (person && care.NextDouble() < backShare)
+                    {
+                        condition = GroundCondition.NoEffect;
+                        recovered++;
+                    }
+                    else if (person)
+                    {
+                        // Carried off hurt, and known as such until the battle is over.
+                        condition = condition & ~GroundCondition.Stabilised | GroundCondition.CrewHurt | GroundCondition.CarriedOff;
+                        army.Wounded[m.DesignId] = army.Wounded.GetValueOrDefault(m.DesignId) + 1;
+                    }
+                    else if (left >= repairKg && care.NextDouble() < repairChance)
+                    {
+                        // It gets a new crew. A lost gun or track is a repair of its own.
+                        condition &= GroundCondition.WeaponOut | GroundCondition.MobilityOut;
+                        left -= repairKg;
+                        repaired++;
+                    }
+                    members.Add(new GroupMembers(m.DesignId, condition, 1));
+                }
+            }
+            groups[i] = groups[i] with { Members = members };
+        }
+        double load = Carriers().Sum(m => m.Count * m.Piece.SuppliesKg);
         double KgOf(string what) => what == ClashRunner.Fuel ? 1 : runner.Data.GroundRounds[what].CartridgeKg;
         var full = groups.Select(g => runner.FullAmmo(Living(g).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))).ToList();
         var missing = groups.Zip(full, (g, f) => f.Where(a => a.Key != ClashRunner.Supplies)
             .ToDictionary(a => a.Key, a => Math.Max(0, a.Value - g.Ammo.GetValueOrDefault(a.Key)))).ToList();
         int Broken(GroupState g, GroundCondition what) => Living(g).Where(m => (m.Condition & what) != 0 && !runner.PieceOf(m.DesignId).IsPerson).Sum(m => m.Count);
         double wanted = missing.Sum(g => g.Sum(m => m.Value * KgOf(m.Key)))
-            + rules.RepairKg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut));
-        double share = wanted <= 0 ? 0 : Math.Min(1, (carried + fetched) / wanted), left = carried + fetched;
-        int repaired = 0;
+            + repairKg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut));
+        double share = wanted <= 0 ? 0 : Math.Min(1, left / wanted);
         for (int i = 0; i < groups.Count; i++)
         {
             var g = groups[i];
@@ -438,10 +481,10 @@ public sealed class GroundBattle
                     var condition = m.Condition;
                     if ((condition & GroundCondition.Out) == 0 && !runner.PieceOf(m.DesignId).IsPerson)
                         foreach (var flag in new[] { GroundCondition.WeaponOut, GroundCondition.MobilityOut })
-                            if ((condition & flag) != 0 && left >= rules.RepairKg && random.NextDouble() < rules.RepairChance)
+                            if ((condition & flag) != 0 && left >= repairKg && random.NextDouble() < repairChance)
                             {
                                 condition &= ~flag;
-                                left -= rules.RepairKg;
+                                left -= repairKg;
                                 repaired++;
                             }
                     members.Add(new GroupMembers(m.DesignId, condition, 1));
@@ -501,7 +544,60 @@ public sealed class GroundBattle
         Notes.Add(new BattleNote(WindowOpens, FormattableString.Invariant($"{army.Name} of {SideNames[army.Side]}, {(army.RouteOpen ? "supply route open" : "SUPPLY ROUTE CUT")}: ")
             + FormattableString.Invariant($"{groups.Count(g => g.Mood != GroupMood.Broken && Armed(g, runner))} of {army.Brought} fighting groups fit, ")
             + FormattableString.Invariant($"ammunition {100 * Has(IsAmmo) / Math.Max(1, Could(IsAmmo)):0} %, fuel {100 * Has(IsFuel) / Math.Max(1, Could(IsFuel)):0} %, ")
-            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {wounded} wounded taken away, {repaired} repairs.")));
+            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {wounded - recovered} wounded taken away, {(recovered > 0 ? $"{recovered} more back in their groups thanks to the medics, " : "")}{repaired} repairs.")));
+    }
+
+    /// <summary>A vehicle with something that mechanics can put right.</summary>
+    static bool IsBroken(GroupMembers m, ClashRunner runner)
+        => !runner.PieceOf(m.DesignId).IsPerson && !GroundConditions.IsLost(m.Condition) && (m.Condition & (GroundCondition.Stabilised | GroundCondition.WeaponOut | GroundCondition.MobilityOut)) != 0;
+
+    /// <summary>
+    /// What medics and mechanics do when the fighting is over. Those kept alive in the last clash go to the wounded, more of whom come back,
+    /// and some of the vehicles that are still broken are put right. Both use up supplies.
+    /// </summary>
+    /// <returns>The groups after it, all the wounded, and the share of them who come back.</returns>
+    static (List<GroupState> Groups, IReadOnlyDictionary<string, int> Wounded, double Share) LookAfter(List<GroupState> groups, IReadOnlyDictionary<string, int> wounded, ClashRunner runner)
+    {
+        var rules = RulesOf(runner);
+        double had = groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies)), supplies = had;
+        var all = wounded.ToDictionary(w => w.Key, w => w.Value);
+        foreach (var m in groups.SelectMany(g => g.Members).Where(m => (m.Condition & GroundCondition.Stabilised) != 0 && runner.PieceOf(m.DesignId).IsPerson))
+            all[m.DesignId] = all.GetValueOrDefault(m.DesignId) + m.Count;
+        double share = rules.WoundedReturnShare + Math.Max(0, rules.MostWoundedReturn - rules.WoundedReturnShare)
+            * GroundCare.AfterClash(GroundCare.Of(groups, people: true, runner), all.Values.Sum(), ref supplies, rules);
+
+        int broken = groups.Sum(g => g.Members.Where(m => IsBroken(m, runner)).Sum(m => m.Count));
+        double mechanics = GroundCare.Coverage(GroundCare.Of(groups, people: false, runner), broken), repairKg = rules.RepairKg * (1 - rules.MostRepairKgSaved * mechanics);
+        int repairs = (int)Math.Round(broken * rules.MostRepairedAfterBattle * mechanics);
+        if (repairKg > 0)
+            repairs = Math.Min(repairs, (int)(supplies / repairKg));
+        supplies -= repairs * repairKg;
+
+        var after = new List<GroupState>();
+        foreach (var g in groups)
+        {
+            var members = new List<GroupMembers>();
+            foreach (var m in g.Members)
+                for (int n = 0; n < m.Count; n++)
+                {
+                    var condition = m.Condition;
+                    if (IsBroken(m, runner))
+                    {
+                        // One that was knocked out gets a new crew.
+                        if (repairs-- > 0)
+                            condition = (condition & GroundCondition.Out) != 0 ? GroundCondition.NoEffect : condition & ~(GroundCondition.WeaponOut | GroundCondition.MobilityOut);
+                    }
+                    else if ((condition & GroundCondition.Stabilised) != 0)
+                        condition = condition & ~GroundCondition.Stabilised | GroundCondition.CrewHurt | GroundCondition.CarriedOff;
+                    members.Add(new GroupMembers(m.DesignId, condition, 1));
+                }
+            after.Add(g with
+            {
+                Members = members,
+                Ammo = supplies == had ? g.Ammo : new SortedDictionary<string, int>(g.Ammo.ToDictionary(a => a.Key, a => a.Key == ClashRunner.Supplies ? (int)(a.Value * supplies / had) : a.Value), StringComparer.Ordinal),
+            });
+        }
+        return (after, all, share);
     }
 
     /// <summary>What an army takes home from a battle that is over: its groups, with some of its wounded back.</summary>
@@ -510,7 +606,7 @@ public sealed class GroundBattle
     /// <param name="wounded">How many of each design were carried off hurt.</param>
     internal static List<GroupState> TakeHome(IEnumerable<GroupState> groups, IReadOnlyDictionary<string, int> wounded, ClashRunner runner)
     {
-        double share = RulesOf(runner).WoundedReturnShare;
+        (groups, wounded, double share) = LookAfter(groups.ToList(), wounded, runner);
         var returning = wounded.ToDictionary(w => w.Key, w => (int)Math.Round(w.Value * share));
         return groups.Select(g => g with
         {

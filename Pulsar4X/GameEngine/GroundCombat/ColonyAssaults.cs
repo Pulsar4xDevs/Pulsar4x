@@ -285,7 +285,7 @@ public static class ColonyAssaults
 
         ColonyRuins.Leave(colony, db.StructureId, fight.Map, at);
         foreach (var party in db.Parties.Where(p => p.ArmyId < 0))
-            NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), fight.Groups.Where(g => g.State.Id / 1000 == party.Number).Sum(g => g.State.CountWithAny(GroundCondition.Out)));
+            NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), fight.Groups.Where(g => g.State.Id / 1000 == party.Number).SelectMany(g => g.State.Members).Where(m => GroundConditions.IsLost(m.Condition)).Sum(m => m.Count));
         if (captured)
             ColonyCapture.Take(colony, db.Factions[0], at);
 

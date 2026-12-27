@@ -255,6 +255,19 @@ In a room the walls add to the blast: see [shells inside](ground-combat-interior
 
 Nine tanks on four rifle sections for half an hour: with solid shot 0.18 people out in the open and 0.05 dug in to level 2, with shells 1.09 and 0.31.
 
+## Medics and mechanics
+
+A unit with `MedicalCare` is a medic, one with `RepairSkill` a mechanic. The numbers are `Care` in the `Clash` rules, the code is `GroundCare`.
+
+- **Nobody they save comes back in the same clash.** Of those who would be lost, up to half get the condition `Stabilised` on top of `Out`: they
+  are out of the clash like the dead, but [come back later](ground-combat-battle.md#between-clashes). A vehicle that blew up is beyond saving. One
+  that is saved does not burn and leaves no wreck.
+- **How many** hangs on the care of the group against its people (medics) or its vehicles (mechanics). With `x` the one divided by the other, 1 at
+  most, the coverage is `1 - (1 - x)²`, so the first medic does most. The other groups of its side that do not run add up to 40 % of what is lacking.
+- Only a person who is not hurt can look after others, or a vehicle that is not out, and nobody looks after themselves.
+- **Morale.** Losses cost up to 35 % less: of people with medics, of vehicles with mechanics.
+- The chance has a random stream of its own, so a clash without medics and mechanics goes as it always did.
+
 ## Morale
 
 Each group has morale from 0 to 100, and a mood that follows from it:
@@ -270,6 +283,7 @@ What changes it in a beat:
 
 - **Losses.** 100 times the share of the group lost in the beat, plus 350 times the square of that share. So four men of ten cost 96 when
   they go at once and 54 one by one. Someone hurt, or a vehicle that lost its gun or tracks, counts for 0.3.
+  [Medics and mechanics](#medics-and-mechanics) make it cost up to 35 % less.
 - **Down:** pinned 4, suppressed 1, all fire from the side 2, all fire from behind 4 (part of the fire, part of it), and 2 for each
   neighbour within 300 m that runs, up to three.
 - **Up:** a steady neighbour 0.3, each dug-in level 0.2, being steady 0.2, a beat without fire 0.5. A routing group gets 6 a beat once

@@ -24,12 +24,20 @@ public enum GroundCondition
     /// Always with <see cref="Out"/>. The dead have wounds as well, so nothing else tells the two apart. No hit gives it.
     /// </summary>
     CarriedOff = 32,
+    /// <summary>
+    /// With <see cref="Out"/>: out of this clash like any other, but not lost. A medic kept the person alive, or mechanics can put the vehicle
+    /// right. Only a clash sets it, never a hit by itself, and only what comes after the clash takes it away (<see cref="GroundCare"/>).
+    /// </summary>
+    Stabilised = 64,
 }
 
 /// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
 public static class GroundConditions
 {
-    /// <summary>How many different sets of flags a hit can give: a row counts its shots in an array of this length, by the flags' value.</summary>
+    /// <summary>Dead or destroyed: out, and nobody has saved it.</summary>
+    public static bool IsLost(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.Stabilised)) == GroundCondition.Out;
+
+    /// <summary>How many different sets of flags a hit can have: a row counts its shots in an array of this length, by the flags' value.</summary>
     public const int Combinations = 32;
 
     public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules)

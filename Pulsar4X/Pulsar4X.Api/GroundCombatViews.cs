@@ -94,7 +94,7 @@ public enum GroundPartKind
     Crew,
     Cargo,
     Sensor,
-    /// <summary>Optics, an observer's gear and supplies for others: what any unit can take along.</summary>
+    /// <summary>Optics, the gear of an observer, a medic or a mechanic, and supplies for others: what any unit can take along.</summary>
     Equipment,
 }
 
@@ -108,6 +108,9 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Observer { get; init; }
     /// <summary>For equipment: what it holds for others.</summary>
     public double SupplyPoints { get; init; }
+    /// <summary>For equipment: how many people it lets a medic look after, and how many vehicles a mechanic.</summary>
+    public double MedicalCare { get; init; }
+    public double RepairSkill { get; init; }
     /// <summary>Its size in a vehicle: along, across and up, metres. All 0 for what a soldier has.</summary>
     public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
     public double HitPoints { get; init; }

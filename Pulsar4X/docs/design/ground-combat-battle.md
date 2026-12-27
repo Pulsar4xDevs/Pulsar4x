@@ -52,6 +52,11 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
   20 km of the road cuts it. Ammunition, fuel and repairs come out of the same load.
 - **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
 - **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
+- **[Medics](ground-combat-clash.md#medics-and-mechanics)** who can look after all the wounded have a quarter of them back in their groups by the
+  morning, and bring home 80 % of the rest instead of half. They use 5 supply points for each; without any their care counts for half.
+- **Mechanics** who can look after all that is broken repair at a chance of 90 % instead of 50 %, for half the supplies, also vehicles that were
+  knocked out but not lost. When the battle is over they put 80 % of what is still broken right, as far as the supplies go (`GroundBattle.LookAfter`).
+  The same goes for armies after an assault, and for troops who come aboard from a boarding.
 - **The ground** keeps trenches, wrecks and craters.
 - **Reinforcements** that come before the window start on the map. Those that come during it enter in their beat. No more than 60 groups of
   a side are on the map; the rest wait.

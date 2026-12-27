@@ -371,7 +371,7 @@ public static class ShipBoarding
         var garrison = fight.Groups.Where(g => g.Side == 1 && PartyOf(db, g).ArmyId >= 0).ToList();
 
         if (ship.TryGetDataBlob<ShipCrewDB>(out var crew))
-            crew.Aboard -= Math.Min(ShipCrew.CrewAboard(ship), fight.Groups.Where(g => g.Side == 1 && PartyOf(db, g).ArmyId < 0).Sum(g => g.State.CountWithAny(GroundCondition.Out)));
+            crew.Aboard -= Math.Min(ShipCrew.CrewAboard(ship), fight.Groups.Where(g => g.Side == 1 && PartyOf(db, g).ArmyId < 0).SelectMany(g => g.State.Members).Where(m => GroundConditions.IsLost(m.Condition)).Sum(m => m.Count));
 
         int prisoners;
         string name = NameOf(ship);

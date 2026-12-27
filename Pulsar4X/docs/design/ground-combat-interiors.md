@@ -57,7 +57,7 @@ A beat is 30 seconds. After 120 beats (an hour) the defenders have held.
    - Nobody shoots at the fallen. When all of a group are down, the rest of the rounds go to another enemy group in the same room. When nobody stands
      there, they are not fired and stay in the ammunition. The next beat is for other rooms.
 4. **Air and fire.**
-5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md). A routing group runs. With an enemy in the room and
+5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md), [medics](ground-combat-clash.md#medics-and-mechanics) included. A routing group runs. With an enemy in the room and
    no way out it surrenders.
 
 The attackers win with every objective in their hands. The defenders win when no attacker is left who fights.

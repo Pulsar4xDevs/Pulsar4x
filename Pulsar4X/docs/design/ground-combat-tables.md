@@ -41,7 +41,8 @@ A new vehicle is a new Hull component with its bays, and needs no code. Worn arm
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
 The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper`, `supply-truck`, `troop-carrier` and `troop-truck`.
+`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper`, `supply-truck`, `troop-carrier`, `troop-truck`,
+`medic`, `mechanic`, `ambulance` and `recovery-truck`.
 
 ## Designing a unit
 
@@ -55,7 +56,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 - The parts of a vehicle are placed gun first, then crew, engine, tracks and ammunition, whatever order they were picked in. A soldier's
   armour goes on in the order picked, the last one outermost.
 - `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
-  at most. A soldier has one weapon. A component without a size is one for soldiers.
+  at most. A soldier has one weapon, or none with the gear of a medic or a mechanic. A component without a size is one for soldiers.
 - **Ammunition comes with the gun.** The player picks no rounds. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
   go in as there is room for (`GroundDesigner.Draft`). A design in the mod data that lists ammunition for a gun keeps just that.
 - **Equipment** is one list of items that any unit can take along, whatever its chassis. What an item does is in its data, and one can do several:
@@ -78,10 +79,13 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
   is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
   a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
+- **Medics and mechanics** are units with the gear for it, and need no gun. `MedicalCare` is how many people one can look after, `RepairSkill` how many
+  vehicles: a medical kit (soldier, 8 kg) 5 people, a field hospital (vehicle, 600 kg) 25, a field toolkit (soldier, 15 kg) 1 vehicle, a recovery rig
+  (vehicle, 1.2 t) 4. What they do: [in a clash](ground-combat-clash.md#medics-and-mechanics) and [after it](ground-combat-battle.md#between-clashes).
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
 - **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. It goes where a hull takes cargo. A vehicle needs a gun,
-  supplies or seats, and the stats count its passengers.
+  supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under

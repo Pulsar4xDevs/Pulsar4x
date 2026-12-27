@@ -544,7 +544,9 @@ namespace Pulsar4X.Client
 
         private void GroundUnitTiles(GroundForcesView forces, IReadOnlyList<GroundDesignView> all)
         {
-            string TypeOf(GroundDesignView d) => d.Species.Length == 0 ? "Vehicle or gun" : "Soldier";
+            var medics = forces.Components.Where(c => c.MedicalCare > 0).Select(c => c.Id).ToHashSet();
+            var mechanics = forces.Components.Where(c => c.RepairSkill > 0).Select(c => c.Id).ToHashSet();
+            string TypeOf(GroundDesignView d) => (d.Species.Length == 0 ? "Vehicle or gun" : "Soldier") + (d.Components.Any(medics.Contains) ? ", medic" : "") + (d.Components.Any(mechanics.Contains) ? ", mechanic" : "");
             var units = all.Where(d => Shown(d.Name, TypeOf(d), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
             if (units.Count == 0)
             {

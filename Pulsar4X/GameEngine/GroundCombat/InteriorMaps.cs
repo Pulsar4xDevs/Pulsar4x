@@ -294,7 +294,7 @@ public static class InteriorMaps
                 {
                     var group = groups[i].State;
                     lost += ColonyAssaults.Living(new[] { group });
-                    groups[i] = groups[i] with { State = group with { Members = group.Members.Select(m => m with { Condition = m.Condition | GroundCondition.Out }).ToList() } };
+                    groups[i] = groups[i] with { State = group with { Members = group.Members.Select(m => m with { Condition = m.Condition & ~GroundCondition.Stabilised | GroundCondition.Out }).ToList() } };
                 }
             events.Add(new RoomDestroyed(fight.Beat, room.Id, lost));
         }

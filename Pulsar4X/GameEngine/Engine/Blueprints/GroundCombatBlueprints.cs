@@ -40,7 +40,8 @@ namespace Pulsar4X.Blueprints
         Sensor,
         /// <summary>
         /// An item that any unit can take along for what it adds: optics (<see cref="GroundComponentBlueprint.SpotsShare"/>), gear to direct
-        /// fire (<see cref="GroundComponentBlueprint.Observer"/>), supplies for others (<see cref="GroundComponentBlueprint.SupplyPoints"/>).
+        /// fire (<see cref="GroundComponentBlueprint.Observer"/>), supplies for others (<see cref="GroundComponentBlueprint.SupplyPoints"/>), the
+        /// gear of a medic (<see cref="GroundComponentBlueprint.MedicalCare"/>) or a mechanic (<see cref="GroundComponentBlueprint.RepairSkill"/>).
         /// </summary>
         Equipment,
     }
@@ -334,6 +335,13 @@ namespace Pulsar4X.Blueprints
         public bool Observer { get; set; }
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
         public double SupplyPoints { get; set; }
+        /// <summary>
+        /// Equipment only: it makes its unit a medic, who can look after so many people. In a clash some of those who would die stay alive, but
+        /// out of it, and losses shake their group less (<see cref="GroundCareRulesBlueprint"/>). After it more of the wounded come back.
+        /// </summary>
+        public double MedicalCare { get; set; }
+        /// <summary>Equipment only: it makes its unit a mechanic, who can look after so many vehicles. As <see cref="MedicalCare"/>, for vehicles.</summary>
+        public double RepairSkill { get; set; }
         /// <summary>Worn armour only: a suit with air of its own. Its wearer can fight in a vacuum and in bad air.</summary>
         public bool Sealed { get; set; }
         /// <summary>Equipment only: the breaching charges it holds, for fights inside ships and buildings.</summary>
@@ -571,6 +579,8 @@ namespace Pulsar4X.Blueprints
         public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
         /// <summary>Soldiers who ride in vehicles.</summary>
         public GroundTransportRulesBlueprint Transport { get; set; } = new();
+        /// <summary>What medics and mechanics do while a clash lasts, and medics in a fight inside.</summary>
+        public GroundCareRulesBlueprint Care { get; set; } = new();
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
@@ -748,6 +758,24 @@ namespace Pulsar4X.Blueprints
         public double PullBackM { get; set; }
     }
 
+    /// <summary>
+    /// What medics (<see cref="GroundComponentBlueprint.MedicalCare"/>) and mechanics (<see cref="GroundComponentBlueprint.RepairSkill"/>) do in a
+    /// clash. Whoever they save stays out of it until it is over. All 0: nothing.
+    /// </summary>
+    public class GroundCareRulesBlueprint
+    {
+        /// <summary>What those in the other groups of its side count for a group that has none or too few of its own, against 1 for its own.</summary>
+        public double SupportShare { get; set; }
+        /// <summary>With all the medics they need, the share of those who would die who are kept alive.</summary>
+        public double MostPeopleSaved { get; set; }
+        /// <summary>With all the mechanics they need, the share of the vehicles knocked out that can be put right later. One that blew up never can.</summary>
+        public double MostVehiclesSaved { get; set; }
+        /// <summary>With all the medics it needs, how much less morale a group loses for its dead and wounded: a share, 0 to 1.</summary>
+        public double MostMoraleSavedByMedics { get; set; }
+        /// <summary>And with all the mechanics, for its vehicles that are knocked out or damaged.</summary>
+        public double MostMoraleSavedByMechanics { get; set; }
+    }
+
     /// <summary>What happens between the clashes of a battle (<see cref="Pulsar4X.GroundCombat.GroundBattle"/>), and on the march to it.</summary>
     public class GroundBattleRulesBlueprint
     {
@@ -792,6 +820,22 @@ namespace Pulsar4X.Blueprints
         public double RepairKg { get; set; }
         /// <summary>Share of the wounded taken from the field who come back when the battle is over.</summary>
         public double WoundedReturnShare { get; set; }
+
+        // ----- medics and mechanics after a clash: an army without any goes by the numbers above -----
+        /// <summary>With all the medics they need, the <see cref="WoundedReturnShare"/>.</summary>
+        public double MostWoundedReturn { get; set; }
+        /// <summary>And the share of the wounded who are back in their group by the next morning, while the battle goes on.</summary>
+        public double MostWoundedBackByMorning { get; set; }
+        /// <summary>Supplies that medics use for one of the wounded.</summary>
+        public double WoundedKg { get; set; }
+        /// <summary>What the care of medics who have no supplies is worth, against 1.</summary>
+        public double CareWithoutSupplies { get; set; }
+        /// <summary>With all the mechanics they need, the <see cref="RepairChance"/>.</summary>
+        public double MostRepairChance { get; set; }
+        /// <summary>And the share of <see cref="RepairKg"/> that a repair takes less.</summary>
+        public double MostRepairKgSaved { get; set; }
+        /// <summary>And the share of the vehicles still broken when the battle is over that go home whole.</summary>
+        public double MostRepairedAfterBattle { get; set; }
 
         // ----- supply -----
         /// <summary>
