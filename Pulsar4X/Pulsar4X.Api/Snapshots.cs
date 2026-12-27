@@ -1090,7 +1090,8 @@ public sealed record ColonyPowerConsumerRow(string DesignId, string Name, string
 /// the colony and when that changes, e.g. "Day, sets in 5.2 h" or "Night (occluded), dawn in 9.4 d".</summary>
 public sealed record ColonyPowerPlantRow(
     string DesignId, string Name, string Kind, int Count, double Output_kW, double Nameplate_kW,
-    string? FuelName, double FuelAtFull_kgPerDay, double Store_kJ, string? Note, string? Status = null);
+    string? FuelName, double FuelAtFull_kgPerDay, double Store_kJ, string? Note, string? Status = null,
+    double? ActualOutput_kW = null);
 
 /// <summary>Demand in one priority tier, and the share of it the grid supplies (0..1).</summary>
 /// <summary>

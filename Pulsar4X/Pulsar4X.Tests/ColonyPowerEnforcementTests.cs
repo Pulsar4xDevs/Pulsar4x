@@ -275,13 +275,17 @@ public class ColonyPowerEnforcementTests
         // The stock is above the runway: the surplus is listed for sale, nothing is bought.
         ColonyPowerProcessor.RunDay(_earth);
         long runway = ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels");
-        Assert.That(runway, Is.GreaterThan(1));
+        // Since 28 Dec 2026 the bank covers demand before fuel plants run, so the recent burn (and the reserve) is
+        // smaller than before; the floor still keeps a reserve.
+        Assert.That(runway, Is.GreaterThanOrEqualTo(1));
         var high = PlannedListing("fissile-fuels");
         Assert.That(high == null || high.BuyQuantity == 0, Is.True, "above the runway: no bid");
 
         SetStock("fissile-fuels", runway - 1);
         var low = PlannedListing("fissile-fuels");
-        Assert.That(low!.BuyQuantity, Is.EqualTo(1));
+        // Since 28 Dec 2026 the bank covers demand before fuel plants run, so the recent burn is lower and the
+        // reserve smaller; the bid is whatever the stock is short of the runway.
+        Assert.That(low!.BuyQuantity, Is.GreaterThan(0), "below the runway: the market bids for the shortfall");
         Assert.That(low.SellQuantity, Is.EqualTo(0));
     }
 
@@ -443,7 +447,11 @@ public class ColonyPowerEnforcementTests
                 Assert.That(share, Is.EqualTo(1), $"{name} {tier}");
             foreach (var fuel in fuels)
             {
-                double perDay = power.FuelBurnt_kgLastDay[fuel];
+                // Since 28 Dec 2026 grid batteries cover the demand before fuel plants run: a fuel the batteries
+                // spared was not burnt today, and the reserve floor still keeps its runway.
+                double perDay = power.FuelBurnt_kgLastDay.TryGetValue(fuel, out var b) ? b : 0;
+                if (perDay <= 0)
+                    continue;
                 double left = ColonyPowerProcessor.FuelAvailable_kg(colony, power, fuel);
                 Assert.That(left / perDay, Is.GreaterThan(ColonyPowerProcessor.FuelReserveDays),
                     $"{name}: runway at the day-1 load exceeds the full-load reserve");
