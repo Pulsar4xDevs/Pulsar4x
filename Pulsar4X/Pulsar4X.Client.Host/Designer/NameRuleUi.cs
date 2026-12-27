@@ -73,7 +73,9 @@ namespace Pulsar4X.Client
             if (ImGui.Button(_ship ? "Aa###ship-rule-button" : "Aa###component-rule-button"))
             {
                 // Open on the rule in use: the template's own one when it has one.
-                _templateScope = !_ship && templateId != null && rules.TemplateRules.ContainsKey(templateId);
+                // A template with a built-in rule of its own (the mines) counts as having its own rule.
+                _templateScope = !_ship && templateId != null
+                    && (rules.TemplateRules.ContainsKey(templateId) || rules.UsesBuiltInTemplateRule(templateId));
                 _pattern = Utils.BytesFromString(CurrentRule(rules, templateId), 256);
                 _status = null;
                 ImGui.OpenPopup(popupId);
@@ -143,7 +145,7 @@ namespace Pulsar4X.Client
             {
                 Save(null, factionId, templateId, submit, onApplied);
                 string reset = _ship ? NamingRules.DefaultShipRule
-                    : _templateScope ? rules.ComponentRule : NamingRules.DefaultComponentRule;
+                    : _templateScope ? BuiltInOrFactionRule(rules, templateId) : NamingRules.DefaultComponentRule;
                 _templateScope = false;
                 _pattern = Utils.BytesFromString(reset, 256);
             }
@@ -163,6 +165,11 @@ namespace Pulsar4X.Client
             }
             ImGui.EndPopup();
         }
+
+        /// <summary>What a template falls back to once its own rule is dropped: its built-in rule, else the faction default.</summary>
+        static string BuiltInOrFactionRule(NamingRules rules, string? templateId)
+            => templateId != null && rules.ComponentRule == NamingRules.DefaultComponentRule
+               && NamingRules.BuiltInTemplateRules.TryGetValue(templateId, out var builtIn) ? builtIn : rules.ComponentRule;
 
         string CurrentRule(NamingRules rules, string? templateId)
             => _ship ? rules.ShipRule : rules.ComponentRuleFor(templateId);
