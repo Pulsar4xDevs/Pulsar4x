@@ -143,6 +143,8 @@ namespace Pulsar4X.Client
                         var totals = report.Stores?.FirstOrDefault(t => t.TypeId == stores[i].TypeId);
                         StoreTile(stores[i], totals, tw, warn: place.IsColony);
                     }
+                    foreach (var store in stores)
+                        FluidTankSelectorUi.Draw(store, id, _uiState, readOnly: false);
                 }
 
                 if (place.IsColony)

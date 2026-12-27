@@ -1869,6 +1869,61 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-5000",
+      "Name": "Fluid Tank Farm 5,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-8000",
+      "Name": "Fluid Tank Farm 8,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 8000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-15000",
+      "Name": "Fluid Tank Farm 15,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 15000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-40000",
+      "Name": "Fluid Tank Farm 40,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 40000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-96000",
+      "Name": "Fluid Tank Farm 96,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 96000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-recycler",
       "Name": "Recycler",
       "TemplateId": "recycler",

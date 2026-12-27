@@ -106,6 +106,13 @@ namespace Pulsar4X.Components
         [JsonProperty]
         public string? SlotId { get; internal set; }
 
+        /// <summary>
+        /// Fluid tank selector: the UniqueID of the only fluid this tank stores, "" for Any, or null when never set (the
+        /// default: Any, or Waste Water for a treatment plant's holding basin). See <see cref="Pulsar4X.Storage.FluidTanks"/>.
+        /// </summary>
+        [JsonProperty]
+        public string? FluidTankGood { get; set; }
+
         [JsonProperty]
         private Dictionary<Type, ComponentAbilityState> _instanceAbilities = new Dictionary<Type, ComponentAbilityState>();
 

@@ -5,7 +5,7 @@
       "UniqueID": "fluid-tank",
       "Name": "Fluid Tank",
       "Formulas": {
-        "Description": "A generic stainless fluid tank for ships. It holds one fluid at a time (waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Colony fluid storage is the Fluid Tank Farm; ship fuel tanks are separate.",
+        "Description": "A generic stainless fluid tank for ships. It holds one fluid at a time (water, waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Colony fluid storage is the Fluid Tank Farm; ship fuel tanks are separate.",
         "Mass": "PropertyValue('Tank Volume') * 20 + 50",
         "Volume": "PropertyValue('Tank Volume') * 1.1",
         "HTK": "0.5",
@@ -92,7 +92,7 @@
       "UniqueID": "fluid-tank-farm",
       "Name": "Fluid Tank Farm",
       "Formulas": {
-        "Description": "Bulk fluid storage on the ground: structural steel tanks at near-atmospheric pressure, with bunds, pipework and pumps. Each tank holds one fluid at a time (waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. It carries no flight loads, so it is built from structural steel rather than pressure vessels and goes up far faster than a ship fluid tank. Colonies only; ship fluid tanks and ship fuel tanks are separate.",
+        "Description": "Bulk fluid storage on the ground: structural steel tanks at near-atmospheric pressure, with bunds, pipework and pumps. Each tank holds one fluid at a time (water, waste water or oxygen): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. It carries no flight loads, so it is built from structural steel rather than pressure vessels and goes up far faster than a ship fluid tank. Colonies only; ship fluid tanks and ship fuel tanks are separate.",
         "Mass": "PropertyValue('Tank Volume') * 20 + 50",
         "Volume": "PropertyValue('Tank Volume') * 1.1",
         "HTK": "0.5",

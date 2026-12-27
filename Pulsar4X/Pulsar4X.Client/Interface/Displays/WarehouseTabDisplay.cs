@@ -95,6 +95,8 @@ public static class WarehouseTabDisplay
 
         var rows = WarehouseStockUi.Rows(storage, addable);
         DrawFill(storage, rows);
+        foreach (var store in storage.Stores)
+            FluidTankSelectorUi.Draw(store, colonyId, uiState, readOnly: false);
         if (rows.Count == 0)
         {
             ImGui.TextUnformatted("No warehouse items yet. Cargo and stock rules will appear here.");

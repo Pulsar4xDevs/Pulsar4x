@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using System.Linq;
 using System.Collections.Generic;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Datablobs;
@@ -163,6 +164,12 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         public List<double>? TankSizes;
         /// <summary>
+        /// The fluid tanks making up this store with the fluid each is set to store (<see cref="FluidTanks"/>): null for an
+        /// ordinary store, or a tank store built by a test from <see cref="TankSizes"/> alone (then every tank is Any).
+        /// </summary>
+        [JsonProperty]
+        public List<FluidTankSlot>? Tanks;
+        /// <summary>
         /// Key is ICargoable.ID
         /// </summary>
         [JsonProperty]
@@ -193,6 +200,7 @@ namespace Pulsar4X.Storage
             TypeStore clone = new TypeStore(MaxVolume);
             clone.FreeVolume = FreeVolume;
             clone.TankSizes = TankSizes == null ? null : new List<double>(TankSizes);
+            clone.Tanks = Tanks == null ? null : Tanks.Select(t => t.Clone()).ToList();
             clone.CurrentStoreInUnits = new SafeDictionary<int, long>(CurrentStoreInUnits);
             clone.Cargoables = new SafeDictionary<int, ICargoable>(Cargoables);
             return clone;

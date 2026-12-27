@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -30,7 +31,11 @@ namespace Pulsar4X.Storage
                 }
             }
             if (cargoStorageDB.TypeStores.TryGetValue(FluidTanks.StoreTypeId, out var tanks))
-                tanks.TankSizes = FluidTanks.WorkingTanks(instancesDB);
+            {
+                var slots = FluidTanks.WorkingSlots(instancesDB);
+                tanks.Tanks = slots;
+                tanks.TankSizes = slots.Select(s => s.Volume).ToList();
+            }
             
             cargoStorageDB.SetTransferBays(WorkingBays(instancesDB));
         }

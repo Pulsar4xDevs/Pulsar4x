@@ -2163,6 +2163,24 @@ public enum StockListingState
     NoHead,
 }
 
+/// <summary>
+/// One built fluid tank (a Fluid Tank, a Fluid Tank Farm or a treatment plant's holding basin) and the fluid it is set to
+/// store. Set with <c>SetFluidTankGoodCommand</c>.
+/// </summary>
+public sealed record FluidTankView(
+    /// <summary>The tank component's instance id.</summary>
+    int InstanceId,
+    string Name,
+    double VolumeM3,
+    /// <summary>UniqueID of the only fluid the tank stores, or null for Any.</summary>
+    string? GoodId,
+    /// <summary>Name of that fluid, or "Any".</summary>
+    string GoodName,
+    bool Working);
+
+/// <summary>A fluid a fluid tank can be set to store.</summary>
+public sealed record FluidChoiceView(string GoodId, string Name);
+
 public sealed record CargoTypeStoreView(
     string TypeId,
     string TypeName,
@@ -2170,6 +2188,12 @@ public sealed record CargoTypeStoreView(
     double FreeVolume)
 {
     public IReadOnlyList<CargoItemView> Items { get; init; } = Array.Empty<CargoItemView>();
+
+    /// <summary>Fluid storage only: each built fluid tank and its fluid selector setting. Empty for other stores.</summary>
+    public IReadOnlyList<FluidTankView> FluidTanks { get; init; } = Array.Empty<FluidTankView>();
+
+    /// <summary>Fluid storage only: the fluids a tank can be set to store (plus Any). Empty for other stores.</summary>
+    public IReadOnlyList<FluidChoiceView> FluidChoices { get; init; } = Array.Empty<FluidChoiceView>();
 }
 
 public sealed record CargoItemView(

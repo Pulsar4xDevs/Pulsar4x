@@ -133,7 +133,7 @@ public class FluidTankFarmTests
                 if (design.TemplateID != ShipTank && design.TemplateID != Farm)
                     continue;
                 Assert.That(design.TemplateID, Is.EqualTo(Farm), design.UniqueID + " on a colony");
-                Assert.That(design.UniqueID, Is.EqualTo(FarmDesign));
+                Assert.That(design.UniqueID, Does.StartWith(FarmDesign), "a Fluid Tank Farm design (the 100 m3 default or a bulk starting farm)");
                 farms++;
             }
         }

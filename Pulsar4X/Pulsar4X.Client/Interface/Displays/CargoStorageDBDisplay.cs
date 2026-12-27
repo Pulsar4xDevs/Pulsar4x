@@ -94,6 +94,7 @@ namespace Pulsar4X.Client
 
                         ImGui.EndTable();
                     }
+                    FluidTankSelectorUi.Draw(store, holderId, uiState, readOnly);
                 }
                 ImGui.PopID();
             }
