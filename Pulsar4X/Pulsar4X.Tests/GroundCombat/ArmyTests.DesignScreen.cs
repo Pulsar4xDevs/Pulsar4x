@@ -174,6 +174,50 @@ public partial class ArmyTests
         screen.Frame();
     }
 
+    /// <summary>The ammunition sliders of the Ground Unit Designer, from a stock tank to a saved one with another load, and to another gun.</summary>
+    [Test]
+    public void TheUnitDesigner_ShowsTheAmmunitionOfADesign_AndSavesWhatIsSet()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        FunctionBar.GetInstance().SetActive();
+        GroundForcesSource.Refresh();
+        var panel = DesignPanel.GetInstance();
+        panel.OpenDesigner(DesignTabs.GroundUnit, "tank");
+        screen.Frame(3);
+        var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
+        var parts = Field<List<string>>(units, "_parts");
+        GroundDesignStats Stats() => Field<GroundDesignStats>(units, "_stats");
+        int[] Counts() => new[] { "sabot", "he", "frag" }.Select(k => Stats().Ammo[0].Packs.Single(p => p.Id == "shell-rack-75mm-" + k).Count).ToArray();
+        var tank = world.Game.StartingGameData.GroundDesigns["tank"].Components;
+        Assert.That(parts, Is.EquivalentTo(tank), "with the ammunition it has, once");
+        Assert.That(Counts(), Is.EqualTo(new[] { 2, 1, 1 }));
+
+        // One slider leaves the other kinds and the machine gun as they are.
+        units.SetAmmo(Stats().Ammo[0], "shell-rack-75mm-he", 4);
+        units.SetAmmo(Stats().Ammo[1], "machine-gun-belts", 2);
+        screen.Frame(3);
+        Assert.That((Counts(), Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo((new[] { 2, 4, 1 }, 2400, "")));
+        typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Loaded tank");
+        for (float y = 200; y < 500 && Field<string>(units, "_saved").Length == 0; y += 10)
+            screen.Click(800, y);
+        Assert.That(world.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Loaded tank").Components,
+            Is.EquivalentTo(tank.Concat(Enumerable.Repeat("shell-rack-75mm-he", 3)).Append("machine-gun-belts")));
+
+        // None is none, until another gun takes its place: that comes with its own standard load, and the old one's ammunition goes.
+        foreach (string kind in new[] { "sabot", "he", "frag" })
+        {
+            units.SetAmmo(Stats().Ammo[0], "shell-rack-75mm-" + kind, 0);
+            screen.Frame(3);
+        }
+        Assert.That((Counts(), Stats().Problem), Is.EqualTo((new[] { 0, 0, 0 }, "The 75 mm tank gun has no ammunition. Load some, or take the gun off.")));
+        parts[parts.IndexOf("tank-gun-75mm")] = "autocannon-30mm";
+        screen.Frame(3);
+        Assert.That((Stats().Ammo[0].GunId, Stats().Ammo[0].Rounds, Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo(("autocannon-30mm", 300, 2400, "")));
+        panel.SetActive(false);
+        screen.Frame();
+    }
+
     /// <summary>A stock gun on the sliders beside its own figures, and a gun of one's own made from it.</summary>
     [Test]
     public void AStockDesign_OpensOnTheSliders_AndSavingMakesOnesOwn()

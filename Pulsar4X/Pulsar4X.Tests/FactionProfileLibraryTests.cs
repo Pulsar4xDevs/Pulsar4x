@@ -419,6 +419,35 @@ public class FactionProfileLibraryTests
         Assert.That(InfoOf(faction2).ProfileState!.PendingCount, Is.EqualTo(0));
     }
 
+    /// <summary>A unit whose load of a weapon of one's own was set by hand has the same load in the next campaign.</summary>
+    [Test]
+    public void TheAmmunitionSetForAWeaponOfOnesOwn_IsInTheNextCampaignToo()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Loads", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder);
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = kit.Faction.Id }).Session;
+        string Done(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        var data = kit.Game.StartingGameData;
+        var template = data.GroundKitTemplates["chemical-slugthrower"];
+        string rifle = Done(new SaveGroundKitCommand(kit.Faction.Id, new GroundKitSpec("Own Rifle", template.UniqueID, new Dictionary<string, double>(template.Presets.Single(p => p.Name == "Infantry rifle").Values))));
+        string load = data.GroundComponents[rifle].StandardLoad.Single();
+        Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Trooper", "species-human", new[] { "uniform", rifle, load, load, load }, 0) { AmmoPickedFor = new[] { rifle } }));
+
+        var next = OrdnanceTestKit.Quickstart();
+        FactionProfileLibrary.AttachAndApply(next.Game, next.Faction, _tempDir, folder);
+        var components = next.Game.StartingGameData.GroundComponents;
+        var trooper = next.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Own Trooper");
+        string name = data.GroundComponents[load].Name;
+        Assert.That(trooper.Components.Select(c => components[c].Name), Is.EqualTo(new[] { components["uniform"].Name, "Own Rifle", name, name, name }));
+    }
+
     [Test]
     public void DeletedPartsAndGroundDesigns_LeaveTheProfile_AndTheLibraryDoesNotBringThemBack()
     {

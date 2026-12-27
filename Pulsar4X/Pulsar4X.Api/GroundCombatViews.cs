@@ -105,9 +105,11 @@ public enum GroundPartKind
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
-/// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load.</param>
+/// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load (but see <see cref="GroundDesignSpec.AmmoPickedFor"/>).</param>
 public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false)
 {
+    /// <summary>For a gun: the ids of the ammunition there is for it.</summary>
+    public IReadOnlyList<string> Ammunition { get; init; } = Array.Empty<string>();
     /// <summary>For equipment: it makes its unit a forward observer.</summary>
     public bool Observer { get; init; }
     /// <summary>For equipment: what it holds for others.</summary>
@@ -222,7 +224,14 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 /// <param name="Components">Component ids, one entry each time one is taken. What a soldier wears, outermost first.</param>
 /// <param name="Members">How many make a group that is saved with it; 0 for the design alone.</param>
 /// <param name="TestAgainst">For its stats: a design to shoot at and be shot at by. Empty for none.</param>
-public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList<string> Components, int Members, string TestAgainst = "");
+public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList<string> Components, int Members, string TestAgainst = "")
+{
+    /// <summary>
+    /// The guns that are to have just the ammunition in <see cref="Components"/>, even when that is none. Any other gun without ammunition there gets
+    /// its standard load. It is only for the table of the designer: a design with an empty gun cannot be saved, so a saved one needs no such list.
+    /// </summary>
+    public IReadOnlyList<string> AmmoPickedFor { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>A group as a player has put it together.</summary>
 /// <param name="Id">The faction's own group that it changes; empty for a new one.</param>
@@ -240,7 +249,37 @@ public sealed record GroundStatView(string Section, string Name, string Value);
 /// <param name="Problem">Empty when it can be built.</param>
 public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatView> Stats, int People, double KitKg, IReadOnlyDictionary<string, double> Goods)
 {
+    /// <summary>The ammunition of each of its guns, the main one first.</summary>
+    public IReadOnlyList<GroundAmmoView> Ammo { get; init; } = Array.Empty<GroundAmmoView>();
+    /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
+    public string AmmoRoom { get; init; } = "";
+
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
+}
+
+/// <summary>The ammunition of a gun in a design.</summary>
+/// <param name="RoundsPerBeat">Aimed rounds in a beat of a fight, which lasts <paramref name="BeatMinutes"/>.</param>
+/// <param name="Packs">Each kind there is for the gun, also those that the design has none of.</param>
+public sealed record GroundAmmoView(string GunId, string GunName, double RoundsPerBeat, double BeatMinutes, IReadOnlyList<GroundAmmoPackView> Packs)
+{
+    public int Rounds => Packs.Sum(p => p.Rounds);
+    public double MassKg => Packs.Sum(p => p.Count * p.MassKg);
+    public double SpaceM3 => Packs.Sum(p => p.Count * p.SpaceM3);
+    /// <summary>How long so many rounds last when the gun fires without a pause.</summary>
+    public double BeatsOf(int rounds) => RoundsPerBeat > 0 ? rounds / RoundsPerBeat : 0;
+}
+
+/// <summary>A kind of magazine, belt, rack or pack for a gun.</summary>
+/// <param name="Id">Of the component.</param>
+/// <param name="RoundsEach">In one of them. The weight and the space are those of one too.</param>
+/// <param name="SpaceM3">0 for what a soldier carries.</param>
+/// <param name="Count">How many the design has, and <paramref name="Standard"/> how many are in the gun's standard load.</param>
+/// <param name="Most">How many it could have with all else as it is. Less than <paramref name="Count"/> when they do not fit.</param>
+public sealed record GroundAmmoPackView(string Id, string Name, string Round, int RoundsEach, double MassKg, double SpaceM3, int Count, int Standard, int Most)
+{
+    /// <summary><see cref="Most"/> is not looked for beyond this.</summary>
+    public const int MostShown = 100;
+    public int Rounds => Count * RoundsEach;
 }
 
 /// <param name="BattleId">The battle it is in, or -1.</param>

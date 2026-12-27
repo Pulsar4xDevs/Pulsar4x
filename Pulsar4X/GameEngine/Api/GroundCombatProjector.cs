@@ -145,7 +145,8 @@ internal sealed class GroundCombatProjector
                 : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup)
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
-                GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.MedicalCare, RepairSkill = c.RepairSkill, SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
+                GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
+                    Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.MedicalCare, RepairSkill = c.RepairSkill, SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
                     Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Select(GroundKitDesigner.ViewOf).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),

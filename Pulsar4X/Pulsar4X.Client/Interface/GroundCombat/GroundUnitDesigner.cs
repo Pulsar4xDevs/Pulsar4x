@@ -46,6 +46,8 @@ internal sealed class GroundUnitDesigner
     /// <summary>The design that was put on the table last, whose changes stay when it is opened again.</summary>
     string _from = "";
     List<string> _parts = new();
+    /// <summary>The guns whose ammunition the player has set: they have what is among the parts, even when that is none. Another gun without any gets its standard load.</summary>
+    readonly SortedSet<string> _ammoPicked = new(StringComparer.Ordinal);
 
     /// <summary>What the stats are of, and the stats.</summary>
     GroundDesignSpec? _shown;
@@ -67,12 +69,13 @@ internal sealed class GroundUnitDesigner
             return;
         }
         if (_species == null)
-            StartFrom(forces.Designs.First(d => !d.Deleted), forces);
+            StartFrom(forces.Designs.First(d => !d.Deleted));
+        DropAmmoWithoutGun(forces);
         // A new name, the same numbers.
-        var spec = new GroundDesignSpec("", _species!, _parts, 0);
+        var spec = Spec("");
         if (_shown == null || !Same(_shown, spec))
         {
-            _shown = spec with { Components = _parts.ToList() };
+            _shown = spec;
             _stats = client.PreviewGroundDesign(_shown);
         }
 
@@ -95,16 +98,28 @@ internal sealed class GroundUnitDesigner
     public void Open(string design, GroundForcesView forces)
     {
         if (design != _from && forces.Designs.FirstOrDefault(d => d.Id == design) is { } found)
-            StartFrom(found, forces);
+            StartFrom(found);
     }
 
-    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components);
+    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components) && a.AmmoPickedFor.SequenceEqual(b.AmmoPickedFor);
 
-    /// <summary>All but the rounds: those come with the guns.</summary>
-    void StartFrom(GroundDesignView design, GroundForcesView forces)
+    /// <summary>What is on the table now.</summary>
+    GroundDesignSpec Spec(string name) => new(name, _species!, _parts.ToList(), 0) { AmmoPickedFor = _ammoPicked.ToList() };
+
+    /// <summary>The ammunition of a gun goes with it when it is taken off.</summary>
+    void DropAmmoWithoutGun(GroundForcesView forces)
+    {
+        var guns = forces.Components.Where(c => c.Kind == GroundPartKind.Gun && _parts.Contains(c.Id)).ToList();
+        _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && c.ComesWithGun) && !guns.Any(g => g.Ammunition.Contains(p)));
+        _ammoPicked.RemoveWhere(g => !_parts.Contains(g));
+    }
+
+    /// <summary>With the ammunition that it has.</summary>
+    void StartFrom(GroundDesignView design)
     {
         _species = design.Species;
-        _parts = design.Components.Where(c => !forces.Components.Any(k => k.Id == c && k.ComesWithGun)).ToList();
+        _parts = design.Components.ToList();
+        _ammoPicked.Clear();
         _name = "";
         _saved = "";
         _from = design.Id;
@@ -116,14 +131,14 @@ internal sealed class GroundUnitDesigner
     {
         int kind = Soldier ? 0 : 1;
         if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species != "" == (kind == 0)) is { } first)
-            StartFrom(first, forces);
+            StartFrom(first);
         Kit.SameLineIfFits(220, 12);
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-from", forces.Designs.FirstOrDefault(d => d.Id == _from) is { } from ? "From: " + from.Name : "Start from a design..."))
         {
             foreach (var design in forces.Designs.Where(d => !d.Deleted && d.Species != "" == Soldier))
                 if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))
-                    StartFrom(design, forces);
+                    StartFrom(design);
             ImGui.EndCombo();
         }
         Kit.Tip("Puts a copy of a design on the table, to change. The design itself stays as it is.");
@@ -151,7 +166,8 @@ internal sealed class GroundUnitDesigner
                     // One pair of field glasses is enough, but supplies add up.
                     Part(component, choice, one, once && component.SupplyPoints <= 0);
                 if (part == GroundPartKind.Gun)
-                    Kit.Small("Ammunition comes with it, as much as there is room for.");
+                    foreach (var ammo in _stats.Ammo)
+                        Ammunition(ammo);
                 if (part == GroundPartKind.Equipment)
                     foreach (var stat in _stats.Stats.Where(s => s.Section == "Equipment" && s.Name is "A soldier can carry" or "Room left for"))
                         Kit.Wrapped($"{stat.Name}: {stat.Value}.", Kit.Muted, Kit.SmallPx);
@@ -211,6 +227,56 @@ internal sealed class GroundUnitDesigner
             _saved = "";
     }
 
+    /// <summary>How much ammunition of each kind a gun has, with a slider for each.</summary>
+    void Ammunition(GroundAmmoView ammo)
+    {
+        static string Weight(double kg) => kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.##} t";
+        static string Space(double m3) => m3 > 0 ? $", {m3:0.00} m\u00b3" : "";
+        string Lasts(int rounds) => $"{ammo.BeatsOf(rounds):0.#} beats";
+        Kit.Eyebrow("Ammunition: " + ammo.GunName);
+        Kit.BeginCard("ammo-" + ammo.GunId, padding: 12);
+        foreach (var pack in ammo.Packs)
+        {
+            Kit.Label(pack.Name, pack.Count > 0 ? Kit.Text : Kit.Muted);
+            Kit.Tip($"{pack.Round}: {pack.RoundsEach} in each, {Weight(pack.MassKg)}{Space(pack.SpaceM3)}. The standard load has {pack.Standard}.");
+            int count = pack.Count, most = Math.Max(pack.Most, pack.Count);
+            ImGui.BeginDisabled(most == 0);
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (DotSlider.SliderInt("##ammo-" + pack.Id, ref count, 0, Math.Max(most, 1), "%d", ImGuiSliderFlags.AlwaysClamp))
+                SetAmmo(ammo, pack.Id, count);
+            ImGui.EndDisabled();
+            string has = pack.Count == 0 ? "None" : $"{pack.Rounds} rounds, {Lasts(pack.Rounds)}, {Weight(pack.Count * pack.MassKg)}{Space(pack.Count * pack.SpaceM3)}";
+            if (pack.Count > pack.Most)
+                Kit.Wrapped($"{has}. Too many: {(pack.Most == 0 ? "none fits" : $"{pack.Most} would fit")} with all the rest.", Kit.Danger, Kit.SmallPx);
+            else if (pack.Count == pack.Most && pack.Most < GroundAmmoPackView.MostShown)
+                Kit.Wrapped($"{has}. There is no room for {(pack.Count == 0 ? "any" : "more")}.", Kit.Warning, Kit.SmallPx);
+            else
+                Kit.Wrapped(has + ".", Kit.Muted, Kit.SmallPx);
+        }
+        Kit.Wrapped($"Together {ammo.Rounds} rounds, {Weight(ammo.MassKg)}{Space(ammo.SpaceM3)}: {Lasts(ammo.Rounds)} of steady fire, {ammo.BeatsOf(ammo.Rounds) * ammo.BeatMinutes:0} minutes.", ammo.Rounds > 0 ? Kit.Text : Kit.Danger, Kit.SmallPx);
+        Kit.Tip($"A beat of a fight is {ammo.BeatMinutes:0.#} minutes, and the gun fires {ammo.RoundsPerBeat:0.#} aimed rounds in it. It fires fewer when it moves or is under fire, and its ammunition then lasts longer.");
+        if (_stats.AmmoRoom.Length > 0)
+            Kit.Wrapped(_stats.AmmoRoom, Kit.Muted, Kit.SmallPx);
+        if (Kit.Button("Standard load##" + ammo.GunId, height: 26, px: Kit.SmallPx, enabled: ammo.Packs.Any(p => p.Count != p.Standard)))
+        {
+            // As a gun that was just put on: as much of it as finds room.
+            _parts.RemoveAll(p => ammo.Packs.Any(k => k.Id == p));
+            _ammoPicked.Remove(ammo.GunId);
+            _saved = "";
+        }
+        Kit.EndCard();
+    }
+
+    /// <summary>The gun keeps what it has of the other kinds, also when that was its standard load until now.</summary>
+    internal void SetAmmo(GroundAmmoView ammo, string pack, int count)
+    {
+        _parts.RemoveAll(p => ammo.Packs.Any(k => k.Id == p));
+        foreach (var kind in ammo.Packs)
+            _parts.AddRange(Enumerable.Repeat(kind.Id, kind.Id == pack ? count : kind.Count));
+        _ammoPicked.Add(ammo.GunId);
+        _saved = "";
+    }
+
     // ----- what they make -----
 
     void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
@@ -234,7 +300,7 @@ internal sealed class GroundUnitDesigner
         bool ready = _stats.Problem.Length == 0 && _name.Trim().Length > 0;
         if (Kit.Button("Save the design", Kit.Tone.Primary, Kit.Glyph.Check, enabled: ready && _saved.Length == 0))
         {
-            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, new GroundDesignSpec(_name, _species!, _parts.ToList(), 0)));
+            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, Spec(_name)));
             order(saving);
             saving.ContinueWith(s => _saved = s.Result.Accepted ? s.Result.CommandId ?? "" : "", TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
         }

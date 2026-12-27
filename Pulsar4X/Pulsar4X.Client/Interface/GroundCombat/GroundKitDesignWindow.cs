@@ -233,7 +233,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             }.Where(row => row.Item2.Length > 0));
             ImGui.NewLine();
             if (kit.ComesWithGun)
-                PlainText.Wrapped("It comes with its weapon, as much as there is room for.");
+                PlainText.Wrapped("A unit gets it with its weapon. How much is set in the Ground Unit Designer.");
             if (ImGui.Button("Open Ground Unit Designer"))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
         }

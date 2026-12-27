@@ -45,7 +45,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     Game? _game;
     string _engine = "";
     string _species = "";
-    List<string> _parts = new();
+    List<string> _parts = new(), _ammoPicked = new();
     GroundDesignPreview? _preview;
     string _problem = "";
 
@@ -83,9 +83,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         if (GameLifecycle.Instance?.Game is not { } game)
             return;
         string engine = game.Settings.DamageEngineId ?? "";
-        if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components))
+        if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor))
         {
-            (_game, _engine, _species, _parts) = (game, engine, spec.Species, spec.Components.ToList());
+            (_game, _engine, _species, _parts, _ammoPicked) = (game, engine, spec.Species, spec.Components.ToList(), spec.AmmoPickedFor.ToList());
             _preview = game.GroundCombat.Preview(game.GroundCombat.Draft(spec), out _problem);
             ClearShot();
         }
@@ -404,7 +404,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         if (_game == null || !_game.StartingGameData.GroundDesigns.TryGetValue(_against, out var other))
             return null;
-        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1));
+        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1) { AmmoPickedFor = _ammoPicked });
         var (shooter, target) = _way == 0 ? (other, mine) : (mine, other);
         return (target, _game.GroundCombat.RoundsOf(shooter));
     }

@@ -57,8 +57,12 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   armour goes on in the order picked, the last one outermost.
 - `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
   at most. A soldier has one weapon, or none with the gear of a medic or a mechanic. A component without a size is one for soldiers.
-- **Ammunition comes with the gun.** The player picks no rounds. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
-  go in as there is room for (`GroundDesigner.Draft`). A design in the mod data that lists ammunition for a gun keeps just that.
+- **Ammunition comes with the gun**, and a slider for each kind sets how much. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
+  go in as there is room for (`GroundDesigner.Draft`). A design that lists ammunition for a gun keeps just that, so what the sliders say is saved as
+  components like any other. While one is on the table, `GroundDesignSpec.AmmoPickedFor` names the guns whose sliders were moved: one of those with
+  nothing in it stays empty, and cannot be saved. The designer shows rounds, weight, space and beats of steady fire (`GroundAmmoView`).
+- A vehicle takes the ammunition its bays have room for. What a soldier has on top of the standard load counts towards the 25 kg of equipment below, by
+  weight only. A soldier is no slower for it, since all on foot go at one speed.
 - **Equipment** is one list of items that any unit can take along, whatever its chassis. What an item does is in its data, and one can do several:
 
   | Item | For | Spots (`SpotsShare`) | Directs fire (`Observer`) | Supply points (`SupplyPoints`) | Weight |
