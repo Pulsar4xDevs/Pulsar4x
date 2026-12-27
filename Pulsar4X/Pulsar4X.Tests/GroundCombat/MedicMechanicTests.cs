@@ -256,7 +256,7 @@ public class MedicMechanicTests
             var field = Field(care);
             var groups = new List<GroupState>
             {
-                With(field, 1, "rifle-section", new GroupMembers("rifle-soldier", GroundCondition.NoEffect, 1), new GroupMembers("rifle-soldier", GroundCondition.Out | GroundCondition.CrewHurt, wounded - 4),
+                With(field, 1, "rifle-section", new GroupMembers("rifle-soldier", GroundCondition.NoEffect, 1), new GroupMembers("rifle-soldier", GroundCondition.Out | GroundCondition.CrewHurt | GroundCondition.CarriedOff, wounded - 4),
                     new GroupMembers("rifle-soldier", GroundCondition.Out | GroundCondition.Stabilised, 4), new GroupMembers("rifle-soldier", GroundCondition.Out, 5)),
                 With(field, 2, "tank-squad", new GroupMembers("tank", GroundCondition.NoEffect, 1), new GroupMembers("tank", GroundCondition.MobilityOut, 1), new GroupMembers("tank", GroundCondition.WeaponOut, 1),
                     new GroupMembers("tank", GroundCondition.Out | GroundCondition.Stabilised, 1), new GroupMembers("tank", GroundCondition.Out, 1)),

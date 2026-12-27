@@ -389,7 +389,9 @@ public sealed class GroundBattle
             var members = new List<GroupMembers>();
             foreach (var m in g.Members)
             {
-                bool leaves = (m.Condition & GroundCondition.Out) == 0 && m.Condition != GroundCondition.NoEffect && runner.PieceOf(m.DesignId).IsPerson;
+                bool person = runner.PieceOf(m.DesignId).IsPerson;
+                // The wounded who are still up, and those whom a medic kept alive in the clash.
+                bool leaves = person && m.Condition != GroundCondition.NoEffect && ((m.Condition & GroundCondition.Out) == 0 || (m.Condition & GroundCondition.Stabilised) != 0);
                 // Carried off, and looked after tonight like those the medics kept alive; those carried off on earlier nights are not looked after again.
                 members.Add(leaves ? m with { Condition = m.Condition | GroundCondition.Out | GroundCondition.CarriedOff | GroundCondition.Stabilised } : m);
                 if (leaves)
