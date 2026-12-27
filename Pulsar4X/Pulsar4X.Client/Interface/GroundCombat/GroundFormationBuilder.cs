@@ -102,14 +102,14 @@ internal sealed class GroundFormationBuilder
         Kit.Tip("A company, a battalion, an army: groups and other formations under one name.");
         // One's own first: under all those of the game data they would be out of sight.
         foreach (var formation in forces.Formations.OrderBy(f => !f.Yours))
-            if (Row("formation-" + formation.Id, formation.Name, formation.Yours, WithSpeed(SpeedOf(forces, formation), Contents(forces, formation.Groups, formation.Formations)), _formation && _id == formation.Id))
+            if (Row("formation-" + formation.Id, formation.Name, formation.Yours, WithSpeed(SpeedsOf(forces, formation), Contents(forces, formation.Groups, formation.Formations)), _formation && _id == formation.Id))
                 Open(formation);
         Kit.Eyebrow("Groups");
         if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(false, "", "", new(), new());
         Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
         foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted).OrderBy(g => !g.Yours))
-            if (Row("group-" + group.Id, group.Name, group.Yours, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
+            if (Row("group-" + group.Id, group.Name, group.Yours, WithSpeed(SpeedsOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
                 Open(group);
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -135,6 +135,39 @@ internal sealed class GroundFormationBuilder
     /// <summary>That of its slowest group.</summary>
     internal static string SpeedOf(GroundForcesView forces, GroundFormationView formation)
         => Speed(forces.Slowest(forces.GroupDesigns.Where(g => formation.AllGroups.ContainsKey(g.Id)).SelectMany(g => g.Units.Keys))?.SpeedMs);
+
+    /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 300 km a day".</summary>
+    internal static string SpeedsOf(GroundForcesView forces, GroundGroupDesignView group)
+        => Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
+
+    internal static string SpeedsOf(GroundForcesView forces, GroundFormationView formation)
+        => Both(SpeedOf(forces, formation), MapSpeed(forces, GroundMarch.Of(forces, formation.AllGroups)));
+
+    static string Both(string fight, string map) => fight.Length > 0 && map.Length > 0 ? $"{fight}, {map}" : fight + map;
+
+    /// <summary>How fast an army of these groups marches on the map, as "300 km a day"; empty for none.</summary>
+    static string MapSpeed(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
+        => groups.Count > 0 ? $"{GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0} km a day" : "";
+
+    /// <summary>
+    /// The line on the map travel of an army of these groups, with why it walks when it does: a group of soldiers with no transport that has
+    /// seats for all of it, a group of soldiers and vehicles together, or guns with no vehicle with an engine to tow them.
+    /// </summary>
+    static string MapTravel(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
+    {
+        string line = $"Map travel: {MapSpeed(forces, groups)}";
+        if (forces.MountedMarchKmPerDay > 0 && GroundMarch.AllRide(groups))
+            return line + ", as everybody rides or drives.";
+        var pairs = GroundMarch.Pairs(groups);
+        var why = new List<string>();
+        if (groups.Where(g => g.OnFoot > 0 && !pairs.ContainsKey(g.Id)).Sum(g => g.OnFoot) is var walking && walking > 0)
+            why.Add($"{walking} soldiers have no transport with seats for all of their group");
+        if (groups.Any(g => g.SoldiersAmongVehicles))
+            why.Add("a group of soldiers and vehicles together walks");
+        if (groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
+            why.Add("there are guns with no vehicle with an engine to tow them");
+        return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
+    }
 
     internal static string WithSpeed(string speed, string text) => speed.Length > 0 ? $"{speed}  ·  {text}" : text;
 
@@ -173,6 +206,10 @@ internal sealed class GroundFormationBuilder
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
             if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
+            // As an army of all its groups, each as many times as it is in it.
+            var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
+            if (marching.Count > 0)
+                Kit.Wrapped(MapTravel(forces, GroundMarch.Of(forces, marching)), Kit.Text, Kit.SmallPx);
             if (number > most)
                 Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
         }
@@ -189,6 +226,8 @@ internal sealed class GroundFormationBuilder
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
                 Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
             }
+            if (people + vehicles > 0)
+                Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);
         }
         if (problem.Length == 0 && _name.Trim().Length == 0)
             problem = "Give it a name to save it.";

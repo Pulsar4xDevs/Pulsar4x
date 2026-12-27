@@ -170,4 +170,69 @@ public partial class ArmyTests
             panelWidth.SetValue(null, widthBefore);
         }
     }
+
+    [Test]
+    public void GroupsAndFormationsShowTheMapTravelSpeedOfAnArmyRaisedFromThem()
+    {
+        var world = new World(_start);
+        world.Game.Settings.FreeArmies = true;
+        var (made, session) = Client(world, "Red home");
+        using var server = made;
+        int red = world.Colony("Red home").FactionOwnerID, home = world.Colony("Red home").Id;
+        string Saved(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        string riders = Saved(new SaveGroundGroupCommand(red, new GroundGroupSpec("", "Riders", new Dictionary<string, int> { ["rifle-soldier"] = 8, ["troop-truck"] = 1 })));
+        string carried = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Carried", new Dictionary<string, int> { ["rifle-section"] = 2, ["troop-carrier-squad"] = 1 }, _none)));
+        string tooMany = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Too many", new Dictionary<string, int> { ["rifle-section"] = 3, ["troop-carrier-squad"] = 1 }, _none)));
+        string nested = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Nested", new Dictionary<string, int> { ["tank-squad"] = 1 }, new Dictionary<string, int> { [carried] = 1 })));
+
+        var forces = server.GetGroundForces(session);
+        var rules = world.Game.GroundCombat.Rules.Battle!;
+        Assert.That((forces.MarchKmPerDay, forces.MountedMarchKmPerDay), Is.EqualTo((rules.MarchKmPerDay, rules.MountedMarchKmPerDay)));
+        Assert.That(forces.MountedMarchKmPerDay, Is.GreaterThan(forces.MarchKmPerDay));
+
+        // What an army of these groups marches at, once it is raised.
+        double Raised(string name, Dictionary<string, int> groups)
+        {
+            Assert.That(server.SubmitCommand(session, new RaiseArmyCommand(home, name, groups, GroundPosture.Defend)).Accepted, Is.True);
+            return server.GetGroundForces(session).Armies.Single(a => a.Name == name).KmPerDay;
+        }
+        double RaisedFormation(string name, string formation)
+            => Raised(name, forces.Formations.Single(f => f.Id == formation).AllGroups.ToDictionary(g => g.Key, g => (int)g.Value));
+
+        var expected = new Dictionary<string, double>
+        {
+            ["rifle-section"] = rules.MarchKmPerDay, ["tank-squad"] = rules.MountedMarchKmPerDay, ["troop-carrier-squad"] = rules.MountedMarchKmPerDay,
+            ["anti-tank-gun-team"] = rules.MarchKmPerDay, ["medical-team"] = rules.MarchKmPerDay, [riders] = rules.MarchKmPerDay,
+        };
+        foreach (var (group, km) in expected)
+        {
+            var design = forces.GroupDesigns.Single(g => g.Id == group);
+            Assert.That(GroundMarch.KmPerDay(GroundMarch.Of(forces, new Dictionary<string, long> { [group] = 1 }), forces.MarchKmPerDay, forces.MountedMarchKmPerDay), Is.EqualTo(km), group);
+            Assert.That(Raised("Army of " + group, new Dictionary<string, int> { [group] = 1 }), Is.EqualTo(km), group);
+            Assert.That(GroundFormationBuilder.SpeedsOf(forces, design), Does.EndWith($", {km:0} km a day"), group);
+        }
+
+        var formations = new Dictionary<string, double>
+        {
+            ["mechanised-company"] = rules.MountedMarchKmPerDay, ["motorised-company"] = rules.MountedMarchKmPerDay, ["tank-company"] = rules.MountedMarchKmPerDay,
+            ["rifle-company"] = rules.MarchKmPerDay, [carried] = rules.MountedMarchKmPerDay, [tooMany] = rules.MarchKmPerDay, [nested] = rules.MountedMarchKmPerDay,
+        };
+        foreach (var (formation, km) in formations)
+        {
+            var view = forces.Formations.Single(f => f.Id == formation);
+            Assert.That(RaisedFormation("Army of " + formation, formation), Is.EqualTo(km), formation);
+            Assert.That(GroundMarch.KmPerDay(GroundMarch.Of(forces, view.AllGroups), forces.MarchKmPerDay, forces.MountedMarchKmPerDay), Is.EqualTo(km), formation);
+            Assert.That(GroundFormationBuilder.SpeedsOf(forces, view), Does.EndWith($", {km:0} km a day"), formation);
+        }
+
+        // Nothing in it: no speed, and no error.
+        Assert.That(GroundMarch.Of(forces, new Dictionary<string, long>()), Is.Empty);
+        Assert.That(GroundFormationBuilder.SpeedsOf(forces, new GroundFormationView("none", "None", true, _none, _none, new Dictionary<string, long>())), Is.Empty);
+    }
+
 }

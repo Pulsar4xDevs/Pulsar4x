@@ -598,7 +598,7 @@ namespace Pulsar4X.Client
                     OpenDesigner(DesignTabs.GroundGroup, null);
                 return;
             }
-            GroundTiles("ground-group-", groups, g => g.Id, g => g.Name, TypeOf, g => GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedOf(forces, g), GroundFormationBuilder.Contents(forces, g)), DesignTabs.GroundGroup,
+            GroundTiles("ground-group-", groups, g => g.Id, g => g.Name, TypeOf, g => GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, g), GroundFormationBuilder.Contents(forces, g)), DesignTabs.GroundGroup,
                 "It cannot be deleted while an army, a battle or a formation has it.", (faction, id) => new DeleteGroundFormationCommand(faction, id), g => g.Yours);
         }
 

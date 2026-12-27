@@ -34,6 +34,10 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     /// <summary>The slowest of some unit designs, by id: a group of them stays together, at its speed. Null when there is none of them.</summary>
     public GroundDesignView? Slowest(IEnumerable<string> units) => Designs.Where(d => units.Contains(d.Id)).MinBy(d => d.SpeedMs);
 
+    /// <summary>How fast an army marches on the map when some of it walks, and when everybody rides or drives, in km a day.</summary>
+    public double MarchKmPerDay { get; init; }
+    public double MountedMarchKmPerDay { get; init; }
+
     /// <summary>The names of the goods that armies cost, by cargo id.</summary>
     public IReadOnlyDictionary<string, string> GoodNames { get; init; } = new Dictionary<string, string>();
 }
@@ -207,6 +211,10 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public bool Deleted { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
+    /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
+    public int Seats { get; init; }
+    /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
+    public bool HasEngine { get; init; }
 }
 
 /// <summary>A design as a player has put it together.</summary>

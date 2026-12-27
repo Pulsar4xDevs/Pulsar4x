@@ -561,11 +561,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Eyebrow("Its formations");
         foreach (var formation in forces.Formations)
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
-                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most);
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most);
         Kit.Eyebrow("Its other groups");
         foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted))
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
-                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most);
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
             _view = View.Formations;
 
