@@ -446,6 +446,9 @@ namespace Pulsar4X.Client
 
             if(ShowNoDesigns)
             {
+                DrawDesignSidebar();
+                ImGui.SameLine();
+                ImGui.SetCursorPosY(top);
                 if (!_embedded)
                 {
                     DisplayExistingDesigns();
@@ -539,8 +542,11 @@ namespace Pulsar4X.Client
             var style = ImGui.GetStyle();
             float leftWidth = Math.Clamp(content.X * 0.2f, Styles.LeftColumnWidth + 2 * style.WindowPadding.X, 300f);
             float rightWidth = Math.Clamp(content.X * 0.3f, 300f, 480f);
-            float middleWidth = Math.Max(120f, content.X - leftWidth - rightWidth - 2 * style.ItemSpacing.X);
+            float sidebarWidth = DesignerSidebar.Width(content.X);
+            float middleWidth = Math.Max(120f, content.X - sidebarWidth - leftWidth - rightWidth - 3 * style.ItemSpacing.X);
 
+            DrawDesignSidebar();
+            ImGui.SameLine();
             if (ImGui.BeginChild("designer-left", new Vector2(leftWidth, content.Y), ImGuiChildFlags.Borders))
                 LeftTabs();
             ImGui.EndChild();
@@ -552,6 +558,147 @@ namespace Pulsar4X.Client
             if (ImGui.BeginChild("designer-right", new Vector2(rightWidth, content.Y), ImGuiChildFlags.Borders))
                 RightTabs(statSections);
             ImGui.EndChild();
+        }
+
+        readonly DesignFilterWidget _startFilter = new(), _shipListFilter = new();
+
+        sealed record ShipStart(string Id, string Name, string Type, string Description);
+
+        static readonly ShipStart[] ShipStarts =
+        {
+            new("new-ship", "New Ship", "Ship", "Start a new ship design from nothing."),
+            new("new-station", "New Station", "Station", "Start a new station design from nothing: a station goes nowhere, and is offered the orbital facilities."),
+        };
+
+        /// <summary>
+        /// The Ground Kit Designer's sidebar, for ships: starting points on top (ships have no templates), and every saved ship
+        /// and station design under them. A click on a saved design loads it, asking first if the open design has unsaved changes.
+        /// </summary>
+        void DrawDesignSidebar()
+        {
+            var room = ImGui.GetContentRegionAvail();
+            DesignerSidebar.Draw("ship-sidebar", new Vector2(DesignerSidebar.Width(room.X), room.Y), DrawShipStarts, DrawAllShips);
+        }
+
+        void DrawShipStarts()
+        {
+            DisplayHelpers.Header("Start a Design",
+                "Ships have no templates: a design starts from nothing, as a ship or as a station.\n\n" +
+                "Pick one to start a new design, or pick a saved design below to edit it or copy it.");
+            _startFilter.Draw("##ship-start-filter", ShipStarts, s => new DesignFilterEntry(s.Name, "", s.Type, s.Description), out var filtered);
+            foreach (var start in filtered)
+            {
+                bool station = start.Id == "new-station";
+                bool selected = _editingNewDesign && SelectedExistingDesignID.IsNullOrEmpty() && SelectedDesignStation == station && !ShowNoDesigns;
+                if (ImGui.Selectable(start.Name + "###ship-start-" + start.Id, selected))
+                    RequestIfClean(() => StartNewDesign(station));
+                DisplayHelpers.DescriptiveTooltip(start.Name, start.Type, start.Description);
+            }
+        }
+
+        /// <summary>A new design, as a ship or as a station. A fresh design is not marked as changed by being made a station.</summary>
+        void StartNewDesign(bool station)
+        {
+            CreateNewDesign();
+            if (station && _workingDesign != null)
+            {
+                SelectedDesignStation = true;
+                SelectedDesignTanker = false;
+                _workingDesign.Station = true;
+                _showLivery = !OnSections;
+                DesignChanged = true;
+            }
+        }
+
+        static DesignFilterEntry DescribeShipDesign(ShipDesign design)
+        {
+            string kind = design.Station ? "Station" : "Ship";
+            return new DesignFilterEntry(design.Name, new[] { kind, DesignerSidebar.IsCustomDesign(design.UniqueID) ? "Your own" : "Stock design" }, kind)
+            {
+                IsObsolete = design.IsObsolete,
+            };
+        }
+
+        void DrawAllShips()
+        {
+            DisplayHelpers.Header("All Ships",
+                "Every saved ship and station design. Click one to edit it.\n" +
+                "Designs of your own are green; designs that came with the game data are white.\n" +
+                "Right-click a design to delete it, or to mark it obsolete or current. An obsolete design\n" +
+                "is not offered for new production; ships already built keep working.");
+            var all = _factionInfoDB.ShipDesigns.Values.ToList();
+            _shipListFilter.Draw("##ship-list-filter", all, DescribeShipDesign, out var filtered);
+            filtered.Sort((a, b) =>
+            {
+                int c = DesignerSidebar.IsCustomDesign(b.UniqueID).CompareTo(DesignerSidebar.IsCustomDesign(a.UniqueID));
+                if (c == 0) c = a.Station.CompareTo(b.Station);
+                return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCulture);
+            });
+            foreach (var design in filtered)
+            {
+                string designID = design.UniqueID;
+                bool isSelected = designID.Equals(SelectedExistingDesignID);
+                bool obsolete = design.IsObsolete;
+                bool prototype = design.DesignVersion == 0;
+                string label = ObsoleteDesignUi.Label(isSelected ? ShipDesignUi.DirtyName(design.Name, _dirty) : design.Name, obsolete);
+                string versionText = prototype ? "P" : design.DesignVersion.ToString();
+                bool custom = DesignerSidebar.IsCustomDesign(designID);
+                bool tint = obsolete || custom;
+                if (tint)
+                    ImGui.PushStyleColor(ImGuiCol.Text, obsolete ? Styles.DescriptiveColor : Styles.GoodColor);
+                if (ImGui.Selectable(label + "###ship-sidebar-design-" + designID, isSelected) && !isSelected)
+                {
+                    string id = designID;
+                    RequestIfClean(() => Select(_factionInfoDB.ShipDesigns[id]));
+                }
+                if (tint)
+                    ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip((design.Station ? "Station" : "Ship") + ", version " + versionText + (custom ? ", your own design" : ", from the game data"));
+
+                if (ImGui.BeginPopupContextItem())
+                {
+                    if (ImGui.MenuItem("Delete###sidebar-delete-" + designID))
+                    {
+                        SubmitCommand(new DeleteShipDesignCommand(_uiState.GameClient!.Session.FactionId, designID),
+                            _ =>
+                            {
+                                SelectedExistingDesignID = String.Empty;
+                                RefreshExistingClasses();
+                            });
+                    }
+                    if (ImGui.MenuItem(ObsoleteDesignUi.ToggleLabel(obsolete) + "###sidebar-obsolete-" + designID))
+                    {
+                        string id = designID;
+                        bool nowObsolete = !obsolete;
+                        SubmitCommand(ObsoleteDesignUi.ToggleShip(_uiState.GameClient!.Session.FactionId, id, obsolete),
+                            result =>
+                            {
+                                if (!result.Accepted)
+                                    return;
+                                if (id.Equals(SelectedExistingDesignID))
+                                {
+                                    if (nowObsolete && _hideObsoleteDesigns)
+                                        SelectedExistingDesignID = String.Empty;
+                                    else
+                                        SelectedDesignObsolete = nowObsolete;
+                                }
+                                RefreshExistingClasses();
+                            });
+                    }
+                    ImGui.EndPopup();
+                }
+            }
+
+            ImGui.Separator();
+            if (ImGui.Button("Create New Design###sidebar-create-new"))
+                RequestIfClean(CreateNewDesign);
+            bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
+            if (!canCopy) ImGui.BeginDisabled();
+            ImGui.SameLine();
+            if (ImGui.Button("Copy Design###sidebar-copy") && canCopy)
+                CopySelectedDesign();
+            if (!canCopy) ImGui.EndDisabled();
         }
 
         /// <summary>The parts on offer and the existing designs, as two tabs.</summary>
