@@ -639,6 +639,12 @@ public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyLi
 /// <summary>Turns the surface link (<see cref="SurfaceLinkView"/>) of the station <c>TargetEntityId</c> on or off.</summary>
 public sealed record SetSurfaceLinkCommand(int TargetEntityId, bool Enabled) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Pauses or resumes the farms of the colony <c>TargetEntityId</c> (<see cref="PassiveFarmView.Paused"/>). Paused farms grow
+/// no food and take no water or power. Rejected for a colony without farms.
+/// </summary>
+public sealed record SetFarmsPausedCommand(int TargetEntityId, bool Paused) : GameCommand(TargetEntityId);
+
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
 

@@ -495,13 +495,21 @@ namespace Pulsar4X.Energy
         /// <summary>
         /// One facility's draw, kW: a production line's from <see cref="ProductionDraw_kW"/>; a lab,
         /// mine or construction office its nameplate working and <see cref="IdleShare"/> of it idle;
-        /// anything else its nameplate. Damaged facilities draw in proportion to their health.
+        /// anything else its nameplate. Damaged facilities draw in proportion to their health. A farm line draws nothing while
+        /// the colony's farms are paused (<see cref="ColonyNeeds.FarmsPaused"/>).
         /// </summary>
         internal static double FacilityDraw_kW(Entity colonyEntity, Pulsar4X.Industry.IndustryAbilityDB? industry,
             ComponentDesign design, ComponentInstance facility, double nameplatePerUnit_kW, double infraEfficiency, double energyFactor)
         {
-            if (industry != null && industry.ProductionLines.ContainsKey(facility.UniqueID))
+            if (industry != null && industry.ProductionLines.TryGetValue(facility.UniqueID, out var line))
+            {
+                // Paused farms (a line that only farms) take nothing from the plants or the batteries.
+                string agriculture = ColonyNeeds.Agriculture(colonyEntity);
+                if (line.IndustryTypeRates.Count > 0 && line.IndustryTypeRates.Keys.All(type => type == agriculture)
+                    && ColonyNeeds.FarmsPaused(colonyEntity))
+                    return 0;
                 return ProductionDraw_kW(industry, facility, nameplatePerUnit_kW, infraEfficiency, energyFactor);
+            }
             double nameplate = nameplatePerUnit_kW * Math.Clamp((double)facility.HealthPercent, 0, 1);
             if (IdleShare(colonyEntity, design, facility) is double share)
                 return nameplate * share;
