@@ -145,6 +145,8 @@ namespace Pulsar4X.Client
         public Pulsar4X.Api.Mesh3D? Shuttles;
         /// <summary>A plate's colour by its place in the model's list, instead of <see cref="HullColour"/>'s; null: none.</summary>
         public Func<int, Vector3>? PlateColour;
+        /// <summary>A module's own colour by its slot, instead of that of its category; null, or null for a slot: none.</summary>
+        public Func<string, Vector3?>? ModuleColour;
         /// <summary>Which plates, by their place in the model's list, are left out; null: none.</summary>
         public Func<int, bool>? PlateHidden;
         /// <summary>
@@ -712,7 +714,8 @@ namespace Pulsar4X.Client
                 var m = model.Modules[i];
                 var (health, flash) = modules.TryGetValue(m.SlotId, out var st) ? st : (1f, 0f);
                 bool destroyed = health <= 0f;
-                var col = DamageColour(m.Category, health, destroyed);
+                var own = opt.ModuleColour?.Invoke(m.SlotId);
+                var col = own ?? DamageColour(m.Category, health, destroyed);
                 uint edgeColour = Rgba(col.X, col.Y, col.Z, 0.9f);
                 if (flash > 0f)
                     col = Vector3.Lerp(col, new Vector3(1f, 1f, 0.75f), flash);
@@ -736,7 +739,7 @@ namespace Pulsar4X.Client
                     if (chunk.Facing.Length < mesh.Tris.Length)
                         chunk.Facing = new bool[mesh.Tris.Length];
                     var facing = chunk.Facing;
-                    var contentsBase = health < 0.999f ? col : CategoryColour(m.Category);
+                    var contentsBase = own != null || health < 0.999f ? col : CategoryColour(m.Category);
                     for (int k = 0; k < mesh.Tris.Length; k++)
                     {
                         facing[k] = Vector3.Dot(mesh.Normals[k], eye - mesh.Centres[k]) > 0f;

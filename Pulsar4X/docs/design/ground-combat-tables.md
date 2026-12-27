@@ -37,6 +37,8 @@ The player picks components; Pulsar places them. The rules are all in `GroundPla
 - A bay fills from its front: across, then the next row back, then the next layer up. Rows stand centred.
 - What does not fit is an error that names the component.
 
+That is for a hull of the game data. The parts of a [custom hull](#custom-hulls) have no bays, and the player can move them.
+
 A new vehicle is a new Hull component with its bays, and needs no code. Worn armour goes over a soldier's skin in the order selected, the
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
@@ -114,6 +116,33 @@ plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_Save
 | Limb plates | 14 % | 0 % | 40 % |
 | Rifle plates (whole front and back) | 3 % | 0 % | 7 % |
 
+- **Designed for.** Above the stats the player picks a planet or moon (`GroundWorlds`): the faction's homeworld first, then its other worlds, an Earth-like
+  world, a moon without air, and all it knows with solid ground. The section "On ..." says how the design does there. An aircraft: whether it flies, what it lifts
+  against its weight, its munitions, radius, speed and air. A vehicle: weight, power to weight, ground pressure (estimated from the size of its tracks and
+  wheels) and whether its engine gets oxygen. It is a preview only: it is not saved, and changes no battle. Battles use gravity for aircraft and falling
+  shells; for vehicles only the oxygen counts, not gravity or ground pressure, and the stats say so.
+
+### Custom hulls
+
+A vehicle can have a hull of its own instead of a chassis: *Custom hull* at the top of the chassis, which keeps the parts that are on the table, or
+*Vehicle with a custom hull* above the saved designs, which begins with nothing. The player picks parts and how many, `GroundHullLayout` arranges them, the player moves what
+they like, and `GroundHullWrap` puts the armour round it.
+
+- **Arranging.** Tracks and wheels low at the flanks, driver in front, ammunition low in the middle, engine at the rear, or in front when it carries people or cargo.
+  With *Turret* the main gun and its crew are on top; with *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
+  sides, bombs and missiles below. The same parts are always arranged in the same way.
+- **Moving.** A part is picked in the list or by a click in the picture, and moved with figures, step buttons, or its arrows in the picture. X is to the
+  front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the
+  design cannot be saved. *Re-auto-place* arranges everything anew, and so does another style. A saved design has all of its parts put in place.
+- **Armour.** The hull follows its parts at once: a body with a sloped front, a turret when something stands above the deck, and pods, wings and tail
+  for aircraft. One of `CustomHull.Materials`, with a thickness for each side. The turret has the same thickness as the hull, because the damage
+  engine's plates know the side they face (`HullZone`) and not the block they are on.
+- **Weight.** Surface times thickness times density, and a frame of 35 kg (aircraft 15 kg) for each m². Those make hulls like the stock tanks weigh about
+  what the stock ones do. It costs goods as any hull does. An engine whose data set no limit moves 100 kg for each kW at full speed in such a hull; a heavier vehicle is slower.
+- **What it is.** `GroundDesignBlueprint.CustomHull` holds the player's choices (`GroundCustomHullSpec`) and the finished Hull component. That component is in no
+  list of the game data. `design.PartsIn(data)` has it among the parts, so scenes, tables, battles and prices treat it as any hull. A design without one is as it
+  was, and the rules of custom hulls are not in the key of a table. The faction profile keeps custom hulls too.
+
 ### Groups and formations
 
 *Formations* in the Ground Forces panel, and *Ground Groups* on the Design screen, where each group has a tile (`GroundFormationBuilder`; the
@@ -139,7 +168,7 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
 - **It is what the damage engine shoots at.** `GroundDesignPreview` builds the scene as for the duel tables and lets the engine resolve an
   empty batch of hits on it (`DuelTableSampler.ModelOf`). The replay of that batch holds the engine's own model. A test checks that a shot of the test
   fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
-- **Pulsar still places the parts.** There is nothing to move by hand. A design with something wrong with it shows what does go in.
+- **Pulsar places the parts.** Only those of a [custom hull](#custom-hulls) can be moved, and there the picture opens as a cutaway. A design with something wrong with it shows what does go in.
 - **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material), or see-through.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
@@ -203,7 +232,7 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
   weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0), and a hull of
   `Blocks` needs `DamageCaps.HullFaces` (0.12.0). Any other engine, or one that fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
-- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's, those of [fights inside](ground-combat-interiors.md) and what an army costs), the engine with its
+- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's, those of [fights inside](ground-combat-interiors.md), of custom hulls, and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
 - **Threads.** A cell is one piece of work for one worker, and the engine gets one thread for it. All tables share the same workers
@@ -219,4 +248,5 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - What a design weighs costs goods, time and fuel, but seldom speed: all driven vehicles are as fast as one another, unless one is too heavy for an [engine of the player's own](ground-kit-templates.md#what-an-engine-does-in-a-fight), and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - In a [clash](ground-combat-clash.md) the roof is hit by guided missiles, of troops and from orbit. Shells and other strikes hit vehicles by the blast rules.
+- The turret of a custom hull cannot have plates of its own thickness: that needs plates by block in the damage engine.
 - Not built yet: the disk cache, and starting the sampling on a background thread.

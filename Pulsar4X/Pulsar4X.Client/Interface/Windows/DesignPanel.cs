@@ -558,7 +558,7 @@ namespace Pulsar4X.Client
             }
             var names = forces.Components.Where(c => !c.ComesWithGun).ToDictionary(c => c.Id, c => c.Name);
             GroundTiles("ground-unit-", units, u => u.Id, u => u.Name, TypeOf,
-                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
+                u => (u.CustomHull != null ? "Custom hull, " : "") + string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
                 "Units already raised from it, and groups that have it, keep it.", (faction, id) => new DeleteGroundDesignCommand(faction, id));
         }
 

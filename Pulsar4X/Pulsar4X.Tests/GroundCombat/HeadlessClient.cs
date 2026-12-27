@@ -35,7 +35,7 @@ sealed class HeadlessClient : IDisposable
     /// <summary>Draws the map under the windows, with the renderer.</summary>
     public Action<IntPtr>? Map { get; set; }
 
-    public HeadlessClient(Game game, int factionId)
+    public HeadlessClient(Game game, int factionId, int width = 1360, int height = 860)
     {
         _surfaces.SetValue(null, null);
         // Where the panels are does not hang on the test before: clicks go to places on the screen.
@@ -48,11 +48,11 @@ sealed class HeadlessClient : IDisposable
         SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
         SDL.SetHint("SDL_RENDER_DRIVER", "software");
         Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
-        Assert.That(SDL.CreateWindowAndRenderer("ground", 1360, 860, 0, out _window, out _renderer), Is.True, SDL.GetError());
+        Assert.That(SDL.CreateWindowAndRenderer("ground", width, height, 0, out _window, out _renderer), Is.True, SDL.GetError());
         _context = ImGui.CreateContext();
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
-        io.DisplaySize = new Vector2(1360, 860);
+        io.DisplaySize = new Vector2(width, height);
         io.DeltaTime = 1f / 60;
         _imgui = new ImGuiSDL3Renderer(_renderer);
         Styles.MediumFont = io.Fonts.AddFontFromFileTTF(Path.Combine(TestContext.CurrentContext.TestDirectory, "Resources", "Roboto-Medium.ttf"), 14);

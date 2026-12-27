@@ -40,12 +40,18 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     readonly XRayOptions _options = new() { ShowBulkheads = false };
     readonly XRayCamera _camera = new() { FovDeg = 35 };
     object? _built;
-    (bool Person, double LengthM)? _framed;
+    (bool Person, bool CustomHull, double LengthM)? _framed;
 
     Game? _game;
     string _engine = "";
     string _species = "";
     List<string> _parts = new(), _ammoPicked = new();
+    GroundCustomHullSpec? _customHull;
+    /// <summary>The middle of the custom hull that is shown, from where its places are counted: the picture stays where it is when that moves.</summary>
+    Vector3 _middle;
+    /// <summary>The arrow that is dragged: its axis, what it is on the screen for a metre, and where the pointer and the part were.</summary>
+    (Vector3 Axis, Vector2 PerMetre, Vector2 Pointer, GroundPartPlace From)? _drag;
+    Vector2 _pressedAt;
     GroundDesignPreview? _preview;
     string _problem = "";
 
@@ -78,15 +84,24 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 
     /// <summary>Draws it, over the width there is.</summary>
     /// <param name="against">The other design of the test fire.</param>
-    public void Draw(GroundDesignSpec spec, string against)
+    /// <param name="hull">Of a custom hull, whose parts can be picked and moved here.</param>
+    void GroundUnitDesigner.IPicture.Draw(GroundDesignSpec spec, string against, GroundHullEditor hull)
     {
         if (GameLifecycle.Instance?.Game is not { } game)
             return;
         string engine = game.Settings.DamageEngineId ?? "";
-        if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor))
+        if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor)
+            || !GroundCustomHullSpec.Same(_customHull, spec.CustomHull))
         {
-            (_game, _engine, _species, _parts, _ammoPicked) = (game, engine, spec.Species, spec.Components.ToList(), spec.AmmoPickedFor.ToList());
-            _preview = game.GroundCombat.Preview(game.GroundCombat.Draft(spec), out _problem);
+            // Its parts are what is to be seen.
+            if (_customHull == null && spec.CustomHull != null && Looks == Look.Outside)
+                Looks = Look.Cutaway;
+            (_game, _engine, _species, _parts, _ammoPicked, _customHull) = (game, engine, spec.Species, spec.Components.ToList(), spec.AmmoPickedFor.ToList(), spec.CustomHull);
+            var design = game.GroundCombat.Draft(spec);
+            _preview = game.GroundCombat.Preview(design, out _problem);
+            var middle = design.CustomHull is { MiddleM: var m } ? new Vector3((float)m[0], (float)m[1], (float)m[2]) : Vector3.Zero;
+            _camera.Target += _middle - middle;
+            _middle = middle;
             ClearShot();
         }
         if (_against != against)
@@ -112,13 +127,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 
         if (Shown is not { } shown)
         {
-            Kit.Empty("ground-preview-none", Kit.Glyph.Wrench, "Nothing to see yet", _species == "" ? "Pick a chassis." : _problem);
+            Kit.Empty("ground-preview-none", Kit.Glyph.Wrench, "Nothing to see yet", _customHull != null ? "Pick its components, and the hull is wrapped round them." : _species == "" ? "Pick a chassis." : _problem);
             return;
         }
         Toolbar(shown);
         // No taller than its width allows, or a tank would stick out at the sides.
         float width = ImGui.GetContentRegionAvail().X;
-        Canvas(shown, new Vector2(width, Math.Clamp(MathF.Min(ImGui.GetWindowHeight() * 0.5f, width * 0.75f), 240, 520)));
+        Canvas(shown, hull, new Vector2(width, Math.Clamp(MathF.Min(ImGui.GetWindowHeight() * 0.5f, width * 0.75f), 240, 520)));
         if (shown.Missing.Length > 0)
             Kit.Wrapped("Not in the picture: " + shown.Missing, Kit.Warning, Kit.SmallPx);
         if (!shown.Exact)
@@ -224,15 +239,17 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         return new Plane(normal, -(normal.X * (float)x + _slide * (float)half));
     }
 
-    void Canvas(GroundDesignPreview shown, Vector2 size)
+    void Canvas(GroundDesignPreview shown, GroundHullEditor hull, Vector2 size)
     {
         var replay = Drawn(shown);
         var model = replay.Model!;
         bool person = shown.Target.IsPerson;
         // A change of a part leaves the view as it is; another body or hull is looked at afresh.
-        if (_framed != (person, shown.Target.Scene.Hull!.LengthM))
+        // A custom hull grows and shrinks all the time, so only when it no longer suits the picture.
+        double length = shown.Target.Scene.Hull!.LengthM;
+        if (_framed is not { } framed || (framed.Person, framed.CustomHull) != (person, _customHull != null) || (_customHull == null ? framed.LengthM != length : _drag == null && length / framed.LengthM is < 0.7 or > 1.4))
         {
-            _framed = (person, shown.Target.Scene.Hull.LengthM);
+            _framed = (person, _customHull != null, length);
             Frame(model, person);
         }
 
@@ -240,7 +257,10 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         ImGui.InvisibleButton("##ground-preview", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
         bool hovered = ImGui.IsItemHovered(), active = ImGui.IsItemActive();
         var io = ImGui.GetIO();
-        if (active && io.MouseDelta != Vector2.Zero)
+        var arrows = _shot == null && hull.Picked is { } picked ? Arrows(model, picked) : null;
+        if (hull.On && _shot == null)
+            PickAndDrag(model, hull, arrows, hovered, active);
+        if (active && _drag == null && io.MouseDelta != Vector2.Zero)
         {
             // As in the other 3D views and on the map.
             if (ImGui.IsMouseDown(ImGuiMouseButton.Right))
@@ -265,7 +285,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             time = from + (end - from) * _played;
         }
         var cut = Looks == Look.Cutaway ? CutPlane(shown) : (Plane?)null;
-        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, Paints, cut), time);
+        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, Paints, cut, hull.Picked?.SlotId), time);
         if (!key.Equals(_built))
         {
             _built = key;
@@ -275,6 +295,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
             _options.PlateHidden = Looks == Look.SeeThrough ? null : i => shown.Plates[i].Open;
             _options.PlateColour = i => ColourOf(shown, model, i);
+            var colours = _shot == null && hull.On && hull.Made is { } made ? made.Parts.Where(p => p.Overlaps || p == hull.Picked).ToDictionary(p => p.SlotId, p => p.Overlaps ? _overlapColour : _pickedColour) : null;
+            _options.ModuleColour = colours is { Count: > 0 } ? slot => colours.TryGetValue(slot, out var colour) ? colour : null : null;
             _options.SectionColour = i => MaterialColour(model.Plates[i].MaterialKey);
             _xray.Build(_camera, replay, time, _options);
             _raster.Paint(_xray, origin, size, _background);
@@ -291,13 +313,99 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         }
         // A shot has words of its own in the picture, and the report under it names the parts it hit.
         if (Looks != Look.Outside && _shot == null)
-            PartNames(model);
+            PartNames(model, arrows == null ? null : hull.Picked!.SlotId);
+        if (arrows != null)
+            DrawArrows(arrows, hull);
         Legend(shown, origin, size);
         Kit.TextAt(origin + new Vector2(8, 6), _shot == null ? "" : _way == 0 ? "Hit on this design" : "Hit on " + OtherName(), Kit.Text, Kit.SmallPx);
         dl.PopClipRect();
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line), 4);
         if (hovered && !active && shown.Exact && PlateAt(model, io.MousePos, cut) is { } plate)
             Tooltip(shown, model, plate);
+    }
+
+    // ----- the parts of a custom hull -----
+
+    static readonly Vector3 _pickedColour = new(1f, 0.95f, 0.45f), _overlapColour = new(1f, 0.15f, 0.12f);
+
+    /// <summary>The three arrows of the picked part, from its middle to outside of it, on the screen; null when the camera is in the way.</summary>
+    List<(Vector3 Axis, string Name, Vector2 From, Vector2 To, Vector2 PerMetre)>? Arrows(ReplayModel3D model, GroundPlacedPartView picked)
+    {
+        if (model.Modules.FirstOrDefault(m => m.SlotId == picked.SlotId) is not { } part || !_camera.Project(V((part.Min + part.Max) * 0.5), out var middle, out _))
+            return null;
+        var (centre, half) = (V((part.Min + part.Max) * 0.5), V((part.Max - part.Min) * 0.5));
+        var arrows = new List<(Vector3, string, Vector2, Vector2, Vector2)>();
+        foreach (var (axis, name) in new[] { (Vector3.UnitX, "X front"), (Vector3.UnitY, "Y left"), (Vector3.UnitZ, "Z up") })
+        {
+            // Longer from further away, so that there is always something to take hold of.
+            float reach = Vector3.Dot(half, axis) + _camera.Distance * 0.06f;
+            if (!_camera.Project(centre + axis * reach, out var tip, out _))
+                return null;
+            arrows.Add((axis, name, middle, tip, (tip - middle) / reach));
+        }
+        return arrows;
+    }
+
+    /// <summary>Left on an arrow drags the part along it, by whole steps; a click on a part picks it.</summary>
+    void PickAndDrag(ReplayModel3D model, GroundHullEditor hull, List<(Vector3 Axis, string Name, Vector2 From, Vector2 To, Vector2 PerMetre)>? arrows, bool hovered, bool active)
+    {
+        var mouse = ImGui.GetIO().MousePos;
+        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            _pressedAt = mouse;
+            // One that points at the camera is too short to be dragged by.
+            if (arrows != null && hull.Picked is { } part && arrows.Where(a => (a.To - a.From).Length() > 12 && Vector2.Distance(a.To, mouse) < 12).ToList() is { Count: > 0 } near)
+            {
+                var arrow = near.MinBy(a => Vector2.Distance(a.To, mouse));
+                _drag = (arrow.Axis, arrow.PerMetre, mouse, part.Place);
+            }
+        }
+        if (_drag is { } drag)
+        {
+            if (!active)
+                _drag = null;
+            else
+            {
+                double metres = Vector2.Dot(mouse - drag.Pointer, drag.PerMetre) / drag.PerMetre.LengthSquared();
+                metres = Math.Round(metres / hull.StepM) * hull.StepM;
+                var to = drag.From with { XM = drag.From.XM + metres * drag.Axis.X, YM = drag.From.YM + metres * drag.Axis.Y, ZM = drag.From.ZM + metres * drag.Axis.Z };
+                if (metres != 0 || hull.Spec.Places.Any(p => p.Component == to.Component && p.Number == to.Number))
+                    hull.Put(to);
+            }
+        }
+        else if (hovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && Vector2.Distance(mouse, _pressedAt) < 4 && PartAt(model, hull, mouse) is { } slot)
+            hull.Pick(slot);
+    }
+
+    /// <summary>The nearest part under the pointer, by its slot, or null.</summary>
+    string? PartAt(ReplayModel3D model, GroundHullEditor hull, Vector2 mouse)
+    {
+        var (eye, ray) = (_camera.Eye, _camera.RayThrough(mouse));
+        string? found = null;
+        float nearest = float.MaxValue;
+        foreach (var part in model.Modules.Where(m => hull.Made?.Parts.Any(p => p.SlotId == m.SlotId) == true))
+        {
+            Vector3 a = (V(part.Min) - eye) / ray, b = (V(part.Max) - eye) / ray, low = Vector3.Min(a, b), high = Vector3.Max(a, b);
+            float into = MathF.Max(low.X, MathF.Max(low.Y, low.Z)), outOf = MathF.Min(high.X, MathF.Min(high.Y, high.Z));
+            if (into <= outOf && outOf > 0 && into < nearest)
+                (found, nearest) = (part.SlotId, into);
+        }
+        return found;
+    }
+
+    void DrawArrows(List<(Vector3 Axis, string Name, Vector2 From, Vector2 To, Vector2 PerMetre)> arrows, GroundHullEditor hull)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        foreach (var arrow in arrows)
+        {
+            uint colour = Kit.U32(new Vector4(Vector3.Lerp(arrow.Axis, Vector3.One, 0.35f), 1));
+            bool held = _drag is { } drag ? drag.Axis == arrow.Axis : Vector2.Distance(arrow.To, ImGui.GetIO().MousePos) < 12;
+            dl.AddLine(arrow.From, arrow.To, colour, held ? 4 : 2.5f);
+            dl.AddCircleFilled(arrow.To, held ? 8 : 6, colour);
+            Kit.TextAt(arrow.To + new Vector2(10, -7), arrow.Name, Kit.Text, Kit.SmallPx);
+        }
+        if (_drag != null && hull.Picked is { } part)
+            Kit.TextAt(ImGui.GetIO().MousePos + new Vector2(14, 14), $"{part.Place.XM:0.00}, {part.Place.YM:0.00}, {part.Place.ZM:0.00} m", part.Overlaps ? Kit.Danger : Kit.Text, Kit.SmallPx);
     }
 
     void Frame(ReplayModel3D model, bool person)
@@ -311,10 +419,11 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     Vector3 MaterialColour(string key) => _palette[Math.Max(0, _materials.IndexOf(key)) % _palette.Length];
 
     /// <summary>The names of the parts, each once however many there are of it, and one under the other where they would overlap.</summary>
-    void PartNames(ReplayModel3D model)
+    /// <param name="only">The one that is being moved, by its slot: the others would hide it. Null: all.</param>
+    void PartNames(ReplayModel3D model, string? only)
     {
         var names = new List<(string Name, Vector2 At, Vector2 Size)>();
-        foreach (var same in model.Modules.Where(m => !m.SlotId.StartsWith("gear.")).GroupBy(m => m.Name))
+        foreach (var same in model.Modules.Where(m => only == null ? !m.SlotId.StartsWith("gear.") : m.SlotId == only).GroupBy(m => m.Name))
         {
             var part = same.MinBy(m => Vector3.Distance(V((m.Min + m.Max) * 0.5), _camera.Eye))!;
             if (!_camera.Project(V((part.Min + part.Max) * 0.5), out var at, out _))
@@ -406,7 +515,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         if (_game == null || !_game.StartingGameData.GroundDesigns.TryGetValue(_against, out var other))
             return null;
-        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1) { AmmoPickedFor = _ammoPicked });
+        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1) { AmmoPickedFor = _ammoPicked, CustomHull = _customHull });
         var (shooter, target) = _way == 0 ? (other, mine) : (mine, other);
         return (target, _game.GroundCombat.RoundsOf(shooter));
     }
