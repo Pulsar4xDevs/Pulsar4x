@@ -298,7 +298,8 @@ A stock gun or engine is locked by its own `TemplateValues`, so it carries no ma
 | none | guns up to 20 mm, combustion engines, wheels and axles, hulls of steel and aluminium |
 | Heavy Ordnance | 1: guns over 20 mm, rapid cannon, tracks. 2: guns over 57 mm |
 | Atmospheric Flight | 1: wings, rotors, propellers, turboshaft, jet engine and exhaust, bomb rack, rocket pod. 2: afterburner |
-| Vectored Lift, Flapping-wing Flight (after Atmospheric Flight) | ducted-fan pods; ornithopter wings |
+| Vectored Lift, Flapping-wing Flight (after Atmospheric Flight) | ducted-fan pods, and the hover skirt with lift fan and the thrust fans of a hovercraft; ornithopter wings |
+| none, for now | marine propeller, marine waterjet, swim drive (the stock boats and the amphibious carrier still wait for the Heavy Ordnance of their guns) |
 | Precision Manufacturing | gas turbine; leads to Legged Locomotion, which opens walker legs |
 | Guidance Tech | 1: guided, air-to-ground and anti-air missiles, guided bombs. 2: homing guidance and the advanced seeker |
 | High Explosives | bombs over 250 kg, rockets over 80 mm |

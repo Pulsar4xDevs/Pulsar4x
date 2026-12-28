@@ -118,6 +118,8 @@ public class GroundTechTreeTests
         Assert.That(OpenGroups(game, player), Does.Contain("fighter-jet-flight").And.Contain("attack-jet-flight").And.Not.Contain("anti-air-section"));
         Research("tech-electromagnetic-sensors");
         Research("tech-coherent-processing");
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "hovercraft-squad" })), "hovercraft wait for Vectored Lift");
+        Research("tech-vectored-lift");
         Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys));
     }
 
@@ -300,6 +302,13 @@ public class GroundTechTreeTests
             Assert.That(ParentsOf("tech-legged-locomotion"), Is.EqualTo(new[] { "tech-precision-manufacturing" }));
         });
         var (game, player) = Load(WarpTech);
+        // Before the loop, which learns Vectored Lift for the ducted-fan pods.
+        foreach (string part in new[] { "hover-skirt", "thrust-fans" })
+        {
+            var mover = game.StartingGameData.GroundComponents[part];
+            Assert.That(GroundTech.Lacks(mover, null, game, player), Is.EqualTo("Requires " + _data.Techs["tech-vectored-lift"].Name), part);
+            Assert.That(GroundTech.Lacks(mover, null, game, game.GameMasterFaction.Id), Is.Null, part);
+        }
         foreach (var (part, tech) in new[] { ("walker-legs", "tech-legged-locomotion"), ("fan-pods", "tech-vectored-lift"), ("ornithopter-wings", "tech-flapping-flight") })
         {
             var mover = game.StartingGameData.GroundComponents[part];

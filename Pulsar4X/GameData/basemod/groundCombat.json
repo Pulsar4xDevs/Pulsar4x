@@ -2052,6 +2052,7 @@
     "Payload": {
       "UniqueID": "hover-skirt",
       "Name": "Hover skirt and lift fan",
+      "NeedsTech": "tech-vectored-lift",
       "Fitting": "fitting-hover-skirt", "BladeM": 0.45,
       "Kind": "RunningGear",
       "Mobility": "Hover",
@@ -2070,6 +2071,7 @@
     "Payload": {
       "UniqueID": "thrust-fans",
       "Name": "Thrust fans",
+      "NeedsTech": "tech-vectored-lift",
       "Fitting": "fitting-thrust-fans", "BladeM": 0.65, "Blades": 5,
       "Kind": "Propulsion",
       "Propulsion": "ThrustFan",
