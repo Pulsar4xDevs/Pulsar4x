@@ -19,6 +19,7 @@ import * as combat from './modules/combat.js';
 import * as diplomacy from './modules/diplomacy.js';
 import * as galaxyMap from './modules/galaxy-map.js';
 import * as ground from './modules/ground.js';
+import * as astrogation from './modules/astrogation.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -297,7 +298,7 @@ const shipsCtx = {
   openUnit: actions.openUnit,
   openShip: id => { setTab('ships'); state.ship = id; dirty.add('entities'); },
   selectShip: id => { state.ship = id; dirty.add('entities'); },
-  refresh: () => dirty.add('people'),
+  refresh: () => dirty.add('people').add('fleets'),
 };
 // A part held back while the player typed in it is drawn once they leave the field.
 addEventListener('focusout', () => setTimeout(() => dirty.add('people').add('fleets')));
@@ -323,7 +324,7 @@ const designers = new Designers($('designers'), {
 
 // Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
 const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
-for (const module of [combat, ground, diplomacy, galaxyMap]) module.install(windowContext);
+for (const module of [combat, ground, diplomacy, galaxyMap, astrogation]) module.install(windowContext);
 
 // ---- The clock bar ----
 

@@ -52,6 +52,8 @@ internal static class BrowserView
         // The ship inspector, People, colonies/economy, and Defence: power, officer seats, weapons, sensors, towing, salvage, refits, academies, economy.
         ShipPowerView or OfficerSeatsView or FireControlView or EmconView or TowView or SalvageJobView or ShipRefitView
             or NavalAcademyView
+            // Wrecks and what they shed, for the wreck list under a ship (ships-extra.js): inspect, tow, salvage, claim, collect.
+            or WreckView or LifeboatView or CrateView
             or ResearcherView or MarketView or MarketHistoryView or ConstructionView => view,
         EnergyView en => en with { Histogram = Array.Empty<EnergyHistogramPoint>() },
         ShipLogView l => l with { Lines = l.Lines.TakeLast(ShipLogRows).ToList() },
