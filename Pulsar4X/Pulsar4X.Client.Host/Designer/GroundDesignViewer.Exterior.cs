@@ -11,7 +11,7 @@ using Rib = Pulsar4X.Client.GroundModel3D.Rib;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// How a unit looks from outside: wings, tails and pylons instead of the boxes round them, and in its paint a round body on an aircraft, and hatches, lights, fenders and the like on a vehicle.
+/// How a unit looks from outside: a soldier standing in full kit, wings, tails and pylons instead of the boxes round them, and in its paint a round body on an aircraft, and hatches, lights, fenders and the like on a vehicle.
 /// All of it is drawn over the plates that the damage engine shoots at. Those stay as they are, and are what the pointer meets.
 /// </summary>
 public sealed partial class GroundDesignViewer
@@ -30,7 +30,7 @@ public sealed partial class GroundDesignViewer
     /// <summary>What is left to be seen of the figures of parts inside a body that is dressed, by their slots.</summary>
     readonly Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _seen = new();
 
-    bool CanBePainted(GroundDesignPreview shown) => Looks == Look.Outside && shown.Exact && !shown.Target.IsPerson && _shot == null;
+    bool CanBePainted(GroundDesignPreview shown) => Looks == Look.Outside && shown.Exact && _shot == null;
     bool InPaint(GroundDesignPreview shown) => Painted && CanBePainted(shown);
     /// <summary>With all that is on it for its looks. The colours that tell of the armour are on the bare plates.</summary>
     bool Dressed(GroundDesignPreview shown) => _gear && InPaint(shown);
@@ -471,7 +471,37 @@ public sealed partial class GroundDesignViewer
         }
     }
 
+    // ----- soldiers -----
+
+    /// <summary>What there is to be seen of what a soldier wears and carries. Armour is seen where it guards the body in the model that is shot at.</summary>
+    SoldierLook LookOf(GroundDesignPreview shown)
+    {
+        var worn = shown.Carried.Where(p => p.Kind == GroundComponentKind.WornArmour).SelectMany(p => p.Layers).ToList();
+        // How high a place on the body is, by the height of a person: also a body plan without areas has it.
+        List<GroundLayerBlueprint> Over(double share, HullZone zone) => worn.Where(l => GroundSceneBuilder.Covers(shown.Body!, l, share * shown.Body!.Stations[^1].XM, zone)).ToList();
+        double Density(GroundLayerBlueprint l) => _game!.StartingGameData.ParticleMaterials.GetValueOrDefault(l.Material)?.Density ?? 0;
+        // Cloth is no armour, and plates are heavier than fibre.
+        SoldierGuard Guard(List<GroundLayerBlueprint> layers) => layers.Any(l => Density(l) > 2500) ? SoldierGuard.Plate : layers.Any(l => Density(l) > 1000) ? SoldierGuard.Soft : SoldierGuard.None;
+        var chest = Over(0.7, HullZone.Dorsal);
+        return new SoldierLook
+        {
+            Head = Guard(Over(0.955, HullZone.Bow)), Face = Guard(Over(0.895, HullZone.Bow)), Chest = Guard(chest), Back = Guard(Over(0.7, HullZone.Ventral)),
+            Belly = Guard(Over(0.555, HullZone.Dorsal)), Arms = Guard(Over(0.7, HullZone.Broadside)), Legs = Guard(Over(0.25, HullZone.Dorsal)),
+            Vest = chest.Any(l => Density(l) is > 1000 and <= 2500), PlateMm = F(chest.Where(l => Density(l) > 2500).Sum(l => l.ThicknessMm)),
+            Sealed = shown.Carried.Any(p => p.Sealed), Glasses = shown.Carried.Any(p => p.SpotsShare > 1),
+            Grenades = shown.Carried.Sum(p => p.SelfSmokeCharges), AmmunitionKg = F(shown.Carried.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg)),
+            Packs = shown.Carried.Select(p => (Kind: p switch
+            {
+                { SupplyPoints: > 0 } => SoldierPack.Supplies, { Observer: true } => SoldierPack.Radio, { Charge.Count: > 0 } => SoldierPack.Charges,
+                { MedicalCare: > 0 } => SoldierPack.Medicine, { RepairSkill: > 0 } => SoldierPack.Tools, _ => (SoldierPack?)null,
+            }, Kg: F(p.MassKg))).Where(p => p.Kind != null).Select(p => (p.Kind!.Value, p.Kg)).ToList(),
+        };
+    }
+
     // ----- paint -----
+
+    /// <summary>How much smaller the patches on a uniform are than those on a vehicle.</summary>
+    const float SoldierPatches = 9;
 
     /// <summary>Of the figures of parts in the hull, only what comes out of its plates: a round body is narrower than they are here and there.</summary>
     void LeaveOutWhatIsInside(GroundDesignPreview shown, ReplayModel3D model)
@@ -500,7 +530,7 @@ public sealed partial class GroundDesignViewer
     static float Patches(Vector3 p) => MathF.Sin(1.7f * p.X + 1.4f * MathF.Sin(1.1f * p.Y + 0.4f) + 0.8f * p.Z) + MathF.Sin(2.1f * p.Y - 0.9f * p.X + 1.6f * p.Z + 1.7f) + 0.5f * MathF.Sin(3.3f * p.X + 2.6f * p.Z - 1.2f * p.Y) - 0.55f;
 
     /// <summary>Paints a face in two colours, with a smooth edge between them wherever that goes through it.</summary>
-    static void Camouflage(XRayRenderer.ModuleTri face, bool flies, List<XRayRenderer.ModuleTri> into)
+    static void Camouflage(XRayRenderer.ModuleTri face, bool flies, List<XRayRenderer.ModuleTri> into, float finer = 1)
     {
         if (flies && face.Normal.Z < -0.4f)
         {
@@ -508,20 +538,20 @@ public sealed partial class GroundDesignViewer
             return;
         }
         // Small enough that the edge is a straight line in each. The two faces at a side divide it alike.
-        const float largest = 0.24f;
+        float largest = 0.24f / finer;
         float ab = Vector3.DistanceSquared(face.A, face.B), bc = Vector3.DistanceSquared(face.B, face.C), ca = Vector3.DistanceSquared(face.C, face.A), most = MathF.Max(ab, MathF.Max(bc, ca));
         if (most > largest * largest)
         {
             var (p, q, r) = most == ab ? (face.A, face.B, face.C) : most == bc ? (face.B, face.C, face.A) : (face.C, face.A, face.B);
             var middle = (p + q) / 2;
-            Camouflage(face with { A = p, B = middle, C = r }, flies, into);
-            Camouflage(face with { A = middle, B = q, C = r }, flies, into);
+            Camouflage(face with { A = p, B = middle, C = r }, flies, into, finer);
+            Camouflage(face with { A = middle, B = q, C = r }, flies, into, finer);
             return;
         }
         var second = flies ? _airPatches : _patches;
         // There are thousands of these: nothing here goes on the heap. A corner of a triangle taken off leaves four at most.
         Span<Vector3> corners = stackalloc Vector3[] { face.A, face.B, face.C }, part = stackalloc Vector3[4];
-        Span<float> height = stackalloc float[] { Patches(face.A), Patches(face.B), Patches(face.C) };
+        Span<float> height = stackalloc float[] { Patches(finer * face.A), Patches(finer * face.B), Patches(finer * face.C) };
         for (int side = 0; side < 2; side++)
         {
             bool patch = side == 1;

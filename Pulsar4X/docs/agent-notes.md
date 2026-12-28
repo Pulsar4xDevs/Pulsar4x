@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Soldiers wear armour where it belongs, and stand as figures from outside (built, not played)
+
+2026-12-29, branch `feat/soldier-visuals-and-armour`. Helmets are on the skull, hard plates on the chest, and the brain is flatter: [armour on an area](design/ground-combat-tables.md). The cutaway and DamageSim3D drew and shot the stretches rightly all along; the data had plates from neck to feet. From outside a soldier is a posed figure in the armour of the design: [the picture](design/ground-kit-templates.md#the-picture-of-a-weapon-or-engine). `SmallArmsTests` puts plates all over the body, for it asks what rounds do to a plate.
+
 ### Sea transports that fetch an army and take it across (built, not played)
 
 2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Going aboard and ashore takes hours, and computer factions invade over the sea, since `feat/sea-transport-ai-and-loading` (same day). Left out: a flotilla takes one army at a time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
@@ -254,6 +258,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 ### A battle of vessels at a shore can end without a shot, and those who were there first win
 
 Seen 2026-12-29, branch feat/sea-transport-ai-and-loading. Two patrol boats beside a flotilla of four gunboats and four landing ships, at the landing place in the west of Madagascar: nobody fires in two clashes, so the battle ends for the side that holds the objective, the two patrol boats, and the flotilla goes home. The clash map there is probably mostly land and the vessels do not see each other; not looked into. If it is always so, one boat turns back an invasion.
+
+### Rifle plates weigh twice as much as chest plates and do the same
+
+2026-12-29, job soldier-visuals. Since hard plates are on the chest only, `rifle-plates` (9 kg) and `chest-plates` (4.1 kg) are both 6 mm of hard steel there; `heavy-plates` (15 kg) has arm plates over `heavy-chest-plates` (6 kg). The weights were left as they were: a balance choice. Also, armoured infantry now is hurt by about half of the rifle hits from ahead (52 %, was 7 %), though as few are put out by one (3 %).
+
+### An anti-materiel rifle harms a troop carrier's crew more often than its test allows
+
+2026-12-29, job soldier-visuals. `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot` on DamageSim3D: 41 % of the hits on the side harm, and the test wants 5 to 35 %. That job changed body plans and worn armour, which no vehicle's scene reads; not run on the commit before. The carrier's crew and benches have been moved since the range was set.
 
 ### DestructionPercentIsAFraction fails on the sphere hull
 

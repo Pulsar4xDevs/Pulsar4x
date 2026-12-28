@@ -69,11 +69,19 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             DraftM = target.IsPerson ? 0 : GroundFloating.DraftM(design.PartsIn(data).ToList()),
             Blocks = target.IsPerson ? new List<GroundBlockBlueprint>() : BlocksOf(design, data),
             Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
+            Body = target.IsPerson ? GroundSceneBuilder.BodyPlanOf(design.Species, data) : null,
+            Carried = target.IsPerson ? design.GearIn(data).ToList() : new List<GroundComponentBlueprint>(),
         };
     }
 
     /// <summary>The weapon that a soldier holds, by its id; empty for none, and for a vehicle, whose weapons are among the parts of its scene.</summary>
     public string Weapon { get; private init; } = "";
+
+    /// <summary>The body plan of a person; null for a vehicle.</summary>
+    public BodyPlanBlueprint? Body { get; private init; }
+
+    /// <summary>All that a person wears and carries, as it is adjusted; empty for a vehicle.</summary>
+    public IReadOnlyList<GroundComponentBlueprint> Carried { get; private init; } = new List<GroundComponentBlueprint>();
 
     /// <summary>The parts of a vehicle as they are adjusted for it, by the slot of each in its scene, and by their own ids those on the outside of its hull.</summary>
     public IReadOnlyDictionary<string, GroundComponentBlueprint> Parts { get; private init; } = new Dictionary<string, GroundComponentBlueprint>();

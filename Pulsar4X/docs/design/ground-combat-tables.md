@@ -100,23 +100,25 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   tab *Test Fire*, also shows a shot in the picture.
 
 Some components need [research](ground-kit-templates.md#what-needs-research), and research makes others better. To add one, write a `GroundComponent` in the mod data. There are
-tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
-and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
+tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets on the
+skull, vests on chest and belly (one of them on the arms too), hard plates on the chest (the heaviest with plates on the arms), and guards and plates for the arms, hips and legs.
 
-**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`): head, torso and limbs for a human. An area is one or more
-stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
-back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
-without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
+**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`). A human's, by height above the feet:
+head 1.64 to 1.80 m, face and neck with the top of the shoulders 1.42 to 1.64, chest 1.05 to 1.42, belly 0.95 to 1.05, arms 0.85 to 1.42, and legs with the hips below 0.95.
+An area is one or more stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
+back are chest and belly. Stretches begin and end at the body's `Stations`, because DamageSim3D armours whole facets. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
+without an area is on its zones over the whole length of the body, as a uniform is.
+A saved game keeps the body plan and the armour it was started with.
 
-One hit of a rifle with [lead ball](ground-kit-templates.md#small-arms) from ahead, share of the hits, each over the uniform. Torso plates are 6 mm and limb
+One hit of a rifle with [lead ball](ground-kit-templates.md#small-arms) from ahead, share of the hits, each over the uniform. Chest and rifle plates are 6 mm and limb
 plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_SavesWhatIsBehindIt` prints it):
 
 | Worn | Out of the fight | Cannot walk | Hurt or worse |
 |---|---|---|---|
-| Uniform only | 14 % | 28 % | 77 % |
-| Chest plates | 3 % | 30 % | 40 % |
-| Limb plates | 14 % | 0 % | 40 % |
-| Rifle plates (whole front and back) | 3 % | 0 % | 7 % |
+| Uniform only | 14 % | 29 % | 75 % |
+| Chest plates | 3 % | 30 % | 53 % |
+| Limb plates | 14 % | 0 % | 33 % |
+| Rifle plates | 3 % | 30 % | 52 % |
 
 - **Designed for.** In the bar on top the player picks a planet or moon (`GroundWorlds`): the faction's homeworld first, then its other worlds, an Earth-like
   world, a moon without air, and all it knows with solid ground. The section "On ..." says how the design does there. An aircraft: whether it flies, what it lifts
@@ -172,6 +174,7 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
 - **Pulsar places the parts**, and the player can [move them](#hulls). The picture of a vehicle opens as a cutaway. A design with something wrong with it shows what does go in.
 - **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material, and the hull that is cut away stays as see-through lines), or see-through.
   From outside a vehicle or aircraft is in its [paint](ground-kit-templates.md#parts-adjusted-on-the-unit) at first, without lines along its edges; the colours of the armour can be picked instead, on the bare plates.
+  So is a soldier, as a [figure](ground-kit-templates.md#the-picture-of-a-weapon-or-engine) with the weapon in hand; the cutaway keeps the body that is shot at.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
   Under the pointer it lists the layers.
@@ -185,8 +188,8 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
 ## Scenes
 
 - **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
-  a helmet Bow. A zone runs most of the body's length. Armour on an area is sent as plates that begin and end somewhere along X
-  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so torso armour also guards the arms a
+  a helmet Bow. A zone runs most of the body's length; Bow begins at the shoulders. Armour on an area is sent as plates that begin and end somewhere along X
+  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so chest armour also guards the arms a
   little from ahead.
 - **Vehicles** face +X. The hull's shape is a list of `Blocks`: each a stack of flat rectangles, one above the other, that may differ in
   length, width and place. So a hull, a turret on it, a gun shield, or a cab and a bed, all with flat, sloped sides. `GroundHullShape` makes

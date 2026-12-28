@@ -278,7 +278,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Vector3 a = turn(f.A) + at, b = turn(f.B) + at, c = turn(f.C) + at;
                 var face = new XRayRenderer.ModuleTri(a, b, c, turn(f.Normal), GroundModel3D.Colour(f.Paint, side));
                 if (camouflaged && f.Paint == GroundPaint.Side)
-                    Camouflage(face, flies, faces);
+                    Camouflage(face, flies, faces, shown.Target.IsPerson ? SoldierPatches : 1);
                 else
                     faces.Add(face);
                 (low, high) = (Vector3.Min(low, Vector3.Min(a, Vector3.Min(b, c))), Vector3.Max(high, Vector3.Max(a, Vector3.Max(b, c))));
@@ -292,9 +292,23 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         }
         if (shown.Target.IsPerson)
         {
-            // He lies along X, looking up along Z. The butt of the weapon is where the preview has the middle of it.
+            // He lies along X, looking up along Z.
+            static Vector3 Lying(Vector3 v) => new(v.Z, v.Y, v.X);
+            if (_dressed)
+            {
+                var (soldier, inHand) = GroundModel3D.MakeInfantry(LookOf(shown), ShapeOf(shown.Weapon) is { Carried: true } shape ? shape : null, _personM);
+                // A weapon that has no figure stays the plain one.
+                gear.RemoveAll(g => g.SlotId != "gear.weapon");
+                Put("gear.exterior.soldier", "gear.exterior.soldier", soldier, Lying, Vector3.Zero, true);
+                if (inHand != null)
+                    Put("gear.weapon", "gear.weapon", inHand, Lying, Vector3.Zero);
+                foreach (var part in model.Modules)
+                    _seen[part.SlotId] = Array.Empty<XRayRenderer.ModuleTri>();
+                return gear;
+            }
+            // The butt of the weapon is where the preview has the middle of it.
             if (gear.FirstOrDefault(g => g.SlotId == "gear.weapon") is { } held && FigureOf(shown.Weapon) is { } weapon)
-                Put("gear.weapon", "gear.weapon", weapon, v => new Vector3(v.Z, v.Y, v.X), new Vector3((float)(held.Min.X + held.Max.X) / 2 - weapon.Muzzle.Z, (float)(held.Min.Y + held.Max.Y) / 2, (float)held.Min.Z + 0.28f));
+                Put("gear.weapon", "gear.weapon", weapon, Lying, new Vector3((float)(held.Min.X + held.Max.X) / 2 - weapon.Muzzle.Z, (float)(held.Min.Y + held.Max.Y) / 2, (float)held.Min.Z + 0.28f));
             return gear;
         }
         foreach (var slot in shown.Target.Scene.Modules!)
@@ -475,7 +489,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             _options.CutAwayAlpha = CutAwayAlpha;
             _options.ModuleMesh = slot => _seen.GetValueOrDefault(slot) ?? _figures.GetValueOrDefault(slot);
             // Lines along the edges of its flat plates would make boxes of it again.
-            _options.ShowHullWire = Looks != Look.Outside || person;
+            _options.ShowHullWire = Looks != Look.Outside || person && !_dressed;
             _options.HullAlpha = Looks == Look.SeeThrough ? 0.10f : 1;
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
             _options.PlateHidden = Looks == Look.SeeThrough ? null : i => _dressed || shown.Plates[i].Open;
@@ -629,7 +643,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         _camera.Standing = person;
         _camera.NearestM = person ? 0.4f : 2;
         _camera.Frame(model);
-        _camera.SetView(35, 15);
+        // A soldier is seen from the right: the weapon points down to the left.
+        _camera.SetView(person ? -35 : 35, 15);
         // Back until all of it is in the picture: a narrow one has less room for wings.
         var corners = model.Vertices.Select(V).ToList();
         foreach (var part in model.Modules)
