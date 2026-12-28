@@ -6,7 +6,7 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>What a face of a model is made of. Only the first two take the colour of the side.</summary>
-internal enum GroundPaint : byte { Side, SideDark, Dark, Metal, Canvas, Skin, Glass, Lens, Burnt, Glow, Flame }
+internal enum GroundPaint : byte { Side, SideDark, Dark, Metal, Canvas, Skin, Glass, Lens, Burnt, Glow, Flame, Lamp }
 
 /// <summary>
 /// A simple figure of a soldier, vehicle or gun, made of boxes: X is ahead, Y left and Z up, in metres, with its feet at 0. What is
@@ -250,6 +250,7 @@ internal sealed partial class GroundModel3D
         GroundPaint.Lens => new(1f, 0.16f, 0.16f),
         GroundPaint.Glow => new(1f, 0.42f, 0.08f),
         GroundPaint.Flame => new(1f, 0.80f, 0.42f),
+        GroundPaint.Lamp => new(0.94f, 0.92f, 0.80f),
         _ => new(0.11f, 0.095f, 0.09f),
     };
 

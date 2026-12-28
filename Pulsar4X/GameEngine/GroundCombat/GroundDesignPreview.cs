@@ -66,6 +66,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         return new GroundDesignPreview(target, model, PlatesOf(model, target, design, data, exact != null), GearOf(design, target, data), exact != null, problem)
         {
             Parts = target.IsPerson ? new Dictionary<string, GroundComponentBlueprint>() : FittedIn(design, target, data),
+            Blocks = target.IsPerson ? new List<GroundBlockBlueprint>() : BlocksOf(design, data),
             Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
         };
     }
@@ -75,6 +76,11 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     /// <summary>The parts of a vehicle as they are adjusted for it, by the slot of each in its scene, and by their own ids those on the outside of its hull.</summary>
     public IReadOnlyDictionary<string, GroundComponentBlueprint> Parts { get; private init; } = new Dictionary<string, GroundComponentBlueprint>();
+
+    /// <summary>The flat-sided blocks that the hull of a vehicle is made of, the body first; none for a person. The names of the plates begin with theirs.</summary>
+    public IReadOnlyList<GroundBlockBlueprint> Blocks { get; private init; } = new List<GroundBlockBlueprint>();
+
+    static List<GroundBlockBlueprint> BlocksOf(GroundDesignBlueprint design, ModDataStore data) => design.PartsIn(data).Select(p => p.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).ToList();
 
     static Dictionary<string, GroundComponentBlueprint> FittedIn(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
     {
@@ -87,6 +93,12 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     /// <summary>It is seen as an antenna. No figure of it says that, only its name.</summary>
     public static bool IsRadar(GroundComponentBlueprint part) => part.Name.Contains("radar", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A wing that is seen as swept back. No figure of it says that either.</summary>
+    public static bool IsSwept(GroundComponentBlueprint wing) => wing.Name.Contains("swept", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>An engine of a ground vehicle that burns its fuel, and has a pipe for the smoke.</summary>
+    public static bool Smokes(GroundComponentBlueprint part) => GroundPropulsion.DriveOf(part) is GroundDrive.Combustion or GroundDrive.GasTurbine;
 
     /// <summary>Between the hull and the wheels or tracks beside it.</summary>
     internal const double BesideM = 0.05;
@@ -165,7 +177,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             Vec3d forward = new(1, 0, 0), across = new(0, 1, 0);
             var corners = target.Scene.Hull!.Faces?.SelectMany(f => f.CornersM).ToList();
             double floor = corners?.Min(c => c.Z) ?? -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
-            var blocks = design.PartsIn(data).Select(p => p.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).ToList();
+            var blocks = BlocksOf(design, data);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             foreach (var slot in target.Scene.Modules!)
             {
@@ -249,7 +261,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             // The top of the hull over a place in it.
             double? RoofOver(Vec3d at) => blocks.Where(b => at.X > b.Levels[^1].RearM && at.X < b.Levels[^1].FrontM && Math.Abs(at.Y - b.CentreYM) < b.Levels[^1].HalfWidthM).Select(b => (double?)b.Levels[^1].ZM).Max();
 
-            // What looks or reaches out of the roof, and a rotor turning over it.
+            // What looks or reaches out of the roof, or under the chin of an aircraft, and a rotor turning over it.
             void OverTheRoof(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
             {
                 if (part.Lift == GroundLiftKind.Rotors && part.BladeM > 0)
@@ -262,6 +274,12 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                     Add(slot, part.Name, "Other", Solid(SolidForm.Column, at, forward, GroundHullLayout.DuctM(part), GroundHullLayout.DuctM(part), GroundHullLayout.DuctHighM(part)));
                 else if (part.Lift == GroundLiftKind.FlappingWings)
                     Add(slot, part.Name, "Other", Solid(SolidForm.Column, at + new Vec3d(0, (at.Y < 0 ? -0.5 : 0.5) * part.BladeM, 0), forward, GroundHullLayout.BeatingChordM(part), part.BladeM, part.SizeM[2]));
+                else if (flies && part.SpotsShare > 1 && blocks.Count > 0)
+                {
+                    double ball = Math.Clamp(0.5 * Math.Min(part.SizeM[1], part.SizeM[2]), 0.28, 0.5);
+                    var chin = blocks[0].Levels[0];
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(Math.Max(chin.RearM + ball, chin.FrontM - 0.7), blocks[0].CentreYM, chin.ZM - 0.3 * ball), forward, ball, ball, ball));
+                }
                 else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.SpotsShare > 1) && RoofOver(at) is { } roof)
                 {
                     double high = (part.RepairSkill > 0 ? 1.1 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];

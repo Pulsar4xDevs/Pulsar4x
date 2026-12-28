@@ -20,13 +20,13 @@ namespace Pulsar4X.Client;
 /// cut open or see-through, and single shots of the test fire going into it. It needs the game itself, so it lives in this executable and
 /// hooks into the designer (<see cref="GroundUnitDesigner.Picture"/>).
 /// </summary>
-public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
+public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
 {
     public enum Look { Outside, Cutaway, SeeThrough }
     /// <summary>What the colour of the armour says: its thickness, the thickness that a shot from the camera meets, or where it is.</summary>
     public enum Paint { Thickness, FromHere, Places }
 
-    static readonly string[] _looks = { "Outside", "Cutaway", "See-through" }, _paints = { "Thickness", "As seen from here", "Areas" }, _cuts = { "Lengthways", "Across" },
+    static readonly string[] _looks = { "Outside", "Cutaway", "See-through" }, _paints = { "Thickness", "As seen from here", "Areas" }, _outsidePaints = { "Paint", "Thickness", "As seen from here", "Areas" }, _cuts = { "Lengthways", "Across" },
         _aspects = { "Front", "Side", "Rear", "Above" };
     static readonly Vector3[] _palette =
     {
@@ -159,7 +159,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 
     void Toolbar(GroundDesignPreview shown)
     {
-        int look = (int)Looks, paint = (int)Paints, cut = Across ? 1 : 0;
+        bool canBePainted = CanBePainted(shown);
+        int look = (int)Looks, paint = !canBePainted ? (int)Paints : Painted ? 0 : 1 + (int)Paints, cut = Across ? 1 : 0;
         if (Kit.Segmented("preview-look", ref look, _looks))
             Looks = (Look)look;
         foreach (var (name, yaw, pitch) in new[] { ("Front", 0f, 4f), ("Side", 90f, 4f), ("Rear", 180f, 4f), ("Top", 90f, 84f) })
@@ -170,9 +171,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         }
         if (shown.Exact)
         {
-            if (Kit.Segmented("preview-paint", ref paint, _paints))
-                Paints = (Paint)paint;
-            Kit.Tip("Thickness: all layers together, square on. As seen from here: what a shot from where you look has to go through, which is more where the armour slopes away from you.");
+            if (Kit.Segmented("preview-paint", ref paint, canBePainted ? _outsidePaints : _paints))
+            {
+                Painted = canBePainted ? paint == 0 : Painted;
+                if (!canBePainted || paint > 0)
+                    Paints = (Paint)(canBePainted ? paint - 1 : paint);
+            }
+            Kit.Tip((canBePainted ? "Paint: how it looks in the field. The others show the armour that is shot at. " : "") + "Thickness: all layers together, square on. As seen from here: what a shot from where you look has to go through, which is more where the armour slopes away from you.");
         }
         if (shown.Gear.Count > 0 || !shown.Target.IsPerson)
         {
@@ -202,10 +207,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         var replay = _shot?.Shot.Result.Replay;
         var model = replay?.Model ?? shown.Model;
         var gone = Looks == Look.Cutaway && CutPlane(shown) is var cut ? shown.Gear.Where(g => OnTheOutside(shown, g) is { Propulsion: GroundPropulsionKind.None } && Plane.DotCoordinate(cut, V((g.Min + g.Max) * 0.5)) > 0).Select(g => g.SlotId).ToHashSet() : new();
-        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _gone != string.Join(' ', gone))
+        bool dressed = Dressed(shown);
+        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _dressed != dressed || _gone != string.Join(' ', gone))
         {
-            (_bare, _bareGear, _gone) = (model, _gear, string.Join(' ', gone));
+            (_bare, _bareGear, _dressed, _gone) = (model, _gear, dressed, string.Join(' ', gone));
             _figures.Clear();
+            _seen.Clear();
+            _wrapped.Clear();
             _outside.Clear();
             // Colours by what a part is for: an engine calls crew, limbs and tracks all structure.
             var parts = model.Modules.Select(m => m.Category != "Structure" || !shown.Target.Roles.TryGetValue(m.SlotId, out var role) ? m : m with
@@ -220,6 +228,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             // A rotor has its real blades then, and not the bar that the damage engine has for them. So have pods with fans and wings that beat. Nothing is drawn of a bulkhead here.
             if (_gear && shown.Parts.Values.Any(p => p.Blades > 0 || p.Lift == GroundLiftKind.FlappingWings))
                 withGear = withGear with { Plates = model.Plates.Select(p => p.Name.Contains("rotor blade ") || p.Name.Contains("fan pod ") || p.Name.Contains("fan duct ") || p.Name.Contains("wing blade ") ? p with { Bulkhead = true } : p).ToList() };
+            // Wings, tails and what hangs under a wing are seen as what they are too, without the box that is shot at. That still has its tip.
+            if (_gear && !shown.Target.IsPerson)
+            {
+                _wrapped.UnionWith(Enumerable.Range(0, model.Plates.Count).Where(i => !model.Plates[i].Bulkhead && IsWrapper(BlockOf(shown, model.Plates[i]))));
+                if (_wrapped.Count > 0)
+                    withGear = withGear with { Plates = withGear.Plates.Select((p, i) => _wrapped.Contains(i) ? p with { Bulkhead = true } : p).ToList() };
+            }
             _drawn = replay?.Model != null ? replay with { Model = withGear } : DesignModel3D.ReplayOf(withGear);
             _places = shown.Plates.Where((_, i) => !model.Plates[i].Bulkhead).Select(p => p.Place).Distinct().ToList();
             _materials = model.Plates.Where(p => !p.Bulkhead).Select(p => p.MaterialKey).Distinct().ToList();
@@ -243,14 +258,19 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     List<ReplayModule3D> WithFigures(GroundDesignPreview shown, ReplayModel3D model, HashSet<string> gone)
     {
         var gear = shown.Gear.Where(g => !gone.Contains(g.SlotId)).ToList();
-        void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at)
+        var side = _dressed && Flies(shown) ? _airColour : GroundPartPicture.PartColour;
+        void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at, bool camouflaged = false)
         {
             Vector3 low = new(float.MaxValue), high = new(float.MinValue);
             var faces = new List<XRayRenderer.ModuleTri>(figure.Faces.Count);
             foreach (var f in figure.Faces)
             {
                 Vector3 a = turn(f.A) + at, b = turn(f.B) + at, c = turn(f.C) + at;
-                faces.Add(new(a, b, c, turn(f.Normal), GroundModel3D.Colour(f.Paint, GroundPartPicture.PartColour)));
+                var face = new XRayRenderer.ModuleTri(a, b, c, turn(f.Normal), GroundModel3D.Colour(f.Paint, side));
+                if (camouflaged && f.Paint == GroundPaint.Side)
+                    Camouflage(face, Flies(shown), faces);
+                else
+                    faces.Add(face);
                 (low, high) = (Vector3.Min(low, Vector3.Min(a, Vector3.Min(b, c))), Vector3.Max(high, Vector3.Max(a, Vector3.Max(b, c))));
             }
             gear.RemoveAll(g => g.SlotId == gearSlot);
@@ -270,7 +290,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Put(slot.SlotId, "gear." + slot.SlotId, figure, v => v, V((part.Min + part.Max) * 0.5));
         foreach (var (slot, part) in shown.Parts)
             if (model.Modules.FirstOrDefault(m => m.SlotId == slot) is { } module && FittedFigureOf(shown, part, module, gear.FirstOrDefault(g => g.SlotId == "gear." + slot)) is var (fitted, at))
-                Put(slot, "gear." + slot, fitted, v => v, at);
+                Put(slot, "gear." + slot, fitted, v => v, at, _dressed && part.Lift == GroundLiftKind.Wings);
         if (gear.FirstOrDefault(g => g.SlotId == "gear.tail-rotor") is { } tail)
             Put(tail.SlotId, tail.SlotId, GroundModel3D.MakeTailRotor((float)(tail.Max.Z - tail.Min.Z) / 2, 1), v => v, V((tail.Min + tail.Max) * 0.5));
         foreach (var room in gear.ToList())
@@ -285,6 +305,10 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                     _ => GroundModel3D.MakeDischargers(size, part.SelfSmokeCharges, room.Min.Y + room.Max.Y < 0 ? -1 : 1),
                 }, v => v, V((room.Min + room.Max) * 0.5));
             }
+        foreach (var (name, figure) in ExteriorOf(shown, model))
+            Put("gear.exterior." + name, "gear.exterior." + name, figure, v => v, Vector3.Zero, _dressed);
+        if (_dressed)
+            LeaveOutWhatIsInside(shown, model);
         return gear;
     }
 
@@ -323,7 +347,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1, WheelWideM: > 0 } when room != null => (GroundModel3D.MakeAxle(across.Y, (float)part.WheelM, (float)part.WheelWideM), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1 } when room != null => (GroundModel3D.MakeWheel((float)part.WheelM, across.Y, left), outside),
-            { Lift: GroundLiftKind.Wings } => (GroundModel3D.MakeWing(size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),
+            { Lift: GroundLiftKind.Wings } => (WingFigure(shown, part, at, size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),
             { Lift: GroundLiftKind.Rotors } when room != null => (GroundModel3D.MakeRotor(size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 4, outside.Z - at.Z, Reverse()), at),
             { Lift: GroundLiftKind.FanPods } when room != null => (GroundModel3D.MakeFanPod(across, size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 5, left, Reverse()), at),
             { Lift: GroundLiftKind.FlappingWings } when room != null => (GroundModel3D.MakeBeatingWing(size, (float)part.BladeM, across.X, Sweep(), 0.2f + 0.3f * Sweep(), left), at),
@@ -334,6 +358,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                 : part.Rounds > 40 ? (GroundModel3D.MakeBelts(size, Math.Clamp((int)MathF.Round(6 * MathF.Sqrt(part.Rounds / 100f)), 4, 24)), at) : (GroundModel3D.MakeShells(size, part.Rounds), at),
             { SupplyPoints: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.SupplyPoints / 100), 1, 8)), at),
             { RepairSkill: > 0 } => (GroundModel3D.MakeRecoveryRig(size, roof), at),
+            { SpotsShare: > 1 } when room != null && Flies(shown) => (GroundModel3D.MakeChinOptics(size, outside - at, across.Y / 2, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
             { SpotsShare: > 1 } => (GroundModel3D.MakeOptics(size, roof, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
             _ => null,
         };
@@ -347,6 +372,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         var info = shown.Plates[i];
         if (!shown.Exact)
             return new Vector3(0.55f, 0.65f, 0.78f);
+        if (InPaint(shown))
+            return Flies(shown) ? _airColour : GroundPartPicture.PartColour;
         if (Paints == Paint.Places)
             return _palette[_places.IndexOf(info.Place) % _palette.Length];
         double steel = info.SteelMm;
@@ -422,17 +449,19 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             time = from + (end - from) * _played;
         }
         var cut = Looks == Look.Cutaway ? CutPlane(shown) : (Plane?)null;
-        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, Paints, cut, hull.Picked?.SlotId), time);
+        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, (Paints, Painted), cut, hull.Picked?.SlotId), time);
         if (!key.Equals(_built))
         {
             _built = key;
             _camera.Update(origin, size);
             _options.Cut = cut;
             _options.CutAwayAlpha = CutAwayAlpha;
-            _options.ModuleMesh = _figures.GetValueOrDefault;
+            _options.ModuleMesh = slot => _seen.GetValueOrDefault(slot) ?? _figures.GetValueOrDefault(slot);
+            // Lines along the edges of its flat plates would make boxes of it again.
+            _options.ShowHullWire = Looks != Look.Outside || person;
             _options.HullAlpha = Looks == Look.SeeThrough ? 0.10f : 1;
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
-            _options.PlateHidden = Looks == Look.SeeThrough ? null : i => shown.Plates[i].Open;
+            _options.PlateHidden = Looks == Look.SeeThrough ? null : i => _dressed || shown.Plates[i].Open;
             _options.PlateColour = i => ColourOf(shown, model, i);
             var colours = _shot == null && hull.On && hull.Made is { } made ? made.Parts.Where(p => p.Overlaps || p == hull.Picked).ToDictionary(p => p.SlotId, p => p.Overlaps ? _overlapColour : _pickedColour) : null;
             _options.ModuleColour = colours is { Count: > 0 } ? slot => colours.TryGetValue(slot, out var colour) ? colour : null : null;
@@ -640,7 +669,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             dl.AddRectFilled(new Vector2(origin.X + 8, y + 2), new Vector2(origin.X + 18, y + 12), Kit.U32(new Vector4(colour, 1)), 2);
             Kit.TextAt(new Vector2(origin.X + 24, y), text, Kit.Muted, Kit.SmallPx);
         }
-        if (!shown.Exact)
+        if (!shown.Exact || InPaint(shown))
             return;
         if (Paints == Paint.Places)
             foreach (string place in Enumerable.Reverse(_places))
@@ -677,7 +706,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         {
             var p = model.Plates[i];
             Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
-            if (p.Bulkhead || p.Layer != 0 || _options.PlateHidden?.Invoke(i) == true || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0
+            if (p.Bulkhead && !_wrapped.Contains(i) || p.Layer != 0 || Looks != Look.SeeThrough && Shown!.Plates[i].Open || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0
                 || !_camera.Project(a3, out var a, out float da) || !_camera.Project(b3, out var b, out float db) || !_camera.Project(c3, out var c, out float dc))
                 continue;
             float Side(Vector2 u, Vector2 v) => (v.X - u.X) * (mouse.Y - u.Y) - (v.Y - u.Y) * (mouse.X - u.X);
