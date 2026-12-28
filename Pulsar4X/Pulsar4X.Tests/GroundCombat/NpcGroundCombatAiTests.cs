@@ -226,4 +226,117 @@ public class NpcGroundCombatAiTests
         double retakeDist = LandRoutes.DistanceKm(retaker.Need<ArmyDB>().Route[^1], GroundArmies.SiteOf(blocColony)!.Value, GroundArmies.RadiusM(planet));
         Assert.That(retakeDist, Is.LessThan(25.0));
     }
+
+    static readonly RoutePoint Mozambique = new(-15.1, 40.4), Madagascar = new(-18.9, 46.9);
+
+    /// <summary>The bloc in Madagascar, at war with the player in Mozambique, with an army, goods for ships, and nobody else it is at war with.</summary>
+    static (Game Game, Entity Bloc, Entity Colony, Entity Earth, Entity Army) AcrossTheSea()
+    {
+        var (game, player, earth, bloc, colony) = CreateWarpWorld();
+        game.Settings.FactionAiEnabled = false; // the test calls it
+        bloc.Need<FactionInfoDB>().Stances[player.Id] = FactionStance.Hostile;
+        player.Need<FactionInfoDB>().Stances[bloc.Id] = FactionStance.Hostile;
+        ColonySites.Place(earth, Mozambique.LatitudeDeg, Mozambique.LongitudeDeg);
+        ColonySites.Place(colony, Madagascar.LatitudeDeg, Madagascar.LongitudeDeg);
+        var goods = bloc.Need<FactionInfoDB>().Data.CargoGoods;
+        foreach (var (id, kg) in new[] { ("iron", 400_000.0), ("structural-steel", 100_000.0), ("light-structure", 20_000.0), ("precision-assembly", 100_000.0) })
+            CargoTransferProcessor.AddRemoveCargoMass(colony, goods.GetAny(id)!, kg);
+        var army = GroundArmies.Raise(colony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10 }, ArmyPosture.Defend);
+        return (game, bloc, colony, earth, army);
+    }
+
+    static List<Entity> Flotillas(Entity bloc, Entity colony)
+        => colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && a.FactionOwnerID == bloc.Id && SeaTransports.IsFlotilla(a.Need<ArmyDB>().Groups, colony.Manager.Game.StartingGameData)).ToList();
+
+    [Test]
+    public void AcrossTheSea_ItRaisesOneFlotilla_AndInvadesWithIt()
+    {
+        var (game, bloc, colony, earth, army) = AcrossTheSea();
+        var db = army.Need<ArmyDB>();
+        int trained = GroundTraining.TrainedSoldiers(colony);
+        double iron = ArmyRaising.StockKg(colony, "iron");
+        NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
+        var flotilla = Flotillas(bloc, colony).Single();
+        Assert.That(flotilla.Need<ArmyDB>().ReadyAt, Is.Not.Null, "it musters like any other");
+        Assert.That((GroundTraining.TrainedSoldiers(colony) < trained, ArmyRaising.StockKg(colony, "iron") < iron), Is.EqualTo((true, true)), "and is paid for");
+        Assert.That(db.Crossing, Is.Null);
+
+        bool aboard = false;
+        for (int day = 0; day < 40 && earth.FactionOwnerID != bloc.Id && army.IsValid && !(aboard && db.Crossing == null); day++)
+        {
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddDays(1));
+            Assert.That(game.TimePulse.LastFault, Is.Null);
+            NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
+            aboard |= db.Aboard;
+            Assert.That(Flotillas(bloc, colony), Has.Count.EqualTo(1), $"day {day}");
+            Assert.That(colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Count(a => a.IsValid && a.FactionOwnerID == bloc.Id && a.Need<ArmyDB>().Crossing != null), Is.LessThanOrEqualTo(NpcGroundCombatAi.MaxSeaCrossingsPerBody));
+        }
+        Assert.That(aboard, Is.True, "it went aboard");
+        Assert.That(army.IsValid && db.Crossing == null, Is.True, "and ashore");
+        double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(army));
+        Assert.That(LandRoutes.DistanceKm(db.PlaceAt(army.Manager.StarSysDateTime, GroundArmies.RulesOf(game), radius), Mozambique, radius), Is.LessThan(500), "on the enemy's side");
+    }
+
+    [Test]
+    public void AcrossTheSea_ItRaisesNoFlotillaThatIsOfNoUse()
+    {
+        var (game, bloc, colony, earth, army) = AcrossTheSea();
+        var now = game.TimePulse.GameGlobalDateTime;
+        int After()
+        {
+            NpcGroundCombatAi.RunFaction(game, bloc, now);
+            return Flotillas(bloc, colony).Count;
+        }
+        // Too strong an enemy there.
+        var guard = GroundArmies.Raise(earth, "Guard", new Dictionary<string, int> { ["rifle-section"] = 12 }, ArmyPosture.Defend);
+        Assert.That(After(), Is.Zero);
+        GroundArmies.Disband(guard);
+        // Land leads there.
+        ColonySites.Place(earth, -20.5, 46.5);
+        Assert.That(After(), Is.Zero);
+        Assert.That((army.Need<ArmyDB>().Marching, army.Need<ArmyDB>().Crossing), Is.EqualTo((true, (SeaCrossing?)null)));
+        GroundArmies.March(army, Madagascar, now);
+        // At peace.
+        ColonySites.Place(earth, Mozambique.LatitudeDeg, Mozambique.LongitudeDeg);
+        bloc.Need<FactionInfoDB>().Stances[earth.FactionOwnerID] = FactionStance.Neutral;
+        earth.Manager.Game.Factions[earth.FactionOwnerID].Need<FactionInfoDB>().Stances[bloc.Id] = FactionStance.Neutral;
+        Assert.That(After(), Is.Zero);
+    }
+
+    [Test]
+    public void AcrossTheSea_FlotillasThatAreTooSmall_MakePlace_AndNeverMoreThanTwo()
+    {
+        var (game, bloc, colony, _, _) = AcrossTheSea();
+        var now = game.TimePulse.GameGlobalDateTime;
+        // The army needs 100 seats, and each of these has 60.
+        var small = Enumerable.Range(1, NpcGroundCombatAi.MaxTransportFlotillasPerBody).Select(i => GroundArmies.Raise(colony, $"Small {i}", new Dictionary<string, int> { ["landing-ship-squad"] = 1 }, ArmyPosture.Defend)).ToList();
+        for (int i = 0; i < 3; i++)
+        {
+            NpcGroundCombatAi.RunFaction(game, bloc, now);
+            Assert.That(Flotillas(bloc, colony), Has.Count.EqualTo(NpcGroundCombatAi.MaxTransportFlotillasPerBody));
+        }
+        Assert.That(small.Count(s => s.IsValid), Is.EqualTo(1), "one made place for a larger one");
+    }
+
+    [Test]
+    public void AcrossTheSea_AnArmyLeftAboardABeatenFlotilla_IsBroughtHome()
+    {
+        var (game, bloc, colony, _, army) = AcrossTheSea();
+        var flotilla = GroundArmies.Raise(colony, "Flotilla", new Dictionary<string, int> { ["landing-ship-squad"] = 2 }, ArmyPosture.Defend);
+        NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
+        var db = army.Need<ArmyDB>();
+        Assert.That((db.Crossing?.FlotillaId, db.Posture), Is.EqualTo(((int?)flotilla.Id, ArmyPosture.Attack)), "one that there is already is used at once");
+        for (int i = 0; i < 40 && !(db.Aboard && flotilla.Need<ArmyDB>().Marching); i++)
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddHours(6));
+        Assert.That(db.Aboard, Is.True);
+        // As after a defeat: no goal any more, and back at some shore.
+        SeaTransports.GivesUp(flotilla, flotilla.Manager.StarSysDateTime);
+        var its = flotilla.Need<ArmyDB>();
+        its.StandAt(db.Crossing!.Meet, flotilla.Manager.StarSysDateTime);
+        GroundArmies.SetPosture(flotilla, ArmyPosture.Withdraw);
+        NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
+        Assert.That((its.Posture, db.Crossing!.Done != null), Is.EqualTo((ArmyPosture.Defend, true)), "it goes ashore there");
+        game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddDays(1));
+        Assert.That((db.Crossing, db.Route[^1], its.ServesId), Is.EqualTo(((SeaCrossing?)null, Madagascar, -1)), "and marches home");
+    }
 }

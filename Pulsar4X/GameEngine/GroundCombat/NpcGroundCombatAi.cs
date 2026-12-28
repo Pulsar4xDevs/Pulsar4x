@@ -25,6 +25,7 @@ namespace Pulsar4X.GroundCombat;
 /// - Defends colonies by default; sallies out to intercept an incoming hostile army only when clearly stronger (>= 1.25x).
 /// - Reinforces threatened sister colonies and counter-attacks to retake recently lost colonies on the same body.
 /// - Forms and sends offensive armies against land-reachable enemy colonies on the same body when at war.
+/// - Sends an army over the sea to an enemy colony that no land leads to, one at a time, and raises the transport flotilla for it when there is none with room.
 /// </summary>
 public static class NpcGroundCombatAi
 {
@@ -37,6 +38,18 @@ public static class NpcGroundCombatAi
     public const int MaxPeacetimeGarrisonSoldiers = 120;
     public const int MinGarrisonSoldiers = 30;
     public const double SameGoalToleranceKm = 25.0;
+
+    /// <summary>So many armies of a faction are on their way over the seas of one body at once.</summary>
+    public const int MaxSeaCrossingsPerBody = 1;
+    /// <summary>So many transport flotillas a faction has on one body, those that muster, sail and fight among them.</summary>
+    public const int MaxTransportFlotillasPerBody = 2;
+    /// <summary>So many landing ship squads make up one flotilla, at the least when the colony can pay for them, and at the most: 240 seats and 320 t.</summary>
+    public const int UsualSquadsPerFlotilla = 2, MaxSquadsPerFlotilla = 4;
+    /// <summary>An army goes over the sea only against armies that it is this much stronger than: it cannot go back by itself.</summary>
+    public const double SeaInvasionStrengthRatio = 1.25;
+    /// <summary>An army looks for a way over the sea to so many colonies in one check, the nearest first.</summary>
+    public const int SeaTargetsPerCheck = 3;
+    const string TransportGroup = "landing-ship-squad";
 
     /// <summary>Estimates an army's relative combat strength from living personnel and kit tonnage.</summary>
     public static double EstimateStrength(IEnumerable<GroupState> groups, ModDataStore data)
@@ -193,10 +206,20 @@ public static class NpcGroundCombatAi
         var freeArmies = GroundArmies.FreeArmies(body).ToList();
         // One that is on its way over the sea, and the flotilla that takes it, are left to finish that.
         static bool Crosses(ArmyDB army) => army.Crossing != null || army.ServesId >= 0;
-        var myFree = freeArmies.Where(a => a.Entity.FactionOwnerID == faction.Id && !Crosses(a.Army)).ToList();
+        // Flotillas are there to carry armies, not to defend or attack colonies.
+        List<(Entity Entity, ArmyDB Army)> MyFree() => GroundArmies.FreeArmies(body)
+            .Where(a => a.Entity.FactionOwnerID == faction.Id && !Crosses(a.Army) && !SeaTransports.IsFlotilla(a.Army.Groups, data)).ToList();
+        TendFlotillas(faction, body, myColonies, now);
+        var myFree = MyFree();
         var hostileFree = freeArmies.Where(a => GroundArmies.Hostile(game, faction.Id, a.Entity.FactionOwnerID)).ToList();
 
         bool atWar = hostileFree.Count > 0 || hostileColonies.Count > 0;
+
+        bool anyColonyThreatened = myColonies.Any(c => hostileFree.Any(h => IsTargetingOrNear(h.Army, GroundArmies.SiteOf(c)!.Value, rules, radiusM, now)));
+
+        // 0. A flotilla for the army that would cross the sea, before the garrisons take all trained soldiers.
+        if (hostileColonies.Count > 0 && !anyColonyThreatened)
+            RaiseFlotillaIfNeeded(game, faction, body, myColonies, SpareForSea(myFree, hostileFree.Count > 0, myColonies.Count, data), hostileColonies, hostileFree, rules, now);
 
         // 1. Raising pass: peacetime budget-gated garrisons or wartime reinforcements/offence.
         foreach (var colony in myColonies)
@@ -230,7 +253,7 @@ public static class NpcGroundCombatAi
         }
 
         // Refresh our free armies list after any raises (note: newly raised armies with muster > 0 won't be free yet).
-        myFree = GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == faction.Id && !Crosses(a.Army)).ToList();
+        myFree = MyFree();
         if (myFree.Count == 0 || !atWar)
             return atWar;
 
@@ -384,7 +407,133 @@ public static class NpcGroundCombatAi
             }
         }
 
+        // 6. Over the sea, to an enemy colony that no land leads to, when nobody threatens us at home.
+        if (hostileColonies.Count > 0 && !anyColonyThreatened)
+            foreach (var (attacker, army) in SpareForSea(myFree.Where(a => !committed.Contains(a.Entity.Id)).ToList(), hostileFree.Count > 0, myColonies.Count, data))
+            {
+                if (CrossingsOf(faction, body) >= MaxSeaCrossingsPerBody)
+                    break;
+                // Without a free flotilla that has room there is no need to look for a way.
+                var needs = SeaTransports.NeedsOf(army.Groups, data);
+                if (!SeaTransports.FlotillasFor(attacker).Any(f => SeaTransports.IsIdle(f.Army) && f.Room.Holds(needs)))
+                    continue;
+                foreach (var target in SeaTargets(game, body, army, hostileColonies, hostileFree, rules, now))
+                    if (GroundArmies.Order(attacker, target, now) == null)
+                    {
+                        if (army.Posture != ArmyPosture.Attack)
+                            GroundArmies.SetPosture(attacker, ArmyPosture.Attack);
+                        break;
+                    }
+            }
+
         return atWar;
+    }
+
+    // ----- over the sea -----
+
+    static IEnumerable<(Entity Entity, ArmyDB Army)> ArmiesOf(Entity faction, Entity body)
+        => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && a.FactionOwnerID == faction.Id && GroundArmies.BodyOf(a) == body).OrderBy(a => a.Id).Select(a => (a, a.Need<ArmyDB>()));
+
+    static int CrossingsOf(Entity faction, Entity body) => ArmiesOf(faction, body).Count(a => a.Army.Crossing != null);
+
+    /// <summary>
+    /// A flotilla that was beaten, and is home or could not go there, is ready for service again. An army that is still aboard one without a goal goes to
+    /// its home, or else ashore where it is: nobody waits aboard for ever.
+    /// </summary>
+    static void TendFlotillas(Entity faction, Entity body, List<Entity> myColonies, DateTime now)
+    {
+        var data = body.Manager.Game.StartingGameData;
+        foreach (var (flotilla, its) in ArmiesOf(faction, body).Where(a => a.Army is { Marching: false, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && SeaTransports.IsFlotilla(a.Army.Groups, data)).ToList())
+        {
+            if (its.Posture == ArmyPosture.Withdraw)
+                GroundArmies.SetPosture(flotilla, ArmyPosture.Defend);
+            if (SeaTransports.CargoOf(flotilla) is not { } cargo || cargo.Need<ArmyDB>().Crossing!.Sea.Count > 0)
+                continue;
+            var home = myColonies.OrderByDescending(c => c.Id == cargo.Need<ArmyDB>().HomeColonyId).FirstOrDefault();
+            if (home == null || GroundArmies.Order(cargo, GroundArmies.SiteOf(home)!.Value, now) != null)
+                SeaTransports.Disembark(cargo);
+        }
+    }
+
+    /// <summary>The armies that can leave for another shore, the strongest first: with hostile armies on the body one stays for each colony, as long as there is one to go.</summary>
+    static List<(Entity Entity, ArmyDB Army)> SpareForSea(List<(Entity Entity, ArmyDB Army)> idle, bool hostileArmies, int colonies, ModDataStore data)
+        => idle.OrderByDescending(a => EstimateStrength(a.Army.Groups, data)).ThenBy(a => a.Entity.Id)
+            .Take(idle.Count - (hostileArmies ? Math.Min(colonies, Math.Max(0, idle.Count - 1)) : 0))
+            .Where(a => EstimateStrength(a.Army.Groups, data) >= MinGarrisonSoldiers).ToList();
+
+    /// <summary>The nearest enemy colonies that an army is strong enough for and that no land leads to from where it is.</summary>
+    static List<RoutePoint> SeaTargets(Game game, Entity body, ArmyDB army, List<Entity> hostileColonies, List<(Entity Entity, ArmyDB Army)> hostileFree, GroundBattleRulesBlueprint rules, DateTime now)
+    {
+        var data = game.StartingGameData;
+        double radiusM = GroundArmies.RadiusM(body), strength = EstimateStrength(army.Groups, data);
+        var from = army.PlaceAt(now, rules, radiusM);
+        return hostileColonies.Select(c => GroundArmies.SiteOf(c)!.Value).OrderBy(site => LandRoutes.DistanceKm(from, site, radiusM))
+            .Where(site => strength >= SeaInvasionStrengthRatio * hostileFree.Where(h => LandRoutes.DistanceKm(h.Army.PlaceAt(now, rules, radiusM), site, radiusM) <= rules.ContactKm * 2)
+                .Sum(h => EstimateStrength(h.Army.Groups, data)))
+            .Where(site => !CanReachByLand(body, from, site, game.GroundCombat.Rules)).Take(SeaTargetsPerCheck).ToList();
+    }
+
+    /// <summary>
+    /// Raises a transport flotilla for the strongest army that could cross the sea, unless the faction has one with room for it, busy or not, or one
+    /// musters already, or an army is on its way across, or it has as many as it may. In that case a free one that has become too small goes, to make
+    /// place. Nothing is raised when no way over the sea leads from the colony's shore to an enemy one.
+    /// </summary>
+    static void RaiseFlotillaIfNeeded(Game game, Entity faction, Entity body, List<Entity> myColonies, List<(Entity Entity, ArmyDB Army)> spare, List<Entity> hostileColonies,
+        List<(Entity Entity, ArmyDB Army)> hostileFree, GroundBattleRulesBlueprint rules, DateTime now)
+    {
+        var data = game.StartingGameData;
+        if (spare.Count == 0 || game.GroundCombat.Rules.Raising is not { } raising || CrossingsOf(faction, body) >= MaxSeaCrossingsPerBody
+            || !data.GroundGroups.TryGetValue(TransportGroup, out var squad) || GroundDesigner.NotResearched(squad, game, faction.Id) != null)
+            return;
+        var one = new List<GroupState> { GroupState.Fresh(1, squad, 1, default, 0, 0, game.GroundCombat.Runner) };
+        var room = SeaTransports.RoomOf(one, data);
+        int SquadsFor(SeaLift needs) => (int)Math.Ceiling(Math.Max(needs.Seats / Math.Max(1.0, room.Seats), needs.DeckKg / Math.Max(1.0, room.DeckKg)));
+        var (_, army) = spare.FirstOrDefault(a => SquadsFor(SeaTransports.NeedsOf(a.Army.Groups, data)) <= MaxSquadsPerFlotilla);
+        if (army == null)
+            return;
+        var needs = SeaTransports.NeedsOf(army.Groups, data);
+        // Those of a flotilla that fights are in the battle.
+        var flotillas = ArmiesOf(faction, body).Select(a => (a.Entity, a.Army, Groups: GroundArmyUpkeep.ActiveGroupsOf(a.Entity, a.Army).ToList())).Where(f => SeaTransports.IsFlotilla(f.Groups, data))
+            .Select(f => (f.Entity, f.Army, Room: SeaTransports.RoomOf(f.Groups, data))).ToList();
+        if (flotillas.Any(f => f.Army.ReadyAt != null || f.Room.Holds(needs)))
+            return;
+        var tooSmall = flotillas.Where(f => SeaTransports.IsIdle(f.Army) && f.Army.BattleId < 0 && f.Army.AssaultId < 0).OrderBy(f => f.Room.DeckKg).ThenBy(f => f.Entity.Id).Select(f => f.Entity).FirstOrDefault();
+        if (flotillas.Count >= MaxTransportFlotillasPerBody && tooSmall == null)
+            return;
+
+        double radiusM = GroundArmies.RadiusM(body);
+        var from = army.PlaceAt(now, rules, radiusM);
+        var able = new List<(Entity Colony, Dictionary<string, int> Groups, ArmyCost Cost)>();
+        foreach (var colony in myColonies.Where(GroundTraining.HasBase).OrderBy(c => LandRoutes.DistanceKm(from, GroundArmies.SiteOf(c)!.Value, radiusM)))
+            for (int squads = Math.Max(UsualSquadsPerFlotilla, SquadsFor(needs)); squads >= Math.Max(1, SquadsFor(needs)); squads--)
+            {
+                var groups = new Dictionary<string, int> { [TransportGroup] = squads };
+                var cost = ArmyRaising.CostOf(groups, data);
+                // As for a garrison in war: a month of wages in hand.
+                decimal wages = Math.Max(0, game.Settings.ArmyWagePerDay) * (decimal)FactionSpending.DaysPerMonth * cost.People;
+                if (ArmyRaising.Refusal(colony, cost, raising) != null || BlocDemand.SpareFunds(colony) < wages)
+                    continue;
+                able.Add((colony, groups, cost));
+                break;
+            }
+        if (able.Count == 0)
+            return;
+        var targets = SeaTargets(game, body, army, hostileColonies, hostileFree, rules, now);
+        if (targets.Count == 0)
+            return;
+        var grid = new RouteGrid(BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules);
+        double pace = GroundTransports.KmPerDay(army.Groups, data, rules), sails = GroundTransports.KmPerDay(one, data, rules);
+        foreach (var (colony, groups, cost) in able)
+        {
+            var launch = SeaTransports.LaunchedAt(body, GroundArmies.SiteOf(colony)!.Value, groups.Keys);
+            if (!targets.Any(to => SeaRoutes.Find(grid, from, launch, RouteOver.Water, to, pace, sails) != null))
+                continue;
+            if (flotillas.Count >= MaxTransportFlotillasPerBody)
+                GroundArmies.Disband(tooSmall!);
+            ArmyRaising.Pay(colony, cost);
+            GroundArmies.Raise(colony, $"{colony.GetDefaultName()} Transport Flotilla", groups, ArmyPosture.Defend, game.Settings.FreeArmies ? TimeSpan.Zero : cost.MusterTime(raising));
+            return;
+        }
     }
 
     static bool TryRaiseBudgetGarrison(Game game, Entity faction, FactionInfoDB info, Entity colony, GroundBattleRulesBlueprint rules, bool wartime, bool offensive = false)
