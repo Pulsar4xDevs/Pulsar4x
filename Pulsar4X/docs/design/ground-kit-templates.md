@@ -258,7 +258,7 @@ and longer ones fly in thinner air. In a battle both are drawn as rotorcraft.
 
 **The picture.** `GroundDesignPreview.Parts` has the parts as they are adjusted, and `GroundDesignViewer` draws each with the figure that `GroundModel3D.Fittings.cs` makes from its measures: every road wheel, blade, seat
 and shell, so that a slider shows at once. Tracks, wheels, what looks out of the roof and smoke dischargers are outside the hull and nothing hits them there: the damage engine has them where the layout puts them. Belts show fewer
-rounds than there are, and crates one for each 100 supply points, 8 at the most. A wing has its real shape in the cutaway; from outside it is the block that is shot at. Worn armour is the plates of the damage engine: thicker is
+rounds than there are, and crates one for each 100 supply points, 8 at the most. Worn armour is the plates of the damage engine: thicker is
 another colour and a thicker section. A thermal channel is a second, red lens. A radar goes by its name (`IsRadar`).
 
 **The people** (`GroundModel3D.Crew.cs`) are the soldier of the battles with joints, in its lengths and paint: one at each post of the crew in the posture that is set, looking ahead, and one on each seat of a bench, always
@@ -267,6 +267,10 @@ blocks that are shot at.
 
 **Legs, tail rotor, pods and beating wings** (`GroundModel3D.Movers.cs`). The legs are outside the hull like tracks, and only their hips are hit. Ducts and beating wings are plain blocks for the damage engine, and the blocks give way to the figures while
 *Part models* is on, as the blades of a rotor do.
+
+**The outside** (`GroundModel3D.Exterior.cs` and `GroundDesignViewer.Exterior.cs`) is for the looks only, and drawn over plates that stay as they are. With *Part models* on, the blocks round wings, fin, tailplane, tail boom and pylons give way to
+figures in every look, but the pointer still meets them and names their armour. A wing is seen as swept if its name says so (`IsSwept`). From outside, in its paint, an aircraft also has a round body with a canopy, jet intakes and housings, and a
+vehicle has hatches, a mantlet, fenders or mudguards, lights, exhaust pipes and the like, where its blocks and parts leave room. Optics of an aircraft are in a ball under its chin.
 
 ### A part that needs research
 
@@ -333,5 +337,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

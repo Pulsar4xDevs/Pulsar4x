@@ -171,6 +171,7 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
   fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
 - **Pulsar places the parts**, and the player can [move them](#hulls). The picture of a vehicle opens as a cutaway. A design with something wrong with it shows what does go in.
 - **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material, and the hull that is cut away stays as see-through lines), or see-through.
+  From outside a vehicle or aircraft is in its [paint](ground-kit-templates.md#parts-adjusted-on-the-unit) at first, without lines along its edges; the colours of the armour can be picked instead, on the bare plates.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
   Under the pointer it lists the layers.
