@@ -12,17 +12,18 @@ namespace Pulsar4X.Server.Web;
 /// </summary>
 internal static class BrowserView
 {
-    private const int LedgerRows = 20;
+    private const int LedgerRows = 200;
+    private const int PowerSamples = 60;
 
     /// <summary>The event with only what the UI reads, or null when it reads nothing of it.</summary>
     public static GameEventEnvelope? Trim(GameEventEnvelope e) => e.Type switch
     {
-        GameEventType.ComponentDesignsChanged or GameEventType.ResearchChanged or GameEventType.CommandersChanged
+        GameEventType.ComponentDesignsChanged or GameEventType.CommandersChanged
             or GameEventType.CommsChanged or GameEventType.SmConsentPolicyChanged or GameEventType.SmLog
             or GameEventType.SmFactionOverviews => null,
         GameEventType.FactionChanged when e.Faction is { } f => e with
         {
-            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null!, AssetsValuation = null },
+            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null! },
         },
         _ => e with
         {
@@ -46,6 +47,7 @@ internal static class BrowserView
             or ColonyView or InfrastructureView or WorkforceView or ColonyNeedsView or ColonizableView
             or GeoSurveyView or GravSurveyView or JumpPointView or MineralDepositsView
             or KineticSalvoView or BeamView => view,
+            ResearcherView or MarketView or MarketHistoryView or ConstructionView => view,
         StarView s => s with { TexturePath = null },
         ShipView s => s with
         {
@@ -56,18 +58,10 @@ internal static class BrowserView
         ProjectileView p => p with { BodyOutlineM = null, SectionSeamsM = null, ExternalParts = null },
         ContactView c => c with { Spectrum = Array.Empty<SpectrumTriangle>(), BestSensor = null },
         InstallationsView i => i with { Installations = i.Installations.Select(g => g with { Description = "" }).ToList() },
-        ColonyPowerView p => p with
-        {
-            Consumers = Array.Empty<ColonyPowerConsumerRow>(), Plants = Array.Empty<ColonyPowerPlantRow>(),
-            History = Array.Empty<ColonyPowerSampleView>(),
-        },
-        ColonyMiningView m => m with
-        {
-            MineDesigns = Array.Empty<MineDesignView>(), Minerals = m.Minerals.Select(r => r with { Description = "" }).ToList(),
-        },
+        ColonyPowerView p => p with { History = p.History.TakeLast(PowerSamples).ToList() },
+        ColonyMiningView m => m with { Minerals = m.Minerals.Select(r => r with { Description = "" }).ToList() },
         CargoStorageView c => c with
         {
-            StockRules = Array.Empty<StockRuleView>(),
             Stores = c.Stores.Select(s => s with
             {
                 FluidTanks = Array.Empty<FluidTankView>(), FluidChoices = Array.Empty<FluidChoiceView>(),
@@ -76,7 +70,8 @@ internal static class BrowserView
         },
         IndustryView i => new IndustryView(i.ProductionLines.Select(l => new ProductionLineView(l.Id, l.Name, l.CurrentRatePerDay)
         {
-            Jobs = l.Jobs, IsShipyard = l.IsShipyard, IsOrbital = l.IsOrbital, FacilityDesignName = l.FacilityDesignName, Farm = l.Farm,
+            Jobs = l.Jobs, Constructibles = l.Constructibles.Select(c => c with { Costs = Array.Empty<IndustryCostItem>() }).ToList(),
+            IsZeroG = l.IsZeroG, SlipSize = l.SlipSize, RepeatItemName = l.RepeatItemName, RepeatBonus = l.RepeatBonus, IsShipyard = l.IsShipyard, IsOrbital = l.IsOrbital, FacilityDesignName = l.FacilityDesignName, Farm = l.Farm,
         }).ToList()) { IndustryHeadName = i.IndustryHeadName },
         _ => null,
     };

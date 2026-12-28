@@ -7,6 +7,10 @@ import { SystemMap } from './map.js';
 import { OrderForm } from './orders.js';
 import * as panels from './panels.js';
 import { Wire } from './wire.js';
+import { colonyExtra } from './modules/colonies-detail.js';
+import { financePanel, marketPanel } from './modules/markets.js';
+import { productionPanel } from './modules/production.js';
+import { researchPanel } from './modules/research.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -176,7 +180,7 @@ function leave(message) {
 
 // ---- Events in, changes out ----
 
-const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities'];
+const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities', 'research'];
 let dirty = new Set(ALL), version = 0;
 
 function onEvent(event) {
@@ -274,6 +278,8 @@ const actions = {
   openUnit: id => { setTab('fleets'); selectUnit(id); },
   openColony: id => { setTab('colonies'); state.colony = id; dirty.add('entities'); },
 };
+// What the economy modules need: to give orders, to ask the server, and to be drawn again.
+const economy = { send, wire, redraw: () => dirty.add('economy') };
 
 const map = new SystemMap($('map'), galaxy, {
   onSelect: inspect,
@@ -428,6 +434,13 @@ function draw() {
     render($('colony-list'), version, () => panels.colonyList(colonies, state.colony, { select: id => { state.colony = id; dirty.add('entities'); } }));
     const own = colonies.find(c => c.entity.id === state.colony);
     render($('colony-detail'), version, () => own && panels.colonyDetail(own, actions));
+    render($('colony-extra'), version, () => own && colonyExtra(own, galaxy, economy));
+  }
+  // The economy tabs (js/modules): each is rebuilt when what it reads has changed, or on its own redraw.
+  for (const [tab, build, parts] of [['production', productionPanel, ['entities']], ['research', researchPanel, ['entities', 'research']],
+    ['markets', marketPanel, ['entities']], ['finance', financePanel, ['faction', 'entities']]]) {
+    if (state.tab === tab && (changed.has('systems') || changed.has('economy') || parts.some(p => changed.has(p))))
+      render($(tab), version, () => build(galaxy, economy));
   }
   if (moved || changed.has('fleets')) {
     const found = galaxy.find(state.inspected);
@@ -472,7 +485,8 @@ for (const tab of document.querySelectorAll('[role=tab]')) {
   tab.onclick = () => setTab(tab.dataset.tab);
   tab.onkeydown = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const other = [...document.querySelectorAll('[role=tab]')].find(t => t !== tab);
+    const tabs = [...document.querySelectorAll('[role=tab]')], at = tabs.indexOf(tab);
+    const other = tabs[(at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     setTab(other.dataset.tab);
     other.focus();
   };

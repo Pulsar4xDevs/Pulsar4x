@@ -25,6 +25,7 @@ export class Galaxy {
     this.fleets = [];
     this.ships = [];       // ships in no fleet
     this.faction = null;
+    this.research = null;  // ResearchSnapshot: categories, techs, the tree, scientists
     this.time = null;
     this.stances = [];
     this.pause = null;
@@ -59,6 +60,7 @@ export class Galaxy {
       case 'SmConsentVote': this.vote = e.SmVote ?? null; this.voteReceived = Date.now(); return 'vote';
       case 'FleetsChanged': this.fleets = e.Fleets ?? []; this.ships = e.UnattachedShips ?? []; return 'fleets';
       case 'FactionChanged': this.faction = e.Faction ?? this.faction; return 'faction';
+      case 'ResearchChanged': this.research = e.Research ?? this.research; return 'research';
       case 'StancesChanged': this.stances = e.Stances ?? []; return null;
       case 'LogEvent': {
         const lines = (e.Log ?? []).map(l => ({ ...l, at: time(l.StarDate) }));
