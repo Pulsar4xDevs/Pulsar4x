@@ -102,8 +102,8 @@ public partial class ArmyTests
         panel.SetActive(true);
         panel.SetKindForTest(5);
         screen.Frame(3);
-        // Under the switches and the search.
-        for (float y = 280; y < 420 && !panel.DesignerShown; y += 20)
+        // Under the switches, the search and the New button.
+        for (float y = 320; y < 420 && !panel.DesignerShown; y += 20)
             screen.Click(300, y);
         Assert.That(Field<string>(panel, "_designerKey"), Is.EqualTo(DesignTabs.GroundGroup));
         object Builder() => Field<object>(GroundForcesWindow.GetInstance(), "_builder");
@@ -123,7 +123,7 @@ public partial class ArmyTests
             screen.Frame(3);
             // Down the card, till the button is met.
             for (float y = 150; y < 400 && Get<bool>("_changed"); y += 8)
-                screen.Click(620, y);
+                screen.Click(700, y);
             Assert.That(Get<bool>("_changed"), Is.False);
         }
         Change("Strong patrol", "tank", 1);
@@ -157,7 +157,7 @@ public partial class ArmyTests
         screen.Frame(3);
         Assert.That((Get<string>("_name"), panel.GetActive()), Is.EqualTo(("My tanks again", false)));
 
-        // The cross on a group that an army has: it stays, and the panel says why.
+        // The cross on a group that an army has: it leaves the lists, and the army keeps it.
         Saved(new RaiseArmyCommand(home.Id, "Army", new Dictionary<string, int> { [group] = 1 }, GroundPosture.Defend));
         panel.CloseDesigner();
         panel.SetActive(true);
@@ -170,10 +170,11 @@ public partial class ArmyTests
             screen.Frame(3);
             string? Refusal() => Field<CommandRefusalNotice>(panel, "_refusal").Current(0);
             // "Yes, delete" is in the lower right corner of the second tile.
-            for (float y = 420; y < 450 && Refusal() == null; y += 6)
+            for (float y = 458; y < 486 && !groups()[group].Deleted; y += 6)
                 screen.Click(550, y);
-            Assert.That(Refusal(), Does.Contain("armies or battles"));
-            Assert.That(groups().ContainsKey(group), Is.True);
+            Assert.That((Refusal(), groups()[group].Deleted), Is.EqualTo(((string?)null, true)));
+            GroundForcesSource.Refresh();
+            Assert.That(GroundForcesSource.Get(screen.Client).Armies.Single().Groups.Single().Name, Is.EqualTo("Strong patrol"));
             GroundForcesWindow.GetInstance().Open(GroundForcesWindow.View.Raise);
             screen.Frame(3);
         }

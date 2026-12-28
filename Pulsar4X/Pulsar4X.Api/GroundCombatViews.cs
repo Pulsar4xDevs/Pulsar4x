@@ -34,7 +34,7 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundKitTemplateView> Fittings { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
     /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of, and why the faction cannot make it yet: the research that it lacks, empty when it can.</summary>
-    public IReadOnlyList<(string Id, string Name, string Locked)> HullMaterials { get; init; } = Array.Empty<(string, string, string)>();
+    public IReadOnlyList<(string Id, string Name, string Locked, bool OutOfSight)> HullMaterials { get; init; } = Array.Empty<(string, string, string, bool)>();
     /// <summary>The planets and moons that a design can be looked at for: the faction's homeworld first, then its other worlds, the standard ones, and the rest that it knows.</summary>
     public IReadOnlyList<GroundWorldView> Worlds { get; init; } = Array.Empty<GroundWorldView>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
@@ -178,10 +178,14 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool ForWater { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
     public bool Superseded { get; init; }
-    /// <summary>Why the faction cannot put it on a new design yet: the research that it lacks. Empty when it can.</summary>
+    /// <summary>Why the faction cannot build it yet: the research that it lacks. Empty when it can. A design can have it all the same, unless it is <see cref="OutOfSight"/>.</summary>
     public string Locked { get; init; } = "";
+    /// <summary>It waits for a tech that is not in the faction's research list yet: no list shows it. Never so for one's own.</summary>
+    public bool OutOfSight { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Obsolete"/>.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
     /// <summary>What research does for it: each tech with the level that the faction has. <see cref="MedicalCare"/> and the others are with that.</summary>
@@ -206,6 +210,8 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
     public string CountText { get; init; } = "";
     /// <summary>As <see cref="GroundComponentView.Locked"/>, for all that is made from it.</summary>
     public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.OutOfSight"/>.</summary>
+    public bool OutOfSight { get; init; }
 }
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
@@ -213,17 +219,26 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
 /// <param name="Log">Equal steps of the slider multiply the value.</param>
 public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options)
 {
-    /// <summary>The values that the faction cannot set yet, those that ask for most first.</summary>
+    /// <summary>The values that wait for research, those that ask for most first.</summary>
     public IReadOnlyList<GroundKitLockView> Locks { get; init; } = Array.Empty<GroundKitLockView>();
 
-    /// <summary>Why the faction cannot set this value yet; empty when it can.</summary>
-    public string LockedAt(double value) => Locks.FirstOrDefault(l => l.Option is { } option ? value == option : value > l.Over)?.Reason ?? "";
+    /// <summary>Why the faction cannot build something with this value yet; empty when it can.</summary>
+    public string LockedAt(double value) => Locks.FirstOrDefault(l => l.AppliesTo(value))?.Reason ?? "";
+
+    /// <summary>The value cannot be set at all: it waits for a tech that is not in the faction's research list yet.</summary>
+    public bool OutOfSightAt(double value) => Locks.Any(l => !l.InSight && l.AppliesTo(value));
 }
 
 /// <param name="Over">The values above this are locked.</param>
 /// <param name="Option">For a choice: only this one is.</param>
 /// <param name="Reason">"Calibre over 57 mm: Requires Heavy Ordnance (level 2)".</param>
-public sealed record GroundKitLockView(double Over, int? Option, string Reason);
+public sealed record GroundKitLockView(double Over, int? Option, string Reason)
+{
+    /// <summary>The tech is in the faction's research list: the value can be set and the design saved, and it cannot be built yet.</summary>
+    public bool InSight { get; init; }
+
+    public bool AppliesTo(double value) => Option is { } option ? value == option : value > Over;
+}
 
 public sealed record GroundKitPresetView(string Name, IReadOnlyDictionary<string, double> Values);
 
@@ -244,6 +259,8 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
     /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
     public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
+    /// <summary>As <see cref="GroundDesignStats.NeedsResearch"/>.</summary>
+    public string NeedsResearch { get; init; } = "";
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
 
@@ -291,6 +308,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>Its faction has marked it obsolete: a list can hide it, and what armies are raised from does not offer it.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>The hull that is wrapped round its parts, with the places of those that were put somewhere by hand; null for a soldier.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>As <see cref="GroundDesignSpec.Fittings"/>.</summary>
@@ -315,6 +334,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public bool HasEngine { get; init; }
     /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
     public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.OutOfSight"/>, for any part of it.</summary>
+    public bool OutOfSight { get; init; }
 }
 
 /// <summary>How one kind of mobility fares over the ground in a fight.</summary>
@@ -377,6 +398,8 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
     public GroundCustomHullView? Hull { get; init; }
     /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
     public string AmmoRoom { get; init; } = "";
+    /// <summary>What has to be researched before it can be built, in a sentence. Empty for nothing. It can be saved all the same when there is no problem.</summary>
+    public string NeedsResearch { get; init; } = "";
 
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
@@ -563,6 +586,10 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
     public bool Flies { get; init; }
     /// <summary>As <see cref="GroundDesignView.Locked"/>, for any unit in it.</summary>
     public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundDesignView.OutOfSight"/>, for any unit in it.</summary>
+    public bool OutOfSight { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Obsolete"/>.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>

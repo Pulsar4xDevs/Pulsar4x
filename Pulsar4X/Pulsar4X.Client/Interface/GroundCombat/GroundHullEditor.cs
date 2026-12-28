@@ -154,16 +154,17 @@ internal sealed class GroundHullEditor
     public void ArmourSliders(GroundForcesView forces)
     {
         static string Named(string material) => char.ToUpperInvariant(material[0]) + material[1..];
-        foreach (var (id, name, locked) in forces.HullMaterials)
+        var materials = forces.HullMaterials.Where(m => !m.OutOfSight || m.Id == Spec.Material).ToList();
+        foreach (var (id, name, locked, _) in materials)
         {
-            if (id != forces.HullMaterials[0].Id)
+            if (id != materials[0].Id)
                 Kit.SameLineIfFits(120);
-            if (Kit.Chip(Named(name) + (locked == "" ? "" : " (locked)") + "##hull-material-" + id, id == Spec.Material, colour: locked == "" ? null : Kit.Warning) && locked == "")
+            if (Kit.Chip(Named(name) + (locked == "" ? "" : GroundDesignUi.NeedsResearchTag) + "##hull-material-" + id, id == Spec.Material, colour: locked == "" ? null : Kit.Warning))
                 Spec = Spec with { Material = id };
             GroundUnitDesigner.ItemDrawn?.Invoke("material-" + id);
             Kit.Tip(locked);
         }
-        foreach (var lacks in forces.HullMaterials.Where(m => m.Locked != "").GroupBy(m => m.Locked))
+        foreach (var lacks in materials.Where(m => m.Locked != "").GroupBy(m => m.Locked))
             Kit.Wrapped($"{string.Join(", ", lacks.Select(m => Named(m.Name)))}: {lacks.Key}", lacks.Any(m => m.Id == Spec.Material) ? Kit.Warning : Kit.Muted, Kit.SmallPx);
         ImGui.Spacing();
         for (int i = 0; i < _armours.Length; i++)

@@ -102,6 +102,8 @@ internal sealed class GroundUnitDesigner
     /// <summary><see cref="GroundForcesSource.KitSaves"/> when the stats were asked for.</summary>
     int _kitSaves;
     readonly DesignFilterWidget _filter = new();
+    bool _hideObsoleteParts = true;
+    readonly GroundDesignButtons _buttons = new(GroundDesignKind.Unit);
 
     bool Soldier => _species != "";
     (string Title, Predicate<GroundComponentView> Has)[] Categories => _powered ? _poweredParts : Soldier ? _soldierParts : _flies ? _aircraftParts : _vehicleParts;
@@ -121,7 +123,7 @@ internal sealed class GroundUnitDesigner
             return;
         }
         if (_species == null)
-            StartFrom(forces.Designs.First(d => !d.Deleted), forces);
+            StartFrom(forces.Designs.Where(d => !d.Deleted).OrderBy(d => d.OutOfSight).First(), forces);
         if (forces.Designs.All(d => d.Id != _against || d.Deleted))
             _against = (forces.Designs.FirstOrDefault(d => d.Id == "tank") ?? forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species == "") ?? forces.Designs.First(d => !d.Deleted)).Id;
 
@@ -178,7 +180,7 @@ internal sealed class GroundUnitDesigner
                 }
                 TestFire(client, forces);
             });
-            var problems = Problems();
+            var problems = Problems(forces);
             Tab(problems.Count > 0 ? $"Check ({problems.Count})###tab-Check" : "Check###tab-Check", () => Check(client, forces, problems, order, group), name: "Check");
             ImGui.EndTabBar();
         }
@@ -306,10 +308,12 @@ internal sealed class GroundUnitDesigner
         var (state, colour) = _stats.Problem.Length > 0 ? ("Not ready: " + _stats.Problem.TrimEnd('.'), Kit.Danger) : _saved.Length > 0 ? ("Saved", Kit.Success)
             : same is { Yours: false } ? ($"{same.Name} is a stock design: give yours another name", Kit.Danger) : same != null ? ($"Overwrites your saved {same.Name}", Kit.Muted)
             : (named ? "Unsaved design" : from.Length > 0 ? $"A copy of {from}: name it to save it" : "Name it to save it", Kit.Muted);
+        if (_stats.Problem.Length == 0 && _stats.NeedsResearch.Length > 0 && same is not { Yours: false })
+            (state, colour) = ($"{state}. {GroundDesignUi.TechOf(_stats.NeedsResearch)}", Kit.Warning);
         float say = MathF.Max(40, ImGui.GetContentRegionAvail().X - save - 12 - (worlds ? world + 12 : 0));
         var p = ImGui.GetCursorScreenPos();
         ImGui.Dummy(new Vector2(say, h));
-        Kit.Tip(_stats.Problem.Length > 0 ? _stats.Problem : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Under the name of a design of your own it replaces that one. Under a new name it is a new design. Stock designs are never changed.");
+        Kit.Tip(_stats.Problem.Length > 0 ? _stats.Problem : _stats.NeedsResearch.Length > 0 ? _stats.NeedsResearch + " It can be saved now, and raised once that is researched." : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Under the name of a design of your own it replaces that one. Under a new name it is a new design. Stock designs are never changed.");
         ImGui.GetWindowDrawList().AddCircleFilled(p + new Vector2(5, h / 2), 4, Kit.U32(colour));
         Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) / 2), state, say - 16, colour);
         ImGui.SameLine(0, 12);
@@ -381,24 +385,29 @@ internal sealed class GroundUnitDesigner
             "One of your own is overwritten when you save it under its name; under another name it is a new design.\n" +
             "Stock designs are never changed: what you make of one is a new design.\n" +
             "Designs of your own are green; designs that came with the game data are white.\n" +
-            "Right-click a design of your own to delete it.");
-        _filter.Draw("##ground-unit-filter", forces.Designs.Where(d => !d.Deleted).ToList(), d => new DesignFilterEntry(d.Name, d.Yours ? "Your own" : "Stock design", KindOf(d)), out var filtered);
-        if (ImGui.BeginChild("##ground-unit-list", new Vector2(0, MathF.Max(1, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing() - 3 * ImGui.GetStyle().ItemSpacing.Y))))
+            "Mark obsolete hides one of your own, and Delete removes it, also from the saved profile.");
+        _filter.Draw("##ground-unit-filter", forces.Designs.Where(GroundDesignUi.Shown).ToList(), d => new DesignFilterEntry(d.Name, d.Yours ? "Your own" : "Stock design", KindOf(d)) { IsObsolete = d.Obsolete }, out var filtered);
+        Kit.SameLineIfFits(95);
+        GroundDesignUi.HideStockBox("hide-stock-units");
+        if (ImGui.BeginChild("##ground-unit-list", new Vector2(0, MathF.Max(1, ImGui.GetContentRegionAvail().Y - 2 * ImGui.GetFrameHeightWithSpacing() - 3 * ImGui.GetStyle().ItemSpacing.Y))))
             foreach (var design in filtered.OrderByDescending(d => d.Yours).ThenBy(KindOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture))
             {
-                if (design.Yours)
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-                if (ImGui.Selectable($"{design.Name}{(design.Locked == "" ? "" : " (locked)")}###ground-unit-{design.Id}", design.Id == (_saved.Length > 0 ? _saved : _from)))
+                var colour = GroundDesignUi.Colour(design.Yours, design.Obsolete, design.Locked);
+                if (colour != null)
+                    ImGui.PushStyleColor(ImGuiCol.Text, colour.Value);
+                if (ImGui.Selectable($"{GroundDesignUi.Label(design.Name, design.Obsolete, design.Locked)}###ground-unit-{design.Id}", design.Id == (_saved.Length > 0 ? _saved : _from)))
                     StartFrom(design, forces);
-                if (design.Yours)
+                if (colour != null)
                     ImGui.PopStyleColor();
                 ItemDrawn?.Invoke("unit-" + design.Id);
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\n{(design.Locked == "" ? "" : design.Locked + "\n")}{(design.Yours ? "Click to change it, or to start a new design from it under another name." : "Click to start a new design from a copy of it.")}");
                 if (design.Yours && ImGui.BeginPopupContextItem())
                 {
-                    if (ImGui.MenuItem("Delete##" + design.Id))
-                        order(client.SubmitCommandAsync(new DeleteGroundDesignCommand(client.Session.FactionId, design.Id)));
+                    if (ImGui.MenuItem(ObsoleteDesignUi.ToggleLabel(design.Obsolete) + "###obsolete-" + design.Id))
+                        order(client.SubmitCommandAsync(GroundDesignUi.ToggleObsolete(GroundDesignKind.Unit, client.Session.FactionId, design.Id, design.Obsolete)));
+                    if (ImGui.MenuItem("Delete...##" + design.Id))
+                        _buttons.Ask(design.Id);
                     ImGui.EndPopup();
                 }
             }
@@ -418,7 +427,7 @@ internal sealed class GroundUnitDesigner
             }
             ImGui.EndPopup();
         }
-        var original = forces.Designs.FirstOrDefault(d => d.Id == (_saved.Length > 0 ? _saved : _from));
+        var original = forces.Designs.FirstOrDefault(d => d.Id == (_saved.Length > 0 ? _saved : _from) && !d.Deleted);
         ImGui.SameLine();
         ImGui.BeginDisabled(original == null);
         if (ImGui.Button("Copy Design"))
@@ -430,6 +439,13 @@ internal sealed class GroundUnitDesigner
         ItemDrawn?.Invoke("copy-design");
         if (original != null)
             Kit.Tip($"Starts afresh from {original.Name}, under a name of its own.");
+        _buttons.Draw(client, original?.Id ?? "", original?.Yours, original?.Obsolete == true, order);
+        _buttons.Question(client, forces, id => forces.Designs.FirstOrDefault(d => d.Id == id)?.Name ?? "", order, id =>
+        {
+            // What is on the table stays there, and can be saved as a new design.
+            if (id == _saved)
+                _saved = "";
+        });
     }
 
     // ----- the components -----
@@ -453,6 +469,12 @@ internal sealed class GroundUnitDesigner
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
         ImGui.InputTextWithHint("##ground-unit-search", "Search name...", ref _search, 60);
         ItemDrawn?.Invoke("part-search");
+        GroundDesignUi.HideStockBox("hide-stock-parts", GroundDesignUi.HideStockTip + "\nHere only stock weapons: of all the rest, such as crew, armour and engines, there are only stock ones.");
+        if (forces.Components.Any(c => c.Obsolete && !c.Deleted))
+        {
+            Kit.SameLineIfFits(130);
+            ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-parts", ref _hideObsoleteParts);
+        }
         if (!ImGui.BeginTable("##ground-unit-parts", 2, Styles.TableFlags))
             return;
         ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
@@ -475,14 +497,16 @@ internal sealed class GroundUnitDesigner
             {
                 found = true;
                 ImGui.TableNextColumn();
-                if (ImGui.Selectable($"{component.Name}###part-{component.Id}", component.Id == _inspect))
+                if (ImGui.Selectable($"{ObsoleteDesignUi.Label(component.Name, component.Obsolete)}###part-{component.Id}", component.Id == _inspect))
                     InspectPart(component.Id);
                 ItemDrawn?.Invoke("part-" + component.Id);
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip($"{component.Name}, {Mass(component.MassKg)}\n{(component.Locked == "" ? "" : component.Locked + "\n")}{component.Text}\n{string.Concat(component.Techs.Select(t => $"{t.Name}: {t.Value}\n"))}Click to see its stats in the Inspect tab.");
+                if (component.Locked != "")
+                    Kit.Wrapped(component.Locked, Kit.Warning, Kit.SmallPx);
                 ImGui.TableNextColumn();
                 bool more = CanAdd(component, forces);
-                if (AddButton(component.Id, component.Locked != "" ? "Locked" : more || component.ComesWithGun ? "+ Add" : "On", more))
+                if (AddButton(component.Id, more || component.ComesWithGun ? "+ Add" : "On", more))
                     Add(component, forces);
             }
         }
@@ -516,7 +540,9 @@ internal sealed class GroundUnitDesigner
     IEnumerable<GroundComponentView> OnOffer(Predicate<GroundComponentView> has, GroundForcesView forces)
     {
         var fired = _stats.Ammo.SelectMany(a => a.Packs).Select(p => p.Id).ToHashSet();
-        return forces.Components.Where(c => !c.Deleted && !c.Superseded && Fits(c) && has(c) && (!c.ComesWithGun || fired.Contains(c.Id)))
+        // A gun that is on the table is offered its ammunition whatever is hidden.
+        return forces.Components.Where(c => !c.Deleted && !c.Superseded && Fits(c) && has(c) && (c.ComesWithGun ? fired.Contains(c.Id)
+                : !c.OutOfSight && !(c.Obsolete && _hideObsoleteParts) && !(GroundDesignUi.HideStock && c is { Kind: GroundPartKind.Gun, Yours: false })))
             // Armour by where it is worn: one area first, then what covers several.
             .OrderBy(c => c.WornOn.Contains(' ')).ThenBy(c => c.WornOn, StringComparer.Ordinal).ThenBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg);
     }
@@ -532,7 +558,7 @@ internal sealed class GroundUnitDesigner
     /// <summary>What is worn or held is there once: one pair of field glasses is enough, but supplies add up. Of ammunition there can be as much as finds room.</summary>
     bool CanAdd(GroundComponentView component, GroundForcesView forces)
     {
-        if (component.Locked != "")
+        if (component.OutOfSight)
             return false;
         if (FittingOf(component, forces)?.Most is { } most && _parts.Count(p => p == component.Id) >= most)
             return false;
@@ -940,11 +966,15 @@ internal sealed class GroundUnitDesigner
     }
 
     /// <summary>What is wrong with it, and what it cannot do on the world that it is for.</summary>
-    List<(string Text, bool Stops)> Problems()
+    List<(string Text, bool Stops)> Problems(GroundForcesView forces)
     {
         var problems = new List<(string, bool)>();
         if (_stats.Problem.Length > 0)
             problems.Add((_stats.Problem, true));
+        if (_stats.NeedsResearch.Length > 0 && _stats.NeedsResearch != _stats.Problem)
+            problems.Add((_stats.NeedsResearch + " It can be saved, and raised once that is researched.", false));
+        if (ObsoleteDesignUi.PartsWarning(OnTable(forces).Where(t => !t.Component.ComesWithGun).Select(t => t.Component), c => c.Name, c => c.Obsolete) is { } obsolete)
+            problems.Add((obsolete, false));
         foreach (var stat in _stats.Stats.Where(s => s.Section.StartsWith("On ") && (s.Value.StartsWith("NO.") || s.Value.StartsWith("DOES NOT"))))
             problems.Add(($"{stat.Section}. {stat.Name}: {stat.Value}", false));
         return problems;
@@ -952,7 +982,7 @@ internal sealed class GroundUnitDesigner
 
     void Check(IGameClient client, GroundForcesView forces, List<(string Text, bool Stops)> problems, Action<Task<CommandResult>> order, Action<string> group)
     {
-        DisplayHelpers.Header("Problems", "Red: it cannot be saved like this. Yellow: it can, but it will be of little use on the world that it is for.");
+        DisplayHelpers.Header("Problems", "Red: it cannot be saved like this. Yellow: it can, but it waits for research, has an obsolete part, or will be of little use on the world that it is for.");
         foreach (var (text, stops) in problems)
             Kit.Wrapped(text, stops ? Kit.Danger : Kit.Warning);
         if (problems.Count == 0)

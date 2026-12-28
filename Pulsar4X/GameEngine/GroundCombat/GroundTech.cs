@@ -48,56 +48,80 @@ internal static class GroundTech
         return levels.Count > 0 ? levels : null;
     }
 
-    /// <summary>"Requires Heavy Ordnance (level 2)" when a faction does not know a tech that well yet, or null. The Space Master can build anything.</summary>
-    static string? Requires(string tech, int level, Game game, int factionId)
+    /// <summary>Research that a faction has not done yet.</summary>
+    /// <param name="Reason">"Requires Heavy Ordnance (level 2)", with the setting that asks for it when there is one.</param>
+    /// <param name="InSight">The tech is in the faction's research list. What waits for it can be designed with, and not built yet. What waits for any other tech is not shown at all.</param>
+    internal sealed record Lack(string Reason, bool InSight);
+
+    /// <summary>The tech that a faction does not know well enough yet, or null. The Space Master can build anything.</summary>
+    static Lack? Requires(string tech, int level, Game game, int factionId)
     {
         if (tech == "" || !game.Factions.TryGetValue(factionId, out var faction) || factionId == game.GameMasterFaction.Id || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
             || info.Data.Techs.TryGetValue(tech, out var known) && known.Level >= level)
             return null;
         string name = info.Data.GetName(tech) is { Length: > 0 } found ? found : tech;
-        return level > 1 ? $"Requires {name} (level {level})" : $"Requires {name}";
+        return new Lack(level > 1 ? $"Requires {name} (level {level})" : $"Requires {name}", info.Data.IsResearchable(tech));
     }
 
     /// <summary>What a faction has to research before it can make anything from a template, or null.</summary>
-    public static string? Lacks(GroundKitTemplateBlueprint template, Game game, int factionId) => Requires(template.NeedsTech, template.NeedsTechLevel, game, factionId);
+    public static Lack? LackOf(GroundKitTemplateBlueprint template, Game game, int factionId) => Requires(template.NeedsTech, template.NeedsTechLevel, game, factionId);
 
     /// <summary>The values of a property that a faction cannot set yet, those that ask for most first, with the reason: "Calibre over 57 mm: Requires Heavy Ordnance (level 2)".</summary>
-    public static IEnumerable<(GroundKitGateBlueprint Gate, string Reason)> LocksOf(GroundKitPropertyBlueprint property, Game game, int factionId)
+    public static IEnumerable<(GroundKitGateBlueprint Gate, Lack Lack)> LocksOf(GroundKitPropertyBlueprint property, Game game, int factionId)
     {
         foreach (var gate in property.Gates.OrderByDescending(g => g.Over))
         {
-            if (Requires(gate.NeedsTech, gate.NeedsTechLevel, game, factionId) is not { } reason)
+            if (Requires(gate.NeedsTech, gate.NeedsTechLevel, game, factionId) is not { } lack)
                 continue;
             string value = gate.Option is { } option ? $"{property.Name} {property.Options.ElementAtOrDefault(option)}"
                 : property.Toggle ? property.Name
                 : FormattableString.Invariant($"{property.Name} over {gate.Over:0.##} {property.Unit}").TrimEnd();
-            yield return (gate, $"{value}: {reason}");
+            yield return (gate, lack with { Reason = $"{value}: {lack.Reason}" });
         }
     }
 
-    /// <summary>What a faction has to research before it can make something from a template with these values, or null.</summary>
-    public static string? Lacks(GroundKitTemplateBlueprint template, Func<GroundKitPropertyBlueprint, double> valueOf, Game game, int factionId)
-        => Lacks(template, game, factionId)
-            ?? template.Properties.SelectMany(p => LocksOf(p, game, factionId).Where(l => l.Gate.AppliesTo(valueOf(p)))).Select(l => l.Reason).FirstOrDefault();
+    /// <summary>All that a faction has to research before it can make something from a template with these values.</summary>
+    public static IEnumerable<Lack> LacksOf(GroundKitTemplateBlueprint template, Func<GroundKitPropertyBlueprint, double> valueOf, Game game, int factionId)
+        => new[] { LackOf(template, game, factionId) }.OfType<Lack>()
+            .Concat(template.Properties.SelectMany(p => LocksOf(p, game, factionId).Where(l => l.Gate.AppliesTo(valueOf(p)))).Select(l => l.Lack));
 
-    /// <summary>What a faction has to research before it can put a component on a design, adjusted like this, or null when it can already.</summary>
+    /// <summary>All that a faction has to research before it can build a component on a design, adjusted like this.</summary>
     /// <param name="fitted">What is set on the unit (<see cref="GroundDesignBlueprint.Fittings"/>); null for as it comes.</param>
-    public static string? Lacks(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId)
+    public static IEnumerable<Lack> LacksOf(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId)
     {
-        if (Requires(part.NeedsTech, part.NeedsTechLevel, game, factionId) is { } reason)
-            return reason;
+        if (Requires(part.NeedsTech, part.NeedsTechLevel, game, factionId) is { } itself)
+            yield return itself;
         var data = game.StartingGameData;
         var fitting = GroundFittings.TemplateOf(part, data);
         // An engine is adjusted by the template that it was made from: then the values on the unit are what counts.
-        if (data.GroundKitTemplates.TryGetValue(part.Template, out var madeFrom) && madeFrom != fitting
-            && Lacks(madeFrom, p => GroundKitDesigner.ValueOf(p, part.TemplateValues), game, factionId) is { } making)
-            return making;
-        return fitting == null ? null : Lacks(fitting, p => GroundFittings.ValueOf(part, p, fitted), game, factionId);
+        if (data.GroundKitTemplates.TryGetValue(part.Template, out var madeFrom) && madeFrom != fitting)
+            foreach (var making in LacksOf(madeFrom, p => GroundKitDesigner.ValueOf(p, part.TemplateValues), game, factionId))
+                yield return making;
+        if (fitting != null)
+            foreach (var set in LacksOf(fitting, p => GroundFittings.ValueOf(part, p, fitted), game, factionId))
+                yield return set;
     }
 
+    /// <summary>The first thing a faction has to research before it can build a component on a design, adjusted like this, in words; null when it can already.</summary>
+    public static string? Lacks(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId) => LacksOf(part, fitted, game, factionId).FirstOrDefault()?.Reason;
+
     /// <summary>What a faction has to research before it can make a hull of a material, or null.</summary>
-    public static string? LacksForHull(string material, Game game, int factionId)
+    public static Lack? LackForHull(string material, Game game, int factionId)
         => Requires(game.GroundCombat.Rules.CustomHull.MaterialTechs.GetValueOrDefault(material, ""), 1, game, factionId);
+
+    /// <summary>
+    /// The components of the game data that wait for a tech which the faction cannot see yet: no list shows them. So it is with ammunition when every gun that fires it is one of them.
+    /// </summary>
+    internal static HashSet<string> OutOfSight(Game game, int factionId)
+    {
+        var stock = game.StartingGameData.GroundComponents.Values.Where(c => c.OwnerFactionId == null).ToList();
+        var hidden = stock.Where(c => LacksOf(c, null, game, factionId).Any(l => !l.InSight)).Select(c => c.UniqueID).ToHashSet();
+        var guns = stock.Where(c => c.Kind == GroundComponentKind.Gun).ToList();
+        HashSet<string> FiredBy(IEnumerable<GroundComponentBlueprint> some) => some.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
+        HashSet<string> fired = FiredBy(guns), seen = FiredBy(guns.Where(g => !hidden.Contains(g.UniqueID)));
+        hidden.UnionWith(stock.Where(c => c.Kind == GroundComponentKind.Ammunition && fired.Contains(c.Round) && !seen.Contains(c.Round)).Select(c => c.UniqueID));
+        return hidden;
+    }
 
     /// <summary>Every tech that the game data ask for before something can be built, with where they do.</summary>
     internal static IEnumerable<(Blueprint In, string Field, string Tech, int Level)> AllNeeds(ModDataStore data)

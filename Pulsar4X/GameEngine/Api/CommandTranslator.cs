@@ -213,6 +213,9 @@ namespace Pulsar4X.Engine.Api
                 [typeof(DeleteGroundFormationCommand)] = TranslateSaveGroundDesign,
                 [typeof(DeleteGroundDesignCommand)] = TranslateDeleteGroundDesign,
                 [typeof(DeleteGroundKitDesignCommand)] = TranslateDeleteGroundKitDesign,
+                [typeof(SetGroundDesignObsoleteCommand)] = TranslateSetGroundObsolete,
+                [typeof(SetGroundKitDesignObsoleteCommand)] = TranslateSetGroundObsolete,
+                [typeof(SetGroundGroupObsoleteCommand)] = TranslateSetGroundObsolete,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(DisbandArmyCommand)] = TranslateDisbandArmy,
@@ -4349,6 +4352,8 @@ namespace Pulsar4X.Engine.Api
             // A formation that has a deleted group still has it; no more of that group are raised on their own.
             if (raise.Groups.Where(g => g.Value > 0).Select(g => data.GroundGroups.GetValueOrDefault(g.Key)).FirstOrDefault(g => g is { Deleted: true }) is { } deleted)
                 return CommandResult.Reject($"{deleted.Name} was deleted, so no more of it can be raised.");
+            if (raise.Groups.Where(g => g.Value > 0 && data.GroundGroups.ContainsKey(g.Key)).Select(g => GroundFormations.WhyObsolete(data.GroundGroups[g.Key])).FirstOrDefault(r => r != null) is { } obsolete)
+                return CommandResult.Reject(obsolete);
             if (GroundFormations.Expand(raise.Formations, data, out string problem) is not { } all)
                 return CommandResult.Reject(problem);
             foreach (var (group, count) in raise.Groups)
@@ -4390,6 +4395,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("The air group needs a name.");
                 if (!data.GroundGroups.TryGetValue(raise.GroupDesignId, out var design) || design.Deleted || (design.OwnerFactionId ?? faction.Id) != faction.Id)
                     return CommandResult.Reject("There is no such group in the game data.");
+                if (GroundFormations.WhyObsolete(design) is { } obsolete)
+                    return CommandResult.Reject(obsolete);
                 if (GroundDesigner.WhyNotRaise(design, data) is { } unfit)
                     return CommandResult.Reject(unfit);
                 if (!commanded.HasDataBlob<ColonyInfoDB>() || Airfields.WhyNotRaise(commanded, design) is not { } whyNot)
@@ -4488,6 +4495,20 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(refusal);
             Pulsar4X.Factions.FactionProfileLibrary.ForgetGroundKit(_game, faction, _game.StartingGameData.GroundComponents[id].Name);
             return CommandResult.Ok(id);
+        }
+
+        private CommandResult TranslateSetGroundObsolete(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Unit designs, ground kit and groups are one's own faction's.");
+            var (id, refusal) = command switch
+            {
+                SetGroundKitDesignObsoleteCommand kit => (kit.KitId, GroundKitDesigner.SetObsolete(_game, faction.Id, kit.KitId, kit.Obsolete)),
+                SetGroundGroupObsoleteCommand group => (group.GroupId, GroundFormations.SetObsolete(_game, faction.Id, group.GroupId, group.Obsolete)),
+                SetGroundDesignObsoleteCommand unit => (unit.DesignId, GroundDesigner.SetObsolete(_game, faction.Id, unit.DesignId, unit.Obsolete)),
+                _ => throw new ArgumentException(command.GetType().Name),
+            };
+            return refusal != null ? CommandResult.Reject(refusal) : CommandResult.Ok(id);
         }
 
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)
