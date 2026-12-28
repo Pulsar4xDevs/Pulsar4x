@@ -366,15 +366,28 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (ImGui.BeginChild("GroundKitFinalize", new Vector2(room.X * 0.49f, room.Y * 0.2f), ImGuiChildFlags.Borders))
         {
             var size = ImGui.GetContentRegionAvail();
-            float bottom = ImGui.GetCursorPosY() + size.Y;
             DisplayHelpers.Header("Finalize the Design");
             ImGui.Text("Name");
-            ImGui.SetNextItemWidth(size.X);
+            // The save button is beside the name, or under it where there is no room.
+            const float save = 100;
+            float gap = ImGui.GetStyle().ItemSpacing.X, beside = size.X - save - gap;
+            ImGui.SetNextItemWidth(beside >= 120 ? beside : size.X);
             if (ImGui.InputTextWithHint("###ground-kit-name", _name.Length == 0 && forces.Components.FirstOrDefault(c => c.Id == _from) is { } from ? $"A new design, from {from.Name}" : "Name of the new design", ref _name, 60))
                 _saveError = "";
+            GroundUnitDesigner.ItemDrawn?.Invoke("kit-name");
             bool Named(GroundComponentView c) => !c.Deleted && string.Equals(c.Name, _name.Trim(), StringComparison.OrdinalIgnoreCase);
             bool stock = forces.Components.Any(c => !c.Yours && Named(c)), own = !stock && forces.Components.Any(c => c.Yours && c.Template.Length > 0 && Named(c));
             string problem = stats.Problem.Length > 0 ? stats.Problem : stock ? $"{_name.Trim()} is the name of a stock part, and those cannot be changed. Give yours another name." : _saveError;
+            Kit.SameLineIfFits(save, gap);
+            ImGui.BeginDisabled(stats.Problem.Length > 0 || stock || _name.Trim().Length == 0 || _saving != null);
+            if (ImGui.Button((own ? "Overwrite" : "Save") + "###ground-kit-save", new Vector2(save, 0)))
+                Save(client);
+            ImGui.EndDisabled();
+            GroundUnitDesigner.ItemDrawn?.Invoke("kit-save");
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                PlainText.Tooltip(problem.Length > 0 ? problem : _name.Trim().Length == 0 ? "It needs a name."
+                    : own ? $"Replaces your saved {_name.Trim()}, also in the unit designs that have it.\nIf units with it are in the field, in a battle or in a report, those keep the old version, and so do the saved unit designs: this is saved as a new version of the same name."
+                    : "Saves a new design. It can be overwritten later, under the same name.");
             if (problem.Length > 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
@@ -383,15 +396,6 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             }
             else if (stats.NeedsResearch.Length > 0)
                 Kit.Wrapped(stats.NeedsResearch + " It can be saved and put on a unit now, and built once that is researched.", Kit.Warning, Kit.SmallPx);
-            ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), bottom - ImGui.GetFrameHeight()));
-            ImGui.BeginDisabled(stats.Problem.Length > 0 || stock || _name.Trim().Length == 0 || _saving != null);
-            if (ImGui.Button((own ? "Overwrite" : "Save") + "###ground-kit-save", new Vector2(size.X, 0)))
-                Save(client);
-            ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                PlainText.Tooltip(problem.Length > 0 ? problem : _name.Trim().Length == 0 ? "It needs a name."
-                    : own ? $"Replaces your saved {_name.Trim()}, also in the unit designs that have it.\nIf units with it are in the field, in a battle or in a report, those keep the old version, and so do the saved unit designs: this is saved as a new version of the same name."
-                    : "Saves a new design. It can be overwritten later, under the same name.");
         }
         ImGui.EndChild();
     }

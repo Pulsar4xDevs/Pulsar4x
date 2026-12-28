@@ -227,9 +227,14 @@ internal sealed class GroundFormationBuilder
         bool saved = _formation ? forces.Formations.Any(f => f.Id == _id) : forces.GroupDesigns.Any(g => g.Id == _id && !g.Deleted);
         Kit.Eyebrow(saved ? $"Change your {what}" : $"A new {what}");
         Kit.BeginCard("formation-save", padding: 12);
-        ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
+        string save = saved ? "Save the changes" : $"Save the {what}";
+        const float gap = 10;
+        float saveW = Kit.Measure(save, Kit.BodyPx).X + Kit.BodyPx + 32, h = Kit.BodyPx + 14, top = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(top + (h - ImGui.GetFrameHeight()) / 2);
+        ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X - saveW - gap, 120, 360));
         if (ImGui.InputTextWithHint("##formation-name", $"Name of the {what}", ref _name, 60))
             _changed = true;
+        GroundUnitDesigner.ItemDrawn?.Invoke("group-name");
 
         // All its groups, with those of the formations in it.
         var all = new Dictionary<string, long>();
@@ -238,11 +243,27 @@ internal sealed class GroundFormationBuilder
                 all[id] = all.GetValueOrDefault(id) + count;
         var groups = all.Select(g => (Group: forces.GroupDesigns.FirstOrDefault(x => x.Id == g.Key), Count: g.Value)).Where(g => g.Group != null).ToList();
         long number = groups.Sum(g => g.Count);
-        string problem;
+        int people = _formation ? 0 : _parts.Where(p => Soldier(forces, p.Key)).Sum(p => p.Value), vehicles = _formation ? 0 : _parts.Values.Sum() - people;
+        string problem = _formation ? number == 0 ? "Put a group or a formation in it." : ""
+            : people + vehicles == 0 ? "Put a unit in it."
+            : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
+            : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
+        if (problem.Length == 0 && _name.Trim().Length == 0)
+            problem = "Give it a name to save it.";
+
+        // Beside the name, or under it where there is no room.
+        Kit.SameLineIfFits(saveW, gap);
+        if (ImGui.GetCursorPosY() < top + h)
+            ImGui.SetCursorPosY(top);
+        if (Kit.Button(save, Kit.Tone.Primary, Kit.Glyph.Check, saveW, h, enabled: problem.Length == 0 && (_changed || !saved)))
+            Watch(client, Save(client, saved ? _id : ""), order, id => _savedId = id);
+        GroundUnitDesigner.ItemDrawn?.Invoke("group-save");
+        if (problem.Length > 0)
+            Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
+
         if (_formation)
         {
             int most = forces.Raising.MostGroupsInArmy;
-            problem = number == 0 ? "Put a group or a formation in it." : "";
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
             if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
@@ -262,10 +283,6 @@ internal sealed class GroundFormationBuilder
         }
         else
         {
-            int people = _parts.Where(p => Soldier(forces, p.Key)).Sum(p => p.Value), vehicles = _parts.Values.Sum() - people;
-            problem = people + vehicles == 0 ? "Put a unit in it."
-                : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
-                : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
             Kit.Wrapped($"{people} of {forces.Raising.MostPeopleInGroup} soldiers, {vehicles} of {forces.Raising.MostVehiclesInGroup} vehicles and guns. It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
             if (forces.Slowest(_parts.Keys) is { } slowest)
             {
@@ -285,16 +302,9 @@ internal sealed class GroundFormationBuilder
             if (Carries(forces, _parts.Select(p => new KeyValuePair<string, long>(p.Key, p.Value))) is { Length: > 0 } carries)
                 Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         }
-        if (problem.Length == 0 && _name.Trim().Length == 0)
-            problem = "Give it a name to save it.";
-        if (problem.Length > 0)
-            Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
 
-        if (Kit.Button(saved ? "Save the changes" : $"Save the {what}", Kit.Tone.Primary, Kit.Glyph.Check, enabled: problem.Length == 0 && (_changed || !saved)))
-            Watch(client, Save(client, saved ? _id : ""), order, id => _savedId = id);
         if (saved)
         {
-            Kit.SameLineIfFits(120);
             if (Kit.Button("Copy", Kit.Tone.Secondary, height: 0))
                 (_id, _from, _name, _changed) = ("", "", "", true);
             Kit.Tip("A new one with the same contents, under another name.");

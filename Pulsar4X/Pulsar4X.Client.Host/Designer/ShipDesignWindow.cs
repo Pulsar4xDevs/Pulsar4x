@@ -630,28 +630,21 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The bar over the designer: the design's name, its state in words (can't fly and why, layout issues, unsaved changes),
-        /// and Copy and Save, so saving and what is wrong are in view whichever tab is open.
+        /// The bar over the designer: the design's state in words (can't fly and why, layout issues, unsaved changes), Copy, and the
+        /// name beside Save, so saving and what is wrong are in view whichever tab is open.
         /// </summary>
         const string PreviewLabel = "  3D Preview  ";
 
         void DesignBar()
         {
-            const float nameW = 420;
             float saveW = Kit.Measure(ShipDesignSaveUi.CopyLabel, Kit.BodyPx).X + Kit.BodyPx + 32;
             float copyW = Kit.Measure("Copy", Kit.BodyPx).X + 26;
             float previewW = Kit.Measure(PreviewLabel, Kit.BodyPx).X + 26;
             float h = Kit.BodyPx + 14;
             float top = ImGui.GetCursorPosY();
-
-            if (ImGui.BeginChild("##design-name", new Vector2(MathF.Min(nameW, ImGui.GetContentRegionAvail().X * 0.45f), h + 2), ImGuiChildFlags.None,
-                    ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground))
-            {
-                ImGui.SetCursorPosY(MathF.Max(0, (h - ImGui.GetFrameHeight()) * 0.5f));
-                DisplayNameField();
-            }
-            ImGui.EndChild();
-            Kit.Tip("The design's name. Aa and Auto name it by your naming rules.");
+            // What the buttons and the gaps leave is for the name and the state.
+            float room = ImGui.GetContentRegionAvail().X - saveW - copyW - previewW - 34;
+            float nameW = Math.Clamp(room * 0.6f, 160, 420);
 
             // The state, in words, with its colour.
             var reasons = InvalidReasons();
@@ -666,8 +659,7 @@ namespace Pulsar4X.Client
                 : ("Saved, ready to build", Kit.Muted, SelectedDesignStation
                     ? "Build it under Production: at an Orbital Drydock, which releases it straight into orbit, or at a ground yard when the slip and the pad take its mass."
                     : "Build it at a shipyard under Production.");
-            ImGui.SameLine(0, 14);
-            float stateW = MathF.Max(40, ImGui.GetContentRegionAvail().X - saveW - copyW - previewW - 32);
+            float stateW = MathF.Max(40, room - nameW);
             var p = ImGui.GetCursorScreenPos();
             ImGui.Dummy(new Vector2(stateW, h));
             Kit.Tip(tip);
@@ -685,6 +677,15 @@ namespace Pulsar4X.Client
             if (Kit.Button("Copy##copy-ship-design", Kit.Tone.Secondary, null, copyW, h, enabled: canCopy))
                 CopySelectedDesign();
             Kit.Tip(canCopy ? "Start a new design from this one. The original stays as it is." : "Save the design first, then copy it.");
+            ImGui.SameLine(0, 8);
+            if (ImGui.BeginChild("##design-name", new Vector2(nameW, h + 2), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground))
+            {
+                ImGui.SetCursorPosY(MathF.Max(0, (h - ImGui.GetFrameHeight()) * 0.5f));
+                DisplayNameField();
+            }
+            ImGui.EndChild();
+            DesignerUiHooks.Item("design-name");
+            Kit.Tip("The design's name. Aa and Auto name it by your naming rules.");
             ImGui.SameLine(0, 8);
             NewShipButton();
             ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), top + h + 10));
