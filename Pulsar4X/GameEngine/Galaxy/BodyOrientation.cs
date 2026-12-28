@@ -108,5 +108,26 @@ namespace Pulsar4X.Galaxy
         /// <summary>The body's spin rate, radians a second (prograde about its <see cref="Pole"/>); 0 with no day length.</summary>
         public static double SpinRate(Entity body)
             => body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.LengthOfDay.TotalSeconds > 0 ? 2 * Math.PI / info.LengthOfDay.TotalSeconds : 0;
+
+        /// <summary>
+        /// The body's inertial spin at <paramref name="at"/>, along its pole, radians a second: how fast a site's system-frame
+        /// direction turns (<see cref="SiteUp"/>). The spin is locked to the star, so this is the sidereal rate, faster than
+        /// <see cref="SpinRate"/> (the solar-day rate) by the body's orbital motion. Zero when the body does not turn, or has no
+        /// star to lock to.
+        /// </summary>
+        public static Vector3 InertialSpin(Entity body, DateTime at)
+        {
+            if (SpinRate(body) == 0)
+                return Vector3.Zero;
+            const double dt = 60;
+            double s0 = Spin(body, at);
+            double s1 = Spin(body, at.AddSeconds(dt));
+            if (s0 == 0 && s1 == 0)
+                return Vector3.Zero;
+            double rate = Math.IEEERemainder(s1 - s0, 2 * Math.PI) / dt;
+            if (!double.IsFinite(rate))
+                return Pole(body) * SpinRate(body);
+            return Pole(body) * rate;
+        }
     }
 }
