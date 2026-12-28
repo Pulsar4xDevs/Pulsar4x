@@ -4337,6 +4337,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The army has a group that is not in the game data.");
             if (groups.Keys.Select(id => data.GroundGroups[id]).FirstOrDefault(g => GroundFlight.IsAirGroup(g, data)) is { } flies)
                 return CommandResult.Reject($"{flies.Name} has aircraft: it is raised at an airfield, not with an army.");
+            if (groups.Keys.Select(id => GroundDesigner.WhyNotRaise(data.GroundGroups[id], data)).FirstOrDefault(p => p != null) is { } unfit)
+                return CommandResult.Reject(unfit);
             if (groups.Count == 0)
                 return CommandResult.Reject("The army needs at least one group.");
             int most = rules.Clash!.MostGroupsPerSide;
@@ -4365,6 +4367,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("The air group needs a name.");
                 if (!data.GroundGroups.TryGetValue(raise.GroupDesignId, out var design) || design.Deleted || (design.OwnerFactionId ?? faction.Id) != faction.Id)
                     return CommandResult.Reject("There is no such group in the game data.");
+                if (GroundDesigner.WhyNotRaise(design, data) is { } unfit)
+                    return CommandResult.Reject(unfit);
                 if (!commanded.HasDataBlob<ColonyInfoDB>() || Airfields.WhyNotRaise(commanded, design) is not { } whyNot)
                     return commanded.HasDataBlob<ColonyInfoDB>() ? Done(Airfields.Raise(commanded, raise.Name.Trim(), design))
                         : CommandResult.Reject("Aircraft are raised at a colony that has an airfield.");

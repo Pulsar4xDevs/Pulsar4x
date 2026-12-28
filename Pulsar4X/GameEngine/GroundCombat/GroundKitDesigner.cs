@@ -16,7 +16,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// The designer of ground weapons, and of the engines that were designed before they were adjusted on the unit (<see cref="GroundFittings"/>): a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
 /// gun with its rounds and their ammunition, of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
-/// those are never changed again.
+/// those can be replaced by another of the same name.
 /// </summary>
 public static class GroundKitDesigner
 {
@@ -166,7 +166,22 @@ public static class GroundKitDesigner
         }
     }
 
-    /// <summary>Saves a weapon with its rounds and ammunition, or an engine, for a faction. Its id; null, with what is wrong, when it cannot be.</summary>
+    /// <summary>Whether a round or a component belongs to a weapon.</summary>
+    static bool IsOf(string id, string weapon) => id.StartsWith(weapon + "-", StringComparison.Ordinal);
+
+    /// <summary>The weapon or engine of a faction's own that has a name, or null.</summary>
+    internal static GroundComponentBlueprint? Named(string name, int factionId, ModDataStore data)
+        => data.GroundComponents.Values.FirstOrDefault(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template != "" && string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The names of a weapon's ammunition, by what their ids have after the weapon's.</summary>
+    internal static Dictionary<string, string> AmmunitionNames(string weapon, ModDataStore data)
+        => data.GroundComponents.Values.Where(c => IsOf(c.UniqueID, weapon)).ToDictionary(c => c.UniqueID[weapon.Length..], c => c.Name);
+
+    /// <summary>
+    /// Saves a weapon with its rounds and ammunition, or an engine, for a faction. Its id; null, with what is wrong, when it cannot be.
+    /// Under the name of one of the faction's own it takes the place of that. While no unit in the game has the old one, that is under its id, and the unit designs with it
+    /// get the new one (<see cref="GroundDesigner.WithChangedPart"/>). Else it gets an id of its own, and the old one is deleted (<see cref="Delete"/>): the designs with that keep it.
+    /// </summary>
     internal static string? Save(Game game, int factionId, GroundKitSpec spec, out string problem)
     {
         var data = game.StartingGameData;
@@ -175,13 +190,16 @@ public static class GroundKitDesigner
             problem = $"There is no template '{spec.Template}' in the game data.";
             return null;
         }
+        var old = Named(spec.Name, factionId, data);
+        var having = old == null ? new() : data.GroundDesigns.Values.Where(d => d.Components.Any(c => c == old.UniqueID || IsOf(c, old.UniqueID))).ToList();
+        bool inPlace = old != null && (having.Count == 0 || new GroundDesignUse(game) is var use && !having.Any(use.Has));
         int n = 1;
         while (data.GroundComponents.ContainsKey($"kit-{factionId}-{n}"))
             n++;
         Kit kit;
         try
         {
-            kit = Make(template, spec, $"kit-{factionId}-{n}", factionId);
+            kit = Make(template, spec, inPlace ? old!.UniqueID : $"kit-{factionId}-{n}", factionId);
         }
         catch (ArgumentException e)
         {
@@ -190,20 +208,35 @@ public static class GroundKitDesigner
         }
         string name = kit.Part.Name;
         problem = name.Length is 0 or > 60 ? "It needs a name of up to 60 letters."
-            : data.GroundComponents.Values.Any(c => !c.Deleted && (c.OwnerFactionId ?? factionId) == factionId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+            : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == null && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+                ? $"There is stock ground kit named {name} already, and it cannot be changed. Give this one another name."
+            // Ammunition of another weapon.
+            : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template == "" && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) && (old == null || !IsOf(c.UniqueID, old.UniqueID)))
                 ? $"There is ground kit named {name} already. Give this one another name."
                 : kit.Problem;
         if (problem != "")
             return null;
-        // New dictionaries, since a clash may be reading the old ones.
-        var rounds = new Dictionary<string, GroundRoundBlueprint>(data.GroundRounds);
+        // As they are while the old one is in the game data.
+        var fit = inPlace ? having.Where(d => GroundDesigner.Problem(d, 1, data) == null).ToHashSet() : new();
+        if (old != null && !inPlace)
+            Delete(game, factionId, old.UniqueID);
+        // New dictionaries, since a clash may be reading the old ones. What the old one had beside the new one's rounds goes with it.
+        var rounds = data.GroundRounds.Where(r => !inPlace || !IsOf(r.Key, old!.UniqueID)).ToDictionary(r => r.Key, r => r.Value);
         foreach (var round in kit.Rounds)
             rounds[round.UniqueID] = round;
-        var components = new Dictionary<string, GroundComponentBlueprint>(data.GroundComponents);
+        var components = data.GroundComponents.Where(c => !inPlace || !IsOf(c.Key, old!.UniqueID)).ToDictionary(c => c.Key, c => c.Value);
         foreach (var component in kit.Ammunition.Prepend(kit.Part))
             components[component.UniqueID] = component;
         data.GroundRounds = rounds;
         data.GroundComponents = components;
+        if (inPlace)
+        {
+            var designs = new Dictionary<string, GroundDesignBlueprint>(data.GroundDesigns);
+            foreach (var design in having)
+                designs[design.UniqueID] = GroundDesigner.WithChangedPart(design, kit.Part.UniqueID, fit.Contains(design), data);
+            data.GroundDesigns = designs;
+            game.GroundCombat.ForgetRunner();
+        }
         return kit.Part.UniqueID;
     }
 
@@ -218,7 +251,7 @@ public static class GroundKitDesigner
         if (!data.GroundComponents.TryGetValue(id, out var part) || part.OwnerFactionId != factionId || part.Template == "" || part.Deleted)
             return "You have no such ground kit.";
         part.Deleted = true;
-        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && c.UniqueID.StartsWith(id + "-", StringComparison.Ordinal)))
+        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && IsOf(c.UniqueID, id)))
             load.Deleted = true;
         return null;
     }

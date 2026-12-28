@@ -301,7 +301,7 @@ public class GroundKitDesignTests
             ["beam cannon"] = Saved(new SaveGroundKitCommand(_red, Preset(Laser, "Laser cannon", "Sunbeam"))),
             ["railgun"] = Saved(new SaveGroundKitCommand(_red, Preset(Railgun, "Tank railgun", "Bolt"))),
         };
-        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle)).RejectionReason, Does.Contain("already"));
+        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle)).CommandId, Is.EqualTo(guns["rifle"]), "overwritten");
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle with { Name = " " })).RejectionReason, Does.Contain("name"));
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle with { Name = "Other", Template = "none" })).Accepted, Is.False);
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Slugthrower, "Infantry rifle", "Other", ("Sabot", 1)))).RejectionReason, Does.Contain("Sabot"));

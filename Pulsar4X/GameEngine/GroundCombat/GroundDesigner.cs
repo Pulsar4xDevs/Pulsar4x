@@ -11,8 +11,9 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// The unit designer: a list of ground components made into a design of a faction's own, for the groups that armies are raised from
-/// (<see cref="GroundFormations"/>). It goes into the game's own copy of the mod data, which is saved with the game. A design is never
-/// changed again, because battles in progress and old reports name it: a better one is a new one.
+/// (<see cref="GroundFormations"/>). It goes into the game's own copy of the mod data, which is saved with the game. A faction can save
+/// another design under the name of one of its own, which that then replaces. Armies, battles and old reports name their designs, so one that is in any of
+/// those stays as it was, off the lists, and the new one gets an id of its own (<see cref="GroundDesignUse"/>).
 /// </summary>
 public static class GroundDesigner
 {
@@ -24,7 +25,9 @@ public static class GroundDesigner
     /// </summary>
     internal static GroundDesignBlueprint Draft(GroundDesignSpec spec, ModDataStore data, string id, int factionId)
     {
-        var components = spec.Components.Where(c => data.GroundComponents.GetValueOrDefault(c)?.Kind != GroundComponentKind.Hull).ToList();
+        // So is ammunition that a gun of it had until the gun was changed.
+        var components = spec.Components.Where(c => data.GroundComponents.TryGetValue(c, out var part) ? part.Kind != GroundComponentKind.Hull
+            : !spec.Components.Any(gun => c.StartsWith(gun + "-", StringComparison.Ordinal) && data.GroundComponents.GetValueOrDefault(gun)?.OwnerFactionId != null)).ToList();
         foreach (var gun in spec.Components.Distinct().Select(c => data.GroundComponents.GetValueOrDefault(c)).Where(c => c?.Kind == GroundComponentKind.Gun).ToList())
         {
             var kinds = AmmunitionOf(gun!, data).Select(c => c.UniqueID).ToHashSet();
@@ -103,7 +106,8 @@ public static class GroundDesigner
         if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
             return "It has a component that another faction designed.";
         if (parts.FirstOrDefault(p => p.Deleted) is { } deleted)
-            return $"{deleted.Name} was deleted, so a new design cannot have it.";
+            return data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == deleted.OwnerFactionId && string.Equals(c.Name, deleted.Name, StringComparison.OrdinalIgnoreCase))
+                ? $"There is a newer {deleted.Name}. Take this one off, and put the newer one on." : $"{deleted.Name} was deleted, so a new design cannot have it.";
         bool person = design.Species != "";
         var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
         if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
@@ -198,27 +202,81 @@ public static class GroundDesigner
         => design.PartsIn(game.StartingGameData).Select(p => (Part: p, Tech: GroundTech.Lacks(p, game, factionId))).FirstOrDefault(p => p.Tech != null) is { Tech: { } tech } locked
             ? $"{locked.Part.Name} cannot be built yet: research {tech} first, or take them off." : null;
 
-    /// <summary>Saves a design for a faction, and a group of it when it names its members. The id of both; null, with what is wrong, when it cannot be.</summary>
+    /// <summary>The group that was saved with a design, as long as it has nothing else in it; null when there is none.</summary>
+    internal static GroundGroupBlueprint? GroupOf(GroundDesignBlueprint design, ModDataStore data)
+        => data.GroundGroups.GetValueOrDefault(design.UniqueID) is { Deleted: false } group && group.OwnerFactionId == design.OwnerFactionId
+            && group.Members.Count == 1 && group.Members.ContainsKey(design.UniqueID) ? group : null;
+
+    /// <summary>
+    /// Saves a design for a faction, and a group of it when it names its members. The id of both; null, with what is wrong, when it cannot be.
+    /// Under the name of one of the faction's own it takes the place of that: under its id while nothing in the game names it, else under a new one, and the old one is
+    /// deleted (<see cref="Delete"/>). The group that was saved with the old one goes over to it, as large as it was when the new one names no members.
+    /// </summary>
     internal static string? Save(Game game, int factionId, GroundDesignSpec spec, out string problem)
     {
         var data = game.StartingGameData;
+        var old = data.GroundDesigns.Values.FirstOrDefault(d => !d.Deleted && d.OwnerFactionId == factionId && string.Equals(d.Name, spec.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+        bool inPlace = old != null && !new GroundDesignUse(game).Has(old);
         int n = 1;
         while (data.GroundDesigns.ContainsKey($"design-{factionId}-{n}") || data.GroundGroups.ContainsKey($"design-{factionId}-{n}"))
             n++;
-        string id = $"design-{factionId}-{n}";
+        string id = inPlace ? old!.UniqueID : $"design-{factionId}-{n}";
         var design = Draft(spec, data, id, factionId);
         problem = design.Name.Length is 0 or > 60 ? "The design needs a name of up to 60 letters."
-            : data.GroundDesigns.Values.Any(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
-                ? $"There is a design named {design.Name} already. Give this one another name."
+            : data.GroundDesigns.Values.Any(d => !d.Deleted && d.OwnerFactionId == null && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
+                ? $"There is a stock design named {design.Name} already, and it cannot be changed. Give this one another name."
                 : NotResearched(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
         if (problem != "")
             return null;
+        var group = old == null ? null : GroupOf(old, data);
+        int members = spec.Members > 0 ? spec.Members : group?.Members[old!.UniqueID] ?? 0;
+        // One that the player has renamed keeps its name, and one that has other units in it by now stays as it is.
+        string called = group != null && !string.Equals(group.Name, old!.Name, StringComparison.OrdinalIgnoreCase) ? group.Name : design.Name;
+        bool grouped = members > 0 && (group != null || !data.GroundGroups.ContainsKey(id));
+        if (old != null && !inPlace)
+            Delete(game, factionId, old.UniqueID);
         // New dictionaries, since a clash may be reading the old ones.
         data.GroundDesigns = new(data.GroundDesigns) { [id] = design };
-        if (spec.Members > 0)
-            data.GroundGroups = new(data.GroundGroups) { [id] = new GroundGroupBlueprint { UniqueID = id, Name = design.Name, Members = { [id] = spec.Members }, OwnerFactionId = factionId } };
+        if (grouped)
+            data.GroundGroups = new(data.GroundGroups) { [id] = new GroundGroupBlueprint { UniqueID = id, Name = called, Members = { [id] = members }, OwnerFactionId = factionId } };
+        if (inPlace)
+            game.GroundCombat.ForgetRunner();
         return id;
     }
+
+    /// <summary>
+    /// A design after a weapon that it has was replaced under its id. It has the new one's figures by itself. Ammunition that there is no more is taken out, with the standard
+    /// load in its place when that was all there was for the gun, and a hull is wrapped round the parts anew.
+    /// </summary>
+    /// <param name="wasFit">Nothing was wrong with it before: what is now is kept with it (<see cref="GroundDesignBlueprint.Unfit"/>).</param>
+    internal static GroundDesignBlueprint WithChangedPart(GroundDesignBlueprint before, string part, bool wasFit, ModDataStore data)
+    {
+        var design = before.Copy();
+        design.Components = before.Components.Where(c => data.GroundComponents.ContainsKey(c) || !c.StartsWith(part + "-", StringComparison.Ordinal)).ToList();
+        if (design.Components.Count < before.Components.Count)
+        {
+            var gun = data.GroundComponents[part];
+            if (gun.Kind == GroundComponentKind.Gun && !AmmunitionOf(gun, data).Any(a => design.Components.Contains(a.UniqueID)))
+                design.Components.AddRange(StandardLoadOf(gun, data).Select(a => a.UniqueID));
+            design.Components = Ordered(design.Species, design.Components, data);
+        }
+        if (before.CustomHull is { } hull)
+        {
+            // One from before it was kept what was asked for has the places of all parts, and does not say which were given by hand.
+            var asked = hull.Asked ?? hull.Spec with { Places = Array.Empty<GroundPartPlace>() };
+            design.CustomHull = GroundCustomHull.Make(asked, design.GearIn(data), data);
+            // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
+            if (asked.Places.Count > 0 && design.CustomHull is { } tight && GroundCustomHull.Problem(tight, design.GearIn(data)) != null)
+                design.CustomHull = GroundCustomHull.Make(asked with { Places = Array.Empty<GroundPartPlace>() }, design.GearIn(data), data);
+        }
+        design.Unfit = wasFit || before.Unfit != null ? Problem(design, 1, data) : null;
+        return design;
+    }
+
+    /// <summary>Why no more of a group is raised since a weapon of its units was changed, or null.</summary>
+    internal static string? WhyNotRaise(GroundGroupBlueprint group, ModDataStore data)
+        => group.Members.Keys.Select(d => data.GroundDesigns.GetValueOrDefault(d)).FirstOrDefault(d => d?.Unfit != null) is { } design
+            ? $"{design.Name} cannot be raised since a part of it was changed. {design.Unfit} Open it in the unit designer and save it again." : null;
 
     /// <summary>
     /// Deletes a design of a faction's own, with the group that was saved with it. Both are only taken off the lists: armies, groups, battles
