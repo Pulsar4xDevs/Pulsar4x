@@ -70,7 +70,7 @@ public class GroundTechTreeTests
     {
         var (game, player) = Load(EarlyTech);
         game.Settings.FreeArmies = true;
-        Assert.That(OpenGroups(game, player), Is.EquivalentTo(new[] { "rifle-section", "supply-column" }), "riflemen, and the plain steel truck that brings their ammunition");
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(new[] { "rifle-section", "supply-column", "landing-ship-squad" }), "riflemen, the plain steel truck that brings their ammunition, and the ship that takes both across the sea");
 
         using var server = new EngineGameServer(game);
         var session = server.Connect(new ConnectRequest { PlayerName = "Player", FactionId = player }).Session!;

@@ -148,8 +148,8 @@ public static class GroundDesigner
                 return rating.Problem;
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
-            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
-                return "It needs a gun, supplies or soldiers to carry, or the gear of a medic or a mechanic.";
+            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0))
+                return "It needs a gun, supplies, soldiers to carry, a vehicle deck, or the gear of a medic or a mechanic.";
             if (flies && guns.Count > air!.MostWeapons)
                 return $"An aircraft has room for {air.MostWeapons} guns and racks.";
             if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0 || g.SizeM[2] < 0.3 * g.SizeM[1]) is { } airborne)
@@ -333,6 +333,8 @@ public static class GroundDesigner
             Add("Unit", "Crew", parts.Count(p => p.Kind == GroundComponentKind.Crew).ToString());
             if (parts.Sum(p => p.Seats) is > 0 and var seats)
                 Add("Unit", "Passengers", $"{seats} soldiers");
+            if (parts.Sum(p => p.DeckKg) is > 0 and var deckKg)
+                Add("Unit", "Vehicle deck", $"{Weight(deckKg)} of vehicles and guns; the unit weighs {Weight(kg + deckKg)} when it is full");
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             var push = GroundPropulsion.Of(parts);
@@ -371,7 +373,7 @@ public static class GroundDesigner
                 double full = GroundFloating.FullSpeedOf(parts, clash);
                 Add("Unit", "Speed on water", $"{afloat * 3.6:0.0} km/h in a fight" + (afloat < full - 1e-6 ? $"; with more power for its weight it would do {full * 3.6:0.0} km/h" : ""));
                 double draft = GroundFloating.DraftM(parts);
-                Add("Unit", "Draft", GroundFloating.IsBoat(parts) ? $"{draft:0.0} m: it goes only where the water is at least so deep"
+                Add("Unit", "Draft", GroundFloating.IsBoat(parts) ? $"{draft:0.0} m: it goes only where the water is at least so deep{(parts.Any(p => p.DeckKg > 0) ? ", which is with a full vehicle deck" : "")}"
                     : draft > 0 ? $"{draft:0.0} m when it swims" : "none: it is above the water");
                 Add("Unit", "Goes on", GroundFloating.IsBoat(parts) ? "water only: rivers, lakes and the sea"
                     : GroundFloating.Swims(parts) ? "land, and it swims over rivers and lakes; not over lava"
@@ -668,6 +670,7 @@ public static class GroundDesigner
             GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
+            GroundComponentKind.Cargo when c.DeckKg > 0 => $"takes {c.DeckKg / 1000:0.#} t of vehicles and guns across water, on a vessel or a hovercraft",
             GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
             GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Boat => $"drives a boat on water, and nowhere else; takes up to {c.ShaftKw:#,0} kW",

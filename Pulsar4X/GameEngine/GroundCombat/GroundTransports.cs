@@ -14,7 +14,7 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 public static class GroundTransports
 {
-    static IEnumerable<GroupMembers> Living(GroupState g) => g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0);
+    internal static IEnumerable<GroupMembers> Living(GroupState g) => g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0);
 
     static IEnumerable<GroundComponentBlueprint> Parts(GroupMembers m, ModDataStore data) => data.GroundDesigns[m.DesignId].GearIn(data);
 
@@ -94,6 +94,9 @@ public static class GroundTransports
     /// <summary>What an army can go over as a whole. Vessels alone go by water, and what floats or hovers goes over both; one with anybody who cannot goes over land.</summary>
     internal static RouteOver GoesOver(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
     {
+        // Hovercraft among vessels keep to the water with them.
+        if (SeaTransports.IsFlotilla(groups, data) && groups.SelectMany(Living).Any(m => GroundFloating.IsBoat(data.GroundDesigns[m.DesignId].PartsIn(data))))
+            return RouteOver.Water;
         var movers = MoversOf(groups, data, rules);
         return movers.Count == 0 || movers.Any(m => m.OnWater <= 0) ? RouteOver.Land : movers.All(m => m.Mobility == GroundMobility.Boat) ? RouteOver.Water : RouteOver.LandAndWater;
     }

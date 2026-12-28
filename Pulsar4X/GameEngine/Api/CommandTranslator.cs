@@ -219,6 +219,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
                 [typeof(BoardShipCommand)] = TranslateBoardShip,
                 [typeof(EmbarkArmyCommand)] = TranslatePlanetfall,
+                [typeof(BoardFlotillaCommand)] = TranslateFlotilla,
+                [typeof(LeaveFlotillaCommand)] = TranslateFlotilla,
                 [typeof(LandTroopsCommand)] = TranslatePlanetfall,
                 [typeof(DropPodAssaultCommand)] = TranslatePlanetfall,
             };
@@ -4491,17 +4493,20 @@ namespace Pulsar4X.Engine.Api
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)
         {
             var march = (MarchArmyCommand)command;
-            if (!commanded.TryGetDataBlob<ArmyDB>(out var army))
+            if (!commanded.HasDataBlob<ArmyDB>())
                 return CommandResult.Reject("Only an army marches.");
-            if (army.BattleId >= 0)
-                return CommandResult.Reject("The army is in a battle. Tell it to withdraw first.");
-            if (army.AssaultId >= 0)
-                return CommandResult.Reject("The army is fighting inside a colony. It takes orders again when that is decided, within the hour.");
             if (!TryResolve(march.ColonyId, out var goal) || !goal.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg is not { } latitude
                 || colony.SiteLongitudeDeg is not { } longitude || !commanded.TryGetDataBlob<PositionDB>(out var place) || colony.PlanetEntity != place.Parent)
                 return CommandResult.Reject("An army marches to a colony on the body it stands on.");
-            return GroundArmies.March(commanded, new RoutePoint(latitude, longitude)) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
-                : CommandResult.Reject("No way over land leads there.");
+            return GroundArmies.Order(commanded, new RoutePoint(latitude, longitude)) is { } refusal ? CommandResult.Reject(refusal)
+                : CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateFlotilla(Entity faction, Entity commanded, GameCommand command)
+        {
+            string? refusal = command is not BoardFlotillaCommand board ? SeaTransports.Disembark(commanded)
+                : TryResolve(board.FlotillaId, out var flotilla) ? SeaTransports.Embark(commanded, flotilla) : "There is no such flotilla.";
+            return refusal != null ? CommandResult.Reject(refusal) : CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateSetArmyPosture(Entity faction, Entity commanded, GameCommand command)
@@ -4518,6 +4523,10 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Only an army can be disbanded.");
             if (army.BattleId >= 0 || army.AssaultId >= 0)
                 return CommandResult.Reject("Cannot disband an army while it is in combat.");
+            if (army.Aboard)
+                return CommandResult.Reject("The army is aboard a flotilla. It has to go ashore first.");
+            if (SeaTransports.CargoOf(commanded) != null)
+                return CommandResult.Reject("The flotilla has an army aboard, which has to go ashore first.");
             if (!GroundArmies.Disband(commanded))
                 return CommandResult.Reject("Could not disband the army.");
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));

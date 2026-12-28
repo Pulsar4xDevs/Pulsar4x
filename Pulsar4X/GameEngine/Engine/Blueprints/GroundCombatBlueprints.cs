@@ -443,6 +443,11 @@ namespace Pulsar4X.Blueprints
         public GroundChargeBlueprint? Charge { get; set; }
         /// <summary>Cargo only: soldiers it has room for besides the crew. A group on foot rides in a group of vehicles with seats for all of it (<see cref="Pulsar4X.GroundCombat.GroundTransports"/>).</summary>
         public int Seats { get; set; }
+        /// <summary>
+        /// Cargo of a vessel or a hovercraft only: the weight of vehicles and guns that it takes across water (<see cref="Pulsar4X.GroundCombat.SeaTransports"/>).
+        /// It has to float, and lies in the water, with all of that aboard.
+        /// </summary>
+        public double DeckKg { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon with its ammunition, or an engine, that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for a weapon with its ammunition, or an engine.</summary>

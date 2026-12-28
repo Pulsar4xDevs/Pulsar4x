@@ -26,7 +26,7 @@ public class StarterRosterTests
     public void TheRoster_IsAHandful_ThatCoversEveryRole()
     {
         Assert.That(_data.GroundDesigns.Keys, Is.EquivalentTo(new[] { "rifle-soldier", "supply-truck", "troop-carrier", "tank", "self-propelled-howitzer", "anti-air-vehicle", "fighter-jet", "attack-jet",
-            "patrol-boat", "gunboat", "hovercraft", "amphibious-carrier" }));
+            "patrol-boat", "gunboat", "landing-ship", "hovercraft", "amphibious-carrier" }));
         Assert.That(_data.GroundDesigns.Values.Select(d => d.Name), Is.All.StartsWith("Basic "));
         List<GroundComponentBlueprint> Of(string id) => _data.GroundDesigns[id].PartsIn(_data).ToList();
         Assert.That(Of("supply-truck").Sum(ClashRunner.SuppliesOf), Is.GreaterThan(0));
@@ -42,7 +42,7 @@ public class StarterRosterTests
     {
         ["supply-truck"] = 6970, ["troop-carrier"] = 13000, ["tank"] = 32940, ["self-propelled-howitzer"] = 22390, ["anti-air-vehicle"] = 6650, ["fighter-jet"] = 5785, ["attack-jet"] = 6945,
         // Never had one: what they weighed when they were made.
-        ["patrol-boat"] = 8180, ["gunboat"] = 35810, ["hovercraft"] = 9120, ["amphibious-carrier"] = 8950,
+        ["patrol-boat"] = 8180, ["gunboat"] = 35810, ["landing-ship"] = 24530, ["hovercraft"] = 9120, ["amphibious-carrier"] = 8950,
     };
 
     [Test]

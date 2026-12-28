@@ -184,6 +184,7 @@ public static class ColonyAssaults
         {
             foreach (var (entity, its) in GroundArmies.FreeArmies(body).Where(a => which(a.Entity, a.Army) && IsAt(a.Entity, site, at)).ToList())
             {
+                SeaTransports.GivesUp(entity, at);
                 its.Groups = its.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
                 var fit = Fit(game, its.Groups, its.RouteStarted, at);
                 if (side == 0 && fit.Count == 0)
@@ -195,6 +196,10 @@ public static class ColonyAssaults
                 its.StandAt(site, at);
             }
         }
+        // Whoever is aboard a flotilla there comes off it, to attack or defend the place.
+        foreach (var (entity, _) in GroundArmies.FreeArmies(body).Where(a => (a.Entity.FactionOwnerID == defender || a.Entity.FactionOwnerID == attacker && !a.Army.Marching) && IsAt(a.Entity, site, at)).ToList())
+            if (SeaTransports.CargoOf(entity) is { } cargo)
+                SeaTransports.Land(cargo, entity, site, at);
         ArmiesGoIn(0, (entity, its) => entity.FactionOwnerID == attacker && its.Posture == ArmyPosture.Attack && !its.Marching);
         ArmiesGoIn(1, (entity, _) => entity.FactionOwnerID == defender);
         // Nobody takes up arms for those who have only just taken the place.

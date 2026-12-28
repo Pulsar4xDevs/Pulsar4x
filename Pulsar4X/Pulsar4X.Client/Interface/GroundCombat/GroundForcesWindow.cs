@@ -46,7 +46,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The fleet picked for each battle, and the place picked for each army.</summary>
     readonly Dictionary<int, int> _fleets = new(), _goals = new(), _targets = new();
     /// <summary>By ship, the place picked for its troops to go down to, and the latitude and longitude typed in for any other. By army, the ship picked for it.</summary>
-    readonly Dictionary<int, int> _landings = new(), _carriers = new();
+    readonly Dictionary<int, int> _landings = new(), _carriers = new(), _flotillas = new();
     readonly Dictionary<int, Vector2> _typed = new();
     readonly GroundAirbases _airbases = new();
 
@@ -471,12 +471,24 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.BeginCard("army" + army.Id, padding: 12);
         Kit.Label(army.Name, px: Kit.TitlePx);
         Kit.SameLineIfFits(110, 10);
-        Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
-            army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
+        // What it has to do with a crossing of the sea says more than that it is ready.
+        bool busy = army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null;
+        if (busy || army.Ferry.Length == 0)
+            Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
+                army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
+        else
+            Kit.Pill(army.Ferry, Kit.Teal);
+        if (busy && army.Ferry.Length > 0)
+        {
+            Kit.SameLineIfFits(180, 6);
+            Kit.Pill(army.Ferry, Kit.Teal);
+        }
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
-        Kit.Small($"Marches {army.KmPerDay:0} km a day over open, level ground." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
-        Kit.Tip("An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.\nSand, rock, ice and climbs slow a march. On each stretch the army waits for whoever is slowest there: trucks on wheels lose most, tracks least.");
+        Kit.Small(army.DeckKg > 0 ? $"Sails {army.KmPerDay:0} km a day. Room for {army.Seats} soldiers and {Weight(army.DeckKg)} of vehicles and guns."
+            : $"Marches {army.KmPerDay:0} km a day over open, level ground." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
+        Kit.Tip(army.DeckKg > 0 ? "It takes an army across the sea: soldiers in its seats, and vehicles and guns on its vehicle decks. Order an army to a place across the sea, and a free flotilla with room for it comes for it."
+            : "An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.\nSand, rock, ice and climbs slow a march. On each stretch the army waits for whoever is slowest there: trucks on wheels lose most, tracks least.");
         if (army.Going.Length > 0)
             Kit.Wrapped(army.Going, Kit.Text, Kit.SmallPx);
         var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
@@ -518,16 +530,43 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             ImGui.SameLine();
             if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
                 Order(client, new MarchArmyCommand(army.Id, goal));
-            Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
+            Kit.Tip(army.Aboard ? "Its flotilla takes it there, or to the shore from which it can march there."
+                : $"It goes there by land. Where only the sea leads there, a free flotilla with room for it fetches it at the shore, takes it across and is free again there{SeaNeeds(army)}. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
         }
-        if (army.BattleId < 0 && army.AssaultId < 0)
+        if (army.BattleId < 0 && army.AssaultId < 0 && !army.Aboard && !army.HasArmyAboard)
         {
             Kit.SameLineIfFits(90, 12);
             if (Kit.Button("Disband", Kit.Tone.Danger, height: 28, px: Kit.SmallPx))
                 Order(client, new DisbandArmyCommand(army.Id));
             Kit.Tip("Disband this army and return its surviving soldiers to its home colony population.");
         }
-        if (army.BattleId < 0 && army.AssaultId < 0 && army.Ships.Count > 0)
+        if (army.Aboard)
+        {
+            if (Kit.Button("Disembark", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: army.NoLanding.Length == 0))
+                Order(client, new LeaveFlotillaCommand(army.Id));
+            Kit.Tip("It goes ashore where its flotilla is, and the flotilla is free.");
+            if (army.NoLanding.Length > 0)
+                Kit.Wrapped(army.NoLanding, Kit.Faint, Kit.SmallPx);
+        }
+        else if (army.FlotillaId >= 0 && army.BattleId < 0 && army.AssaultId < 0)
+        {
+            if (Kit.Button("Cancel the crossing", Kit.Tone.Secondary, height: 28, px: Kit.SmallPx))
+                Order(client, new LeaveFlotillaCommand(army.Id));
+            Kit.Tip("The army stops where it is, and the flotilla that was to take it across is free.");
+        }
+        else if (army.BattleId < 0 && army.AssaultId < 0 && army.Flotillas.Count > 0)
+        {
+            int flotilla = Pick("##flotilla", army.Flotillas.Select(f => (f.Id, f.Name)).ToList(), _flotillas.GetValueOrDefault(army.Id, -1), 180);
+            _flotillas[army.Id] = flotilla;
+            var picked = army.Flotillas.First(f => f.Id == flotilla);
+            ImGui.SameLine();
+            if (Kit.Button("Embark on flotilla", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: picked.Refusal.Length == 0))
+                Order(client, new BoardFlotillaCommand(army.Id, flotilla));
+            Kit.Tip($"It goes aboard this flotilla and stays there until you send it somewhere or put it ashore. When they are apart they meet at a shore. A march across the sea does this by itself{SeaNeeds(army)}.\n{picked.Name} has room for {picked.Seats} soldiers and {Weight(picked.DeckKg)} of vehicles and guns.");
+            if (picked.Refusal.Length > 0)
+                Kit.Wrapped(picked.Refusal, Kit.Faint, Kit.SmallPx);
+        }
+        if (army.BattleId < 0 && army.AssaultId < 0 && !army.Aboard && !army.HasArmyAboard && army.Ships.Count > 0)
         {
             int ship = Pick("##carrier", army.Ships.Select(s => (s.ShipId, s.Name)).ToList(), _carriers.GetValueOrDefault(army.Id, -1), 180);
             _carriers[army.Id] = ship;
@@ -542,6 +581,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.EndCard();
         ImGui.PopID();
     }
+
+    /// <summary>What an army needs aboard a flotilla, as the end of a sentence.</summary>
+    static string SeaNeeds(GroundArmyView army)
+        => $": it needs {army.SeaSeats} seats" + (army.SeaDeckKg > 0 ? $" and {Weight(army.SeaDeckKg)} of vehicle deck" : "");
 
     static string SiteName(GroundSiteView site) => site.Name + (site.Yours ? "" : " (not yours)");
 
@@ -595,6 +638,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         var chosen = forces.GroupDesigns.Where(d => counts[d.Id] > 0).ToList();
         long people = chosen.Sum(d => counts[d.Id] * d.People), size = chosen.Sum(d => counts[d.Id]);
         Kit.Small($"{size:N0} of at most {most} groups", size > most ? Kit.Danger : Kit.Muted);
+        if (GroundFormationBuilder.Carries(forces, chosen.Select(d => (d, (long)counts[d.Id]))) is { Length: > 0 } carries)
+            Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         bool enough = true;
         if (forces.Raising.Free)
             Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in it.", Kit.Success, Kit.SmallPx);

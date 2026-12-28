@@ -80,6 +80,12 @@ public sealed record GroundFlightView(int Id, string Name, string BodyName, stri
 /// <param name="Refusal">Why it cannot now; empty when it can.</param>
 public sealed record GroundEmbarkView(int ShipId, string Name, string Refusal);
 
+/// <summary>A flotilla that could take an army across the sea.</summary>
+/// <param name="Id">Of the army that it is itself.</param>
+/// <param name="Seats">Soldiers it has room for, and <paramref name="DeckKg"/> the weight of vehicles and guns.</param>
+/// <param name="Refusal">Why the army cannot go aboard now; empty when it can.</param>
+public sealed record GroundFlotillaView(int Id, string Name, int Seats, double DeckKg, string Refusal);
+
 /// <param name="Refusal">Why it cannot be boarded now; empty when it can.</param>
 public sealed record GroundBoardingTargetView(int ShipId, string Name, double DistanceKm, string Refusal);
 
@@ -288,6 +294,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public GroundMobilityView? Mobility { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
     public int Seats { get; init; }
+    /// <summary>The weight of vehicles and guns that it takes across water on its vehicle decks.</summary>
+    public double DeckKg { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
     /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
@@ -415,6 +423,22 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public int Seats { get; init; }
     /// <summary>What it weighs with its vehicles, aboard a ship.</summary>
     public double BerthKg { get; init; }
+    /// <summary>The weight of vehicles and guns that its vessels take across the sea.</summary>
+    public double DeckKg { get; init; }
+    /// <summary>What it needs to cross the sea aboard a flotilla: seats, and weight on vehicle decks. What of it floats goes by itself.</summary>
+    public int SeaSeats { get; init; }
+    public double SeaDeckKg { get; init; }
+    /// <summary>What it has to do with a crossing of the sea, in a few words: "Aboard 2nd Flotilla". Empty when nothing.</summary>
+    public string Ferry { get; init; } = "";
+    /// <summary>The flotilla that fetches or carries it, or -1, and whether it is aboard.</summary>
+    public int FlotillaId { get; init; } = -1;
+    public bool Aboard { get; init; }
+    /// <summary>Why it cannot go ashore now; empty when it can, or is not aboard.</summary>
+    public string NoLanding { get; init; } = "";
+    /// <summary>It is a flotilla with an army aboard.</summary>
+    public bool HasArmyAboard { get; init; }
+    /// <summary>The faction's flotillas on the same body, for an army that is not one itself.</summary>
+    public IReadOnlyList<GroundFlotillaView> Flotillas { get; init; } = Array.Empty<GroundFlotillaView>();
     /// <summary>The faction's ships in orbit of the body it stands on.</summary>
     public IReadOnlyList<GroundEmbarkView> Ships { get; init; } = Array.Empty<GroundEmbarkView>();
     public int FactionId { get; init; } = -1;

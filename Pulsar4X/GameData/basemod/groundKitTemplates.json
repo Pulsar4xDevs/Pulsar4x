@@ -1514,6 +1514,37 @@
   {
     "Type": "GroundKitTemplate",
     "Payload": {
+      "UniqueID": "fitting-vehicle-deck",
+      "Name": "Vehicle deck",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A hold with a ramp and lashings, for a vessel or a hovercraft that takes vehicles and guns across water. The hull has to float with all of it aboard.",
+      "Properties": [
+        {"Id": "DeckT", "Name": "Deck load", "Unit": "t", "Description": "The weight of vehicles and guns that each deck takes. A larger deck makes the hull longer, wider and heavier, and a full one makes it lie deeper.", "Min": 10, "Max": 120, "Step": 5, "Default": 40}
+      ],
+      "Formulas": {
+        "Size": "DeckT * 1000 / BaseDeckKg",
+        "LengthM": "BaseLengthM * Pow(Size, 0.6)",
+        "WidthM": "BaseWidthM * Pow(Size, 0.25)",
+        "HeightM": "BaseHeightM * Pow(Size, 0.15)",
+        "MassKg": "BaseMassKg * Pow(Size, 0.9)"
+      },
+      "Stats": [
+        {"Name": "Takes", "Text": "{DeckT:0} t of vehicles and guns"},
+        {"Name": "Room", "Text": "{LengthM:0.0} m long and {WidthM:0.0} m wide"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "DeckKg": "=DeckT * 1000",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Pow(Size, 0.5), 0)",
+        "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
       "UniqueID": "fitting-supplies",
       "Name": "Supplies",
       "Kind": "Fitting",

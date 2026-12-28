@@ -192,6 +192,11 @@ internal sealed class GroundFlatMap
         Kit.Label(army.Name, px: Kit.TitlePx);
         Kit.SameLineIfFits(140, 10);
         Kit.Pill(ArmyMarks.MissionName(army.Mission), ArmyMarks.MissionColour(army.Mission));
+        if (army.Ferry.Length > 0)
+        {
+            Kit.SameLineIfFits(180, 6);
+            Kit.Pill(army.Ferry, Kit.Teal);
+        }
         Kit.Wrapped($"It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Small($"{army.Fit} of {army.Strength} fit. Marches {army.KmPerDay:0} km a day over open, level ground.");
         if (army.Going.Length > 0)

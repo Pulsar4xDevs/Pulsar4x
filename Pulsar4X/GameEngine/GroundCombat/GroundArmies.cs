@@ -29,10 +29,10 @@ public static class GroundArmies
     internal static Entity BodyOf(Entity entity) => entity.Need<PositionDB>().Parent!;
     internal static double RadiusM(Entity body) => body.Need<MassVolumeDB>().RadiusInM;
 
-    /// <summary>Those that are ready and in no battle or assault, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
+    /// <summary>Those that are ready, in no battle or assault and not aboard a flotilla, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
     internal static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
-            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.AssaultId < 0 && a.Item2.ReadyAt == null && a.Item2.Groups.Count > 0);
+            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.AssaultId < 0 && a.Item2.ReadyAt == null && !a.Item2.Aboard && a.Item2.Groups.Count > 0);
     static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
             .Select(e => (e, e.Need<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
@@ -57,12 +57,15 @@ public static class GroundArmies
 
     /// <summary>
     /// A new army at full strength, of so many of each group design, at its home colony. It takes nothing from the colony: what an army costs
-    /// is <see cref="ArmyRaising"/>'s.
+    /// is <see cref="ArmyRaising"/>'s. Vessels of a colony that no water comes near are launched at the coast (<see cref="SeaTransports.LaunchedAt"/>).
     /// </summary>
     /// <param name="muster">How long until it is ready; none for at once.</param>
     public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default)
-        => Place(colony.FactionOwnerID, colony.Need<ColonyInfoDB>().PlanetEntity,
-            SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there"), name, groups, posture, colony.Id, muster);
+    {
+        var body = colony.Need<ColonyInfoDB>().PlanetEntity;
+        var site = SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there");
+        return Place(colony.FactionOwnerID, body, SeaTransports.LaunchedAt(body, site, groups.Where(g => g.Value > 0).Select(g => g.Key)), name, groups, posture, colony.Id, muster);
+    }
 
     /// <summary>A new army at any place on a body. One without a home colony of its faction there has no supplies but its own.</summary>
     internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, int homeColonyId = -1, TimeSpan muster = default)
@@ -90,11 +93,39 @@ public static class GroundArmies
     }
 
     /// <summary>
-    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle or an assault, or when no land
-    /// leads there, or no water for vessels.
+    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. Where only the sea leads there, a free flotilla that has
+    /// room for it takes it across (<see cref="SeaTransports"/>). False when it cannot go (<see cref="Order(Entity, RoutePoint)"/> says why).
     /// </summary>
-    public static bool March(Entity entity, RoutePoint to) => March(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+    public static bool March(Entity entity, RoutePoint to) => Order(entity, to) == null;
 
+    /// <summary>The same, and why it cannot go; null when it does.</summary>
+    public static string? Order(Entity entity, RoutePoint to) => Order(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+
+    internal static string? Order(Entity entity, RoutePoint to, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        if (army.BattleId >= 0)
+            return "The army is in a battle. Tell it to withdraw first.";
+        if (army.AssaultId >= 0)
+            return "The army is fighting inside a colony. It takes orders again when that is decided, within the hour.";
+        if (army.Aboard)
+            return SeaTransports.Sail(entity, to, at);
+        if (March(entity, to, at))
+        {
+            // It has other orders now than to cross the sea, or to take an army across.
+            SeaTransports.GivesUp(entity, at);
+            return null;
+        }
+        return GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game)) switch
+        {
+            RouteOver.Water => "No way over water leads there.",
+            RouteOver.LandAndWater => "No way over land or water leads there.",
+            _ => SeaTransports.Cross(entity, to, at),
+        };
+    }
+
+    /// <summary>Sends an army there by itself: over land, or over water when all of it floats. False when that is not possible.</summary>
     internal static bool March(Entity entity, RoutePoint to, DateTime at)
     {
         var army = entity.Need<ArmyDB>();
@@ -127,20 +158,16 @@ public static class GroundArmies
     }
 
     /// <summary>
-    /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
-    /// that is over.
-    /// </summary>
-    
-    /// <summary>
-    /// Disbands an army that is not in a battle or assault, returning surviving soldiers to its home colony's population
+    /// Disbands an army that is not in a battle or assault, nor aboard a flotilla or a flotilla with an army aboard, returning surviving soldiers to its home colony's population
     /// (or to a friendly colony at its current position if its home colony is gone) and removing the army entity.
     /// </summary>
     public static bool Disband(Entity entity)
     {
         if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army))
             return false;
-        if (army.BattleId >= 0 || army.AssaultId >= 0)
+        if (army.BattleId >= 0 || army.AssaultId >= 0 || army.Aboard || SeaTransports.CargoOf(entity) != null)
             return false;
+        SeaTransports.GivesUp(entity, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
 
         var game = entity.Manager.Game;
         int soldiers = GroundArmyUpkeep.SoldiersIn(army.Groups, game.StartingGameData);
@@ -170,6 +197,10 @@ public static class GroundArmies
         return true;
     }
 
+    /// <summary>
+    /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
+    /// that is over.
+    /// </summary>
     public static void SetPosture(Entity entity, ArmyPosture posture)
     {
         var army = entity.Need<ArmyDB>();
@@ -254,7 +285,7 @@ public static class GroundArmies
                 if (entity.FactionOwnerID != factionA && entity.FactionOwnerID != factionB)
                     continue;
                 var army = entity.Need<ArmyDB>();
-                if (army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null || army.Groups.Count == 0)
+                if (army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null || army.Aboard || army.Groups.Count == 0)
                     continue;
                 Plan(entity, at);
             }
@@ -266,7 +297,8 @@ public static class GroundArmies
     {
         var army = entity.Need<ArmyDB>();
         army.NextEvent = null;
-        if (army.BattleId >= 0 || army.AssaultId >= 0)
+        SeaTransports.GoesOn(entity, at);
+        if (army.BattleId >= 0 || army.AssaultId >= 0 || army.Aboard)
             return;
         var next = army.ReadyAt ?? (ColonyAssaults.Target(entity, at) != null ? at : Meetings(entity, at).Select(m => (DateTime?)m.At).Min());
         if (army.Marching && army.ArrivesAt(RulesOf(entity.Manager.Game), RadiusM(BodyOf(entity))) is var arrives && !(next < arrives))
@@ -284,9 +316,10 @@ public static class GroundArmies
     /// </summary>
     internal static void AfterLoad(Game game)
     {
+        SeaTransports.AfterLoad(game);
         foreach (var system in game.Systems)
             foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
-                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
+                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
                     Plan(entity, system.StarSysDateTime);
     }
 
@@ -303,7 +336,12 @@ public static class GroundArmies
             army.RouteStarted = at;
             var goal = army.GoesOnTo;
             army.GoesOnTo = null;
-            if (goal is not { } to || !March(entity, to, at))
+            if (goal is { } to && Order(entity, to, at) is { } refusal)
+            {
+                SeaTransports.Tell(entity, at, $"{entity.Need<NameDB>().DefaultName} is ready, but cannot set out. {refusal}");
+                goal = null;
+            }
+            if (goal == null)
                 Plan(entity, at);
             return;
         }
@@ -311,6 +349,8 @@ public static class GroundArmies
         if (Meetings(entity, at).Where(m => m.At <= at).Select(m => m.What).FirstOrDefault() is { } met)
         {
             army.NextEvent = null;
+            // An army that is about to land is put ashore, and fights there.
+            (entity, met) = (SeaTransports.Fighter(entity, met, at), SeaTransports.Fighter(met, entity, at));
             if (met.TryGetDataBlob<GroundBattleDB>(out var battle))
                 Enter(entity, met, SideOf(entity.Manager.Game, battle, entity.FactionOwnerID)!.Value, at);
             else
@@ -427,6 +467,7 @@ public static class GroundArmies
         army.NumberInBattle = joined.Number;
         army.StandAt(db.Site, at);
         army.NextEvent = null;
+        SeaTransports.GoesOn(entity, at);
     }
 
     /// <summary>Whether supplies can come up: its home is still its faction's, and no hostile army outside the battle is near the road.</summary>
@@ -502,8 +543,10 @@ public static class GroundArmies
         var battle = entity.Manager.TryGetEntityById(army.BattleId, out var place) ? place.Need<GroundBattleDB>().Battle : null;
         army.BattleId = -1;
         army.Groups = battle!.TakeHome(was, game.GroundCombat.Runner);
+        SeaTransports.CargoAfterBattle(entity, at);
         if (army.Groups.Count == 0)
         {
+            SeaTransports.GivesUp(entity, at);
             entity.Destroy();
             return;
         }
@@ -515,10 +558,22 @@ public static class GroundArmies
         var road = army.SupplyRoute;
         army.SupplyRoute = null;
         army.RouteStarted = at;
-        if (!stays && road != null)
-            SetOut(army, Enumerable.Reverse(road).ToList(), at, BodyOf(entity));
-        else if (stays && army.GoesOnTo is { } goal && March(entity, goal, at))
-            return;
+        var next = SeaTransports.GoalOf(entity) ?? army.GoesOnTo;
+        if (!stays)
+        {
+            SeaTransports.GivesUp(entity, at);
+            if (road != null)
+                SetOut(army, Enumerable.Reverse(road).ToList(), at, BodyOf(entity));
+        }
+        else if (next is { } goal)
+        {
+            if (March(entity, goal, at))
+                return;
+            var end = army.Crossing is { Ashore.Count: > 0 } way ? way.Ashore[^1] : goal;
+            SeaTransports.GivesUp(entity, at);
+            if (Order(entity, end, at) == null)
+                return;
+        }
         Plan(entity, at);
     }
 
