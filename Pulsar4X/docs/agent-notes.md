@@ -223,7 +223,7 @@ Seen 27 December 2026 beside the army map, the same on the commit before it. `D6
 
 ### Five more ground combat tests fail at 80dde3fd5
 
-Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into. The `ShellTests` one passes since the high-explosive and fragmentation rework (0.31); the other four are still open.
+Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into. The `ShellTests` one passes since the high-explosive and fragmentation rework (0.31); the other four are still open. (The two `ArtilleryTests` fixed 2026-12-28, job ada-devbranch-full-tests: since the stock infantry carry smoke grenades, b295851f7, sections pinned in the open hide in smoke and the observer cannot see through it; the tests work out sight by the ground alone, so they now set `Smoke.BlocksSightAt = 0`, as `SmokeSpottingTests` does. The two `MissileProfileTests` pass in the run of that job.)
 
 ### A second ground battle keeps other duel tables after a load
 
