@@ -1001,6 +1001,13 @@ namespace Pulsar4X.Client
                 tiles.Add(("fn-power", Kit.Glyph.Bolt, "Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0 ? Kit.Danger : Kit.Muted,
                     () => PowerPanel.GetInstance().Open(colony.Id)));
             }
+            if (colony.GetView<IndustryView>() is { } launching && LaunchPanel.Launches(launching))
+            {
+                int waiting = LaunchPanel.HullsAt(launching).Count, held = launching.Pads.Count(LaunchPanel.Held);
+                tiles.Add(("fn-launch", Kit.Glyph.Launch, "Launch", held > 0 ? $"{held} held" : waiting > 0 ? $"{waiting} waiting"
+                        : launching.Pads.Count == 0 ? "no launch pad" : $"{launching.Pads.Count(p => p.Free)} of {launching.Pads.Count} pads free",
+                    held > 0 || launching.Pads.Count == 0 ? Kit.Warning : Kit.Muted, () => LaunchPanel.GetInstance().Open(colony.Id)));
+            }
             if (tiles.Count == 0) return;
             Kit.Eyebrow("At " + (colony.GetView<NameView>()?.Name ?? "this colony"));
             Tiles(tiles);

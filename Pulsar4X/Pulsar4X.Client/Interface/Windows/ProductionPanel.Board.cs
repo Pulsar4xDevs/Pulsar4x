@@ -473,10 +473,10 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-pads", "Launch pads", industry.Pads.Count == 0 ? "none" : $"{freePads} of {industry.Pads.Count} free",
                     inOrbit ? "hulls go straight into orbit" : industry.Pads.Count == 0 ? "hulls cannot leave the yard" : lifts + (industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready"),
-                    !inOrbit && (industry.Pads.Count == 0 || padsCap || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true,
+                    !inOrbit && (industry.Pads.Count == 0 || padsCap || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Launch, width, clickable: LaunchPanel.Launches(industry),
                     valueColour: padsCap ? Kit.Warning : null))
-                Go(Page.Facilities);
-            Kit.Tip(limitTip);
+                LaunchPanel.GetInstance().Open(place.Entity.Id);
+            Kit.Tip("Click to open Launch: the pads, the hulls waiting for them and the launch fuel." + (limitTip.Length > 0 ? "\n\n" + limitTip : ""));
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-recycle", "Recycling", recyclable == 0 ? "nothing" : $"{recyclable} to take apart",
                     $"returns {RecycleUi.ReturnFractionText()} of build cost", Kit.Success, Kit.Glyph.Recycle, width, clickable: true))

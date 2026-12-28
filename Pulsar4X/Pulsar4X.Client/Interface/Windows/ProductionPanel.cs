@@ -275,12 +275,12 @@ namespace Pulsar4X.Client
             bool colony = place.IsColony && place.Industry != null;
             string? head = place.Industry?.IndustryHeadName is { Length: > 0 } h ? h : null;
             if (Kit.StatTile("kpi-head", colony ? "Industry head" : "Facilities", colony ? head ?? "Nobody" : place.Name,
-                    colony ? head != null ? "queues short inputs for you" : "short inputs wait for you" : "yards, pads, recycling",
+                    colony ? head != null ? "queues short inputs for you" : "short inputs wait for you" : "yards, recycling",
                     colony && head == null ? Kit.Warning : Kit.Violet, Kit.Glyph.Person, width, clickable: place.Industry != null))
                 _page = Page.Facilities;
             if (TutorialHighlight.On)
                 TutorialHighlight.Item("production-facilities", place.Entity.Id);
-            Kit.Tip("The industry head, shipyards, launch pads and recycling here.");
+            Kit.Tip("The industry head, shipyards and recycling here.");
         }
 
         // ---- What a job and a line are doing --------------------------------------------------------------------------
