@@ -1,0 +1,31 @@
+/* Tactical combat windows (combat-tactical.js): fire-control summary, combat timeline, quick fleet orders, ground units. */
+
+#ct-quick, #ct-ground { left: 16px; right: auto; }
+.ct-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin: 4px 0; }
+.ct-table th, .ct-table td { text-align: left; padding: 2px 6px; border-bottom: 1px solid #222c38; vertical-align: top; }
+.ct-table th { color: #8fa0b3; font-weight: normal; }
+.ct-ship { border-left: 2px solid #2c3a4a; padding-left: 8px; margin: 6px 0; }
+.ct-ammo { display: inline-flex; align-items: center; gap: 4px; }
+.ct-ammo progress { width: 70px; height: 8px; accent-color: #5fb3ff; }
+.ct-ammo progress.ct-low { accent-color: #ff6b5f; }
+
+.ct-chips { gap: 4px; }
+.ct-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 10px; border: 1px solid #2c3a4a; font-size: 0.8rem; }
+.ct-timeline { list-style: none; margin: 4px 0; padding: 0; }
+.ct-timeline li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 3px 0 3px 6px; border-bottom: 1px solid #1c2530; border-left: 3px solid #2c3a4a; }
+.ct-timeline time { color: #8fa0b3; font-size: 0.8rem; }
+.ct-tag { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: #8fa0b3; }
+.ct-timeline li.ct-destroyed, .ct-chip.ct-destroyed { border-left-color: #ff4f4f; }
+.ct-timeline li.ct-damage, .ct-chip.ct-damage { border-left-color: #ff8a4f; }
+.ct-timeline li.ct-hit, .ct-chip.ct-hit { border-left-color: #ffd25f; }
+.ct-timeline li.ct-missile, .ct-chip.ct-missile { border-left-color: #c58fff; }
+.ct-timeline li.ct-intercepted, .ct-chip.ct-intercepted { border-left-color: #5fd0ff; }
+.ct-timeline li.ct-ground, .ct-chip.ct-ground { border-left-color: #8fe08f; }
+.ct-timeline li.ct-contact, .ct-chip.ct-contact { border-left-color: #7f8fa0; }
+.ct-chip[class*="ct-"] { border-left-width: 3px; }
+
+.ct-templates { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.ct-quick-order { color: #9fd0ff; }
+.ct-badge { font-size: 0.75rem; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; margin-right: 4px; }
+.ct-in-battle td { background: rgba(255, 122, 95, 0.08); }
+.ct-support > li { padding: 3px 0; }
