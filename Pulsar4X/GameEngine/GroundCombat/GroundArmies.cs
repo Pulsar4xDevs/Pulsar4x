@@ -222,7 +222,7 @@ public static class GroundArmies
     static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
 
     /// <summary>What a free army will come upon, and when: a battle it has a side in, unless it is on its way out, or a hostile army.</summary>
-    static IEnumerable<(DateTime At, Entity What)> Meetings(Entity entity, DateTime at)
+    internal static IEnumerable<(DateTime At, Entity What)> Meetings(Entity entity, DateTime at)
     {
         var army = entity.Need<ArmyDB>();
         var game = entity.Manager.Game;

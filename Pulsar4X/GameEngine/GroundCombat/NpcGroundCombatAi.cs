@@ -235,6 +235,10 @@ public static class NpcGroundCombatAi
             return atWar;
 
         var committed = new HashSet<int>();
+        // An army on its way to a battle its side fights in is already committed: it is not sent anywhere else.
+        foreach (var mine in myFree)
+            if (mine.Army.Marching && GroundArmies.Meetings(mine.Entity, now).Any(m => m.What.HasDataBlob<GroundBattleDB>()))
+                committed.Add(mine.Entity.Id);
 
         // 2. Defend colonies: hold by default, sally out to intercept ONLY when clearly stronger (>= 1.25x).
         var threatenedColonies = new List<(Entity Colony, RoutePoint Site, (Entity Entity, ArmyDB Army) Threat, double ThreatStr, double DefenderStr)>();
