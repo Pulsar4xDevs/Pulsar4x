@@ -55,6 +55,9 @@ internal static class BrowserView
             // Wrecks and what they shed, for the wreck list under a ship (ships-extra.js): inspect, tow, salvage, claim, collect.
             or WreckView or LifeboatView or CrateView
             or ResearcherView or MarketView or MarketHistoryView or ConstructionView => view,
+        // The colony's layout grid and passenger ledger (the browser's Layout canvas and Migration card); the side cut is for the 3D view only.
+        MigrationView => view,
+        ColonyLayoutView l => l with { Side = null },
         EnergyView en => en with { Histogram = Array.Empty<EnergyHistogramPoint>() },
         ShipLogView l => l with { Lines = l.Lines.TakeLast(ShipLogRows).ToList() },
         StarView s => s with { TexturePath = null },
