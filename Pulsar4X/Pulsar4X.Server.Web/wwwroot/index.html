@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pulsar4X</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <main id="join">
+    <h1>Pulsar4X</h1>
+    <p id="join-game" class="dim"></p>
+    <p id="join-status" role="status"></p>
+    <section>
+      <h2>Factions</h2>
+      <p id="join-local" class="dim" hidden>You are on the server’s own machine, so you can play any of these without its token.</p>
+      <ul id="join-slots"></ul>
+    </section>
+    <form id="join-form">
+      <h2>Join with a token</h2>
+      <p class="dim">The host gives each player their faction’s ID and token.</p>
+      <label for="join-name">Your name</label>
+      <input id="join-name" maxlength="32" autocomplete="nickname" value="Player">
+      <label for="join-faction">Faction ID</label>
+      <input id="join-faction" type="number" min="0" inputmode="numeric">
+      <label for="join-token">Token</label>
+      <input id="join-token" type="password" autocomplete="off" spellcheck="false">
+      <button class="primary" type="submit">Join</button>
+    </form>
+  </main>
+
+  <div id="game" hidden>
+    <header id="top">
+      <div class="who"><strong id="faction"></strong><span id="funds"></span></div>
+      <div id="clock">
+        <span id="date" aria-label="Game date"></span>
+        <button id="play" class="primary">Play</button>
+        <button id="step">Step</button>
+        <span class="field"><label for="tick">Step size</label><select id="tick"></select></span>
+        <span class="field"><label for="pace">Speed</label><select id="pace"></select></span>
+        <button id="ready" class="primary" hidden>Ready to resume</button>
+        <button id="lock" class="primary" hidden>Orders done</button>
+        <span id="status" role="status"></span>
+      </div>
+      <button id="leave">Leave</button>
+    </header>
+
+    <aside id="side">
+      <div role="tablist" aria-label="Panels">
+        <button role="tab" id="tab-fleets" data-tab="fleets" aria-controls="fleets">Fleets</button>
+        <button role="tab" id="tab-colonies" data-tab="colonies" aria-controls="colonies">Colonies</button>
+      </div>
+      <div id="fleets" role="tabpanel" aria-labelledby="tab-fleets">
+        <div id="fleet-list" class="list"></div>
+        <div class="detail">
+          <p id="fleet-empty" class="empty">Choose a fleet or a ship to see its orders and give it new ones.</p>
+          <div id="order-form"></div>
+          <div id="fleet-detail"></div>
+        </div>
+      </div>
+      <div id="colonies" role="tabpanel" aria-labelledby="tab-colonies" hidden>
+        <div id="colony-list" class="list"></div>
+        <div id="colony-detail" class="detail"></div>
+      </div>
+    </aside>
+
+    <section id="centre" aria-label="System map">
+      <canvas id="map" tabindex="0" aria-label="System map. Arrow keys move it, plus and minus zoom, Home shows the whole system."></canvas>
+      <div id="map-tools">
+        <label for="system">System</label><select id="system"></select>
+        <button id="zoom-in" aria-label="Zoom in">+</button>
+        <button id="zoom-out" aria-label="Zoom out">−</button>
+        <button id="fit">Whole system</button>
+        <label class="check"><input id="minor" type="checkbox"> Asteroids and comets</label>
+      </div>
+      <div id="pick" role="status" hidden>Click a destination on the map. <button id="pick-stop">Never mind</button></div>
+      <div id="message" role="status" hidden></div>
+    </section>
+
+    <aside id="inspector" aria-label="Inspector" hidden></aside>
+
+    <section id="events" aria-label="Event log">
+      <header><h2>Events</h2><input id="log-filter" type="search" placeholder="Filter" aria-label="Filter events"></header>
+      <div id="log"></div>
+    </section>
+
+    <div id="vote" class="dialog" role="alertdialog" aria-labelledby="vote-text" hidden>
+      <p id="vote-text"></p>
+      <p class="buttons"><button id="vote-yes">Allow</button><button id="vote-no">Refuse</button></p>
+    </div>
+    <div id="offline" class="dialog" role="alertdialog" aria-labelledby="offline-text" hidden>
+      <p id="offline-text"></p>
+      <p class="buttons"><button id="offline-now" class="primary" hidden>Play here instead</button><button id="offline-leave">Leave</button></p>
+    </div>
+  </div>
+</body>
+</html>
