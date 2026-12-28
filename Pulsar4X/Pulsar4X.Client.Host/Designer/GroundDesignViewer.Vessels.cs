@@ -47,6 +47,13 @@ public sealed partial class GroundDesignViewer
             if (x > rear)
                 on.Mast(new(x, F(under.CentreYM), z), z > deck ? boat ? 1.35f : 0.9f : 2, Math.Clamp(1.3f * wide, 0.7f, 1.8f));
         }
+        // Over a vehicle deck the cover of its hold, where nothing stands on that.
+        foreach (var (_, at, size) in Modules(shown, p => p.DeckKg > 0))
+        {
+            Vector3 low = new(at.X - 0.46f * size.X, at.Y - 0.42f * size.Y, deck), high = new(at.X + 0.46f * size.X, at.Y + 0.42f * size.Y, deck + 0.14f);
+            if (clear(low, high))
+                on.HoldCover(low, high);
+        }
         if (!boat)
         {
             foreach (int side in new[] { -1, 1 })

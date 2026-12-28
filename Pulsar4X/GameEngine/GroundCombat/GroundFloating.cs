@@ -44,13 +44,16 @@ public static class GroundFloating
 
     static double DeepM(double kg, double lengthM, double beamM, double fills) => kg / (WaterKgM3 * lengthM * beamM * fills);
 
+    /// <summary>What it weighs on the water: with its vehicle decks full, so that it never goes where it would run aground with them full.</summary>
+    static double LadenKg(IEnumerable<GroundComponentBlueprint> parts) => parts.Sum(p => p.MassKg + p.DeckKg);
+
     /// <summary>How deep it lies in the water, or 0 for what does not float: a hovercraft is above it.</summary>
     public static double DraftM(IReadOnlyCollection<GroundComponentBlueprint> parts)
     {
         bool boat = IsBoat(parts);
         if (!boat && !Swims(parts) || HullOf(parts) is not { LengthM: > 0 } hull)
             return 0;
-        return Math.Clamp(DeepM(parts.Sum(p => p.MassKg - p.FloatsKg), hull.LengthM, hull.BeamM, boat ? VesselFills : VehicleFills), LeastDraftM, MostDraftM);
+        return Math.Clamp(DeepM(LadenKg(parts) - parts.Sum(p => p.FloatsKg), hull.LengthM, hull.BeamM, boat ? VesselFills : VehicleFills), LeastDraftM, MostDraftM);
     }
 
     /// <summary>
@@ -64,7 +67,7 @@ public static class GroundFloating
             return 0;
         double takes = drives.Sum(d => d.ShaftKw), power = parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw);
         double used = takes > 0 && power > takes ? takes / power : 1;
-        return FullSpeedOf(parts, rules) * Math.Min(1, used * ClashRunner.HauledKg(parts) / parts.Sum(p => p.MassKg));
+        return FullSpeedOf(parts, rules) * Math.Min(1, used * ClashRunner.HauledKg(parts) / LadenKg(parts));
     }
 
     /// <summary>How fast it goes on water with an engine that is strong enough.</summary>
@@ -83,6 +86,8 @@ public static class GroundFloating
         var fans = parts.FirstOrDefault(p => p.Propulsion == GroundPropulsionKind.ThrustFan);
         var swim = parts.FirstOrDefault(p => p.Propulsion == GroundPropulsionKind.SwimDrive);
         bool boat = IsBoat(parts), hovers = Hovers(parts);
+        if (!boat && !hovers && parts.FirstOrDefault(p => p.DeckKg > 0) is { } hold)
+            return $"The {hold.Name} is for a vessel or a hovercraft that takes vehicles across water. Add a Marine propeller, a Marine waterjet or a Hover skirt, or take it off.";
         if (!boat && !hovers && fans == null && swim == null)
             return null;
         if (parts.FirstOrDefault(p => p.Lift != GroundLiftKind.None) is { } lift)
@@ -103,14 +108,15 @@ public static class GroundFloating
         if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Engine && GroundPropulsion.DriveOf(p) is GroundDrive.Jet or GroundDrive.Turboshaft or GroundDrive.Rocket) is { } airborne)
             return $"The {airborne.Name} is for an aircraft and drives nothing on the water. Put {engines} in its place.";
 
-        double kg = parts.Sum(p => p.MassKg);
+        double kg = LadenKg(parts);
+        string weighs = $"it weighs {kg / 1000:0.0} t{(parts.Any(p => p.DeckKg > 0) ? " with a full vehicle deck" : "")}";
         if (hovers)
-            return gear[0].CarriesKg >= kg ? null : $"Its air cushion holds up {gear[0].CarriesKg / 1000:0.0} t, and it weighs {kg / 1000:0.0} t. Give it a stronger lift fan, or take weight off.";
+            return gear[0].CarriesKg >= kg ? null : $"Its air cushion holds up {gear[0].CarriesKg / 1000:0.0} t, and {weighs}. Give it a stronger lift fan, or take weight off.";
         if (HullOf(parts) is not { LengthM: > 0 } hull)
             return null;
         double most = hull.HighM + (boat ? KeelM(hull.BeamM) - VesselFreeboardM : -VehicleFreeboardM), fills = boat ? VesselFills : VehicleFills;
         double floats = Math.Max(0, most) * WaterKgM3 * hull.LengthM * hull.BeamM * fills + parts.Sum(p => p.FloatsKg);
-        return kg <= floats ? null : $"It would sink: its hull floats with up to {floats / 1000:0.0} t, and it weighs {kg / 1000:0.0} t. Take weight off, such as armour, or put its parts further apart, so that the hull is longer or wider."
+        return kg <= floats ? null : $"It would sink: its hull floats with up to {floats / 1000:0.0} t, and {weighs}. Take weight off, such as armour, or put its parts further apart, so that the hull is longer or wider."
             + (boat ? "" : " Larger floats on the swim drive help too.");
     }
 }

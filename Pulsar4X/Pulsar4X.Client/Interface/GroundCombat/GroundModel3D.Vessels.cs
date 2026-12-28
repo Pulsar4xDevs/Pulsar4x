@@ -105,6 +105,57 @@ internal sealed partial class GroundModel3D
         return this;
     }
 
+    /// <summary>The cover of a hold on a deck: panels side by side in a frame, with a rib across each.</summary>
+    public GroundModel3D HoldCover(Vector3 low, Vector3 high)
+    {
+        Box(low, high with { Z = low.Z + 0.6f * (high.Z - low.Z) }, GroundPaint.SideDark);
+        int panels = Math.Max(1, (int)MathF.Round((high.X - low.X) / 1.3f));
+        float each = (high.X - low.X) / panels;
+        for (int i = 0; i < panels; i++)
+        {
+            float from = low.X + (i + 0.03f) * each, to = low.X + (i + 0.97f) * each, middle = (from + to) / 2;
+            Box(new(from, low.Y + 0.05f, low.Z), new(to, high.Y - 0.05f, high.Z - 0.03f), GroundPaint.Side);
+            Box(new(middle - 0.05f, low.Y + 0.05f, low.Z), new(middle + 0.05f, high.Y - 0.05f, high.Z), GroundPaint.SideDark);
+        }
+        return this;
+    }
+
+    /// <summary>
+    /// The deck for vehicles inside a hull: a floor with two tracks to drive on and rings to lash them to, low walls with ribs, and at its front end the ramp, folded up.
+    /// </summary>
+    public static GroundModel3D MakeVehicleDeck(Vector3 size)
+    {
+        var half = size / 2;
+        const float thick = 0.06f;
+        float floor = -half.Z + thick, wall = 0.15f * half.Z;
+        var model = Fitting(half.Z).Box(-half, new(half.X, half.Y, floor), GroundPaint.SideDark);
+        foreach (int side in new[] { -1, 1 })
+        {
+            float outer = side * half.Y, inner = side * (half.Y - thick), near = side * 0.28f * half.Y, far = side * 0.62f * half.Y;
+            model.Box(new(-half.X, MathF.Min(outer, inner), floor), new(half.X, MathF.Max(outer, inner), wall), GroundPaint.Side);
+            model.Box(new(-half.X, MathF.Min(near, far), floor), new(half.X - 0.12f, MathF.Max(near, far), floor + 0.03f), GroundPaint.Metal);
+        }
+        int bays = Math.Max(2, (int)MathF.Round(size.X / 1.2f));
+        for (int i = 0; i <= bays; i++)
+        {
+            float x = Math.Clamp(-half.X + i * size.X / bays, -half.X + 0.05f, half.X - 0.05f);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float outer = side * half.Y, inner = side * (half.Y - 0.13f), ring = side * 0.78f * half.Y;
+                model.Box(new(x - 0.04f, MathF.Min(outer, inner), floor), new(x + 0.04f, MathF.Max(outer, inner), half.Z), GroundPaint.SideDark);
+                model.Round(new(x, ring, floor), new(x, ring, floor + 0.05f), 0.07f, 0.05f, GroundPaint.Lamp, sides: 8);
+            }
+        }
+        float ramp = half.X - 0.1f;
+        model.Box(new(ramp, -0.88f * half.Y, floor), new(half.X, 0.88f * half.Y, 0.9f * half.Z), GroundPaint.Side);
+        for (int i = 0; i < 5; i++)
+        {
+            float z = floor + (i + 0.5f) / 5 * (0.9f * half.Z - floor);
+            model.Box(new(ramp - 0.05f, -0.75f * half.Y, z - 0.03f), new(ramp, 0.75f * half.Y, z + 0.03f), GroundPaint.Metal);
+        }
+        return model;
+    }
+
     // ----- what drives it -----
 
     /// <summary>The propeller of a vessel on its shaft out of the hull, with the rudder behind it. The room of the propeller has its middle at 0.</summary>

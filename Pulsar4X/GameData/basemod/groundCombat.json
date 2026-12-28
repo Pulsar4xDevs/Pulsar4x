@@ -1592,6 +1592,20 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "vehicle-deck",
+      "Name": "Vehicle deck",
+      "Fitting": "fitting-vehicle-deck",
+      "Kind": "Cargo",
+      "DeckKg": 40000,
+      "MassKg": 2800,
+      "HitPoints": 60,
+      "SizeM": [8.0, 3.4, 1.5],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "truck-engine",
       "Name": "Truck engine",
       "Superseded": true,
@@ -2540,6 +2554,20 @@
   {
     "Type": "GroundDesign",
     "Payload": {
+      "UniqueID": "landing-ship",
+      "Name": "Basic Landing Ship",
+      "Components": [
+        "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "combustion-engine", "marine-propeller", "marine-propeller", "machine-gun-belts", "vehicle-deck",
+        "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench"
+      ],
+      "CustomHull": {
+        "Spec": { "Material": "steel", "FrontMm": 8, "SidesMm": 6, "RearMm": 6, "RoofMm": 5, "BellyMm": 6 }
+      }
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
       "UniqueID": "hovercraft",
       "Name": "Basic Hovercraft",
       "Components": [
@@ -2720,6 +2748,14 @@
   {
     "Type": "GroundGroup",
     "Payload": {
+      "UniqueID": "landing-ship-squad",
+      "Name": "landing ship squad",
+      "Members": { "landing-ship": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
       "UniqueID": "hovercraft-squad",
       "Name": "hovercraft squad",
       "Members": { "hovercraft": 2 }
@@ -2779,6 +2815,14 @@
       "UniqueID": "river-flotilla",
       "Name": "River flotilla",
       "Groups": { "patrol-boat-squad": 2, "gunboat-squad": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "transport-flotilla",
+      "Name": "Transport flotilla",
+      "Groups": { "landing-ship-squad": 2 }
     }
   },
   {

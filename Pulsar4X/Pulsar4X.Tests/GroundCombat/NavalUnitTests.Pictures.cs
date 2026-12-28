@@ -62,6 +62,7 @@ public partial class NavalUnitTests
         foreach (var (design, figures) in new[]
         {
             (PatrolBoat, new[] { "gear.exterior.vessel", "marine-waterjet." }), (Gunboat, new[] { "gear.exterior.vessel", "marine-propeller." }),
+            (LandingShip, new[] { "gear.exterior.vessel", "marine-propeller.", "vehicle-deck.", "troop-bench." }),
             (Hovercraft, new[] { "hover-skirt.", "gear.thrust-fans.1", "gear.thrust-fans.-1" }), (Amphibious, new[] { "gear.swim-drive.1", "gear.swim-drive.-1", "gear.swim-drive.vane", "truck-axle." }),
         })
         {
@@ -75,8 +76,8 @@ public partial class NavalUnitTests
                 foreach (string slot in figures.Where(f => look == GroundDesignViewer.Look.Outside || !f.StartsWith("gear.")))
                     Assert.That(viewer.FiguresForTest.Any(f => f.Key.StartsWith(slot) && f.Value.Count > 0), Is.True, $"{design}, {look}: {slot}");
             }
-            // The camera is as near as it is for any vehicle.
-            Assert.That(viewer.Camera.Distance, Is.InRange(5, 40), design);
+            // The camera is as near as it is for any vehicle; the landing ship is more than twice as long as the others.
+            Assert.That(viewer.Camera.Distance, Is.InRange(5, design == LandingShip ? 60 : 40), design);
         }
     });
 
@@ -89,7 +90,7 @@ public partial class NavalUnitTests
             return screen.Client.PreviewGroundDesign(new GroundDesignSpec("Test", design.Species, design.Components.ToList(), 1) { CustomHull = design.CustomHull!.Asked, Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>>() })
                 .Stats.Where(s => s.Section == "Unit").ToDictionary(s => s.Name, s => s.Value);
         }
-        foreach (string id in new[] { PatrolBoat, Gunboat })
+        foreach (string id in new[] { PatrolBoat, Gunboat, LandingShip })
         {
             var stats = Of(id);
             TestContext.Out.WriteLine(string.Join("\n", stats.Select(s => $"{id}: {s.Key}: {s.Value}")));
@@ -152,7 +153,7 @@ public partial class NavalUnitTests
         Directory.CreateDirectory(folder);
         InTheDesigner(1920, 1080, (screen, viewer) =>
         {
-            foreach (var (design, name) in new[] { (PatrolBoat, "patrol-boat"), (Gunboat, "gunboat"), (Hovercraft, "hovercraft"), (Amphibious, "amphibious-ifv") })
+            foreach (var (design, name) in new[] { (PatrolBoat, "patrol-boat"), (Gunboat, "gunboat"), (LandingShip, "landing-ship"), (Hovercraft, "hovercraft"), (Amphibious, "amphibious-ifv") })
             {
                 // One of its own for each, which looks at it from where all of it is in the picture.
                 GroundUnitDesigner.Picture = viewer = new GroundDesignViewer();

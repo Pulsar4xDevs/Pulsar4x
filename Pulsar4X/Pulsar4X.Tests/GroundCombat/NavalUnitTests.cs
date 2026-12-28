@@ -16,8 +16,8 @@ namespace Pulsar4X.Tests.GroundCombat;
 [TestFixture]
 public partial class NavalUnitTests
 {
-    const string PatrolBoat = "patrol-boat", Gunboat = "gunboat", Hovercraft = "hovercraft", Amphibious = "amphibious-carrier";
-    static readonly string[] Naval = { PatrolBoat, Gunboat, Hovercraft, Amphibious };
+    const string PatrolBoat = "patrol-boat", Gunboat = "gunboat", LandingShip = "landing-ship", Hovercraft = "hovercraft", Amphibious = "amphibious-carrier";
+    static readonly string[] Naval = { PatrolBoat, Gunboat, LandingShip, Hovercraft, Amphibious };
 
     static readonly ClashTestField Field = new(coarse: true);
     static readonly BodySurface Earth = BodySurfaces.SurfaceFor(new BodySurfaceParams(42, SurfaceStyle.Rocky, 6.371e6, 0.306, 15, 1, 71, 0.66, 0, 0.05));

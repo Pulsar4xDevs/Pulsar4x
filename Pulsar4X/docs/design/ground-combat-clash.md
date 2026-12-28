@@ -110,7 +110,7 @@ Code: `GroundFloating` (draft, speed, what is missing) and `GroundGoing`. Tests:
 | Swimmer | land as its wheels or tracks go, and water | those and a swim drive |
 
 - **Draft** is weight / (1000 kg/m³ x length x width x fill), with a fill of 0.55 for a vessel and 0.85 for a vehicle, from 0.3 to 6 m. Gravity pulls at the vessel and at the water alike, so it is the same on every world.
-  The patrol boat lies 0.8 m deep and the gunboat 1.9 m. What is too heavy for its hull cannot be saved as a design.
+  The patrol boat lies 0.8 m deep, the gunboat 1.9 m and the landing ship, with its vehicle deck full, 1.5 m. What is too heavy for its hull cannot be saved as a design.
 - **Lava** stops all three.
 - **Speed on water** is `VehicleSpeedMs` times the `WaterPace` of the slowest drive, less where the engine is weak for the weight or gives more than the drives take (`ShaftKw`).
 - **Vessels form up** on navigable water near the edge of their side. They never take or hold the objective: when it is inland they go to where they reach it with their guns, and fire from there. Without water that is

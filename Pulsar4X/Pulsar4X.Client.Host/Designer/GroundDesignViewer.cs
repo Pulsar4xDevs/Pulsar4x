@@ -369,6 +369,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             { Lift: GroundLiftKind.FlappingWings } when room != null => (GroundModel3D.MakeBeatingWing(size, (float)part.BladeM, across.X, Sweep(), 0.2f + 0.3f * Sweep(), left), at),
             { Lift: GroundLiftKind.Thrusters } => (GroundModel3D.MakeThruster(size), at),
             { Seats: > 0 } => (GroundModel3D.MakeBench(size, part.Seats, left, _personM), at),
+            { DeckKg: > 0 } => (GroundModel3D.MakeVehicleDeck(size), at),
             { Kind: GroundComponentKind.Crew } => (GroundModel3D.MakeCrew(size, part.Posture, _personM, Over()), at),
             { Kind: GroundComponentKind.Ammunition, Rounds: > 0 } => Launcher() is { } weapon ? (GroundModel3D.MakeStores(size, weapon, Math.Min(part.Rounds, 40)), at)
                 : part.Rounds > 40 ? (GroundModel3D.MakeBelts(size, Math.Clamp((int)MathF.Round(6 * MathF.Sqrt(part.Rounds / 100f)), 4, 24)), at) : (GroundModel3D.MakeShells(size, part.Rounds), at),
