@@ -213,6 +213,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job did not touch. `ClientInterface_PassesOnlyPlainLiteralsToImGuiFormatCalls` lists `ColonyConstructionDisplay.cs:183`, `ColonyStaffingDisplay.cs:116`, `121` and `126`, `SalvageDisplay.cs:187` and `FleetWindow.cs:3936`. Each has to go through `PlainText` or `ImGui.TextUnformatted`. Fixed 2026-12-28 (job ada-devbranch-full-tests): `PlainText.Tooltip`.
 
+### A round tank's widening steps down half a metre on when the next part is close
+
+2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
+
 ### Three ArmyTests fail at d132bcd71
 
 Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way; the other two are still open.
