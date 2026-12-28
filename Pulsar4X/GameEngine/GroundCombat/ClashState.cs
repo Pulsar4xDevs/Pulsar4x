@@ -1365,6 +1365,9 @@ internal sealed partial class ClashState
     {
         int cell = _terrain.CellAt(g.At);
         double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
+        // Nobody left in it: it stays where it fell (with none alive the share below would be 0 / 0).
+        if (g.Alive.Count == 0)
+            return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
         double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules));
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
