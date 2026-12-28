@@ -47,6 +47,10 @@ point. Now:
   - Otherwise `ColonySites.Pick`: up to 64 points spread evenly over the sphere from `new Random(MasterSeed * 1000003 + colony id)`,
     the first at least `MinSpacingM` (500 km) along the surface from every other colony on the body; on a small or crowded body,
     the try furthest from its nearest neighbour.
+  - On a body with an ocean (since 2026-12-29) `Pick` first takes a shore site (`OceanShores`): dry ground in the latitude band with
+    open sea at most 5 km away, at least `MinSpacingM` from every other colony. An ocean is open water that hangs together over at
+    least 1 % of the body's surface (`MinOceanShare`), so lakes, inland seas and frozen seas do not count. With no ocean, or no such
+    shore left, the rule above holds. Sites given in the data (Earth HQ in the Sahara) are not moved.
 - **Data:** the Warp Tech Start's Earth colonies have sites (so the normal start and every start built on it use them): Earth HQ
   43.6 N 1.4 E, Americas Compact 39.0 N 77.0 W, Sino-Pacific Coalition 31.2 N 121.5 E, Euro Consortium 50.1 N 8.7 E. The names
   echo real places, but the game has no spin axis or map of Earth, so they only set the distances between the colonies. Luna, Mars,
