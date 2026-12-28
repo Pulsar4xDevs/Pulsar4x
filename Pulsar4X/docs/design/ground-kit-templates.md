@@ -1,7 +1,7 @@
 # Ground Kit: weapons and engines designed from templates
 
-Built 2026-12-27, tests pass, **not played**. The player sets up a weapon for soldiers or vehicles, or an engine for vehicles, with sliders,
-under **Ground Kit** on the Design screen, and puts it in a unit under **Ground Units**. The units themselves are in
+Built 2026-12-27, tests pass, **not played**; weapons and engines of aircraft, and [parts adjusted on the unit](#parts-adjusted-on-the-unit), 2026-12-28. The player sets up a weapon for soldiers, vehicles or aircraft, or an engine, with sliders,
+under **Ground Parts** on the Design screen, and puts it in a unit under **Ground Units**. The units themselves are in
 [ground combat: tables](ground-combat-tables.md#designing-a-unit).
 
 ## What a template is
@@ -18,6 +18,7 @@ without code. A template has:
 | `Component` | What it makes, as any `GroundComponent` of `groundCombat.json`. Without a `Kind` it is a gun; the engines have `"Kind": "Engine"`. |
 | `Rounds` | For a gun, each kind of round it may fire: when it does, the `GroundRound`, the `GroundComponent` that holds the ammunition, and how many of those a unit takes. |
 | `Presets` | Values to start from. |
+| `Kind`, `Pair` | `Weapon`, `Engine`, or `Fitting` for a part that is [adjusted on the unit](#parts-adjusted-on-the-unit), which alone can have a `Pair`. |
 
 A text that begins with `=` is a formula, and `{CalibreMm:0.##}` in a text is a value with a number format. A formula that is wrong stops the
 preview with the template's id and the formula in the message.
@@ -30,7 +31,8 @@ soldier carries it, as for the weapons of the game data.
 Under the sliders of a weapon is a 3D picture of it, of the same boxes and poles as the figures in the 3D battle. `GroundWeaponShape.Of` decides
 from the template's properties, the values and `ForSoldiers` what it looks like, `GroundModel3D.MakeWeapon` makes the model, and
 `GroundWeaponPicture` shows it. It goes by the names of the properties, not by the template's id: `CalibreMm` with `BarrelCalibres` is a gun,
-`ApertureMm` a laser, and `BoreMm` with `RailM` a railgun. A weapon template of a mod with none of these has no picture, and nor has an engine.
+`ApertureMm` a laser, `BoreMm` with `RailM` a railgun, `DiameterMm` or `MissileKg` a missile, `BombKg` a bomb, and `CalibreMm` with `PerAttack` a rocket.
+What an aircraft has is on a stand, and missiles, bombs and rockets are shown by themselves, up to six. A weapon template of a mod with none of these has no picture, and nor has an engine.
 Barrels and rails have their real length, up to 2 m in the hand and 9 m on a carriage. The figures in battles do not take the shape of the
 weapon they carry: `GroundGroupView` does not say which one that is.
 
@@ -47,6 +49,16 @@ weapon they carry: `GroundGroupView` does not say which one that is.
 
 A soldier can carry a weapon of at most 20 kg that kicks with at most 75 N s, or a laser of at most 20 kg with a lens of at most 150 mm. Rails
 are at most 1.2 m for that. Heavier ones go in a vehicle, and have the size of a gun there. Its hull is wrapped round it.
+
+**For aircraft and against them**
+
+- **Aircraft and Anti-Aircraft Cannon**, 20 to 57 mm, 1 to 6 barrels: `Mount` says whether it shoots at the ground or at aircraft from an aircraft, or at both from a vehicle.
+- **Guided Missile**, 60 to 200 mm: a soldier carries one whose launcher and missile weigh up to 28 kg together, and others go on a vehicle, with up to 6 tubes. It flies at the roof, the
+  front or a dug-in position, as the stock one does.
+- **Air-to-Ground Missile**, **Bombs** and **Rocket Pod** hang under an aircraft, and `GroundDesigner.Problem` refuses them for a vehicle. A guidance kit lands a bomb within 8 m instead of 60.
+- **Anti-Aircraft Missile**, 10 to 400 kg: a launcher on a vehicle or a rack under an aircraft. Range is against warhead, and an advanced seeker costs precision parts.
+
+A weapon makes its own rounds and their packs, as the others do. The stock packs are for the stock weapons.
 
 ### Small arms
 
@@ -108,6 +120,13 @@ Fuel for a kilometre is that of the engine at 40 % of its power at 14 km/h.
 | Gas turbine | 398 kg | 1.2 kg/km | 125 km | 28 |
 | Fuel cell | 538 kg | 0.37 kg/km | 404 km | 24 |
 
+**For aircraft**
+
+- **Jet Engine**, 5 to 200 kN: a wider fan burns up to 35 % less, and is heavier and larger. **Turboshaft Engine**, 150 to 8000 kW, for rotors. **Rocket Engine**, 15 to 600 kN,
+  for thrusters, without air.
+- `HaulsKg` is the weight it carries in the air at full speed, on Earth. With less than that for the aircraft, its fuel and its load, it is slower by the square root of the share, and with less than
+  half it does not take off (`GroundFlight.Rate`). An aircraft with any engine without `HaulsKg`, as the stock ones are, has no such limit.
+
 ### What an engine does in a fight
 
 Besides `FuelKg` and `FuelKgPerKm`, which the stock engines have, an engine of any `GroundComponent` can have two more fields. Both are 0 for the stock
@@ -129,12 +148,11 @@ Not built:
 - Thin air does not weaken an engine; it runs or it does not.
 - A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
 - Batteries: the trucks bring kilograms of fuel, and nothing recharges.
-- As with the weapons, no template needs research.
+- No template needs research. Neither the kit designer nor its templates have a way to say so.
 
 ## The stock weapons and engines
 
-Nine guns and three engines of `groundCombat.json` name a `Template` and `TemplateValues` as well: rifle, light and coaxial machine gun, 30 mm autocannon, 75 mm
-gun, 75 mm and 105 mm tank guns, 105 mm howitzer, laser rifle, and the truck, troop carrier and tank engines. They open on the sliders, to compare with and to
+All 18 guns and 6 engines of `groundCombat.json` name a `Template` and `TemplateValues` as well. They open on the sliders, to compare with and to
 make one's own from.
 
 - Their own figures, rounds and ammunition count in the game, and are what they were. The values are those with which the template comes nearest, and
@@ -142,7 +160,50 @@ make one's own from.
 - `GroundComponentView.Facts` and `GroundKitStats.Facts` say what a weapon or engine is under the same names, so the designer shows the two side by side.
 - A copy has the figures of the sliders. That of the coaxial machine gun is a soldier's, since the template has no light gun for vehicles. The stock
   engines pull any weight and need no air; a copy does not.
-- The guided missile launcher has no template: none has guided missiles or ways to fly them.
+
+## Parts adjusted on the unit
+
+Most other parts are adjusted in the unit designer, where they are used: the tab *Inspect*, under *On this unit*. A component names the template in `Fitting`; its `Component` has only the figures that
+change. In formulas `BaseMassKg`, `BaseLengthM` and so on are those of the part as it comes, and `Count` is how many there are. The settings hold for all of one part on a unit, and are
+kept in `GroundDesignBlueprint.Fittings`, by part and property, only where they are not the default. `GroundFittings.GearIn` gives the parts of a design as it has them, and is what everything asks:
+the scene, the hull, duel tables, clashes, marches, costs and stats.
+
+| Fitting | Parts | Settings |
+|---|---|---|
+| `fitting-track` | heavy tracks, light track | count, width, road wheel size |
+| `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
+| `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; blade length; thrust |
+| `fitting-bench` | troop bench | 2 to 10 seats |
+| `fitting-supplies` | supply pack, rack and crate | capacity |
+| `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
+| `fitting-optics` | periscope, scout optics, observer kit, fire-direction suite, reconnaissance cameras, air search radar | aperture, thermal channel |
+| `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
+| `fitting-armour` | helmets, vests, plates and guards | thickness |
+
+**Pairs.** A track is always on both sides. One has 5 road wheels a side, and each further one adds a wheel to both, up to 8 with 12 wheels: longer, heavier, and with less pressure on the ground.
+The two of the stock vehicles are one pair with 6 wheels, just as heavy as their two tracks were. A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
+
+**Ground pressure** (`GroundGoing.PressureOf`) is weight over what tracks and tyres stand on, against the usual for its kind (`Clash.Mobility.*.PressureKPa`: that of the stock tank and supply truck, which go as they did). On ground that
+gives way (`Clash.SoftGround`, and `SoftWoods`) more of it is slower and less is faster, between `LeastPressureShare` and `MostPressureShare`, in clashes and on the march. A gun without an engine takes no notice of it.
+
+**Designs from before.** Where `Fittings` is null, in an older save or profile, each component counts by itself, and the unit is and fights as it was. When such a design is opened in the designer, or comes from
+the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): 1 or 2 become the pair of 6 wheels, 3 or 4 the one of 8, and two gun wheels one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
+
+## Technology for the rest
+
+What nobody designs gets better with research: `Techs` of a component names a tech, a figure and how much of it each level adds (`GroundTech`). Never weight or strength, so hulls and duel tables stay.
+
+| Tech | Parts | A level |
+|---|---|---|
+| Field Medicine | medical kit, field hospital | + 20 % people looked after |
+| Field Repair | field toolkit, recovery rig | + 20 % vehicles looked after |
+| Battlefield Optics | field glasses, and all of `fitting-optics` | + 10 % of what they add to plain eyes |
+| Battlefield Smoke | smoke grenades and dischargers | + 15 % smoke |
+| High Explosives (there before) | breaching kit | + 6 % charge |
+| Crew Drill | crew member | + 4 % aimed fire |
+
+A group takes what its faction knows into a fight (`GroupState.Techs`), so a fight that is going on does not change. The designer says what each level does, in *Stats* under *Technology* and on the part.
+The uniform and the sealed suit have neither settings nor a tech.
 
 ## Saving
 
@@ -188,5 +249,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

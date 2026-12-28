@@ -232,7 +232,7 @@ public partial class ArmyTests
         var panel = DesignPanel.GetInstance();
         var kit = GroundKitDesignWindow.GetInstance();
         var before = Forces().Components.Where(c => c.Stock).ToList();
-        Assert.That(before.Count, Is.EqualTo(12));
+        Assert.That(before.Count, Is.EqualTo(24));
         foreach (var stock in before)
         {
             panel.OpenDesigner(DesignTabs.GroundKit, stock.Id);
@@ -255,7 +255,7 @@ public partial class ArmyTests
         Assert.That((own.Name, own.Id != "rifle", own.TemplateValues["BarrelCalibres"]), Is.EqualTo(("Short rifle", true, 70.0)));
         var rifle = Forces().Components.Single(c => c.Id == "rifle");
         Assert.That((rifle.Stock, rifle.MassKg, rifle.TemplateValues["BarrelCalibres"]), Is.EqualTo((true, 3.6, 92.0)));
-        Assert.That(Forces().Components.Count(c => c.Stock), Is.EqualTo(12));
+        Assert.That(Forces().Components.Count(c => c.Stock), Is.EqualTo(24));
 
         // The tiles, one's own and the stock ones.
         panel.CloseDesigner();

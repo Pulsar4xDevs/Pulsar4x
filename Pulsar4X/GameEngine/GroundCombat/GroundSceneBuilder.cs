@@ -64,8 +64,8 @@ public static class GroundSceneBuilder
     }
 
     static List<GroundComponentBlueprint> Components(GroundDesignBlueprint design, ModDataStore data)
-        => design.Components.Select(id => data.GroundComponents.TryGetValue(id, out var c) ? c
-            : throw new ArgumentException($"the data has no ground component '{id}'")).WithHullOf(design).ToList();
+        => design.Components.FirstOrDefault(id => !data.GroundComponents.ContainsKey(id)) is { } unknown
+            ? throw new ArgumentException($"the data has no ground component '{unknown}'") : design.PartsIn(data).ToList();
 
     static GroundTarget Person(GroundDesignBlueprint design, ModDataStore data)
     {

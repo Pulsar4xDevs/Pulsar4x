@@ -91,7 +91,13 @@ public class GroundKitDesignTests
         Assert.That(kit.Problem, Is.Empty);
         bool carried = GroundDesigner.ForSoldiers(kit.Part);
         Assert.That(kit.Part.Kind, Is.EqualTo(GroundComponentKind.Gun));
-        Assert.That(new[] { kit.Part.MassKg, kit.Part.RangeM, kit.Part.RoundsPerBeat, kit.Part.SpreadMrad, kit.Part.SuppressionPerRound }, Has.All.GreaterThan(0));
+        Assert.That(kit.Part.MassKg, Is.GreaterThan(0));
+        // What is for aircraft only does nothing on the ground.
+        bool air = kit.Part.AirRangeM > 0 || kit.Part.AirToAirRangeM > 0;
+        if (air)
+            Assert.That(new[] { kit.Part.AirRounds, kit.Part.AirDeterrence }, Has.All.GreaterThan(0));
+        if (!air || kit.Part.RangeM > 0)
+            Assert.That(new[] { kit.Part.RangeM, kit.Part.RoundsPerBeat, kit.Part.SpreadMrad, kit.Part.SuppressionPerRound }, Has.All.GreaterThan(0));
         Assert.That(kit.Part.HitPoints > 0, Is.EqualTo(!carried));
         Assert.That(kit.Rounds.Select(r => r.UniqueID), Is.EqualTo(kit.Part.AlsoFires.Prepend(kit.Part.Round)).And.Not.Empty);
         Assert.That(kit.Ammunition.Select(a => a.Round), Is.EqualTo(kit.Rounds.Select(r => r.UniqueID)));
@@ -276,7 +282,8 @@ public class GroundKitDesignTests
         }
 
         var before = server.GetGroundForces(red);
-        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun", "Combustion Engine", "Gas Turbine", "Electric Drive" }));
+        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun", "Combustion Engine", "Gas Turbine", "Electric Drive",
+            "Aircraft and Anti-Aircraft Cannon", "Guided Missile", "Air-to-Ground Missile", "Anti-Aircraft Missile", "Bombs", "Rocket Pod", "Jet Engine", "Turboshaft Engine", "Rocket Engine" }));
         Assert.That(before.Components, Has.None.Matches<GroundComponentView>(c => c.Yours));
         var rifle = Preset(Slugthrower, "Infantry rifle", "Longshot", ("CalibreMm", 7));
         var look = server.PreviewGroundKit(red, rifle);

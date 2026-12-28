@@ -30,6 +30,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
     /// <summary>What new ground kit can be made from.</summary>
     public IReadOnlyList<GroundKitTemplateView> KitTemplates { get; init; } = Array.Empty<GroundKitTemplateView>();
+    /// <summary>What can be set on a component once it is in a design (<see cref="GroundComponentView.Fitting"/>).</summary>
+    public IReadOnlyList<GroundKitTemplateView> Fittings { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
     /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
     public IReadOnlyList<(string Id, string Name)> HullMaterials { get; init; } = Array.Empty<(string, string)>();
@@ -138,17 +140,27 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     /// </summary>
     public string Template { get; init; } = "";
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
+    /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
+    public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
+    /// <summary>What research does for it: each tech with the level that the faction has. <see cref="MedicalCare"/> and the others are with that.</summary>
+    public IReadOnlyList<GroundStatView> Techs { get; init; } = Array.Empty<GroundStatView>();
     /// <summary>A weapon or engine of the game data that opens in the designer, to compare with and to make one's own from.</summary>
     public bool Stock => !Yours && Template.Length > 0;
 }
 
 /// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
 /// <param name="Presets">Sets of values to start from.</param>
-public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets);
+public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets)
+{
+    /// <summary>For the fitting of a component that comes as a pair, one on each side: the most that a design takes of it. Null for any other.</summary>
+    public int? Most { get; init; }
+    /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
+    public bool PairOnly { get; init; }
+}
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
 /// <param name="Toggle">It is off (0) or on (1).</param>
@@ -221,6 +233,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public bool Deleted { get; init; }
     /// <summary>The hull that is wrapped round its parts, with the places of those that were put somewhere by hand; null for a soldier.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
+    /// <summary>As <see cref="GroundDesignSpec.Fittings"/>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
     /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
     public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
@@ -256,6 +270,11 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     public IReadOnlyList<string> AmmoPickedFor { get; init; } = Array.Empty<string>();
     /// <summary>For a vehicle: the hull to wrap round its components. Null: one with the thicknesses that a new spec has.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
+    /// <summary>
+    /// How its components are adjusted for it: by component id, and then by <see cref="GroundKitPropertyView.Id"/> of its <see cref="GroundComponentView.Fitting"/>.
+    /// All of one kind are alike. What is not here is as it comes.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
     /// <summary>The world to say how it does on (<see cref="GroundForcesView.Worlds"/>); empty, the first of them. For the figures only: it is not saved with the design.</summary>
     public string World { get; init; } = "";
 }
@@ -282,6 +301,8 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
 {
     /// <summary>The ammunition of each of its guns, the main one first.</summary>
     public IReadOnlyList<GroundAmmoView> Ammo { get; init; } = Array.Empty<GroundAmmoView>();
+    /// <summary>The components of it that can be adjusted, as it has them.</summary>
+    public IReadOnlyList<GroundFittedView> Fitted { get; init; } = Array.Empty<GroundFittedView>();
     /// <summary>The hull and where its parts are; null for a soldier.</summary>
     public GroundCustomHullView? Hull { get; init; }
     /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
@@ -289,6 +310,12 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
 
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
+
+/// <summary>A component as a design has it, with what is set on it (<see cref="GroundDesignSpec.Fittings"/>).</summary>
+/// <param name="Id">Of the component.</param>
+/// <param name="Text">For one that comes as a pair, what there is of it: "6 road wheels a side". Empty for any other.</param>
+/// <param name="MassKg">Of all of it on the unit.</param>
+public sealed record GroundFittedView(string Id, string Text, double MassKg, IReadOnlyList<GroundStatView> Facts);
 
 /// <summary>The ammunition of a gun in a design.</summary>
 /// <param name="RoundsPerBeat">Aimed rounds in a beat of a fight, which lasts <paramref name="BeatMinutes"/>.</param>
@@ -437,6 +464,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
     /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
     public bool Flies { get; init; }
+    /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
+    public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
 }

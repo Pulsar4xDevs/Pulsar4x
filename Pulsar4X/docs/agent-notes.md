@@ -263,6 +263,10 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 2026-12-28, job terrain-mobility-slice2. `GroundBattle.CloseWindow` fills `GroundBattle.Tables` from `ClashRunner.TablesAgainst`, which has every table that the runner has used against those designs since it was made, also in earlier battles. After a load the runner is new and has used none, so a later battle of the same designs is saved with fewer tables than in a game that was not saved. Seen when the victor met the beaten army again in `ArmyTests.D5_SavingBetweenClashes_AndInAWindow_ChangesNothing` after 100 hours: the records were alike up to that battle's `Tables`; what comes after them was not compared. The test now stops at 100 hours. `GroundCombatService.Restore` gives back only the tables themselves, not that they were used.
 
+### ArmyTests.AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome: the other side wins
+
+Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
+
 ### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0
 
 2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.

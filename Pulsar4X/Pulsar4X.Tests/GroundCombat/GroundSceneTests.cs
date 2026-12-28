@@ -44,7 +44,7 @@ public class GroundSceneTests
 
         // What is fixed to the outside of a vehicle, such as its smoke dischargers, takes no room in the hull and is not a part that shots meet.
         int placed = target.IsPerson ? _data.BodyPlans["human-body"].Parts.Count
-            : _data.GroundDesigns[id].Components.Count(c => !_data.GroundComponents[c].Outside);
+            : _data.GroundDesigns[id].GearIn(_data).Count(c => !c.Outside);
         Assert.That(scene.Geometry3D!.Modules.Count, Is.EqualTo(placed), "every selected component is there");
 
         var volumes = scene.Geometry3D.Modules;

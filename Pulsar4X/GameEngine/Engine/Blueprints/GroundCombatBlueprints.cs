@@ -429,6 +429,38 @@ namespace Pulsar4X.Blueprints
         public string Template { get; set; } = "";
         /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
         public Dictionary<string, double> TemplateValues { get; set; } = new();
+        /// <summary>
+        /// The <see cref="GroundKitTemplateBlueprint"/> of kind <see cref="GroundKitTemplateBlueprint.FittingKind"/> by which it is adjusted on the unit that has
+        /// it (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Empty: it is what it is.
+        /// </summary>
+        public string Fitting { get; set; } = "";
+        /// <summary>What research does for it (<see cref="Pulsar4X.GroundCombat.GroundTech"/>).</summary>
+        public List<GroundTechEffectBlueprint> Techs { get; set; } = new();
+        /// <summary>Running gear only: the road wheels of a track, or the wheels one behind the other on one side, and how wide across they are. 0: not said, and ground pressure then has no part in how it goes.</summary>
+        public int Wheels { get; set; }
+        public double WheelM { get; set; }
+        /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
+        public double WheelWideM { get; set; }
+        /// <summary>Rotors only: the length of a blade.</summary>
+        public double BladeM { get; set; }
+        /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
+        public double LayerShare { get; set; } = 1;
+        /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>
+        public double CrewSkill { get; set; } = 1;
+        /// <summary>Equipment only: how thick the smoke is that <see cref="SelfSmokeRound"/> lays, against what the round says.</summary>
+        public double SelfSmokeShare { get; set; } = 1;
+
+        internal GroundComponentBlueprint Copy() => (GroundComponentBlueprint)MemberwiseClone();
+    }
+
+    /// <summary>What a tech does for a ground component: for each level of it that the unit's faction has, one of its figures is so much more of what it was.</summary>
+    public class GroundTechEffectBlueprint
+    {
+        public string Tech { get; set; } = "";
+        /// <summary>One of <see cref="Pulsar4X.GroundCombat.GroundTech.Figures"/>.</summary>
+        public string Property { get; set; } = "";
+        /// <summary>0.1: a tenth more at each level.</summary>
+        public double PerLevel { get; set; }
     }
 
     /// <summary>Charges that soldiers set against a door, a bulkhead or an outer wall, or throw into the next room.</summary>
@@ -452,6 +484,12 @@ namespace Pulsar4X.Blueprints
         public string Species { get; set; } = "";
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
+        /// <summary>
+        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>; what is not here is as it comes
+        /// (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Null for a design from before there was this, whose components are read one by one as they
+        /// are listed: two tracks were a left and a right one then, and are one pair with more road wheels now.
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>>? Fittings { get; set; }
         /// <summary>The faction that designed it in the game (<see cref="Pulsar4X.GroundCombat.GroundDesigner"/>); null for one of the mod data, which all can raise.</summary>
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
@@ -621,6 +659,16 @@ namespace Pulsar4X.Blueprints
         public double ClimbSlowdown { get; set; }
         /// <summary>How each kind of mobility fares over the ground. One that is not here goes by <see cref="GroundSpeed"/> and <see cref="ClimbSlowdown"/>.</summary>
         public Dictionary<GroundMobility, GroundMobilityBlueprint> Mobility { get; set; } = new();
+        /// <summary>
+        /// How much ground pressure matters on a kind of ground, 0 to 1. A vehicle that presses harder than is usual for what it goes on
+        /// (<see cref="GroundMobilityBlueprint.PressureKPa"/>) sinks in and is slower there, and one that presses less is faster.
+        /// </summary>
+        public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> SoftGround { get; set; } = new();
+        /// <summary>The same where there is cover enough for woods.</summary>
+        public double SoftWoods { get; set; }
+        /// <summary>What pressure leaves of the speed on ground that is as soft as can be: at the least and at the most.</summary>
+        public double LeastPressureShare { get; set; } = 0.6;
+        public double MostPressureShare { get; set; } = 1.15;
         /// <summary>Ground with at least this much cover counts as woods for <see cref="GroundMobilityBlueprint.WoodsSpeed"/>.</summary>
         public double WoodsAtCover { get; set; } = 0.3;
 
@@ -726,6 +774,8 @@ namespace Pulsar4X.Blueprints
         public double WoodsSpeed { get; set; } = 1;
         /// <summary>On a road. For later: no battlefield has roads yet.</summary>
         public double RoadSpeed { get; set; } = 1;
+        /// <summary>The ground pressure, under the wheels, that is usual for it (<see cref="GroundClashRulesBlueprint.SoftGround"/>). 0: pressure is nothing to it.</summary>
+        public double PressureKPa { get; set; }
         /// <summary>As <see cref="GroundClashRulesBlueprint.ClimbSlowdown"/>, which it has when this is null.</summary>
         public double? ClimbSlowdown { get; set; }
     }

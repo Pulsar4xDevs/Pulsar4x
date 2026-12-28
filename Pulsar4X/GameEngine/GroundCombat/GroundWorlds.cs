@@ -87,14 +87,13 @@ internal static class GroundWorlds
             yield return Row("Engine there", needs <= 0 ? "runs: it needs no air" : breathes ? "runs" : $"DOES NOT RUN. It needs {needs:0.#} kPa of oxygen, and the air has {on.OxygenKPa:0.#}: it cannot move in a fight.");
         }
         yield return Row("Speed there", $"{(driven && !breathes ? 0 : ClashRunner.SpeedOf(parts, false, rules.Clash!) * 3.6):0.0} km/h in a fight");
-        if (parts.Sum(ContactM2) is > 0 and var contact)
-            yield return Row("Ground pressure there", $"{kg * on.GravityMs2 / 1000 / contact:0} kPa on about {contact:0.0#} m²", "Estimated from the size of its tracks, or a tyre's footprint for each wheel.");
-        yield return Row("In battles", "gravity and ground pressure change nothing for ground vehicles yet: of these figures only the oxygen for the engine counts");
+        var clash = rules.Clash!;
+        if (parts.Sum(GroundGoing.ContactM2) is > 0 and var contact)
+            yield return Row("Ground pressure there", $"{kg * on.GravityMs2 / 1000 / contact:0} kPa on about {contact:0.0#} m²" + (GroundGoing.PressureKPa(parts) is > 0 and var under ? $", {under * gravity:0} kPa under its wheels" : ""),
+                "Estimated from the size of its tracks, or a tyre's footprint for each wheel. A track presses hardest under its road wheels: more of them, a wider track or less weight bring it down.");
+        double pressure = GroundGoing.PressureOf(parts, clash);
+        yield return Row("In battles", clash.SoftGround.Count == 0 || GroundGoing.MobilityOf(parts, false) is not { } kind || clash.Mobility.GetValueOrDefault(kind) is not { PressureKPa: > 0 } usual || GroundGoing.PressureKPa(parts) <= 0
+            ? "gravity and ground pressure change nothing for it: of these figures only the oxygen for the engine counts"
+            : $"it presses {(pressure == 1 ? "as hard" : $"{pressure:0.0#} times as hard")} as is usual ({usual.PressureKPa:0} kPa under the wheels on Earth), and is {(pressure == 1 ? "no slower" : pressure > 1 ? "slower" : "faster")} for that on soft ground: {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash, pressure):0} % of its speed on sand, where the usual is {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash):0} %. Gravity changes nothing yet");
     }
-
-    /// <summary>What a track, wheel or axle stands on, estimated: a track with all of its length, a tyre with a short stretch of its round.</summary>
-    static double ContactM2(GroundComponentBlueprint gear) => gear.Kind != GroundComponentKind.RunningGear || gear.Mobility == GroundMobility.Hover ? 0
-        : gear.Mobility is GroundMobility.Tracks or GroundMobility.HalfTrack ? gear.SizeM[0] * gear.SizeM[1]
-        // Two tyres on an axle, 30 cm wide.
-        : 0.3 * gear.SizeM[0] * (GroundHullLayout.IsAxle(gear) ? 2 * 0.3 : gear.SizeM[1]);
 }

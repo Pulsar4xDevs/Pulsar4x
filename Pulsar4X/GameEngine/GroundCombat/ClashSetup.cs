@@ -65,6 +65,9 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string? SplitId { get; init; }
 
+    /// <summary>The levels of the techs that its faction had when it went into the fight (<see cref="GroundTech"/>). Null for none.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public IReadOnlyDictionary<string, int>? Techs { get; init; }
+
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
         => new(id, group.UniqueID, companyId, at, facingDeg,

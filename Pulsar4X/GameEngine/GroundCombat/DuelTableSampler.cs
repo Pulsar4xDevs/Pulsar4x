@@ -135,8 +135,9 @@ public sealed class DuelTableSampler
     /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
     internal PreparedTarget TargetOf(GroundDesignBlueprint design)
     {
+        var parts = design.GearIn(_data).ToList();
         string id = string.Join('\n', design.Components.Prepend(design.Species).Prepend(design.UniqueID));
-        var madeOf = design.Components.Select(c => (object?)_data.GroundComponents.GetValueOrDefault(c)).Append(GroundSceneBuilder.BodyPlanOf(design.Species, _data)).Append(design.CustomHull).ToArray();
+        var madeOf = parts.Append<object?>(GroundSceneBuilder.BodyPlanOf(design.Species, _data)).Append(design.CustomHull).ToArray();
         lock (_targets)
         {
             if (_targets.TryGetValue(id, out var known) && known.MadeOf.SequenceEqual(madeOf, ReferenceEqualityComparer.Instance))

@@ -64,6 +64,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   they all go in (`GroundDesigner.Draft`). A design that lists ammunition for a gun keeps just that, so what the sliders say is saved as
   components like any other. While one is on the table, `GroundDesignSpec.AmmoPickedFor` names the guns whose sliders were moved: one of those with
   nothing in it stays empty, and cannot be saved. The designer shows rounds, weight, space and beats of steady fire (`GroundAmmoView`).
+- **Parts are adjusted on the unit**: tracks, wheels, wings, benches, supplies, ammunition, optics and worn armour have [settings of their own](ground-kit-templates.md#parts-adjusted-on-the-unit), and [technology](ground-kit-templates.md#technology-for-the-rest) improves the gear that has none.
 - A vehicle's hull grows round its ammunition, of which the sliders offer up to 40 packs of a kind. What a soldier has on top of the standard load counts towards the 25 kg of equipment below, by
   weight only. A soldier is no slower for it, since all on foot go at one speed.
 - **Equipment** is one list of items that any unit can take along. What an item does is in its data, and one can do several:
@@ -81,7 +82,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 
   Smoke grenades (soldier, 0.6 kg) and smoke dischargers (vehicle, 40 kg) let a unit [hide itself](ground-combat-clash.md#who-lays-smoke-and-when): `SelfSmokeRound` is the smoke, and `SelfSmokeCharges` how much of
   it there is. Dischargers are `Outside`: they take no room in the hull and are not in the shape that is shot at, and a vehicle has one set of them. An item with `SmokeSeeThrough` would be a
-  [thermal sight](ground-combat-clash.md#thermal-sights-and-smoke-that-hides-heat); the game data have none yet.
+  [thermal sight](ground-combat-clash.md#thermal-sights-and-smoke-that-hides-heat); the optics and sensors can be given one.
 
   A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
   is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes any number,
@@ -91,14 +92,14 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   (vehicle, 1.2 t) 4. What they do: [in a clash](ground-combat-clash.md#medics-and-mechanics) and [after it](ground-combat-battle.md#between-clashes).
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
-- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. A vehicle needs a gun,
+- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5, and can be set to 2 to 10. A vehicle needs a gun,
   supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, in the
   tab *Test Fire*, also shows a shot in the picture.
 
-Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are
+Every component is there for everyone; nothing needs research, though research makes some better. To add one, write a `GroundComponent` in the mod data. There are
 tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
 and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
 
@@ -121,7 +122,7 @@ plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_Save
   world, a moon without air, and all it knows with solid ground. The section "On ..." says how the design does there. An aircraft: whether it flies, what it lifts
   against its weight, its munitions, radius, speed and air. A vehicle: weight, power to weight, ground pressure (estimated from the size of its tracks and
   wheels) and whether its engine gets oxygen. It is a preview only: it is not saved, and changes no battle. Battles use gravity for aircraft and falling
-  shells; for vehicles only the oxygen counts, not gravity or ground pressure, and the stats say so.
+  shells; for vehicles the oxygen counts, and [ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit) as on Earth, not gravity, and the stats say so.
 
 ### Hulls
 

@@ -53,7 +53,7 @@ public class GroundMapMobilityTests
     public void FeetWheelsAndTracks_TakeTheirOwnTime(SurfaceKind ground, double climb, double feet, double wheels, double tracks)
     {
         Assert.That(Pace(ground, climb, "rifle-section"), Is.EqualTo(Battle.MarchKmPerDay * feet).Within(0.01).Percent);
-        Assert.That(Pace(ground, climb, "troop-truck-group"), Is.EqualTo(Battle.MountedMarchKmPerDay * wheels).Within(0.01).Percent);
+        Assert.That(Pace(ground, climb, "supply-column"), Is.EqualTo(Battle.MountedMarchKmPerDay * wheels).Within(0.01).Percent);
         Assert.That(Pace(ground, climb, "tank-squad"), Is.EqualTo(Battle.MountedMarchKmPerDay * tracks).Within(0.01).Percent);
     }
 
@@ -63,7 +63,7 @@ public class GroundMapMobilityTests
         // The first two degrees are lowland, the others sand.
         SurfaceSample Halves(RoutePoint p) => new(0, p.LongitudeDeg < 2 ? SurfaceKind.Lowland : SurfaceKind.Sand, 0, 0, 0);
         double half = EastKm / 2;
-        var mixed = March(East, Halves, "tank-squad", "troop-truck-group")!;
+        var mixed = March(East, Halves, "tank-squad", "supply-column")!;
         Assert.That(mixed.DaysTo(half), Is.EqualTo(half / 600).Within(1e-9));
         Assert.That(mixed.Days, Is.EqualTo(half / 600 + half / 270).Within(1e-9), "on sand the trucks hold the tanks back");
         Assert.That(mixed.KmAfter(half / 600 + 0.1), Is.EqualTo(half + 27).Within(1e-6));
@@ -77,12 +77,13 @@ public class GroundMapMobilityTests
     [Test]
     public void WhoRidesOrIsTowed_GoesOnWhatCarriesThem()
     {
-        List<MarchMover> Movers(params string[] designs) => GroundTransports.MoversOf(Groups(designs), Field.Data, Battle);
+        List<MarchMover> Movers(params string[] designs) => GroundTransports.MoversOf(Groups(designs), Field.Data, Battle).Select(m => m with { Pressure = 1 }).ToList();
         MarchMover feet = new(GroundMobility.Feet, 300), wheels = new(GroundMobility.Wheels, 600), tracks = new(GroundMobility.Tracks, 600);
         Assert.That(Movers("rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { tracks }), "both sections ride");
         Assert.That(Movers("rifle-section", "rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { feet, tracks }), "one of them walks");
         Assert.That(Movers("anti-tank-gun-team"), Is.EquivalentTo(new[] { feet }), "dragged by its crew");
         Assert.That(Movers("anti-tank-gun-team", "tank-squad"), Is.EquivalentTo(new[] { wheels, tracks }), "on its own wheels behind a tank");
+        Assert.That(GroundTransports.MoversOf(Groups("troop-carrier-squad"), Field.Data, Battle).Single().Pressure, Is.LessThan(GroundTransports.MoversOf(Groups("tank-squad"), Field.Data, Battle).Single().Pressure), "a light vehicle sinks in less");
     }
 
     [Test]
@@ -156,7 +157,7 @@ public class GroundMapMobilityTests
     public void TwoArmiesMeet_WhenAndWhereTheGroundLetsThem()
     {
         var world = new ArmyTests.World(Start);
-        ArmyDB red = Send(world, "Red home", "Trucks", ArmyTests.BlueSite, "troop-truck-group"), blue = Send(world, "Blue home", "Walkers", ArmyTests.RedSite, "rifle-section");
+        ArmyDB red = Send(world, "Red home", "Trucks", ArmyTests.BlueSite, "supply-column"), blue = Send(world, "Blue home", "Walkers", ArmyTests.RedSite, "rifle-section");
         double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(world.Army("Trucks"))), km = red.Profile!.Km;
         // Sand from Red's colony to about the middle, and lowland from there to Blue's: made up, so that the sum can be done by hand.
         int stretches = red.Profile.Points.Count - 1;

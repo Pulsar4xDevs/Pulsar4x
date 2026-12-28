@@ -50,7 +50,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 parts.Add(id);
                 try
                 {
-                    target = GroundSceneBuilder.Build(new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, CustomHull = design.CustomHull }, data);
+                    target = GroundSceneBuilder.Build(new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, Fittings = design.Fittings, CustomHull = design.CustomHull }, data);
                 }
                 catch (ArgumentException)
                 {
@@ -59,7 +59,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             }
             if (target == null)
                 return null;
-            design = new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, CustomHull = design.CustomHull };
+            design = new GroundDesignBlueprint { UniqueID = design.UniqueID, Species = design.Species, Components = parts, Fittings = design.Fittings, CustomHull = design.CustomHull };
         }
         var exact = sampler.ModelOf(target);
         var model = exact ?? DesignModel3D.From(target.Scene);
@@ -121,7 +121,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     /// </summary>
     static List<ReplayModule3D> GearOf(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
     {
-        var parts = design.Components.Select(c => data.GroundComponents[c]).ToList();
+        var parts = design.GearIn(data).ToList();
         var gear = new List<ReplayModule3D>();
         void Add(string id, string name, string category, params ZoneSolid3D[] solids)
         {
@@ -141,12 +141,17 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             double floor = target.Scene.Hull!.Faces is { } faces ? faces.SelectMany(f => f.CornersM).Min(c => c.Z) : -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
             foreach (var slot in target.Scene.Modules!)
             {
-                var part = data.GroundComponents[slot.DesignId];
+                var part = parts.First(p => p.UniqueID == slot.DesignId);
                 var volume = target.Scene.Geometry3D!.Modules.First(m => m.SlotId == slot.SlotId);
                 if (part.Kind == GroundComponentKind.RunningGear)
                 {
                     // Wheels a little out of the sides, down to the ground: a row under a long track with its belt round them, two on an axle.
                     var (at, half) = (volume.CenterM, volume.HalfExtentsM);
+                    if (part.Wheels > 0)
+                    {
+                        Wheels(slot.SlotId, part, at, half);
+                        continue;
+                    }
                     double ground = floor - 0.15, radius = Math.Min(half.X, (at.Z + half.Z - ground) / 2), axle = ground + radius;
                     bool axleOnly = Math.Abs(at.Y) < 1e-6;
                     double side = axleOnly ? target.Scene.Hull.Stations.Max(s => s.HalfWidthM) : Math.Abs(at.Y) + half.Y, outside = axleOnly ? side : target.Scene.Hull.Stations.Max(s => s.HalfWidthM) + 0.05;
@@ -167,7 +172,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 if (part is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
                     continue;
                 // Bombs and missiles hang under an aircraft: there is no barrel.
-                if ((gun.Indirect || gun.Profiles.Count > 0) && parts.Any(p => p.Kind == GroundComponentKind.Lift))
+                if ((gun.Indirect || gun.Profiles.Count > 0 || gun.AirHitChance > 0) && parts.Any(p => p.Kind == GroundComponentKind.Lift))
                     continue;
                 // Forty calibres long, a gun that lobs its shells shorter, and always some way out of the hull.
                 double calibre = round.CalibreMm / 1000, breech = volume.CenterM.X + volume.HalfExtentsM.X;
@@ -175,6 +180,31 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 Add(slot.SlotId, gun.Name + ", barrel", "Other",Solid(SolidForm.Cylinder, new Vec3d(breech + length / 2, volume.CenterM.Y, volume.CenterM.Z), forward, length, 1.7 * calibre, 1.7 * calibre));
             }
             return gear;
+
+            // As many as the part says. A track has them on the ground, a sprocket in front and an idler behind them higher up, and its belt over and under them.
+            void Wheels(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
+            {
+                double ground = floor - 0.15, body = target.Scene.Hull!.Stations.Max(s => s.HalfWidthM), radius = part.WheelM / 2;
+                bool axle = GroundHullLayout.IsAxle(part), track = part.Wheels > 1;
+                double wide = axle ? part.WheelWideM : 2 * half.Y;
+                foreach (int left in axle ? new[] { 1, -1 } : new[] { Math.Sign(at.Y) })
+                {
+                    // Out of the side far enough to be seen.
+                    double y = left * (Math.Max(body, axle ? 0 : Math.Abs(at.Y) + half.Y) + (track ? 0.05 : 0.6 * wide) - wide / 2);
+                    if (!track)
+                    {
+                        Add($"{slot}.{left}", part.Name, "Other", Solid(SolidForm.Cylinder, new Vec3d(at.X, y, ground + radius), across, wide, 2 * radius, 2 * radius));
+                        continue;
+                    }
+                    double end = 0.8 * radius, top = Math.Max(at.Z + half.Z, ground + 2 * radius + 0.1), reach = half.X - 2 * end - 0.05;
+                    var solids = Enumerable.Range(0, part.Wheels).Select(i => Solid(SolidForm.Cylinder, new Vec3d(at.X + reach * (1 - 2.0 * i / (part.Wheels - 1)), y, ground + radius), across, wide, 2 * radius, 2 * radius)).ToList();
+                    foreach (double x in new[] { half.X - end, end - half.X })
+                        solids.Add(Solid(SolidForm.Cylinder, new Vec3d(at.X + x, y, top - end), across, wide, 2 * end, 2 * end));
+                    solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, ground), forward, 2 * reach, wide, 0.06));
+                    solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, top), forward, 2 * (half.X - end), wide, 0.06));
+                    Add($"{slot}.{left}", $"{part.Name}: {part.Wheels} road wheels", "Other", solids.ToArray());
+                }
+            }
         }
 
         var ahead = new Vec3d(0, 0, 1);

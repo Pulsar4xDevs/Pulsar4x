@@ -54,7 +54,7 @@ public static class GroundFlight
     /// <summary>What a whole group flies for, and how high: what the first in the order of <see cref="GroundAirRole"/> of its aircraft does, and no higher than all of them can.</summary>
     public static (GroundAirRole Role, GroundAirBand Band) TaskOf(IEnumerable<string> designs, ModDataStore data)
     {
-        var all = designs.Select(d => data.GroundDesigns[d].Components.Select(c => data.GroundComponents[c]).ToList()).ToList();
+        var all = designs.Select(d => data.GroundDesigns[d].GearIn(data).ToList()).ToList();
         var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
         if (all.Count == 0 || rules == null)
             return default;
@@ -65,7 +65,7 @@ public static class GroundFlight
     }
 
     public static FlightRating Rate(GroundDesignBlueprint design, ModDataStore data, FlightWorld world)
-        => Rate(design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).WithHullOf(design).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world);
+        => Rate(design.PartsIn(data).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world);
 
     internal static FlightRating Rate(IReadOnlyCollection<GroundComponentBlueprint> parts, GroundAirRulesBlueprint? rules, FlightWorld world)
     {
@@ -89,6 +89,15 @@ public static class GroundFlight
             return FlightRating.No($"It is too heavy: with fuel and a full load it weighs {(empty + weapons) / 1000:0.0} t, and there it lifts {lifted / 1000:0.0} t.");
 
         double perKm = parts.Sum(p => p.FuelKgPerKm) * gravity, speed = working.Min(l => l.AirSpeedMs);
+        // Engines of a player's own say how much they carry; those of the game data are made for whatever their aircraft weigh.
+        var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
+        if (engines.All(e => e.HaulsKg > 0))
+        {
+            double weighs = (empty + load * weapons) * gravity, share = engines.Sum(e => e.HaulsKg) / weighs;
+            if (share < 0.5)
+                return FlightRating.No($"Its engine is too weak: there the aircraft weighs as much as {weighs / 1000:0.0} t on Earth, and it is made for {engines.Sum(e => e.HaulsKg) / 1000:0.0} t.");
+            speed *= Math.Min(1, Math.Sqrt(share));
+        }
         double radius = perKm <= 0 ? double.PositiveInfinity : parts.Sum(p => p.FuelKg) * (1 - rules.ReserveShare) / perKm / 2;
         return new FlightRating("", load, radius, perKm, speed);
     }

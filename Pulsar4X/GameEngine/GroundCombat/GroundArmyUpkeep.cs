@@ -42,7 +42,7 @@ public static class GroundArmyUpkeep
                     continue;
                 int peoplePerUnit = design.Species != ""
                     ? 1
-                    : design.Components.Count(c => data.GroundComponents.TryGetValue(c, out var comp) && comp.Kind == GroundComponentKind.Crew);
+                    : design.GearIn(data).Count(c => c.Kind == GroundComponentKind.Crew);
                 total += m.Count * peoplePerUnit;
             }
         }
@@ -61,7 +61,7 @@ public static class GroundArmyUpkeep
                     continue;
                 if (!data.GroundDesigns.TryGetValue(m.DesignId, out var design) || design.Species != "")
                     continue;
-                if (design.Components.Any(c => data.GroundComponents.TryGetValue(c, out var comp) && comp.Kind == GroundComponentKind.Engine))
+                if (design.GearIn(data).Any(c => c.Kind == GroundComponentKind.Engine))
                     total += m.Count;
             }
         }

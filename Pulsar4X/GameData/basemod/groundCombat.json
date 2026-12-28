@@ -73,11 +73,15 @@
         "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
+        "SoftGround": { "Sand": 1, "Regolith": 0.6 },
+        "SoftWoods": 0.4,
+        "LeastPressureShare": 0.6,
+        "MostPressureShare": 1.15,
         "Mobility": {
           "Feet": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 0.85, "Ice": 0.7, "SeaIce": 0.7 }, "WoodsSpeed": 0.8, "RoadSpeed": 1, "ClimbSlowdown": 3.5 },
-          "Wheels": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.7, "Sand": 0.45, "Rock": 0.5, "Ice": 0.5, "SeaIce": 0.5 }, "WoodsSpeed": 0.4, "RoadSpeed": 1.3, "ClimbSlowdown": 7 },
-          "HalfTrack": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.85, "Sand": 0.7, "Rock": 0.7, "Ice": 0.65, "SeaIce": 0.65 }, "WoodsSpeed": 0.6, "RoadSpeed": 1.15, "ClimbSlowdown": 5 },
-          "Tracks": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.95, "Sand": 0.85, "Rock": 0.85, "Ice": 0.8, "SeaIce": 0.8 }, "WoodsSpeed": 0.7, "RoadSpeed": 1, "ClimbSlowdown": 4 },
+          "Wheels": { "PressureKPa": 190, "GroundSpeed": { "Lowland": 1, "Regolith": 0.7, "Sand": 0.45, "Rock": 0.5, "Ice": 0.5, "SeaIce": 0.5 }, "WoodsSpeed": 0.4, "RoadSpeed": 1.3, "ClimbSlowdown": 7 },
+          "HalfTrack": { "PressureKPa": 150, "GroundSpeed": { "Lowland": 1, "Regolith": 0.85, "Sand": 0.7, "Rock": 0.7, "Ice": 0.65, "SeaIce": 0.65 }, "WoodsSpeed": 0.6, "RoadSpeed": 1.15, "ClimbSlowdown": 5 },
+          "Tracks": { "PressureKPa": 107, "GroundSpeed": { "Lowland": 1, "Regolith": 0.95, "Sand": 0.85, "Rock": 0.85, "Ice": 0.8, "SeaIce": 0.8 }, "WoodsSpeed": 0.7, "RoadSpeed": 1, "ClimbSlowdown": 4 },
           "Legs": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 1, "Ice": 0.75, "SeaIce": 0.75 }, "WoodsSpeed": 0.85, "RoadSpeed": 0.9, "ClimbSlowdown": 2 },
           "Hover": { "GroundSpeed": { "Lowland": 1.1, "Regolith": 1, "Sand": 1, "Rock": 0.6, "Ice": 0.9, "SeaIce": 0.9 }, "WoodsSpeed": 0.3, "RoadSpeed": 1.2, "ClimbSlowdown": 6 }
         },
@@ -832,6 +836,7 @@
     "Payload": {
       "UniqueID": "rifle-plates",
       "Name": "Rifle plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 9,
       "Layers": [
@@ -844,6 +849,7 @@
     "Payload": {
       "UniqueID": "fragment-vest",
       "Name": "Fragment vest",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 4,
       "Layers": [
@@ -856,6 +862,7 @@
     "Payload": {
       "UniqueID": "helmet",
       "Name": "Helmet",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 1.4,
       "Layers": [
@@ -885,6 +892,7 @@
     "Payload": {
       "UniqueID": "rifle-magazines",
       "Name": "Rifle magazines",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 4,
       "Round": "round-rifle",
@@ -896,6 +904,7 @@
     "Payload": {
       "UniqueID": "heavy-plates",
       "Name": "Heavy rifle plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 15,
       "Layers": [
@@ -909,6 +918,7 @@
     "Payload": {
       "UniqueID": "heavy-helmet",
       "Name": "Heavy helmet",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 5.7,
       "Layers": [
@@ -922,6 +932,7 @@
     "Payload": {
       "UniqueID": "chest-vest",
       "Name": "Chest vest",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 1.3,
       "Layers": [
@@ -934,6 +945,7 @@
     "Payload": {
       "UniqueID": "chest-plates",
       "Name": "Chest plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 4.1,
       "Layers": [
@@ -946,6 +958,7 @@
     "Payload": {
       "UniqueID": "heavy-chest-plates",
       "Name": "Heavy chest plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 6,
       "Layers": [
@@ -958,6 +971,7 @@
     "Payload": {
       "UniqueID": "limb-guards",
       "Name": "Limb guards",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 2.7,
       "Layers": [
@@ -970,6 +984,7 @@
     "Payload": {
       "UniqueID": "limb-plates",
       "Name": "Limb plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 5.5,
       "Layers": [
@@ -999,6 +1014,7 @@
     "Payload": {
       "UniqueID": "light-machine-gun-belts",
       "Name": "Light machine-gun belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 12,
       "Round": "round-machine-gun",
@@ -1052,6 +1068,7 @@
     "Payload": {
       "UniqueID": "shell-box-30mm-ap",
       "Name": "30 mm armour-piercing belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
@@ -1066,6 +1083,7 @@
     "Payload": {
       "UniqueID": "shell-box-30mm-he",
       "Name": "30 mm high-explosive belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
@@ -1080,6 +1098,7 @@
     "Payload": {
       "UniqueID": "shell-rack-105mm-sabot",
       "Name": "105 mm sabot rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 200,
       "HitPoints": 35,
@@ -1094,6 +1113,7 @@
     "Payload": {
       "UniqueID": "shell-rack-105mm-he",
       "Name": "105 mm high-explosive rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 35,
@@ -1123,7 +1143,8 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "tank-track",
-      "Name": "Track and road wheels",
+      "Name": "Heavy tracks",
+      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.6,
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 2800,
@@ -1199,6 +1220,7 @@
     "Payload": {
       "UniqueID": "machine-gun-belts",
       "Name": "Machine-gun belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 35,
       "HitPoints": 6,
@@ -1214,6 +1236,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-sabot",
       "Name": "75 mm sabot rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 145,
       "HitPoints": 30,
@@ -1228,6 +1251,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-he",
       "Name": "75 mm high-explosive rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1242,6 +1266,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-frag",
       "Name": "75 mm fragmentation rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1256,6 +1281,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm",
       "Name": "75 mm shell rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1270,6 +1296,7 @@
     "Payload": {
       "UniqueID": "shell-box-75mm",
       "Name": "75 mm shell box",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 60,
       "HitPoints": 20,
@@ -1284,6 +1311,7 @@
     "Payload": {
       "UniqueID": "crewman",
       "Name": "Crew member",
+      "Techs": [ { "Tech": "tech-crew-drill", "Property": "CrewSkill", "PerLevel": 0.04 } ],
       "Kind": "Crew",
       "MassKg": 85,
       "HitPoints": 3,
@@ -1296,6 +1324,7 @@
     "Payload": {
       "UniqueID": "field-glasses",
       "Name": "Field glasses",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
       "Kind": "Equipment",
       "MassKg": 1,
       "SpotsShare": 1.3
@@ -1306,6 +1335,8 @@
     "Payload": {
       "UniqueID": "commander-periscope",
       "Name": "Commander's periscope",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 30,
       "HitPoints": 5,
@@ -1319,6 +1350,8 @@
     "Payload": {
       "UniqueID": "scout-optics",
       "Name": "Scout optics",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 120,
       "HitPoints": 5,
@@ -1332,6 +1365,8 @@
     "Payload": {
       "UniqueID": "forward-observer-kit",
       "Name": "Forward observer kit",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 9,
       "Observer": true,
@@ -1343,6 +1378,7 @@
     "Payload": {
       "UniqueID": "supply-pack",
       "Name": "Supply pack",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "MassKg": 20,
       "SupplyPoints": 20
@@ -1353,6 +1389,7 @@
     "Payload": {
       "UniqueID": "breaching-kit",
       "Name": "Breaching kit",
+      "Techs": [ { "Tech": "tech-high-explosives", "Property": "Charge", "PerLevel": 0.06 } ],
       "Kind": "Equipment",
       "MassKg": 6,
       "Charge": { "Count": 2, "TntKg": 0.5 }
@@ -1363,6 +1400,7 @@
     "Payload": {
       "UniqueID": "smoke-grenades",
       "Name": "Smoke grenades",
+      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
       "Kind": "Equipment",
       "MassKg": 0.6,
       "SelfSmokeRound": "round-smoke-grenade",
@@ -1374,6 +1412,8 @@
     "Payload": {
       "UniqueID": "smoke-dischargers",
       "Name": "Smoke dischargers",
+      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
+      "Fitting": "fitting-dischargers",
       "Kind": "Equipment",
       "MassKg": 40,
       "HitPoints": 5,
@@ -1402,6 +1442,8 @@
     "Payload": {
       "UniqueID": "fire-direction-suite",
       "Name": "Fire-direction suite",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 200,
       "HitPoints": 5,
@@ -1416,6 +1458,7 @@
     "Payload": {
       "UniqueID": "supply-rack",
       "Name": "Supply rack",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "MassKg": 150,
       "HitPoints": 12,
@@ -1455,6 +1498,7 @@
     "Payload": {
       "UniqueID": "shell-box-105mm-howitzer",
       "Name": "105 mm howitzer shells",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
@@ -1469,6 +1513,7 @@
     "Payload": {
       "UniqueID": "gun-wheel",
       "Name": "Gun wheel",
+      "Fitting": "fitting-wheel", "Wheels": 1, "WheelM": 0.6,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 90,
@@ -1498,6 +1543,7 @@
     "Payload": {
       "UniqueID": "light-track",
       "Name": "Light track and road wheels",
+      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.54,
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 900,
@@ -1510,7 +1556,8 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "troop-bench",
-      "Name": "Bench for 5 soldiers",
+      "Name": "Troop bench",
+      "Fitting": "fitting-bench",
       "Kind": "Cargo",
       "Seats": 5,
       "MassKg": 60,
@@ -1540,6 +1587,7 @@
     "Payload": {
       "UniqueID": "truck-axle",
       "Name": "Axle and wheels",
+      "Fitting": "fitting-axle", "Wheels": 1, "WheelM": 0.9, "WheelWideM": 0.3,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 400,
@@ -1553,6 +1601,7 @@
     "Payload": {
       "UniqueID": "ammunition-crate",
       "Name": "Supply crate",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "SupplyPoints": 400,
       "MassKg": 400,
@@ -1583,6 +1632,7 @@
     "Payload": {
       "UniqueID": "laser-power-pack",
       "Name": "Laser power pack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 6,
       "Round": "round-laser-pulse",
@@ -1594,6 +1644,8 @@
     "Payload": {
       "UniqueID": "guided-missile-launcher",
       "Name": "Guided missile launcher",
+      "Template": "guided-missile",
+      "TemplateValues": { "DiameterMm": 100, "RangeM": 2500, "PerMinute": 0.2, "Guidance": 1, "InPack": 3 },
       "Kind": "Gun",
       "MassKg": 10,
       "Round": "round-guided-missile",
@@ -1610,6 +1662,7 @@
     "Payload": {
       "UniqueID": "guided-missiles",
       "Name": "Guided missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 30,
       "Round": "round-guided-missile",
@@ -1621,6 +1674,7 @@
     "Payload": {
       "UniqueID": "shell-box-105mm-smoke",
       "Name": "105 mm smoke shells",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
@@ -1635,6 +1689,7 @@
     "Payload": {
       "UniqueID": "medical-kit",
       "Name": "Medical kit",
+      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 8,
       "MedicalCare": 5
@@ -1645,6 +1700,7 @@
     "Payload": {
       "UniqueID": "field-toolkit",
       "Name": "Field toolkit",
+      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 15,
       "RepairSkill": 1
@@ -1655,6 +1711,7 @@
     "Payload": {
       "UniqueID": "field-hospital",
       "Name": "Field hospital",
+      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 600,
       "HitPoints": 20,
@@ -1668,6 +1725,8 @@
     "Payload": {
       "UniqueID": "recovery-rig",
       "Name": "Recovery rig",
+      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
+      "Fitting": "fitting-recovery",
       "Kind": "Equipment",
       "MassKg": 1200,
       "HitPoints": 40,
@@ -1681,6 +1740,7 @@
     "Payload": {
       "UniqueID": "aircraft-wing",
       "Name": "Aircraft wing",
+      "Fitting": "fitting-wing",
       "Kind": "Lift",
       "MassKg": 500,
       "HitPoints": 60,
@@ -1697,6 +1757,7 @@
     "Payload": {
       "UniqueID": "main-rotor",
       "Name": "Main rotor and gearbox",
+      "Fitting": "fitting-rotor", "BladeM": 5,
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 35,
@@ -1714,6 +1775,7 @@
     "Payload": {
       "UniqueID": "lift-thruster",
       "Name": "Lift thruster",
+      "Fitting": "fitting-thruster",
       "Kind": "Lift",
       "MassKg": 250,
       "HitPoints": 40,
@@ -1730,6 +1792,8 @@
     "Payload": {
       "UniqueID": "jet-engine",
       "Name": "Jet engine",
+      "Template": "jet-engine-kit",
+      "TemplateValues": { "ThrustKn": 40, "BypassPercent": 0, "FuelKg": 2600, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 2600,
       "FuelKgPerKm": 2.6,
@@ -1745,6 +1809,8 @@
     "Payload": {
       "UniqueID": "turboshaft-engine",
       "Name": "Turboshaft engine",
+      "Template": "turboshaft-kit",
+      "TemplateValues": { "ShaftKw": 1200, "FuelKg": 700, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 700,
       "FuelKgPerKm": 1.4,
@@ -1760,6 +1826,8 @@
     "Payload": {
       "UniqueID": "rocket-turbopump",
       "Name": "Rocket propellant pumps and tank",
+      "Template": "rocket-engine",
+      "TemplateValues": { "ThrustKn": 120, "FuelKg": 5000, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 5000,
       "FuelKgPerKm": 16,
@@ -1774,6 +1842,8 @@
     "Payload": {
       "UniqueID": "aircraft-cannon-30mm",
       "Name": "30 mm aircraft cannon",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 0, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 280,
       "HitPoints": 25,
@@ -1793,6 +1863,8 @@
     "Payload": {
       "UniqueID": "bomb-rack",
       "Name": "Bomb rack",
+      "Template": "bomb-rack",
+      "TemplateValues": { "BombKg": 125, "FillPercent": 40, "PerAttack": 4, "Guidance": 0 },
       "Kind": "Gun",
       "MassKg": 60,
       "HitPoints": 15,
@@ -1813,6 +1885,8 @@
     "Payload": {
       "UniqueID": "rocket-pod",
       "Name": "70 mm rocket pod",
+      "Template": "rocket-pod",
+      "TemplateValues": { "CalibreMm": 70, "PerAttack": 38, "FillPercent": 40 },
       "Kind": "Gun",
       "MassKg": 40,
       "HitPoints": 12,
@@ -1833,6 +1907,8 @@
     "Payload": {
       "UniqueID": "air-to-ground-missile-rack",
       "Name": "Air-to-ground missile rack",
+      "Template": "air-to-ground-missile",
+      "TemplateValues": { "DiameterMm": 150, "RangeM": 4000, "PerAttack": 4 },
       "Kind": "Gun",
       "MassKg": 50,
       "HitPoints": 12,
@@ -1852,6 +1928,7 @@
     "Payload": {
       "UniqueID": "bomb-pair",
       "Name": "Two 125 kg bombs",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 250,
       "HitPoints": 30,
@@ -1866,6 +1943,7 @@
     "Payload": {
       "UniqueID": "rocket-load-70mm",
       "Name": "Nineteen 70 mm rockets",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 25,
@@ -1880,6 +1958,7 @@
     "Payload": {
       "UniqueID": "air-to-ground-missiles",
       "Name": "Two air-to-ground missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 100,
       "HitPoints": 20,
@@ -1894,6 +1973,7 @@
     "Payload": {
       "UniqueID": "swept-wing",
       "Name": "Swept aircraft wing",
+      "Fitting": "fitting-wing",
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 50,
@@ -1910,6 +1990,8 @@
     "Payload": {
       "UniqueID": "fighter-cannon-30mm",
       "Name": "30 mm air-to-air cannon",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 1, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 240,
       "HitPoints": 22,
@@ -1929,6 +2011,8 @@
     "Payload": {
       "UniqueID": "air-to-air-missile-rack",
       "Name": "Air-to-air missile rack",
+      "Template": "anti-air-missile",
+      "TemplateValues": { "Mount": 1, "MissileKg": 85, "WarheadPercent": 25, "Seeker": 0, "Salvo": 1 },
       "Kind": "Gun",
       "MassKg": 50,
       "HitPoints": 12,
@@ -1947,6 +2031,7 @@
     "Payload": {
       "UniqueID": "air-to-air-missiles",
       "Name": "Two air-to-air missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 170,
       "HitPoints": 20,
@@ -1961,6 +2046,8 @@
     "Payload": {
       "UniqueID": "recon-camera-suite",
       "Name": "Reconnaissance cameras",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 220,
       "HitPoints": 8,
@@ -1977,6 +2064,8 @@
     "Payload": {
       "UniqueID": "anti-air-gun-30mm",
       "Name": "30 mm twin anti-aircraft gun",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 2, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 2, "Burst": 50, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 650,
       "HitPoints": 35,
@@ -2000,6 +2089,8 @@
     "Payload": {
       "UniqueID": "surface-to-air-launcher",
       "Name": "Surface-to-air missile launcher",
+      "Template": "anti-air-missile",
+      "TemplateValues": { "Mount": 0, "MissileKg": 95, "WarheadPercent": 25, "Seeker": 0, "Salvo": 2 },
       "Kind": "Gun",
       "MassKg": 700,
       "HitPoints": 35,
@@ -2019,6 +2110,7 @@
     "Payload": {
       "UniqueID": "surface-to-air-missiles",
       "Name": "Four surface-to-air missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 400,
       "HitPoints": 35,
@@ -2033,6 +2125,8 @@
     "Payload": {
       "UniqueID": "air-search-radar",
       "Name": "Air search radar",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 180,
       "HitPoints": 8,

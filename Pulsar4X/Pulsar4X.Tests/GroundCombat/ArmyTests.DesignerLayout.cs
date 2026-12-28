@@ -143,6 +143,41 @@ public partial class ArmyTests
         CloseUnitDesigner(screen);
     }
 
+    /// <summary>The settings of a part on the unit, with the mouse, and into the design that is saved.</summary>
+    [Test]
+    public void APart_IsAdjustedInTheInspectTab_AndSavedWithTheDesign()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1920, 1080);
+        var units = OpenUnitDesigner(screen, "tank");
+        screen.Click("row-tank-engine");
+        Assert.That(screen.Items.Keys, Does.Not.Contain("fitting-count"), "an engine comes from the kit designer");
+        screen.Click("row-tank-track");
+        GroundFittedView Track() => Field<GroundDesignStats>(units, "_stats").Fitted.Single(f => f.Id == "tank-track");
+        Assert.That(Track().Text, Is.EqualTo("6 road wheels a side"));
+        double kg = Track().MassKg;
+
+        // On the middle of the sliders.
+        screen.Click("fitting-count");
+        int count = Field<List<string>>(units, "_parts").Count(p => p == "tank-track");
+        Assert.That(count, Is.InRange(3, 6));
+        Assert.That(Track().Text, Is.EqualTo($"{4 + count} road wheels a side"));
+        Assert.That(Track().MassKg, Is.GreaterThan(kg));
+        Assert.That(Field<GroundHullEditor>(units, "_hull").Made!.Parts.Count(p => p.Place.Component == "tank-track"), Is.EqualTo(2), "one on each side");
+        screen.Click("fitting-WidthPercent");
+        var fittings = Field<Dictionary<string, Dictionary<string, double>>>(units, "_fittings");
+        double width = fittings["tank-track"]["WidthPercent"];
+        Assert.That((width > 100, width <= 140, width % 5), Is.EqualTo((true, true, 0.0)), $"{width}: a step of the slider, right of the usual");
+
+        screen.Click("copy-design");
+        Assert.That(Field<Dictionary<string, Dictionary<string, double>>>(units, "_fittings"), Is.Empty, "afresh");
+        units.SetFitting("tank-track", GroundForcesSource.Get(screen.Client).Fittings.Single(f => f.Id == "fitting-track").Properties.Single(p => p.Id == "WidthPercent"), width);
+        screen.Frame(3);
+        screen.Click("save-bar");
+        Assert.That(world.Game.StartingGameData.GroundDesigns[Field<string>(units, "_saved")].Fittings!["tank-track"]["WidthPercent"], Is.EqualTo(width));
+        CloseUnitDesigner(screen);
+    }
+
     /// <summary>On the plus at the end of a number: the middle of the whole is in its text.</summary>
     static void ClickStep(HeadlessClient screen, string item)
     {

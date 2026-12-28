@@ -69,7 +69,7 @@ internal sealed partial class GroundCombatProjector
     GroundLift LiftOf(GroupState group)
     {
         var data = _game.StartingGameData;
-        return data.GroundGroups[group.GroupDesignId].Members.Keys.SelectMany(d => data.GroundDesigns[d].Components).Select(c => data.GroundComponents[c].Lift).First(l => l != GroundLiftKind.None) switch
+        return data.GroundGroups[group.GroupDesignId].Members.Keys.SelectMany(d => data.GroundDesigns[d].GearIn(data)).Select(c => c.Lift).First(l => l != GroundLiftKind.None) switch
         {
             GroundLiftKind.Rotors => GroundLift.Rotors,
             GroundLiftKind.Thrusters => GroundLift.Thrusters,
