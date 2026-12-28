@@ -77,6 +77,8 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/ground.js` | Ground forces from `groundForces`: armies, troop ships, raising armies and formations, battles, after-action and flat map (`groundClash`) |
 | `modules/diplomacy.js` | Stances and grants toward each known faction, a faction's profile, the foreign entities we see |
 | `modules/galaxy-map.js` | The galaxy map (systems laid out in rings by jumps from home), the navigator with survey progress, the log filters, view and event-halt settings |
+| `modules/ships-extra.js` | In the ship inspector: heat and emissions (aerobraking heat, plant output used and idle, lit sensors; the engine keeps no hull temperature or radiators), the powered parts by power order, wrecks, crates and lifeboats nearby (tow, salvage, claim, collect, rescue). Under a ship or fleet: cargo trips (load, unload, carry between colonies) |
+| `modules/astrogation.js` | The Δv planner window (tool row): Hohmann burns, transit time, phase angle and the next window, and a porkchop of Lambert transfers, from the orbits the page has. Plans only; it gives no order |
 
 The page cannot run a template's formulas, so `previewComponentDesign` (an `IComponentDesignPreviewer` the engine server has; not on
 `IGameServer`, so its test doubles need not grow) builds the design on a fresh designer exactly as `CreateComponentDesignCommand` does,

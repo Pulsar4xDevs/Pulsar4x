@@ -1,0 +1,24 @@
+/* The astrogation window (astrogation.js) and the ship inspector's heat and wreck parts (ships-extra.js). */
+
+#ax-window { left: 16px; right: auto; max-width: min(1120px, calc(100vw - 32px)); }
+.ax-controls input[type=number] { width: 7em; }
+.ax-cols { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.ax-cols > div { flex: 1 1 300px; min-width: 0; }
+.ax-porkchop, .ax-transfer { display: block; width: 100%; max-width: 360px; height: auto; background: #0a0e14; border: 1px solid #2c3a4a; border-radius: 4px; }
+.ax-porkchop { cursor: crosshair; }
+.ax-dv { border-collapse: collapse; width: 100%; }
+.ax-dv th { text-align: left; font-weight: normal; color: #9aa7b6; padding: 2px 8px 2px 0; }
+.ax-dv td { text-align: right; font-variant-numeric: tabular-nums; padding: 2px 0; }
+.ax-dv tr.ax-total th, .ax-dv tr.ax-total td { font-weight: bold; color: #d8dee6; border-top: 1px solid #2c3a4a; }
+.ax-windows td { font-variant-numeric: tabular-nums; }
+.ax-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; font-size: 0.85em; }
+.ax-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-left: 8px; }
+.ax-swatch.ax-low { background: #cce3fd; }
+.ax-swatch.ax-high { background: #0e3d7e; }
+.ax-swatch.ax-best { border: 2px solid #ffffff; }
+.ax-swatch.ax-pick { border: 2px solid #ffb347; }
+.ax-hover { min-height: 1.4em; }
+
+.ax-wreck { border-left: 2px solid #4d6b8a; padding-left: 8px; }
+.ax-warm progress { accent-color: #e0a040; }
+.ax-hot progress { accent-color: #e05040; }
