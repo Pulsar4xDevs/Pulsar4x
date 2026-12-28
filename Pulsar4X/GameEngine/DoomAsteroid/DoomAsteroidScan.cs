@@ -17,10 +17,27 @@ namespace Pulsar4X.DoomAsteroid;
 public static class DoomAsteroidScan
 {
     /// <summary>
-    /// The templates of the guidance core's salvageable parts: the alien warp drive that steers the rock and the jump drive that
-    /// brought it here. Each is made once as a Game Master design named "Alien ..." at the template's default sizes.
+    /// The templates of the guidance core's salvageable parts: the alien warp drive that steers the rock, the jump drive that
+    /// brought it here, and the power plant that runs them (<see cref="CorePowerPlant"/>). Each is made once as a Game Master design
+    /// named "Alien ..." at the template's default sizes, the warp drive at <see cref="CoreWarpDriveMassKg"/> and the power plant at
+    /// <see cref="CorePowerPlantMassKg"/>.
     /// </summary>
-    public static readonly string[] CoreTemplates = { "alcubierre-warp-drive", "jump-drive" };
+    public static readonly string[] CoreTemplates = { "alcubierre-warp-drive", "jump-drive", CorePowerPlant };
+
+    /// <summary>
+    /// A steam turbine reactor: its fuel is sealed inside, so it needs no fissile fuel or tech the finder lacks. Without it an Early Tech
+    /// ship cannot hold the alien warp bubble (about 19 kW) with its solar panels, and the salvaged drive would be no skip at all.
+    /// </summary>
+    public const string CorePowerPlant = "steam-turbine-reactor";
+
+    /// <summary>The core's power plant mass, kg: about 37 kW, twice the default turbine's mass.</summary>
+    public const double CorePowerPlantMassKg = 4000;
+
+    /// <summary>
+    /// The core's warp drive mass, kg: half the template's default 2,500 kg, so that since the Alcubierre retune (24 Dec 2026,
+    /// sustain 6e-7 and creation 0.04 of the drive's power) its bubble is still about 19 kW to hold and 1,250 MJ to open.
+    /// </summary>
+    public const double CoreWarpDriveMassKg = 1250;
 
     public const string CorePartPrefix = "Alien ";
 
@@ -40,7 +57,8 @@ public static class DoomAsteroidScan
                 var master = asteroid.Manager.Game.GameMasterFaction;
                 foreach (string template in CoreTemplates)
                 {
-                    if (Artefacts.PrecursorDesign(master, template, CorePartPrefix) is { } design)
+                    double? mass = template == CorePowerPlant ? CorePowerPlantMassKg : template == "alcubierre-warp-drive" ? CoreWarpDriveMassKg : null;
+                    if (Artefacts.PrecursorDesign(master, template, CorePartPrefix, mass) is { } design)
                         site.Parts.Add(design);
                 }
                 if (site.Parts.Count > 0)

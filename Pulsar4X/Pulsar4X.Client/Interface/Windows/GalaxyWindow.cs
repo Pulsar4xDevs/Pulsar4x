@@ -32,12 +32,12 @@ namespace Pulsar4X.Client
 
         internal static GalaxyWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<GalaxyWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<GalaxyWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new GalaxyWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new GalaxyWindow());
         }
 
         internal override void Display()
@@ -157,7 +157,7 @@ namespace Pulsar4X.Client
                 ImGui.PopID();
                 ImGui.TableNextColumn();
                 if (star.IsBuilt) ImGui.TextUnformatted(star.Name);
-                else ImGui.TextDisabled(star.Name);
+                else PlainText.Disabled(star.Name);
                 ImGui.TableNextColumn();
                 ImGui.PushStyleColor(ImGuiCol.Text, star.IsBuilt ? Styles.GoodColor : star.IsPending ? Styles.OkColor : Styles.NeutralColor);
                 ImGui.TextUnformatted(SmGalaxyBrowserModel.StateLabel(star) + (star.IsAnchor ? " (anchored)" : ""));
@@ -240,7 +240,7 @@ namespace Pulsar4X.Client
                     StartPreview(star.Id);
                 if (!state.CanPreview) ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(state.Reason);
+                    PlainText.Tooltip(state.Reason);
                 if (_previewError != null && _previewStar == null)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.TerribleColor);

@@ -40,6 +40,9 @@ public class CombatSaveLoadTests
         var created = GameSetup.NewFromScenario("Data", Unn, 12345);
         created.Game.Settings.EnforceSingleThread = true;
         created.System.IncrementExternalObserver(true);
+        // Point defence shoots most of the missiles down; these tests want missiles that get through.
+        foreach (var ship in created.System.GetAllEntitiesWithDataBlob<PointDefenceDB>())
+            PointDefenceProcessor.SetMode(ship, PointDefenceMode.Off);
         return created;
     }
 
@@ -86,7 +89,8 @@ public class CombatSaveLoadTests
         foreach (var db in system.GetAllDataBlobsOfType<GenericFiringWeaponsDB>())
         {
             var ship = db.OwningEntity!;
-            var comps = ship.GetDataBlob<ComponentInstancesDB>().AllComponents;
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var comps = componentInstancesDB.AllComponents;
             Assert.That(db.WpnIDs.Length, Is.GreaterThan(0), $"{ship.DebuggerDisplay}: firing blob has weapons");
             for (int i = 0; i < db.WpnIDs.Length; i++)
             {
@@ -141,30 +145,38 @@ public class CombatSaveLoadTests
         // A loaded fight with missiles under thrust must save again.
         Assert.That(Game.Load(Game.Save(loaded)), Is.Not.Null, "the loaded fight can be saved and loaded again");
 
+        // The last second a ship was still firing in the loaded fight.
+        int lastFiring = 0;
         for (int s = saveAt + 1; s <= endAt; s++)
+        {
             Step(loaded, start.AddSeconds(s));
+            if (loadedSystem.GetAllDataBlobsOfType<GenericFiringWeaponsDB>().Count > 0)
+                lastFiring = s;
+        }
         var loadedEnd = Snapshot(loadedSystem, loadedSink);
 
         TestContext.Out.WriteLine($"saved at {saveAt} s: {beforeSave}");
-        TestContext.Out.WriteLine($"end ({endAt} s): loaded {loadedEnd}; missiles fired after load {afterLoad.MissileStock - loadedEnd.MissileStock}; detonations after load {loadedEnd.Detonations - beforeSave.Detonations}");
+        TestContext.Out.WriteLine($"end ({endAt} s): loaded {loadedEnd}; missiles fired after load {afterLoad.MissileStock - loadedEnd.MissileStock}; detonations after load {loadedEnd.Detonations - beforeSave.Detonations}; last firing at {lastFiring} s");
 
         if (launchersStillFiring)
             Assert.That(loadedEnd.MissileStock, Is.LessThan(afterLoad.MissileStock), "launchers keep firing missiles after the load");
         Assert.That(loadedEnd.Detonations, Is.GreaterThan(beforeSave.Detonations), "missiles in flight carry on and detonate after the load");
-        Assert.That(loadedEnd.FiringShips, Is.GreaterThan(0), "ships are still firing after the load");
+        // Not "still firing at the end": since the strict list order layout (e584cd857) the fight is shorter, and by 10 s every
+        // magazine is empty (all 70 missiles left at 2 s are fired after the load).
+        Assert.That(lastFiring, Is.GreaterThan(saveAt), "ships are still firing after the load");
     }
 
-    /// <summary>Saved at 4 s, while launchers are still launching and missiles are in flight.</summary>
+    /// <summary>Saved at 2 s, while launchers are still launching and missiles are in flight.</summary>
     [Test, Timeout(600_000)]
     public void MidCombatSave_WhileMissilesLaunch_Loads_AndTheFightCarriesOn()
     {
-        SaveLoadAndCarryOn(4, 60, launchersStillFiring: true);
+        SaveLoadAndCarryOn(2, 30, launchersStillFiring: true);
     }
 
-    /// <summary>Saved at 15 s, with missiles in flight and the launchers' magazines empty.</summary>
+    /// <summary>Saved at 8 s, with missiles in flight and the launchers' magazines empty.</summary>
     [Test, Timeout(600_000)]
     public void MidCombatSave_WithMissilesInFlight_Loads_AndTheFightCarriesOn()
     {
-        SaveLoadAndCarryOn(15, 60, launchersStillFiring: false);
+        SaveLoadAndCarryOn(8, 30, launchersStillFiring: false);
     }
 }

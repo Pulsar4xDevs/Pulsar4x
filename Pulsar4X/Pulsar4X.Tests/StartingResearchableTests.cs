@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -26,7 +27,8 @@ public class StartingResearchableTests
         var catalog = GameLifecycle.BuildCatalog(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345678));
         Assert.That(created, Is.Not.Null);
-        var data = created!.Value.faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!created!.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
 
         var foundations = new[]
         {
@@ -78,7 +80,8 @@ public class StartingResearchableTests
         var catalog = GameLifecycle.BuildCatalog(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345678));
         Assert.That(created, Is.Not.Null);
-        var data = created!.Value.faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!created!.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
 
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.False, "the early-tech start does not list Construction Bay");
         data.IncrementTechLevel("tech-industry-basics");

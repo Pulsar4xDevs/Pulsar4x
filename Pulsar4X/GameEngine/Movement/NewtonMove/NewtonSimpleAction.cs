@@ -57,7 +57,8 @@ public class NewtonSimpleAction : EntityAction
 
     public static NewtonSimpleAction CreateCommand(int faction, Entity orderEntity, Vector3 position, Vector3 startvelocity, Vector3 endvelocity, DateTime manuverNodeTime, string name="Newtonion thrust")
     {
-        var sgp = orderEntity.GetDataBlob<OrbitDB>().GravitationalParameter_m3S2;
+        if (!orderEntity.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var sgp = orbitDB.GravitationalParameter_m3S2;
         KeplerElements startKE = OrbitMath.KeplerFromPositionAndVelocity(sgp, position, startvelocity, manuverNodeTime);
         KeplerElements tgtKE = OrbitMath.KeplerFromPositionAndVelocity(sgp, position, endvelocity, manuverNodeTime);
         return CreateCommand(faction, orderEntity, manuverNodeTime, startKE, tgtKE, name);
@@ -122,7 +123,7 @@ public class NewtonSimpleAction : EntityAction
             NewtonSimpleProcessor.ProcessEntity(_entityCommanding, atDateTime);
 
             UpdateDetailString();
-            IsRunning = true;
+            MarkRunning();
         }
     }
 
@@ -138,22 +139,21 @@ public class NewtonSimpleAction : EntityAction
         if(ActionOnDate > _entityCommanding.StarSysDateTime)
             _details = "Waiting " + (ActionOnDate - _entityCommanding.StarSysDateTime).ToString("d'd 'h'h 'm'm 's's'") + "\n"
                        + "   to expend  " + Stringify.Velocity(OrbitrelativeDeltaV.Length()) + " Δv";
-        else if(IsRunning)
+        else if(Status is ActionStatus.Running or ActionStatus.Succeeded)
             _details = "Manuvering ";
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (IsRunning && _db != null && _db.IsFailed)
+        if (!IsRunning || _db == null)
+            return;
+        if (_db.IsFailed)
         {
             Fail("not enough ΔV");
-            return _isFinished = true;
+            return;
         }
-        if (IsRunning && _db != null && _db.IsComplete)
-            _isFinished = true;
-        else
-            _isFinished = false;
-        return _isFinished;
+        if (_db.IsComplete)
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)

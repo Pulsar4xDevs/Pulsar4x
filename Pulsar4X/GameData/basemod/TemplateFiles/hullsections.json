@@ -1,0 +1,799 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-body",
+      "Name": "Hull Section",
+      "Formulas": {
+        "Description": "A straight, hollow piece of hull. Tanks, cabins and other inside parts go in it; engines, sensors, panels and weapons go on its skin. Join sections end to end, or strap one to the side of another.",
+        "Mass": "4 * 3.1416 * PropertyValue('Length') * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is. Sections of the same width join smoothly. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How long it is. The longer, the more goes inside.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "100",
+          "MinFormula": "2",
+          "StepFormula": "0.5",
+          "PropertyFormula": "12"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('body', PropertyValue('Length'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-nose",
+      "Name": "Nose Cone",
+      "Formulas": {
+        "Description": "A rounded end for the bow, with a little room inside. Give it the width of the section it goes on.",
+        "Mass": "4 * 3.1416 * PropertyValue('Length') * 0.7 * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is. Sections of the same width join smoothly. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How long it is, from its base to its tip.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "60",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('nose', PropertyValue('Length'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-taper",
+      "Name": "Hull Adapter",
+      "Formulas": {
+        "Description": "A cone that joins a section of one width to a section of another.",
+        "Mass": "4 * 3.1416 * PropertyValue('Length') * 0.5 * (PropertyValue('Diameter') + PropertyValue('Fore Diameter'))",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide its aft end is. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "Fore Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide its fore end is.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How long it is.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "60",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "6"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('taper', PropertyValue('Length'), PropertyValue('Diameter'), PropertyValue('Fore Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-node",
+      "Name": "Hull Node",
+      "Formulas": {
+        "Description": "A short section with an end on each of its six sides, for cross-shaped ships and stations.",
+        "Mass": "6 * 3.1416 * PropertyValue('Diameter') * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is. Sections of the same width join smoothly. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('node', PropertyValue('Diameter'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-port",
+      "Name": "Hull Port",
+      "Formulas": {
+        "Description": "A stub that stands straight out from the skin of a section, in any width, for another section to join: how a hull branches. It goes on straight sections, spheres and disks alike.",
+        "Mass": "4 * 3.1416 * PropertyValue('Length') * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is: as a rule as wide as the section that will join it. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How far it stands out from the skin.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "30",
+          "MinFormula": "0.5",
+          "StepFormula": "0.5",
+          "PropertyFormula": "2"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('port', PropertyValue('Length'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-sphere",
+      "Name": "Hull Sphere",
+      "Formulas": {
+        "Description": "A ball, with a flat at its fore and aft ends for other sections to join. Hull Ports stand anywhere on it, for hulls that branch every way.",
+        "Mass": "4 * 3.1416 * PropertyValue('Diameter') * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is: up to twice the widest hull.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "2 * TechData('tech-hull-diameter')",
+          "MinFormula": "2",
+          "StepFormula": "0.5",
+          "PropertyFormula": "18"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('sphere', PropertyValue('Diameter'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-disk",
+      "Name": "Hull Disk",
+      "Formulas": {
+        "Description": "A wide, flat hull with a rounded rim. Sections join the middle of either face, and Hull Ports stand on the rim and the faces.",
+        "Mass": "4 * 3.1416 * PropertyValue('Diameter') * (PropertyValue('Thickness') + PropertyValue('Diameter') / 2)",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "skin",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 2.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "frames",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is: up to three times the widest hull.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "3 * TechData('tech-hull-diameter')",
+          "MinFormula": "4",
+          "StepFormula": "0.5",
+          "PropertyFormula": "27"
+        },
+        {
+          "Name": "Thickness",
+          "Units": "m",
+          "DescriptionFormula": "'How deep it is from face to face.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "2",
+          "StepFormula": "0.5",
+          "PropertyFormula": "6"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('disk', PropertyValue('Thickness'), PropertyValue('Diameter'), PropertyValue('Diameter'), 0)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-bend",
+      "Name": "Curved Hull",
+      "Formulas": {
+        "Description": "A curved piece of hull that turns by any angle from 0 to 90 degrees. Four quarter turns close a ring.",
+        "Mass": "4 * 3.1416 * Max(PropertyValue('Length'), PropertyValue('Angle') * 0.0174533 * PropertyValue('Diameter') / 2) * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "bend-1",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "bend-2",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.166667,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "bend-3",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.333333,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "bend-4",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.5,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "bend-5",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.666667,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "bend-6",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.833333,
+            "W": 0.166667,
+            "H": 1.0,
+            "Thickness": 0.05,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 1.0
+            }
+          }
+        ]
+      },
+      "ComponentType": "Hull Section",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide it is. Wider hulls take research.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "TechData('tech-hull-diameter')",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "9"
+        },
+        {
+          "Name": "Angle",
+          "Units": "degrees",
+          "DescriptionFormula": "'How far it turns, from straight on to a right angle.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "90",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "90"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How long it is along its middle: longer for the same angle is a gentler curve. It is never so short that its inner side would turn back on itself.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "150",
+          "MinFormula": "Max(1, PropertyValue('Angle') * 0.0174533 * PropertyValue('Diameter') / 2)",
+          "StepFormula": "0.5",
+          "PropertyFormula": "18"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('bend', PropertyValue('Length'), PropertyValue('Diameter'), PropertyValue('Diameter'), PropertyValue('Angle'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullSectionAtb"
+        }
+      ]
+    }
+  }
+]

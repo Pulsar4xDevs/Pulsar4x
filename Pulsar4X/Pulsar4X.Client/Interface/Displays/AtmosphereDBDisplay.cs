@@ -17,12 +17,12 @@ namespace Pulsar4X.Client
                 DisplayHelpers.PrintRow("Pressure", atmosphere.PressureAtm + " atm");
                 if(atmosphere.Hydrosphere)
                 {
-                    DisplayHelpers.PrintRow("Hydrosphere", atmosphere.HydrosphereExtentPercent.ToString() + "%%");
+                    DisplayHelpers.PrintRow("Hydrosphere", atmosphere.HydrosphereExtentPercent.ToString() + "%");
                 }
 
                 foreach(var gas in atmosphere.Composition)
                 {
-                    var amountString = Math.Round(gas.Percent, 4) > 0 ? Stringify.Quantity(Math.Round(gas.Percent, 4)) + " %%" : "trace amounts";
+                    var amountString = Math.Round(gas.Percent, 4) > 0 ? Stringify.Quantity(Math.Round(gas.Percent, 4)) + " %" : "trace amounts";
                     DisplayHelpers.PrintRow(gas.Name, amountString);
                 }
                 ImGui.Columns(1);

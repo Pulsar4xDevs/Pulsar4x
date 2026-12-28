@@ -50,7 +50,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 Coloured(ColourOf(doom.Chance), doom.ChanceText);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(ChanceTip + $"\nSpread of its predicted miss: {doom.SigmaKm:N0} km.");
+                    PlainText.Tooltip(ChanceTip + $"\nSpread of its predicted miss: {doom.SigmaKm:N0} km.");
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                 ImGui.TextUnformatted(doom.OutcomeText);
                 if (doom.IsPiece)
@@ -72,7 +72,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 Coloured(ColourOf(cloud.EarthShare), cloud.ShareText);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("The part of the cloud the target sweeps up at its passage. It falls as a meteor shower whose damage\n"
+                    PlainText.Tooltip("The part of the cloud the target sweeps up at its passage. It falls as a meteor shower whose damage\n"
                                      + "is capped at one small (10 m) airburst.");
             }
 
@@ -136,7 +136,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 Coloured(ColourOf(d.Chance), d.ChanceText);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(ChanceTip);
+                    PlainText.Tooltip(ChanceTip);
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(d.OutcomeText);
             }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -25,7 +26,8 @@ public class SpaceMasterUnlocksTests
         var request = GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678);
         var result = GameLifecycle.CreateGameCore(store, request);
         Assert.That(result, Is.Not.Null);
-        _data = result!.Value.faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!result!.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _data = factionInfoDB.Data;
     }
 
     [Test]

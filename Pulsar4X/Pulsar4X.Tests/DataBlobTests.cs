@@ -11,9 +11,10 @@ namespace Pulsar4X.Tests
 {
     [TestFixture]
     [Description("DataBlob Tests")]
+    [Category("FastCheck")]
     internal class DataBlobTests
     {
-        private static readonly List<Type> DataBlobTypes = new List<Type>(Assembly.GetAssembly(typeof(BaseDataBlob)).GetTypes().Where(type => type.IsSubclassOf(typeof(BaseDataBlob)) && !type.IsAbstract));
+        private static readonly List<Type> DataBlobTypes = new List<Type>(Assembly.GetAssembly(typeof(BaseDataBlob))!.GetTypes().Where(type => type.IsSubclassOf(typeof(BaseDataBlob)) && !type.IsAbstract));
 
         /// <summary>
         /// This test ensures our DataBlobs can be created by Json during deserialization.

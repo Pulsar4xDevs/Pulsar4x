@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -31,9 +32,9 @@ namespace Pulsar4X.Tests
     /// </summary>
     public class CancelGoalTests
     {
-        Game _game;
-        StarSystem _sys;
-        Entity _sol;
+        Game _game = null!;
+        StarSystem _sys = null!;
+        Entity _sol = null!;
 
         [SetUp]
         public void SetUp()
@@ -59,15 +60,18 @@ namespace Pulsar4X.Tests
 
             AgentProcessor.CancelGoal(ship, CancelTiming.WhenConvenient, ship.StarSysDateTime);
 
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB.ActionList, Is.Empty);
             Assert.That(goal.PlayerCancelled, Is.True);
             Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
             Assert.That(goal.Message, Is.EqualTo("cancelled"));
 
             AgentProcessor.RunAgentNow(ship);
 
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
-            Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(goal));
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(shipActionQueueDB.ActionList, Is.Empty);
+            if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB.GivenGoal, Is.SameAs(goal));
             Assert.That(goal.Message, Is.EqualTo("cancelled"));
         }
 
@@ -83,7 +87,7 @@ namespace Pulsar4X.Tests
 
             AgentProcessor.CancelGoal(ship, CancelTiming.WhenConvenient, ship.StarSysDateTime);
 
-            var queue = ship.GetDataBlob<ActionQueueDB>();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.True);
             Assert.That(queue.ActionsFor(goal).OfType<WarpMoveAction>().Count(), Is.EqualTo(1));
             Assert.That(queue.ActionsFor(goal).OfType<CirculariseAction>().Count(), Is.EqualTo(1));
@@ -105,7 +109,8 @@ namespace Pulsar4X.Tests
         {
             var planet = AddPlanet();
             var (ship, saved) = ShipInside(planet);
-            var here = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var here = positionDB.AbsolutePosition;
             double fromPlanet = (here - PlanetAbsolute(planet)).Length();
             Assert.That(fromPlanet, Is.LessThan(planet.GetSOI_m()), "precondition: ship is inside the planet");
 
@@ -117,8 +122,9 @@ namespace Pulsar4X.Tests
             AgentProcessor.CancelGoal(ship, CancelTiming.Now, at);
 
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
-            var orbit = ship.GetDataBlob<OrbitDB>();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB.ActionList, Is.Empty);
+            if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             Assert.That(orbit.Parent, Is.SameAs(planet));
             Assert.That(orbit.Eccentricity, Is.LessThan(0.01));
             var vel = OrbitMath.InstantaneousOrbitalVelocityVector_m(orbit, at);
@@ -140,15 +146,18 @@ namespace Pulsar4X.Tests
             AgentProcessor.CancelAction(ship, warp, ship.StarSysDateTime);
 
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB.ActionList, Is.Empty);
             Assert.That(goal.PlayerCancelled, Is.True);
             Assert.That(goal.Message, Is.EqualTo("cancelled"));
 
             AgentProcessor.RunAgentNow(ship);
 
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB2.ActionList, Is.Empty);
             Assert.That(goal.Message, Is.EqualTo("cancelled"));
-            Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(goal));
+            if (!ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(shipGoalsDB.GivenGoal, Is.SameAs(goal));
         }
 
         [Test]
@@ -160,20 +169,24 @@ namespace Pulsar4X.Tests
             var warp = EnqueueTransit(ship, goal, planet);
             warp.Status = ActionStatus.Running;
             LightBubble(ship, saved);
-            var circ = ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CirculariseAction>().Single();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            var circ = actionQueueDB.ActionList.OfType<CirculariseAction>().Single();
 
             AgentProcessor.CancelAction(ship, circ, ship.StarSysDateTime);
 
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.True);
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WarpMoveAction>().Count(), Is.EqualTo(1));
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CirculariseAction>().Any(), Is.False);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB2.ActionList.OfType<WarpMoveAction>().Count(), Is.EqualTo(1));
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB3)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB3.ActionList.OfType<CirculariseAction>().Any(), Is.False);
             Assert.That(goal.Message, Is.EqualTo("finishing"));
             Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
 
             AgentProcessor.RunAgentNow(ship);
 
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.True);
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WarpMoveAction>().Count(), Is.EqualTo(1));
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB4)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB4.ActionList.OfType<WarpMoveAction>().Count(), Is.EqualTo(1));
             Assert.That(goal.Message, Is.EqualTo("finishing"));
         }
 
@@ -182,20 +195,22 @@ namespace Pulsar4X.Tests
         {
             var rock = AddRock(new Vector3(0, 0, 0));
             var fleet = AddFleet();
-            var standing = fleet.GetDataBlob<GoalsDB>().GivenGoal;
+            if (!fleet.TryGetDataBlob<GoalsDB>(out var fleetGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            var standing = fleetGoalsDB.GivenGoal;
             var waiting = AddSurveyShip(new Vector3(1000, 0, 0));
             var surveying = AddSurveyShip(new Vector3(1000, 0, 0));
             var free = AddSurveyShip(new Vector3(1000, 0, 0));
-            var fleetDB = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
             fleetDB.AddChild(waiting);
             fleetDB.AddChild(surveying);
             fleetDB.AddChild(free);
 
             var waitingGoal = Give(waiting, GoalType.ServeyBodies, rock.Id);
-            waitingGoal.ParentGoalId = standing.Id;
+            waitingGoal.ParentGoalId = standing!.Id;
             var warp = WarpMoveAction.CreateWarpOnly(waiting, rock, waiting.StarSysDateTime);
             warp.ParentGoalId = waitingGoal.Id;
-            waiting.GetDataBlob<ActionQueueDB>().Enqueue(warp);
+            if (!waiting.TryGetDataBlob<ActionQueueDB>(out var waitingActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            waitingActionQueueDB.Enqueue(warp);
 
             var surveyGoal = Give(surveying, GoalType.ServeyBodies, rock.Id);
             surveyGoal.ParentGoalId = standing.Id;
@@ -204,27 +219,37 @@ namespace Pulsar4X.Tests
                 ParentGoalId = surveyGoal.Id,
                 Status = ActionStatus.Running,
             };
-            surveying.GetDataBlob<ActionQueueDB>().Enqueue(line);
+            if (!surveying.TryGetDataBlob<ActionQueueDB>(out var surveyingActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            surveyingActionQueueDB.Enqueue(line);
 
             var at = fleet.StarSysDateTime;
             AgentProcessor.CancelGoal(waiting, CancelTiming.WhenConvenient, at);
             AgentProcessor.CancelGoal(surveying, CancelTiming.WhenConvenient, at);
 
-            Assert.That(waiting.GetDataBlob<ActionQueueDB>().ActionList, Is.Empty, "a warp that has not lit stands down");
+            if (!waiting.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB.ActionList, Is.Empty, "a warp that has not lit stands down");
             Assert.That(waitingGoal.Message, Is.EqualTo("cancelled"));
-            Assert.That(surveying.GetDataBlob<ActionQueueDB>().ActionList, Does.Contain(line));
+            if (!surveying.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB2.ActionList, Does.Contain(line));
             Assert.That(surveyGoal.Message, Is.EqualTo("finishing"));
 
             AgentProcessor.RunAgentNow(fleet);
 
-            Assert.That(fleet.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(standing));
+            if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB.GivenGoal, Is.SameAs(standing));
             Assert.That(standing.PlayerCancelled, Is.False);
-            Assert.That(waiting.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(waitingGoal));
-            Assert.That(surveying.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(surveyGoal));
-            Assert.That(surveying.GetDataBlob<ActionQueueDB>().ActionList, Does.Contain(line));
-            Assert.That(free.GetDataBlob<GoalsDB>().GivenGoal, Is.Not.Null);
-            Assert.That(free.GetDataBlob<GoalsDB>().GivenGoal.ParentGoalId, Is.EqualTo(standing.Id));
-            Assert.That(free.GetDataBlob<GoalsDB>().GivenGoal.Type, Is.EqualTo(GoalType.ServeyBodies));
+            if (!waiting.TryGetDataBlob<GoalsDB>(out var waitingGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(waitingGoalsDB.GivenGoal, Is.SameAs(waitingGoal));
+            if (!surveying.TryGetDataBlob<GoalsDB>(out var surveyingGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(surveyingGoalsDB.GivenGoal, Is.SameAs(surveyGoal));
+            if (!surveying.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB3)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB3.ActionList, Does.Contain(line));
+            if (!free.TryGetDataBlob<GoalsDB>(out var freeGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(freeGoalsDB.GivenGoal, Is.Not.Null);
+            if (!free.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB2.GivenGoal!.ParentGoalId, Is.EqualTo(standing.Id));
+            if (!free.TryGetDataBlob<GoalsDB>(out var goalsDB3)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB3.GivenGoal!.Type, Is.EqualTo(GoalType.ServeyBodies));
         }
 
         [Test]
@@ -239,7 +264,7 @@ namespace Pulsar4X.Tests
             fleet.FactionOwnerID = faction.Id;
             a.FactionOwnerID = faction.Id;
             b.FactionOwnerID = faction.Id;
-            var fleetDB = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
             fleetDB.AddChild(a);
             fleetDB.AddChild(b);
             var aGoal = Give(a, GoalType.MoveTo, planet.Id);
@@ -249,29 +274,41 @@ namespace Pulsar4X.Tests
 
             AgentProcessor.CancelGoal(fleet, CancelTiming.Now, fleet.StarSysDateTime);
 
-            Assert.That(fleet.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
-            Assert.That(fleet.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(first));
+            if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB.ActiveGoal, Is.Null);
+            if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB2.GivenGoal, Is.SameAs(first));
             Assert.That(first.Status, Is.EqualTo(GoalStatus.Failed));
             Assert.That(first.Message, Is.EqualTo("cancelled"));
-            Assert.That(a.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
-            Assert.That(b.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
-            Assert.That(a.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(aGoal));
+            if (!a.TryGetDataBlob<GoalsDB>(out var aGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(aGoalsDB.ActiveGoal, Is.Null);
+            if (!b.TryGetDataBlob<GoalsDB>(out var bGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(bGoalsDB.ActiveGoal, Is.Null);
+            if (!a.TryGetDataBlob<GoalsDB>(out var goalsDB3)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB3.GivenGoal, Is.SameAs(aGoal));
 
             var next = new Goal(GoalType.MoveTo) { TargetEntityID = planet.Id };
             AgentProcessor.AssignGoal(fleet, next);
 
-            Assert.That(fleet.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(next));
+            if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB4)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB4.GivenGoal, Is.SameAs(next));
             Assert.That(next.PlayerCancelled, Is.False);
             Assert.That(next.Status, Is.Not.EqualTo(GoalStatus.Failed));
-            Assert.That(a.GetDataBlob<GoalsDB>().ActiveGoal.ParentGoalId, Is.EqualTo(next.Id));
-            Assert.That(b.GetDataBlob<GoalsDB>().ActiveGoal.ParentGoalId, Is.EqualTo(next.Id));
-            Assert.That(a.GetDataBlob<GoalsDB>().ActiveGoal.PlayerCancelled, Is.False);
+            if (!a.TryGetDataBlob<GoalsDB>(out var goalsDB5)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB5.ActiveGoal!.ParentGoalId, Is.EqualTo(next.Id));
+            if (!b.TryGetDataBlob<GoalsDB>(out var goalsDB6)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB6.ActiveGoal!.ParentGoalId, Is.EqualTo(next.Id));
+            if (!a.TryGetDataBlob<GoalsDB>(out var goalsDB7)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB7.ActiveGoal!.PlayerCancelled, Is.False);
 
             AgentProcessor.RunAgentNow(a);
 
-            Assert.That(a.GetDataBlob<ActionQueueDB>().ActionList.OfType<WarpMoveAction>().Any(), Is.True);
-            Assert.That(a.GetDataBlob<GoalsDB>().ActiveGoal.PlayerCancelled, Is.False);
-            Assert.That(a.GetDataBlob<GoalsDB>().ActiveGoal.Message, Does.Not.EqualTo("cancelled"));
+            if (!a.TryGetDataBlob<ActionQueueDB>(out var aActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(aActionQueueDB.ActionList.OfType<WarpMoveAction>().Any(), Is.True);
+            if (!a.TryGetDataBlob<GoalsDB>(out var goalsDB8)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB8.ActiveGoal!.PlayerCancelled, Is.False);
+            if (!a.TryGetDataBlob<GoalsDB>(out var goalsDB9)) throw new KeyNotFoundException(nameof(GoalsDB));
+            Assert.That(goalsDB9.ActiveGoal!.Message, Does.Not.EqualTo("cancelled"));
         }
 
         [Test]
@@ -285,11 +322,13 @@ namespace Pulsar4X.Tests
                 ParentGoalId = goal.Id,
                 Status = ActionStatus.Running,
             };
-            ship.GetDataBlob<ActionQueueDB>().Enqueue(line);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            actionQueueDB.Enqueue(line);
 
             AgentProcessor.CancelGoal(ship, CancelTiming.WhenConvenient, ship.StarSysDateTime);
 
-            Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Does.Contain(line));
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB2.ActionList, Does.Contain(line));
             Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
             Assert.That(goal.Message, Is.EqualTo("finishing"));
         }
@@ -304,7 +343,7 @@ namespace Pulsar4X.Tests
             warp.ParentGoalId = goal.Id;
             warp.Status = ActionStatus.Running;
             var survey = new GeoSurveyOrder(ship, rock) { ParentGoalId = goal.Id };
-            var queue = ship.GetDataBlob<ActionQueueDB>();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
             queue.Enqueue(warp);
             queue.Enqueue(survey);
             LightBubble(ship, new Vector3(0, 1000, 0));
@@ -331,11 +370,13 @@ namespace Pulsar4X.Tests
                 ParentGoalId = goal.Id,
                 Status = ActionStatus.Running,
             };
-            var queue = ship.GetDataBlob<ActionQueueDB>();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
             queue.Enqueue(warp);
             queue.Enqueue(survey);
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!_sol.TryGetDataBlob<MassVolumeDB>(out var solMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double sgp = GeneralMath.StandardGravitationalParameter(
-                ship.GetDataBlob<MassVolumeDB>().MassTotal + _sol.GetDataBlob<MassVolumeDB>().MassTotal);
+                massVolumeDB.MassTotal + solMassVolumeDB.MassTotal);
             LightBubble(ship, new Vector3(0, Math.Sqrt(sgp / 1e11), 0));
 
             AgentProcessor.CancelGoal(ship, CancelTiming.Now, ship.StarSysDateTime);
@@ -343,7 +384,8 @@ namespace Pulsar4X.Tests
             Assert.That(queue.ActionList, Is.Empty);
             Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
             Assert.That(goal.Message, Is.EqualTo("cancelled"));
-            Assert.That(ship.GetDataBlob<OrbitDB>().Parent, Is.SameAs(_sol));
+            if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            Assert.That(orbitDB.Parent, Is.SameAs(_sol));
         }
 
         [Test]
@@ -391,7 +433,7 @@ namespace Pulsar4X.Tests
             warp.ParentGoalId = goal.Id;
             var circ = CirculariseAction.CreateCommand(ship);
             circ.ParentGoalId = goal.Id;
-            var queue = ship.GetDataBlob<ActionQueueDB>();
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
             queue.Enqueue(warp);
             queue.Enqueue(circ);
             return warp;
@@ -399,7 +441,7 @@ namespace Pulsar4X.Tests
 
         void LightBubble(Entity ship, Vector3 saved)
         {
-            var pos = ship.GetDataBlob<PositionDB>();
+            if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
             var move = new WarpMovingDB(ship, pos.AbsolutePosition);
             move.HasStarted = true;
             move.IsAtTarget = false;
@@ -414,19 +456,22 @@ namespace Pulsar4X.Tests
         {
             var here = PlanetAbsolute(planet) + new Vector3(2e7, 0, 0);
             var ship = AddShip(_sol, here);
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double sgp = GeneralMath.StandardGravitationalParameter(
-                ship.GetDataBlob<MassVolumeDB>().MassTotal + planet.GetDataBlob<MassVolumeDB>().MassTotal);
+                shipMassVolumeDB.MassTotal + planetMassVolumeDB.MassTotal);
             var saved = new Vector3(0, Math.Sqrt(sgp / 2e7), 0);
             return (ship, saved);
         }
 
         Vector3 PlanetAbsolute(Entity planet)
-            => planet.GetDataBlob<PositionDB>().AbsolutePosition;
+            => (planet.TryGetDataBlob<PositionDB>(out var planetPositionDB) ? planetPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
 
         Entity AddPlanet()
         {
             var epoch = _sys.StarSysDateTime;
-            var parentMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!_sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = massVolumeDB.MassDry;
             double mass = 5.972e24;
             var orbit = OrbitDB.FromAsteroidFormat(_sol, parentMass, mass, 1.0, 0, 0, 0, 0, 0, epoch);
             var ent = Entity.Create();
@@ -471,7 +516,7 @@ namespace Pulsar4X.Tests
 
         Entity AddSurveyShip(Vector3 at)
         {
-            var ship = AddShip(null, at);
+            var ship = AddShip(null!, at);
             ship.SetDataBlob(new GeoSurveyAbilityDB());
             return ship;
         }

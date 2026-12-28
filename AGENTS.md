@@ -32,9 +32,16 @@ OrbitalMath is a separate repository (https://github.com/Pulsar4xDevs/OrbitalMat
 
 ## Tests
 
+Run only the narrow test classes for the files you changed (`--filter <ClassName>`), always in Release (`-c Release`). Do not run the full test suite or broad subsystem filters unless existing shared code was changed in a major way, and do not run a baseline pass on the untouched base commit—known pre-existing failures are already listed in `Pulsar4X/docs/agent-notes.md`.
+
 A test may be written while examining a problem, including when the task is only to look. Use it to confirm a guess or to pin down the failure. Delete it when the question is answered. Keep it when it is the check that the bug stays fixed, and `git add` that file.
 
-`Pulsar4X/global.json` pins SDK 10.0.100 with `latestMajor` (any 10.0.x or newer SDK is accepted); every project targets net10.0. Run `dotnet` with a working directory outside this repo, and pass the test project by its full path. The root disk fills up, so `TMPDIR` must be a directory under `/home/se5a`.
+`Pulsar4X/global.json` pins SDK 10.0.100 with `latestMajor` (any 10.0.x or newer SDK is accepted); every project targets net10.0. Run `dotnet` with a working directory outside this repo, and pass the test project by its full path:
 
-    TMPDIR=/home/se5a/.cache/build-tmp \
-      dotnet test <repo>/Pulsar4X/Pulsar4X.Tests/Pulsar4X.Tests.csproj --filter <Name>
+    dotnet test <repo>/Pulsar4X/Pulsar4X.Tests/Pulsar4X.Tests.csproj -c Release --filter <ClassName>
+
+Before finishing a task, also run the FastCheck category (about 20 seconds). It holds the cross-cutting checks of mod data, templates, stock designs and UI text that live apart from the feature being changed, so it catches a stale expectation that the narrow tests miss:
+
+    dotnet test <repo>/Pulsar4X/Pulsar4X.Tests/Pulsar4X.Tests.csproj -c Release --filter "TestCategory=FastCheck"
+
+Keep FastCheck fast: tag only quick invariant checks with `[Category("FastCheck")]`, never a multi-day simulation, a skipped test, or a test with a known open failure.

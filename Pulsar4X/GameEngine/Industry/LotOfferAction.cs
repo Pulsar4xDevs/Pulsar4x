@@ -44,7 +44,7 @@ public class LotOfferAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (_entityCommanding == null)
         {
@@ -157,7 +157,6 @@ public class LotOfferAction : EntityAction
         Finish($"Sold {units} minerals");
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -181,7 +180,7 @@ public class LotOfferAction : EntityAction
     void Finish(string message)
     {
         _details = message;
-        _isFinished = true;
+        Succeed();
     }
 
     static void Restore(CargoStorageDB shipStore, CargoStorageDB officeStore, List<Line> moved)

@@ -66,10 +66,16 @@ public static class FactionSpending
         {
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipCrewDB>())
                 if (ship.FactionOwnerID == factionId)
-                    crew += ship.GetDataBlob<ShipCrewDB>().Aboard;
+                {
+                    if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+                    crew += shipCrewDB.Aboard;
+                }
             foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyCrewPoolDB>())
                 if (colony.FactionOwnerID == factionId)
-                    crew += colony.GetDataBlob<ColonyCrewPoolDB>().Total;
+                {
+                    if (!colony.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+                    crew += colonyCrewPoolDB.Total;
+                }
         }
         return crew;
     }
@@ -81,6 +87,10 @@ public static class FactionSpending
     /// <summary>Multi-faction phase 6: the faction's staff wage per employee per day (0 when it pays no wages).</summary>
     public static decimal StaffWagePerDay(Game? game, int factionId)
         => PaysWages(game, factionId) ? Math.Max(0, game!.Settings.StaffWagePerDay) : 0;
+
+    /// <summary>The faction's standing army base wage per active soldier per day (0 when it pays no wages).</summary>
+    public static decimal ArmyWagePerDay(Game? game, int factionId)
+        => PaysWages(game, factionId) ? Math.Max(0, game!.Settings.ArmyWagePerDay) : 0;
 
     /// <summary>Multi-faction phase 6: own staff at work across the faction's colonies.</summary>
     public static long StaffOnPayroll(FactionInfoDB info)
@@ -129,6 +139,10 @@ public static class FactionSpending
         return total;
     }
 
+    /// <summary>An NPC economy's tax per resident per month: its own (<see cref="FactionInfoDB.TaxPerPersonPerMonth"/>), else the game's.</summary>
+    public static decimal TaxPerPersonPerMonth(Game game, FactionInfoDB info)
+        => info.TaxPerPersonPerMonth ?? game.Settings.BlocTaxPerPersonPerMonth;
+
     /// <summary>Residents of the faction's colonies (the tax base).</summary>
     public static long Residents(FactionInfoDB info)
     {
@@ -151,13 +165,18 @@ public static class FactionSpending
         if (!game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return 0;
         decimal perDay = CrewOnPayroll(game, factionId) * Math.Max(0, game.Settings.CrewWagePerDay)
-            + StaffWagesPerDay(info, Math.Max(0, game.Settings.StaffWagePerDay));
+            + StaffWagesPerDay(info, Math.Max(0, game.Settings.StaffWagePerDay))
+            + Pulsar4X.GroundCombat.GroundArmyUpkeep.ArmyWagesPerDay(game, factionId, Math.Max(0, game.Settings.ArmyWagePerDay), out _, out _);
         return perDay * (decimal)DaysPerMonth;
     }
 
     /// <summary>The Staff wages ledger line booked on the 1st for the month before.</summary>
     public static string MonthlyStaffWagesText(DateTime month, long averageStaff, decimal wage, int days)
         => $"Staff wages for {month:yyyy-MM}: avg {averageStaff:N0} staff x {wage:N0} cr x {days} days";
+
+    /// <summary>The Army wages ledger line booked on the 1st for the month before.</summary>
+    public static string MonthlyArmyWagesText(DateTime month, long averageSoldiers, decimal wage, int days)
+        => $"Army wages for {month:yyyy-MM}: avg {averageSoldiers:N0} soldiers x {wage:0.##} cr x {days} days";
 
     /// <summary>The Tax ledger line booked on a bloc on the 1st for the month before.</summary>
     public static string MonthlyTaxText(DateTime month, long people, decimal tax)
@@ -241,16 +260,26 @@ public static class FactionSpending
                 }
             }
         }
-        if (info.NpcEconomy && game != null && game.Settings.BlocTaxPerPersonPerMonth > 0)
+        if (info.AccruedArmyWages > 0)
+        {
+            int days = Math.Max(1, info.AccruedWageDays);
+            long avgSoldiers = (long)Math.Round((double)info.AccruedArmySoldierDays / days);
+            decimal wage = info.AccruedArmySoldierDays > 0 ? info.AccruedArmyWages / info.AccruedArmySoldierDays : 0;
+            info.Money.AddExpense(billDate, TransactionCategory.ArmyWages, MonthlyArmyWagesText(accrualMonth, avgSoldiers, wage, days), info.AccruedArmyWages);
+            billed += info.AccruedArmyWages;
+        }
+        if (info.NpcEconomy && game != null && TaxPerPersonPerMonth(game, info) > 0)
         {
             long people = Residents(info);
-            decimal tax = game.Settings.BlocTaxPerPersonPerMonth;
+            decimal tax = TaxPerPersonPerMonth(game, info);
             if (people > 0)
                 info.Money.AddIncome(billDate, TransactionCategory.Tax, MonthlyTaxText(accrualMonth, people, tax), people * tax);
         }
         info.AccruedStaffWages = 0;
         info.AccruedStaffDays = 0;
         info.AccruedCommuterWages.Clear();
+        info.AccruedArmyWages = 0;
+        info.AccruedArmySoldierDays = 0;
         info.AccruedWages = 0;
         info.AccruedWageCrewDays = 0;
         info.AccruedWageDays = 0;
@@ -338,11 +367,13 @@ public static class FactionSpending
         // Each colony's staff at its own wage level; the commuters' share is owed to their bloc.
         decimal staffAmount = StaffWagesPerDay(info, staffWage);
         var commuterWages = CommuterWagesByBloc(info, staffWage);
+        decimal armyWage = ArmyWagePerDay(game, id);
+        decimal armyAmount = Pulsar4X.GroundCombat.GroundArmyUpkeep.ArmyWagesPerDay(game, id, armyWage, out long activeSoldiers, out _);
         decimal total = 0;
         for (var day = first; day <= at.Date; day = day.AddDays(1))
         {
             SettleMonth(info, day, game, id);
-            if (amount <= 0 && staffAmount <= 0)
+            if (amount <= 0 && staffAmount <= 0 && armyAmount <= 0)
                 continue;
             info.AccruedWageDays++;
             if (amount > 0)
@@ -357,6 +388,11 @@ public static class FactionSpending
                 info.AccruedStaffDays += staff + commuterTotal;
                 foreach (var (bloc, owedToday) in commuterWages)
                     info.AccruedCommuterWages[bloc] = (info.AccruedCommuterWages.TryGetValue(bloc, out var owed) ? owed : 0) + owedToday;
+            }
+            if (armyAmount > 0)
+            {
+                info.AccruedArmyWages += armyAmount;
+                info.AccruedArmySoldierDays += activeSoldiers;
             }
         }
         return total;

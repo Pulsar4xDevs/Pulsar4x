@@ -38,10 +38,28 @@ public interface IGameLifecycle
     /// Throws with a player-facing message when quickstart cannot start a game.</summary>
     /// <param name="galaxy">The new-game screen's galaxy settings, or null for the defaults.</param>
     /// <param name="galaxySize">The new-game screen's galaxy size, or null for the scenario's.</param>
-    GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null);
+    GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
 
     /// <summary>Load a saved game from disk and bring it up.</summary>
     GameActivation? LoadGame(string filePath);
+
+    // ---- The same three in two halves, for the loading screen ----------------------------------------------------------
+    // A Prepare call does the slow part (mods, building or reading the game) and may run off the UI thread; it touches no
+    // UI state. Activate then binds the prepared game to the UI, on the UI thread. CreateNewGame, Quickstart and LoadGame
+    // are a Prepare followed by Activate.
+
+    /// <summary>Builds the game <see cref="CreateNewGame"/> would. Null when creation fails (no valid starting body).</summary>
+    PreparedGame? PrepareNewGame(NewGameRequest request);
+
+    /// <summary>Builds the game <see cref="Quickstart"/> would. Throws with a player-facing message when it cannot.</summary>
+    /// <param name="scenarioId">The scenario to start, or null for the default one.</param>
+    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? scenarioId = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
+
+    /// <summary>Reads the save <see cref="LoadGame"/> would.</summary>
+    PreparedGame PrepareLoad(string filePath);
+
+    /// <summary>Brings up a prepared game: faction bound, client built. On the UI thread.</summary>
+    GameActivation Activate(PreparedGame prepared);
 
     /// <summary>Save the running game to disk.</summary>
     void SaveGame(string filePath);
@@ -106,6 +124,11 @@ public sealed record JoinServerRequest(string Host, int Port, int? FactionId, st
 /// <summary>The outcome of joining: on failure <see cref="Error"/> is player-facing.</summary>
 public sealed record JoinResult(bool Success, string? Error, GameActivation? Activation);
 
+/// <summary>A game a <see cref="IGameLifecycle"/> Prepare call built, not yet shown: hand it to <see cref="IGameLifecycle.Activate"/>.</summary>
+public abstract class PreparedGame
+{
+}
+
 /// <summary>Engine processing rules a running game exposes for live tweaking.
 /// <see cref="DamageEngines"/> lists the registered damage engines for the picker; applying rules ignores it, and the
 /// effective counts and the tuning summary too (they are read back from the settings and this machine's profile).</summary>
@@ -157,9 +180,9 @@ public sealed record CatalogOption(string Id, string Name);
 /// <summary>The effective DefaultStart of the applied scenario chain.</summary>
 public sealed record CatalogDefaultStart(
     string SpeciesId,
-    string ColonyId,
-    string SystemId,
-    string BodyId,
+    string? ColonyId,
+    string? SystemId,
+    string? BodyId,
     string? ThemeId = null,
     int? StartingFunds = null,
     int? MaxSystems = null,
@@ -214,7 +237,11 @@ public sealed record NewGameRequest(
     /// <summary>Galaxy shape, link counts and start band from the new-game screen; null takes the defaults.</summary>
     NewGameGalaxyOptions? Galaxy = null,
     /// <summary>The rotating autosave for this new game; null keeps the engine defaults (on, every day, three files).</summary>
-    AutosaveSettings? Autosave = null);
+    AutosaveSettings? Autosave = null,
+    /// <summary>Optional user-space faction profile folder name to apply and sync designs with.</summary>
+    string? ProfileFolder = null,
+    /// <summary>Optional override for whether the attached profile's design library is enabled.</summary>
+    bool? ProfileLibraryEnabled = null);
 
 /// <summary>
 /// Galaxy options from the new-game screen. Mirrors the engine's GalaxyGraphSettings (the client does not reference the

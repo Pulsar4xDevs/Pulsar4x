@@ -206,7 +206,7 @@ public class SmPreviewMapTests
         Assert.That(points[1].X, Is.EqualTo(200).Within(1), "the star is centred");
         Assert.That(points[1].Y, Is.EqualTo(150).Within(1));
         Assert.That(points[2].X, Is.GreaterThan(points[1].X), "1 AU along +x is to the right");
-        Assert.That(LitNear(view, points[1].X, points[1].Y, 10, 400, 300), Is.True, "the star icon (an outline with spikes)");
+        Assert.That(LitNear(view, points[1].X, points[1].Y, 10, 400, 300), Is.True, "the star");
         Assert.That(LitNear(view, points[2].X, points[2].Y, 3, 400, 300), Is.True, "a planet icon");
         Assert.That(LitNear(view, points[7].X, points[7].Y, 6, 400, 300), Is.True, "the jump point marker");
         // Body 3's orbit (a = 5 AU around the star) passes through the empty top of the view at 5 AU up.

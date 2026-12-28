@@ -1,0 +1,501 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Factions.Ai;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Logistics;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Thrumbrood;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// Same-body NPC ground-combat AI:
+/// - Budget-gated peacetime standing garrisons (only when the colony has a Ground Training Base and can comfortably afford it).
+/// - Fast threat checks on Hostile reciprocation or hostile armies/drops on an NPC body (daily at war, weekly in peace).
+/// - Defends colonies by default; sallies out to intercept an incoming hostile army only when clearly stronger (>= 1.25x).
+/// - Reinforces threatened sister colonies and counter-attacks to retake recently lost colonies on the same body.
+/// - Forms and sends offensive armies against land-reachable enemy colonies on the same body when at war.
+/// </summary>
+public static class NpcGroundCombatAi
+{
+    public const double SallyStrengthRatio = 1.25;
+    public const double ThreatRadiusKm = 300.0;
+    public const double MarchingCloseThreatKm = 150.0;
+    public static readonly TimeSpan WarCheckInterval = TimeSpan.FromDays(1);
+    public static readonly TimeSpan PeaceCheckInterval = TimeSpan.FromDays(7);
+    public const decimal PeacetimeSurplusShare = 0.15m;
+    public const int MaxPeacetimeGarrisonSoldiers = 120;
+    public const int MinGarrisonSoldiers = 30;
+    public const double SameGoalToleranceKm = 25.0;
+
+    /// <summary>Estimates an army's relative combat strength from living personnel and kit tonnage.</summary>
+    public static double EstimateStrength(IEnumerable<GroupState> groups, ModDataStore data)
+    {
+        double score = 0;
+        foreach (var g in groups)
+        {
+            foreach (var m in g.Members)
+            {
+                if ((m.Condition & GroundCondition.Out) != 0 || m.Count <= 0)
+                    continue;
+                if (!data.GroundDesigns.TryGetValue(m.DesignId, out var design))
+                    continue;
+                int peoplePerUnit = design.Species != ""
+                    ? 1
+                    : design.GearIn(data).Count(c => c.Kind == GroundComponentKind.Crew);
+                double kitTonnes = design.PartsIn(data).Where(c => c.Kind != GroundComponentKind.Crew).Sum(c => c.MassKg) / 1000.0;
+                score += m.Count * (peoplePerUnit + 0.5 * kitTonnes);
+            }
+        }
+        return score;
+    }
+
+    public static bool IsNpcGroundFaction(Game game, Entity faction)
+    {
+        if (!faction.IsValid || faction.Id == game.LocalHumanFactionId || faction.Id == game.GameMasterFaction?.Id
+            || faction.Id == Game.NeutralFactionId || faction.HasDataBlob<ThrumbroodFactionDB>())
+            return false;
+        return faction.TryGetDataBlob<FactionInfoDB>(out var info) && (info.AutoHires || info.NpcEconomy);
+    }
+
+    /// <summary>Triggers an immediate ground-combat AI pass for <paramref name="faction"/>.</summary>
+    public static void OnThreatDetected(Game game, Entity faction, DateTime now)
+    {
+        if (!IsNpcGroundFaction(game, faction))
+            return;
+        if (faction.TryGetDataBlob<FactionInfoDB>(out var info))
+            info.NextGroundAiCheck = now;
+        RunFaction(game, faction, now);
+    }
+
+    /// <summary>Lightweight per-step hook called from <see cref="FactionAi.Tick"/>.</summary>
+    public static void Tick(Game game, DateTime now)
+    {
+        if (game == null || !game.Settings.FactionAiEnabled || game.GroundCombat.Rules.Battle == null)
+            return;
+
+        foreach (int id in game.Factions.Keys.OrderBy(k => k).ToList())
+        {
+            if (!game.Factions.TryGetValue(id, out var faction) || !IsNpcGroundFaction(game, faction))
+                continue;
+            var info = faction.Need<FactionInfoDB>();
+            if (!info.NextGroundAiCheck.HasValue)
+                info.NextGroundAiCheck = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, now.Kind).AddDays(14);
+            bool urgent = HasUncheckedBodyThreat(game, faction, info, now);
+            if (!urgent && now < info.NextGroundAiCheck.Value)
+                continue;
+            RunFaction(game, faction, now);
+        }
+    }
+
+    static bool HasUncheckedBodyThreat(Game game, Entity faction, FactionInfoDB info, DateTime now)
+    {
+        // Don't thrash more than once an hour on ongoing threats.
+        if (info.LastGroundAiCheck.HasValue && (now - info.LastGroundAiCheck.Value) < TimeSpan.FromHours(1))
+            return false;
+        var npcBodies = info.Colonies
+            .Where(c => c != null && c.IsValid && c.TryGetDataBlob<ColonyInfoDB>(out _))
+            .Select(c => c.Need<ColonyInfoDB>().PlanetEntity)
+            .Where(b => b != null && b.IsValid)
+            .ToHashSet();
+        if (npcBodies.Count == 0)
+            return false;
+
+        var rules = game.GroundCombat.Rules.Battle;
+        if (rules == null)
+            return false;
+        foreach (var body in npcBodies)
+        {
+            var mgr = body.Manager;
+            if (mgr == null) continue;
+            double radiusM = GroundArmies.RadiusM(body);
+            var myBodySites = info.Colonies
+                .Where(c => c != null && c.IsValid && c.Need<ColonyInfoDB>().PlanetEntity == body)
+                .Select(GroundArmies.SiteOf)
+                .Where(s => s.HasValue)
+                .Select(s => s!.Value)
+                .ToList();
+            foreach (var (armyEnt, armyDb) in GroundArmies.FreeArmies(body))
+                if (GroundArmies.Hostile(game, faction.Id, armyEnt.FactionOwnerID)
+                    && myBodySites.Any(site => IsTargetingOrNear(armyDb, site, rules, radiusM, now)))
+                    return true;
+            foreach (var pf in mgr.GetAllEntitiesWithDataBlob<PlanetfallDB>())
+                if (pf.IsValid && pf.Need<PlanetfallDB>().BodyId == body.Id && GroundArmies.Hostile(game, faction.Id, pf.FactionOwnerID))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>Runs one ground-combat AI pass for <paramref name="faction"/>.</summary>
+    public static void RunFaction(Game game, Entity faction, DateTime now)
+    {
+        if (game.GroundCombat.Rules.Battle is not { } rules || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+            return;
+
+        info.LastGroundAiCheck = now;
+        bool atWarOnAnyBody = false;
+
+        // Collect all bodies where this faction has a colony or a free army.
+        var myColonies = info.Colonies
+            .Where(c => c != null && c.IsValid && GroundArmies.SiteOf(c) != null)
+            .OrderBy(c => c.Id)
+            .ToList();
+        var bodies = new HashSet<Entity>();
+        foreach (var c in myColonies)
+            if (c.Need<ColonyInfoDB>().PlanetEntity is { IsValid: true } b)
+                bodies.Add(b);
+        foreach (var sys in game.Systems)
+            foreach (var a in sys.GetAllEntitiesWithDataBlob<ArmyDB>())
+                if (a.IsValid && a.FactionOwnerID == faction.Id && GroundArmies.BodyOf(a) is { IsValid: true } b)
+                    bodies.Add(b);
+
+        foreach (var body in bodies.OrderBy(b => b.Id))
+        {
+            bool bodyAtWar = RunBody(game, faction, info, body, myColonies.Where(c => c.Need<ColonyInfoDB>().PlanetEntity == body).ToList(), rules, now);
+            atWarOnAnyBody |= bodyAtWar;
+        }
+
+        var dayStart = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, now.Kind);
+        info.NextGroundAiCheck = dayStart + (atWarOnAnyBody ? WarCheckInterval : PeaceCheckInterval);
+    }
+
+    static bool RunBody(Game game, Entity faction, FactionInfoDB info, Entity body, List<Entity> myColonies, GroundBattleRulesBlueprint rules, DateTime now)
+    {
+        var manager = body.Manager;
+        if (manager == null)
+            return false;
+        double radiusM = GroundArmies.RadiusM(body);
+        var data = game.StartingGameData;
+
+        var allBodyColonies = manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+            .Where(c => c.IsValid && c.Need<ColonyInfoDB>().PlanetEntity == body && GroundArmies.SiteOf(c) != null)
+            .OrderBy(c => c.Id)
+            .ToList();
+
+        var hostileColonies = allBodyColonies
+            .Where(c => c.FactionOwnerID != faction.Id && IsExplicitlyHostile(info, c.FactionOwnerID))
+            .ToList();
+
+        var lostColonies = hostileColonies
+            .Where(c => c.TryGetDataBlob<ColonyOccupationDB>(out var occ) && occ.FormerOwnerId == faction.Id)
+            .ToList();
+
+        var freeArmies = GroundArmies.FreeArmies(body).ToList();
+        var myFree = freeArmies.Where(a => a.Entity.FactionOwnerID == faction.Id).ToList();
+        var hostileFree = freeArmies.Where(a => GroundArmies.Hostile(game, faction.Id, a.Entity.FactionOwnerID)).ToList();
+
+        bool atWar = hostileFree.Count > 0 || hostileColonies.Count > 0;
+
+        // 1. Raising pass: peacetime budget-gated garrisons or wartime reinforcements/offence.
+        foreach (var colony in myColonies)
+        {
+            if (!GroundTraining.HasBase(colony))
+                continue;
+            var site = GroundArmies.SiteOf(colony)!.Value;
+            int localSoldiers = CountFactionSoldiersForColony(manager, faction.Id, colony.Id, data);
+            bool colonyUnderThreat = hostileFree.Any(h => IsTargetingOrNear(h.Army, site, rules, radiusM, now));
+
+            if (!atWar)
+            {
+                // Budget-gated peacetime standing garrison (only if affordable without eating reserve).
+                if (localSoldiers < MinGarrisonSoldiers)
+                    TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: false);
+            }
+            else
+            {
+                // At war: raise defensive garrison if none, or raise an offensive/reinforcement army if affordable.
+                int cap = GroundTraining.HousingCapacity(colony);
+                if (localSoldiers < Math.Min(cap, 100) || (colonyUnderThreat && localSoldiers < cap))
+                {
+                    TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true);
+                }
+                else if (!colonyUnderThreat && hostileColonies.Count > 0 && myFree.Count < myColonies.Count + 1)
+                {
+                    // Try raising a dedicated offensive force if we have spare trained soldiers & budget.
+                    TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, offensive: true);
+                }
+            }
+        }
+
+        // Refresh our free armies list after any raises (note: newly raised armies with muster > 0 won't be free yet).
+        myFree = GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == faction.Id).ToList();
+        if (myFree.Count == 0 || !atWar)
+            return atWar;
+
+        var committed = new HashSet<int>();
+        // An army on its way to a battle its side fights in is already committed: it is not sent anywhere else.
+        foreach (var mine in myFree)
+            if (mine.Army.Marching && GroundArmies.Meetings(mine.Entity, now).Any(m => m.What.HasDataBlob<GroundBattleDB>()))
+                committed.Add(mine.Entity.Id);
+
+        // 2. Defend colonies: hold by default, sally out to intercept ONLY when clearly stronger (>= 1.25x).
+        var threatenedColonies = new List<(Entity Colony, RoutePoint Site, (Entity Entity, ArmyDB Army) Threat, double ThreatStr, double DefenderStr)>();
+        foreach (var colony in myColonies)
+        {
+            var site = GroundArmies.SiteOf(colony)!.Value;
+            var threats = hostileFree
+                .Where(h => IsTargetingOrNear(h.Army, site, rules, radiusM, now))
+                .Select(h => (Pair: h, Str: EstimateStrength(h.Army.Groups, data)))
+                .OrderByDescending(x => x.Str)
+                .ToList();
+            if (threats.Count == 0)
+                continue;
+
+            var defenders = myFree
+                .Where(a => !committed.Contains(a.Entity.Id) && LandRoutes.DistanceKm(a.Army.PlaceAt(now, rules, radiusM), site, radiusM) <= rules.ContactKm * 2)
+                .ToList();
+            double defStr = defenders.Sum(d => EstimateStrength(d.Army.Groups, data));
+            var mainThreat = threats[0];
+            threatenedColonies.Add((colony, site, mainThreat.Pair, mainThreat.Str, defStr));
+
+            if (defenders.Count == 0)
+                continue;
+
+            if (defStr >= mainThreat.Str * SallyStrengthRatio && mainThreat.Str > 0)
+            {
+                // Clearly stronger: sally out to intercept the incoming hostile army!
+                var threatPos = mainThreat.Pair.Army.PlaceAt(now, rules, radiusM);
+                foreach (var def in defenders)
+                {
+                    if (def.Army.Posture != ArmyPosture.Attack)
+                        GroundArmies.SetPosture(def.Entity, ArmyPosture.Attack);
+                    if (!IsAlreadyMarchingToward(def.Army, threatPos, rules, radiusM))
+                        GroundArmies.March(def.Entity, threatPos, now);
+                    committed.Add(def.Entity.Id);
+                }
+            }
+            else
+            {
+                // Not clearly stronger: hold the colony on Defend!
+                foreach (var def in defenders)
+                {
+                    if (def.Army.Posture != ArmyPosture.Defend)
+                        GroundArmies.SetPosture(def.Entity, ArmyPosture.Defend);
+                    committed.Add(def.Entity.Id);
+                }
+            }
+        }
+
+        // 3. Reinforce threatened sister colonies that are outmatched using idle armies from safe colonies.
+        foreach (var tc in threatenedColonies.Where(t => t.DefenderStr < t.ThreatStr * SallyStrengthRatio))
+        {
+            var helper = myFree
+                .Where(a => !committed.Contains(a.Entity.Id))
+                .OrderByDescending(a => EstimateStrength(a.Army.Groups, data))
+                .FirstOrDefault(a => CanReachByLand(body, a.Army.PlaceAt(now, rules, radiusM), tc.Site, game.GroundCombat.Rules));
+            if (helper.Entity != null)
+            {
+                if (helper.Army.Posture != ArmyPosture.Defend)
+                    GroundArmies.SetPosture(helper.Entity, ArmyPosture.Defend);
+                if (!IsAlreadyMarchingToward(helper.Army, tc.Site, rules, radiusM))
+                    GroundArmies.March(helper.Entity, tc.Site, now);
+                committed.Add(helper.Entity.Id);
+            }
+        }
+
+        // 4. Counter-attack to retake recently lost colonies on the same body if strong enough.
+        foreach (var lost in lostColonies)
+        {
+            var lostSite = GroundArmies.SiteOf(lost)!.Value;
+            double enemyAtLost = hostileFree
+                .Where(h => LandRoutes.DistanceKm(h.Army.PlaceAt(now, rules, radiusM), lostSite, radiusM) <= rules.ContactKm * 2)
+                .Sum(h => EstimateStrength(h.Army.Groups, data));
+
+            var striker = myFree
+                .Where(a => !committed.Contains(a.Entity.Id))
+                .OrderByDescending(a => EstimateStrength(a.Army.Groups, data))
+                .FirstOrDefault(a =>
+                    EstimateStrength(a.Army.Groups, data) >= Math.Max(30.0, enemyAtLost * SallyStrengthRatio)
+                    && CanReachByLand(body, a.Army.PlaceAt(now, rules, radiusM), lostSite, game.GroundCombat.Rules));
+
+            if (striker.Entity != null)
+            {
+                if (striker.Army.Posture != ArmyPosture.Attack)
+                    GroundArmies.SetPosture(striker.Entity, ArmyPosture.Attack);
+                if (!IsAlreadyMarchingToward(striker.Army, lostSite, rules, radiusM))
+                    GroundArmies.March(striker.Entity, lostSite, now);
+                committed.Add(striker.Entity.Id);
+            }
+        }
+
+        // 5. Offensive attacks against land-reachable enemy colonies on the same body when at war.
+        if (hostileColonies.Count > 0)
+        {
+            // Keep at least one garrison at home if we have multiple armies, OR send a strong army if no colony is threatened.
+            var spareAttackers = myFree
+                .Where(a => !committed.Contains(a.Entity.Id))
+                .OrderByDescending(a => EstimateStrength(a.Army.Groups, data))
+                .ToList();
+
+            // Reserve one defender per unthreatened home colony if we have more than 1 army; if we only have 1 strong army and no hostile army threatens us, allow it to attack if strong enough.
+            int keepForHome = hostileFree.Count > 0 ? Math.Min(myColonies.Count, Math.Max(0, spareAttackers.Count - 1)) : 0;
+            int canSend = Math.Max(0, spareAttackers.Count - keepForHome);
+
+            for (int i = 0; i < canSend; i++)
+            {
+                var attacker = spareAttackers[i];
+                double myStr = EstimateStrength(attacker.Army.Groups, data);
+                if (myStr < MinGarrisonSoldiers)
+                    continue;
+                var fromPos = attacker.Army.PlaceAt(now, rules, radiusM);
+
+                // Pick nearest land-reachable hostile colony we have enough strength to attack.
+                Entity? bestTarget = null;
+                double bestDist = double.MaxValue;
+                foreach (var target in hostileColonies)
+                {
+                    var tSite = GroundArmies.SiteOf(target)!.Value;
+                    double enemyDef = hostileFree
+                        .Where(h => LandRoutes.DistanceKm(h.Army.PlaceAt(now, rules, radiusM), tSite, radiusM) <= rules.ContactKm * 2)
+                        .Sum(h => EstimateStrength(h.Army.Groups, data));
+                    if (enemyDef > 0 && myStr < enemyDef * 1.1)
+                        continue;
+                    if (!CanReachByLand(body, fromPos, tSite, game.GroundCombat.Rules))
+                        continue;
+                    double d = LandRoutes.DistanceKm(fromPos, tSite, radiusM);
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        bestTarget = target;
+                    }
+                }
+
+                if (bestTarget != null)
+                {
+                    var tSite = GroundArmies.SiteOf(bestTarget)!.Value;
+                    if (attacker.Army.Posture != ArmyPosture.Attack)
+                        GroundArmies.SetPosture(attacker.Entity, ArmyPosture.Attack);
+                    if (!IsAlreadyMarchingToward(attacker.Army, tSite, rules, radiusM))
+                        GroundArmies.March(attacker.Entity, tSite, now);
+                    committed.Add(attacker.Entity.Id);
+                }
+            }
+        }
+
+        return atWar;
+    }
+
+    static bool TryRaiseBudgetGarrison(Game game, Entity faction, FactionInfoDB info, Entity colony, GroundBattleRulesBlueprint rules, bool wartime, bool offensive = false)
+    {
+        var raising = game.GroundCombat.Rules.Raising;
+        if (raising == null)
+            return false;
+        var data = game.StartingGameData;
+        if (!data.GroundGroups.ContainsKey("rifle-section"))
+            return false;
+
+        int trained = GroundTraining.TrainedSoldiers(colony);
+        if (trained < MinGarrisonSoldiers)
+            return false;
+
+        // Check affordability (NO cheating: must have positive spare funds & healthy monthly surplus).
+        decimal wagePerSoldierPerMonth = Math.Max(0, game.Settings.ArmyWagePerDay) * (decimal)FactionSpending.DaysPerMonth;
+        decimal spareFunds = BlocDemand.SpareFunds(colony);
+        decimal monthlyTax = info.NpcEconomy
+            ? FactionSpending.Residents(info) * FactionSpending.TaxPerPersonPerMonth(game, info)
+            : 0m;
+        decimal monthlyCosts = FactionSpending.MonthlyRunningCosts(game, faction.Id);
+        decimal monthlySurplus = monthlyTax - monthlyCosts;
+
+        int maxAffordableSoldiers;
+        if (wagePerSoldierPerMonth <= 0)
+        {
+            maxAffordableSoldiers = MaxPeacetimeGarrisonSoldiers;
+        }
+        else if (!wartime)
+        {
+            // Peacetime: strictly budget-gated — must have positive surplus, spend <= 15% of surplus, and hold >= 3 months of wages in spare funds.
+            if (monthlySurplus <= 0 || spareFunds <= 0)
+                return false;
+            int bySurplus = (int)Math.Floor((monthlySurplus * PeacetimeSurplusShare) / wagePerSoldierPerMonth);
+            int byReserve = (int)Math.Floor(spareFunds / (wagePerSoldierPerMonth * 3m));
+            maxAffordableSoldiers = Math.Min(MaxPeacetimeGarrisonSoldiers, Math.Min(bySurplus, byReserve));
+        }
+        else
+        {
+            // Wartime: can spend up to 50% of surplus (or spare funds covering >= 1 month of wages).
+            if (spareFunds < wagePerSoldierPerMonth * MinGarrisonSoldiers)
+                return false;
+            int byReserve = (int)Math.Floor(spareFunds / wagePerSoldierPerMonth);
+            int bySurplus = monthlySurplus > 0 ? (int)Math.Floor((monthlySurplus * 0.50m) / wagePerSoldierPerMonth) : byReserve;
+            maxAffordableSoldiers = Math.Min(GroundTraining.HousingCapacity(colony), Math.Min(byReserve, Math.Max(MinGarrisonSoldiers, bySurplus)));
+        }
+
+        int targetSoldiers = Math.Min(trained, maxAffordableSoldiers);
+        int sections = targetSoldiers / 10; // rifle-section = 10 soldiers
+        if (sections < MinGarrisonSoldiers / 10)
+            return false;
+
+        // Shrink sections if colony stock can't cover full kit (still paying 100% normal costs).
+        Dictionary<string, int>? groups = null;
+        ArmyCost? cost = null;
+        for (int s = sections; s >= MinGarrisonSoldiers / 10; s--)
+        {
+            var candidate = new Dictionary<string, int> { ["rifle-section"] = s };
+            var c = ArmyRaising.CostOf(candidate, data);
+            if (ArmyRaising.Refusal(colony, c, raising) == null)
+            {
+                groups = candidate;
+                cost = c;
+                break;
+            }
+        }
+        if (groups == null || cost == null)
+            return false;
+
+        // Pay full normal cost (trained soldiers + goods + muster time).
+        ArmyRaising.Pay(colony, cost);
+        TimeSpan muster = game.Settings.FreeArmies ? TimeSpan.Zero : cost.MusterTime(raising);
+        string armyName = offensive
+            ? $"{colony.GetDefaultName()} Strike Force"
+            : $"{colony.GetDefaultName()} Garrison";
+        GroundArmies.Raise(colony, armyName, groups, offensive ? ArmyPosture.Attack : ArmyPosture.Defend, muster);
+        return true;
+    }
+
+    static int CountFactionSoldiersForColony(EntityManager manager, int factionId, int colonyId, ModDataStore data)
+    {
+        int total = 0;
+        foreach (var a in manager.GetAllEntitiesWithDataBlob<ArmyDB>())
+        {
+            if (!a.IsValid || a.FactionOwnerID != factionId || !a.TryGetDataBlob<ArmyDB>(out var db))
+                continue;
+            if (db.HomeColonyId == colonyId)
+                total += GroundArmyUpkeep.SoldiersIn(GroundArmyUpkeep.ActiveGroupsOf(a, db), data);
+        }
+        return total;
+    }
+
+    static bool IsTargetingOrNear(ArmyDB hostile, RoutePoint colonySite, GroundBattleRulesBlueprint rules, double radiusM, DateTime now)
+    {
+        var pos = hostile.PlaceAt(now, rules, radiusM);
+        double dist = LandRoutes.DistanceKm(pos, colonySite, radiusM);
+        if (hostile.Marching && hostile.Route.Count > 0)
+        {
+            var goal = hostile.Route[^1];
+            if (LandRoutes.DistanceKm(goal, colonySite, radiusM) <= rules.ContactKm * 4)
+                return true;
+            return dist <= MarchingCloseThreatKm;
+        }
+        return dist <= ThreatRadiusKm;
+    }
+
+    static bool IsAlreadyMarchingToward(ArmyDB army, RoutePoint goal, GroundBattleRulesBlueprint rules, double radiusM)
+        => army.Marching && army.Route.Count > 0 && LandRoutes.DistanceKm(army.Route[^1], goal, radiusM) <= SameGoalToleranceKm;
+
+    static bool IsExplicitlyHostile(FactionInfoDB info, int otherFactionId)
+        => info.Stances != null && info.Stances.TryGetValue(otherFactionId, out var stance) && stance == FactionStance.Hostile;
+
+    static bool CanReachByLand(Entity body, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules)
+        => LandRoutes.Find(BodySurfaces.SurfaceFor(body), from, to, rules) != null;
+}

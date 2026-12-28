@@ -54,14 +54,14 @@ public class CargoTransferSlotTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Starship I");
         _hq = Hq(_sol);
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
     }
 
     Entity Hq(StarSystem sol) => sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
         .First(c => c.FactionOwnerID == _faction.Id
-                    && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == NameLookup.GetFirstEntityWithName(sol, "Earth"));
+                    && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == NameLookup.GetFirstEntityWithName(sol, "Earth"));
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
@@ -83,7 +83,7 @@ public class CargoTransferSlotTests
             Run(_game, step, step);
     }
 
-    static long Units(Entity e, ICargoable item) => e.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false);
+    static long Units(Entity e, ICargoable item) => (e.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false);
 
     static IEnumerable<CargoTransferOrder> Transfers(Entity e) =>
         e.TryGetDataBlob<ActionQueueDB>(out var q) ? q.ActionList.OfType<CargoTransferOrder>() : Enumerable.Empty<CargoTransferOrder>();
@@ -92,30 +92,35 @@ public class CargoTransferSlotTests
     static void AssertSlotFree(Entity colony, string because)
     {
         Assert.That(colony.HasDataBlob<CargoTransferDB>(), Is.False, "transfer blob left on the colony: " + because);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty, "escrow left on the colony: " + because);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(colonyCargoStorageDB.EscroItems, Is.Empty, "escrow left on the colony: " + because);
         Assert.That(Transfers(colony), Is.Empty, "transfer order left in the colony's queue: " + because);
     }
 
     void Park(Entity parent, double altitude_m)
     {
-        var mass = parent.GetDataBlob<MassVolumeDB>();
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!_ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         _ship.SetDataBlob(OrbitDB.FromAsteroidFormat_r(parent, mass.MassDry,
-            _ship.GetDataBlob<MassVolumeDB>().MassDry, mass.RadiusInM + altitude_m, 0, 0, 0, 0, 0, Now));
+            massVolumeDB.MassDry, mass.RadiusInM + altitude_m, 0, 0, 0, 0, 0, Now));
         OrbitProcessor.ProcessEntity(_ship, Now);
     }
 
     void Remove(Entity ship, long units)
     {
-        ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(_fuel, units);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.RemoveCargoByUnit(_fuel, units);
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(ship);
     }
 
     Entity SecondShip(string name)
     {
         var faction = _faction;
-        var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
-        double r = earth.GetDataBlob<MassVolumeDB>().RadiusInM * 6;
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = earthMassVolumeDB.RadiusInM * 6;
         return ShipFactory.CreateShip(design, faction, new Vector3(r, 0, 0), earth, name);
     }
 
@@ -134,7 +139,7 @@ public class CargoTransferSlotTests
         var goal = new Goal(GoalType.RefuelAt) { TargetEntityID = _hq.Id };
         AgentProcessor.AssignGoal(_ship, goal);
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
-        var queue = _ship.GetDataBlob<ActionQueueDB>();
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         Assert.That(queue.ActionList, Is.Not.Empty, "the ship is not alongside, so it has a move to fly");
         Assert.That(Transfers(_ship), Is.Empty, "the pair is built on arrival");
 
@@ -164,9 +169,10 @@ public class CargoTransferSlotTests
         AssertSlotFree(_hq, "the first transfer finished");
 
         var buddy = SecondShip("Buddy");
-        var storage = buddy.GetDataBlob<CargoStorageDB>();
+        if (!buddy.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double shipRate = storage.TransferRate;
-        double colonyRate = _hq.GetDataBlob<CargoStorageDB>().TransferRate;
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var hqCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double colonyRate = hqCargoStorageDB.TransferRate;
         Assume.That(colonyRate, Is.GreaterThan(shipRate * 10), "precondition: the colony is the fast side");
         long before = Units(buddy, _fuel);
 
@@ -194,11 +200,13 @@ public class CargoTransferSlotTests
         Assert.That(Units(_hq, _fuel), Is.LessThan(hqFuel));
 
         // The way a failed goal drops its lines.
-        _ship.GetDataBlob<ActionQueueDB>().ClearFor(goal);
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.ClearFor(goal);
 
         AssertSlotFree(_hq, "the goal was dropped");
         Assert.That(_ship.HasDataBlob<CargoTransferDB>(), Is.False);
-        Assert.That(_ship.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
     }
 
     [Test]
@@ -211,7 +219,8 @@ public class CargoTransferSlotTests
         Run(_game, TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1));
         var order = Transfers(_ship).Single();
         order.Stop(Now);
-        _ship.GetDataBlob<ActionQueueDB>().ActionList.Remove(order);
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        shipActionQueueDB.ActionList.Remove(order);
         AssertSlotFree(_hq, "the ship's order was cancelled");
         long moved = Units(_ship, _fuel) - shipFuel;
         Assert.That(Units(_hq, _fuel), Is.EqualTo(hqFuel - moved), "what moved stays moved; the rest is back on the colony");
@@ -253,10 +262,13 @@ public class CargoTransferSlotTests
         Assert.That(hq.HasDataBlob<CargoTransferDB>(), Is.True, "precondition: the save carries the stuck slot");
         Run(loaded, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(10));
         Assert.That(hq.HasDataBlob<CargoTransferDB>(), Is.False);
-        Assert.That(hq.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!hq.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
         Assert.That(Transfers(hq), Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
-        Assert.That(hq.GetDataBlob<CargoStorageDB>().GetUnitsStored(_fuel, false), Is.GreaterThanOrEqualTo(hqFuel - 100_000),
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.EscroItems, Is.Empty);
+        if (!hq.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB3.GetUnitsStored(_fuel, false), Is.GreaterThanOrEqualTo(hqFuel - 100_000),
             "the held fuel is back on the colony");
     }
 
@@ -297,9 +309,11 @@ public class CargoTransferSlotTests
         Run(loaded, TimeSpan.FromHours(1), TimeSpan.FromMinutes(10));
 
         Assert.That(Transfers(ship), Is.Empty, "the ship's queued half went with it");
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
         Assert.That(Units(hq, _fuel), Is.GreaterThanOrEqualTo(hqFuel - 60_000), "the stuck escrow is back on the colony");
-        Assert.That(ship.GetDataBlob<ShipLogDB>().Entries.Any(e => e.Text.StartsWith("Released the cargo transfer with")), Is.True);
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(shipLogDB.Entries.Any(e => e.Text.StartsWith("Released the cargo transfer with")), Is.True);
 
         // The next ship now has the colony's slot and rate.
         Run(loaded, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(1));
@@ -316,11 +330,13 @@ public class CargoTransferSlotTests
         Remove(_ship, 1);
         var at = Now;
         CargoTransferOrphans.Sweep(_hq, at);
-        Assert.That(_hq.GetDataBlob<CargoStorageDB>().EscroItems, Is.Not.Empty, "first sighting only notes it");
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Not.Empty, "first sighting only notes it");
         _game.OrderHandler.HandleOrder(primary);
         _game.OrderHandler.HandleOrder(secondary);
         CargoTransferOrphans.Sweep(_hq, at + TimeSpan.FromMinutes(10));
-        Assert.That(_hq.GetDataBlob<CargoStorageDB>().EscroItems, Is.Not.Empty, "both halves exist, so it is healthy");
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.EscroItems, Is.Not.Empty, "both halves exist, so it is healthy");
         Assert.That(Transfers(_hq).Count(), Is.EqualTo(1));
     }
 }

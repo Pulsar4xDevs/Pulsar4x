@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
@@ -367,7 +368,8 @@ public class ImpactCinematicTests
         Assert.That(ColonyImpact.CraterOf(ctx, fast).RadiusM, Is.EqualTo(ctx.CraterRadiusM));
 
         // A 28 kg, 0.2 m missile into Earth's air at 3.9 km/s and 15 degrees; it comes down at under 0.2 km/s and its 10 MJ warhead goes off on contact.
-        var body = _colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+        if (!_colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         var fall = Pulsar4X.Weapons.MissileEntry.Run(EntryAir.Of(body)!, Array.Empty<(Pulsar4X.Components.ComponentDesign, int)>(), _game.StartingGameData, 0.2, 28, 0, 0, 0, 3900, 15,
             new Pulsar4X.Weapons.MissileCasing(null, Pulsar4X.Weapons.MissileEntry.DefaultWallToDiameter, 10, 2));
         Assert.That(fall.Survives, Is.True);

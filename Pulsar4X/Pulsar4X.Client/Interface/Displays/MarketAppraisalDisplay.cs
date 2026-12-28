@@ -324,7 +324,7 @@ namespace Pulsar4X.Client
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, label);
+            PlainText.Colored(Styles.DescriptiveColor, label);
             for (int c = 0; c < 3; c++)
             {
                 ImGui.TableNextColumn();

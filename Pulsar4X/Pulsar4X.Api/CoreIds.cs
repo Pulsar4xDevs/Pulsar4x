@@ -43,6 +43,10 @@ public static class CoreIds
     public const string Methalox = "methalox";
     public const string Hydrolox = "hydrolox";
     public const string Iron = "iron";
+    /// <summary>Concrete (the id is the old Space-Crete's).</summary>
+    public const string Concrete = "space-crete";
+    /// <summary>The bulk metal of site-built facilities and station frames.</summary>
+    public const string StructuralSteel = "structural-steel";
     public const string Spice = "spice";
 
     // Cargo types
@@ -121,6 +125,8 @@ public static class CoreIds
     public const string NpcCompanySettings = "npc-company-settings";
     /// <summary>The doom asteroid's interior and fracture data; else the only entry, else built-in defaults.</summary>
     public const string AsteroidInterior = "asteroid-interior";
+    /// <summary>Ground combat's tunable numbers. No fallback: ground combat stops with an error without it.</summary>
+    public const string GroundCombatRules = "ground-combat-rules";
     public const string CeresDepotColony = "colony-ceres-depot";
 
     /// <summary>
@@ -138,6 +144,7 @@ public static class CoreIds
         (CoreIdKind.CargoGood, nameof(Rp1), Rp1),
         (CoreIdKind.CargoGood, nameof(Methalox), Methalox),
         (CoreIdKind.CargoGood, nameof(Hydrolox), Hydrolox),
+        (CoreIdKind.CargoGood, nameof(StructuralSteel), StructuralSteel),
         (CoreIdKind.CargoGood, nameof(Spice), Spice),
 
         (CoreIdKind.CargoType, nameof(FuelStorage), FuelStorage),

@@ -39,9 +39,10 @@ public class NpcCombatGasTests
         (_game, _player) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _npc = FactionFactory.CreateFaction(_game, "NPC Gas Test");
-        _design = _player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _player.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _design = factionInfoDB.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _player.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
     }
 
     [TearDown]

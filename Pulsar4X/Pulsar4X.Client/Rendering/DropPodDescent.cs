@@ -79,6 +79,32 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far apart a drop's pods come down, radii at most (<see cref="PlanetaryTraffic.Scatter"/>).</summary>
         public const double ScatterShare = 0.012;
 
+        /// <summary>At building scale on a pinned colony (<see cref="OnPad"/>): how high above the pad the parachute opens, metres.</summary>
+        public const double PadChuteM = 300;
+
+        /// <summary>At building scale: how far apart a drop's pods come down round the pad, metres at most.</summary>
+        public const double PadScatterM = 12;
+
+        /// <summary>The <see cref="PlanetaryTraffic.Scatter"/> share (radii) that <see cref="OnPad"/> shrinks to <see cref="PadScatterM"/>
+        /// on any planet.</summary>
+        public const double PadScatterShare = PadScatterM * ChuteAltitudeShare / PadChuteM;
+
+        /// <summary>
+        /// A descent point <paramref name="at"/> (planet view frame, radii, from <see cref="At"/> toward <paramref name="site"/>, the
+        /// colony's unit site) moved <paramref name="share"/> of the way onto the colony's pad <paramref name="pad"/> (planet view frame,
+        /// radii) on a planet of <paramref name="radiusM"/>: the whole descent shrunk about the site, so the parachute opens (or the
+        /// braking burn lights) a few hundred metres up (<see cref="PadChuteM"/>) and the pod touches down on the pad. A uniform shrink
+        /// keeps the path's shape and the pod's heading. Share 0 is <paramref name="at"/> unchanged.
+        /// </summary>
+        public static Vector3 OnPad(Vector3 at, Vector3 site, Vector3 pad, double radiusM, double share)
+        {
+            if (!(share > 0) || !(radiusM > 0))
+                return at;
+            double k = PadChuteM / (ChuteAltitudeShare * radiusM);
+            var shrunk = pad + (at - site) * k;
+            return at + (shrunk - at) * Math.Min(share, 1);
+        }
+
         /// <summary>
         /// The pod at <paramref name="fall"/> (0..1, clamped) of its descent from <paramref name="start"/> (the ship, planet view frame,
         /// radii from the centre) to <paramref name="site"/> (unit: the colony's site), through the air when

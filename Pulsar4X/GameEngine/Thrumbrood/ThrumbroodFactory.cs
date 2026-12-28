@@ -24,7 +24,7 @@ public static class ThrumbroodFactory
     {
         settings ??= new ThrumbroodSettings();
         var faction = FactionFactory.CreateBasicFaction(game, settings.FactionName, settings.Abbreviation, 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(settings.ArmorId);
         var armor = info.Data.Armor[settings.ArmorId];
         info.Data.Unlock(armor.ResourceID); // the design looks up the armour's material for its mass
@@ -40,7 +40,7 @@ public static class ThrumbroodFactory
 
     /// <summary>The faction blob of a creature's owner.</summary>
     public static ThrumbroodFactionDB FactionDBOf(Entity creature)
-        => creature.Manager!.Game.Factions[creature.FactionOwnerID].GetDataBlob<ThrumbroodFactionDB>();
+        => creature.Manager!.Game.Factions[creature.FactionOwnerID].TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB) ? thrumbroodFactionDB : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
 
     /// <summary>
     /// A stage-1 larva in a circular orbit around <paramref name="parentBody"/>. Its stage-1 evolution trigger fires
@@ -48,8 +48,9 @@ public static class ThrumbroodFactory
     /// </summary>
     public static Entity SpawnLarva(Entity faction, Entity parentBody)
     {
-        var factionDB = faction.GetDataBlob<ThrumbroodFactionDB>();
-        var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns[factionDB.LarvaDesignId];
+        if (!faction.TryGetDataBlob<ThrumbroodFactionDB>(out var factionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns[factionDB.LarvaDesignId];
         var system = parentBody.Manager!;
         string place = (system as StarSystem)?.NameDB?.DefaultName ?? system.ManagerID;
         int born = factionDB.NextBorn(system.ManagerID);
@@ -65,7 +66,7 @@ public static class ThrumbroodFactory
     /// <summary>Grows the creature to the start of the last stage, firing every trigger on the way (a queen is always full size).</summary>
     public static void GrowToFullSize(Entity creature)
     {
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var settings = FactionDBOf(creature).Settings;
         double need = settings.StageThresholds_kg[settings.StageCount - 1] - db.GrowthMass_kg;
         if (need > 0)
@@ -89,7 +90,7 @@ public static class ThrumbroodFactory
     /// <summary>The faction's living queen in this system, or null. A destroyed one stays in the manager until the step ends, so IsValid is checked.</summary>
     public static Entity? QueenIn(EntityManager system, int factionId)
         => system.GetAllEntitiesWithDataBlob<ThrumbroodDB>()
-            .Where(e => e.IsValid && e.FactionOwnerID == factionId && e.GetDataBlob<ThrumbroodDB>().IsQueen)
+            .Where(e => e.IsValid && e.FactionOwnerID == factionId && (e.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen)
             .OrderBy(e => e.Id)
             .FirstOrDefault();
 
@@ -99,7 +100,7 @@ public static class ThrumbroodFactory
     /// </summary>
     public static bool TryMakeQueen(Entity creature, DateTime at)
     {
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         if (db.IsQueen)
             return true;
         if (QueenIn(creature.Manager!, creature.FactionOwnerID) != null)

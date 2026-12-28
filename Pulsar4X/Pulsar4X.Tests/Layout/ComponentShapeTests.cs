@@ -44,13 +44,14 @@ public class ComponentShapeTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         created.game.Settings.EnforceSingleThread = true;
         _store = created.game.StartingGameData;
-        _info = created.faction.GetDataBlob<FactionInfoDB>();
+        if (!created.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         foreach (var design in _info.ShipDesigns.Values.OrderBy(d => d.Name, StringComparer.Ordinal))
             _designs.Add(("warp-tech", design, _store));
 
         var expanse = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         expanse.Game.Settings.EnforceSingleThread = true;
-        foreach (var design in expanse.Game.Factions.Values.SelectMany(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.Values)
+        foreach (var design in expanse.Game.Factions.Values.SelectMany(f => (f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.Values)
                      .Where(d => d.Name.Contains("-class")).GroupBy(d => d.Name).Select(g => g.First()).OrderBy(d => d.Name, StringComparer.Ordinal))
             _designs.Add(("expanse", design, expanse.Game.StartingGameData));
         Assert.That(_designs.Count(d => d.Scenario == "expanse"), Is.GreaterThan(0));
@@ -130,7 +131,10 @@ public class ComponentShapeTests
                 bool thruster = part.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
                 var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
                 double own = ShipDesignLayout.OwnVolumeOf(part, shape, forms);
-                if (!Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
+                // A packed shuttlebay's solids stand the bay's height over its zones' plan areas (ShuttlebayPack.SolidVolumeM3,
+                // shuttlebay rework 1219), not its design volume, which is unchanged.
+                bool packedBay = shape.Placement.SpansBeam && Pulsar4X.Storage.ShuttlebayPack.Of(part) != null;
+                if (!packedBay && !Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
                     failures.Add($"{name}: own volume {own:0.###} is not its design volume {part.VolumePerUnit:0.###}");
                 var drawn = modules.Select(m => m.ZoneId).ToHashSet();
                 double expected = own * shape.Zones.Select((z, i) => drawn.Contains(z.Id) ? ZoneSolids.OwnShare(shape, forms, i) : 0).Sum();

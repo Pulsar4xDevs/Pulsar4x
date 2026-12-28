@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -32,18 +33,23 @@ public class CeresFuelBuyTests
         var fleet = Fleet(sol, strata.Id);
         var ship = Ship(sol, strata.Id);
         var depot = Depot(sol);
-        var standing = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var standing = goalsDB.ActiveGoal!;
 
         FinishChild(ship);
         long beforeUnits = Drain(ship, 1);
         BringAlongside(ship, depot);
-        decimal strataBefore = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
-        decimal depotBefore = depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
-        long space = ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(Fuel(ship));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal strataBefore = factionInfoDB.Money.GetCurrentFunds();
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var depotFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal depotBefore = depotFactionFactionInfoDB.Money.GetCurrentFunds();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long space = cargoStorageDB.GetFreeUnitSpace(Fuel(ship));
 
         AgentProcessor.RunAgentNow(fleet);
 
-        var child = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = shipGoalsDB.GivenGoal;
         Assert.That(child, Is.Not.Null);
         Assert.That(child!.Type, Is.EqualTo(GoalType.BuyFuel));
         Assert.That(child.Type, Is.Not.EqualTo(GoalType.ServeyBodies));
@@ -52,19 +58,23 @@ public class CeresFuelBuyTests
 
         AgentProcessor.RunAgentNow(ship);
 
-        long bought = ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Fuel(ship), false) - beforeUnits;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long bought = shipCargoStorageDB.GetUnitsStored(Fuel(ship), false) - beforeUnits;
         long affordable = (long)Math.Floor(strataBefore / EnergyPriceOracle.FuelAsk(game));
         Assert.That(bought, Is.EqualTo(Math.Min(space, affordable)));
         Assert.That(bought, Is.GreaterThan(0));
         decimal cost = bought * EnergyPriceOracle.FuelAsk(game);
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(strataBefore - cost));
-        Assert.That(depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(depotBefore + cost));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var strataFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(strataFactionInfoDB.Money.GetCurrentFunds(), Is.EqualTo(strataBefore - cost));
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(), Is.EqualTo(depotBefore + cost));
 
         AgentProcessor.RunAgentNow(ship);
         Assert.That(child.Status, Is.EqualTo(GoalStatus.Completed));
 
         AgentProcessor.RunAgentNow(fleet);
-        var next = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var next = goalsDB2.GivenGoal;
         Assert.That(next!.Type, Is.EqualTo(GoalType.ServeyBodies));
         Assert.That(next.ParentGoalId, Is.EqualTo(standing.Id));
         Assert.That(standing.Type, Is.EqualTo(GoalType.SurveyStanding));
@@ -82,23 +92,29 @@ public class CeresFuelBuyTests
         FinishChild(ship);
         var fuel = Fuel(ship);
         long stored = Drain(ship, 2);
-        var tank = ship.GetDataBlob<CargoStorageDB>().TypeStores[fuel.CargoTypeID];
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var tank = cargoStorageDB.TypeStores[fuel.CargoTypeID];
         tank.FreeVolume = 4 * fuel.VolumePerUnit;
         BringAlongside(ship, Depot(sol));
-        long space = ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long space = cargoStorageDB2.GetFreeUnitSpace(fuel);
         Assert.That(space, Is.EqualTo(4));
         Assert.That(FuelSituation.Observe(ship).IsLow, Is.True);
 
-        decimal before = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal before = factionInfoDB.Money.GetCurrentFunds();
         Assert.That(Math.Floor(before / EnergyPriceOracle.FuelAsk(game)), Is.GreaterThan(space));
 
         AgentProcessor.RunAgentNow(fleet);
-        Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal!.Type, Is.EqualTo(GoalType.BuyFuel));
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.GivenGoal!.Type, Is.EqualTo(GoalType.BuyFuel));
         AgentProcessor.RunAgentNow(ship);
 
-        long bought = ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(fuel, false) - stored;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long bought = cargoStorageDB3.GetUnitsStored(fuel, false) - stored;
         Assert.That(bought, Is.EqualTo(space));
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(before - (bought * EnergyPriceOracle.FuelAsk(game))));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(), Is.EqualTo(before - (bought * EnergyPriceOracle.FuelAsk(game))));
     }
 
     [Test]
@@ -108,14 +124,16 @@ public class CeresFuelBuyTests
         var strata = Faction(game, CeresStart.SurveyFactionName);
         var fleet = Fleet(sol, strata.Id);
         var ship = Ship(sol, strata.Id);
-        var standing = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var fleetGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var standing = fleetGoalsDB.ActiveGoal!;
 
         FinishChild(ship);
         Assert.That(FuelSituation.Observe(ship).IsLow, Is.False);
 
         AgentProcessor.RunAgentNow(fleet);
 
-        var child = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB.GivenGoal;
         Assert.That(child!.Type, Is.EqualTo(GoalType.ServeyBodies));
         Assert.That(child.ParentGoalId, Is.EqualTo(standing.Id));
         Assert.That(standing.Status, Is.EqualTo(GoalStatus.Active));
@@ -128,17 +146,21 @@ public class CeresFuelBuyTests
         var strata = Faction(game, CeresStart.SurveyFactionName);
         var fleet = Fleet(sol, strata.Id);
         var ship = Ship(sol, strata.Id);
-        var standing = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
-        var finished = ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var standing = goalsDB.ActiveGoal!;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var finished = goalsDB2.ActiveGoal!;
         finished.Status = GoalStatus.Completed;
         Drain(ship, 1);
 
-        var money = strata.GetDataBlob<FactionInfoDB>().Money;
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var money = factionInfoDB.Money;
         money.AddExpense(fleet.StarSysDateTime, TransactionCategory.Trade, "test", money.GetCurrentFunds());
 
         AgentProcessor.RunAgentNow(fleet);
 
-        Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(finished));
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB3)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB3.GivenGoal, Is.SameAs(finished));
         Assert.That(standing.Type, Is.EqualTo(GoalType.SurveyStanding));
         Assert.That(standing.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(money.GetCurrentFunds(), Is.EqualTo(0));
@@ -157,16 +179,20 @@ public class CeresFuelBuyTests
         long beforeUnits = Drain(ship, 1);
         BringAlongside(ship, depot);
         game.LocalHumanFactionId = strata.Id;
-        var money = strata.GetDataBlob<FactionInfoDB>().Money;
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var money = factionInfoDB.Money;
         money.AddExpense(fleet.StarSysDateTime, TransactionCategory.Trade, "test", money.GetCurrentFunds() + 1000);
-        decimal depotBefore = depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal depotBefore = factionInfoDB2.Money.GetCurrentFunds();
 
         AgentProcessor.RunAgentNow(fleet);
         AgentProcessor.RunAgentNow(ship);
 
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Fuel(ship), false), Is.EqualTo(beforeUnits));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(Fuel(ship), false), Is.EqualTo(beforeUnits));
         Assert.That(money.GetCurrentFunds(), Is.EqualTo(-1000));
-        Assert.That(depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(depotBefore));
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB3)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB3.Money.GetCurrentFunds(), Is.EqualTo(depotBefore));
     }
 
     [Test]
@@ -176,18 +202,23 @@ public class CeresFuelBuyTests
         var strata = Faction(game, CeresStart.SurveyFactionName);
         var fleet = Fleet(sol, strata.Id);
         var ship = Ship(sol, strata.Id);
-        var standing = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
-        var finished = ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var standing = goalsDB.ActiveGoal!;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var finished = goalsDB2.ActiveGoal!;
         finished.Status = GoalStatus.Completed;
         Drain(ship, 1);
-        MarketBook.RemoveListing(Depot(sol), ship.GetDataBlob<NewtonThrustAbilityDB>().FuelType);
-        decimal before = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        MarketBook.RemoveListing(Depot(sol), (ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB) ? newtonThrustAbilityDB : throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB))).FuelType);
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal before = factionInfoDB.Money.GetCurrentFunds();
 
         AgentProcessor.RunAgentNow(fleet);
 
-        Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(finished));
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB3)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB3.GivenGoal, Is.SameAs(finished));
         Assert.That(standing.Status, Is.EqualTo(GoalStatus.Active));
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(before));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(), Is.EqualTo(before));
     }
 
     [Test]
@@ -197,25 +228,30 @@ public class CeresFuelBuyTests
         var lode = Faction(game, CeresStart.MiningFactionName);
         var fleet = Fleet(sol, lode.Id);
         var ship = Ship(sol, lode.Id);
-        var standing = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var standing = goalsDB.ActiveGoal!;
 
         FinishChild(ship);
         Drain(ship, 1);
         BringAlongside(ship, Depot(sol));
-        decimal before = lode.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!lode.TryGetDataBlob<FactionInfoDB>(out var lodeFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal before = lodeFactionInfoDB.Money.GetCurrentFunds();
 
         AgentProcessor.RunAgentNow(fleet);
-        var child = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB2.GivenGoal;
         Assert.That(child!.Type, Is.EqualTo(GoalType.BuyFuel));
         Assert.That(child.ParentGoalId, Is.EqualTo(standing.Id));
-        Assert.That(lode.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(before));
+        if (!lode.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Money.GetCurrentFunds(), Is.EqualTo(before));
 
         AgentProcessor.RunAgentNow(ship);
         AgentProcessor.RunAgentNow(ship);
         Assert.That(child.Status, Is.EqualTo(GoalStatus.Completed));
 
         AgentProcessor.RunAgentNow(fleet);
-        Assert.That(ship.GetDataBlob<GoalsDB>().GivenGoal!.Type, Is.EqualTo(GoalType.MineAsteroids));
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB3)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB3.GivenGoal!.Type, Is.EqualTo(GoalType.MineAsteroids));
         Assert.That(standing.Type, Is.EqualTo(GoalType.MineStanding));
         Assert.That(standing.Status, Is.EqualTo(GoalStatus.Active));
     }
@@ -230,8 +266,10 @@ public class CeresFuelBuyTests
         var depot = Depot(sol);
 
         Drain(ship, 1);
-        decimal strataBefore = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
-        decimal depotBefore = depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal strataBefore = factionInfoDB.Money.GetCurrentFunds();
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal depotBefore = factionInfoDB2.Money.GetCurrentFunds();
 
         var plan = new RefuelShipPlanner().Plan(
             ship,
@@ -241,8 +279,10 @@ public class CeresFuelBuyTests
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
         Assert.That(plan.Actions.OfType<CargoTransferOrder>().Count(), Is.EqualTo(1), plan.Message);
         Assert.That(plan.Actions.OfType<MarketExchangeAction>(), Is.Empty);
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(strataBefore));
-        Assert.That(depotFaction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(depotBefore));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB3)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB3.Money.GetCurrentFunds(), Is.EqualTo(strataBefore));
+        if (!depotFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB4)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB4.Money.GetCurrentFunds(), Is.EqualTo(depotBefore));
     }
 
     [Test]
@@ -256,10 +296,12 @@ public class CeresFuelBuyTests
 
         FinishChild(ship);
         Drain(ship, 1);
-        decimal before = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal before = factionInfoDB.Money.GetCurrentFunds();
 
         AgentProcessor.RunAgentNow(fleet);
-        var child = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB.GivenGoal;
         Assert.That(child!.Type, Is.EqualTo(GoalType.BuyFuel));
         Assert.That(MarketExchangeAction.InRange(ship, depot), Is.True);
 
@@ -267,7 +309,8 @@ public class CeresFuelBuyTests
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
         Assert.That(plan.Actions.OfType<MarketExchangeAction>().Count(), Is.EqualTo(1), plan.Message);
         Assert.That(plan.Actions.OfType<ChangeOrbitalAltitudeAction>(), Is.Empty);
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(before));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(), Is.EqualTo(before));
     }
 
     [Test]
@@ -281,11 +324,14 @@ public class CeresFuelBuyTests
 
         FinishChild(ship);
         Drain(ship, 1);
-        depot.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 100;
-        decimal before = strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!depot.TryGetDataBlob<CargoStorageDB>(out var depotCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        depotCargoStorageDB.TransferRangeDv_mps = 100;
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal before = factionInfoDB.Money.GetCurrentFunds();
 
         AgentProcessor.RunAgentNow(fleet);
-        var child = ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB.GivenGoal;
         Assert.That(child!.Type, Is.EqualTo(GoalType.BuyFuel));
         Assert.That(MarketExchangeAction.InRange(ship, depot), Is.False);
 
@@ -293,7 +339,8 @@ public class CeresFuelBuyTests
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
         Assert.That(plan.Actions.OfType<MarketExchangeAction>(), Is.Empty);
         Assert.That(plan.Actions.OfType<ChangeOrbitalAltitudeAction>().Count(), Is.EqualTo(1), plan.Message);
-        Assert.That(strata.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(before));
+        if (!strata.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(), Is.EqualTo(before));
     }
 
     /// <summary>
@@ -302,13 +349,16 @@ public class CeresFuelBuyTests
     /// </summary>
     static void BringAlongside(Entity ship, Entity market)
     {
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e9;
-        market.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e9;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e9;
+        if (!market.TryGetDataBlob<CargoStorageDB>(out var marketCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        marketCargoStorageDB.TransferRangeDv_mps = 1e9;
     }
 
     static void FinishChild(Entity ship)
     {
-        ship.GetDataBlob<GoalsDB>().ActiveGoal!.Status = GoalStatus.Completed;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        goalsDB.ActiveGoal!.Status = GoalStatus.Completed;
     }
 
     static ICargoable Fuel(Entity ship)
@@ -320,7 +370,7 @@ public class CeresFuelBuyTests
     static long Drain(Entity ship, long leave)
     {
         var fuel = Fuel(ship);
-        var store = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long have = store.GetUnitsStored(fuel, false);
         if (have > leave)
             store.RemoveCargoByUnit(fuel, have - leave);
@@ -338,14 +388,15 @@ public class CeresFuelBuyTests
         StarSystemFactory.LoadFromBlueprint(game, store.Systems["system-sol"]);
         var player = FactionFactory.CreateBasicFaction(game, "United Earth Corp", "UEC", 0);
         player.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().KnownSystems.Add("system-sol");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        playerFactionInfoDB.KnownSystems.Add("system-sol");
         ColonyFactory.PlaceOwnedColonies(game, store, player, store.Species["species-human"]);
         FactionFactory.PlaceFactions(game, store);
         return (game, game.Systems.Single(s => s.ID == "system-sol"));
     }
 
     static Entity Faction(Game game, string name)
-        => game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == name);
+        => game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
     static Entity Fleet(StarSystem sol, int factionId)
         => sol.GetAllEntitiesWithDataBlob<FleetDB>().Single(f => f.FactionOwnerID == factionId);
@@ -354,5 +405,5 @@ public class CeresFuelBuyTests
         => sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => s.FactionOwnerID == factionId);
 
     static Entity Depot(StarSystem sol)
-        => sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Single(c => c.GetDataBlob<NameDB>().DefaultName == CeresStart.DepotFactionName);
+        => sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == CeresStart.DepotFactionName);
 }

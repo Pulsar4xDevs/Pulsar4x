@@ -75,7 +75,8 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     public static Entity FireSalvo(Entity shooter, Entity target, KineticWeaponAtb gun, int rounds, Vector3 launchPosition,
         Vector3 velocity, Vector3 impactVelocity, DateTime arrival, double spreadSigmaM, string weaponName)
     {
-        var startPos = (PositionDB)shooter.GetDataBlob<PositionDB>().Clone();
+        if (!shooter.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var startPos = (PositionDB)positionDB.Clone();
         var salvo = new KineticSalvoDB
         {
             FiredBy = shooter.Id,
@@ -152,7 +153,8 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     static void LandOnGround(KineticSalvoDB salvo, Entity colony, DateTime at)
     {
         var body = GroundStrike.BodyOf(colony);
-        var colonyPos = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var colonyPos = colonyPositionDB.AbsolutePosition;
         var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) && (colonyPos - bodyPos.AbsolutePosition).Length() > 0
             ? Vector3.Normalise(colonyPos - bodyPos.AbsolutePosition)
             : new Vector3(1, 0, 0);
@@ -165,6 +167,12 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         // In the colony's east-west side cut: along +X when it moves east.
         double along = flat.Length() * (Vector3.Dot(flat, new Vector3(patch.East.X, patch.East.Y, patch.East.Z)) < 0 ? -1 : 1);
         string source = salvo.FiredBy.ToString();
+        if (GroundStrike.IsBattle(colony))
+        {
+            var round = GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, flat.Length(), salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient };
+            Pulsar4X.GroundCombat.BattleStrikes.Land(colony, salvo.OwningEntity.FactionOwnerID, salvo.WeaponName, round, salvo.Rounds, salvo.SpreadSigmaM, new GroundApproach(from, angle), at);
+            return;
+        }
         var hits = new List<DamageEvent>(salvo.Rounds);
         for (int i = 0; i < salvo.Rounds; i++)
             hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient });

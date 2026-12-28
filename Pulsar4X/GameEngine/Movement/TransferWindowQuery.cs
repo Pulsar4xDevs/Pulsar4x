@@ -282,7 +282,7 @@ public static class TransferWindowQuery
         if (body.TryGetDataBlob<MassVolumeDB>(out var mass))
         {
             node.OwnMu = GeneralMath.StandardGravitationalParameter(mass.MassTotal);
-            node.ParkRadius = OrbitMath.LowOrbitRadius(mass.RadiusInM);
+            node.ParkRadius = OrbitMath.LowOrbitRadius(mass.RadiusInM, mass.MassDry);
         }
         if (!body.TryGetDataBlob<OrbitDB>(out var orbit) || orbit.Parent == null || orbit.IsStationary)
             return;

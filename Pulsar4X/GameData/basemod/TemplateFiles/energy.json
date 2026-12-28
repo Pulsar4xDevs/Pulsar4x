@@ -15,9 +15,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.5",
-        "plastic": "[Mass] * 0.4",
-        "copper": "[Mass] * 0.1"
+        "pressure-vessel": "[Mass] * 0.55",
+        "fluid-system": "[Mass] * 0.20",
+        "power-harness": "[Mass] * 0.20",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -40,8 +41,7 @@
             "DriveThickness": { "Property": "Lifetime", "Ref": 8760, "Exponent": 0.12, "Min": 0.5, "Max": 1.6 },
             "Thickness": 0.12,
             "Resources": {
-              "plastic": 1.0,
-              "stainless-steel": 0.3
+              "pressure-vessel": 0.3
             }
           },
           {
@@ -53,7 +53,7 @@
             "H": 0.75,
             "DriveH": { "Property": "Lifetime", "Ref": 8760, "Exponent": 0.1, "Min": 0.7, "Max": 1.2, "Ceiling": 0.9 },
             "Resources": {
-              "stainless-steel": 1.0
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -64,8 +64,8 @@
             "W": 0.2,
             "H": 0.7,
             "Resources": {
-              "stainless-steel": 0.4,
-              "copper": 0.3
+              "fluid-system": 1.0,
+              "pressure-vessel": 0.1
             },
             "Contents": "coolant"
           },
@@ -77,9 +77,8 @@
             "W": 0.2,
             "H": 0.7,
             "Resources": {
-              "copper": 0.7,
-              "plastic": 0.1,
-              "stainless-steel": 0.1
+              "power-harness": 1.0,
+              "control-unit": 1.0
             }
           }
         ],
@@ -93,7 +92,7 @@
           }
         ]
       },
-      "ComponentType": "Facility",
+      "ComponentType": "Energy Generator",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
@@ -159,7 +158,7 @@
       "UniqueID": "battery-bank",
       "Name": "Battery Bank",
       "Formulas": {
-        "Description": "Stores power for a ship",
+        "Description": "Stores power for a ship, or for a small colony outpost it is carried to and installed on",
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 2896.6",
         "HTK": "0.5",
@@ -169,12 +168,12 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1500, 0.15)"
       },
       "ResourceCost": {
-        "plastic": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.2",
-        "lithium": "[Mass] * 0.4",
-        "graphite": "[Mass] * 0.1",
-        "aluminium": "[Mass] * 0.05",
-        "rare-earth-elements": "[Mass] * 0.05"
+        "lithium": "[Mass] * 0.40",
+        "graphite": "[Mass] * 0.10",
+        "rare-earth-elements": "[Mass] * 0.05",
+        "light-structure": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.25",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -197,8 +196,7 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "aluminium": 1.0,
-              "plastic": 0.3
+              "light-structure": 1.0
             }
           },
           {
@@ -212,8 +210,7 @@
               "lithium": 1.0,
               "graphite": 1.0,
               "rare-earth-elements": 1.0,
-              "plastic": 0.6,
-              "copper": 0.4
+              "power-harness": 0.3
             }
           },
           {
@@ -224,7 +221,7 @@
             "W": 0.07,
             "H": 0.9,
             "Resources": {
-              "copper": 0.6
+              "power-harness": 0.7
             },
             "Bond": "Bolted"
           },
@@ -236,8 +233,7 @@
             "W": 0.08,
             "H": 0.5,
             "Resources": {
-              "copper": 0.1,
-              "plastic": 0.1
+              "control-unit": 1.0
             }
           }
         ],
@@ -252,7 +248,7 @@
         ]
       },
       "ComponentType": "Energy Storage",
-      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "MountType": "ShipComponent, ShipCargo, Fighter, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [
@@ -333,10 +329,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
       },
       "ResourceCost": {
-        "aluminium": "PropertyValue('Structural Material')",
+        "light-structure": "PropertyValue('Structural Material')",
         "fissile-fuels": "PropertyValue('Fuel')",
         "silicon": "PropertyValue('Thermoelectric Materials')",
-        "copper": "PropertyValue('Electrics and wiring')"
+        "power-harness": "PropertyValue('Electrics and wiring')"
       },
       "Shape": {
         "Envelope": {
@@ -357,7 +353,7 @@
             "W": 1.0,
             "H": 0.1,
             "Resources": {
-              "aluminium": 0.5
+              "light-structure": 0.5
             },
             "Form": "Column"
           },
@@ -369,7 +365,7 @@
             "W": 1.0,
             "H": 0.1,
             "Resources": {
-              "aluminium": 0.5
+              "light-structure": 0.5
             },
             "Form": "Column"
           },
@@ -383,8 +379,8 @@
             "Thickness": 0.1,
             "Resources": {
               "silicon": 1.0,
-              "copper": 0.3,
-              "aluminium": 0.2
+              "power-harness": 0.3,
+              "light-structure": 0.2
             }
           },
           {
@@ -406,8 +402,8 @@
             "W": 0.15,
             "H": 0.5,
             "Resources": {
-              "copper": 0.7,
-              "aluminium": 0.1
+              "power-harness": 0.7,
+              "light-structure": 0.1
             }
           }
         ],
@@ -547,11 +543,12 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.3",
-        "plastic": "[Mass] * 0.3",
-        "nickel": "[Mass] * 0.2",
-        "graphite": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1"
+        "pressure-vessel": "[Mass] * 0.15",
+        "fluid-system": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.20",
+        "control-unit": "[Mass] * 0.10",
+        "nickel": "[Mass] * 0.20",
+        "graphite": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -574,7 +571,7 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 1.0
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -585,8 +582,7 @@
             "W": 0.15,
             "H": 0.7,
             "Resources": {
-              "stainless-steel": 0.5,
-              "plastic": 0.2
+              "fluid-system": 1.0
             }
           },
           {
@@ -599,8 +595,7 @@
             "Resources": {
               "nickel": 1.0,
               "graphite": 1.0,
-              "plastic": 0.8,
-              "copper": 0.3
+              "power-harness": 0.3
             }
           },
           {
@@ -611,8 +606,8 @@
             "W": 0.2,
             "H": 0.7,
             "Resources": {
-              "copper": 0.7,
-              "plastic": 0.2
+              "power-harness": 0.7,
+              "control-unit": 1.0
             }
           }
         ],
@@ -730,15 +725,15 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "PropertyValue('CoreMass') * 0.5 + PropertyValue('GennyMass') * 0.2",
+        "pressure-vessel": "PropertyValue('CoreMass') * 0.25",
         "fissile-fuels": "PropertyValue('FuelMass')",
-        "copper": "PropertyValue('CoreMass') * 0.05 + PropertyValue('GennyMass') * 0.2",
-        "aluminium": "PropertyValue('CoreMass') * 0.05 + PropertyValue('GennyMass') * 0.2",
-        "graphite": "PropertyValue('CoreMass') * 0.15",
-        "nickel": "PropertyValue('CoreMass') * 0.005 + PropertyValue('GennyMass') * 0.1",
-        "titanium": "PropertyValue('CoreMass') * 0.005",
-        "tungsten": "PropertyValue('GennyMass') * 0.05"
-        
+        "graphite": "PropertyValue('CoreMass') * 0.10",
+        "fluid-system": "PropertyValue('CoreMass') * 0.05 + PropertyValue('GennyMass') * 0.20",
+        "electric-motor": "PropertyValue('GennyMass') * 0.30",
+        "precision-assembly": "PropertyValue('GennyMass') * 0.15",
+        "superalloy": "PropertyValue('GennyMass') * 0.10",
+        "power-harness": "PropertyValue('GennyMass') * 0.20",
+        "control-unit": "PropertyValue('GennyMass') * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -760,7 +755,7 @@
             "H": 1.0,
             "Thickness": 0.08,
             "Resources": {
-              "stainless-steel": 1.0
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -774,8 +769,7 @@
             "Resources": {
               "fissile-fuels": 1.0,
               "graphite": 1.0,
-              "titanium": 1.0,
-              "stainless-steel": 0.3
+              "pressure-vessel": 0.3
             }
           },
           {
@@ -786,8 +780,7 @@
             "W": 0.15,
             "H": 0.6,
             "Resources": {
-              "nickel": 0.6,
-              "stainless-steel": 0.4
+              "fluid-system": 1.0
             },
             "Contents": "coolant",
             "Form": "Column"
@@ -801,9 +794,9 @@
             "H": 0.8,
             "DriveW": { "Property": "Output vs Efficiency", "Ref": 50, "Exponent": -1, "Min": 0.6, "Max": 1.5 },
             "Resources": {
-              "tungsten": 1.0,
-              "nickel": 0.4,
-              "stainless-steel": 0.3
+              "precision-assembly": 1.0,
+              "fluid-system": 0.3,
+              "superalloy": 1.0
             }
           },
           {
@@ -814,9 +807,9 @@
             "W": 0.12,
             "H": 0.8,
             "Resources": {
-              "copper": 1.0,
-              "aluminium": 0.5,
-              "stainless-steel": 0.1
+              "electric-motor": 1.0,
+              "power-harness": 1.0,
+              "control-unit": 1.0
             }
           },
           {
@@ -827,8 +820,7 @@
             "W": 0.08,
             "H": 1.0,
             "Resources": {
-              "aluminium": 0.6,
-              "copper": 0.2
+              "fluid-system": 0.6
             },
             "Contents": "coolant",
             "Form": "Column"
@@ -959,6 +951,180 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "fusion-reactor",
+      "Name": "Fusion Reactor",
+      "Formulas": {
+        "Description": "A magnetically confined deuterium-lithium fusion plant. Heavy and costly, but at 0.15 kW/kg at level 0 it gives far more power per tonne than a fission plant, and its fuel is built in.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "Max(4, 0.01 * Pow([Mass], 0.6))",
+        "ResearchCost": "Min(5000, 1000 * Pow([Mass] / 10000, 0.5))",
+        "CreditCost": "[Mass] * 2 * Pow(PropertyValue('Mass') / 10000, 0.1)",
+        "BuildPointCost": "[Mass] * 2 * Pow(PropertyValue('Mass') / 10000, 0.15)"
+      },
+      "ResourceCost": {
+        "pressure-vessel": "[Mass] * 0.30",
+        "superalloy": "[Mass] * 0.15",
+        "magnet-coil": "[Mass] * 0.20",
+        "lithium": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.10",
+        "advanced-control-unit": "[Mass] * 0.10",
+        "structural-steel": "[Mass] * 0.09",
+        "fusion-fuel": "PropertyValue('FuelMass')"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "vacuum-vessel",
+            "Side": "Aft",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 1.0,
+            "Thickness": 0.08,
+            "Resources": {
+              "pressure-vessel": 1.0,
+              "structural-steel": 1.0
+            }
+          },
+          {
+            "Id": "blanket",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.5,
+            "H": 0.8,
+            "Resources": {
+              "lithium": 1.0,
+              "fusion-fuel": 1.0,
+              "superalloy": 1.0
+            },
+            "Form": "Sphere"
+          },
+          {
+            "Id": "magnets",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 0.9,
+            "Resources": {
+              "power-harness": 0.5,
+              "magnet-coil": 0.5
+            }
+          },
+          {
+            "Id": "generator",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.8,
+            "Resources": {
+              "power-harness": 0.5,
+              "magnet-coil": 0.5,
+              "advanced-control-unit": 1.0
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the reactor'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "1000000",
+          "MinFormula": "10000",
+          "StepFormula": "100",
+          "PropertyFormula": "10000"
+        },
+        {
+          "Name": "FuelMass",
+          "Better": "Lower",
+          "Units": "kg",
+          "DescriptionFormula": "'Fusion fuel built into the reactor, 1% of its mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.01"
+        },
+        {
+          "Name": "Generator Efficiency",
+          "Better": "Higher",
+          "DescriptionFormula": "'Share of the fusion heat turned into electricity: Reactor Power Conversion, 30% at level 0.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-power-conversion')"
+        },
+        {
+          "Name": "GeneratorOutput",
+          "Better": "Higher",
+          "Units": "KW",
+          "DescriptionFormula": "'Electricity output: 0.15 kW/kg for a 10 tonne plant at level 0, rising as (Mass / 10 t)^0.2, times Reactor Power Density and Reactor Power Conversion.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.15 * Pow([Mass] / 10000, 0.2) * TechData('tech-reactor-power-density') * TechData('tech-power-conversion') / 0.30"
+        },
+        {
+          "Name": "CoreOutput",
+          "Units": "KW",
+          "DescriptionFormula": "'Heat output of the reactor'",
+          "PropertyFormula": "PropertyValue('GeneratorOutput') / PropertyValue('Generator Efficiency')"
+        },
+        {
+          "Name": "Fuel Burn Rate",
+          "Units": "",
+          "DescriptionFormula": "'Fuel Consumption kg per second at Max Output: about 3e11 kJ of heat per kg of deuterium-lithium fuel'",
+          "PropertyFormula": "PropertyValue('CoreOutput') / 3e11"
+        },
+        {
+          "Name": "FuelDuration",
+          "Better": "Higher",
+          "Units": "s",
+          "DescriptionFormula": "''",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('FuelMass') / PropertyValue('Fuel Burn Rate')"
+        },
+        {
+          "Name": "DB",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(UniqueID('fusion-fuel'), PropertyValue('Fuel Burn Rate'), UniqueID('electricity'), PropertyValue('GeneratorOutput'), PropertyValue('FuelDuration'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1700, PropertyValue('CoreOutput'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "Name": "Solar Array",
       "UniqueID": "solarArray",
       "Formulas": {
@@ -972,10 +1138,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Area') / 100, 0.15)"
       },
       "ResourceCost": {
-        "plastic": "[Mass] * 0.3",
-        "copper": "[Mass] * 0.05",
-        "aluminium": "[Mass] * 0.2",
-        "silicon": "[Mass] * 0.4",
+        "light-structure": "[Mass] * 0.30",
+        "electric-motor": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.05",
+        "silicon": "[Mass] * 0.40",
         "rare-earth-elements": "[Mass] * 0.05"
       },
       "Shape": {
@@ -999,10 +1166,9 @@
             "H": 0.9,
             "Resources": {
               "silicon": 1.0,
-              "plastic": 0.8,
-              "copper": 0.6,
               "rare-earth-elements": 1.0,
-              "aluminium": 0.4
+              "power-harness": 0.7,
+              "light-structure": 0.6
             },
             "Bond": "Loose",
             "Stretch": "Width"
@@ -1015,9 +1181,10 @@
             "W": 0.2,
             "H": 0.1,
             "Resources": {
-              "aluminium": 0.6,
-              "plastic": 0.2,
-              "copper": 0.4
+              "electric-motor": 1.0,
+              "light-structure": 0.4,
+              "power-harness": 0.3,
+              "control-unit": 1.0
             },
             "ArmorLineX": 0.5,
             "Stretch": "None"
@@ -1040,7 +1207,7 @@
           }
         ]
       },
-      "ComponentType": "Energy Generation",
+      "ComponentType": "Energy Generator",
       "MountType": "ShipComponent, ShipCargo",
       "IndustryTypeID": "component-construction",
       "CargoTypeID": "general-storage",
@@ -1048,13 +1215,30 @@
         {
           "Name": "Area",
           "Units": "m^2",
-          "DescriptionFormula": "'Panel surface area, scales power output'",
+          "DescriptionFormula": "'Panel surface area of the whole array, scales power output'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "1",
           "LogScale": true,
           "PropertyFormula": "100"
+        },
+        {
+          "Name": "Panels",
+          "Units": "x panel",
+          "DescriptionFormula": "'How many panels share the area. On a ship built from hull sections they stand out evenly round the hull section they are put on: one out to a side, two level, three, or four in a cross. More panels are shorter for the same area and power. The auto layout stands every array up as one panel.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "4",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Panel Length",
+          "Units": "m",
+          "DescriptionFormula": "'How far each panel reaches out from the hub, unfolded: four times its width'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2 * Pow(PropertyValue('Area') / PropertyValue('Panels'), 0.5)"
         },
         {
           "Name": "Ideal Absorption Wavelength",
@@ -1104,6 +1288,12 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsArray",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Panels'), PropertyValue('Panel Length'), PropertyValue('Panel Length') / 4)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.SolarArrayAtb"
         }
       ]
     }
@@ -1124,9 +1314,11 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Output') / 75, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.4",
-        "stainless-steel": "[Mass] * 0.4",
-        "copper": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.43",
+        "space-crete": "[Mass] * 0.30",
+        "pressure-vessel": "[Mass] * 0.10",
+        "electric-motor": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.07"
       },
       "Shape": {
         "Envelope": {
@@ -1154,7 +1346,8 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "iron": 0.3
+              "space-crete": 0.3,
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -1166,9 +1359,9 @@
             "W": 0.5,
             "H": 0.46,
             "Resources": {
-              "iron": 1.0,
-              "stainless-steel": 1.0,
-              "copper": 1.0
+              "space-crete": 0.5,
+              "structural-steel": 1.0,
+              "electric-motor": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.45 }
           },
@@ -1180,8 +1373,9 @@
             "W": 0.5,
             "H": 0.42,
             "Resources": {
-              "iron": 1.0,
-              "stainless-steel": 1.0
+              "space-crete": 0.5,
+              "structural-steel": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           },
@@ -1193,7 +1387,7 @@
             "W": 0.22,
             "H": 0.44,
             "Resources": {
-              "iron": 0.5
+              "space-crete": 1.0
             },
             "Rise": { "Form": "Tower", "Top": 1 }
           },
@@ -1205,7 +1399,7 @@
             "W": 0.22,
             "H": 0.44,
             "Resources": {
-              "iron": 0.5
+              "space-crete": 1.0
             },
             "Rise": { "Form": "Tower", "Top": 1 }
           },
@@ -1217,7 +1411,7 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "stainless-steel": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 1.3 }
           },
@@ -1229,8 +1423,8 @@
             "W": 0.14,
             "H": 0.6,
             "Resources": {
-              "copper": 0.5,
-              "iron": 0.5
+              "power-harness": 1.0,
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Mast", "Top": 0.25 }
           }
@@ -1317,9 +1511,12 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 5, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.6",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.33",
+        "space-crete": "[Mass] * 0.30",
+        "pressure-vessel": "[Mass] * 0.12",
+        "fluid-system": "[Mass] * 0.05",
+        "electric-motor": "[Mass] * 0.13",
+        "power-harness": "[Mass] * 0.07"
       },
       "Shape": {
         "Envelope": {
@@ -1346,9 +1543,10 @@
             "W": 0.5,
             "H": 0.6,
             "Resources": {
-              "stainless-steel": 1.0,
-              "copper": 1.0,
-              "aluminium": 1.0
+              "space-crete": 1.0,
+              "fluid-system": 1.0,
+              "electric-motor": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }
           },
@@ -1360,8 +1558,8 @@
             "W": 0.2,
             "H": 0.4,
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 1.0
+              "pressure-vessel": 1.0,
+              "space-crete": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 0.9 }
           },
@@ -1373,8 +1571,8 @@
             "W": 0.2,
             "H": 0.4,
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 1.0
+              "pressure-vessel": 1.0,
+              "space-crete": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 0.9 }
           },
@@ -1386,7 +1584,7 @@
             "W": 0.08,
             "H": 0.16,
             "Resources": {
-              "stainless-steel": 0.2
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 1.4 }
           },
@@ -1398,7 +1596,8 @@
             "W": 0.08,
             "H": 0.4,
             "Resources": {
-              "copper": 0.5
+              "power-harness": 1.0,
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           }
@@ -1477,9 +1676,13 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Size') / 75, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.5",
-        "iron": "[Mass] * 0.3",
-        "copper": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.30",
+        "space-crete": "[Mass] * 0.30",
+        "pressure-vessel": "[Mass] * 0.15",
+        "fluid-system": "[Mass] * 0.07",
+        "electric-motor": "[Mass] * 0.08",
+        "power-harness": "[Mass] * 0.06",
+        "control-unit": "[Mass] * 0.04"
       },
       "Shape": {
         "Envelope": {
@@ -1507,7 +1710,7 @@
             "H": 1.0,
             "Thickness": 0.015,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.05
             },
             "Rise": { "Form": "Wall", "Top": 0.06 }
           },
@@ -1519,8 +1722,9 @@
             "W": 0.34,
             "H": 0.52,
             "Resources": {
-              "stainless-steel": 1.0,
-              "iron": 1.0
+              "pressure-vessel": 1.0,
+              "space-crete": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Dome", "Top": 0.8 }
           },
@@ -1532,8 +1736,9 @@
             "W": 0.3,
             "H": 0.36,
             "Resources": {
-              "stainless-steel": 0.5,
-              "iron": 0.5
+              "space-crete": 0.5,
+              "fluid-system": 1.0,
+              "structural-steel": 0.5
             },
             "Rise": { "Form": "Hall", "Top": 0.4 }
           },
@@ -1545,9 +1750,11 @@
             "W": 0.3,
             "H": 0.4,
             "Resources": {
-              "iron": 1.0,
-              "copper": 1.0,
-              "stainless-steel": 1.0
+              "space-crete": 0.3,
+              "electric-motor": 1.0,
+              "control-unit": 1.0,
+              "fluid-system": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           },
@@ -1559,7 +1766,7 @@
             "W": 0.3,
             "H": 0.5,
             "Resources": {
-              "iron": 0.5
+              "space-crete": 0.5
             },
             "Rise": { "Form": "Tower", "Top": 1 }
           },
@@ -1571,8 +1778,8 @@
             "W": 0.2,
             "H": 0.5,
             "Resources": {
-              "copper": 0.5,
-              "iron": 0.5
+              "power-harness": 1.0,
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Mast", "Top": 0.2 }
           }
@@ -1651,10 +1858,11 @@
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Area') / 100000, 0.15)"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.4",
-        "silicon": "[Mass] * 0.3",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.15",
+        "space-crete": "[Mass] * 0.15",
+        "silicon": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -1682,8 +1890,10 @@
             "H": 0.28,
             "Resources": {
               "silicon": 1.0,
-              "aluminium": 1.0,
-              "plastic": 1.0
+              "light-structure": 1.0,
+              "space-crete": 1.0,
+              "power-harness": 0.3,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.6 }
           },
@@ -1696,8 +1906,10 @@
             "H": 0.28,
             "Resources": {
               "silicon": 1.0,
-              "aluminium": 1.0,
-              "plastic": 1.0
+              "light-structure": 1.0,
+              "space-crete": 1.0,
+              "power-harness": 0.3,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.6 }
           },
@@ -1710,8 +1922,10 @@
             "H": 0.28,
             "Resources": {
               "silicon": 1.0,
-              "aluminium": 1.0,
-              "plastic": 1.0
+              "light-structure": 1.0,
+              "space-crete": 1.0,
+              "power-harness": 0.3,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.6 }
           },
@@ -1723,8 +1937,8 @@
             "W": 0.08,
             "H": 0.2,
             "Resources": {
-              "copper": 0.3,
-              "aluminium": 0.3
+              "power-harness": 1.0,
+              "space-crete": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           }
@@ -1809,10 +2023,10 @@
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Power Output') / 100, 0.15)"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.35",
-        "titanium": "[Mass] * 0.30",
-        "stainless-steel": "[Mass] * 0.20",
-        "copper": "[Mass] * 0.15",
+        "light-structure": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.55",
+        "electric-motor": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.05",
+        "power-harness": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.28",
+        "control-unit": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.12",
         "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
       },
       "Shape": {
@@ -1840,8 +2054,9 @@
             "W": 0.84,
             "H": 0.44,
             "Resources": {
-              "aluminium": 1.0,
-              "titanium": 1.0
+              "light-structure": 1.0,
+              "electric-motor": 1.0,
+              "silicon": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.5 }
           },
@@ -1853,8 +2068,9 @@
             "W": 0.84,
             "H": 0.44,
             "Resources": {
-              "aluminium": 1.0,
-              "titanium": 1.0
+              "light-structure": 1.0,
+              "electric-motor": 1.0,
+              "silicon": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.5 }
           },
@@ -1866,8 +2082,9 @@
             "W": 0.1,
             "H": 0.3,
             "Resources": {
-              "copper": 1.0,
-              "stainless-steel": 1.0
+              "power-harness": 1.0,
+              "control-unit": 1.0,
+              "light-structure": 0.5
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           }
@@ -1982,11 +2199,12 @@
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "plastic": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.2",
-        "lithium": "[Mass] * 0.4",
-        "graphite": "[Mass] * 0.1",
-        "aluminium": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.15",
+        "space-crete": "[Mass] * 0.15",
+        "lithium": "[Mass] * 0.40",
+        "graphite": "[Mass] * 0.10",
+        "light-structure": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -2015,8 +2233,9 @@
             "Resources": {
               "lithium": 1.0,
               "graphite": 1.0,
-              "plastic": 1.0,
-              "aluminium": 1.0
+              "light-structure": 1.0,
+              "power-harness": 0.5,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.7 }
           },
@@ -2030,8 +2249,9 @@
             "Resources": {
               "lithium": 1.0,
               "graphite": 1.0,
-              "plastic": 1.0,
-              "aluminium": 1.0
+              "light-structure": 1.0,
+              "power-harness": 0.5,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.7 }
           },
@@ -2043,7 +2263,7 @@
             "W": 0.74,
             "H": 0.1,
             "Resources": {
-              "aluminium": 0.05
+              "space-crete": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.02 }
           },
@@ -2055,8 +2275,9 @@
             "W": 0.18,
             "H": 0.5,
             "Resources": {
-              "copper": 1.0,
-              "plastic": 1.0
+              "power-harness": 1.0,
+              "space-crete": 1.0,
+              "structural-steel": 0.2
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           }

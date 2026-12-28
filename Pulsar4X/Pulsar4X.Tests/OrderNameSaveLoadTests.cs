@@ -83,10 +83,10 @@ public class OrderNameSaveLoadTests
             ActionOnDate = now,
         };
 
-        var shipQueue = scene.Ship.GetDataBlob<ActionQueueDB>();
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var shipQueue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         foreach (var action in new EntityAction[] { transfer, wait, load, rename, jump, transit, launch, weapons, refuel })
             shipQueue.ActionList.Add(action);
-        var colonyQueue = scene.Colony.GetDataBlob<ActionQueueDB>();
+        if (!scene.Colony.TryGetDataBlob<ActionQueueDB>(out var colonyQueue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         colonyQueue.ActionList.Add(secondary);
         colonyQueue.ActionList.Add(industry);
 
@@ -97,7 +97,7 @@ public class OrderNameSaveLoadTests
         string json = Game.Save(scene.Game);
         var loaded = Game.Load(json);
 
-        Entity ship = null, colony = null;
+        Entity? ship = null, colony = null!;
         foreach (var sys in loaded.Systems)
         {
             if (ship == null)
@@ -112,7 +112,8 @@ public class OrderNameSaveLoadTests
 
     static void AssertNames(Entity ship, Entity colony, string when)
     {
-        var shipOrders = ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var shipOrders = actionQueueDB.ActionList;
         Assert.That(NameOf<CargoTransferOrder>(shipOrders), Is.EqualTo("Cargo Transfer"), when);
         Assert.That(NameOf<WaitOrder>(shipOrders), Is.EqualTo("Wait"), when);
         Assert.That(NameOf<LoadGoodsAction>(shipOrders), Is.EqualTo("Load goods"), when);
@@ -130,7 +131,8 @@ public class OrderNameSaveLoadTests
         Assert.That(refuel.ActionLanes, Is.EqualTo(
             EntityAction.ActionLaneTypes.InteractWithSelf | EntityAction.ActionLaneTypes.InteractWithEntitySameFleet), when);
 
-        var colonyOrders = colony.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!colony.TryGetDataBlob<ActionQueueDB>(out var colonyActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var colonyOrders = colonyActionQueueDB.ActionList;
         Assert.That(NameOf<CargoTransferOrder>(colonyOrders), Is.EqualTo("Cargo Transfer"), when);
         Assert.That(NameOf<IndustryOrder2>(colonyOrders), Is.EqualTo("Industry: CancelJob"), when);
         Assert.That(DetailsOf<IndustryOrder2>(colonyOrders), Is.EqualTo("Instant"), when);
@@ -158,8 +160,10 @@ public class OrderNameSaveLoadTests
             modLoader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-            var iron = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Data.Unlock("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var iron = factionFactionInfoDB.Data.CargoGoods.GetAny("iron");
 
             var system = new StarSystem();
             system.Initialize(game, "Names", -1);
@@ -189,7 +193,7 @@ public class OrderNameSaveLoadTests
                 MassVolumeDB.NewFromMassAndRadius_m(1e24, 6e6),
                 new ActionQueueDB(),
             });
-            Assert.That(cargo.AddCargoByUnit(iron, 20), Is.EqualTo(20));
+            Assert.That(cargo.AddCargoByUnit(iron!, 20), Is.EqualTo(20));
             cargo.TransferRangeDv_mps = 1e12;
 
             var ship = Entity.Create(faction.Id);
@@ -202,9 +206,10 @@ public class OrderNameSaveLoadTests
                 new ActionQueueDB(),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
-            ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.TransferRangeDv_mps = 1e12;
 
-            return new Scene { Game = game, Faction = faction, Ship = ship, Colony = colony, Iron = iron };
+            return new Scene { Game = game, Faction = faction, Ship = ship, Colony = colony, Iron = iron! };
         }
     }
 }

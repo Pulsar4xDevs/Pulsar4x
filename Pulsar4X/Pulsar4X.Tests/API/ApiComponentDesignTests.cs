@@ -25,10 +25,10 @@ namespace Pulsar4X.Tests
     public class ApiComponentDesignTests : ApiTestBase
     {
         private FactionInfoDB Info(PlayerSession session)
-            => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         private FactionTechDB Techs(PlayerSession session)
-            => _game.Factions[session.FactionId].GetDataBlob<FactionTechDB>();
+            => _game.Factions[session.FactionId].TryGetDataBlob<FactionTechDB>(out var factionTechDB) ? factionTechDB : throw new KeyNotFoundException(nameof(FactionTechDB));
 
         /// <summary>The faction needs at least one unlocked template to design from.</summary>
         private string EnsureATemplate(PlayerSession session)

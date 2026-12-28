@@ -39,10 +39,10 @@ public class MixedSalvoDamageTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         _factory = new KineticOnlyFactory();
         _game.Damage.Registry.Register(_factory);
         _game.Damage.Log += m => _log.Add(m);
@@ -135,7 +135,7 @@ public class MixedSalvoDamageTests
         var beamOnlyShip = NewShip();
         // Replay the beam on a ship already hurt by the kinetic engine, through simple.
         foreach (var (slot, h) in afterKinetic)
-            beamOnlyShip.GetDataBlob<ComponentInstancesDB>().BySlot[slot].HealthPercent = h;
+            (beamOnlyShip.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot[slot].HealthPercent = h;
         _game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
         _game.Damage.ResetEngines();
         _game.Damage.ResolveAndApply(beamOnlyShip, new DamageEvent[] { Beam(beamOnlyShip) });

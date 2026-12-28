@@ -1,0 +1,259 @@
+# Ground combat: battles, armies and strikes from orbit
+
+A battle is a [clash](ground-combat-clash.md) of 4 hours each day, with the night between, until one side has the field. Armies march over
+land between colonies, meet and fight in the running game. The player commands them, and sees each clash played back, in two
+[windows](#the-windows).
+
+Code: `GameEngine/GroundCombat/`. Numbers: `Battle` and `Clash.Strike` in the `GroundCombatRules` of `GameData/basemod/groundCombat.json`.
+Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTests` and `GroundWindowModelTests`.
+
+## The pieces
+
+| Type | What it is |
+|---|---|
+| `GroundBattle` | A whole battle: seed, terrain, armies, ledger, duel tables, reports. Knows nothing of the game |
+| `ArmyDB` | On an army's entity: home colony, groups, posture, route and when it set out. Its place is worked out, not stored |
+| `GroundBattleDB` | On a battle's entity: the battle, its site and the two factions |
+| `LandRoutes` | Routes over land on a body's surface |
+| `MarchProfile` | How long an army takes along its route, by the ground |
+| `GroundArmies` | Marching, meeting, supply and what follows a battle |
+| `BattleStrikes` | Ships that support a battle |
+
+## Armies
+
+Over open, level ground an army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
+[transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. It keeps together, so with one section too many for
+the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
+1°. With no way over land there is no route. Sea ice counts as land.
+
+### The ground on the march
+
+When an army sets out, `GroundArmies.SetOut` works out how long each stretch of its route takes, and saves that with it (`ArmyDB.Profile`, a `MarchProfile`: km
+and days since the start). Its place, its arrival and its meetings follow from the profile and the clock. The shares of the pace that sand, rock, ice and climbs
+leave are those of [a fight](ground-combat-clash.md#going-over-the-ground), `Clash.Mobility`. A battle and a colony's assault end a route; the way home, the way on and a march after a landing get profiles of their own.
+
+Defaults of slice 2 of terrain and mobility:
+
+- **Whoever is slowest on a stretch sets the pace there**, each at their own pace times their own share. Soldiers without a seat go on `Feet` at 300 km a day. Those with
+  one do not count, only their transport does. Vehicles go on their running gear at 600. Guns without an engine roll on their own wheels at 600 when there is a vehicle to tow
+  each; otherwise their crews drag them, on `Feet` at 300 (`GroundTransports.MoversOf`).
+- **A stretch is 25 km**, or 1 % of the body's radius when that is shorter. The kind of ground is that at its middle, the climb that between its ends. So the slopes are
+  those of the land at large, and gentle on a planet; single hills are not seen. Downhill counts as level.
+- **The map has no woods**, so cover is 0.
+- **Water, lava** and the like on a route are fords, bridges or a colony on the shore, and go as lowland. Sea ice is ground of its own. Heights are those of the water's surface.
+- **At least 5 % of the pace** is left anywhere, so every march ends.
+- **One pace all the way**, as before, when the data have no table of mobility, the body has no surface, or the army was on the road already in an older save. Its next march has a profile.
+- **The route is still the shortest**, not the quickest.
+- **The search for meetings** steps by the fastest that each of the two goes anywhere on its route, which can be more than its pace (`Hover`). As before a step is a minute at the least.
+- **The client** gets the points ahead (`GroundArmyView.Progress`), so the maps draw an army where it is, and a sentence (`Going`) with the average of the whole route and what costs the
+  most time, when the average is 1 % or more off the pace over open ground.
+
+### Arrivals and meetings
+
+Arrivals and contacts are worked out to the second and booked as interrupts, not polled. `NextEvent` holds the booked time, so an interrupt
+of another time is out of date and does nothing. Any change of an army books again.
+
+Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
+enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
+entity is kept for 30 days for its log.
+
+### What an army costs
+
+`ArmyRaising`; the numbers are `Raising` in the `GroundCombatRules`.
+
+- **Goods**, taken from the stock of the colony that raises it. Each kind of component takes some kilograms of cargo goods for each of its
+  own: hulls and tracks iron and structural steel, guns and engines iron and precision assembly, ammunition mostly iron, body armour light
+  structure. A tank squad is about 98 t.
+- **People**, who leave the population. One army takes at most a tenth of them, and only those without work.
+- **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it neither marches nor fights. A march
+  ordered meanwhile begins when it is ready (`ArmyDB.ReadyAt`).
+
+Nothing is charged when the data have no `Raising`, for the Space Master's faction, or while `GameSettings.FreeArmies` is on. That is the
+Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` itself does not, so a scenario raises what it likes.
+
+## Between clashes
+
+- **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
+  20 km of the road cuts it. Ammunition, fuel and repairs come out of the same load.
+- **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
+- **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
+- **[Medics](ground-combat-clash.md#medics-and-mechanics)** who can look after all the wounded have a quarter of them back in their groups by the
+  morning, and bring home 80 % of the rest instead of half. They use 5 supply points for each; without any their care counts for half.
+- **Mechanics** who can look after all that is broken repair at a chance of 90 % instead of 50 %, for half the supplies, also vehicles that were
+  knocked out but not lost. When the battle is over they put 80 % of what is still broken right, as far as the supplies go (`GroundBattle.LookAfter`).
+  The same goes for armies after an assault, and for troops who come aboard from a boarding.
+- **The ground** keeps trenches, wrecks and craters.
+- **Reinforcements** that come before the window start on the map. Those that come during it enter in their beat. No more than 60 groups of
+  a side are on the map; the rest wait.
+- An army whose will to fight is gone gives up the battle. After two clashes in which nobody fires or is hit, the side that holds the
+  objective has the field.
+
+## Strikes from orbit
+
+`SupportBattleOrder` tells a ship or a fleet to support a battle, and battle -1 tells it to stop. The ships must already be in a low orbit of
+the body. `BattleSupportProcessor` finds the next pass inside a window, opens fire, looks again every minute, and ceases when the ship is
+past or the window closes. The guns are the ordinary ones: they use rounds, power and reload times. Kinetic guns and
+[missiles](#missiles-from-orbit) fire on battles, beams do not. The lock needs no torch, because the army marks the place, but the faction must have an army there.
+
+The clash is fought when its window closes, after the rounds have landed. So a landing goes into the battle's ledger: when, with what energy
+and direction, and how far from its mark. The clash looks up what the spotters called for in that beat and adds the scatter. With nothing
+spotted, the last mark stands. Landings outside a window hit resting groups at the start of the next clash. Nobody calls for fire within
+200 m of their own troops. A [forward observer](ground-combat-clash.md#artillery-and-forward-observers) who sees an enemy gets the strikes
+first, with 35 % of their scatter. An enemy [on the move](ground-combat-clash.md#moving-targets) leaves the mark behind: by its way of a whole
+beat, or of half a beat with an observer.
+
+Flight and air are those of strikes on colonies (`GroundStrike`), whose constants are untouched. A tenth of a slug's energy counts as blast:
+lethal to 3 m and suppressing to 15 m, per cube root of a kilogram of TNT. A round that comes in so flat that it leaves the air again does
+not land.
+
+### Missiles from orbit
+
+A missile with a ground attack suite is launched at a battle as at a colony (`GroundAttackGuidance`): it brakes and comes down by itself, and each of a salvo is a landing in
+the ledger with its own scatter. The order has an aim point for them (`AttackProfile`), which the panel sets and can change; missiles already on their way keep theirs.
+
+| Aim point | Blast | What else |
+|---|---|---|
+| Direct | all of the warhead | for people in the open |
+| Top attack | 30 % | A seeker looks for the nearest hostile vehicle within 300 m of where it comes down, and hits its roof with a chance of 70 %, less in cover. The hit is `Strike.TopAttackRound` in the roof row of the [duel table](ground-combat-tables.md#tables), so it can be fired again in 3D |
+| Bunker buster | 50 % | Digging in counts 2 levels less against it and loses a level, and the trenches of the cell it lands in are gone |
+
+100 missiles of 20 kg on three tanks knock out 2 direct and 13 from above. Of ten people dug in at level 3 one puts 0.11 out direct and 0.24 as a bunker buster; in the
+open it is 0.73 against 0.49. Guns always fire direct. All numbers are in `Clash.Strike`.
+
+### One ship does little
+
+Acceptance test D4 wanted one ship with 100 mm slugs to cause less than 20 % of the enemy's losses, and to move an even battle by 5 to 20
+points. The first holds (0.8 %). The second does not: 48.5 % against 48.0 %. The reasons, measured in game at 637 km with 80 MW of plant:
+
+- The ship flies at 7.5 km/s and the gun fires at 5 km/s, so no round comes straight down. The best came in at 47° with 4.8 kg of blast,
+  not the 8 kg of the plan's example.
+- Of about 32 rounds a day, 26 come down, and 5 of those with more than half a kilogram of blast. The air stops those that come in flat.
+- Even if every round had 8 kg of blast and a spread of 58 m, strikes would cause 7 % of the losses and not change who wins. They fall on
+  infantry, and a battle is decided by tanks and morale.
+
+The numbers were left as the plan has them.
+
+## Playback
+
+`ClashPlayback.Frames` tells a clash again from its report alone: the groups at the start, with each beat's events applied to them. Nothing is
+rolled or fought again. Its last frame is the state the battle saved (test E1).
+
+Each hit in a report keeps which shot of the duel table it was (`HitShot`). `ClashRunner.Replay` fires that shot again, with its own seed,
+line and speed, at an undamaged target, and gives the result the log has (test E2). The shot flies at the speed of its band in the table,
+which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it was the blast of a strike or the
+burst of an artillery shell, when its battle began before shots were kept, or when the mod data have changed since. The window then says which.
+
+The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
+`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
+`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `EmbarkArmyCommand`, `LandTroopsCommand`, `DropPodAssaultCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
+`SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
+the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
+
+## The windows
+
+Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
+
+- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has four views:
+  - *Overview*: battles, colonies and ships fought over, troops aboard ships, and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
+    that has been fought opens in the playback window.
+  - *Map*: a planet unfolded flat, picked from those with a colony or an army of the player's, with colonies, armies, their ways and missions (`GroundFlatMap`).
+    The wheel zooms, a drag moves it, a click on an army tells more. *Show on the globe* goes to the planet on the system map; *Map* on an army's card comes here.
+  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
+  - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
+    designers do.
+- **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
+  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons and engines](ground-kit-templates.md),
+  and *Ground Groups* has the builder of *Formations*.
+- **Armies on the globe.** On the system map a planet of 48 pixels radius or more, the size from which its colonies are marked, has the faction's armies on it
+  (`ArmyGlobeLayer`). An army is the infantry symbol over its place, blue for one's own. Its way over land is a line with arrowheads to the goal, and what it
+  is about there hangs under the goal as a round badge; an army that stays has the badge beside it. A broken line is where an army goes when it has
+  mustered, straight, as its road is not known yet. The far side of the globe is left out. Both maps draw the same icons (`ArmyMarks`) and move armies by the clock
+  (`ArmyTrack`) between answers of the server, which come at most once a second.
+- **The missions** (`GroundMission`) are, the first that fits: *In battle*; *Assault* inside a colony; *Muster*; *Withdraw*, by its posture; with the posture Defend *Garrison* when a
+  colony of its own is at the goal, else *Defend*; with the posture Attack *Attack* when a hostile colony or a battle it has a side in is at the goal, or when it stands still, else
+  *On the march*. A hostile army at the goal is not given away by it.
+- **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
+  beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
+  A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
+- **After action**, the third view of the playback and a button on a battle's card: a row for each group with its strength at the start and end, losses, rounds fired,
+  the round that did most, hits, enemies put out and hurt, and what became of it, for the whole battle or one clash. `AfterActionReport` adds it up from the
+  saved log, so older battles have it too. A hit counts for the group that the log names as the shooter. What a side did to itself, or a wrecked transport to those in it, is
+  in the notes and in nobody's score; strikes from orbit have a row of their own. The log does not tell the dead from those who are down, so both are "out".
+  *Spotted only* leaves out the enemy groups that were never seen, and says how many. The [fights inside](ground-combat-interiors.md#the-colony-assault-window) have the same table.
+- **The field in 3D**, with the switch *2D map / 3D* over the map. The time controls, the log, the group picked and *Spotted only* are the same. Left drag
+  turns the camera, right or middle drag moves it over the field, the wheel zooms. *Overview*, *Low Angle* and *Reset* are views, *Follow* goes with the group
+  picked, *Bars* and *Names* are the words over the groups. A round mark under a group is a hit of the beat: a click fires it again, as in the log.
+  Heights are 4 times what they are and the figures larger than they are, the more the farther the camera is; the picture says how much. A clash does not
+  keep when in a beat a round was fired, so the shots of a beat are spread over it. While the playhead rests on a whole beat they are shown over and over.
+  A missile at a roof from orbit is pink and noses over the target, a bunker buster is blue, falls straight and throws up a pillar of earth.
+  `GroundScene3D` makes the picture, on the CPU with a depth for each pixel (`GroundRaster3D`), so it is the same without a display.
+  While the camera rests the ground is kept, and only the parts of the picture with something else in them are made again.
+- **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
+  observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
+  "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
+- **Transports** with soldiers in them have a row of three heads over their symbol, also in 3D. The sections are not on the map until they get out: then they come out from the vehicles to
+  where they stand. The log says who rides in what, why they get out, and who bails out. Of the enemy's transports nobody knows who sits in them.
+- **Smoke** lies on the map as grey clouds, with its thickness under the pointer. The log says who lays it and for whom, who hides in it and why, and who is lost from sight in it. A red line is a laser, fainter towards its target the less of it gets there. An arrow
+  from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
+- **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
+  in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
+  and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
+- **Forwards or back.** Each army falls back to the edge it came over, so the two sides retreat opposite ways. An advance after a retreating
+  enemy goes the same way on the map as he does, which looked as if both sides fled together. So the edges have a band in the side's colour
+  with the armies' names, and each group shows what it does in the beat: a solid trail with one arrowhead for an advance and two for a
+  pursuit, a broken pale one for a withdrawal, a broken amber one for a rout. The inspector and the log give the direction too. A group
+  pursues when it advances and the nearest enemy that its side sees is going back (`ClashPlayback.Motions`); it is no order of its own.
+- **Colony Assault**, or **Ship Boarding**. The [fight inside](ground-combat-interiors.md#the-colony-assault-window) a colony's building or a ship.
+- **For the Space Master**, on the SM toolbar: a test enemy (`TestGroundWar`), who founds a camp some 500 km from the player's largest colony
+  and sends an army against it, and the Free armies switch, which is also in the Ground Forces panel.
+
+## The Ground Combat Test start
+
+`GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
+sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
+both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
+battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers, but with smoke shells
+for the two laser sections that the 1st Army has beside a guided missile team. Two squads of armoured troop carriers bring up those two sections and two of rifles.
+A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
+
+On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first
+seconds after the clock starts. The fight takes 5 to 6 minutes of the game; *Watch it live* is in the Ground Forces panel.
+
+The ship that supports the battle, Rolling Thunder, has five assault sections and a rifle section aboard. The Dune Front's Sand Viper, a gunship with five
+rifle sections, flies some 50 km ahead of it. *Board Ship*, under *Troops aboard ships* in the panel, [sends them across](ground-combat-interiors.md#boarding-ships):
+six minutes, and about three more until it is decided.
+
+Rolling Thunder has 12 ground attack missiles too: pick what they are aimed at beside *Support Ground Battle*. Its troops can also land or drop on Earth, and the Home
+Guard at the player's colony can go [up to it](ground-combat-planetfall.md).
+
+The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
+window to be tested.
+
+## Saving
+
+Everything is saved, also in an open window, with a ship firing, rounds in flight and strikes waiting. The battle is packed text inside the
+save (`GroundBattleJson`). It keeps the duel tables it has drawn from, so changed mod data do not alter a battle under way. All chance comes
+from the battle's seed. Tests D5 and D6 compare saved with unsaved games, and one long step with many short ones.
+
+## Acceptance, 24 December 2026
+
+Seeds 1 to 200, the same forces as for one clash:
+
+| Test | Target | Result |
+|---|---|---|
+| D1 length | an even battle lasts 3 to 6 clashes in the median | 4 |
+| D2 supply cut on day 1 | wins at least 15 points less | 26.5 % against 48.0 % |
+| D3 a second army on day 2 | from its own edge, in its beat, at least 10 points more | north edge, beat 12, 95.0 % against 48.0 % |
+| D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.8 %; 0.5 points, **not met** |
+| D5 saving | the same reports | the same |
+| D6 one ten-day step or ten of a day | the same | the same |
+| E1 playback to the end | the positions and member counts saved | the same |
+| E2 a logged hit fired again | the logged result, also after saving and loading | the same |
+
+## Not done
+
+- Disbanding an army, and getting its people back. Its running costs.
+- Fuel used on the march, and refilling or reinforcing an army at home after a battle.
+- Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
+- Beams from orbit, and the limit on aimed shots.
+- The heat of the guns: ships have no heat store yet, only power.

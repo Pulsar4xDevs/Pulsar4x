@@ -1,0 +1,558 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Engine;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// The unit designer: a list of ground components made into a design of a faction's own, for the groups that armies are raised from
+/// (<see cref="GroundFormations"/>). It goes into the game's own copy of the mod data, which is saved with the game. A design is never
+/// changed again, because battles in progress and old reports name it: a better one is a new one.
+/// </summary>
+public static class GroundDesigner
+{
+    /// <summary>
+    /// The design a player has put together. A vehicle's parts are put in the order in which they best find room, whatever order they were
+    /// picked in; what a person wears stays in its order, the first outermost. A gun that nothing was picked for gets its standard load of
+    /// ammunition, unless the player said that it is to have what is listed (<see cref="GroundDesignSpec.AmmoPickedFor"/>).
+    /// The hull of a vehicle is wrapped round what comes of that. A chassis from the data of an old game is left out: there are none any more.
+    /// </summary>
+    internal static GroundDesignBlueprint Draft(GroundDesignSpec spec, ModDataStore data, string id, int factionId)
+    {
+        var components = spec.Components.Where(c => data.GroundComponents.GetValueOrDefault(c)?.Kind != GroundComponentKind.Hull).ToList();
+        foreach (var gun in spec.Components.Distinct().Select(c => data.GroundComponents.GetValueOrDefault(c)).Where(c => c?.Kind == GroundComponentKind.Gun).ToList())
+        {
+            var kinds = AmmunitionOf(gun!, data).Select(c => c.UniqueID).ToHashSet();
+            if (spec.AmmoPickedFor.Contains(gun!.UniqueID) || components.Any(kinds.Contains))
+                continue;
+            components.AddRange(StandardLoadOf(gun, data).Select(c => c.UniqueID));
+        }
+        components = Ordered(spec.Species, components, data);
+        var design = new GroundDesignBlueprint
+        {
+            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId, Components = components, Fittings = GroundFittings.Within(spec.Fittings, components, data),
+        };
+        design.CustomHull = spec.Species != "" ? null : GroundCustomHull.Make(spec.CustomHull ?? new(), design.GearIn(data), data);
+        return design;
+    }
+
+    /// <summary>The kinds of ammunition for a gun, by the rounds it fires, that for the main one first. A soldier's gun takes none that is made for a vehicle.</summary>
+    internal static List<GroundComponentBlueprint> AmmunitionOf(GroundComponentBlueprint gun, ModDataStore data)
+    {
+        var fires = gun.AlsoFires.Prepend(gun.Round).ToList();
+        return data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Ammunition && c.Rounds > 0 && fires.Contains(c.Round) && ForSoldiers(c) == ForSoldiers(gun))
+            .OrderBy(c => fires.IndexOf(c.Round)).ThenBy(c => c.MassKg).ThenBy(c => c.UniqueID, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>What a gun gets when nothing is picked for it, the first needed most: its <see cref="GroundComponentBlueprint.StandardLoad"/>, or the lightest ammunition there is for it.</summary>
+    static List<GroundComponentBlueprint> StandardLoadOf(GroundComponentBlueprint gun, ModDataStore data)
+    {
+        var kinds = AmmunitionOf(gun, data);
+        return gun.StandardLoad.Count > 0 ? gun.StandardLoad.Select(id => kinds.FirstOrDefault(c => c.UniqueID == id)).OfType<GroundComponentBlueprint>().ToList()
+            : kinds.OrderBy(c => c.MassKg).ThenBy(c => c.UniqueID, StringComparer.Ordinal).Take(1).ToList();
+    }
+
+    /// <summary>The weight of the ammunition that a soldier has on top of the standard load of the weapon.</summary>
+    static double ExtraAmmoKg(List<GroundComponentBlueprint> parts, ModDataStore data)
+        => Math.Max(0, parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0).Sum(p => p.MassKg)
+            - parts.Where(p => p.Kind == GroundComponentKind.Gun).Sum(g => StandardLoadOf(g, data).Sum(c => c.MassKg)));
+
+    /// <summary>A vehicle's parts in the order in which they best find room; a soldier's as they are.</summary>
+    internal static List<string> Ordered(string species, IEnumerable<string> components, ModDataStore data)
+        => components.OrderBy(id => species != "" || !data.GroundComponents.TryGetValue(id, out var c) ? 0 : c.Kind switch
+        {
+            GroundComponentKind.Gun => c.Secondary ? 6 : 1,
+            GroundComponentKind.Crew => 2,
+            GroundComponentKind.Engine => 3,
+            GroundComponentKind.RunningGear or GroundComponentKind.Lift or GroundComponentKind.Propulsion => 4,
+            GroundComponentKind.Ammunition => c.Secondary ? 7 : 5,
+            _ => 8,
+        }).ToList();
+
+    /// <summary>An item that is taken along for what it adds: optics, the gear of an observer, a medic or a mechanic, supplies for others. Also those of data from before they were one kind.</summary>
+    internal static bool IsEquipment(GroundComponentBlueprint c) => c.Kind is GroundComponentKind.Equipment or GroundComponentKind.Sensor || ClashRunner.SuppliesOf(c) > 0;
+
+    /// <summary>Why a soldier cannot carry these items of equipment and so much extra ammunition together, or null.</summary>
+    static string? TooMuch(List<GroundComponentBlueprint> items, double extraAmmoKg, GroundRaisingRulesBlueprint? rules)
+    {
+        double kg = items.Sum(i => i.MassKg);
+        return rules is { MostItemsOnPerson: > 0 } && items.Count > rules.MostItemsOnPerson ? $"A soldier carries at most {rules.MostItemsOnPerson} items of equipment, and this one has {items.Count}."
+            : rules is { MostItemKgOnPerson: > 0 } && extraAmmoKg > 0 && kg + extraAmmoKg > rules.MostItemKgOnPerson
+                ? $"A soldier carries at most {rules.MostItemKgOnPerson:0.#} kg of equipment and ammunition beyond the standard load, and this one has {kg + extraAmmoKg:0.#} kg."
+            : rules is { MostItemKgOnPerson: > 0 } && kg > rules.MostItemKgOnPerson ? $"A soldier carries at most {rules.MostItemKgOnPerson:0.#} kg of equipment, and this one has {kg:0.#} kg." : null;
+    }
+
+    /// <summary>What a soldier wears or carries; everything else has a size, and a place in a vehicle.</summary>
+    internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && c.SizeM.All(m => m == 0);
+
+    /// <summary>What is wrong with a design, or null when it can be raised and fight.</summary>
+    /// <param name="members">Of a group of it; 0 for none.</param>
+    /// <param name="spec">What the player asked for, when the design is a draft of it.</param>
+    internal static string? Problem(GroundDesignBlueprint design, int members, ModDataStore data, GroundDesignSpec? spec = null)
+    {
+        if (design.Components.FirstOrDefault(c => !data.GroundComponents.ContainsKey(c)) is { } unknown)
+            return $"There is no component '{unknown}' in the game data.";
+        if (GroundFittings.Problem(design, data) is { } unfit)
+            return unfit;
+        var parts = design.PartsIn(data).ToList();
+        if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
+            return "It has a component that another faction designed.";
+        if (parts.FirstOrDefault(p => p.Deleted) is { } deleted)
+            return $"{deleted.Name} was deleted, so a new design cannot have it.";
+        bool person = design.Species != "";
+        var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
+        if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
+            return person ? $"A soldier cannot carry {other.Name}." : $"{other.Name} is for a soldier, not for a vehicle.";
+        bool cares = parts.Any(p => p.MedicalCare > 0 || p.RepairSkill > 0);
+        if (person && guns.Count == 0 && !cares)
+            return "A soldier needs a weapon, or the gear of a medic or a mechanic.";
+        if (person && guns.Count > 1)
+            return "A soldier carries one weapon.";
+        var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
+        if (person && TooMuch(parts.Where(IsEquipment).ToList(), ExtraAmmoKg(parts, data), raising) is { } tooMuch)
+            return tooMuch;
+        if (!person)
+        {
+            if (parts.All(p => p.Kind != GroundComponentKind.Hull))
+                return "Pick its components: the hull is wrapped round them.";
+            if (parts.All(p => p.Kind != GroundComponentKind.Crew))
+                return "It needs a crew.";
+            bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            if (flies && parts.Any(p => p.Kind == GroundComponentKind.RunningGear))
+                return "It has room for tracks and wheels, or for wings, rotors and thrusters, and not for both.";
+            if (GroundPropulsion.Problem(parts) is { } unpaired)
+                return unpaired;
+            if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && !flies && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
+                return "It has an engine and no tracks or wheels.";
+            var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
+            // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
+            if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
+                return rating.Problem;
+            if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
+                return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
+            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
+                return "It needs a gun, supplies or soldiers to carry, or the gear of a medic or a mechanic.";
+            if (flies && guns.Count > air!.MostWeapons)
+                return $"An aircraft has room for {air.MostWeapons} guns and racks.";
+            if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0 || g.SizeM[2] < 0.3 * g.SizeM[1]) is { } airborne)
+                return $"{airborne.Name} is for an aircraft.";
+            if (!flies && (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1))
+                return "It has room for one main gun and one machine gun.";
+            if (parts.Where(p => p.Outside && p.Propulsion == GroundPropulsionKind.None).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
+                return $"There is place on the outside for one set of {twice.First().Name.ToLowerInvariant()}.";
+        }
+        var fires = guns.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
+        var rounds = parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0).Select(p => (Part: p, Round: p.Round != "" ? p.Round : guns.FirstOrDefault()?.Round ?? "")).ToList();
+        if (rounds.FirstOrDefault(r => !fires.Contains(r.Round)).Part is { } useless)
+            return $"No gun of it fires what is in the {useless.Name}.";
+        if (guns.FirstOrDefault(g => !rounds.Any(r => r.Round == g.Round || g.AlsoFires.Contains(r.Round))) is { } empty)
+            return $"The {empty.Name} has no ammunition. Load some, or take the gun off.";
+        if (design.CustomHull is { } own && GroundCustomHull.Problem(own, parts) is { } wrong)
+            return wrong;
+        try
+        {
+            GroundSceneBuilder.Build(design, data);
+        }
+        catch (ArgumentException e)
+        {
+            return parts.Count == 0 ? "Pick its components." : (e.InnerException?.Message ?? e.Message);
+        }
+        if (raising is { } rules && (person ? rules.MostPeopleInGroup : rules.MostVehiclesInGroup) is var most && (members < 0 || members > most))
+            return $"A group has 1 to {most} of them.";
+        return null;
+    }
+
+    /// <summary>Saves a design for a faction, and a group of it when it names its members. The id of both; null, with what is wrong, when it cannot be.</summary>
+    internal static string? Save(Game game, int factionId, GroundDesignSpec spec, out string problem)
+    {
+        var data = game.StartingGameData;
+        int n = 1;
+        while (data.GroundDesigns.ContainsKey($"design-{factionId}-{n}") || data.GroundGroups.ContainsKey($"design-{factionId}-{n}"))
+            n++;
+        string id = $"design-{factionId}-{n}";
+        var design = Draft(spec, data, id, factionId);
+        problem = design.Name.Length is 0 or > 60 ? "The design needs a name of up to 60 letters."
+            : data.GroundDesigns.Values.Any(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
+                ? $"There is a design named {design.Name} already. Give this one another name."
+                : Problem(design, spec.Members, data, spec) ?? "";
+        if (problem != "")
+            return null;
+        // New dictionaries, since a clash may be reading the old ones.
+        data.GroundDesigns = new(data.GroundDesigns) { [id] = design };
+        if (spec.Members > 0)
+            data.GroundGroups = new(data.GroundGroups) { [id] = new GroundGroupBlueprint { UniqueID = id, Name = design.Name, Members = { [id] = spec.Members }, OwnerFactionId = factionId } };
+        return id;
+    }
+
+    /// <summary>
+    /// Deletes a design of a faction's own, with the group that was saved with it. Both are only taken off the lists: armies, groups, battles
+    /// and reports go on naming them. Null, or why it cannot be.
+    /// </summary>
+    internal static string? Delete(Game game, int factionId, string id)
+    {
+        var data = game.StartingGameData;
+        if (!data.GroundDesigns.TryGetValue(id, out var design) || design.OwnerFactionId != factionId || design.Deleted)
+            return "You have no such unit design.";
+        design.Deleted = true;
+        // A group that has been given other units since is one of the player's own making.
+        if (data.GroundGroups.TryGetValue(id, out var group) && group.OwnerFactionId == factionId && group.Members.Keys.All(m => m == id))
+            group.Deleted = true;
+        return null;
+    }
+
+    /// <summary>What the player is told about a design: its weight, armour, guns and price, and, when asked for, how it does against another.</summary>
+    internal static GroundDesignStats Stats(Game game, int factionId, GroundDesignSpec spec)
+    {
+        var data = game.StartingGameData;
+        var design = Draft(spec, data, "draft", factionId);
+        string problem = Problem(design, spec.Members, data, spec) ?? "";
+        var stats = new List<GroundStatView>();
+        void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
+        var levels = GroundTech.LevelsOf(game, factionId);
+        var parts = design.PartsIn(data).Select(p => p.With(levels)).ToList();
+        bool person = design.Species != "";
+        var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+
+        // A vehicle without wheels or tracks yet is not on foot for that.
+        void CrossCountry(double speedMs)
+        {
+            if ((person || parts.Any(p => p.Kind == GroundComponentKind.RunningGear)) && GroundGoing.ViewOf(GroundGoing.MobilityOf(parts, person), clash, GroundGoing.PressureOf(parts, clash)) is { } mobility)
+                stats.Add(new GroundStatView("Unit", "Cross-country", mobility.Note)
+                    { Tip = string.Join("\n", mobility.Going.Select(g => $"{g.Ground}: {100 * g.Share:0} %, {speedMs * g.Share * 3.6:0.0} km/h")) });
+        }
+
+        double kg = parts.Sum(p => p.MassKg);
+        Add("Unit", person ? "Carries" : "Weight", Weight(kg));
+        if (!person)
+        {
+            Add("Unit", "Crew", parts.Count(p => p.Kind == GroundComponentKind.Crew).ToString());
+            if (parts.Sum(p => p.Seats) is > 0 and var seats)
+                Add("Unit", "Passengers", $"{seats} soldiers");
+            bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
+            bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            var push = GroundPropulsion.Of(parts);
+            double fuel = parts.Sum(p => p.FuelKg), burns = flies ? push.FuelKgPerKm : parts.Sum(p => p.FuelKgPerKm);
+            double speed = ClashRunner.SpeedOf(parts, false, clash);
+            if (flies)
+            {
+                foreach (var (name, world) in new[] { ("On Earth", FlightWorld.Earth), ("On a moon without air", new FlightWorld(0, GroundWorlds.LowGravityMs2, 0)) })
+                    Add("Flight", name, GroundFlight.Rate(parts, data.GroundCombatRules[CoreIds.GroundCombatRules].Air, world) is { Problem: "" } can
+                        ? $"attacks up to {can.RadiusKm:N0} km away with {100 * can.Load:0} % of its munitions, at {can.SpeedMs * 3.6:0} km/h" : "it cannot fly");
+                if (parts.Max(p => p.LeastAirKgM3) is > 0 and var thin)
+                    Add("Flight", "Air", $"needs {thin:0.##} kg/m³; Earth's has {FlightWorld.Earth.AirKgM3:0.##}");
+                Add("Flight", "Lift", $"{Weight(parts.Sum(p => p.LiftKg))} on Earth");
+                if (driven && double.IsFinite(push.HaulsKg))
+                    Add("Flight", "Thrust", $"carries {Weight(push.HaulsKg)} at full speed on Earth; it has {Weight(kg + push.FuelKg)} with fuel and a full load");
+                var role = GroundFlight.RoleOf(parts);
+                Add("Flight", "Flies as", role switch
+                {
+                    GroundAirRole.Fighter => "a fighter: it circles over the battlefield and meets the enemy's aircraft",
+                    GroundAirRole.Recon => "a scout: it circles over the battlefield, finds the enemy and directs fire on them",
+                    _ => "a ground-attack aircraft: it comes when it is called in on somebody",
+                });
+                Add("Flight", "Highest over a battlefield", parts.Where(p => p.Lift != GroundLiftKind.None).Min(p => p.Ceiling) switch
+                {
+                    GroundAirBand.Low => "low: in reach of guns and missiles", GroundAirBand.Medium => "medium: hard to reach for guns, and best for missiles", _ => "high: out of reach of guns",
+                } + (role == GroundAirRole.Strike ? "; it attacks from low" : ""));
+            }
+            else
+                Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
+                : speed < clash.VehicleSpeedMs ? $", too heavy for its engine: at up to {Weight(parts.Sum(p => p.HaulsKg))} it would do {clash.VehicleSpeedMs * 3.6:0.0} km/h" : ""));
+            CrossCountry(speed);
+            if (burns > 0)
+                Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
+            else if (driven)
+                Add("Unit", "Fuel", "it needs none");
+            if (ClashRunner.NeedsOxygenOf(parts) is > 0 and var oxygen)
+                Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot {(flies ? "fly" : "move in a fight")}");
+        }
+        else
+        {
+            Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
+            CrossCountry(clash.PersonSpeedMs);
+        }
+        var worlds = GroundWorlds.For(game, factionId);
+        stats.AddRange(GroundWorlds.Stats(worlds.FirstOrDefault(w => w.Id == spec.World) ?? worlds[0], parts, person, data.GroundCombatRules[CoreIds.GroundCombatRules]));
+
+        GroundTarget? shape = null;
+        try
+        {
+            shape = GroundSceneBuilder.Build(design, data);
+        }
+        catch (ArgumentException)
+        {
+            // Not finished: how it looks is not known yet.
+        }
+        // Measured once: it takes a while.
+        var size = shape == null ? default : ClashRunner.SizeOf(shape);
+        var made = design.CustomHull is { } own ? GroundCustomHull.ViewOf(own, spec.CustomHull ?? new(), parts) : null;
+        if (made != null)
+        {
+            var hull = design.CustomHull!;
+            Add("Hull", "Size", $"{made.LengthM:0.0} m long, {made.WidthM:0.0} m wide, {made.HeightM:0.0} m high");
+            Add("Hull", "Weight of the hull", $"{Weight(made.MassKg)}: {Weight(hull.PlatesKg)} of plates and {Weight(made.MassKg - hull.PlatesKg)} of frame");
+            Add("Hull", "Plates", $"{hull.SurfaceM2:0} m² of {MaterialName(hull.Spec.Material)}");
+            Add("Hull", "Room inside", $"{hull.InsideM3:0.0} m³, of which the parts take {made.Parts.Sum(p => p.SizeM[0] * p.SizeM[1] * p.SizeM[2]):0.0} m³");
+            if (shape != null)
+                Add("Hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above");
+            if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var kw)
+                Add("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed up to {Weight(parts.Sum(p => p.HaulsKg))}" : ""));
+        }
+        if (shape != null)
+        {
+            double seen = ClashRunner.VisibilityOf(size.FrontM2, size.SideM2, parts, clash), sight = ClashRunner.SightOf(parts);
+            string From(double share) => $"{Math.Round(clash.SpotRangeM * share / 50) * 50:0} m";
+            Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's");
+            Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}");
+            Add("Spotting", "Spotting range", $"{From(sight)} to a moving soldier" + (sight > 1 ? $", {100 * sight:0} % of plain eyes" : ", with plain eyes"));
+            if (parts.Any(p => p.Lift != GroundLiftKind.None) && parts.Max(p => p.AirSpotsShare) is > 0 and var fromAir)
+                Add("Spotting", "From the air", $"{From(fromAir)} to a moving soldier in the open");
+            Add("Spotting", "Through smoke", ClashRunner.SeeThroughOf(parts) is > 0 and var through ? $"sees through {100 * through:0} % of ordinary smoke, and no better than plain eyes through smoke that hides heat"
+                : "plain eyes: thin smoke shortens its sight and spoils its aim, thick smoke hides the enemy");
+        }
+
+        var layers = parts.SelectMany(p => p.Kind == GroundComponentKind.Hull ? p.Hull!.Layers : p.Kind == GroundComponentKind.WornArmour ? p.Layers : new()).ToList();
+        string Over(Func<GroundLayerBlueprint, bool> covers) => layers.Any(covers) ? string.Join(" + ", layers.Where(covers).Select(l => $"{l.ThicknessMm:0.#} mm {MaterialName(l.Material)}")) : "none";
+        if (person && GroundSceneBuilder.BodyPlanOf(design.Species, data) is { Areas.Count: > 0 } body)
+        {
+            foreach (var at in body.Areas.SelectMany(a => a.Stretches))
+            {
+                var sides = at.Zones.Where(z => z != HullZone.Stern).GroupBy(z => Over(l => GroundSceneBuilder.Covers(body, l, (at.FromM + at.ToM) / 2, z))).ToList();
+                foreach (var side in sides)
+                    Add("Armour", sides.Count == 1 ? at.Name : $"{at.Name}, {string.Join(" and ", side.Select(SideName))}", side.Key);
+            }
+        }
+        else
+        {
+            foreach (var (zone, name) in person
+                ? new[] { (HullZone.Bow, "Head"), (HullZone.Dorsal, "Front"), (HullZone.Ventral, "Back"), (HullZone.Broadside, "Sides") }
+                : new[] { (HullZone.Bow, "Front"), (HullZone.Broadside, "Sides"), (HullZone.Stern, "Rear"), (HullZone.Dorsal, "Roof"), (HullZone.Ventral, "Belly") })
+                Add("Armour", name, Over(l => l.Zones.Contains(zone)));
+        }
+
+        foreach (var gun in parts.Where(p => p.Kind == GroundComponentKind.Gun).DistinctBy(p => p.UniqueID))
+        {
+            if (gun.AirToAirRangeM > 0)
+                Add("Weapons", gun.Name, $"at other aircraft to {gun.AirToAirRangeM:0} m, {gun.AirRounds} each time they meet" + (gun.AirHitChance > 0 ? $", {100 * gun.AirHitChance:0} % of them hit" : ""));
+            else if (parts.Any(p => p.Lift != GroundLiftKind.None))
+                Add("Weapons", gun.Name, $"{gun.RoundsPerBeat:0} in an attack" + (gun.Indirect ? $", some {gun.ScatterM * clash.IndirectFire.ObservedScatterShare:0} m off when a forward observer calls it in, some {gun.ScatterM:0} m off otherwise"
+                    : gun.Profiles.Contains(AttackProfile.TopAttack) ? ", at vehicles only" : ", on the roof and the side towards it"));
+            else if (gun.RangeM <= 0)
+                Add("Weapons", gun.Name, "for aircraft only");
+            else if (gun.Indirect)
+            {
+                Add("Weapons", gun.Name, $"artillery: {gun.RoundsPerBeat / clash.BeatMinutes:0.#} a minute over hills, at what others have spotted {gun.MinRangeM:0} to {gun.RangeM:0} m away"
+                    + (gun.DirectRangeM > 0 ? $"; straight at an enemy it sees within {gun.DirectRangeM:0} m" : ""));
+                Add("Weapons", "   Accuracy", $"shells land some {gun.ScatterM * clash.IndirectFire.ObservedScatterShare:0} m off with a forward observer, some {gun.ScatterM:0} m off and {1 / clash.IndirectFire.UnobservedFireShare:0.#} times slower without");
+                double lagS = clash.IndirectFire.FireDirectionDelayS + (gun.FlightSpeedMs > 0 ? 3000 / gun.FlightSpeedMs : 0);
+                Add("Weapons", "   Moving targets", $"at 3000 m shells land where the target was {lagS * clash.IndirectFire.ObservedLeadLagShare:0} s before with a forward observer, {lagS:0} s without");
+            }
+            else
+                Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
+            if (gun.AirRangeM > 0)
+                Add("Weapons", "   At aircraft", $"to {gun.AirRangeM:0} m, {gun.AirRounds:0} at each attack" + (gun.AirHitChance > 0 ? $", {100 * gun.AirHitChance:0} % of them hit" : "")
+                    + (gun.AirBandShare.Count == 0 ? "" : "; accuracy by altitude: " + string.Join(", ", gun.AirBandShare.Select((s, band) => $"{((GroundAirBand)band).ToString().ToLowerInvariant()} {(s <= 0 ? "does not fire" : $"{100 * s:0} %")}"))));
+            if (gun.Profiles.Count > 0)
+                Add("Weapons", "   Aim points", string.Join(", ", gun.Profiles.Select(p => p switch { AttackProfile.TopAttack => "the roof", AttackProfile.BunkerBuster => "dug-in positions", _ => "straight ahead" })) + "; the crew takes the best");
+            foreach (string id in gun.AlsoFires.Prepend(gun.Round))
+                if (data.GroundRounds.TryGetValue(id, out var round) && Rounds(parts, id) is var count and > 0)
+                    Add("Weapons", "   " + round.Name, round.Beam is { } beam ? $"{count} pulses of {Energy(beam.EnergyJ)}; smoke weakens it" : round.Smoke > 0 ? $"{count} rounds, laid on enemies with lasers, and before enemies who could stop an advance over open ground; the smoke hides who is in it or behind it{(round.BlocksThermal ? ", from thermal sights too" : "")}"
+                        : $"{count} rounds, {(round.Pellets > 1 ? $"{round.Pellets} pellets each, " : "")}{round.MuzzleSpeedMs:0} m/s, {Energy(round.Pellets * round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
+        }
+
+        var items = parts.Where(IsEquipment).ToList();
+        var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
+        string carried = items.Count == 0 ? "none" : string.Join(", ", items.GroupBy(i => i.Name).Select(i => i.Count() == 1 ? i.Key : $"{i.Count()} x {i.Key}"));
+        Add("Equipment", "Items", carried + (items.Count == 0 ? "" : $"; {Weight(items.Sum(i => i.MassKg))}"));
+        double extraAmmo = person ? ExtraAmmoKg(parts, data) : 0;
+        if (person && raising is { MostItemsOnPerson: > 0 })
+            Add("Equipment", "A soldier can carry", $"{raising.MostItemsOnPerson} items and {raising.MostItemKgOnPerson:0.#} kg; {Math.Max(0, raising.MostItemsOnPerson - items.Count)} and {Math.Max(0, raising.MostItemKgOnPerson - items.Sum(i => i.MassKg) - extraAmmo):0.#} kg left"
+                + (extraAmmo > 0 ? $", with {extraAmmo:0.#} kg of extra ammunition" : ""));
+        Add("Equipment", "Forward observer", parts.Any(p => p.Observer)
+            ? $"yes: artillery and ships in orbit hit what it sees with {100 * clash.IndirectFire.ObservedScatterShare:0} % of their usual scatter, and hit that first" : "no");
+
+        var smoke = parts.Where(p => p.SelfSmokeCharges > 0 && data.GroundRounds.ContainsKey(p.SelfSmokeRound)).ToList();
+        Add("Equipment", "Smoke of its own", smoke.Count == 0 ? "none" : string.Join(", ", smoke.Select(p => $"{p.SelfSmokeCharges} x {data.GroundRounds[p.SelfSmokeRound].Name}")) + "; "
+            + SelfSmoke(smoke.Any(p => data.GroundRounds[p.SelfSmokeRound].BlocksThermal)));
+
+        var battle = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle;
+        if (parts.Sum(p => p.MedicalCare) is > 0 and var medical)
+        {
+            Add("Medic", "Medical care", $"for {medical:0.#} people");
+            Add("Medic", "In a fight", $"up to {100 * clash.Care.MostPeopleSaved:0} % of those who would die in its group are kept alive, though out of the fight, and losses cost up to {100 * clash.Care.MostMoraleSavedByMedics:0} % less morale; other groups get up to {100 * clash.Care.SupportShare:0} % of that");
+            if (battle != null)
+                Add("Medic", "After it", $"up to {100 * battle.MostWoundedBackByMorning:0} % of the wounded are back for the next clash, and of the rest up to {100 * battle.MostWoundedReturn:0} % when the battle is over; without medics {100 * battle.WoundedReturnShare:0} %, and only then");
+        }
+        if (parts.Sum(p => p.RepairSkill) is > 0 and var skill)
+        {
+            Add("Mechanic", "Repair skill", $"for {skill:0.#} vehicles");
+            Add("Mechanic", "In a fight", $"up to {100 * clash.Care.MostVehiclesSaved:0} % of the vehicles knocked out in its group can be put right, though not in the fight, and their loss costs up to {100 * clash.Care.MostMoraleSavedByMechanics:0} % less morale; other groups get up to {100 * clash.Care.SupportShare:0} % of that");
+            if (battle != null)
+                Add("Mechanic", "After it", $"repairs between clashes succeed up to {100 * battle.MostRepairChance:0} % of the time, without mechanics {100 * battle.RepairChance:0} %, and take up to {100 * battle.MostRepairKgSaved:0} % less supplies; up to {100 * battle.MostRepairedAfterBattle:0} % of what is still broken is put right when the battle is over");
+        }
+
+        double supplies = parts.Sum(ClashRunner.SuppliesOf);
+        if (supplies > 0)
+        {
+            Add("Supplies", "Supply points", $"{supplies:0}");
+            Add("Supplies", "What they do", "refill the magazines and tanks of others: a round takes one point for each kilogram it weighs, and so does fuel");
+        }
+
+        foreach (var part in design.GearIn(data).DistinctBy(p => p.UniqueID))
+            foreach (var known in GroundTech.Told(part, levels, data))
+                stats.Add(known with { Name = $"{part.Name}: {known.Name}" });
+
+        var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = design.Components, Fittings = design.Fittings, CustomHull = design.CustomHull }, data);
+        if (problem == "" && spec.TestAgainst != "" && data.GroundDesigns.TryGetValue(spec.TestAgainst, out var other))
+        {
+            TestFire(design, other, $"Its hits on {other.Name}");
+            TestFire(other, design, $"Hits of {other.Name} on it");
+        }
+        string ammoRoom = "";
+        if (person && raising is { MostItemKgOnPerson: > 0 })
+            ammoRoom = $"Equipment and ammunition beyond the standard load: {items.Sum(i => i.MassKg) + extraAmmo:0.#} of the {raising.MostItemKgOnPerson:0.#} kg a soldier can carry.";
+        return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) 
+        {
+            Fitted = design.Components.Distinct().Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).Where(c => GroundFittings.TemplateOf(c, data) != null).Select(c =>
+            {
+                var (text, facts) = GroundFittings.Told(c, design.Components.Count(o => o == c.UniqueID), design.Fittings!.GetValueOrDefault(c.UniqueID), data);
+                return new GroundFittedView(c.UniqueID, text, parts.Where(p => p.UniqueID == c.UniqueID).Sum(p => p.MassKg), facts);
+            }).ToList(),
+            Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made,
+        };
+
+        static string Weight(double kg) => kg < 1000 ? $"{kg:0.0} kg" : $"{kg / 1000:0.0} t";
+        static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
+        string MaterialName(string id) => id.Replace('-', ' ');
+
+        // Fresh hits at the muzzle: the same tables the clashes draw from.
+        void TestFire(GroundDesignBlueprint shooter, GroundDesignBlueprint target, string section)
+        {
+            foreach (var round in RoundsOf(shooter, data))
+            {
+                var table = game.GroundCombat.TestTable(round, target);
+                string Share(GroundAspect aspect) => $"{table.Row(aspect, GroundExposure.Open, 1, game.GroundCombat.Rules).ShareWithAny(GroundCondition.Out):P0}";
+                Add(section, round.Name, $"out of the fight: front {Share(GroundAspect.Front)}, side {Share(GroundAspect.Side)}, rear {Share(GroundAspect.Rear)}, above {Share(GroundAspect.Roof)}");
+            }
+        }
+    }
+
+    /// <summary>A hull grows round its ammunition. No more than this of one kind is offered.</summary>
+    const int MostInHull = 40;
+
+    static double SpaceOf(GroundComponentBlueprint c) => c.SizeM[0] * c.SizeM[1] * c.SizeM[2];
+
+    /// <summary>The ammunition of each gun of a design: what there is for it, how much it has, and how much would find room.</summary>
+    static List<GroundAmmoView> AmmoOf(GroundDesignBlueprint design, ModDataStore data)
+    {
+        var parts = design.GearIn(data).ToList();
+        var rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
+        var views = new List<GroundAmmoView>();
+        // What two guns can fire is shown with the first.
+        var shown = new HashSet<string>();
+        foreach (var gun in parts.Where(p => p.Kind == GroundComponentKind.Gun).DistinctBy(p => p.UniqueID).OrderBy(p => p.Secondary))
+        {
+            var standard = StandardLoadOf(gun, data);
+            var packs = AmmunitionOf(gun, data).Where(c => (!c.Deleted || parts.Any(p => p.UniqueID == c.UniqueID)) && shown.Add(c.UniqueID)).Select(c => new GroundAmmoPackView(c.UniqueID, c.Name,
+                data.GroundRounds.TryGetValue(c.Round, out var round) ? round.Name : c.Round, OnIt(c).Rounds, OnIt(c).MassKg, SpaceOf(OnIt(c)), parts.Count(p => p.UniqueID == c.UniqueID), standard.Count(p => p == c), Most(OnIt(c)))).ToList();
+            if (packs.Count > 0)
+                views.Add(new GroundAmmoView(gun.UniqueID, gun.Name, gun.RoundsPerBeat, rules.Clash!.BeatMinutes, packs));
+        }
+        return views;
+
+        // With its rounds as the design has them.
+        GroundComponentBlueprint OnIt(GroundComponentBlueprint kind) => parts.FirstOrDefault(p => p.UniqueID == kind.UniqueID) ?? kind;
+
+        // How many of a kind it could have beside all the rest that it has.
+        int Most(GroundComponentBlueprint kind)
+        {
+            if (design.Species == "")
+                return MostInHull;
+            var with = parts.Where(p => p.UniqueID != kind.UniqueID).ToList();
+            double items = with.Where(IsEquipment).Sum(p => p.MassKg);
+            for (int n = 0; ; n++)
+            {
+                with.Add(kind);
+                bool room = rules.Raising is not { MostItemKgOnPerson: > 0 } raising || ExtraAmmoKg(with, data) is var extra && (extra <= 0 || items + extra <= raising.MostItemKgOnPerson);
+                if (!room || n == GroundAmmoPackView.MostShown)
+                    return n;
+            }
+        }
+    }
+
+    /// <summary>How many of a round the parts of a design hold.</summary>
+    static int Rounds(List<GroundComponentBlueprint> parts, string round)
+        => parts.Where(p => p.Kind == GroundComponentKind.Ammunition && (p.Round != "" ? p.Round : parts.FirstOrDefault(g => g.Kind == GroundComponentKind.Gun)?.Round) == round).Sum(p => p.Rounds);
+
+    /// <summary>The rounds that a design's guns fire and that it carries.</summary>
+    internal static List<GroundRoundBlueprint> RoundsOf(GroundDesignBlueprint design, ModDataStore data)
+    {
+        var parts = design.GearIn(data).ToList();
+        return parts.Where(p => p.Kind == GroundComponentKind.Gun).SelectMany(g => g.AlsoFires.Prepend(g.Round)).Distinct()
+            .Where(r => Rounds(parts, r) > 0 && data.GroundRounds.ContainsKey(r)).Select(r => data.GroundRounds[r]).ToList();
+    }
+
+    /// <summary>A side of a person.</summary>
+    static string SideName(HullZone zone) => zone switch
+    {
+        HullZone.Bow => "head", HullZone.Dorsal => "front", HullZone.Ventral => "back", HullZone.Broadside => "sides", _ => "feet",
+    };
+
+    /// <summary>The areas of the body that a layer is on, of the first species whose body has it.</summary>
+    static List<BodyAreaBlueprint> AreasOf(GroundLayerBlueprint layer, ModDataStore data)
+        => data.BodyPlans.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value.Areas.Where(a => layer.Area != "" ? a.Id == layer.Area : a.Stretches.Any(s => s.Zones.Any(layer.Zones.Contains))).ToList())
+            .FirstOrDefault(areas => areas.Count > 0) ?? new();
+
+    /// <summary>Where worn armour goes, in words: "Head", "Torso and limbs". Empty for anything else, and on a body without areas.</summary>
+    internal static string WornOn(GroundComponentBlueprint c, ModDataStore data)
+    {
+        var areas = c.Kind == GroundComponentKind.WornArmour ? c.Layers.SelectMany(l => AreasOf(l, data)).Distinct().ToList() : new();
+        return areas.Count > 2 ? "Whole body" : string.Join(" and ", areas.Select((a, i) => i == 0 ? a.Name : a.Name.ToLowerInvariant()));
+    }
+
+    /// <summary>What the smoke that a unit carries for itself is for.</summary>
+    static string SelfSmoke(bool blocksThermal) => "a group that is spotted and under fire hides itself in smoke when it pulls back, is pinned or shaken in the open, or lets soldiers out"
+        + (blocksThermal ? "; thermal sights do not see through it" : "");
+
+    /// <summary>What a component is, in a line.</summary>
+    internal static string Describe(GroundComponentBlueprint c, ModDataStore data)
+    {
+        string Round(string id) => data.GroundRounds.TryGetValue(id, out var round) ? round.Name : id;
+        string Armour(IEnumerable<GroundLayerBlueprint> layers, HullZone zone) => string.Join(" + ", layers.Where(l => l.Zones.Contains(zone)).Select(l => $"{l.ThicknessMm:0.#}"));
+        return c.Kind switch
+        {
+            GroundComponentKind.Hull => $"armour front {Armour(c.Hull!.Layers, HullZone.Bow)} mm, sides {Armour(c.Hull.Layers, HullZone.Broadside)} mm, rear {Armour(c.Hull.Layers, HullZone.Stern)} mm"
+                + (c.SpottedShare < 1 ? "; hard to spot" : c.SpottedShare > 1 ? "; easy to spot" : ""),
+            _ when IsEquipment(c) => string.Join("; ", new[]
+            {
+                c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
+                c.AirSpotsShare > 1 ? $"in an aircraft it finds those on the ground {c.AirSpotsShare:0.#} times as far away" : "",
+                c.SelfSmokeCharges > 0 && data.GroundRounds.TryGetValue(c.SelfSmokeRound, out var smoke) ? $"{c.SelfSmokeCharges} x {smoke.Name}: {SelfSmoke(smoke.BlocksThermal)}" : "",
+                c.SmokeSeeThrough > 0 ? $"sees through {100 * c.SmokeSeeThrough:0} % of ordinary smoke" : "",
+                c.MedicalCare > 0 ? $"medic for {c.MedicalCare:0.#} people: fewer die, and more of the wounded come back" : "",
+                c.RepairSkill > 0 ? $"mechanic for {c.RepairSkill:0.#} vehicle{(c.RepairSkill == 1 ? "" : "s")}: fewer are lost, and more are repaired" : "",
+                ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
+                c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
+            }.Where(t => t != "")),
+            GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
+            GroundComponentKind.Lift => $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
+                + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
+            GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.Propeller => $"{2 * c.BladeM:0.0} m across with {c.Blades} blades, for some {c.ShaftKw:#,0} kW; up to {c.AirSpeedMs * 3.6:0} km/h",
+            GroundComponentKind.Propulsion => "what a jet engine or a gas turbine blows out of; it can have an afterburner",
+            GroundComponentKind.Gun when c.AirToAirRangeM > 0 => $"for an aircraft, at other aircraft to {c.AirToAirRangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
+            GroundComponentKind.Gun when c.AirRangeM > 0 => $"at aircraft to {c.AirRangeM:0} m" + (c.RangeM > 0 ? $", at the ground to {c.RangeM:0} m" : "") + "; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
+            GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
+            GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
+            GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
+            GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
+                + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.RunningGear => GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
+            _ => "",
+        };
+    }
+}

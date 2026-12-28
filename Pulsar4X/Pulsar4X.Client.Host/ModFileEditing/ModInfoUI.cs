@@ -16,9 +16,9 @@ namespace Pulsar4X.Client.ModFileEditing;
 
 public class ModInfoUI
 {
-    private bool[] _isActive;
+    private bool[] _isActive = null!;
     private ModManifest[] _modManafests;
-    private protected string[] _itemNames;
+    private protected string[] _itemNames = null!;
 
     private protected Vector2 _childSize = new Vector2(640, 200);
 
@@ -27,7 +27,7 @@ public class ModInfoUI
     private protected string _fileDialogPath = "";
     private protected string _fileName = "";
     private protected int _selectedIndex = -1;
-    private protected ModManifest _newEmpty;
+    private protected ModManifest _newEmpty = null!;
     public ModInfoUI(ModDataStore modDataStore)
     {
         _modManafests = modDataStore.ModManifests.ToArray();

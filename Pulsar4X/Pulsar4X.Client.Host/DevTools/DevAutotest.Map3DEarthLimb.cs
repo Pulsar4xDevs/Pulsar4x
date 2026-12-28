@@ -56,15 +56,20 @@ namespace Pulsar4X.Client
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var earth = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => NameOf(b) == "Earth");
             var sun = system.GetAllEntitiesWithDataBlob<StarInfoDB>().First();
-            double R = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
-            double earthMass = earth.GetDataBlob<MassVolumeDB>().MassDry;
-            var faction = game.Factions.Values.First(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.ContainsKey("default-ship-design-gunship"));
-            var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns["default-ship-design-gunship"];
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double R = massVolumeDB.RadiusInM;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthMass = earthMassVolumeDB.MassDry;
+            var faction = game.Factions.Values.First(f => (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.ContainsKey("default-ship-design-gunship"));
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var design = factionFactionInfoDB.ShipDesigns["default-ship-design-gunship"];
             const double AU = 1.495978707e11;
 
             Vector3 SunDir()
             {
-                var d = sun.GetDataBlob<PositionDB>().AbsolutePosition - earth.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!sun.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!earth.TryGetDataBlob<PositionDB>(out var earthPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var d = positionDB.AbsolutePosition - earthPositionDB.AbsolutePosition;
                 double l = Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
                 return new Vector3(d.X / l, d.Y / l, d.Z / l);
             }
@@ -113,7 +118,8 @@ namespace Pulsar4X.Client
                     else
                         ship.SetDataBlob(orbit);
                     yield return 10;
-                    var rel = ship.GetDataBlob<PositionDB>().RelativePosition;
+                    if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                    var rel = shipPositionDB.RelativePosition;
                     double screenDist = Math.Sqrt(rel.X * rel.X + rel.Y * Math.Cos(tilt) * rel.Y * Math.Cos(tilt));
                     var (twx, twy, twz) = Rendering.MapFrames.ViewToWorld(ux, uy, 0, tilt);
                     double limbSun = twx * sunD.X + twy * sunD.Y + twz * sunD.Z;

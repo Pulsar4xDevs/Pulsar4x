@@ -20,26 +20,28 @@ namespace Pulsar4X.Colonies
         internal void GrowPopulation(Entity colony)
         {
             // Get current population
-            var colonyInfoDB = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             var currentPopulation = colonyInfoDB.Population;
-            var instancesDB = colony.GetDataBlob<ComponentInstancesDB>();
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             long popSupportValue = instancesDB.GetPopulationSupportValue(colonyInfoDB.PlanetEntity);
 
             long needsSupport = 0;
             foreach (var (id, value) in currentPopulation)
             {
 
-                var species = colony.Manager.GetGlobalEntityById(id).GetDataBlob<SpeciesDB>();
+                if (!colony.Manager.GetGlobalEntityById(id).TryGetDataBlob<SpeciesDB>(out var species)) throw new KeyNotFoundException(nameof(SpeciesDB));
                 // count the number of different population groups that need infrastructure support
-                if (species.ColonyCost(colony.GetDataBlob<ColonyInfoDB>().PlanetEntity) > 0.0)
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                if (species.ColonyCost(colonyColonyInfoDB.PlanetEntity) > 0.0)
                     needsSupport++;
             }
 
             // find colony cost, divide the population support value by it
             foreach (var (id, value) in currentPopulation.ToArray())
             {
-                var species = colony.Manager.GetGlobalEntityById(id).GetDataBlob<SpeciesDB>();
-                double colonyCost = species.ColonyCost(colony.GetDataBlob<ColonyInfoDB>().PlanetEntity);
+                if (!colony.Manager.GetGlobalEntityById(id).TryGetDataBlob<SpeciesDB>(out var species)) throw new KeyNotFoundException(nameof(SpeciesDB));
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                double colonyCost = species.ColonyCost(colonyInfoDB2.PlanetEntity);
                 long maxPopulation;
                 double growthRate;
                 long newPop;

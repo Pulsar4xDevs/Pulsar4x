@@ -20,12 +20,25 @@ namespace Pulsar4X.Client
                 foreach(var group in view.Installations)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.Text(group.Name);
+                    ImGui.TextUnformatted(group.Name);
                     if(!readOnly)
                         AddContextMenu(group, holderId, uiState);
-                    DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, group.Description, null, true);
+                    string limit = LaunchLimitUi.Row(group, view.LaunchLimit);
+                    bool both = limit.Length > 0 && !group.Orbital && view.LaunchLimit is { OnSurface: true };
+                    string description = limit.Length == 0 ? group.Description
+                        : "At this colony: " + limit + ".\n" + (both ? LaunchLimitUi.SideBySide(view.LaunchLimit!) + "\n" : "") + "\n" +LaunchLimitUi.Explain(view.LaunchLimit!) + "\n\n" + group.Description;
+                    DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, description, null, true);
+                    if(limit.Length > 0)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
+                        PlainText.Wrapped(limit);
+                        ImGui.PopStyleColor();
+                        DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, description, null, true);
+                        if(both)
+                            LaunchLimitUi.Draw(view.LaunchLimit!);
+                    }
                     ImGui.TableNextColumn();
-                    ImGui.Text(group.Count.ToString());
+                    ImGui.TextUnformatted(group.Count.ToString());
                     ImGui.TableNextColumn();
 
                     if(group.OperationalCount > 0 && group.OperationalCount < group.Count)
@@ -56,7 +69,7 @@ namespace Pulsar4X.Client
             ImGui.PushID(group.DesignId);
             if(ImGui.BeginPopupContextItem("###" + group.DesignId))
             {
-                ImGui.Text(group.Name);
+                ImGui.TextUnformatted(group.Name);
                 ImGui.Separator();
                 if(group.CanStore && ImGui.MenuItem("Move to Storage"))
                 {

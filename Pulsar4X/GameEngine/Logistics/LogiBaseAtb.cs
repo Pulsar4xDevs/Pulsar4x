@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
@@ -15,7 +16,7 @@ public class LogiBaseAtb : IComponentDesignAttribute
         {
             parentEntity.SetDataBlob(lbdb = new LogiBaseDB());
         }
-        var instancesDB = parentEntity.GetDataBlob<ComponentInstancesDB>();
+        if (!parentEntity.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instancesDB.TryGetComponentsByAttribute<LogiBaseAtb>(out var instances))
         {
             int totalCap = 0;

@@ -46,7 +46,7 @@ public static class FleetChildDuty
     /// <summary>
     /// A ship the player took off this fleet order stays busy, so the same job does not hand it again.
     /// A ship's own cancelled order stays busy too. A child of a fleet order that has been replaced does not.
-    /// Own in-progress work, and actions the player plotted, stay busy too.
+    /// Own in-progress orders, and actions the player plotted, stay busy too. Work the captain chose does not count.
     /// </summary>
     public static bool BusyWithOwnWork(Entity child, Goal fleetGoal)
     {
@@ -58,6 +58,7 @@ public static class FleetChildDuty
             {
                 var active = goals.ActiveGoal;
                 if (active.Status is not (GoalStatus.Completed or GoalStatus.Failed)
+                    && !active.SelfChosen
                     && active.ParentGoalId != fleetGoal.Id)
                     return true;
             }
@@ -87,7 +88,7 @@ public static class FleetChildDuty
         string fleetChildGoalId = "";
         if (child.TryGetDataBlob<GoalsDB>(out var goals)
             && goals.ActiveGoal != null
-            && goals.ActiveGoal.ParentGoalId == fleetGoal.Id)
+            && (goals.ActiveGoal.ParentGoalId == fleetGoal.Id || goals.ActiveGoal.SelfChosen))
             fleetChildGoalId = goals.ActiveGoal.Id;
 
         foreach (var action in queue.ActionList)

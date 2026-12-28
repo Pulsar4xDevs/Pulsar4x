@@ -36,7 +36,8 @@ namespace Pulsar4X.Tests.Weapons
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateBasicFaction(game, "Missiles", "MSL", 0);
             faction.FactionOwnerID = faction.Id;
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             data.Unlock("missile-srb");
             var blueprint = new ComponentDesignBlueprint { UniqueID = "missile-srb-rework", Name = "srb", TemplateId = "missile-srb" };
             ComponentDesigner.StartResearched = true;
@@ -47,7 +48,8 @@ namespace Pulsar4X.Tests.Weapons
             Assume.That((booster.ComponentMountType & ComponentMountType.Missile) == ComponentMountType.Missile);
             Assume.That(booster.VolumePerUnit, Is.GreaterThan(0));
 
-            var missile = new OrdnanceDesign(faction.GetDataBlob<FactionInfoDB>(), "rework-missile", 20,
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var missile = new OrdnanceDesign(factionFactionInfoDB, "rework-missile", 20,
                 new List<(ComponentDesign, int)> { (booster, 3) });
 
             double volume = MissileBody.ComputeVolume_m3(missile);

@@ -36,7 +36,7 @@ namespace Pulsar4X.Colonies
             // The designs and ships made below take ids from the current game: make it this game, whichever thread
             // or other game called.
             using var scope = game.EnterScope();
-            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             // A sandbox start opens everything, as PlaceOwnedColonies does for a placed faction.
             if (colonyBlueprint.UnlockAllTech)
@@ -71,7 +71,8 @@ namespace Pulsar4X.Colonies
                     factionInfo.Data.IncrementTechLevel(id);
                 }
 
-                if(factionInfo.Data.CargoGoods.IsMaterial(id))
+                // A material no line makes (waste water) is a good to hold, not a recipe.
+                if(factionInfo.Data.CargoGoods.IsMaterial(id) && !string.IsNullOrEmpty(factionInfo.Data.CargoGoods.GetMaterial(id).IndustryTypeID))
                 {
                     factionInfo.IndustryDesigns[id] = (IConstructableDesign)factionInfo.Data.CargoGoods[id];
                 }
@@ -115,16 +116,19 @@ namespace Pulsar4X.Colonies
 
             var blobs = new List<BaseDataBlob>();
 
-            string planetName = systemBody.GetDataBlob<NameDB>().GetName(faction.Id);
-            // Player starts keep the "Planet HQ" name. A placed faction colony uses the blueprint name.
-            string colonyName = !string.IsNullOrEmpty(colonyBlueprint.OwnerFaction) && !string.IsNullOrEmpty(colonyBlueprint.Name)
+            if (!systemBody.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string planetName = nameDB.GetName(faction.Id);
+            // Player starts keep the "Planet HQ" name unless the blueprint asks for its own (UseName). A placed faction colony
+            // uses the blueprint name.
+            string colonyName = (!string.IsNullOrEmpty(colonyBlueprint.OwnerFaction) || colonyBlueprint.UseName) && !string.IsNullOrEmpty(colonyBlueprint.Name)
                 ? colonyBlueprint.Name
                 : $"{planetName} {DEFAULT_SUFFIX}";
             NameDB name = new NameDB(colonyName);
             name.SetName(faction.Id, name.DefaultName);
 
             // On the surface; ColonySites.Place below moves it to the colony's own site once it has its id.
-            var pos = new Vector3(systemBody.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
+            if (!systemBody.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var pos = new Vector3(massVolumeDB.RadiusInM, 0, 0);
 
             blobs.Add(name);
             blobs.Add(new ColonyInfoDB(species, (long)(colonyBlueprint.StartingPopulation ?? 1000), systemBody));
@@ -145,7 +149,8 @@ namespace Pulsar4X.Colonies
             systemBody.Manager.AddEntity(colonyEntity, blobs);
             ColonySites.Place(colonyEntity, colonyBlueprint.LatitudeDeg, colonyBlueprint.LongitudeDeg);
             factionInfo.Colonies.Add(colonyEntity);
-            faction.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
+            if (!faction.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+            factionOwnerDB.SetOwned(colonyEntity);
 
             // Scenario start, PlacePlayerColonies and PlaceOwnedColonies (exactMineralReadings,
             // the default) grant full L2 crust, including a formal survey mark, the same as
@@ -188,6 +193,7 @@ namespace Pulsar4X.Colonies
             // A scenario colony's grid batteries start charged, like its fuel runway: an empty bank
             // would make the first daily passes burn extra fuel to fill it. Batteries built later start empty.
             Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colonyEntity);
+            Pulsar4X.GroundCombat.GroundTraining.FillStartingPool(colonyEntity);
 
             // Add starting launch queue entries
             if (colonyBlueprint.LaunchQueue != null && colonyEntity.TryGetDataBlob<LaunchComplexDB>(out var launchDB))
@@ -206,7 +212,8 @@ namespace Pulsar4X.Colonies
             // Add a starting scientist
             // TODO: load people from blueprints
             var scientistEntity = CommanderFactory.CreateScientist(faction, colonyEntity);
-            colonyEntity.GetDataBlob<TeamsHousedDB>().AddTeam(scientistEntity);
+            if (!colonyEntity.TryGetDataBlob<TeamsHousedDB>(out var teamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+            teamsHousedDB.AddTeam(scientistEntity);
 
             // Start colonies fill every empty city-hall chair. An NPC colony also gets its industry and market heads;
             // a player colony gets two unassigned civilians to appoint instead. Already-filled posts are left alone.
@@ -217,7 +224,7 @@ namespace Pulsar4X.Colonies
             foreach(var fleet in colonyBlueprint.Fleets ?? new List<ColonyBlueprint.FleetBlueprint>())
             {
                 var fleetEntity = FleetFactory.Create(startingSystem, faction.Id, fleet.Name);
-                var fleetDB = fleetEntity.GetDataBlob<FleetDB>();
+                if (!fleetEntity.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
                 fleetDB.SetParent(faction);
                 if(fleet.Ships == null) continue;
 
@@ -234,7 +241,10 @@ namespace Pulsar4X.Colonies
                         commanderDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
                         var commander = CommanderFactory.Create(startingSystem, faction.Id, commanderDB);
                         if (!ship.CaptainAshore)
-                            shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
+                        {
+                            if (!shipEntity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                            shipInfoDB.CommanderID = commander.Id;
+                        }
                     }
 
                     if(fleetDB.FlagShipID < 0)
@@ -268,7 +278,7 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static void PlacePlayerColonies(Game game, ModDataStore data, Entity playerFaction, Entity playerSpecies, string? exceptColonyId = null)
         {
-            var info = playerFaction.GetDataBlob<FactionInfoDB>();
+            if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var colony in data.Colonies.Values)
             {
                 if (!string.IsNullOrEmpty(colony.OwnerFaction) || string.IsNullOrEmpty(colony.Body))
@@ -293,7 +303,7 @@ namespace Pulsar4X.Colonies
         public static void PlaceOwnedColonies(Game game, ModDataStore data, Entity playerFaction, SpeciesBlueprint speciesBlueprint)
         {
             var created = new Dictionary<string, Entity>();
-            var playerInfo = playerFaction.GetDataBlob<FactionInfoDB>();
+            if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var playerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             foreach (var colony in data.Colonies.Values)
             {
@@ -310,14 +320,18 @@ namespace Pulsar4X.Colonies
                         string.IsNullOrEmpty(colony.OwnerAbbreviation) ? colony.OwnerFaction : colony.OwnerAbbreviation,
                         colony.StartingFunds);
                     faction.FactionOwnerID = faction.Id;
-                    faction.GetDataBlob<FactionInfoDB>().AutoHires = true;
-                    faction.GetDataBlob<FactionInfoDB>().NpcEconomy = colony.NpcEconomy;
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    factionInfoDB.AutoHires = true;
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    factionFactionInfoDB.NpcEconomy = colony.NpcEconomy;
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    factionInfoDB2.TaxPerPersonPerMonth = colony.TaxPerPersonPerMonth;
                     if (Pulsar4X.Factions.Ai.FactionAi.ParseProfile(colony.AiProfile) is { } aiProfile)
                         Pulsar4X.Factions.Ai.FactionAi.Attach(game, faction, aiProfile);
                     created[colony.OwnerFaction] = faction;
                 }
 
-                var info = faction.GetDataBlob<FactionInfoDB>();
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 if (!info.KnownSystems.Contains(system.ID))
                     info.KnownSystems.Add(system.ID);
 
@@ -393,8 +407,8 @@ namespace Pulsar4X.Colonies
 
         internal static void SeedMutual(Entity a, Entity b, FactionStance stance)
         {
-            var aInfo = a.GetDataBlob<FactionInfoDB>();
-            var bInfo = b.GetDataBlob<FactionInfoDB>();
+            if (!a.TryGetDataBlob<FactionInfoDB>(out var aInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!b.TryGetDataBlob<FactionInfoDB>(out var bInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (aInfo.Stances.ContainsKey(b.Id) || bInfo.Stances.ContainsKey(a.Id))
                 return;
             aInfo.Stances[b.Id] = stance;
@@ -504,8 +518,8 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// Fills every empty start post on a blueprint colony: city-hall chairs, and with <paramref name="seatHeads"/> the
-        /// industry seat and the market seat. One distinct generated civilian per post, same creation path as the old
-        /// starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
+        /// industry seat and the market seat where a Colony Admin has them. One distinct generated civilian per post, same
+        /// creation path as the old starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
         /// unassigned, so the player has someone to appoint on day one (the recruit pool is empty until the first
         /// population pass). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
         /// </summary>
@@ -518,7 +532,7 @@ namespace Pulsar4X.Colonies
                     if (seat.CommanderID >= 0)
                         continue;
                     var admin = CreateStartingCivilian(game, faction, system);
-                    var db = admin.GetDataBlob<CommanderDB>();
+                    if (!admin.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
                     seat.CommanderID = admin.Id;
                     seat.Commander = db;
                     db.AssignedTo = colony.Id;
@@ -532,14 +546,18 @@ namespace Pulsar4X.Colonies
                 return;
             }
             DateTime now = game.TimePulse.GameGlobalDateTime;
-            if (!IndustrySeat.HasHead(colony))
+            if (OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Industry) != null && !IndustrySeat.HasHead(colony))
                 IndustrySeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
-            if (!MarketSeat.HasHead(colony))
+            if (OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Market) != null && !MarketSeat.HasHead(colony))
                 MarketSeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
         }
 
         static Entity CreateStartingCivilian(Game game, Entity faction, StarSystem system)
         {
+            // A new NPC faction (a chartered company) takes a dismissed administrator from the free-agent pool first.
+            if (faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo) && factionInfo.AutoHires
+                && FreeAgentPool.ClaimForNewFaction(game, faction, DataStructures.CommanderTypes.Civilian, factionInfo.SponsorFactionId) is { } freeAgent)
+                return freeAgent;
             var adminDB = CommanderFactory.CreateAdmin(game);
             adminDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
             adminDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
@@ -580,12 +598,14 @@ namespace Pulsar4X.Colonies
         {
             var blobs = new List<BaseDataBlob>();
 
-            string planetName = planetEntity.GetDataBlob<NameDB>().GetName(factionEntity.Id);
+            if (!planetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string planetName = planetEntityNameDB.GetName(factionEntity.Id);
             NameDB name = new NameDB(planetName + " Colony"); // TODO: Review default name.
             name.SetName(factionEntity.Id, name.DefaultName);
 
             // On the surface; ColonySites.Place below moves it to a site of its own once it has its id.
-            var pos = new Vector3(planetEntity.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0);
+            if (!planetEntity.TryGetDataBlob<MassVolumeDB>(out var planetEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var pos = new Vector3(planetEntityMassVolumeDB.RadiusInM, 0, 0);
 
             blobs.Add(name);
             blobs.Add(new ColonyInfoDB(speciesEntity, initialPopulation, planetEntity));
@@ -605,9 +625,10 @@ namespace Pulsar4X.Colonies
             colonyEntity.FactionOwnerID = factionEntity.Id;
             planetEntity.Manager.AddEntity(colonyEntity, blobs);
             ColonySites.Place(colonyEntity, null, null);
-            var factionInfo = factionEntity.GetDataBlob<FactionInfoDB>();
+            if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             factionInfo.Colonies.Add(colonyEntity);
-            factionEntity.GetDataBlob<FactionOwnerDB>().SetOwned(colonyEntity);
+            if (!factionEntity.TryGetDataBlob<FactionOwnerDB>(out var factionEntityFactionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+            factionEntityFactionOwnerDB.SetOwned(colonyEntity);
 
             // Founding is L2 crust knowledge: full (exact) readings, the same as a completed ship survey.
             // Earth's start colonies go through CreateFromBlueprint and also keep full amounts.

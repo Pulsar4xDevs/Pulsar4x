@@ -6,8 +6,8 @@ using Pulsar4X.Interfaces;
 namespace GameEngine.People;
 
 /// <summary>
-/// How far a Flag Bridge / CIC can coordinate a fleet (docs/plans/bridge-levels-review.md). None is a plain Ship Bridge
-/// (the Flag Deck control of the <c>ship-command</c> template).
+/// How far a Flag Bridge can coordinate a fleet (docs/plans/bridge-levels-review.md): the Flag Deck control of the
+/// <c>ship-command</c> template (Command Room). None is a plain Command Room.
 /// </summary>
 public enum FlagReach
 {
@@ -18,10 +18,9 @@ public enum FlagReach
 }
 
 /// <summary>
-/// A Flag Bridge / CIC: the seat of a Flag Officer, who unlocks fleet goals and hub-and-spoke logistics. It is not a Ship
-/// Bridge: a part with only this attribute runs no ship, needs no captain and never counts for the wreck trigger
-/// (<see cref="Pulsar4X.Salvage.Wrecks.StateOf"/> counts <see cref="AdminSpaceAtb"/> parts only). The <c>ship-command</c>
-/// template carries one too when its Flag Deck is rated (a combined bridge).
+/// A Flag Bridge: the seat of a Flag Officer, who unlocks fleet goals and hub-and-spoke logistics. The <c>ship-command</c>
+/// template (Command Room) carries it; it does something only when the Flag Deck is rated. It does not captain the ship: that
+/// takes a Captain seat (<see cref="OfficerSeatsAtb"/>), here or in another room.
 /// </summary>
 public class FlagBridgeAtb : IComponentDesignAttribute
 {
@@ -66,5 +65,5 @@ public class FlagBridgeAtb : IComponentDesignAttribute
 
     public string AtbName() => nameof(FlagBridgeAtb);
 
-    public string AtbDescription() => "Flag Bridge / CIC: seat of a Flag Officer, for fleet goals and logistics networks";
+    public string AtbDescription() => "Flag Bridge: seat of a Flag Officer, for fleet goals and logistics networks";
 }

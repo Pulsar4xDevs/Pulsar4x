@@ -32,8 +32,8 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// The component designer's "Preview at" world: which bodies it lists, which it starts on, and the statistics rows for a part on
-    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). Purely
-    /// a design-time preview; nothing here touches the design. No ImGui, so it can be tested without a GUI.
+    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). A
+    /// design-time preview: of the design, only an auto name whose rule has {Body} or {Star} follows it. No ImGui, so it can be tested without a GUI.
     /// </summary>
     public static class TargetBodyPreview
     {
@@ -51,6 +51,23 @@ namespace Pulsar4X.Client
         /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer, drop pods or a sensor (its star).</summary>
         public static bool IsBodyDependent(ComponentDesigner designer)
             => designer.ComponentDesignProperties.Values.Any(p => p.IsEnabled && p.AttributeType != null && BodyDependent.Contains(p.AttributeType));
+
+        /// <summary>True when the design is previewed under a star the player can pick (the Light dropdown): a sensor or solar panels.</summary>
+        public static bool IsLightDependent(ComponentDesigner designer)
+            => Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } || Live<EnergySolarGenerationAtb>(designer) != null;
+
+        /// <summary>
+        /// The {Body} and {Star} of the design's name: the "Preview at" body, and the star it is previewed under (the
+        /// <paramref name="light"/> preset picked, else the body's own). Both empty for a template that does not show the picker, and
+        /// a preset is ignored for one that does not show the Light dropdown, so a pick made for another template never gets into a name.
+        /// </summary>
+        public static (string Body, string Star) NamePlaces(ComponentDesigner designer, Entity? body, int factionId, PreviewStar? light)
+        {
+            if (body is not { IsValid: true } || !IsBodyDependent(designer))
+                return ("", "");
+            string star = light != null && IsLightDependent(designer) ? light.Name : StarOf(body)?.GetName(factionId) ?? "";
+            return (body.GetName(factionId), star);
+        }
 
         /// <summary>The designer's current attribute of type <typeparamref name="T"/>, built when a fresh template has not built it yet; else null.</summary>
         public static T? Live<T>(ComponentDesigner designer) where T : class, IComponentDesignAttribute
@@ -173,7 +190,8 @@ namespace Pulsar4X.Client
             return (pos.AbsolutePosition - starPos.AbsolutePosition).Length();
         }
 
-        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: day fraction x atmosphere factor.</summary>
+        /// <summary>The share of the sunlight above the air a solar farm on the ground gets, day average: the sun up about half
+        /// the day (a colony works out its own day and night) x atmosphere factor.</summary>
         public static double SurfaceFactor(Entity body)
             => ColonyPowerProcessor.SolarDayFraction * ColonyPowerProcessor.SolarAtmosphereFactor(body);
 
@@ -189,28 +207,33 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Solar output of <paramref name="components"/> at the body: in orbit there (its distance from its own star, the star's
-        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: half a day of sun and
+        /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: full output by day, none at night, about half a day of sun, and
         /// the atmosphere factor 1 / (1 + 1.5 x pressure in atm)).
         /// </summary>
-        public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface)
+        /// <param name="light">A preset star (<see cref="SensorDesignPreview.Presets"/>) to light the panels instead of the body's own; the body still gives the air.</param>
+        public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface,
+            PreviewStar? light = null)
         {
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
             var star = StarOf(body);
             double distance = StarDistance_m(body);
-            if (star == null || !double.IsFinite(distance))
+            if (light == null && (star == null || !double.IsFinite(distance)))
             {
                 rows.Add(new PreviewRow("Solar Output", "unknown", name + " goes round no star to measure against."));
                 return rows;
             }
-            double au = distance / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
-            double space = SolarAt1AU.AtDistance(star, distance, components);
-            string starName = star.GetName(factionId);
+            double au = (light?.Distance_m ?? distance) / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
+            double space = light != null ? SolarAt1AU.Under(light, components) : SolarAt1AU.AtDistance(star!, distance, components);
+            string where = light != null ? "at " + au.ToString("0.00", Inv) + " AU from a " + light.Name + " star"
+                : "at " + name + "'s distance from " + star!.GetName(factionId) + " now (" + au.ToString("0.000", Inv) + " AU)";
+            if ((light ?? SensorDesignPreview.StarFor(body, factionId)) is { } lit)
+                rows.Add(new PreviewRow("Lit by", $"{lit.Name}, peak {lit.Peak_nm:0} nm, {lit.Flux_Wm2:0} W/m²",
+                    "A panel works best with its ideal absorption wavelength at the star's peak (\"Tune to star\"),\nand gives less under a star of another colour."));
             rows.Add(new PreviewRow(
                 "Solar Output (" + au.ToString("0.00", Inv) + " AU)",
                 double.IsFinite(space) ? Stringify.Power(space) : "unknown",
-                "What one panel absorbs in space at " + name + "'s distance from " + starName + " now (" + au.ToString("0.000", Inv)
-                + " AU), from the star's spectrum, as a ship's panels in orbit there.\nOutput falls with the square of the distance."));
+                "What one panel absorbs in space " + where + ",\nfrom the star's spectrum, as a ship's panels in orbit there.\nOutput falls with the square of the distance."));
             if (!surface)
                 return rows;
             double factor = SurfaceFactor(body);
@@ -221,7 +244,7 @@ namespace Pulsar4X.Client
                 double.IsFinite(ground) ? Stringify.Power(ground) : "unknown",
                 "Day-average output of one panel on the ground at " + name + ", as a colony works it out:\n"
                 + "in space " + (double.IsFinite(space) ? Stringify.Power(space) : "?")
-                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (half a day of sun)"
+                + " x " + ColonyPowerProcessor.SolarDayFraction.ToString("0.0", Inv) + " (sun up about half a day: full output by day, none at night)"
                 + " x " + atmosphere.ToString("0.00", Inv) + " (atmosphere: 1 / (1 + 1.5 x " + PressureAtm(body).ToString("0.00", Inv) + " atm))"
                 + " = x" + factor.ToString("0.00", Inv) + "."));
             return rows;
@@ -237,7 +260,8 @@ namespace Pulsar4X.Client
         {
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
-            double climb = SurfaceLaunch.LaunchDv_mps(body);
+            // A Spaceport is judged at the default low orbit, the Hohmann out to it included.
+            double climb = groundInstallation ? SpaceportFuel.LowOrbitDv_mps(body).Up_mps : SurfaceLaunch.LaunchDv_mps(body);
             bool air = SurfaceLaunch.HasAtmosphere(body);
             bool needsPort = SurfaceLaunch.NeedsSpaceport(body);
             double range = transfer.TransferRange_ms;
@@ -247,10 +271,12 @@ namespace Pulsar4X.Client
 
             rows.Add(new PreviewRow("Ground to low orbit", Mps(climb) + ", " + Air(body),
                 "Delta-v from " + name + "'s surface to a low orbit: its circular speed plus a tenth for gravity losses,\n"
-                + "plus 700 m/s x the square root of the surface pressure in atm.\n"
+                + "plus 700 m/s x the square root of the surface pressure in atm"
+                + (groundInstallation ? ", and the Hohmann transfer out to low orbit.\n" : ".\n")
                 + "A ship in a higher orbit adds the Hohmann transfer between the two orbits."));
 
-            bool reaches = climb <= range;
+            double rate = transfer.Bay.RateAt(climb);
+            bool reaches = rate > 0;
             if (groundInstallation)
             {
                 rows.Add(new PreviewRow("Reaches orbit", (reaches ? "yes, " : "no, ") + rangeText,
@@ -275,9 +301,16 @@ namespace Pulsar4X.Client
                     Verdict(lifts)));
             }
 
-            double rate = reaches ? transfer.TransferRate_kgs : 0;
             rows.Add(new PreviewRow("Transfer rate", reaches ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
-                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."));
+                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."
+                + (transfer.RatedDv_ms > 0
+                    ? "\nIts rated " + transfer.TransferRate_kgs.ToString("0.###", Inv) + " kg/s is at " + Mps(transfer.RatedDv_ms)
+                      + ": a nearer orbit takes less fuel, so each launch carries more\n(up to "
+                      + (transfer.MaxPayloadKg / 1000).ToString("0", Inv) + " t, all a launch vehicle holds); a further one less."
+                    : "")));
+            if (transfer.RatedDv_ms > 0)
+                rows.Add(new PreviewRow("Max range (1 kg)", Mps(range),
+                    "The delta-v from the ground at which a launch carries only 1 kg; nothing goes further. The same on every world."));
 
             // Cargo drop pods 1219: where the shuttles cannot land, cargo packed in drop pods still goes down from low orbit.
             if (!groundInstallation)
@@ -356,19 +389,23 @@ namespace Pulsar4X.Client
             return rows;
         }
 
+        /// <summary>The designer's input for the wavelength its solar panels absorb best, or null (a prefab's is fixed).</summary>
+        public static ComponentDesignProperty? SolarWavelength(ComponentDesigner designer)
+            => designer.ComponentDesignProperties.TryGetValue("Ideal Absorption Wavelength", out var wavelength) && wavelength.IsEnabled ? wavelength : null;
+
         /// <summary>All the preview rows for the part being designed, at <paramref name="body"/>.</summary>
-        /// <param name="sensorStar">For a sensor: a preset star to light the reference targets instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
-        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? sensorStar = null)
+        /// <param name="light">For a sensor or solar panels: a preset star to light them instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
+        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? light = null)
         {
             var rows = new List<PreviewRow>();
             if (Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } receiver)
-                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, sensorStar));
+                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, light));
             bool onGround = designer.GetActiveMountTypes().Contains(ComponentMountType.PlanetInstallation);
             if (Live<EnergySolarGenerationAtb>(designer) is { } panel)
             {
                 var design = new ComponentDesign();
                 design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
-                rows.AddRange(SolarRows(body, factionId, new[] { (design, 1) }, onGround));
+                rows.AddRange(SolarRows(body, factionId, new[] { (design, 1) }, onGround, light));
             }
             if (Live<CargoTransferAtb>(designer) is { } transfer)
                 rows.AddRange(TransferRows(body, factionId, transfer, onGround));

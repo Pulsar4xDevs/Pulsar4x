@@ -24,7 +24,7 @@ namespace Pulsar4X.Client
         public byte Blu = 0;
         byte alpha = 100;
         //SDL.SDL_Point[] _drawPoints = new SDL.SDL_Point[2];
-        private Vector2[] _bezierCurve;
+        private Vector2[] _bezierCurve = null!;
         SDL.FPoint[] _bezierDrawPoints = new SDL.FPoint[10];
         public WarpMovingIcon(Pulsar4X.Api.WarpMovingView warp, IPosition position,
             IPosition? targetParentPosition) : base(new Vector3())
@@ -78,10 +78,13 @@ namespace Pulsar4X.Client
             var rpos = camera.ViewCoordinateV2_m(_currentRelativeEndPoint);
             _drawPoints[2] = new SDL.SDL_Point(){x = (int)rpos.X, y = (int)rpos.Y};
             */
+            const double maxCoord = 1e6;
             for (int index = 0; index < _bezierCurve.Length; index++)
             {
                 var pos = camera.ViewCoordinateV2_m(_bezierCurve[index]);
-                _bezierDrawPoints[index] = new SDL.FPoint(){ X = Convert.ToInt32(pos.X), Y = Convert.ToInt32(pos.Y)};
+                float x = double.IsFinite(pos.X) ? (float)Math.Clamp(pos.X, -maxCoord, maxCoord) : 0f;
+                float y = double.IsFinite(pos.Y) ? (float)Math.Clamp(pos.Y, -maxCoord, maxCoord) : 0f;
+                _bezierDrawPoints[index] = new SDL.FPoint() { X = x, Y = y };
             }
         }
 

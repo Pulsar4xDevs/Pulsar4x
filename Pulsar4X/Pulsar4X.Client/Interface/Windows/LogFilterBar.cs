@@ -38,7 +38,7 @@ namespace Pulsar4X.Client
                 if (ImGui.SmallButton("Clear filters##" + id))
                     filter.Clear();
                 ImGui.SameLine();
-                ImGui.TextDisabled($"Showing {shown} of {total}");
+                PlainText.Disabled($"Showing {shown} of {total}");
             }
 
             for (int i = 0; i < LogFilter.Categories.Length; i++)
@@ -55,7 +55,7 @@ namespace Pulsar4X.Client
                         filter.Hidden.Add(category);
                 }
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(LogFilter.Tooltip(category));
+                    PlainText.Tooltip(LogFilter.Tooltip(category));
             }
         }
     }

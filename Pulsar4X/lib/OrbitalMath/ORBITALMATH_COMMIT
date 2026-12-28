@@ -1,5 +1,4 @@
 repo: https://github.com/Pulsar4xDevs/OrbitalMath
-commit: e59db4ba0a20b3af89f22eaec958a2e7ef78bd64
-subject: GetStateVectors3D: 3D state velocity; flat GetStateVectors no longer mirrors a retrograde orbit
-built: Release, Deterministic, source embedded in the pdb, with the flags of tools/update-orbitalmath.sh (built by hand: the csproj is at the OrbitalMath root, the script looks in Pulsar4X.Orbital/)
-note: local, unpushed commit on OrbitalMath branch ada-burn-heading-1222b (parent 6672522); not on GitHub yet
+commit: ddc86acb1c0099b5292f6a4c0a7d9568a9ce9792
+subject: Merge origin/main (project layout and CI) with .NET 10 and orbital math fixes
+built: Release, Deterministic, source embedded in the pdb, by tools/update-orbitalmath.sh

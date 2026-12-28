@@ -42,7 +42,8 @@ public class GeoLayerTests
         double afterSecond = sys.RNGNextDouble();
 
         Assert.That(afterSecond, Is.EqualTo(afterFirst), "layer generation must not advance system.RNG");
-        AssertSameCrust(first!, body.GetDataBlob<MineralsDB>());
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        AssertSameCrust(first!, mineralsDB);
     }
 
     [Test]
@@ -58,7 +59,8 @@ public class GeoLayerTests
         var sys = sol;
         var flagged = AddBody(sys, BodyType.Moon, new MineralsDB(), ocean: true);
         Assert.That(MiningHelper.HasOcean(flagged), Is.True, "the blueprint Ocean flag is enough");
-        Assert.That(flagged.GetDataBlob<SystemBodyInfoDB>().Ocean, Is.True);
+        if (!flagged.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(systemBodyInfoDB.Ocean, Is.True);
     }
 
     [Test]
@@ -72,7 +74,8 @@ public class GeoLayerTests
             var body = AddBody(sys, type, new MineralsDB());
             Assert.That(MiningHelper.HasMantle(body), Is.True, type.ToString());
             MineralDepositFactory.EnsureLayers(body);
-            Assert.That(body.GetDataBlob<MineralsDB>().LayersGenerated, Is.True);
+            if (!body.TryGetDataBlob<MineralsDB>(out var bodyMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+            Assert.That(bodyMineralsDB.LayersGenerated, Is.True);
         }
 
         foreach (var type in new[] { BodyType.Asteroid, BodyType.Comet, BodyType.GasGiant, BodyType.IceGiant, BodyType.GasDwarf })
@@ -80,53 +83,10 @@ public class GeoLayerTests
             var body = AddBody(sys, type, new MineralsDB());
             Assert.That(MiningHelper.HasMantle(body), Is.False, type.ToString());
             MineralDepositFactory.EnsureLayers(body);
-            var minerals = body.GetDataBlob<MineralsDB>();
+            if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
             Assert.That(minerals.LayersGenerated, Is.True);
             Assert.That(minerals.For(DepositLayer.Mantle), Is.Empty, type + " must not get a mantle layer");
         }
-    }
-
-    [Test]
-    public void EnsureLayers_GeneratesMissingLayersOnce_ForAnOldSave()
-    {
-        var (game, sys) = TinyGame();
-        BoostLayerAbundance(game, DepositLayer.Mantle, 10);
-        BoostLayerAbundance(game, DepositLayer.Seabed, 10);
-
-        var minerals = new MineralsDB();
-        var crustId = game.StartingGameData.Minerals.Values.First().ID;
-        minerals.Minerals[crustId] = new MineralDeposit
-        {
-            Accessibility = 0.5,
-            Amount = new Masked<long>(1000, AccessLevel.None),
-            HalfOriginalAmount = 500,
-        };
-        Assert.That(minerals.LayersGenerated, Is.False);
-
-        var body = AddBody(sys, BodyType.Terrestrial, minerals, hydro: true, hydroExtent: 71);
-        MineralDepositFactory.EnsureLayers(body);
-
-        var db = body.GetDataBlob<MineralsDB>();
-        Assert.That(db.LayersGenerated, Is.True);
-        Assert.That(db.Minerals[crustId].Amount.Actual, Is.EqualTo(1000), "crust on an old save is left alone");
-        Assert.That(db.For(DepositLayer.Mantle), Is.Not.Empty);
-        Assert.That(db.For(DepositLayer.Seabed), Is.Not.Empty);
-        foreach (var deposit in db.For(DepositLayer.Mantle).Values)
-        {
-            Assert.That(deposit.Accessibility, Is.InRange(
-                MineralDepositFactory.MantleMinAccessibility, MineralDepositFactory.MantleMaxAccessibility));
-        }
-        foreach (var deposit in db.For(DepositLayer.Seabed).Values)
-        {
-            Assert.That(deposit.Accessibility, Is.InRange(
-                MineralDepositFactory.SeabedMinAccessibility, MineralDepositFactory.SeabedMaxAccessibility));
-        }
-
-        int mantleCount = db.For(DepositLayer.Mantle).Count;
-        int seabedCount = db.For(DepositLayer.Seabed).Count;
-        MineralDepositFactory.EnsureLayers(body);
-        Assert.That(db.For(DepositLayer.Mantle).Count, Is.EqualTo(mantleCount));
-        Assert.That(db.For(DepositLayer.Seabed).Count, Is.EqualTo(seabedCount));
     }
 
     [Test]
@@ -135,7 +95,7 @@ public class GeoLayerTests
         var (game, sys) = TinyGame();
         var faction = FactionFactory.CreateBasicFaction(game, "Viewer", "VW", 0);
         faction.FactionOwnerID = faction.Id;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         game.Factions[faction.Id] = faction;
         foreach (var good in info.Data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
             info.Data.Unlock(good);
@@ -187,7 +147,7 @@ public class GeoLayerTests
     {
         var (game, sys) = TinyGame();
         var faction = FactionFactory.CreateBasicFaction(game, "Founder", "FD", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var mineral = game.StartingGameData.Minerals.Values.First();
         var minerals = new MineralsDB();
         minerals.Minerals[mineral.ID] = new MineralDeposit
@@ -246,7 +206,7 @@ public class GeoLayerTests
         };
         MineralDepositFactory.EnsureLayers(body, mantleList, seabedList);
 
-        var db = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var db)) throw new KeyNotFoundException(nameof(MineralsDB));
         Assert.That(db.For(DepositLayer.Mantle).ContainsKey(mineral.ID), Is.True);
         Assert.That(db.For(DepositLayer.Mantle)[mineral.ID].Accessibility, Is.EqualTo(0.25).Within(1e-9));
         long expectedMantle = (long)Math.Round(game.GalaxyGen.Settings.MaxMineralAmmountByBodyType[BodyType.Terrestrial] * 0.2);

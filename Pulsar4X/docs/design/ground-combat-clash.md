@@ -1,0 +1,396 @@
+# Ground combat: one clash
+
+A clash is one window of a ground battle: 48 beats of 5 minutes, so 4 hours. `ClashRunner.Run` fights one and gives a report. What goes on
+round it, from day to day and in the running game, is in [battles, armies and strikes from orbit](ground-combat-battle.md).
+
+Code: `GameEngine/GroundCombat/`. Numbers: `Clash` in the `GroundCombatRules` of `GameData/basemod/groundCombat.json`, and the gun values
+on the components there. What a hit does comes from the [duel tables](ground-combat-tables.md). Tests: `Pulsar4X.Tests/GroundCombat/`.
+
+## The pieces
+
+| Type | What it is |
+|---|---|
+| `BattleTerrain` | 6 x 4 km in cells of 50 m: height, kind of ground, regolith depth, cover |
+| `GroundGroup` (mod data) | What moves: a rifle section of 10, a tank squad of 3, a gun, a column of 4 trucks, or a mix such as a scout tank with two heavy ones |
+| `GroupState` | A group before and after a clash: members and their conditions, place, suppression, morale and mood, digging, ammunition |
+| `ClashSetup` | The seed, the clash's number in the battle, terrain, air density, objective and two sides |
+| `ClashReport` | Both sides at the start and end, and every event between. The events applied to the start give the end |
+| `ClashLog` | The report as text |
+
+The terrain takes ground, broad height and regolith from the body's surface at the site. The battle's seed adds a ridge, small folds and
+patches of cover, and leaves open ground on both sides of the ridge. The cells are kept, not the seed, so a later change of the generator
+does not alter a battle under way.
+
+## A beat
+
+1. **Arrivals and strikes.** Groups enter in their beat. `ClashSetup.Strikes` is asked for landings, and told where each side's spotters
+   call for one, first on what a [forward observer](#artillery-and-forward-observers) sees. A landing suppresses who is near, kills people
+   and stops vehicles close by, friend and enemy alike. Digging in helps, and after the first one those in the open spread out.
+2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
+   nearest a flank march turn on it, unless they are suppressed. Then those under fire who need it hide in [smoke of their own](#who-lays-smoke-and-when).
+3. **Spotting.** By range, size, optics, cover, smoke, movement and firing, along a line of sight over the terrain. See [below](#spotting).
+4. **Movement.** All at once, a cell's length at a time, as fast as [the ground](#going-over-the-ground) lets them.
+5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
+   from the duel table for the side it met and its speed there. Artillery lobs its shells at what others see instead.
+6. **Suppression, then morale.** Every round adds suppression, hit or miss. Suppressed at 35: half speed and half fire. Pinned at 70: no
+   movement and a quarter of the fire. It falls by 10 in a beat without incoming fire. Then morale, below.
+
+Digging in goes from level 0 to 3 while a group holds still, helps only in the 90° arc in front, and is lost by moving or turning.
+
+## Spotting
+
+A group is seen with a chance of 1 minus its distance over a range. That range is `SpotRangeM` (1200 m) times:
+
+- **its visibility.** A soldier is 1. A vehicle is its area, front and side averaged, over `SpotAreaM2`, to the power `SpotAreaPower`, times the
+  `SpottedShare` of its components: less than 1 for a low hull, more for a tall one. So the anti-tank gun is at 1.5, the light scout tank
+  1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
+- **the sight of who looks.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25, scout optics 1.7, a forward observer
+  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts.
+- 0.5 for standing still, 2.5 for having fired, and less in cover;
+- what [smoke](#smoke-and-sight) on the way leaves of it.
+
+A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
+
+## Going over the ground
+
+Running gear says what kind it is (`Mobility` on the component): `Wheels`, `HalfTrack`, `Tracks`, `Legs` or `Hover`. Soldiers go on `Feet`, and so does a gun or
+vehicle without running gear. In the game data tanks and troop carriers have tracks, trucks and guns have wheels, and nothing has the other three yet.
+`Clash.Mobility` has the share of its full speed that each keeps, by kind of ground (`GroundGoing.Share`):
+
+| Ground | Feet | Wheels | HalfTrack | Tracks | Legs | Hover |
+|---|---|---|---|---|---|---|
+| Road (for later: there are none yet) | 1 | 1.3 | 1.15 | 1 | 0.9 | 1.2 |
+| Lowland | 1 | 1 | 1 | 1 | 1 | 1.1 |
+| Regolith | 0.9 | 0.7 | 0.85 | 0.95 | 0.9 | 1 |
+| Sand | 0.8 | 0.45 | 0.7 | 0.85 | 0.8 | 1 |
+| Rock | 0.85 | 0.5 | 0.7 | 0.85 | 1 | 0.6 |
+| Ice, sea ice | 0.7 | 0.5 | 0.65 | 0.8 | 0.75 | 0.9 |
+| Woods | 0.8 | 0.4 | 0.6 | 0.7 | 0.85 | 0.3 |
+| `ClimbSlowdown` | 3.5 | 7 | 5 | 4 | 2 | 6 |
+
+- **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
+- **Soft ground** slows a vehicle that presses hard on it, and one with wide tracks less ([ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit)).
+- **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
+- **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
+  running gear is lost keeps its kind and slows the group down as before.
+- **Sea, lava and cloud** nobody crosses: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
+  kind and for data without the table, such as saves from before there was one.
+
+The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
+
+## Artillery and forward observers
+
+A gun with `Indirect` lobs its shells over hills. A group in which at least half of the armed members have one for a main gun is artillery.
+The numbers are on the gun and in `Clash.IndirectFire`.
+
+- **It stays in the rear.** It starts `BehindLineM` (800 m) behind its army's line. In an attack it fires from its own side of the
+  objective, never nearer to it than `StandOffM` (1500 m). It neither assaults nor flanks, and digs in where it stands.
+- **It shells any enemy its side has spotted**, in sight of it or not, from `MinRangeM` to `RangeM` (600 to 8000 m for the howitzer), and only when it
+  has not moved in the beat.
+- **Each shell comes down by itself**, `ScatterM` (100 m) off in each direction by a normal spread, and does what a strike from orbit with
+  its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D. A shell whose
+  fragments reach further than its blast kills people that far, but counts by its `DugInShare` against those who are dug in, and stops vehicles
+  only by its blast. A gun that has both kinds lobs the one that does most to the target it has picked.
+- **It is never called down near friends.** No target is nearer than `Strike.DangerCloseM` (200 m) plus the scatter to a group of its own side,
+  and neither is the point the shells are aimed at.
+- **Overrun, it fires straight** at an enemy that it sees within `DirectRangeM` (1000 m), like any other gun and by the duel tables.
+
+A **forward observer** is a group with a member still in the fight whose equipment has `Observer`. It directs fire at an enemy as long as it sees that enemy
+itself and is not pinned, running or gone. What it directs:
+
+| | With an observer | Without |
+|---|---|---|
+| Who is shelled | enemies an observer sees go first | any that is spotted |
+| Artillery scatter | 35 % (`ObservedScatterShare`) | 100 % |
+| Artillery rate of fire | full | half (`UnobservedFireShare`) |
+| Time in which a moving enemy gets away | half (`ObservedLeadLagShare`): the observer leads it | all of it |
+| Strikes from orbit | 35 % of the scatter, aimed half a beat behind the enemy | the usual scatter, aimed where it was a beat ago |
+
+A group that is mostly observers never marches round a flank. In an attack it goes forward only until it sees an enemy within `ObserveFromM`
+(900 m), and on to the high ground of the objective when it sees none.
+
+### Moving targets
+
+Fire comes down where the target was when it was called for. For artillery that is `FireDirectionDelayS` (90 s) and the flight of the shell, its
+distance over the gun's `FlightSpeedMs` (250 m/s): 102 s at 3 km. For a strike from orbit it is one beat. So the aim point lies behind the
+target, on the straight line of its last beat and never before the start of it. A target that stood still is hit where it is.
+
+| Target on open lowland, at 3 km | Artillery, with an observer | Without | Strike from orbit, with an observer | Without |
+|---|---|---|---|---|
+| Infantry, 0.8 m/s | 41 m behind | 82 m | 120 m | 240 m |
+| Vehicles, 1.6 m/s | 82 m behind | 163 m | 240 m | 480 m |
+
+Rough ground, climbs and suppression slow a group down, and shorten that.
+
+### What it is worth
+
+In 200 even battles with these groups added:
+
+| Extra groups | Red wins | If shells took no time | Shellings directed | Blue's losses to artillery |
+|---|---|---|---|---|
+| none | 48.0 % | 48.0 % | | |
+| Red 1 battery | 53.5 % | 57.5 % | 0 % | 10.3 % |
+| Red 1 battery, 1 observer team | 75.5 % | 77.5 % | 33 % | 25.4 % |
+| Red 2 batteries | 66.0 % | 64.5 % | 0 % | 21.1 % |
+| Red 2 batteries, 2 teams | 94.5 % | 96.5 % | 57 % | 31.5 % |
+| Red 2 teams | 67.5 % | 67.5 % | | |
+| Red 1 tank squad | 73.0 % | 73.0 % | | |
+| both 2 batteries, 2 teams | 52.0 % | 46.5 % | 63 % | 42.3 % |
+
+These numbers are from before smoke hid anybody, and have not been taken again. With 200 battles a difference of a few points is chance. The time to target changes little because most shells fall on those who stand still: with 2
+batteries and 2 teams, 22 % of the directed rounds and 28 % of the others go to a target that moved in the beat.
+
+## Guided missiles
+
+A gun with `Profiles` fires guided missiles. For each target the crew takes the way that is worth most of those it has:
+
+- **Direct**, like any other round.
+- **Top attack.** It comes down on the roof: neither the crest nor what the target has dug hides it, and the hit is of the roof row of the duel table.
+- **Bunker buster.** Digging in counts `Strike.BunkerBusterLevels` less.
+
+The `guided-missile-launcher` has all three, 2500 m of range and three missiles a gunner. A `guided-missile-team` at 1200 m from three tanks knocks out 1.4 of them from above
+and 0.1 straight ahead. What missiles [from orbit](ground-combat-battle.md#missiles-from-orbit) do is alike.
+
+## Lasers and smoke
+
+A round with a `Beam` is a pulse of light: it does not drop or slow down, but air takes 10 % of it in a kilometre (as much less as the air is thinner), and smoke far more.
+
+**How much gets through** is a curve in the data, `Clash.Smoke.BeamShare`, with straight lines between its points:
+
+| Smoke | 0 | 20 | 40 | 60 | 80 | 100 |
+|---|---|---|---|---|---|---|
+| Energy left | 100 % | 72 % | 45 % | 22 % | 8 % | 2 % |
+
+The duel table has a laser's hits at the three shares of its energy that a bullet has of its speed. A hit in between is drawn from the row above or below, the nearer one the oftener,
+and below the last row fewer hits do anything (`GroundBeams`). So a laser weakens evenly: first it no longer goes through armour, then it does nothing.
+
+**Smoke on the field** is 0 to 100 in each cell of 50 m, and 200 m of it (`DepthM`) count as much as a room full. It comes from
+
+- blasts: shells and strikes, by the cube root of their charge;
+- burning vehicles, 25 a beat for an hour;
+- smoke shells, and the smoke that units hide themselves with. [Who lays it, and when](#who-lays-smoke-and-when), is below.
+
+A beat keeps 70 % of it. Below 0.01 kg/m³ of air none hangs, so on the Moon lasers are at their best, and nobody can hide in smoke.
+
+A `laser-section` of ten has rifles of 100 kJ a pulse, 12 a beat to 1000 m. One hit is about as good as one of a rifle bullet, on the unarmoured and on rifle plates.
+
+### Smoke and sight
+
+Smoke also hides who is in it or behind it. All that lies on the straight line between two groups counts, and 100 m of it (`SightDepthM`) hide as much as a room full. It works both ways.
+
+- **Thin smoke** shortens the range from which a group is spotted (the curve `SightShare`: 70 % is left at 20, 40 % at 40). A group that is spotted already stays spotted.
+- **Thin smoke spoils the aim** of every gun that is aimed straight. In smoke of 100 only `HitShare` (30 %) of the hits would be left, as with `SmokeHitShare` in a room; in less smoke, more.
+- **Thick smoke**, from `BlocksSightAt` (60) on, cuts the line of sight. A group that no enemy sees any more is no longer spotted. Nobody aims at it, artillery does not shell it and no forward observer
+  directs fire at it, until the smoke thins out or somebody gets round it. The log says "is lost from sight in the smoke".
+
+Lasers lose power in smoke as before, on top of this. A mod whose smoke rules lack these numbers keeps smoke that hides nobody.
+
+### Thermal sights, and smoke that hides heat
+
+This is ready for later technology. The game data have neither yet; a mod needs only two values in its data, and no code:
+
+- **`SmokeSeeThrough`** on an item of equipment, from 0 (the default: eyes, and optics that only magnify) to 1. It is the share of ordinary smoke that a thermal sight sees through. With 0.8, smoke of 50
+  is to it as smoke of 10. It counts for spotting, for keeping an enemy in sight, for directing artillery and for the aim. The best item in a group counts.
+- **`BlocksThermal`** on a round that makes smoke, be it a shell, a grenade or a discharger's. False (the default) is ordinary smoke, true is multispectral smoke. That one hides from thermal sights as
+  well as from eyes.
+
+Each cell keeps the two kinds apart, so both can hang in one place. Together they count as 100 at most. Lasers are weakened by both alike. The playback says how much of the smoke hides from thermal
+sights, and the unit designer says what an item or a round does.
+
+### Who lays smoke, and when
+
+**Artillery with smoke shells** (`AlsoFires`) that stood still in the beat lays them
+
+- **before an enemy who could stop an advance.** It covers groups that assault or go round the flank, transports with soldiers too, while they cross ground with less than `OpenCover` (30 %) of cover. The enemy
+  has to be spotted and able to hit them with guns that are aimed straight, from where they are or almost. The smoke comes down `ScreenAheadM` (50 m) before that enemy, up to `ScreenShells` (9) shells a beat. Each
+  battery takes one enemy, the most dangerous first (`ClashState.PlanScreens`);
+- **on groups with lasers**, as before.
+
+It lays none where there is more than `EnoughSmoke` (60) already, and no screen with friends within `Strike.DangerCloseM` of the enemy. Nor does it hide an enemy whom its side outguns: one that loses `OutgunnedAt` (2)
+times the share of its group to the side's direct fire that it could take from those who advance. Then the guns want to see it. Otherwise it fires high explosive.
+
+**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The riflemen of the game data have the grenades,
+and the tank and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
+
+- is pulling back, in good order or not; the smoke stays between it and the enemy; or
+- is pinned or shaken in the open, with nothing dug and less than `OpenCover` of cover; or
+- is a transport whose soldiers get out in this beat.
+
+It uses no more than fills the place with smoke, and none where there is more than `EnoughSmoke`. Getting in needs none: soldiers get into transports only at the start of a clash and away from the enemy. Each item holds
+one charge (`SelfSmokeCharges`), so a section of ten has enough for two times and three tanks for one and a half. Trucks do not bring new ones in a clash; they come with the ammunition between clashes.
+
+One charge, because of what it does to battles. With the coarse tables, a frontal attack on a dug-in position took it 16 times in 100 with smoke that hides nobody, and 22 times with one charge each. With two
+charges it was 45 times: whoever was pinned hid until he could go on. Going round the flank took it about 20 times in all three.
+
+## Mixed groups
+
+A group of several designs moves as fast as its slowest [on that ground](#going-over-the-ground). An enemy aims at one of the designs in it, by what its round is worth against that
+one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
+people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
+`ResupplyWithinM`. Nobody goes to others with supplies: those who are short [come for them](#supplies-in-a-clash).
+
+## Supplies in a clash
+
+Groups without guns (supply columns, medics, mechanics, emptied troop trucks) keep out of the fire, and those who are short of ammunition go back to the trucks. The code is
+`ClashState.KeepBack` and `PlanTrips`, the numbers are `Clash.Supply`.
+
+**Where trucks stay.** Behind means towards the edge of the map that their army came from.
+
+- `BehindLineM` (600 m) behind the rearmost group of their army's fighting line. Artillery, anti-aircraft guns, groups that are shaken, running or cannot move, and groups away for
+  ammunition are not part of the line.
+- `ReachMarginM` (200 m) beyond the range of every known enemy who could see them there. One behind a hill or a wood counts only up to `ContactM` (800 m). If the place straight behind
+  the line is not safe, they look further back and up to 400 m to each side.
+- Never nearer to the objective than 1000 m (`ContactM` and the margin) until an attack has taken it.
+- They go back when the line does, when an enemy comes into reach, and at least `FallBackM` (500 m) when they are fired on, but not off the map. If nowhere is safe, they take the place that is
+  least within the enemy's reach.
+- They follow a line that has gone on by `MoveUpM` (400 m), after `MoveUpQuietBeats` (6) beats without fire or falling back, and when nobody is on the way to them. Only those with supplies do.
+
+**Who goes back to them.** A group with less than `ResupplyBelow` (40 %) of all its ammunition, by weight, and no supplies of its own. A tank that is only out of one kind of shell stays.
+
+- It goes to the nearest truck with something for it, tops up within `ResupplyWithinM` (100 m), and returns: an attacker to its task, a defender to its post. A trip goes on until it has ammunition,
+  runs, or no truck has any left.
+- A gun in the rear may have the truck in front of it or beside it. It goes there, as that place is safe, and the log says so instead of "falls back".
+- No more than a third of a side's fighting groups (`MostAwayShare`) are away at once, those with least left first. One always may go.
+- Nobody sets out who is pinned, running, broken or leaving, or whose way leads past an enemy: within `ContactM` of him and to less than half the distance.
+- The others do not wait for those who are away.
+
+Trucks and groups with supplies still give to whoever is beside them and has less than 40 % of any one round.
+
+## Transports
+
+A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and 10 seats, in
+groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `Ride` and `BailOut` what comes of it, and the numbers are in `Clash.Transport`.
+
+- **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides.
+- **They sit in it from the start** when their army attacks or has orders to leave, and the transport is within `MountWithinM` (1000 m) and no enemy within `DismountFromEnemyM`. Defenders
+  stay in their trenches. Nobody gets in again in the same clash.
+- **Riding**, they are not on the map: nobody sees them, shoots at them or is shot at by them. Only what happens to their vehicles counts. The transport takes over their task and way, goes at
+  its own speed and does not wait for those on foot.
+- **They get out** when a known enemy is within `DismountFromEnemyM` (900 m) or bars the way, in cover of `DismountInCover` with one within `CoverFromEnemyM` (1500 m), `DismountFromObjectiveM` (600 m) from the
+  objective, when the transport is damaged or its suppression reaches `DismountAtSuppression` (25), or when it cannot go on or gives way. The transport stops for that beat, and they
+  stand `DismountGapM` (30 m) beside it. On the way home they stay in it.
+- **Then** a transport with a gun stays `SupportBehindM` (150 m) behind those it brought and fires over them. One without goes back until it is `PullBackM` (1500 m) from the objective and from every enemy
+  it knows of.
+- **A vehicle knocked out with people in it** costs each of them a chance of `LossChance` (30 %) to be out as well and `HurtChance` (20 %) to be wounded; when it blows up, `BlownUpLossChance` (80 %) to be out. The whole group
+  gets out there, with `BailOutMorale` (10) less morale on top of that for its losses, and `BailOutSuppression` (40) more suppression. The hits on them follow their `GroupBailedOut` event. They cannot be
+  fired again in 3D: the shot was at the vehicle.
+
+A clash without transports has the same chances as before there were any.
+
+## Shells and machine guns
+
+A gun has the round it is made for and others it `AlsoFires`. An ammunition component says which round it holds. A design can have several
+guns; one marked `Secondary` can be lost without the vehicle counting as disarmed. In each beat, each kind of gun of a group picks its
+target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and [trucks](#supplies-in-a-clash) have more of them.
+
+The tank carries, for its 75 mm gun, 30 sabot, 15 high-explosive and 15 fragmentation shells, and 1200 rounds for a machine gun beside it:
+
+| Round | For | What it does |
+|---|---|---|
+| Sabot | vehicles | Disables a tank with 29 % of hits from ahead and 57 % from the side, close by |
+| High explosive | people dug in, and rooms | Burst: 0.0035 fragment hits per m² shown and a blast of 0.8 kg, together 0.0063; 60 % of that at level 2. Suppresses most |
+| Fragmentation | people in the open | Burst: 0.012 hits per m²; 20 % at level 2 |
+| Machine gun | people to 900 m | Mostly suppression |
+
+Solid armour-piercing shot is still there: the anti-tank gun fires only that, and a tank with `shell-rack-75mm` can too.
+
+A `Burst` hits each member of the target group by chance, and each hit draws from the duel table of its fragment (`shell-fragment`). The
+shell itself is a solid body to the damage engine: its charge does nothing to armour it hits directly.
+
+**High explosive is for the assault, fragmentation for the defence.** `GroundBursts` has how far each reaches, for battles, fights inside and the
+kit designer alike:
+
+- The **blast radius** is 3 m times the cube root of `BlastKg`. A shell fired straight counts with a third of that circle (`Strike.DirectBlastShare`),
+  because a blast falls off on the way to its edge, and is added to the fragments: a fragment stands for it on one person.
+- The **fragment radius** is `FootprintM` (30 m) times the root of `HitsPerM2`: the circle in which everybody in full view would have to be hit, for as many hits.
+- A 75 mm fragmentation shell reaches 3.3 m in the open and 1.0 m against people dug in to level 3, a high-explosive one 2.4 m and 1.7 m.
+
+In a room the walls add to the blast: see [shells inside](ground-combat-interiors.md#shells-that-burst-inside).
+
+Nine tanks on four rifle sections for half an hour: with solid shot 0.18 people out in the open and 0.05 dug in to level 2, with shells 1.09 and 0.31.
+
+## Medics and mechanics
+
+A unit with `MedicalCare` is a medic, one with `RepairSkill` a mechanic. The numbers are `Care` in the `Clash` rules, the code is `GroundCare`.
+
+- **Nobody they save comes back in the same clash.** Of those who would be lost, up to half get the condition `Stabilised` on top of `Out`: they
+  are out of the clash like the dead, but [come back later](ground-combat-battle.md#between-clashes). A vehicle that blew up is beyond saving. One
+  that is saved does not burn and leaves no wreck.
+- **How many** hangs on the care of the group against its people (medics) or its vehicles (mechanics). With `x` the one divided by the other, 1 at
+  most, the coverage is `1 - (1 - x)²`, so the first medic does most. The other groups of its side that do not run add up to 40 % of what is lacking.
+- Only a person who is not hurt can look after others, or a vehicle that is not out, and nobody looks after themselves.
+- **Morale.** Losses cost up to 35 % less: of people with medics, of vehicles with mechanics.
+- The chance has a random stream of its own, so a clash without medics and mechanics goes as it always did.
+
+## Morale
+
+Each group has morale from 0 to 100, and a mood that follows from it:
+
+| Mood | When | What it does |
+|---|---|---|
+| Steady | 60 or more | |
+| Shaken | below 60 | does not go forward, fires three quarters |
+| Routing | below 30 | runs home, does not fire. Rallies to shaken at 45 |
+| Broken | below 5, or half of its members out | leaves the battle for good |
+
+What changes it in a beat:
+
+- **Losses.** 100 times the share of the group lost in the beat, plus 350 times the square of that share. So four men of ten cost 96 when
+  they go at once and 54 one by one. Someone hurt, or a vehicle that lost its gun or tracks, counts for 0.3.
+  [Medics and mechanics](#medics-and-mechanics) make it cost up to 35 % less.
+- **Down:** pinned 4, suppressed 1, all fire from the side 2, all fire from behind 4 (part of the fire, part of it), and 2 for each
+  neighbour within 300 m that runs, up to three.
+- **Up:** a steady neighbour 0.3, each dug-in level 0.2, being steady 0.2, a beat without fire 0.5. A routing group gets 6 a beat once
+  nobody has shot at it for two beats.
+
+A group that gives up goes back the way it came, but skips the points of its way that lie further from its own edge than it is itself. So no
+group ever retreats towards the enemy's edge, not even one that had marched round behind the enemy (`RetreatTests`).
+
+An army withdraws when the average morale of the groups that came able to fight is below 30. Those that rout, are broken or have left
+count as 0. This replaces slice 2's fixed limit of half the groups.
+
+## The same seed gives the same clash
+
+In each step a group reads what all groups were at the start of it and writes only its own results. The results are then applied together
+in order of group id. Every group has its own random stream for each beat, from the battle's seed, the clash's number, the beat and the
+group's number in the battle, never an entity id. A test runs the groups in reverse order and expects the same report.
+
+## Acceptance, 24 December 2026
+
+Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squads, 2 anti-tank guns and 4 trucks a side:
+
+| Test | Target | Result |
+|---|---|---|
+| C1 flanking | objective taken at least 1.5 times as often as from in front | 52.0 % against 3.5 % |
+| C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
+| C3 losses | under 15 % out in the median even fight | 14.0 % |
+| C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
+| C5 time | 120 groups in under 50 ms | 29 ms |
+
+These are first values, set by trying them out. What was learnt on the way:
+
+- **Compare on more than 200 seeds when tuning.** One set of slice 2's values passed C2 on seeds 1 to 200 and failed it on 800 others.
+- **With morale, an attack without suppression hardly ever succeeds.** The defenders are never pinned, so they never run. C2 therefore
+  compares how many attacks more succeed, and how many times as often only when at least 5 % of the frontal ones do.
+- **A frontal attack needs numbers.** At even odds, over 2 km of open ground, shells and machine guns stop nearly all of them (with
+  morale but only solid shot 17 % succeeded). At two to one 97 % succeed.
+- **A sabot that beats the front as easily as the side ends flanking.** At 1100 m/s it did, and C1's flanking fell to a third.
+- **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
+- **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
+  digging in then helps little. The test uses lines within each other's arc, and no trucks.
+
+## Known limits
+
+- With Simple's coarse tables flanking brings nothing (50 % against 51 %): they hardly tell a tank's front from its side.
+- Sections have only rifles, and anti-tank guns only solid shot. There is no mortar, but a gun with `Indirect` for soldiers would be one.
+- The howitzer's shell does nothing to a tank from in front, so a battery that tanks overrun does not fire at them.
+- Nobody shells the enemy's artillery for having fired. It is shelled once somebody sees it.
+- Artillery leaves no craters.
+- Soldiers do not shoot out of a transport, and do not get into one again when the fight has moved on.
+- Smoke stays where it is: there is no wind.
+- A battery that has no high explosive left lays screens, but no smoke on lasers.
+- What is said under [Acceptance](#acceptance-24-december-2026) was measured before smoke hid anybody.
+- A group walks straight at its goal and stops at water or lava. There is no way round.
+- Fuel goes down between clashes, by the day and by the distance driven, and not during one.
+- The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.
+- The shape of the flank march (how far past the objective, how far apart) is in the code of `ClashState.Plan`, not in the data.

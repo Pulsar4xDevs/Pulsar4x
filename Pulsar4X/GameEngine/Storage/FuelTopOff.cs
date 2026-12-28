@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
+using Pulsar4X.Movement;
 
 namespace Pulsar4X.Storage;
 
@@ -20,8 +22,10 @@ public static class FuelTopOff
     /// Starts the colony's half of a top-off and returns the ship's half (WaitTillFull), or null when there is nothing to take:
     /// another faction's colony, a tank full enough, no fuel at the colony, or the fuel is one of <paramref name="moving"/> (the
     /// cargo already moves it).
+    /// <para>At a pickup <paramref name="next"/> is where the cargo goes and <paramref name="cargoKg"/> its mass: the ship then takes
+    /// only what that leg asks for (<see cref="MoveRefuelStop.UnitsForLeg"/>). With no next leg known it fills the tank.</para>
     /// </summary>
-    public static CargoTransferOrder? Start(Entity ship, Entity colony, IEnumerable<ICargoable> moving)
+    public static CargoTransferOrder? Start(Entity ship, Entity colony, IEnumerable<ICargoable> moving, Entity? next = null, double cargoKg = 0)
     {
         if (ship.FactionOwnerID != colony.FactionOwnerID || ship.Manager?.Game == null)
             return null;
@@ -40,14 +44,30 @@ public static class FuelTopOff
         if (SurfaceLaunch.Rate(colony, ship) <= 0)
             return null;
 
-        var (primary, secondary) = CargoTransferOrder.CreateRefuelPair(ship.FactionOwnerID, ship, colony, fuel,
-            CargoTransferOrder.Conditionals.WaitTillFull);
+        long free = shipStore.GetFreeUnitSpace(fuel);
+        long units = next == null ? free : MoveRefuelStop.UnitsForLeg(ship, next, cargoKg, ship.StarSysDateTime);
+        if (units <= 0)
+            return null;
+        var (primary, secondary) = units >= free
+            ? CargoTransferOrder.CreateRefuelPair(ship.FactionOwnerID, ship, colony, fuel, CargoTransferOrder.Conditionals.WaitTillFull)
+            : CargoTransferOrder.CreateLoadPair(ship.FactionOwnerID, ship, colony, new List<(ICargoable item, long amount)> { (fuel, units) });
         if (!ship.Manager.Game.OrderHandler.HandleOrder(secondary))
         {
             primary.Stop(ship.StarSysDateTime);
             return null;
         }
+        if (ship.TryGetDataBlob<GoalsDB>(out var goals))
+            GoalMemory.NoteRefuelled(goals);
         return primary;
+    }
+
+    /// <summary>The mass of a transfer list, for <see cref="Start"/>.</summary>
+    public static double MassOf(List<(ICargoable item, long amount)> lines)
+    {
+        double kg = 0;
+        foreach (var (item, amount) in lines)
+            kg += item.MassPerUnit * (double)amount;
+        return kg;
     }
 
     /// <summary>The items of a transfer list, for <see cref="Start"/>.</summary>

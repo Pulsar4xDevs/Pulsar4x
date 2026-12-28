@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -295,7 +296,8 @@ namespace Pulsar4X.Tests
             Assert.That(noOffice.RejectionReason, Is.EqualTo("The colony has no logistics office."));
 
             OfficeWithIron(colony, session.FactionId, stock: 10);
-            colony.GetDataBlob<LogiBaseDB>().Capacity = 1;
+            if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+            logiBaseDB.Capacity = 1;
             Assert.That(commands.Translate(faction, colony,
                 new SetMarketListingCommand(colony.Id, "iron", 1, 2m, 0, 1m, 0)).Accepted, Is.True);
             FactionOf(session.FactionId).Data.Unlock("copper");

@@ -59,7 +59,7 @@ public class IndustryChainingTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     sealed class World
@@ -74,13 +74,18 @@ public class IndustryChainingTests
     static World NewWorld()
     {
         var faction = SharedFaction.Value;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("plastic");
         info.Data.Unlock("hydrocarbons");
-        info.IndustryDesigns["plastic"] = (IConstructableDesign)info.Data.CargoGoods.GetAny("plastic")!;
+        var plastic = (Pulsar4X.Industry.ProcessedMaterial)info.Data.CargoGoods.GetAny("plastic")!;
+        // The chaining maths is pinned on a small recipe (1 hydrocarbons -> 2 plastic), whatever the data's plastic batch is.
+        plastic.ResourceCosts = new Dictionary<string, long> { ["hydrocarbons"] = 1 };
+        plastic.OutputAmount = 2;
+        plastic.IndustryPointCosts = 5;
+        info.IndustryDesigns["plastic"] = plastic;
         var system = new StarSystem();
         system.Initialize(Game, "Chain-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var part = new ComponentDesign
         {
@@ -138,6 +143,7 @@ public class IndustryChainingTests
     static Entity SeatHead(World world, Entity colony, string name = "Lee")
     {
         var person = CommanderFactory.Create(world.System, world.Faction.Id, new CommanderDB(name, 1, CommanderTypes.Civilian));
+        ColonyAdminTestKit.AddHeadSeats(colony);
         Assert.That(IndustrySeat.Seat(colony, person, colony.StarSysDateTime), Is.Null);
         return person;
     }
@@ -147,7 +153,7 @@ public class IndustryChainingTests
             new QueueIndustryJobCommand(colony.Id, lineId, designId, quantity, false, false));
 
     static List<IndustryJob> Jobs(Entity colony, string lineId)
-        => colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId].Jobs;
+        => (colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines[lineId].Jobs;
 
     static List<string> IndustryLog(Entity colony)
         => colony.TryGetDataBlob<ShipLogDB>(out var log)
@@ -169,6 +175,89 @@ public class IndustryChainingTests
         Assert.That(plastic.ItemGuid, Is.EqualTo("plastic"));
         Assert.That(plastic.NumberOrdered, Is.EqualTo(20), "40 plastic short, 2 made per batch");
         Assert.That(plastic.Auto, Is.False, "a feeder job is one-shot");
+    }
+
+    static ComponentDesign Facility(World world, ComponentMountType mount)
+    {
+        var facility = new ComponentDesign
+        {
+            UniqueID = "chain-facility-" + Guid.NewGuid().ToString("N"),
+            Name = "Outpost",
+            IndustryTypeID = "component-construction",
+            ComponentMountType = mount,
+            CargoTypeID = "general-storage",
+            MassPerUnit = 100,
+            VolumePerUnit = 10,
+            IndustryPointCosts = 10,
+        };
+        facility.ResourceCosts["plastic"] = 40;
+        world.Info.IndustryDesigns[facility.UniqueID] = facility;
+        world.Info.InternalComponentDesigns[facility.UniqueID] = facility;
+        return facility;
+    }
+
+    static CommandResult Install(World world, Entity colony, ComponentDesign design)
+        => new CommandTranslator(Game).Translate(world.Faction, colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID));
+
+    /// <summary>
+    /// Asking the installation queue for a crate that is not in the warehouse: the industry head has it built on the fastest line
+    /// that takes it, with the inputs it is short of, and it is queued for mounting when it is done.
+    /// </summary>
+    [Test]
+    public void InstallingACrateNotInStock_TheHeadHasItBuiltOnTheBestLine_ThenItIsMounted()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        colony.Blob<IndustryAbilityDB>().ProductionLines["fast-factory"] = new() { Name = "Big Factory", IndustryTypeRates = new() { ["component-construction"] = 300 } };
+        var construction = new LocalConstructionDB { PointsPerDay = 5 };
+        colony.SetDataBlob(construction);
+        var crate = Facility(world, ComponentMountType.PlanetInstallation | ComponentMountType.ShipCargo);
+
+        var refused = Install(world, colony, crate);
+        Assert.That(refused.Accepted, Is.False, "nobody to order it");
+        Assert.That(refused.RejectionReason, Does.Contain("industry head"));
+        Assert.That(new GameProjector(Game).ProjectEntity(colony, world.Faction.Id).GetView<ConstructionView>()!.MadeToOrder, Is.Empty);
+
+        SeatHead(world, colony);
+        var ordered = Install(world, colony, crate);
+
+        Assert.That(ordered.Accepted, Is.True, ordered.RejectionReason);
+        Assert.That(Jobs(colony, FactoryId), Is.Empty);
+        var job = Jobs(colony, "fast-factory").Single();
+        Assert.That(job.ItemGuid, Is.EqualTo(crate.UniqueID));
+        Assert.That(job.InstallOn, Is.EqualTo(colony));
+        Assert.That(Jobs(colony, RefineryId).Single().NumberOrdered, Is.EqualTo(20), "and the 40 plastic it needs");
+        Assert.That(construction.BuildQueue, Is.Empty, "nothing to mount yet");
+        var view = new GameProjector(Game).ProjectEntity(colony, world.Faction.Id).GetView<ConstructionView>()!;
+        Assert.That(view.MadeToOrder.Single(o => o.DesignId == crate.UniqueID).OnTheWay, Is.EqualTo(1));
+
+        crate.OnConstructionComplete(colony, colony.Blob<CargoStorageDB>(), "fast-factory", job, crate);
+        Assert.That(construction.BuildQueue.Single().Kind, Is.EqualTo("Mount"));
+
+        // One in the warehouse that nothing has claimed is mounted; no other is made.
+        colony.Blob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(crate), 1);
+        Assert.That(Install(world, colony, crate).Accepted, Is.True);
+        Assert.That(construction.BuildQueue, Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, "fast-factory"), Is.Empty);
+    }
+
+    /// <summary>A site-only design is assembled in place: the head makes the inputs the site is short of, for each one queued.</summary>
+    [TestCase(true, 40)]
+    [TestCase(false, 0)]
+    public void AssemblingASiteDesign_ShortOfPlastic_TheHeadMakesItForEach(bool head, int batches)
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        colony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 5 });
+        if (head)
+            SeatHead(world, colony);
+        var site = Facility(world, ComponentMountType.PlanetInstallation);
+
+        Assert.That(Install(world, colony, site).Accepted, Is.True);
+        Assert.That(Install(world, colony, site).Accepted, Is.True);
+
+        Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, RefineryId).Sum(j => j.NumberOrdered), Is.EqualTo(batches), "two sites, 40 plastic each, 2 a batch");
     }
 
     [Test]
@@ -206,6 +295,61 @@ public class IndustryChainingTests
         Assert.That(IndustryTools.RemainingResourceDemand(updated)["plastic"], Is.EqualTo(200));
     }
 
+    /// <summary>
+    /// A warehouse minimum topped up a batch at a time used to leave one small feeder job per top-up (26 one-batch
+    /// Plastic jobs on Earth's Refinery). Each top-up now adds its feeder batches to the open feeder job.
+    /// </summary>
+    [Test]
+    public void WarehouseMinimumToppedUpRepeatedly_KeepsOneFeederJob()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        Assert.That(StockRules.Set(colony, world.Part.UniqueID, 1, null), Is.Null);
+        Assert.That(StockRules.QueueTowardMin(colony), Is.EqualTo(1));
+        Assert.That(Jobs(colony, FactoryId).Single().NumberOrdered, Is.EqualTo(1));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20 }), "40 plastic, 2 a batch");
+
+        for (int min = 2; min <= 6; min++)
+        {
+            Assert.That(StockRules.Set(colony, world.Part.UniqueID, min, null), Is.Null);
+            StockRules.QueueTowardMin(colony);
+        }
+
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 6 }), "the minimum's own job grew");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 120 }),
+            "one plastic job for all 6 Gizmos (240 plastic), not one per top-up");
+    }
+
+    [Test]
+    public void RepeatedChaining_AddsToTheOpenFeederJob_ButNotToARepeatJob()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
+        var gizmo = Jobs(colony, FactoryId).Single();
+        Assert.That(IndustryTools.TryAddToExistingJob(colony, world.Part, 2, "a further request", out _), Is.True);
+        Assert.That(gizmo.NumberOrdered, Is.EqualTo(3));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 60 }),
+            "the extra 80 plastic (40 batches) went onto the first plastic job");
+
+        // A repeat job for the input is the player's standing order: the head leaves it and queues its own feeder.
+        var other = Colony(world);
+        SeatHead(world, other);
+        Assert.That(new CommandTranslator(Game).Translate(world.Faction, other,
+            new QueueIndustryJobCommand(other.Id, RefineryId, "plastic", 5, true, false)).Accepted, Is.True);
+        var repeat = Jobs(other, RefineryId).Single();
+        Assert.That(repeat.Auto, Is.True);
+        // 5 repeat batches count as their current batch only, so a Gizmo is still short.
+        Assert.That(Queue(world, other, FactoryId, world.Part.UniqueID).Accepted, Is.True);
+        Assert.That(repeat.NumberOrdered, Is.EqualTo(5), "the repeat job is not enlarged");
+        Assert.That(Jobs(other, RefineryId), Has.Count.EqualTo(2), "a one-shot feeder was queued beside it");
+        Assert.That(Jobs(other, RefineryId).Where(j => !j.Auto).Single().Auto, Is.False);
+    }
+
     [Test]
     public void FactoryJob_WithPlasticOnHand_QueuesNoFeeder()
     {
@@ -213,7 +357,8 @@ public class IndustryChainingTests
         var colony = Colony(world);
         SeatHead(world, colony);
         var plastic = world.Info.Data.CargoGoods.GetAny("plastic")!;
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(plastic, 40);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(plastic, 40);
 
         Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
 
@@ -234,7 +379,10 @@ public class IndustryChainingTests
         SeatHead(world, colony);
         var plastic = world.Info.Data.CargoGoods.GetAny("plastic")!;
         if (plasticOnHand > 0)
-            colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(plastic, plasticOnHand);
+        {
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            colonyCargoStorageDB.AddCargoByUnit(plastic, plasticOnHand);
+        }
 
         for (int i = 0; i < 4; i++)
             Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
@@ -322,7 +470,8 @@ public class IndustryChainingTests
         Queue(world, colony, FactoryId, world.Part.UniqueID);
         Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(1), "the unseated head's chaining stops");
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(3));
-        Assert.That(head.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
     }
 
     [Test]
@@ -430,7 +579,8 @@ public class IndustryChainingTests
     {
         var world = NewWorld();
         var colony = Colony(world);
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Remove(RefineryId);
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        colonyIndustryAbilityDB.ProductionLines.Remove(RefineryId);
         SeatHead(world, colony);
 
         Queue(world, colony, FactoryId, world.Part.UniqueID);
@@ -448,7 +598,7 @@ public class IndustryChainingTests
         => View(colony).ProductionLines.Single(l => l.Id == lineId).Jobs[index].MissingInputs;
 
     static void Stock(World world, Entity colony, string cargoId, long units)
-        => Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(world.Info.Data.CargoGoods.GetAny(cargoId)!, units), Is.EqualTo(units));
+        => Assert.That((colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(world.Info.Data.CargoGoods.GetAny(cargoId)!, units), Is.EqualTo(units));
 
     [Test]
     public void MissingRawResource_IsListedButNotBuildable()
@@ -495,7 +645,8 @@ public class IndustryChainingTests
         var world = NewWorld();
         var colony = Colony(world);
         // A leftover component rate on the yard must not win, as in chaining.
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[YardId].IndustryTypeRates["component-construction"] = 1000;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines[YardId].IndustryTypeRates["component-construction"] = 1000;
         Queue(world, colony, YardId, world.Hull.UniqueID);
 
         var missing = Missing(colony, YardId).Single();
@@ -593,7 +744,8 @@ public class IndustryChainingTests
     {
         var world = NewWorld();
         var colony = Colony(world);
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Remove(RefineryId);
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines.Remove(RefineryId);
         Queue(world, colony, FactoryId, world.Part.UniqueID);
 
         var missing = Missing(colony, FactoryId).Single();
@@ -672,9 +824,10 @@ public class IndustryChainingTests
         SeatHead(world, colony);
         IndustryTools.AutoAddSubJobs(colony, Jobs(colony, FactoryId).Single());
 
-        Assert.That(Jobs(colony, RefineryId).Select(j => j.NumberOrdered), Is.EqualTo(new[] { 10, 10 }.Select(n => (ushort)n)),
-            "the 10 already queued (20 units) are kept, and 10 more (20 units) are chained");
-        Assert.That(Jobs(colony, RefineryId)[1].NumberOrdered, Is.EqualTo(missing.QueueQuantity), "the view said 10");
+        var plasticJobs = Jobs(colony, RefineryId);
+        Assert.That(plasticJobs, Has.Count.EqualTo(1), "the 10 more (20 units) are added to the 10 already queued");
+        Assert.That(plasticJobs[0].NumberOrdered, Is.EqualTo(10 + missing.QueueQuantity),
+            "the 10 already queued (20 units) are kept, and the 10 more (20 units) the view said are chained");
     }
 
     // ----- the recipe's output per batch (chaining orders batches, not units) -----
@@ -808,14 +961,18 @@ public class IndustryChainingTests
         Queue(world, colony, FactoryId, world.Part.UniqueID);
 
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
-        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }),
-            "the first Gizmo's plastic is not counted again for the second");
-        Assert.That(IndustryLog(colony), Is.EqualTo(new[]
-            { "Industry (Lee) queued 20 Plastic for Gizmo.", "Industry (Lee) queued 20 Plastic for Gizmo." }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "the second Gizmo's 20 plastic batches are added to the first Gizmo's plastic job");
+        Assert.That(IndustryLog(colony), Is.EqualTo(new[] { "Industry (Lee) queued 20 Plastic for Gizmo." }),
+            "the first feeder is logged as queued");
+        Assert.That(colony.Blob<ShipLogDB>().Entries.Select(e => e.Text),
+            Does.Contain("Industry: Lee added 20 Plastic to the existing job (inputs for Gizmo); it is now 40."),
+            "the top-up is logged as an addition to the existing job");
 
         foreach (var job in Jobs(colony, FactoryId).ToList())
             IndustryTools.AutoAddSubJobs(colony, job);
-        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2), "chaining either Gizmo again queues nothing more");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "chaining either Gizmo again queues nothing more");
     }
 
     [Test]
@@ -828,13 +985,15 @@ public class IndustryChainingTests
         Queue(world, colony, YardId, world.Hull.UniqueID);
         Queue(world, colony, YardId, world.Hull.UniqueID);
 
-        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 1, 1 }));
-        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }));
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 2 }),
+            "the second hull's missing part is added to the first part job");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "and that part job's plastic to the first plastic job");
 
         foreach (var job in Jobs(colony, YardId).ToList())
             IndustryTools.AutoAddSubJobs(colony, job);
-        Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
-        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 2 }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }));
     }
 
     [Test]
@@ -884,7 +1043,7 @@ public class IndustryChainingTests
     // ----- cancel / priority / edit log lines -----
 
     static List<string> IndustryLines(Entity colony)
-        => colony.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).Where(t => t.StartsWith("Industry:")).ToList();
+        => (colony.TryGetDataBlob<ShipLogDB>(out var shipLogDB) ? shipLogDB : throw new KeyNotFoundException(nameof(ShipLogDB))).Entries.Select(e => e.Text).Where(t => t.StartsWith("Industry:")).ToList();
 
     [Test]
     public void CancellingAJob_WritesALogLine()
@@ -903,6 +1062,26 @@ public class IndustryChainingTests
             "Industry: queued 1 Gizmo on Factory.",
             "Industry: cancelled Gizmo on Factory.",
         }));
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    public void CancellingAJob_WorkedOnOrQueued_TakesOnlyThatJobOffTheLine(int index)
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+        Queue(world, colony, FactoryId, world.Part.UniqueID, quantity: 3);
+        var jobs = Jobs(colony, FactoryId);
+        jobs[0].Status = IndustryJobStatus.Processing;
+        jobs[0].ProductionPointsLeft /= 2;
+        var cancelled = jobs[index].JobID;
+        var kept = jobs[1 - index].JobID;
+
+        var result = new CommandTranslator(Game).Translate(world.Faction, colony, new CancelIndustryJobCommand(colony.Id, FactoryId, cancelled));
+
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
+        Assert.That(Jobs(colony, FactoryId).Select(j => j.JobID), Is.EqualTo(new[] { kept }));
     }
 
     [Test]

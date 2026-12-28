@@ -39,13 +39,15 @@ public class Facility3DPreviewTests
         _faction = created.Value.faction;
         game.Settings.EnforceSingleThread = true;
         _store = game.StartingGameData;
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
     }
 
     (ComponentDesigner Designer, ComponentTemplateBlueprint Template, ComponentShapeSpec Spec, ComponentFootprint Footprint) Open(string templateId)
     {
         var template = _info.Data.ComponentTemplates[templateId];
-        var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(template, _info.Data, factionTechDB);
         var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
         return (designer, template, spec, ComponentDetailPreviewMath.FootprintOf(designer, template));
     }

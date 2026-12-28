@@ -76,7 +76,7 @@ public static class FileDialog
             ? _options.Title!
             : (_dialogType == SaveOrLoad.Save ? "Save" : "Load");
         ImGui.SetNextWindowSize(new Vector2(760, 480), ImGuiCond.FirstUseEver);
-        ImGui.Begin(title, ref IsActive);
+        Window.Begin(title, ref IsActive);
 
         var listed = LoadListing(out var listError);
         var visibleFiles = listed.Where(e => !e.IsDirectory).Select(e => e.Name).ToList();
@@ -118,7 +118,7 @@ public static class FileDialog
         DrawDeletePopup(visibleFiles, ref fileName, deleteOpened);
         accepted |= DrawOverwritePopup(ref IsActive, overwriteOpened);
 
-        ImGui.End();
+        Window.End();
 
         // Any close path (Cancel, title-bar X via p_open, confirm) drops confirm state.
         if (!IsActive)
@@ -179,7 +179,7 @@ public static class FileDialog
             {
                 string? tip = ok ? location.Tooltip : unavailable;
                 if (!string.IsNullOrEmpty(tip))
-                    ImGui.SetTooltip(tip);
+                    PlainText.Tooltip(tip);
             }
         }
         ImGui.PopItemWidth();
@@ -316,7 +316,7 @@ public static class FileDialog
             _confirm.RequestDelete(_selection.SelectedNames);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(canDelete
+            PlainText.Tooltip(canDelete
                 ? (_selection.Count == 1
                     ? "Delete the selected file from this folder"
                     : "Delete the " + _selection.Count + " selected files")

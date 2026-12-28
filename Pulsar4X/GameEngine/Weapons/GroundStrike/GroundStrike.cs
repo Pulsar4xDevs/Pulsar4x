@@ -87,10 +87,18 @@ public static class GroundStrike
     public static readonly TimeSpan BombardedFor = TimeSpan.FromDays(30);
     public const double BombardedSatisfaction = -20;
 
-    public static bool IsGroundTarget(Entity? entity) => entity != null && entity.HasDataBlob<ColonyInfoDB>();
+    /// <summary>A colony, or a ground battle: what is on a body's surface to be struck from orbit.</summary>
+    public static bool IsGroundTarget(Entity? entity) => entity != null && (entity.HasDataBlob<ColonyInfoDB>() || IsBattle(entity));
 
+    /// <summary>
+    /// A battle has no installations and no people of its own: what comes down on it waits in its ledger for the clash
+    /// (<see cref="Pulsar4X.GroundCombat.BattleStrikes"/>), and only guns and missiles fire at it, no beams.
+    /// </summary>
+    public static bool IsBattle(Entity? entity) => entity != null && entity.HasDataBlob<Pulsar4X.GroundCombat.GroundBattleDB>();
+
+    /// <summary>The body a colony or a ground battle is on.</summary>
     public static Entity? BodyOf(Entity colony)
-        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : null;
+        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : IsBattle(colony) && colony.TryGetDataBlob<PositionDB>(out var place) ? place.Parent : null;
 
     public static double MaxStrikeAltitudeM(Entity body)
         => Math.Max(MinMaxStrikeAltitudeM, MaxStrikeAltitudeRadii * (body.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0));
@@ -168,7 +176,8 @@ public static class GroundStrike
         if (body == null || !body.IsValid || !shooter.IsValid || IsGroundTarget(shooter) || !shooter.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent != body
             || !body.TryGetDataBlob<MassVolumeDB>(out var mv) || !colony.TryGetDataBlob<PositionDB>(out var colonyPos))
             return false;
-        var bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var bodyPos = positionDB.AbsolutePosition;
         var rel = pos.AbsolutePosition - bodyPos;
         double altitude = rel.Length() - mv.RadiusInM;
         var colonyRel = colonyPos.AbsolutePosition - bodyPos;

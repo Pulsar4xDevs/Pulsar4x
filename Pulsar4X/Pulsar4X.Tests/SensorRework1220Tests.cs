@@ -44,7 +44,7 @@ public class SensorRework1220Tests
         _sol = created.System;
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity HomeColony => Info.Colonies.First(c => c.IsValid);
 
@@ -83,12 +83,15 @@ public class SensorRework1220Tests
         var luna = Body("Luna");
         var s50 = Receiver("default-design-passive-sensor-s50");
         var stars = SensorProfileTools.Illuminators(_sol);
-        var lunaAt = luna.GetDataBlob<PositionDB>().AbsolutePosition;
-        var sunAt = stars[0].GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!luna.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var lunaAt = positionDB.AbsolutePosition;
+        if (!stars[0].TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        var sunAt = positionDB2.AbsolutePosition;
         var sunward = Vector3.Normalise(sunAt - lunaAt);
 
         double gate = PlanetScan.GateRange_m(s50, luna);
-        Assert.That(gate, Is.EqualTo(luna.GetDataBlob<MassVolumeDB>().RadiusInM * 2 / (100 * SensorResolution.PointingFloor_rad)).Within(1e-6 * gate),
+        if (!luna.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(gate, Is.EqualTo(massVolumeDB.RadiusInM * 2 / (100 * SensorResolution.PointingFloor_rad)).Within(1e-6 * gate),
             "the S50 sits on the 2.5e-7 rad floor at 479 nm: Luna (3,474 km) passes n = 100 out to about 0.93 AU");
 
         var near = PlanetScan.Read(s50, luna, lunaAt + sunward * 50_000e3, stars);
@@ -98,11 +101,13 @@ public class SensorRework1220Tests
 
         // A faction that has never surveyed Luna may found a colony there once a reading passes the gate.
         const int stranger = 987_654;
-        var geo = luna.GetDataBlob<GeoSurveyableDB>();
+        if (!luna.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(GeoSurveyLevels.CanFoundColony(luna, stranger), Is.False);
-        Assert.That(PlanetScan.Record(geo, stranger, luna.GetDataBlob<SystemBodyInfoDB>(), far, DateTime.Now), Is.False);
+        if (!luna.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(PlanetScan.Record(geo, stranger, systemBodyInfoDB, far, DateTime.Now), Is.False);
         Assert.That(GeoSurveyLevels.CanFoundColony(luna, stranger), Is.False);
-        Assert.That(PlanetScan.Record(geo, stranger, luna.GetDataBlob<SystemBodyInfoDB>(), near, DateTime.Now), Is.True);
+        if (!luna.TryGetDataBlob<SystemBodyInfoDB>(out var lunaSystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(PlanetScan.Record(geo, stranger, lunaSystemBodyInfoDB, near, DateTime.Now), Is.True);
         Assert.That(GeoSurveyLevels.CanFoundColony(luna, stranger), Is.True);
         Assert.That(GeoSurveyLevels.GetLevel(geo, stranger), Is.EqualTo(0), "minerals stay with geo surveys: no L1 reveal");
         Assert.That(PlanetScan.RecordFor(luna, stranger)!.Fields.HasFlag(PlanetScanFields.BodyType));
@@ -139,16 +144,18 @@ public class SensorRework1220Tests
     [Test]
     public void ShipIr_APlumeFollowsTheThrottle_AndTheHullGlowsAt300K()
     {
-        var ship = PlayerShips.First(s => s.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Any(e => e.Kind == EmissionKind.Drive));
-        var profile = ship.GetDataBlob<SensorProfileDB>();
+        var ship = PlayerShips.First(s => (s.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB) ? sensorProfileDB : throw new KeyNotFoundException(nameof(SensorProfileDB))).EmittedEMSpectra.Any(e => e.Kind == EmissionKind.Drive));
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         Assert.That(EngineThrottle.Of(ship), Is.EqualTo(0), "the start fleet is coasting");
         var drive = profile.EmittedEMSpectra.First(e => e.Kind == EmissionKind.Drive);
-        var at = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var at = shipPositionDB.AbsolutePosition;
         var listener = at + new Vector3(1e7, 0, 0);
         Assert.That(SensorTools.AttenuatedForDistance(profile, at, listener).ContainsKey(drive.WaveForm), Is.False, "coasting: no plume");
 
         var hull = profile.EmittedEMSpectra.Single(e => e.Kind == EmissionKind.Hull);
-        double r = ship.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = shipMassVolumeDB.RadiusInM;
         Assert.That(hull.Magnitude, Is.EqualTo(0.9 * 5.670373e-8 * Math.Pow(300, 4) * 4 * Math.PI * r * r).Within(1e-6 * hull.Magnitude));
         Assert.That(hull.WaveForm.WavelengthAverage_nm, Is.EqualTo(9660).Within(1));
         Assert.That(hull.WaveForm.WavelengthMin_nm, Is.EqualTo(hull.WaveForm.WavelengthAverage_nm / 2).Within(1e-6), "blackbody-wide");
@@ -167,7 +174,9 @@ public class SensorRework1220Tests
     {
         var mars = Body("Mars");
         var profile = new SensorProfileDB();
-        SensorTools.PlanetEmmisionSig(profile, mars.GetDataBlob<SystemBodyInfoDB>(), mars.GetDataBlob<MassVolumeDB>());
+        if (!mars.TryGetDataBlob<SystemBodyInfoDB>(out var marsSystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        if (!mars.TryGetDataBlob<MassVolumeDB>(out var marsMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        SensorTools.PlanetEmmisionSig(profile, marsSystemBodyInfoDB, marsMassVolumeDB);
         var w = profile.EmittedEMSpectra.Single().WaveForm;
         Assert.That(w.WavelengthMin_nm, Is.EqualTo(w.WavelengthAverage_nm * 0.5).Within(1e-6));
         Assert.That(w.WavelengthMax_nm, Is.EqualTo(w.WavelengthAverage_nm * 3).Within(1e-6));
@@ -191,8 +200,9 @@ public class SensorRework1220Tests
 
         foreach (var ship in PlayerShips)
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
-            var profile = ship.GetDataBlob<SensorProfileDB>();
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
+            if (!ship.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
             if (design.Armor.type == null)
                 continue;
             Assert.That(profile.AlbedoCurve, Is.Not.Null, design.Name);
@@ -260,6 +270,29 @@ public class SensorRework1220Tests
         Assert.That(layout.Y(1e-9), Is.GreaterThan(layout.Y(1e-12)));
     }
 
+    [Test]
+    public void TriangleView_PointingAtATriangle_FindsIt_TheSmallOneInsideABigOneToo()
+    {
+        var signals = new[] { new SpectrumTriangle(300, 1000, 20000, 1e-6), new SpectrumTriangle(900, 1000, 1200, 1e-11), new SpectrumTriangle(30000, 40000, 60000, 1e-9) };
+        var layout = new SensorTriangleLayout(null, signals);
+        Assert.That(layout.SignalAt(signals, layout.X(1000), layout.Y(1e-8)), Is.EqualTo(0), "above the small one, inside the big one");
+        Assert.That(layout.SignalAt(signals, layout.X(1000), layout.Y(5e-12)), Is.EqualTo(1), "inside both: the small one");
+        Assert.That(layout.SignalAt(signals, layout.X(40000), layout.Y(1e-10)), Is.EqualTo(2));
+        Assert.That(layout.SignalAt(signals, layout.X(25000), 0.1), Is.EqualTo(-1), "between two");
+        Assert.That(layout.SignalAt(signals, layout.X(1000), 1), Is.EqualTo(-1), "above them all");
+    }
+
+    [Test]
+    public void SensorDesigner_EveryTriangleHasARowOfTheSameName_SoHoveringOneLightsTheOther()
+    {
+        var star = SensorDesignPreview.Presets[0];
+        var (_, names) = SensorDesignPreview.TrianglesAt(star, 1e8);
+        var rows = SensorDesignPreview.Rows(Body("Earth"), _player.Id, new SensorReceiverAtb(550, 300, 1e-12, 1e-11, 1, 60), star);
+        Assert.That(names, Is.Not.Empty);
+        Assert.That(names, Is.Unique);
+        Assert.That(names, Is.SubsetOf(rows.Select(r => r.Label)));
+    }
+
     // ---- 4. beams, sweeps and EMCON ----
 
     [Test]
@@ -289,7 +322,8 @@ public class SensorRework1220Tests
         var state = (SensorReceiverAbility)Activator.CreateInstance(typeof(SensorReceiverAbility), true)!;
         state.Pointing = SensorPointing.Lock;
         state.LockTargetId = ships[1].Id;
-        var here = ships[0].GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ships[0].TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var here = positionDB.AbsolutePosition;
         var (axis, half, gain) = SensorScan.Aim(_sol, state, receiver, here);
         Assert.That(axis, Is.Not.Null);
         Assert.That(half, Is.EqualTo(ActiveSensorMath.BeamHalfAngle_rad(1e-6)).Within(1e-12));
@@ -313,10 +347,11 @@ public class SensorRework1220Tests
         Emcon.Set(ship, EmconLevel.Active);
 
         var fleet = _sol.GetAllEntitiesWithDataBlob<Pulsar4X.Fleets.FleetDB>()
-            .FirstOrDefault(f => f.FactionOwnerID == _player.Id && f.GetDataBlob<Pulsar4X.Fleets.FleetDB>().Children.Any(c => c.HasDataBlob<ShipInfoDB>()));
+            .FirstOrDefault(f => f.FactionOwnerID == _player.Id && (f.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB) ? fleetDB : throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB))).Children.Any(c => c.HasDataBlob<ShipInfoDB>()));
         if (fleet != null)
         {
-            var members = fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().Children.Where(c => c.HasDataBlob<ShipInfoDB>()).ToList();
+            if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+            var members = fleetFleetDB.Children.Where(c => c.HasDataBlob<ShipInfoDB>()).ToList();
             Assert.That(Emcon.Set(fleet, EmconLevel.Silent), Is.GreaterThanOrEqualTo(members.Count));
             Assert.That(members.All(m => Emcon.LevelOf(m) == EmconLevel.Silent));
             Emcon.Set(fleet, EmconLevel.Active);
@@ -329,8 +364,10 @@ public class SensorRework1220Tests
         var ships = PlayerShips;
         var painter = ships[0];
         var painted = ships[1];
-        var here = painted.GetDataBlob<PositionDB>().AbsolutePosition;
-        var there = painter.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!painted.TryGetDataBlob<PositionDB>(out var paintedPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var here = paintedPositionDB.AbsolutePosition;
+        if (!painter.TryGetDataBlob<PositionDB>(out var painterPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var there = painterPositionDB.AbsolutePosition;
         var listener = new SensorReceiverAtb(1064, 128, 1e-12, 1e-11, 1, 3600);
         double range = Math.Max(1e6, (here - there).Length());
         // A torch whose main beam is 100 x the listener's threshold there, and whose sidelobes (2 %) are under it.
@@ -345,7 +382,7 @@ public class SensorRework1220Tests
 
         painted.SetDataBlob(new EmconDB { GoDarkWhenPainted = true });
         Emcon.NotePainted(painted, painter, _game.TimePulse.GameGlobalDateTime);
-        var db = painted.GetDataBlob<EmconDB>();
+        if (!painted.TryGetDataBlob<EmconDB>(out var db)) throw new KeyNotFoundException(nameof(EmconDB));
         Assert.That(db.LastPaintedBy, Is.EqualTo(painter.Id));
         Assert.That(db.Level, Is.EqualTo(EmconLevel.PassiveOnly));
         db.Level = EmconLevel.Active;
@@ -382,7 +419,8 @@ public class SensorRework1220Tests
     [Test]
     public void Designer_PassiveSensorTemplate_ShowsPreviewAt_AndTuneButtonsCentreTheBand()
     {
-        var designer = new ComponentDesigner(Info.Data.ComponentTemplates["passive-sensor"], Info.Data, _player.GetDataBlob<FactionTechDB>());
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(Info.Data.ComponentTemplates["passive-sensor"], Info.Data, factionTechDB);
         Assert.That(TargetBodyPreview.IsBodyDependent(designer), Is.True);
         var rows = TargetBodyPreview.Rows(designer, Body("Earth"), _player.Id);
         Assert.That(rows.Any(r => r.Label == "1 km rock (albedo 0.1)"));
@@ -409,7 +447,8 @@ public class SensorRework1220Tests
         foreach (var scanner in scanners)
         {
             var here = SensorScan.ScannerPosition(scanner)!.Value;
-            foreach (var receiver in scanner.GetDataBlob<SensorAbilityDB>().InstanceAtributes)
+            if (!scanner.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+            foreach (var receiver in sensorAbilityDB.InstanceAtributes)
             {
                 SensorTools.EnableEarlyOut = false;
                 var full = SensorTools.GetDetectedEntites(receiver, here, targets, _game.TimePulse.GameGlobalDateTime, _player.Id);
@@ -421,8 +460,10 @@ public class SensorRework1220Tests
                     if (targets[i].FactionOwnerID == _player.Id || !targets[i].HasDataBlob<PositionDB>())
                         continue;
                     pairs++;
-                    double range = (targets[i].GetDataBlob<PositionDB>().AbsolutePosition - here).Length();
-                    if (SensorTools.CannotDetect(receiver, targets[i].GetDataBlob<SensorProfileDB>(), range))
+                    if (!targets[i].TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                    double range = (positionDB.AbsolutePosition - here).Length();
+                    if (!targets[i].TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+                    if (SensorTools.CannotDetect(receiver, sensorProfileDB, range))
                     {
                         skipped++;
                         Assert.That(full[i].SignalStrength_W, Is.EqualTo(0));
@@ -439,8 +480,8 @@ public class SensorRework1220Tests
     {
         var stars = SensorProfileTools.Illuminators(_sol);
         var ship = PlayerShips[0];
-        var profile = ship.GetDataBlob<SensorProfileDB>();
-        var position = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        if (!ship.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         var t0 = new DateTime(2200, 1, 1);
         SensorProfileTools.UpdateReflectionProfile(profile, stars, t0);
         double peak = profile.PeakReflected_W;

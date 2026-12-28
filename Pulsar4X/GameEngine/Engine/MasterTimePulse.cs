@@ -509,8 +509,13 @@ namespace Pulsar4X.Engine
 
                 EntityManager.ThrowIfDuplicateIds(_game);
 
+                // Delayed 1s Hostile stance reactions (runs even if FactionAiEnabled is off).
+                Pulsar4X.Factions.StanceReaction.Tick(_game, nextInterupt);
+
                 // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
                 Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
+
+                _game.CaptainReports.Post(_game);
 
                 GameGlobalDateTime = nextInterupt;
                 return true;

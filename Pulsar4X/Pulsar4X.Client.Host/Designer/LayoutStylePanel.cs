@@ -280,7 +280,7 @@ namespace Pulsar4X.Client
                 ImGui.BeginDisabled();
             float v = (float)(value ?? inherited);
             ImGui.SetNextItemWidth(Math.Max(60f, ImGui.GetContentRegionAvail().X * 0.5f));
-            if (ImGui.SliderFloat(label, ref v, (float)min, (float)max, format, ImGuiSliderFlags.AlwaysClamp) && !inherit)
+            if (DotSlider.SliderFloat(label, ref v, (float)min, (float)max, format, ImGuiSliderFlags.AlwaysClamp) && !inherit)
             {
                 value = v;
                 _changed = true;

@@ -47,27 +47,29 @@ public class MagazineCookOffTests
     public void LeaveGame() => _scope.Dispose();
 
     Entity Truman() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-        .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == "Truman-class Dreadnought").OrderBy(s => s.Id).First();
+        .Where(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Name == "Truman-class Dreadnought").OrderBy(s => s.Id).First();
 
     /// <summary>A fresh Truman of the scenario's design, its magazines filled as the scenario's own Truman's are.</summary>
     Entity NewTruman()
     {
         var original = Truman();
-        var info = original.GetDataBlob<ShipInfoDB>();
+        if (!original.TryGetDataBlob<ShipInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ShipInfoDB));
         var faction = _game.Factions[original.FactionOwnerID];
-        var ship = ShipFactory.CreateShip(info.Design!, faction, original.GetDataBlob<Pulsar4X.Movement.PositionDB>().Parent!, "Cook-off Test");
-        var from = original.GetDataBlob<CargoStorageDB>().TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
-        var to = ship.GetDataBlob<CargoStorageDB>();
+        if (!original.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var ship = ShipFactory.CreateShip(info.Design!, faction, positionDB.Parent!, "Cook-off Test");
+        if (!original.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var from = cargoStorageDB.TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var to)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, units) in from.CurrentStoreInUnits)
             to.AddCargoByUnit(from.GetCargoables()[id], units);
         return ship;
     }
 
     static List<ComponentInstance> Magazines(Entity ship)
-        => ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(MagazineCookOff.IsMagazine).OrderBy(c => c.SlotId, StringComparer.Ordinal).ToList();
+        => (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Values.Where(MagazineCookOff.IsMagazine).OrderBy(c => c.SlotId, StringComparer.Ordinal).ToList();
 
     static long Ordnance(Entity ship)
-        => ship.GetDataBlob<CargoStorageDB>().TypeStores.TryGetValue(MagazineCookOff.OrdnanceStoreTypeId, out var s) ? s.CurrentStoreInUnits.Values.Sum() : 0;
+        => (ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.TryGetValue(MagazineCookOff.OrdnanceStoreTypeId, out var s) ? s.CurrentStoreInUnits.Values.Sum() : 0;
 
     static DamageResult Destroy(params string[] slots)
         => new(DamageStatus.Completed, "test", slots.Select(s => new ComponentDamage(s, 1f, 0f, true)).ToList(), Array.Empty<Breach>(), Array.Empty<DebrisBody>());
@@ -76,8 +78,9 @@ public class MagazineCookOffTests
     public void TheTrumansMissiles_CarryExplosive()
     {
         var ship = Truman();
-        var store = ship.GetDataBlob<CargoStorageDB>().TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
-        var faction = _game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var store = cargoStorageDB.TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
+        if (!_game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var loaded = store.GetCargoables().Values.OfType<OrdnanceDesign>().ToList();
         Assert.That(loaded, Is.Not.Empty, "the Truman starts with missiles aboard");
         foreach (var missile in loaded)
@@ -93,7 +96,8 @@ public class MagazineCookOffTests
     {
         var ship = NewTruman();
         var magazine = Magazines(ship).First();
-        int before = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        int before = shipComponentInstancesDB.AllComponents.Count;
         long ordnance = Ordnance(ship);
         Assert.That(ordnance, Is.GreaterThan(0));
 
@@ -122,14 +126,16 @@ public class MagazineCookOffTests
     public void FullMagazines_CookingOff_BreakASmallShipsBack()
     {
         var original = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Where(s => Magazines(s).Count > 0 && s.GetDataBlob<CargoStorageDB>().TypeStores.TryGetValue(MagazineCookOff.OrdnanceStoreTypeId, out var st)
+            .Where(s => Magazines(s).Count > 0 && (s.TryGetDataBlob<CargoStorageDB>(out var sCargoStorageDB) ? sCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.TryGetValue(MagazineCookOff.OrdnanceStoreTypeId, out var st)
                         && st.GetCargoables().Values.OfType<OrdnanceDesign>().Any())
-            .OrderBy(s => s.GetDataBlob<ShipInfoDB>().Design!.MassPerUnit).ThenBy(s => s.Id).First();
-        var info = original.GetDataBlob<ShipInfoDB>();
-        var ship = ShipFactory.CreateShip(info.Design!, _game.Factions[original.FactionOwnerID], original.GetDataBlob<Pulsar4X.Movement.PositionDB>().Parent!, "Cook-off Small");
-        var missile = original.GetDataBlob<CargoStorageDB>().TypeStores[MagazineCookOff.OrdnanceStoreTypeId].GetCargoables().Values
+            .OrderBy(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design!.MassPerUnit).ThenBy(s => s.Id).First();
+        if (!original.TryGetDataBlob<ShipInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        if (!original.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var originalPositionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var ship = ShipFactory.CreateShip(info.Design!, _game.Factions[original.FactionOwnerID], originalPositionDB.Parent!, "Cook-off Small");
+        if (!original.TryGetDataBlob<CargoStorageDB>(out var originalCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var missile = originalCargoStorageDB.TypeStores[MagazineCookOff.OrdnanceStoreTypeId].GetCargoables().Values
             .OfType<OrdnanceDesign>().OrderByDescending(o => o.MassPerUnit).First();
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         cargo.AddCargoByUnit(missile, 100000);
         long held = cargo.TypeStores[MagazineCookOff.OrdnanceStoreTypeId].CurrentStoreInUnits.Values.Sum();
 
@@ -153,7 +159,8 @@ public class MagazineCookOffTests
         try
         {
             long ordnance = Ordnance(ship);
-            var health = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var health = componentInstancesDB.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
 
             var applied = DamageResultApplier.Apply(ship, Destroy(magazine.SlotId!));
 
@@ -164,7 +171,7 @@ public class MagazineCookOffTests
             Assert.That(applied.ComponentsDestroyed, Is.EqualTo(1), "only the magazine");
             Assert.That(applied.ShipDestroyed, Is.False);
             Assert.That(Ordnance(ship), Is.EqualTo(ordnance - cook.OrdnanceLost));
-            foreach (var (slot, component) in ship.GetDataBlob<ComponentInstancesDB>().BySlot)
+            foreach (var (slot, component) in (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2) ? componentInstancesDB2 : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot)
                 Assert.That(component.HealthPercent, Is.EqualTo(health[slot]), slot);
         }
         finally
@@ -180,9 +187,10 @@ public class MagazineCookOffTests
     public void AnEmptyMagazine_IsJustLost()
     {
         var ship = NewTruman();
-        var store = ship.GetDataBlob<CargoStorageDB>().TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var store = cargoStorageDB.TypeStores[MagazineCookOff.OrdnanceStoreTypeId];
         foreach (var (id, units) in store.CurrentStoreInUnits.ToList())
-            ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(store.GetCargoables()[id], units);
+            (ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2) ? cargoStorageDB2 : throw new KeyNotFoundException(nameof(CargoStorageDB))).RemoveCargoByUnit(store.GetCargoables()[id], units);
         var magazine = Magazines(ship).First();
 
         var applied = DamageResultApplier.Apply(ship, Destroy(magazine.SlotId!));

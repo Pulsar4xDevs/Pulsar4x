@@ -34,7 +34,7 @@ public class ResearchCategoryBonusTests
         var faction = FactionFactory.CreateFaction(game, "Bonus-" + Guid.NewGuid().ToString("N"));
         var system = new StarSystem();
         system.Initialize(game, "Bonus-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var tech = new Tech
         {
@@ -45,7 +45,8 @@ public class ResearchCategoryBonusTests
             CostFormula = "1000000",
             ResearchCost = 1_000_000,
         };
-        faction.GetDataBlob<FactionInfoDB>().Data.Techs[tech.UniqueID] = tech;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Techs[tech.UniqueID] = tech;
 
         var researcher = new ResearcherDB(null!)
         {

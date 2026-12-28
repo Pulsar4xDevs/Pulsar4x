@@ -110,6 +110,23 @@ public static class ShipSceneBuilder
         return volumes;
     }
 
+    /// <summary>
+    /// The 3D solids of one part at its own size, centred on the origin and unturned, empty: as a ship's scene builds them, for the views of a
+    /// ship built from hull sections (<see cref="Pulsar4X.Ships.Hulls.HullShipModel"/>).
+    /// </summary>
+    internal static List<ModuleVolume3D> PartVolumes(ComponentDesign component, ModDataStore data)
+    {
+        var (lengthM, widthM, heightM) = ShipDesignLayout.OwnSizeOf(component, data);
+        var placement = new SlotPlacement { SlotId = "part", ComponentDesignId = component.UniqueID, RectM = new RectM(0, 0, lengthM, widthM), HeightM = heightM };
+        var volumes = new List<ModuleVolume3D>();
+        AddComponent(new List<SceneBlock>(), new HashSet<SceneBlock>(ReferenceEqualityComparer.Instance), volumes,
+            new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance), new SortedDictionary<string, MaterialProfile>(StringComparer.Ordinal),
+            new MaterialTable(data), data, null, placement, component, ShipDesignLayout.ShapeOf(component, data), Math.PI / 4 * heightM, double.PositiveInfinity);
+        RoundBalls(volumes, new HashSet<ModuleVolume3D>(ReferenceEqualityComparer.Instance),
+            new Dictionary<string, ComponentDesign> { [placement.SlotId] = component }, data);
+        return volumes;
+    }
+
     /// <summary>The scene of <paramref name="design"/> laid out as <paramref name="layout"/>, each slot holding the part <paramref name="partOf"/> gives (null: lost).</summary>
     static ShipScene Build(ShipDesign design, ShipLayout layout, Func<string, ComponentDesign?> partOf, ModDataStore data, CargoStorageDB? cargo)
     {
@@ -141,8 +158,10 @@ public static class ShipSceneBuilder
         var outline = layout.ArmorOutlineM;
         // Between a part and the armour: the bulkhead gap and the armour standoff (armour-standoff-1219).
         double gap = ShipDesignLayout.StyleFor(design).ArmorClearanceM;
+        // On a ship built from hull sections every part stands exactly as it was put (SlotPlacement.Pose): nothing below may reshape or move one.
+        bool posed = layout.Slots.Any(s => s.Pose != null);
         // Bay doors through the armour (job bay-doors-1218): the doors that lie against it, by the rule the layout and the designer use.
-        var doors = BayDoorSpans.Of(layout, live.Select(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data)).ToList(), gap);
+        var doors = posed ? new List<BayDoorSpan>() : BayDoorSpans.Of(layout, live.Select(l => ShipDesignLayout.SlotInput(l.SlotId, l.Design, data)).ToList(), gap);
         var (armorType, thicknessMm) = design.Armor;
         double t = armorType != null ? Math.Max(0, thicknessMm) / 1000.0 : 0;
         MaterialProfile? armor = null;
@@ -217,7 +236,8 @@ public static class ShipSceneBuilder
         var plan = HullOf(outlineM, depth, tops) with { Section = style.CrossSection, SectionCorner = style.CornerRounding };
         var hull = BoxWidths(plan, layout, lozenges, margin);
         var liveParts = live.ToDictionary(l => l.SlotId, l => l.Design, StringComparer.Ordinal);
-        RoundBalls(volumes, storedVolumes, liveParts, data);
+        if (!posed)
+            RoundBalls(volumes, storedVolumes, liveParts, data);
         ShapeBays(volumes, storedVolumes, lozenges, doors);
         var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
         // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
@@ -228,7 +248,8 @@ public static class ShipSceneBuilder
         hull = Mould(hull, layout, liveSlots, volumes, insideSlots, margin, layout.Ends, doorParts);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
-        AddWarpRings(volumes, storedVolumes, hull, liveParts);
+        if (!posed)
+            AddWarpRings(volumes, storedVolumes, hull, liveParts, layout.Slots.Where(s => s.Side == SlotSide.Outside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal));
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
         var geometry = Geometry3D(slice, volumes, armor, t, doors);
@@ -1159,6 +1180,11 @@ public static class ShipSceneBuilder
     {
         if (shape.Zones.Count == 0)
             shape = ComponentShapes.Default(component.ResourceCosts);
+        // On hull sections a solar array stands unfolded, a zone for each solid.
+        var array = placement.Pose != null ? Pulsar4X.Ships.Hulls.SolarArrayModel.Of(component, placement.Fit?.CollarM ?? 0) : null;
+        var unfolded = array?.Solids();
+        if (array != null)
+            shape = array.Shape(shape);
         // Job solar-mounts-layout-1219: a panel on the hull's spine is built as the wing it is (its span across the plan, its gimbal
         // to starboard of it), then stood upright on its root (Upright); its plan blocks are the thin strip it shows from above.
         // Job mount-roll-thirds-1220: a sensor or scanner on the spine is built lying as it would on the bow (its own length along the
@@ -1172,6 +1198,15 @@ public static class ShipSceneBuilder
             : pitched
                 ? placement with { RectM = new RectM(placement.RectM.Centre.X, 0, placement.HeightM, placement.RectM.Width), RotationDeg = 0, TiltDeg = 0, ZM = 0 }
                 : placement;
+        // A part of a ship built from hull sections is built at its own size at the origin, made to fit its place (HullFit.Apply), then
+        // stood where it was put (HullPose.Apply).
+        var section = Pulsar4X.Ships.Hulls.SectionShape.Of(component);
+        Pulsar4X.Ships.Hulls.HullPose? pose = placement.Pose is { } stood ? Pulsar4X.Ships.Hulls.HullPose.Of(stood) : null;
+        if (pose != null)
+        {
+            var own = ShipDesignLayout.OwnSizeOf(component, data);
+            wing = placement with { RectM = new RectM(0, 0, own.LengthM, own.WidthM), RotationDeg = 0, TiltDeg = 0, ZM = 0, HeightM = own.HeightM };
+        }
         var (lengthM, widthM) = Envelope(wing);
         bool thruster = component.HasAttribute<NewtonionThrustAtb>();
         var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
@@ -1211,8 +1246,14 @@ public static class ShipSceneBuilder
             var zone = shape.Zones[i];
             var zoneMass = zoneMasses[i];
             var bounds = ZoneBounds(placement, zone);
-            var solid = ZoneSolids.Of(wing, zone, forms[i], heights[i]);
-            if (fin)
+            // A hull section is a hollow tube to a damage engine, whatever its size over its volume.
+            var solid = section != null ? Pulsar4X.Ships.Hulls.HullSectionModels.Envelope(section, i, shape.Zones.Count, component.VolumePerUnit) is var tube
+                ? tube with { CenterM = tube.CenterM + new Vec3d(wing.RectM.Centre.X, wing.RectM.Centre.Y, wing.ZM) } : null!
+                : unfolded != null ? unfolded[i]
+                : ZoneSolids.Of(wing, zone, forms[i], heights[i]);
+            if (pose is { } at)
+                solid = at.Apply(placement.Fit is { } fit ? fit.Apply(solid, new Vec3d(wing.RectM.Length, wing.RectM.Width, wing.HeightM)) : solid);
+            else if (fin)
                 solid = Upright(solid, placement);
             else if (pitched)
                 solid = Pitch(solid, placement);
@@ -1745,12 +1786,13 @@ public static class ShipSceneBuilder
     /// Each warp drive's ring, in 3D only: a ring of round beads round the ship's axis at the drive's station, its radius the hull's
     /// widest plus half the cube root of the drive's volume (a bigger drive, a bigger ring), holding <see cref="WarpRingShare"/> of the
     /// drive's solids' volume and mass; the drive's own solids shrink about their centres to hold the rest. A ring that would touch
-    /// one already placed moves aft clear of it, so copies at one station stand in a row. The plan and its blocks are unchanged.
+    /// one already placed moves aft clear of it, so copies at one station stand in a row. A spoke that would run through one of the
+    /// <paramref name="outer"/> parts, which stand outside the hull, is left out. The plan and its blocks are unchanged.
     /// </summary>
     static void AddWarpRings(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, HullBody3D hull,
-        IReadOnlyDictionary<string, ComponentDesign> parts)
+        IReadOnlyDictionary<string, ComponentDesign> parts, ISet<string> outer)
     {
-        var placed = new List<(double X, double TubeRadius)>();
+        var placed = new List<(double X, double HalfBreadth)>();
         double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => HullSection.Reach(hull, st)) : hull.DiameterM / 2;
         double shrink = Math.Cbrt(1 - WarpRingShare);
         foreach (var (slotId, component) in parts.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -1806,13 +1848,15 @@ public static class ShipSceneBuilder
             double r = Math.Cbrt(3 * ringVolume / (4 * Math.PI * beads));
             // A ring moved aft of another sits exactly its spacing away; rounding could make that "touching" again and loop for ever
             // (four drives on the Ob'enn Dropship did), so a ring only moves when it is clearly too close.
+            // Clear as drawn (WarpRingModel), so the rings of a ship with several drives do not run into each other.
+            double breadth = WarpRingModel.HalfBreadth(radius, r);
             for (int k = 0; k < placed.Count; k++)
-                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].TubeRadius + r) - 1e-9)
+                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].HalfBreadth + breadth) - 1e-9)
                 {
-                    x = placed[k].X - 1.2 * (placed[k].TubeRadius + r);
+                    x = placed[k].X - 1.2 * (placed[k].HalfBreadth + breadth);
                     k = -1;
                 }
-            placed.Add((x, r));
+            placed.Add((x, breadth));
 
             var heaviest = blocks.OrderByDescending(b => b.MassKg).First();
             // The spokes: from the ring's tube in to WarpSpokeDepth of the hull's half-width (half-height, up and down) at the ring.
@@ -1826,6 +1870,14 @@ public static class ShipSceneBuilder
                     spokes.Add((new Vec3d(x, dy * (inner + radius) / 2, dz * (inner + radius) / 2), dy != 0, length));
             }
             double spokeDiameter = tube;
+            // Ship designer 1224: no spoke through a part standing on the hull (a solar panel, a dorsal scanner), so long as two are left
+            // to hold the ring.
+            var clear = spokes.Where(sp => !volumes.Any(v => v.SlotId != slotId && outer.Contains(v.SlotId)
+                && Math.Abs(v.CenterM.X - sp.Centre.X) < v.HalfExtentsM.X + spokeDiameter / 2
+                && Math.Abs(v.CenterM.Y - sp.Centre.Y) < v.HalfExtentsM.Y + (sp.Across ? sp.Length : spokeDiameter) / 2
+                && Math.Abs(v.CenterM.Z - sp.Centre.Z) < v.HalfExtentsM.Z + (sp.Across ? spokeDiameter : sp.Length) / 2)).ToList();
+            if (clear.Count >= 2)
+                spokes = clear;
             double spokesVolume = spokes.Sum(sp => Math.PI / 4 * spokeDiameter * spokeDiameter * sp.Length);
             if (spokesVolume > ringVolume / 2)
             {
@@ -2105,6 +2157,7 @@ public static class DamageMaterials
             HugoniotC0Ms = m.HugoniotC0,
             HugoniotS = m.HugoniotS,
             Emissivity = m.Emissivity,
+            ServiceTemperatureK = m.ServiceTemperature,
             MolarMassKgMol = m.MolarMass,
             LiquidDensityKgM3 = m.LiquidDensity,
             LiquidHeatCapacityJKgK = m.LiquidHeatCapacity,

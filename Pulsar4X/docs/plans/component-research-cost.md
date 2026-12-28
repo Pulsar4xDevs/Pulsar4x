@@ -226,12 +226,12 @@ Key input is the player-set property: default, then range. `n/a` means basic. `D
 | geo-surveyor | Surface Surveyor | electronics | Science | Survey Speed 1 (1–10×TechData) | `PropertyValue('Survey Speed') * Pow(PropertyValue('Survey Speed') / 1, 0.3)` | complicated | Ship survey | 50 / 86 / 158 |
 | crust-surveyor | Crust Surveyor | electronics | Science | Survey Speed 1 | `2 * PropertyValue('Survey Speed') * Pow(…, 0.3)` | complicated | Ship survey | 100 / 173 / 316 |
 | gravitational-surveyor | Gravitational Surveyor | electronics | Science | Survey Speed 1 (1–10) | same as geo | complicated | Ship survey | 50 / 86 / 158 |
-| reactor | Reactor | energy | Facility | Mass 1,500 (1,000–25,000) | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)` | complicated | Ship power | 163 / 200 / 816 |
+| reactor | Reactor | energy | Energy Generator | Mass 1,500 (1,000–25,000) | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1500, 0.3)` | complicated | Ship power | 163 / 200 / 816 |
 | battery-bank | Battery Bank | energy | Energy Storage | Mass 1,500 (1,000–25,000) | `[Mass] * 0.25 * Pow(PropertyValue('Mass') / 1500, 0.3)` | basic | 0 | n/a |
 | rtg | RTG | energy | Energy Generator | Mass 1,000 (25–25,000) | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 1000, 0.3)` | complicated | Ship power | 31 / 200 / 1,000 |
 | fuel-cell | Fuel Cell | energy | Energy Generator | Mass 250 (50–20,000) | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 250, 0.3)` | complicated | Ship power | 67 / 150 / 1,341 |
 | steam-turbine-reactor | Steam Turbine Reactor | energy | Energy Generator | Mass 2,000 (2,000–500,000), Output vs Efficiency | `[Mass] * 0.5 * Pow(PropertyValue('Mass') / 2000, 0.3)` | complicated | Ship power | 200 / 374 / 1,000 |
-| solarArray | Solar Array | energy | Energy Generation | Area 100 (1–10,000) | `[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)` | complicated | Ship power | 5 / 50 / 500 |
+| solarArray | Solar Array | energy | Energy Generator | Area 100 (1–10,000) | `[Mass] * 0.5 * Pow(PropertyValue('Area') / 100, 0.3)` | complicated | Ship power | 5 / 50 / 500 |
 | thermal-plant | Thermal Power Plant | energy | Energy Generator | Output 75 MW (1–2,000) | `0` | complicated | Planetary power | 15 / 50 / 258 |
 | oxidiser-turbine | Methalox Turbine | energy | Energy Generator | Size 5 MW (1–500) | `0` | complicated | Planetary power | 5 / 50 / 129 |
 | fission-plant | Fission Power Plant | energy | Energy Generator | Size 75 MW (1–2,000) | `0` | complicated | Planetary power | 48 / 300 / 1,549 |
@@ -278,7 +278,7 @@ Key input is the player-set property: default, then range. `n/a` means basic. `D
 | general-cargo-hold | General Cargo Hold | storage | Cargo Hold | Storage Volume 500 (10–10,000) | `0` | basic | 0 | n/a |
 | crew-quarters | Crew Quarters | storage | Habitation | Berths 10 (1–1,000) | `0` | basic | 0 | n/a |
 | passenger-hold | Passenger Quarters | storage | Cargo Hold | Berths 100 | `0` | basic | 0 | n/a |
-| spaceport | Spaceport | storage | Cargo Hold | Size 100,000, Rate vs Range | `0` | basic | 0 | n/a |
+| spaceport | Spaceport | storage | Cargo Hold | Launch Pads 4 (1–40), Rated Delta-v 14,000 (1,000–18,000) | `0` | basic | 0 | n/a |
 | cargo-Shuttlebay | Cargo Shuttlebay | storage | Cargo Hold | Size 2,000, Rate vs Range | `0` | basic | 0 | n/a |
 | ship-command | Ship Bridge | storage | Admin | Console Space 5 (1–20), Command Span | `PropertyValue('Console Space') * 0.5 * Pow(PropertyValue('Console Space') / 5, 0.3)` | basic | 0 | n/a |
 | laser-weapon | EMaser Weapon | weapons | Weapon | Power Input, Chamber Volume, … | `[Mass]` | complicated-deferred | DEFERRED | DEFERRED |

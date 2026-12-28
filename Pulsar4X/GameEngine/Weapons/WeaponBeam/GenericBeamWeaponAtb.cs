@@ -6,6 +6,7 @@ using Pulsar4X.Components;
 using Pulsar4X.Interfaces;
 using Pulsar4X.DataStructures;
 using System.Diagnostics.CodeAnalysis;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Movement;
@@ -98,6 +99,9 @@ namespace Pulsar4X.Weapons
         /// <summary>Fires one pulse, as <see cref="FireWeapon(Entity, Entity, int)"/>, and notes it in the ship's log under the gun's name.</summary>
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
+            // Beams on a battlefield are not modelled yet.
+            if (GroundStrike.IsBattle(tgtEntity))
+                return;
             if (GroundStrike.IsGroundTarget(tgtEntity))
             {
                 // A colony is struck only from orbit over it (see GroundStrike).
@@ -105,7 +109,8 @@ namespace Pulsar4X.Weapons
                     return;
                 var beamLen = Math.Min(1, count * LenPerPulseInSeconds);
                 var beam = BeamWeaponProcessor.FireBeamWeapon(launchingEntity, tgtEntity, true, Energy, WaveLength, BeamSpeed, beamLen, ApertureM, BeamQualityM2);
-                beam.GetDataBlob<BeamInfoDB>().AimSlotId = GroundStrike.AimOf(state);
+                if (!beam.TryGetDataBlob<BeamInfoDB>(out var beamInfoDB)) throw new KeyNotFoundException(nameof(BeamInfoDB));
+                beamInfoDB.AimSlotId = GroundStrike.AimOf(state);
             }
             else
                 FireWeapon(launchingEntity, tgtEntity, count);
@@ -128,7 +133,7 @@ namespace Pulsar4X.Weapons
 
         public void OnComponentInstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            var instancesDB = parentEntity.GetDataBlob<ComponentInstancesDB>();
+            if (!parentEntity.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             if (!parentEntity.HasDataBlob<FireControlAbilityDB>())
             {
                 var fcdb = new FireControlAbilityDB();

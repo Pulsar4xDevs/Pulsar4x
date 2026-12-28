@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -47,7 +48,7 @@ public class KineticSalvoDB : BaseDataBlob
     PositionDB? _posDB;
 
     [JsonIgnore]
-    public PositionDB PosDB => _posDB ??= OwningEntity.GetDataBlob<PositionDB>();
+    public PositionDB PosDB => _posDB ??= (OwningEntity.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB)));
 
     [JsonConstructor]
     public KineticSalvoDB() { }

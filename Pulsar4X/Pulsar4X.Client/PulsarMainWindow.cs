@@ -32,7 +32,7 @@ namespace Pulsar4X.Client
         public static string ModsPath = "Mods";
         public static string ResourcesPath = "Resources";
         private readonly GlobalUIState _state;
-        private ITheme _theme;
+        private ITheme _theme = null!;
         // Sound: closed (silent, no-op) when there is no audio device. See docs/design/audio.md.
         private readonly Audio.AudioManager _audio;
         private readonly Audio.ThrusterAudio _thrusterAudio;
@@ -157,12 +157,14 @@ namespace Pulsar4X.Client
             // Theme
             Styles.Theme = _theme;
             _theme.Apply();
+            // One corner style across themes: windows round like the function bar and the kit cards inside them.
+            ImGui.GetStyle().WindowRounding = Interface.Widgets.Kit.WindowRounding;
         }
 
-        internal event EventHandler<SDL.Event> MouseMoveOccured;
-        internal event EventHandler<SDL.Event> MouseButtonDownOccured;
-        internal event EventHandler<SDL.Event> MouseButtonUpOccured;
-        internal event EventHandler<SDL.Event> MouseWheelOccured;
+        internal event EventHandler<SDL.Event>? MouseMoveOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonDownOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonUpOccured;
+        internal event EventHandler<SDL.Event>? MouseWheelOccured;
 
         public override void HandleEvent(SDL.Event e)
         {
@@ -173,6 +175,12 @@ namespace Pulsar4X.Client
                 FeedbackWindow.GetInstance().RequestOpenInGame();
                 return;
             }
+
+            // The hotkeys open the menu on Escape's release, so the feedback screenshot preview takes that same event.
+            if (e.Type == (uint)SDL.EventType.KeyUp
+                && e.Key.Key == SDL.Keycode.Escape
+                && FeedbackWindow.TryClosePreview())
+                return;
 
             (float mX, float mY, SDL.MouseButtonFlags mouseFlags) = GetMouseState();
 
@@ -237,6 +245,8 @@ namespace Pulsar4X.Client
 
         public override void Update()
         {
+            // One drawn game time for the whole frame (update, map and UI), so the pinned camera and what it is pinned to agree.
+            Rendering.MapDisplayClock.Shared.BeginFrame();
             base.Update();
             DevAutotestUpdate?.Invoke();
             // Apply a scale or UI-font change from Settings here, before ImGui.NewFrame,
@@ -316,6 +326,7 @@ namespace Pulsar4X.Client
 
             // Render any windows that have registered themselves
             _state.WindowManager.RenderActiveWindows();
+            TrafficFollowBar.Display(_state);
             _state.DisplayMapContextMenu();
             FeedbackWindow.GetInstance().DrawOverlay();
             Pulsar4X.Client.Interface.AutosaveFailedNotice.DrawOverlay(_state.Lifecycle);
@@ -323,6 +334,9 @@ namespace Pulsar4X.Client
 
             // Render the maneuver node panel overlay (if active)
             _state.DisplayManeuverNodePanel();
+
+            // Over everything while a game is built or read.
+            LoadingScreen.Draw(_state);
         }
 
         private void DisplaySimulationFault()
@@ -599,7 +613,7 @@ namespace Pulsar4X.Client
                 H = cached.Height
             };
 
-            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, ref frect);
+            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, in frect);
         }
 
         private static void ClearDebugTextCache()

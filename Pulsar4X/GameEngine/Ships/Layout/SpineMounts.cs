@@ -290,6 +290,8 @@ public static class SpineMounts
     /// the first out to port. A panel at an angle stands with its root just off the hull's skin along its direction and its span
     /// pointing straight out from the ship's axis (<see cref="AtAngle"/>); it keeps clear of the plan's parts at its height, of the
     /// bay doors where it reaches down to the plan, and of the outer parts' clear arcs where it can.</para>
+    /// <para>Ship designer 1224: when the parts list's order is known (<see cref="LayoutSlotInput.ListOrder"/> differs), a spot between the
+    /// parts of the rows before and after its own is looked for first.</para>
     /// </summary>
     public static ShipLayout Place(ShipLayout layout, IReadOnlyList<LayoutSlotInput> spine, IReadOnlyList<LayoutSlotInput> inputs, LayoutHullInput hull,
         ResolvedLayoutStyle style, LayoutSettings settings, ShipLayout? previous)
@@ -451,6 +453,23 @@ public static class SpineMounts
                     o.RectM.Expanded(spacing).OverlapArea(p.RectM) <= settings.AreaToleranceM2 || !p.SharesHeightWith(o))
                     && (p.RadialDeg == null || Math.Abs(p.ZM) >= p.HeightM / 2 || !BayDoorSpans.Blocked(p.RectM, doors, settings.AreaToleranceM2).Any()));
 
+                // Where the parts list lets it stand: no further fore than the parts of earlier rows, no further aft than later ones'.
+                int order = Lead(members).ListOrder;
+                double least = double.NegativeInfinity, most = double.PositiveInfinity;
+                foreach (var o in layout.Slots.Concat(placed))
+                {
+                    if (!inputById.TryGetValue(o.SlotId, out var other) || other.ListOrder == order)
+                        continue;
+                    if (other.ListOrder < order)
+                        most = Math.Min(most, o.RectM.Centre.X);
+                    else
+                        least = Math.Max(least, o.RectM.Centre.X);
+                }
+                bool windowed = least <= most + 1e-6;
+                if (windowed)
+                    start = Math.Max(least, Math.Min(most, start));
+                bool Listed(double x) => !windowed || x >= least - 1e-6 && x <= most + 1e-6;
+
                 // Its spot in the row first, then aft and fore in steps, aft before fore at each distance, its middle along the hull.
                 var xs = new List<double> { start };
                 for (double d = StepM; d <= box.Length + Math.Abs(start - box.Centre.X) + 1e-9; d += StepM)
@@ -471,7 +490,9 @@ public static class SpineMounts
                            || arcs.All(a => !p.SharesHeightWith(a!.Slot) || a.Region.IntersectionArea(p.RectM) <= settings.AreaToleranceM2);
                 });
                 bool Rooted(List<SlotPlacement> unit) => unit.All(p => OverHull(outline, p));
-                var found = xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
+                var found = xs.Where(Listed).Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
+                            ?? xs.Where(Listed).Select(At).FirstOrDefault(u => Clear(u) && Rooted(u))
+                            ?? xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u) && ArcClear(u))
                             ?? xs.Select(At).FirstOrDefault(u => Clear(u) && Rooted(u))
                             ?? xs.Select(At).FirstOrDefault(Clear)
                             ?? At(start);

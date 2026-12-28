@@ -51,7 +51,6 @@ public class SeatIndustryHeadOrder : EntityAction
         IndustrySeat.Seat(_colony, person, atDateTime);
     }
 
-    internal override bool IsFinished() => true;
 
     internal override bool IsValidCommand(Game game) => Refusal() == null;
 }

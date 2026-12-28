@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
@@ -18,6 +19,13 @@ public class FactionEventLog : IEventLog
 
     [JsonProperty]
     private Dictionary<EventType, bool> _haltsOn = new();
+
+    /// <summary>
+    /// The contacts that pause besides new unknown and hostile ones, when <see cref="EventType.ContactGained"/> pauses at all.
+    /// None by default, and in saves from before it.
+    /// </summary>
+    [JsonProperty]
+    public ContactTraits ContactPauses { get; private set; }
 
     [JsonProperty]
     private long _trimmed;
@@ -77,7 +85,8 @@ public class FactionEventLog : IEventLog
             return;
         }
 
-        if (HaltsOn(e.EventType) && _masterTimePulse != null)
+        // A contact already known, or of a friend, pauses only when the player asked for every trait it has.
+        if (HaltsOn(e.EventType) && (e.ContactTraits & ~ContactPauses) == 0 && _masterTimePulse != null)
         {
             _masterTimePulse.PauseTime(_factionId, e);
         }
@@ -94,6 +103,11 @@ public class FactionEventLog : IEventLog
     public void SetHaltsOn(EventType eventType, bool halt)
     {
         _haltsOn[eventType] = halt;
+    }
+
+    public void SetContactPause(ContactTraits trait, bool pause)
+    {
+        ContactPauses = pause ? ContactPauses | trait : ContactPauses & ~trait;
     }
 
     public bool HaltsOn(EventType eventType) => _haltsOn.TryGetValue(eventType, out var on) && on;

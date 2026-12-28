@@ -34,7 +34,7 @@ namespace Pulsar4X.Tests
             string factionName = "Terran";
 
             Entity faction = FactionFactory.CreateFaction(_game, factionName);
-            NameDB nameDB = faction.GetDataBlob<NameDB>();
+            NameDB nameDB = faction.Blob<NameDB>();
             Assert.IsTrue(nameDB.GetName(faction).Equals(factionName));
         }
 
@@ -48,7 +48,7 @@ namespace Pulsar4X.Tests
             //Entity starSystem = Entity.Create(_game.GlobalManager);
             //Entity planet = Entity.Create(starSystem.Manager, new List<BaseDataBlob>());
             List<Entity> solBodies = sol.GetAllEntitiesWithDataBlob<NameDB>(_smAuthToken);
-            Entity planet = solBodies.Find(item => item.GetDataBlob<NameDB>().DefaultName == "Earth");
+            Entity planet = solBodies.Find(item => item.Blob<NameDB>().DefaultName == "Earth");
             Entity species = SpeciesFactory.CreateSpeciesHuman(faction, _game.GlobalManager);
             var requiredDataBlobs = new List<Type>()
             {
@@ -60,9 +60,9 @@ namespace Pulsar4X.Tests
 
             //Entity colony = ColonyFactory.CreateColony(faction, planet);
             ColonyFactory.CreateColony(faction, species, planet);
-            Entity colony = faction.GetDataBlob<FactionInfoDB>().Colonies[0];
-            ColonyInfoDB colonyInfoDB = colony.GetDataBlob<ColonyInfoDB>();
-            //NameDB nameDB = colony.GetDataBlob<NameDB>();
+            Entity colony = faction.Blob<FactionInfoDB>().Colonies[0];
+            ColonyInfoDB colonyInfoDB = colony.Blob<ColonyInfoDB>();
+            //NameDB nameDB = colony.Blob<NameDB>();
 
             //Assert.IsTrue(HasAllRequiredDatablobs(colony, requiredDataBlobs), "Colony Entity doesn't contains all required datablobs");
             Assert.IsTrue(colonyInfoDB.PlanetEntity == planet, "ColonyInfoDB.PlanetEntity refs to wrong entity");

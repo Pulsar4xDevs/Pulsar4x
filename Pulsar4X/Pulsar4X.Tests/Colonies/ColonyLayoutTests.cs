@@ -43,10 +43,10 @@ public class ColonyLayoutTests
         _game.Settings.EnforceSingleThread = true;
         _colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == _faction.Id)
-            .OrderByDescending(c => c.GetDataBlob<ComponentInstancesDB>().AllComponents.Count).First();
+            .OrderByDescending(c => (c.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Count).First();
     }
 
-    ComponentInstancesDB Instances => _colony.GetDataBlob<ComponentInstancesDB>();
+    ComponentInstancesDB Instances => _colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB) ? colonyComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
     ColonyLayout Layout() => ColonyLayoutBuilder.Build(Instances, _game.StartingGameData);
 
@@ -105,7 +105,8 @@ public class ColonyLayoutTests
         _colony.Manager!.AddEntity(entity, new[] { new ComponentInstancesDB() });
         var design = Instances.ComponentsByDesign.Values.First(l => l.Count > 0)[0].Design;
         entity.AddComponent(design, 100);
-        var layout = ColonyLayoutBuilder.Build(entity.GetDataBlob<ComponentInstancesDB>(), _game.StartingGameData);
+        if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var entityComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var layout = ColonyLayoutBuilder.Build(entityComponentInstancesDB, _game.StartingGameData);
         var lot = layout.Lots.Single();
         Assert.That(lot.Count, Is.EqualTo(100));
         Assert.That(lot.Cells, Has.Count.EqualTo(ColonyLayoutBuilder.MaxCellsPerLot));
@@ -224,7 +225,7 @@ public class ColonyLayoutTests
         _colony.Manager!.AddEntity(entity, new[] { new ComponentInstancesDB() });
         var design = layout.Lots[0].Design;
         entity.AddComponent(design, 1);
-        var db = entity.GetDataBlob<ComponentInstancesDB>();
+        if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var db)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         string one = ColonyLayoutViews.Signature(db);
         entity.AddComponent(design, 1);
         Assert.That(ColonyLayoutViews.Signature(db), Is.Not.EqualTo(one));
@@ -245,9 +246,10 @@ public class ColonyLayoutTests
     [Test]
     public void Designer_ShowsAFacilityAtItsGroundArea()
     {
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var template = _game.StartingGameData.ComponentTemplates["factory-site"];
-        var designer = new ComponentDesigner(template, info.Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(template, info.Data, factionTechDB);
         double size = designer.ComponentDesignProperties["Size"].Value;
         var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
         Assert.That(footprint.PlanAreaM2, Is.EqualTo(size * 20).Within(1e-6), "Ground Area = Size * 20");

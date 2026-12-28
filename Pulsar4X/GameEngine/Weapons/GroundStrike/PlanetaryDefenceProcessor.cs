@@ -77,7 +77,8 @@ public class PlanetaryDefenceProcessor : IHotloopProcessor
                 working[0].SetChildren(working[0].ChildrenStates.Concat(free).ToArray());
         }
 
-        var here = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!colony.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var here = positionDB.AbsolutePosition;
         foreach (var fc in working)
         {
             var guns = fc.ChildrenStates.OfType<WeaponState>().Where(w => w.ComponentInstance.IsWorking).ToList();
@@ -91,7 +92,7 @@ public class PlanetaryDefenceProcessor : IHotloopProcessor
             if (!keep)
             {
                 var nearest = reach > 0
-                    ? MissileTargeting.HostileShipsNear(colony.Manager, colony.FactionOwnerID, here, double.MaxValue, colony.Id)
+                    ? MissileTargeting.HostileShipsNear(colony.Manager!, colony.FactionOwnerID, here, double.MaxValue, colony.Id)
                         .FirstOrDefault(ship => InReach(colony, here, ship, reach))
                     : null;
                 if (nearest == null)

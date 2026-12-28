@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Jobs;
 using Pulsar4X.Blueprints;
@@ -15,7 +16,7 @@ namespace BenchmarkProject;
 [SimpleJob(RuntimeMoniker.Net80)]
 public class Benchmarks
 {
-    private Game _game;
+    private Game _game = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -120,14 +121,16 @@ public class Benchmarks
                 0);
 
         playerFaction.FactionOwnerID = playerFaction.Id;
-        playerFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(startingSystem.ID);
+        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.KnownSystems.Add(startingSystem!.ID);
 
         var playerSpecies = SpeciesFactory.CreateFromBlueprint(startingSystem, modDataStore.Species[selectedSpeciesId]);
         playerSpecies.FactionOwnerID = playerFaction.Id;
-        playerFaction.GetDataBlob<FactionInfoDB>().Species.Add(playerSpecies);
+        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var playerFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        playerFactionFactionInfoDB.Species.Add(playerSpecies);
 
         // Setup starting colony
-        var playerColony = ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody, modDataStore.Colonies[selectedColonyId]);
+        var playerColony = ColonyFactory.CreateFromBlueprint(game, playerFaction, playerSpecies, startingSystem, startingBody!, modDataStore.Colonies[selectedColonyId]);
 
         // Create starting people
         var scientistDB = CommanderFactory.CreateScientist(game);

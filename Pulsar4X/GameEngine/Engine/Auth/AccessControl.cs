@@ -110,13 +110,13 @@ namespace Pulsar4X.Engine.Auth
                 dataBlobTypes.Contains(typeof(JumpPointDB)))
             {
                 // Entity systemBody
-                var entityPositionDB = entity.GetDataBlob<PositionDB>();
+                if (!entity.TryGetDataBlob<PositionDB>(out var entityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
 
                 List<int> factions = FactionsWithAccess(authorizedPlayer, AccessRole.SystemKnowledge);
                 foreach (int factionId in factions)
                 {
                     var faction = entity.Manager.Game.Factions[factionId];
-                    var factionInfoDB = faction.GetDataBlob<FactionInfoDB>();
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                     foreach (var knownSystem in factionInfoDB.KnownSystems)
                     {
                         if (knownSystem == entity.Manager.ManagerID)

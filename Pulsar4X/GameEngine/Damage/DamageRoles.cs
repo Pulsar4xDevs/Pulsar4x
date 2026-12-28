@@ -32,7 +32,7 @@ public static class DamageRoles
     /// Every role that matches the component's attributes, each once, in this order: point defence, launcher, weapon (beam,
     /// generic or kinetic), fire control, sensor, bridge (admin space or officer slots), crew quarters, storage (ordnance store a
     /// magazine, fuel store a fuel tank, any other store cargo), reactor (power plant or energy generation), battery, engine
-    /// (newtonian thrust), warp drive, jump drive, solar.
+    /// (newtonian thrust), warp drive, jump drive, solar, hull section (structure).
     /// </summary>
     public static List<ModuleRole> All(ComponentDesign design)
     {
@@ -49,7 +49,7 @@ public static class DamageRoles
             ModuleRole.Weapon);
         Add(design.HasAttribute<BeamFireControlAtbDB>(), ModuleRole.FireControl);
         Add(design.HasAttribute<SensorReceiverAtb>(), ModuleRole.Sensor);
-        Add(design.HasAttribute<AdminSpaceAtb>() || design.HasAttribute<OfficerSlotsAtb>(), ModuleRole.Bridge);
+        Add(ShipCrew.IsBridge(design) || design.HasAttribute<OfficerSlotsAtb>(), ModuleRole.Bridge);
         Add(design.HasAttribute<CrewQuartersAtb>(), ModuleRole.Crew);
         if (design.TryGetAttribute<CargoStorageAtb>(out var storage))
             Add(true, storage.StoreTypeID switch
@@ -64,6 +64,7 @@ public static class DamageRoles
         Add(design.HasAttribute<WarpDriveAtb>(), ModuleRole.WarpDrive);
         Add(design.HasAttribute<JumpDriveAtb>(), ModuleRole.JumpDrive);
         Add(design.HasAttribute<EnergySolarGenerationAtb>(), ModuleRole.Solar);
+        Add(design.HasAttribute<Pulsar4X.Ships.Hulls.HullSectionAtb>(), ModuleRole.Structure);
         return roles;
     }
 

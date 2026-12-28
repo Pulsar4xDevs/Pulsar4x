@@ -67,11 +67,32 @@ public sealed class FeedbackWindowCommands : IGameClient
     public ProfitHintsView GetProfitHints(int colonyId)
         => Inner.GetProfitHints(colonyId);
 
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId)
+        => Inner.GetGoodInfo(goodId, placeId);
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 
     public DeltaVMapView PreviewDeltaVMap(string systemId)
         => Inner.PreviewDeltaVMap(systemId);
+
+    public GroundForcesView GetGroundForces()
+        => Inner.GetGroundForces();
+
+    public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
+        => Inner.PreviewGroundDesign(design);
+
+    public GroundKitStats PreviewGroundKit(GroundKitSpec kit)
+        => Inner.PreviewGroundKit(kit);
+
+    public GroundClashView GetGroundClash(int battleId, int clash)
+        => Inner.GetGroundClash(battleId, clash);
+
+    public GroundInteriorView GetGroundInterior(int colonyId)
+        => Inner.GetGroundInterior(colonyId);
+
+    public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
+        => Inner.ReplayGroundHit(battleId, clash, hitEvent);
 
     public ShipMapModel? GetShipModel(int shipId)
         => Inner.GetShipModel(shipId);

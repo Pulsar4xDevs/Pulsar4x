@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
@@ -41,7 +41,7 @@ namespace Pulsar4X.Tests
         }
 
         static Entity parentBody = TestingUtilities.BasicSol(_starSys);
-        static MassVolumeDB parentMassDB = parentBody.GetDataBlob<MassVolumeDB>();
+        static MassVolumeDB parentMassDB = parentBody.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB));
 
         static List<(OrbitDB orbitDB, string TestName)> _allTestOrbitData = new List<(OrbitDB, string)>()
         {

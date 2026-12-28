@@ -48,7 +48,7 @@ public class ColonyImpactTests
     public void Site_StandsEveryCellOnItsPlanPlace_WithTheInstallationsMass_AndPartlyBuried()
     {
         var site = ColonySite3DBuilder.Build(_colony);
-        var instances = _colony.GetDataBlob<ComponentInstancesDB>();
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var layout = site.Layout;
         Assert.That(site.Cells.Count, Is.EqualTo(layout.Lots.Sum(l => l.Cells.Count)));
         foreach (var cell in site.Cells)
@@ -104,7 +104,8 @@ public class ColonyImpactTests
     public void Section_IsCutThroughTheImpactPoint_AndScaledToATwoMetreRock()
     {
         var data = _game.StartingGameData;
-        var layout = ColonyLayoutBuilder.Build(_colony.GetDataBlob<ComponentInstancesDB>(), data);
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var layout = ColonyLayoutBuilder.Build(componentInstancesDB, data);
         var lot = layout.Lots.First(l => l.Kind == "mine");
         var at = lot.Cells[0].RectM.Centre;
         var section = ColonyImpactSection.Build(layout, data, null, at.X, at.Y, 50, "t", null);
@@ -122,7 +123,7 @@ public class ColonyImpactTests
     public void Installations_MapOntoDamageSim3DStructures_FromTheModData()
     {
         var site = ColonySite3DBuilder.Build(_colony);
-        var instances = _colony.GetDataBlob<ComponentInstancesDB>();
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         // Every facility with a Site in the base mod has one; installations without a Site (a sensor mount) are Medium.
         int withSite = 0;
         foreach (var cell in site.Cells)
@@ -178,7 +179,7 @@ public class ColonyImpactTests
     public void ABigRockOnTheColony_DestroysWhatIsInTheCrater_AndWritesItBack()
     {
         var (game, colony) = Quickstart();
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         int before = instances.BySlot.Count;
         var spec = new ColonyImpactSpec("test", 200, 17000, 0, 0);
         var outcome = ColonyImpact.Run(colony, spec);
@@ -192,7 +193,8 @@ public class ColonyImpactTests
             Assert.That(instances.BySlot.ContainsKey(slot), Is.False, "destroyed installations are removed");
         Assert.That(instances.BySlot.Count, Is.EqualTo(before - outcome.InstallationsDestroyed));
         Assert.That(colony.IsValid, Is.True, "a colony outlives its installations");
-        Assert.That(colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+        Assert.That(colonyStrikeDB.Impacts, Is.EqualTo(1));
         Assert.That(outcome.ReplaySequence, Is.GreaterThanOrEqualTo(0));
         var record = game.Damage.Replays.Snapshot().Single(r => r.Sequence == outcome.ReplaySequence);
         Assert.That(record.Replay!.Model!.Modules.Count, Is.EqualTo(outcome.Site.Pieces.Count()));

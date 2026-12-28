@@ -1,0 +1,542 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Impact;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Events;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Factions.Ai;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Interfaces;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// Armies in the game: raising them, sending them over land, and their battles. Nothing is polled. Whenever an army's plans change, the
+/// exact second is worked out in which it arrives or comes upon a hostile army, a battle or a colony to assault, and an instance processor is queued for it; a
+/// battle queues the opening and closing of each of its windows the same way. So a long jump and many short ones do the same things.
+/// </summary>
+public static class GroundArmies
+{
+    internal static GroundBattleRulesBlueprint RulesOf(Game game) => game.GroundCombat.Rules.Battle
+        ?? throw new InvalidOperationException($"the ground combat rules have no {nameof(GroundCombatRulesBlueprint.Battle)}, so there are no armies");
+    internal static Entity BodyOf(Entity entity) => entity.Need<PositionDB>().Parent!;
+    internal static double RadiusM(Entity body) => body.Need<MassVolumeDB>().RadiusInM;
+
+    /// <summary>Those that are ready and in no battle or assault, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
+    internal static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
+        => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
+            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.AssaultId < 0 && a.Item2.ReadyAt == null && a.Item2.Groups.Count > 0);
+    static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
+        => body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
+            .Select(e => (e, e.Need<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
+
+    internal static bool Hostile(Game game, int factionId, int otherId)
+        // A faction has no stance towards itself, and a missing one counts as hostile.
+        => factionId != otherId && game.Factions.TryGetValue(factionId, out var faction) && FactionSituation.IsHostile(game, faction.Need<FactionInfoDB>(), otherId);
+
+    /// <summary>The side a faction is on in a battle, or null when it has no part in it.</summary>
+    internal static int? SideOf(Game game, GroundBattleDB battle, int factionId)
+    {
+        for (int side = 0; side < 2; side++)
+            if (battle.Factions[side] == factionId || Hostile(game, factionId, battle.Factions[1 - side]) && !Hostile(game, factionId, battle.Factions[side]))
+                return side;
+        return null;
+    }
+
+    internal static RoutePoint? SiteOf(Entity colony)
+        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) && info.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon ? new RoutePoint(lat, lon) : null;
+
+    // ----- orders -----
+
+    /// <summary>
+    /// A new army at full strength, of so many of each group design, at its home colony. It takes nothing from the colony: what an army costs
+    /// is <see cref="ArmyRaising"/>'s.
+    /// </summary>
+    /// <param name="muster">How long until it is ready; none for at once.</param>
+    public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default)
+        => Place(colony.FactionOwnerID, colony.Need<ColonyInfoDB>().PlanetEntity,
+            SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there"), name, groups, posture, colony.Id, muster);
+
+    /// <summary>A new army at any place on a body. One without a home colony of its faction there has no supplies but its own.</summary>
+    internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, int homeColonyId = -1, TimeSpan muster = default)
+    {
+        var game = body.Manager.Game;
+        var at = body.Manager.ManagerSubpulses.NextSafeInterruptTime;
+        var fresh = new List<GroupState>();
+        foreach (var (group, count) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
+            for (int i = 0; i < count; i++)
+                fresh.Add(GroupState.Fresh(fresh.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, game.GroundCombat.Runner));
+        return Place(factionId, body, site, name, fresh, posture, homeColonyId, at, muster > TimeSpan.Zero ? at + muster : null);
+    }
+
+    /// <summary>An army of groups that there are already, such as those that have just landed.</summary>
+    internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, List<GroupState> groups, ArmyPosture posture, int homeColonyId, DateTime at, DateTime? readyAt = null)
+    {
+        var army = new ArmyDB { HomeColonyId = homeColonyId, Groups = groups, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = readyAt };
+        var entity = Entity.Create(factionId);
+        body.Manager.AddEntity(entity, new List<BaseDataBlob>
+        {
+            new NameDB(name, factionId, name), army, new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * RadiusM(body), body),
+        });
+        Plan(entity, at);
+        return entity;
+    }
+
+    /// <summary>
+    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle or an assault, or when no land
+    /// leads there.
+    /// </summary>
+    public static bool March(Entity entity, RoutePoint to) => March(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+
+    internal static bool March(Entity entity, RoutePoint to, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        var body = BodyOf(entity);
+        if (army.BattleId >= 0 || army.AssaultId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules) is not { } route)
+            return false;
+        if (army.ReadyAt != null)
+        {
+            army.GoesOnTo = to;
+            return true;
+        }
+        SetOut(army, route, at, body);
+        Plan(entity, at);
+        return true;
+    }
+
+    /// <summary>Puts an army on a route, at the pace that it can keep with the groups and seats it has now over the ground there.</summary>
+    internal static void SetOut(ArmyDB army, List<RoutePoint> route, DateTime at, Entity body)
+    {
+        var game = body.Manager.Game;
+        var rules = RulesOf(game);
+        (army.Route, army.RouteStarted, army.KmPerDay) = (route, at, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, rules));
+        army.Profile = null;
+        if (!body.HasDataBlob<SystemBodyInfoDB>() || game.GroundCombat.Rules.Clash is not { } clash)
+            return;
+        var surface = BodySurfaces.SurfaceFor(body);
+        army.Profile = MarchProfile.Of(route, RadiusM(body), GroundTransports.MoversOf(army.Groups, game.StartingGameData, rules), army.KmPerDay,
+            p => surface.Sample(p.LatitudeDeg, p.LongitudeDeg), clash);
+    }
+
+    /// <summary>
+    /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
+    /// that is over.
+    /// </summary>
+    
+    /// <summary>
+    /// Disbands an army that is not in a battle or assault, returning surviving soldiers to its home colony's population
+    /// (or to a friendly colony at its current position if its home colony is gone) and removing the army entity.
+    /// </summary>
+    public static bool Disband(Entity entity)
+    {
+        if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army))
+            return false;
+        if (army.BattleId >= 0 || army.AssaultId >= 0)
+            return false;
+
+        var game = entity.Manager.Game;
+        int soldiers = GroundArmyUpkeep.SoldiersIn(army.Groups, game.StartingGameData);
+        if (soldiers > 0)
+        {
+            Entity? returnColony = null;
+            if (army.HomeColonyId >= 0 && entity.Manager.TryGetEntityById(army.HomeColonyId, out var home)
+                && home.IsValid && home.FactionOwnerID == entity.FactionOwnerID && home.HasDataBlob<ColonyInfoDB>())
+            {
+                returnColony = home;
+            }
+            else if (entity.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent is { } body && game.GroundCombat.Rules.Battle is { } rules)
+            {
+                double radiusM = RadiusM(body);
+                var at = army.PlaceAt(entity.Manager.StarSysDateTime, rules, radiusM);
+                returnColony = entity.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+                    .FirstOrDefault(c => c.IsValid && c.FactionOwnerID == entity.FactionOwnerID
+                        && c.Need<ColonyInfoDB>().PlanetEntity == body
+                        && SiteOf(c) is { } site && LandRoutes.DistanceKm(at, site, radiusM) <= rules.ContactKm);
+            }
+            if (returnColony != null)
+                GroundTraining.ReturnPeopleToColony(returnColony, soldiers);
+        }
+
+        army.NextEvent = null;
+        entity.Destroy();
+        return true;
+    }
+
+    public static void SetPosture(Entity entity, ArmyPosture posture)
+    {
+        var army = entity.Need<ArmyDB>();
+        army.Posture = posture;
+        if (army.BattleId >= 0 && entity.Manager.TryGetEntityById(army.BattleId, out var battle))
+            battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Posture = posture;
+        else
+            Plan(entity, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+    }
+
+    /// <summary>Puts the positions of a system's armies and battles where they are at a time, as the colonies' are.</summary>
+    internal static void RefreshPositions(EntityManager manager, DateTime at)
+    {
+        void Put(Entity entity, RoutePoint place)
+        {
+            var position = entity.Need<PositionDB>();
+            if (position.Parent is { IsValid: true } body)
+                position.RelativePosition = ColonySites.UpAt(body, place.LatitudeDeg, place.LongitudeDeg, at) * RadiusM(body);
+        }
+        foreach (var entity in manager.GetAllEntitiesWithDataBlob<ArmyDB>())
+            Put(entity, entity.Need<ArmyDB>().PlaceAt(at, RulesOf(manager.Game), RadiusM(BodyOf(entity))));
+        foreach (var entity in manager.GetAllEntitiesWithDataBlob<GroundBattleDB>())
+            Put(entity, entity.Need<GroundBattleDB>().Site);
+    }
+
+    // ----- what happens next -----
+
+    /// <summary>
+    /// The second in which an army comes within reach of something, or null when it never does. No step is longer than the two need to close
+    /// the gap between them where each goes fastest, so none can pass a meeting by.
+    /// </summary>
+    /// <param name="otherKmPerDay">How fast the other one goes, at most.</param>
+    static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
+    {
+        var rules = RulesOf(entity.Manager.Game);
+        double radius = RadiusM(BodyOf(entity)), closing = army.Fastest(rules) + otherKmPerDay;
+        for (var at = from; ; )
+        {
+            double km = LandRoutes.DistanceKm(army.PlaceAt(at, rules, radius), other(at), radius);
+            if (km <= rules.ContactKm)
+                return at;
+            if (at >= until)
+                return null;
+            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / closing * 86400)));
+            if (at > until)
+                at = until;
+        }
+    }
+
+    static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
+
+    /// <summary>What a free army will come upon, and when: a battle it has a side in, unless it is on its way out, or a hostile army.</summary>
+    internal static IEnumerable<(DateTime At, Entity What)> Meetings(Entity entity, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(entity);
+        double radius = RadiusM(body);
+        var from = Later(at, army.NoContactBefore);
+        var arrives = army.ArrivesAt(rules, radius);
+        if (army.Posture != ArmyPosture.Withdraw)
+            foreach (var (battle, db) in Battles(body))
+                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Fastest(rules), from, arrives) is { } then)
+                    yield return (then, battle);
+        foreach (var (other, theirs) in FreeArmies(body))
+            if (other != entity && (Hostile(game, entity.FactionOwnerID, other.FactionOwnerID) || Hostile(game, other.FactionOwnerID, entity.FactionOwnerID))
+                && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), theirs.Fastest(rules), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
+                yield return (then, other);
+    }
+
+
+    /// <summary>Re-plans all free armies of <paramref name="factionA"/> and <paramref name="factionB"/> on any body where either has an army or colony.</summary>
+    internal static void ReplanFactions(Game game, int factionA, int factionB, DateTime at)
+    {
+        if (game.GroundCombat.Rules.Battle == null)
+            return;
+        foreach (var system in game.Systems)
+        {
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
+            {
+                if (entity.FactionOwnerID != factionA && entity.FactionOwnerID != factionB)
+                    continue;
+                var army = entity.Need<ArmyDB>();
+                if (army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null || army.Groups.Count == 0)
+                    continue;
+                Plan(entity, at);
+            }
+        }
+    }
+
+    /// <summary>Queues the next thing that happens to an army.</summary>
+    internal static void Plan(Entity entity, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        army.NextEvent = null;
+        if (army.BattleId >= 0 || army.AssaultId >= 0)
+            return;
+        var next = army.ReadyAt ?? (ColonyAssaults.Target(entity, at) != null ? at : Meetings(entity, at).Select(m => (DateTime?)m.At).Min());
+        if (army.Marching && army.ArrivesAt(RulesOf(entity.Manager.Game), RadiusM(BodyOf(entity))) is var arrives && !(next < arrives))
+            next = arrives;
+        if (next is not { } then)
+            return;
+        // Not in the second that is under way: the queue has passed it.
+        army.NextEvent = Later(then, Later(at, entity.Manager.StarSysDateTime).AddSeconds(1));
+        entity.Manager.ManagerSubpulses.AddEntityInterupt(army.NextEvent.Value, nameof(GroundArmyProcessor), entity);
+    }
+
+    /// <summary>
+    /// An army that stands at a colony it could assault, with nothing planned, goes in when the clock runs: in a save from before soldiers
+    /// left their vehicles outside, one whose groups have both came there and stood.
+    /// </summary>
+    internal static void AfterLoad(Game game)
+    {
+        foreach (var system in game.Systems)
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
+                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
+                    Plan(entity, system.StarSysDateTime);
+    }
+
+    /// <summary>The time has come that was planned for an army: it meets somebody, it is there, or it goes into a hostile colony.</summary>
+    internal static void Happens(Entity entity, DateTime at)
+    {
+        if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army) || army.NextEvent != at)
+            return;
+        var rules = RulesOf(entity.Manager.Game);
+        var body = BodyOf(entity);
+        if (army.ReadyAt != null)
+        {
+            army.ReadyAt = null;
+            army.RouteStarted = at;
+            var goal = army.GoesOnTo;
+            army.GoesOnTo = null;
+            if (goal is not { } to || !March(entity, to, at))
+                Plan(entity, at);
+            return;
+        }
+        // Whoever it met may have turned away since: then it goes on, with a new plan.
+        if (Meetings(entity, at).Where(m => m.At <= at).Select(m => m.What).FirstOrDefault() is { } met)
+        {
+            army.NextEvent = null;
+            if (met.TryGetDataBlob<GroundBattleDB>(out var battle))
+                Enter(entity, met, SideOf(entity.Manager.Game, battle, entity.FactionOwnerID)!.Value, at);
+            else
+                Contact(entity, met, at);
+            return;
+        }
+        if (ColonyAssaults.Target(entity, at) is { } colony)
+        {
+            army.NextEvent = null;
+            ColonyAssaults.Begin(colony, entity, at);
+            return;
+        }
+        if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
+        {
+            army.StandAt(army.Route[^1], at);
+            if (army.Posture == ArmyPosture.Withdraw)
+                army.Posture = ArmyPosture.Defend;
+        }
+        Plan(entity, at);
+    }
+
+    // ----- battles -----
+
+    /// <summary>
+    /// Has two armies meet at a time that is past already, for a start in the middle of a war. What would have happened since then happens
+    /// now, in its order.
+    /// </summary>
+    internal static Entity HaveMet(Entity a, Entity b, DateTime at)
+    {
+        var manager = a.Manager;
+        var battle = Contact(a, b, at);
+        while (battle.IsValid && battle.Need<GroundBattleDB>().NextEvent is { } then && then <= manager.StarSysDateTime)
+            Goes(battle, then);
+        RefreshPositions(manager, manager.StarSysDateTime);
+        return battle;
+    }
+
+    /// <summary>Two hostile armies meet: a battle begins where one of them stood, or half-way between two that marched.</summary>
+    static Entity Contact(Entity a, Entity b, DateTime at)
+    {
+        var game = a.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(a);
+        double radius = RadiusM(body);
+        // The one that came is the first side. When both did, or neither, it is the one raised last: whose event of this second runs first is chance.
+        bool aCame = a.Need<ArmyDB>().Marching, bCame = b.Need<ArmyDB>().Marching;
+        var (first, second) = (aCame == bCame ? a.Id > b.Id : aCame) ? (a, b) : (b, a);
+        var there = second.Need<ArmyDB>();
+        var site = there.PlaceAt(at, rules, radius);
+        if (there.Marching || !first.Need<ArmyDB>().Marching)
+            site = LandRoutes.Between(first.Need<ArmyDB>().PlaceAt(at, rules, radius), site, 0.5);
+
+        ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "ground-battle", at.Ticks);
+        seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
+        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, seed, game.GroundCombat.Rules.Clash!.Terrain);
+        string FactionName(Entity army) => game.Factions[army.FactionOwnerID].Need<NameDB>().DefaultName;
+        var db = new GroundBattleDB
+        {
+            Site = site, Factions = new[] { first.FactionOwnerID, second.FactionOwnerID },
+            Battle = new GroundBattle
+            {
+                Seed = seed, AirDensityKgM3 = EntryAir.Of(body)?.SurfaceDensityKgM3 ?? 0, OxygenKPa = InteriorAtmosphere.Of(body, game.StartingGameData).OxygenKPa, Terrain = terrain, ObjectiveM = terrain.CrestM,
+                SideNames = new[] { FactionName(first), FactionName(second) }, WindowOpens = at,
+            },
+        };
+        var battle = Entity.Create(Game.NeutralFactionId);
+        body.Manager.AddEntity(battle, new List<BaseDataBlob>
+        {
+            new NameDB($"Battle at {site.LatitudeDeg:0.0}, {site.LongitudeDeg:0.0}"), db,
+            new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * radius, body),
+        });
+        Enter(first, battle, 0, at);
+        Enter(second, battle, 1, at);
+        Tell(battle, at, $"{first.Need<NameDB>().DefaultName} of {db.Battle.SideNames[0]} has met {second.Need<NameDB>().DefaultName} of {db.Battle.SideNames[1]}: a battle begins.");
+        db.NextEvent = at;
+        Goes(battle, at);
+        foreach (var (other, _) in FreeArmies(body).ToList())
+            Plan(other, at);
+        return battle;
+    }
+
+    /// <summary>An army comes to a battle, from the way it marched.</summary>
+    static void Enter(Entity entity, Entity battle, int side, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var db = battle.Need<GroundBattleDB>();
+        var game = entity.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(entity);
+        double radius = RadiusM(body);
+
+        army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
+            ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules) : null;
+        double fromDeg;
+        double marchedKm = army.MarchedKm(at, rules);
+        if (army.Marching && marchedKm > rules.ContactKm)
+            fromDeg = LandRoutes.DirectionDeg(db.Site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius));
+        else
+        {
+            // One that stood here has its home behind it, unless the enemy is there.
+            double? enemy = db.Battle.Present(1 - side).Select(a => (double?)a.FromDeg).FirstOrDefault();
+            fromDeg = army.SupplyRoute is { } road && LandRoutes.LengthKm(road, radius) > rules.ContactKm ? LandRoutes.DirectionDeg(db.Site, road[^2]) : (enemy ?? 0) + 180;
+            if (enemy is { } e && Math.Cos((fromDeg - e) * Math.PI / 180) > 0)
+                fromDeg = e + 180;
+        }
+        double dugIn = army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
+
+        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, fromDeg, at,
+            army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id);
+        army.GoesOnTo = army.Marching ? army.Route[^1] : null;
+        army.Groups = new();
+        army.BattleId = battle.Id;
+        army.NumberInBattle = joined.Number;
+        army.StandAt(db.Site, at);
+        army.NextEvent = null;
+    }
+
+    /// <summary>Whether supplies can come up: its home is still its faction's, and no hostile army outside the battle is near the road.</summary>
+    static bool SuppliesComeUp(Entity entity, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(entity);
+        double radius = RadiusM(body);
+        if (army.SupplyRoute is not { } road || !entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) || home.FactionOwnerID != entity.FactionOwnerID)
+            return false;
+        double length = LandRoutes.LengthKm(road, radius);
+        int looks = Math.Max(2, (int)Math.Ceiling(length / rules.SupplyCutKm) + 1);
+        return !FreeArmies(body).Where(a => Hostile(game, a.Entity.FactionOwnerID, entity.FactionOwnerID)).Select(a => a.Army.PlaceAt(at, rules, radius))
+            .Any(enemy => Enumerable.Range(0, looks).Any(i => LandRoutes.DistanceKm(enemy, LandRoutes.At(road, length * i / (looks - 1.0), radius), radius) <= rules.SupplyCutKm));
+    }
+
+    /// <summary>A battle's window opens or closes, or a battle that is long over is forgotten.</summary>
+    internal static void Goes(Entity entity, DateTime at)
+    {
+        if (!entity.IsValid || !entity.TryGetDataBlob<GroundBattleDB>(out var db) || db.NextEvent != at)
+            return;
+        var battle = db.Battle;
+        if (battle.Over)
+        {
+            entity.Destroy();
+            return;
+        }
+        var game = entity.Manager.Game;
+        var rules = RulesOf(game);
+        var service = game.GroundCombat;
+        service.Restore(battle);
+        if (battle.WindowOpen)
+        {
+            var report = battle.CloseWindow(service.Runner);
+            Airfields.BringHome(entity, report, at);
+            int Lost(ClashSideResult side) => side.End.Sum(g => g.CountWithAny(GroundCondition.Out)) - side.Start.Sum(g => g.CountWithAny(GroundCondition.Out));
+            Tell(entity, at, $"Clash {report.ClashIndex + 1} of the {entity.Need<NameDB>().DefaultName}: "
+                + string.Join(", ", report.Sides.Select((s, side) => $"{s.Name} lost {Lost(s)} people and vehicles"
+                    + (report.Air.Where(a => a.Side == side).Sum(a => a.Lost) is > 0 and var aircraft ? $" and {aircraft} aircraft" : ""))) + ".");
+        }
+        else
+        {
+            foreach (var army in battle.Armies.Where(a => !a.Gone))
+                army.RouteOpen = ArmyOf(army, entity) is { } its && SuppliesComeUp(its, at);
+            battle.OpenWindow(service.Runner);
+            if (battle.WindowOpen)
+                Airfields.SendTo(entity, at);
+        }
+
+        foreach (var army in battle.Armies)
+            if ((battle.Over || army.Gone) && ArmyOf(army, entity) is { } its)
+                Leaves(its, army, stays: battle.Over && !army.Gone && battle.Winner == army.Side, at);
+        if (battle.Over)
+            Tell(entity, at, battle.Notes[^1].Text);
+        db.NextEvent = battle.Over ? at.AddDays(rules.DaysLogIsKept) : battle.WindowOpen ? battle.WindowCloses(service.Runner) : battle.WindowOpens;
+        // Past only in HaveMet, which goes on by itself.
+        if (db.NextEvent > entity.Manager.StarSysDateTime)
+            entity.Manager.ManagerSubpulses.AddEntityInterupt(db.NextEvent.Value, nameof(GroundBattleProcessor), entity);
+    }
+
+    /// <summary>The entity of an army that is still in a battle.</summary>
+    static Entity? ArmyOf(BattleArmy army, Entity battle)
+        => battle.Manager.TryGetEntityById(army.EntityId, out var entity) && entity.TryGetDataBlob<ArmyDB>(out var db) && db.BattleId == battle.Id && db.NumberInBattle == army.Number
+            ? entity : null;
+
+    /// <summary>An army has done with a battle. The victor goes on to where it was going; everybody else goes home.</summary>
+    static void Leaves(Entity entity, BattleArmy was, bool stays, DateTime at)
+    {
+        var game = entity.Manager.Game;
+        var army = entity.Need<ArmyDB>();
+        var battle = entity.Manager.TryGetEntityById(army.BattleId, out var place) ? place.Need<GroundBattleDB>().Battle : null;
+        army.BattleId = -1;
+        army.Groups = battle!.TakeHome(was, game.GroundCombat.Runner);
+        if (army.Groups.Count == 0)
+        {
+            entity.Destroy();
+            return;
+        }
+        if (!stays)
+        {
+            army.NoContactBefore = at.AddHours(RulesOf(game).HoursToBreakAway);
+            army.Posture = ArmyPosture.Withdraw;
+        }
+        var road = army.SupplyRoute;
+        army.SupplyRoute = null;
+        army.RouteStarted = at;
+        if (!stays && road != null)
+            SetOut(army, Enumerable.Reverse(road).ToList(), at, BodyOf(entity));
+        else if (stays && army.GoesOnTo is { } goal && March(entity, goal, at))
+            return;
+        Plan(entity, at);
+    }
+
+    static void Tell(Entity battle, DateTime at, string what)
+    {
+        var db = battle.Need<GroundBattleDB>();
+        battle.Manager.Game.Events.Publish(Event.Create(EventType.GroundBattle, at, what, db.Factions[0], battle.Manager.ManagerID, battle.Id,
+            db.Factions.ToList(), db.Factions[1]));
+    }
+}
+
+/// <summary>Runs at the second that was worked out for an army (<see cref="ArmyDB.NextEvent"/>).</summary>
+public class GroundArmyProcessor : IInstanceProcessor
+{
+    internal override void ProcessEntity(Entity entity, DateTime atDateTime) => GroundArmies.Happens(entity, atDateTime);
+}
+
+/// <summary>Runs when a window of a ground battle opens or closes (<see cref="GroundBattleDB.NextEvent"/>).</summary>
+public class GroundBattleProcessor : IInstanceProcessor
+{
+    internal override void ProcessEntity(Entity entity, DateTime atDateTime) => GroundArmies.Goes(entity, atDateTime);
+}

@@ -75,9 +75,9 @@ namespace Pulsar4X.Extensions
             return totalVolume;
         }
 
-        public static int GetTotalEnginePower(this ComponentInstancesDB instancesDB, out Dictionary<string, double> totalFuelUsage)
+        public static double GetTotalEnginePower(this ComponentInstancesDB instancesDB, out Dictionary<string, double> totalFuelUsage)
         {
-            int totalEnginePower = 0;
+            double totalEnginePower = 0;
             totalFuelUsage = new Dictionary<string, double>();
             var designs = instancesDB.GetDesignsByType(typeof(WarpDriveAtb));
 
@@ -92,7 +92,7 @@ namespace Pulsar4X.Extensions
                     //var fuelUsage = (ResourceConsumptionAtbDB)instanceInfo.Design.AttributesByType[typeof(ResourceConsumptionAtbDB)];
                     if (instanceInfo.IsEnabled)
                     {
-                        totalEnginePower += (int)(warpAtb.WarpPower * instanceInfo.HealthPercent);
+                        totalEnginePower += warpAtb.WarpPower * instanceInfo.HealthPercent;
                         //foreach (var item in fuelUsage.MaxUsage)
                         //{
                         //    totalFuelUsage.SafeValueAdd(item.Key, item.Value);

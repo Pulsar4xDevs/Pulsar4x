@@ -105,6 +105,16 @@ public class DoomsdayAsteroidDB : BaseDataBlob
     /// <summary>The NPC faction that made the rock public (<see cref="LateDiscoveryDate"/>); null before then, or when there was none.</summary>
     [JsonProperty] public int? LateDiscoveryBy { get; internal set; }
 
+    /// <summary>
+    /// The first NPC faction whose own sensors picked the rock up (<see cref="DoomAsteroidComms.CheckDetection"/>), when it has a colony
+    /// in the rock's system; it makes the rock public <see cref="DoomAsteroidComms.SightingCheckDays"/> later
+    /// (<see cref="DoomAsteroidComms.CheckNpcSighting"/>). Null before then, or when the rock was made public another way first.
+    /// </summary>
+    [JsonProperty] public int? NpcSightingBy { get; internal set; }
+
+    /// <summary>When <see cref="NpcSightingBy"/>'s sensors first picked the rock up.</summary>
+    [JsonProperty] public DateTime? NpcSightingOn { get; internal set; }
+
     /// <summary>True once weapons have destroyed the alien device's slot of the impact-site scene.</summary>
     [JsonProperty] public bool AlienCoreDestroyed { get; internal set; }
 
@@ -160,6 +170,8 @@ public class DoomsdayAsteroidDB : BaseDataBlob
         DetectedBy = new Dictionary<int, DateTime>(other.DetectedBy);
         LateDiscoveryDate = other.LateDiscoveryDate;
         LateDiscoveryBy = other.LateDiscoveryBy;
+        NpcSightingBy = other.NpcSightingBy;
+        NpcSightingOn = other.NpcSightingOn;
         AlienCoreDestroyed = other.AlienCoreDestroyed;
         BaseMissM = other.BaseMissM;
         TrackedSince = other.TrackedSince;

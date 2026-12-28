@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using NCalc;
+using NCalc.Domain;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
@@ -272,8 +274,26 @@ namespace Pulsar4X.Components
         internal void ReplaceExpression(string expressionString)
         {
             RawExpressionString = expressionString;
-            _expression = new Expression(expressionString);
+            _expression = NewExpression(expressionString);
             SetupExpression();
+        }
+
+        /// <summary>
+        /// Parsed formulas by their text. NCalc's own cache holds its trees by weak reference, so in practice every new
+        /// Expression parsed its string again (most of the time of building a component design, and of a new game).
+        /// A tree is only read when evaluated, so one is shared by every Expression made from the same text.
+        /// A formula that does not parse is stored as null and made the old way, so its Expression reports the error.
+        /// </summary>
+        private static readonly ConcurrentDictionary<string, LogicalExpression?> ParsedFormulas = new();
+
+        private static Expression NewExpression(string expressionString)
+        {
+            var parsed = ParsedFormulas.GetOrAdd(expressionString, static text =>
+            {
+                try { return Expression.Compile(text, true); }
+                catch (EvaluationException) { return null; }
+            });
+            return parsed != null ? new Expression(parsed) : new Expression(expressionString);
         }
 
         /// <summary>

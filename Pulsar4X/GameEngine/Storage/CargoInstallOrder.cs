@@ -76,9 +76,10 @@ public class CargoInstallOrder : EntityAction
         {
             InstallOnEntity.AddComponent(facilityComponent);
             ReCalcProcessor.ReCalcAbilities(InstallOnEntity);
-            CargoMath.RemoveCargoByUnit(InstallOnEntity.GetDataBlob<CargoStorageDB>(), facilityComponent, 1);
-            IsRunning = true;
-            _isFinished = true;
+            if (!InstallOnEntity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            CargoMath.RemoveCargoByUnit(cargoStorageDB, facilityComponent, 1);
+            MarkRunning();
+            Succeed();
         }
     }
 
@@ -93,10 +94,6 @@ public class CargoInstallOrder : EntityAction
         return false;
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
     
     
     public override EntityAction Clone()

@@ -29,19 +29,17 @@ namespace Pulsar4X.Galaxy
             var blobsToAdd = new List<BaseDataBlob>();
 
             var spectralType = starBlueprint.Info.SpectralType != null ? (SpectralType)Enum.Parse(typeof(SpectralType), starBlueprint.Info.SpectralType, true) : SpectralType.G;
-            var luminosityClass = starBlueprint.Info.LuminosityClass != null ? (LuminosityClass)Enum.Parse(typeof(LuminosityClass), starBlueprint.Info.LuminosityClass, true) : LuminosityClass.O;
+            var luminosityClass = starBlueprint.Info.LuminosityClass != null ? (LuminosityClass)Enum.Parse(typeof(LuminosityClass), starBlueprint.Info.LuminosityClass, true)
+                : StarTypes.IsClassicType(spectralType) ? LuminosityClass.O : StarTypes.DefaultLuminosityClass(spectralType);
             var luminosity = starBlueprint.Info.Luminosity ?? 0;
-            var temperature = starBlueprint.Info.Temperature ?? 0;
+            var temperature = starBlueprint.Info.Temperature ?? (spectralType == SpectralType.BH ? -273.15 : 0);
             var mass = starBlueprint.Info.Mass ?? 0;
-            var radius = starBlueprint.Info.Radius ?? 1;
+            var radius = starBlueprint.Info.Radius ?? (spectralType == SpectralType.BH && mass > 0 ? StarTypes.SchwarzschildRadius_m(mass) / 1000 : 1);
             var age = starBlueprint.Info.Age ?? 0;
             var starClass = starBlueprint.Info.Class ?? "";
 
-            var tempRange = temperature / genSettings.StarTemperatureBySpectralType[spectralType].Max;
-            ushort subDivision = (ushort)Math.Round((1 - tempRange) * 10);
+            ushort subDivision = StarTypes.SubDivision(spectralType, temperature, genSettings.StarTemperatureBySpectralType[spectralType].Max);
             int starIndex = system.GetAllEntitiesWithDataBlob<StarInfoDB>().Count;
-            // Setup the name
-            var starName = starBlueprint.Name + " " + (char)('A' + starIndex) + " " + spectralType + subDivision + luminosityClass;
 
             var massVolumeDb = MassVolumeDB.NewFromMassAndRadius_m(mass, radius * 1000);
             var starInfoDb = new StarInfoDB()
@@ -55,6 +53,12 @@ namespace Pulsar4X.Galaxy
                 Temperature = temperature,
                 SurfaceTexture = starBlueprint.Surface?.Texture,
             };
+            if (starBlueprint.Info.PulsarPeriod_s is > 0 and var period && spectralType == SpectralType.NS)
+                SetPulsar(starInfoDb, period, starBlueprint.Info.MagneticField_T ?? 1e8, DefaultBeamHalfAngle_deg);
+            if (starBlueprint.Info.AccretionLuminosity is > 0 and var accretion && spectralType == SpectralType.BH)
+                SetAccretionDisk(starInfoDb, accretion);
+            // Setup the name
+            var starName = starBlueprint.Name + " " + (char)('A' + starIndex) + " " + StarTypes.Designation(starInfoDb);
 
             blobsToAdd.Add(new NameDB(starName));
             blobsToAdd.Add(massVolumeDb);
@@ -127,9 +131,8 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         public Entity CreateStar(StarSystem system, double mass, double radius, double age, string starClass, double temperature, float luminosity, SpectralType spectralType, string? starName = null)
         {
-            double tempRange = temperature / _galaxyGen.Settings.StarTemperatureBySpectralType[spectralType].Max; // temp range from 0 to 1.
-            ushort subDivision = (ushort)Math.Round((1 - tempRange) * 10);
-            LuminosityClass luminosityClass = LuminosityClass.V;
+            ushort subDivision = StarTypes.SubDivision(spectralType, temperature, _galaxyGen.Settings.StarTemperatureBySpectralType[spectralType].Max);
+            LuminosityClass luminosityClass = StarTypes.DefaultLuminosityClass(spectralType);
 
             if (string.IsNullOrEmpty(starName))
             {
@@ -138,10 +141,9 @@ namespace Pulsar4X.Galaxy
 
             int starIndex = system.GetAllEntitiesWithDataBlob<StarInfoDB>().Count;
 
-            starName += " " + (char)('A' + starIndex) + " " + spectralType + subDivision + luminosityClass;
-
             MassVolumeDB starMassVolumeDB = MassVolumeDB.NewFromMassAndRadius_AU(mass, radius);
             StarInfoDB starInfoDB = new StarInfoDB {Age = age, Class = starClass, Luminosity = luminosity, SpectralType = spectralType, Temperature = temperature, LuminosityClass = luminosityClass, SpectralSubDivision = subDivision};
+            starName += " " + (char)('A' + starIndex) + " " + StarTypes.Designation(starInfoDB);
             PositionDB starPositionDB = new PositionDB(Vector3.Zero);
             NameDB starNameDB = new NameDB(starName);
             OrbitDB starOrbitDB = new OrbitDB();
@@ -192,16 +194,10 @@ namespace Pulsar4X.Galaxy
                 {
                     starType = _galaxyGen.Settings.StarTypeDistributionForFakeStars.Select(system.RNGNextDouble());
                 }
-
-                // We will use the one random number to select from all the spectral type ranges. Should give us saner numbers for stars.
-                double randomSelection = system.RNGNextDouble();
+                LuminosityClass luminosityClass = SelectLuminosityClass(system, starType);
 
                 // Generate the star's datablobs.
-                MassVolumeDB starMVDB = MassVolumeDB.NewFromMassAndRadius_m(
-                    GeneralMath.Lerp(_galaxyGen.Settings.StarMassBySpectralType[starType], randomSelection),
-                    Distance.AuToMt(GeneralMath.Lerp(_galaxyGen.Settings.StarRadiusBySpectralType[starType], randomSelection)));
-
-                StarInfoDB starData = GenerateStarInfo(starMVDB, starType, randomSelection);
+                var (starData, starMVDB) = GenerateStar(system, starType, luminosityClass);
 
                 // Initialize RelativePosition as 0,0,0. It will be updated when the star's orbit is calculated.
                 PositionDB positionData = new PositionDB(Vector3.Zero);
@@ -218,19 +214,20 @@ namespace Pulsar4X.Galaxy
             }
 
             // The root star must be the most massive. Find it.
-            stars = stars.OrderBy(x => x.GetDataBlob<MassVolumeDB>().MassDry).ToList();
+            stars = stars.OrderByDescending(x => (x.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).ToList();
 
             // Generate orbits.
             Entity anchorStar = stars[0];
-            MassVolumeDB anchorMVDB = anchorStar.GetDataBlob<MassVolumeDB>();
+            if (!anchorStar.TryGetDataBlob<MassVolumeDB>(out var anchorMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             Entity previousStar = stars[0];
 
             int starIndex = 0;
             foreach (Entity currentStar in stars)
             {
-                StarInfoDB currentStarInfo = currentStar.GetDataBlob<StarInfoDB>();
-                var currentStarNameDB = currentStar.GetDataBlob<NameDB>();
-                currentStarNameDB.SetDefaultName(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + currentStarInfo.SpectralType + currentStarInfo.SpectralSubDivision + currentStarInfo.LuminosityClass);
+                if (!currentStar.TryGetDataBlob<StarInfoDB>(out var currentStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                if (!currentStar.TryGetDataBlob<NameDB>(out var currentStarNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                currentStarNameDB.SetDefaultName(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + StarTypes.Designation(currentStarInfo));
+                starIndex++;
 
                 if (previousStar == currentStar)
                 {
@@ -238,25 +235,178 @@ namespace Pulsar4X.Galaxy
                     continue;
                 }
 
-                OrbitDB previousOrbit = previousStar.GetDataBlob<OrbitDB>();
-                StarInfoDB previousStarInfo = previousStar.GetDataBlob<StarInfoDB>();
+                if (!previousStar.TryGetDataBlob<OrbitDB>(out var previousOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+                if (!previousStar.TryGetDataBlob<StarInfoDB>(out var previousStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
 
-                double minDistance = Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[previousStarInfo.SpectralType].Max) + Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[currentStarInfo.SpectralType].Max) + previousOrbit.SemiMajorAxis;
+                double minDistance = Distance.AuToMt(_galaxyGen.Settings.RangesFor(previousStarInfo.SpectralType, previousStarInfo.LuminosityClass).OrbitalDistance_AU.Max)
+                                     + Distance.AuToMt(_galaxyGen.Settings.RangesFor(currentStarInfo.SpectralType, currentStarInfo.LuminosityClass).OrbitalDistance_AU.Max)
+                                     + previousOrbit.SemiMajorAxis;
 
                 double sma = minDistance * Math.Pow(system.RNGNextDouble(), 3);
                 double eccentricity = Math.Pow(system.RNGNextDouble() * 0.8, 3);
 
-                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStar.GetDataBlob<MassVolumeDB>().MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
+                // The cube can bring the two stars close: keep them clear of each other at their nearest.
+                if (!currentStar.TryGetDataBlob<MassVolumeDB>(out var currentStarMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                double nearest = ClearOfStar * (anchorMVDB.RadiusInM + currentStarMassVolumeDB.RadiusInM);
+                sma = Math.Max(sma, nearest / (1 - eccentricity));
+
+                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStarMassVolumeDB.MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
                 currentStar.SetDataBlob(currentOrbit);
-                currentStar.GetDataBlob<PositionDB>().SetParent(currentOrbit.Parent);
+                if (!currentStar.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                positionDB.SetParent(currentOrbit.Parent);
                 previousStar = currentStar;
-                starIndex++;
             }
+
+            foreach (Entity star in stars)
+                FeedBlackHole(system, star, anchorStar, stars);
             return stars;
         }
 
+        /// <summary>The nearest anything generated comes to a star's centre, in star radii.</summary>
+        public const double ClearOfStar = 2;
+
+        /// <summary>A companion star that comes this near a black hole, AU, feeds it.</summary>
+        const double FeedingDistance_AU = 5;
+
+        const double DefaultBeamHalfAngle_deg = 10;
+
         /// <summary>
-        /// Generates Data for a star based on it's spectral type and populates it with the data.
+        /// Rolls whether a star of <paramref name="type"/> has left the main sequence, by the settings' chances for it. One draw,
+        /// for the types that have such an entry.
+        /// </summary>
+        private LuminosityClass SelectLuminosityClass(StarSystem system, SpectralType type)
+        {
+            var settings = _galaxyGen.Settings;
+            var evolved = settings.EvolvedStars?.Where(e => e.SpectralType == type).ToList();
+            if (evolved != null && evolved.Count > 0)
+            {
+                double roll = system.RNGNextDouble();
+                foreach (var entry in evolved)
+                {
+                    roll -= settings.RealStarSystems ? entry.RealChance : entry.FakeChance;
+                    if (roll < 0)
+                        return entry.LuminosityClass;
+                }
+            }
+            return StarTypes.DefaultLuminosityClass(type);
+        }
+
+        /// <summary>
+        /// Generates a star of the given kind: its mass, radius, temperature, luminosity and age, a neutron star's spin and field.
+        /// A black hole's accretion disk is settled once its companions have orbits (<see cref="FeedBlackHole"/>).
+        /// </summary>
+        /// <remarks>
+        /// A main-sequence star takes all of them from one random number, as its mass sets the rest. Any other star's
+        /// temperature is rolled apart from its mass, and its luminosity follows from radius and temperature.
+        /// </remarks>
+        internal (StarInfoDB info, MassVolumeDB massVolume) GenerateStar(StarSystem system, SpectralType type, LuminosityClass luminosityClass)
+        {
+            // We will use the one random number to select from all the spectral type ranges. Should give us saner numbers for stars.
+            double randomSelection = system.RNGNextDouble();
+            var ranges = _galaxyGen.Settings.RangesFor(type, luminosityClass);
+            double mass = GeneralMath.Lerp(ranges.Mass_kg, randomSelection);
+
+            if (StarTypes.IsClassicType(type) && luminosityClass == LuminosityClass.V)
+            {
+                var massVolume = MassVolumeDB.NewFromMassAndRadius_m(mass, Distance.AuToMt(GeneralMath.Lerp(ranges.Radius_AU, randomSelection)));
+                return (GenerateStarInfo(massVolume, type, randomSelection), massVolume);
+            }
+
+            double temperature = GeneralMath.Lerp(ranges.Temperature_C, system.RNGNextDouble());
+            double radius_m;
+            double luminosity;
+            if (type == SpectralType.BH)
+            {
+                radius_m = StarTypes.SchwarzschildRadius_m(mass);
+                luminosity = 0;
+            }
+            else
+            {
+                // Degenerate matter: the heavier a white dwarf or neutron star, the smaller.
+                bool degenerate = type is SpectralType.D or SpectralType.NS;
+                double radius_AU = GeneralMath.Lerp(ranges.Radius_AU, degenerate ? 1 - randomSelection : randomSelection);
+                radius_m = Distance.AuToMt(radius_AU);
+                luminosity = StarTypes.BlackbodyLuminosity(radius_AU, temperature);
+            }
+
+            var info = new StarInfoDB
+            {
+                // The heavier, the shorter its life.
+                Age = GeneralMath.Lerp(ranges.Age_yr, 1 - randomSelection),
+                SpectralType = type,
+                LuminosityClass = luminosityClass,
+                Temperature = temperature,
+                Luminosity = luminosity,
+                SpectralSubDivision = StarTypes.SubDivision(type, temperature, ranges.Temperature_C.Max),
+            };
+            if (type == SpectralType.NS)
+                SpinUp(system, info);
+            info.Class = StarTypes.Designation(info, "-");
+            return (info, MassVolumeDB.NewFromMassAndRadius_m(mass, radius_m));
+        }
+
+        /// <summary>
+        /// A neutron star's spin and field. Most pulsars turn in 0.03 to 3 s with a field of 1e7 to 1e9 T; one in seven is an
+        /// old one spun up by a lost companion to a few milliseconds, with a weak field. One that is no pulsar has slowed down.
+        /// </summary>
+        private void SpinUp(StarSystem system, StarInfoDB info)
+        {
+            if (system.RNGNextDouble() >= _galaxyGen.Settings.PulsarChance)
+            {
+                info.SpinPeriod_s = GeneralMath.Lerp(3, 12, system.RNGNextDouble());
+                info.MagneticField_T = LogLerp(1e6, 1e7, system.RNGNextDouble());
+                return;
+            }
+            bool millisecond = system.RNGNextDouble() < 0.15;
+            double period = millisecond ? LogLerp(0.0015, 0.01, system.RNGNextDouble()) : LogLerp(0.03, 3, system.RNGNextDouble());
+            double field = millisecond ? LogLerp(1e4, 1e5, system.RNGNextDouble()) : LogLerp(1e7, 1e9, system.RNGNextDouble());
+            SetPulsar(info, period, field, GeneralMath.Lerp(4, 15, system.RNGNextDouble()));
+        }
+
+        private static void SetPulsar(StarInfoDB info, double period_s, double field_T, double beamHalfAngle_deg)
+        {
+            info.IsPulsar = true;
+            info.SpinPeriod_s = period_s;
+            info.MagneticField_T = field_T;
+            info.BeamHalfAngle_deg = beamHalfAngle_deg;
+            info.HighEnergyLuminosity = StarTypes.PulsarBeamLuminosity(period_s, field_T);
+        }
+
+        private static void SetAccretionDisk(StarInfoDB info, double luminosity)
+        {
+            info.HasAccretionDisk = true;
+            info.HighEnergyLuminosity = luminosity;
+        }
+
+        /// <summary>
+        /// Gives a black hole its accretion disk: always when a star that still has an envelope to lose comes near it, brightly,
+        /// else by <see cref="SystemGenSettingsBlueprint.BlackHoleAccretionChance"/>, from what drifts in.
+        /// </summary>
+        private void FeedBlackHole(StarSystem system, Entity star, Entity anchorStar, List<Entity> stars)
+        {
+            if (!star.TryGetDataBlob<StarInfoDB>(out var info)) throw new KeyNotFoundException(nameof(StarInfoDB));
+            if (info.SpectralType != SpectralType.BH)
+                return;
+
+            // The companions all orbit the anchor, so only a pair with the anchor in it has a nearest approach of its own.
+            bool fed = stars.Any(other => other != star && (star == anchorStar || other == anchorStar)
+                && !StarTypes.IsNeutronStarOrBlackHole((other.TryGetDataBlob<StarInfoDB>(out var otherInfo) ? otherInfo : throw new KeyNotFoundException(nameof(StarInfoDB))).SpectralType)
+                && ((star == anchorStar ? other : star).TryGetDataBlob<OrbitDB>(out var orbit) ? orbit : throw new KeyNotFoundException(nameof(OrbitDB))).Periapsis < Distance.AuToMt(FeedingDistance_AU));
+            if (fed)
+                SetAccretionDisk(info, LogLerp(100, 1e4, system.RNGNextDouble()));
+            else if (system.RNGNextDouble() < _galaxyGen.Settings.BlackHoleAccretionChance)
+                SetAccretionDisk(info, LogLerp(1, 100, system.RNGNextDouble()));
+            else
+                return;
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            star.SetDataBlob(SensorTools.SetStarEmmisionSig(info, starMassVolumeDB));
+        }
+
+        /// <summary>From <paramref name="min"/> to <paramref name="max"/> with every factor of ten as likely.</summary>
+        private static double LogLerp(double min, double max, double t) => min * Math.Pow(max / min, t);
+
+        /// <summary>
+        /// Generates Data for a main-sequence star based on it's spectral type and populates it with the data.
         /// </summary>
         /// <remarks>
         /// This function randomly generates the Radius, Temperature, Luminosity, Mass and Age of a star and then returns a star populated with those generated values.
@@ -303,9 +453,7 @@ namespace Pulsar4X.Galaxy
             double sub = starData.Temperature / _galaxyGen.Settings.StarTemperatureBySpectralType[starData.SpectralType].Max; // temp range from 0 to 1.
             starData.SpectralSubDivision = (ushort)Math.Round((1 - sub) * 10); // invert temp range as 0 is hottest, 9 is coolest.
 
-            // now get the luminosity class
-            //< @todo For right now everthing is just main sequence. see http://en.wikipedia.org/wiki/Stellar_classification
-            // on how this should be done. For right now tho class V is fine (its just flavor text).
+            // This makes main-sequence stars only; GenerateStar makes the giants and the rest.
             starData.LuminosityClass = LuminosityClass.V;
 
             // finally add them all up to get the class string:

@@ -202,7 +202,8 @@ public class MineralDepositFactory
     {
         var dest = minerals.For(layer);
         dest.Clear();
-        var bodyType = body.GetDataBlob<SystemBodyInfoDB>().BodyType;
+        if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        var bodyType = systemBodyInfoDB.BodyType;
 
         if (blueprintOverride != null)
         {

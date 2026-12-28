@@ -47,7 +47,7 @@ public class MarketSeatStockRulesTests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         Assert.That(_game.LocalHumanFactionId, Is.EqualTo(_player.Id), "Earth is the human player's colony");
         Assert.That(_earth.HasDataBlob<LogiBaseDB>(), Is.True, "Earth has a logistics office");
         // A player start has no heads. These tests exercise the empty market seat with an industry head seated.
@@ -58,13 +58,13 @@ public class MarketSeatStockRulesTests
         Assert.That(IndustrySeat.Seat(_earth, ines, _earth.StarSysDateTime), Is.Null);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     ICargoable Good(string id) => Info.Data.CargoGoods.GetAny(id)!;
-    ColonyMarketPolicyDB Policy => _earth.GetDataBlob<ColonyMarketPolicyDB>();
+    ColonyMarketPolicyDB Policy => _earth.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
 
     void SetStock(string id, long units)
     {
-        var db = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Good(id);
         long now = db.GetUnitsStored(good, false);
         if (now > units) db.RemoveCargoByUnit(good, now - units);
@@ -90,7 +90,7 @@ public class MarketSeatStockRulesTests
     /// <summary>A cargo good Earth can build on a line, and its design.</summary>
     (string id, IConstructableDesign design) BuildableGood()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var (id, design) in Info.IndustryDesigns.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (design == null || !Info.Data.CargoGoods.Contains(id) || string.IsNullOrEmpty(design.IndustryTypeID)
@@ -103,7 +103,7 @@ public class MarketSeatStockRulesTests
         throw new InvalidOperationException();
     }
 
-    long PartJobsOrdered(string id) => _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+    long PartJobsOrdered(string id) => (_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values
         .SelectMany(l => l.Jobs).Where(j => j.Refit == null && j.ItemGuid == id).Sum(j => (long)j.NumberOrdered);
 
     [Test]
@@ -126,7 +126,8 @@ public class MarketSeatStockRulesTests
         Assert.That(MarketBook.TryGet(_earth, "iron", out _), Is.True);
 
         Assert.That(MarketSeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
-        Assert.That(head.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
         MarketPass();
         Assert.That(Policy.Rows.ContainsKey("iron"), Is.False, "the head left: the market's own prices are withdrawn");
         Assert.That(MarketBook.TryGet(_earth, "iron", out _), Is.False);
@@ -178,7 +179,7 @@ public class MarketSeatStockRulesTests
     {
         Assert.That(IndustrySeat.HasHead(_earth), Is.True, "seated in SetUp");
         var (id, design) = BuildableGood();
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long stock = storage.GetUnitsStoredByDesign(Good(id), false);
         long queuedBefore = IndustryTools.QueuedOutput(_earth, design);
         long orderedBefore = PartJobsOrdered(id);
@@ -196,7 +197,7 @@ public class MarketSeatStockRulesTests
     {
         Assert.That(IndustrySeat.HasHead(_earth), Is.True, "seated in SetUp");
         var (id, design) = BuildableGood();
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long stock = storage.GetUnitsStoredByDesign(Good(id), false);
         long queuedBefore = IndustryTools.QueuedOutput(_earth, design);
         long orderedBefore = PartJobsOrdered(id);
@@ -216,7 +217,7 @@ public class MarketSeatStockRulesTests
         Assert.That(PartJobsOrdered(id) - orderedBefore, Is.EqualTo(15));
     }
 
-    int ItemJobCount(string id) => _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+    int ItemJobCount(string id) => (_earth.TryGetDataBlob<IndustryAbilityDB>(out var earthIndustryAbilityDB) ? earthIndustryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values
         .SelectMany(l => l.Jobs).Count(j => j.Refit == null && j.ItemGuid == id);
 
     [Test]
@@ -224,7 +225,8 @@ public class MarketSeatStockRulesTests
     {
         Assert.That(IndustrySeat.Unseat(_earth, _earth.StarSysDateTime), Is.Null);
         var (id, design) = BuildableGood();
-        long stock = _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(Good(id), false);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long stock = cargoStorageDB.GetUnitsStoredByDesign(Good(id), false);
         long orderedBefore = PartJobsOrdered(id);
         Assert.That(StockRules.Set(_earth, id, stock + IndustryTools.QueuedOutput(_earth, design) + 10, null), Is.Null);
 
@@ -237,11 +239,13 @@ public class MarketSeatStockRulesTests
     public void TheDailyIndustryPass_QueuesTowardMin()
     {
         var (id, design) = BuildableGood();
-        long stock = _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(Good(id), false);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var earthCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long stock = earthCargoStorageDB.GetUnitsStoredByDesign(Good(id), false);
         long min = stock + IndustryTools.QueuedOutput(_earth, design) + 10;
         Assert.That(StockRules.Set(_earth, id, min, null), Is.Null);
         new IndustryProcessor().ProcessEntity(_earth, 0);
-        long after = _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(Good(id), false) + IndustryTools.QueuedOutput(_earth, design);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long after = cargoStorageDB.GetUnitsStoredByDesign(Good(id), false) + IndustryTools.QueuedOutput(_earth, design);
         Assert.That(after, Is.GreaterThanOrEqualTo(min), "stock plus queued output reaches the minimum");
     }
 
@@ -259,7 +263,8 @@ public class MarketSeatStockRulesTests
         var iron = view.StockRules.Single(r => r.CargoId == "iron");
         Assert.That((iron.Min, iron.Max), Is.EqualTo(((long?)10, (long?)20)));
         Assert.That(iron.Name, Is.EqualTo(Good("iron").Name));
-        Assert.That(iron.Stock, Is.EqualTo(_earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good("iron"), false)));
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(iron.Stock, Is.EqualTo(cargoStorageDB.GetUnitsStored(Good("iron"), false)));
         Assert.That(view.StockRules.Single(r => r.CargoId == "water").Min, Is.Null);
         Assert.That(view.IndustrySeatFilled, Is.True);
         Assert.That(view.MarketSeatFilled, Is.False);
@@ -287,7 +292,8 @@ public class MarketSeatStockRulesTests
 
         Assert.That(Send(new UnseatMarketHeadCommand(_earth.Id)).Accepted, Is.True);
         Assert.That(MarketSeat.HasHead(_earth), Is.False);
-        Assert.That(mara.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!mara.TryGetDataBlob<CommanderDB>(out var maraCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(maraCommanderDB.AssignedTo, Is.EqualTo(-1));
     }
 
     [Test]
@@ -323,12 +329,14 @@ public class MarketSeatStockRulesTests
         var loaded = Game.Load(json);
 
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var rules = earth.GetDataBlob<ColonyStockRulesDB>().Rules;
+        if (!earth.TryGetDataBlob<ColonyStockRulesDB>(out var colonyStockRulesDB)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
+        var rules = colonyStockRulesDB.Rules;
         Assert.That(rules.Keys, Is.EquivalentTo(new[] { "iron", "water", "methalox" }));
         Assert.That((rules["iron"].Min, rules["iron"].Max), Is.EqualTo(((long?)5, (long?)null)));
         Assert.That((rules["water"].Min, rules["water"].Max), Is.EqualTo(((long?)null, (long?)7)));
         Assert.That((rules["methalox"].Min, rules["methalox"].Max, rules["methalox"].CargoId), Is.EqualTo(((long?)3, (long?)8, "methalox")));
         Assert.That(MarketSeat.HeadId(earth), Is.EqualTo(head.Id));
-        Assert.That(earth.GetDataBlob<ColonyMarketPolicyDB>().Rows["water"].AutoPriced, Is.True);
+        if (!earth.TryGetDataBlob<ColonyMarketPolicyDB>(out var earthColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        Assert.That(earthColonyMarketPolicyDB.Rows["water"].AutoPriced, Is.True);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using Pulsar4X.Api.Surfaces;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
@@ -42,7 +43,12 @@ namespace Pulsar4X.Galaxy
             var at = when is { } t && t != body.StarSysDateTime ? AbsoluteAt(body, t) : pos.AbsolutePosition;
             Vector3 best = Vector3.Zero;
             double bestD = double.MaxValue;
-            foreach (var star in body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>())
+            // A black hole gives no daylight: it counts only when there is no other star.
+            var stars = body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>();
+            var shining = stars.FindAll(s => s.TryGetDataBlob<StarInfoDB>(out var info) && info.SpectralType != SpectralType.BH);
+            if (shining.Count > 0)
+                stars = shining;
+            foreach (var star in stars)
             {
                 if (star.Id == body.Id || !star.TryGetDataBlob<PositionDB>(out var sp))
                     continue;
@@ -81,6 +87,14 @@ namespace Pulsar4X.Galaxy
         public static Vector3 SiteUp(Entity body, double latitudeDeg, double longitudeDeg, DateTime at)
         {
             var (x, y, z) = BodySpin.SiteDirection(latitudeDeg, longitudeDeg, Spin(body, at), Obliquity(body), PoleAzimuth(body));
+            return new Vector3(x, y, z);
+        }
+
+        /// <summary>The inverse of <see cref="SiteUp"/>: the system-frame direction <paramref name="up"/> from the centre of
+        /// <paramref name="body"/> as a direction on its turned surface at <paramref name="at"/> (the frame its generated surface is sampled in).</summary>
+        public static Vector3 SurfaceUp(Entity body, Vector3 up, DateTime at)
+        {
+            var (x, y, z) = BodySpin.SystemToBody(up.X, up.Y, up.Z, Spin(body, at), Obliquity(body), PoleAzimuth(body));
             return new Vector3(x, y, z);
         }
 

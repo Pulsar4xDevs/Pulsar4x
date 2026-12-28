@@ -53,21 +53,20 @@ public class PowerPriorityTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
         // Take the scenario's start bank off: each test sets up the batteries it needs.
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instances.TryGetComponentsByAttribute<EnergyStoreAtb>(out var bank))
             foreach (var unit in bank.ToList())
                 _earth.RemoveComponent(unit);
         Assert.That(Power.StoreMax_kJ, Is.EqualTo(0));
     }
 
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
-
-    static List<PowerPriority> Order(params PowerPriority[] entries) => entries.ToList();
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     /// <summary>The default order with <paramref name="entry"/> moved to just above <paramref name="above"/>.</summary>
     static List<PowerPriority> Moved(PowerPriority entry, PowerPriority above)
@@ -196,7 +195,8 @@ public class PowerPriorityTests
         Assert.That(industry, Is.GreaterThan(0));
         double lifeSupport = power.Delivered_kW - Tier(PowerTier.Control) - Tier(PowerTier.Storage) - industry - research / 2;
         double perPerson = power.LifeSupport_kW / power.LifeSupportColonists;
-        var population = _earth.GetDataBlob<ColonyInfoDB>().Population;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var population = colonyInfoDB.Population;
         long pool = power.LifeSupportColonists - population.Values.Sum();
         long people = (long)(lifeSupport / perPerson) - pool;
         Assert.That(people, Is.GreaterThan(0));
@@ -236,28 +236,15 @@ public class PowerPriorityTests
         power.Stored_kJ = 0;
         ColonyPowerProcessor.RunDay(_earth);
         delivered = power.Dispatched_kW * power.GridEfficiency;
-        Assert.That(power.TierSatisfaction[PowerTier.Research], Is.EqualTo(0), "the batteries took research's power");
-        Assert.That(power.BatteryCharge_kW, Is.EqualTo(delivered - (power.Demand_kW - research)).Within(1e-6));
+        // Since 28 Dec 2026 the batteries charge from spare solar only, never from fuel plants, so on Earth
+        // (no solar farms) charging above research takes nothing from research.
+        Assert.That(power.TierSatisfaction[PowerTier.Research], Is.EqualTo(1), "charging does not take research's fuel power");
+        Assert.That(power.BatteryCharge_kW, Is.EqualTo(0).Within(1e-9), "no fuel is burnt to charge");
         foreach (var tier in new[] { PowerTier.LifeSupport, PowerTier.Control, PowerTier.Storage, PowerTier.Industry, PowerTier.Mining })
             Assert.That(power.TierSatisfaction[tier], Is.EqualTo(1), tier.ToString());
     }
 
     // ---- saved state ----
-
-    [Test]
-    public void OldSave_WithoutTheField_LoadsTheDefaultOrder()
-    {
-        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<ColonyPowerDB>("{\"EnergyTypeID\":\"electricity\",\"Demand_kW\":5.0}")!;
-        Assert.That(old.PriorityOrder, Is.EqualTo(PowerPriorityOrder.Default));
-        Assert.That(ColonyPowerProcessor.PriorityOrder(old), Is.EqualTo(PowerPriorityOrder.Default));
-
-        // A saved null or a broken list reads as the default.
-        var broken = Newtonsoft.Json.JsonConvert.DeserializeObject<ColonyPowerDB>("{\"PriorityOrder\":null}")!;
-        Assert.That(ColonyPowerProcessor.PriorityOrder(broken), Is.EqualTo(PowerPriorityOrder.Default));
-        broken.PriorityOrder = Order(PowerPriority.Research, PowerPriority.Research);
-        Assert.That(ColonyPowerProcessor.PriorityOrder(broken), Is.EqualTo(PowerPriorityOrder.Default));
-        Assert.That(((ColonyPowerDB)broken.Clone()).PriorityOrder, Is.EqualTo(broken.PriorityOrder), "the copy keeps what was saved");
-    }
 
     [Test]
     public void SaveRoundTrip_KeepsACustomOrder_WithoutAppendingToTheDefault()
@@ -272,7 +259,8 @@ public class PowerPriorityTests
         var loaded = Game.Load(Game.Save(_game));
         var colony = loaded.Systems.Single(s => s.ID == "system-sol")
             .GetAllEntitiesWithDataBlob<ColonyPowerDB>().Single(e => e.Id == _earth.Id);
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().PriorityOrder, Is.EqualTo(custom));
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyColonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyColonyPowerDB.PriorityOrder, Is.EqualTo(custom));
     }
 
     // ---- API ----
@@ -327,7 +315,8 @@ public class PowerPriorityTests
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

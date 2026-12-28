@@ -39,7 +39,7 @@ public sealed class NameResolver
         _faction = faction;
     }
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     /// <summary>The first match of <paramref name="name"/> among named candidates, by the lookup rules.</summary>
     public static T Match<T>(string kind, string name, IEnumerable<(string Name, T Item, string Label)> candidates)
@@ -99,7 +99,7 @@ public sealed class NameResolver
         bool Owned(Entity e) => e.HasDataBlob<ColonyInfoDB>() && e.FactionOwnerID == _faction.Id;
         var colonies = AllEntities<ColonyInfoDB>().Where(Owned).ToList();
         var names = colonies.Select(c => (NameOf(c), c))
-            .Concat(colonies.Select(c => (NameOf(c.GetDataBlob<ColonyInfoDB>().PlanetEntity), c)));
+            .Concat(colonies.Select(c => (NameOf((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity), c)));
         return Entity("colony", token, names, Owned);
     }
 
@@ -122,7 +122,7 @@ public sealed class NameResolver
     {
         bool Owned(Entity e) => e.HasDataBlob<CommanderDB>() && e.FactionOwnerID == _faction.Id && (eligible?.Invoke(e) ?? true);
         var people = AllEntities<CommanderDB>().Where(Owned)
-            .Select(p => (p.GetDataBlob<CommanderDB>().Name ?? NameOf(p), p));
+            .Select(p => ((p.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Name ?? NameOf(p), p));
         return Entity("person", token, people, Owned);
     }
 

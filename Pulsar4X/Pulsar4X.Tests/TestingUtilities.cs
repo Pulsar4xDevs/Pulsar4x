@@ -82,15 +82,17 @@ namespace Pulsar4X.Tests
             Entity greyAlienSpecies = SpeciesFactory.CreateSpeciesHuman(greyAlienFaction, game.GlobalManager);
 
             // Greys Name the Humans.
-            humanSpecies.GetDataBlob<NameDB>().SetName(greyAlienFaction.Id, "Stupid Terrans");
+            if (!humanSpecies.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            nameDB.SetName(greyAlienFaction.Id, "Stupid Terrans");
             // Humans name the Greys.
-            greyAlienSpecies.GetDataBlob<NameDB>().SetName(humanFaction.Id, "Space bugs");
+            if (!greyAlienSpecies.TryGetDataBlob<NameDB>(out var greyAlienSpeciesNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            greyAlienSpeciesNameDB.SetName(humanFaction.Id, "Space bugs");
             //TODO Expand the "Test Universe" to cover more datablobs and entities. And ships. Etc.
 
             // Set all test systems to Foreground so existing tests work without modification
             foreach (var system in game.Systems)
             {
-                system.SetActivityState(SystemActivityState.Foreground);
+                system.SetActivityStateInternal(SystemActivityState.Foreground);
             }
 
             return game;
@@ -150,17 +152,20 @@ namespace Pulsar4X.Tests
             GreyAlienSpecies = SpeciesFactory.CreateSpeciesHuman(GreyAlienFaction, Game.GlobalManager);
 
             // Greys Name the Humans.
-            HumanSpecies.GetDataBlob<NameDB>().SetName(GreyAlienFaction.Id, "Stupid Terrans");
+            if (!HumanSpecies.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            nameDB.SetName(GreyAlienFaction.Id, "Stupid Terrans");
             // Humans name the Greys.
-            GreyAlienSpecies.GetDataBlob<NameDB>().SetName(HumanFaction.Id, "Space bugs");
+            if (!GreyAlienSpecies.TryGetDataBlob<NameDB>(out var greyAlienSpeciesNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            greyAlienSpeciesNameDB.SetName(HumanFaction.Id, "Space bugs");
 
 
             StarSystemFactory starfac = new StarSystemFactory(Game);
             Sol = starfac.CreateSol(Game);
-            Sol.SetActivityState(SystemActivityState.Foreground);
+            Sol.SetActivityStateInternal(SystemActivityState.Foreground);
             Earth = NameLookup.GetFirstEntityWithName(Sol, "Earth"); //Sol.Entities[3]; //should be fourth entity created
              EarthColony = ColonyFactory.CreateColony(HumanFaction, HumanSpecies, Earth);
-            var humondatastore = HumanFaction.GetDataBlob<FactionInfoDB>().Data;
+            if (!HumanFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var humondatastore = factionInfoDB.Data;
             foreach (var id in humondatastore.LockedComponentTemplates.Keys.ToList())
                 humondatastore.Unlock(id);
             foreach (var uniqueId in humondatastore.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
@@ -189,7 +194,8 @@ namespace Pulsar4X.Tests
                     ComponentDesignFromJson.Create(HumanFaction, humondatastore, component);
                 }
 
-                var designs = HumanFaction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+                if (!HumanFaction.TryGetDataBlob<FactionInfoDB>(out var humanFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var designs = humanFactionFactionInfoDB.ComponentDesigns;
                 DefaultEngineDesign = designs["default-design-merlin"];
                 DefaultWeaponDesign = designs["default-design-laser-weapon"];
                 DefaultShipDesign = ShipDesignFromJson.Create(HumanFaction, humondatastore, dropship);
@@ -199,7 +205,8 @@ namespace Pulsar4X.Tests
                 ComponentDesigner.StartResearched = false;
             }
 
-            Vector3 position = Earth.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!Earth.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 position = positionDB.AbsolutePosition;
             DefaultShip = ShipFactory.CreateShip(DefaultShipDesign, HumanFaction, position, Earth,  "Serial Peacemaker");
             Sol.SetDataBlob(DefaultShip.Id, new JumpPointDB());
         }

@@ -35,21 +35,42 @@ public static class MarketSeatDisplay
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.MarketHeadLabel);
+        PlainText.Colored(Styles.DescriptiveColor, ColonyStaffingUi.MarketHeadLabel);
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         if (ColonyStaffingUi.IsVacant(view.MarketHeadId, view.MarketHeadName))
-            ImGui.TextDisabled(ColonyStaffingUi.VacantLabel);
+            PlainText.Disabled(ColonyStaffingUi.VacantLabel);
         else
             ImGui.TextUnformatted(view.MarketHeadName);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ColonyStaffingUi.HolderTip(
-                ColonyStaffingUi.MarketHeadRole, view.MarketHeadId, ColonyStaffingUi.FindPerson(view.MarketHeadId, galaxy.Commanders)).Replace("%", "%%"));
+            PlainText.Tooltip(ColonyStaffingUi.HolderTip(
+                ColonyStaffingUi.MarketHeadRole, view.MarketHeadId, ColonyStaffingUi.FindPerson(view.MarketHeadId, galaxy.Commanders)));
         DrawRefusal(refusal);
 
         ImGui.TableNextColumn();
         DrawSeatButtons(colonyId, view.MarketHeadId, galaxy, uiState, ref refusal);
+    }
+
+    /// <summary>Opens the shared assignment chooser for the colony's market seat (drawn by <see cref="DrawChooser"/>).</summary>
+    public static void OpenChooser(int colonyId) => _chooserColonyId = colonyId;
+
+    /// <summary>True when a free civilian could take a market seat.</summary>
+    public static bool AnyCandidate(IClientGalaxy galaxy)
+        => MarketSeatUi.Candidates(galaxy.Commanders, MarketSeatUi.BlockedIds(IndustrySeatUi.ColonyViews(galaxy))).Count > 0;
+
+    /// <summary>Empties the colony's market seat; a refusal arrives through <paramref name="refusal"/>.</summary>
+    public static void Unseat(int colonyId, GlobalUIState uiState, ref string? refusal)
+    {
+        Submit(uiState, new UnseatMarketHeadCommand(colonyId));
+        TakePendingRefusal(ref refusal);
+    }
+
+    /// <summary>A refusal from the last seat command, in red, when there is one.</summary>
+    public static void DrawRefusalLine(ref string? refusal)
+    {
+        TakePendingRefusal(ref refusal);
+        DrawRefusal(refusal);
     }
 
     public static void DrawChooser(

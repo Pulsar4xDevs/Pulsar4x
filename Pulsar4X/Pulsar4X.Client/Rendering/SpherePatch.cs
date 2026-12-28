@@ -12,7 +12,8 @@ namespace Pulsar4X.Client.Rendering
     /// The same frames, texture coordinates and light as <see cref="SphereDrawer"/>. Where the texture is coarser than a few
     /// pixels on screen (a planet at a ship's zoom), a fine brightness noise in the body frame stands in for the detail it
     /// lacks: a few octaves from about three cells up, picked by the scale on screen and faded in and out at the ends, so the
-    /// grain stays put on the ground as the zoom changes. Scratch buffers per instance; UI thread only.
+    /// grain stays put on the ground as the zoom changes. Closer still the detail textures of <see cref="GroundDetail"/> take over from
+    /// most of that noise. Scratch buffers per instance; UI thread only.
     /// </summary>
     public sealed class SpherePatch
     {
@@ -23,6 +24,14 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The detail noise's brightness swing per unit of noise (the noise's spread is about 0.35, so about ±10 %).</summary>
         public const double DetailAmplitude = 0.3;
+        /// <summary>The share of the detail noise left under the full detail textures: enough to vary the ground from tile to tile.</summary>
+        const double NoiseUnderDetail = 0.4;
+
+        /// <summary>False lays the clouds flat on the ground, with no shift between the two.</summary>
+        public const bool CloudParallax = true;
+        /// <summary>How high the clouds are drawn over the ground, body radii (well above real ones, 0.001, so the shift is seen).</summary>
+        public const double CloudHeightRadii = 0.006;
+
         /// <summary>Octaves of detail noise (one more is fading in or out).</summary>
         const int DetailOctaves = 2;
         /// <summary>The finest detail octave's lattice spacing, in grid cells.</summary>
@@ -87,7 +96,7 @@ namespace Pulsar4X.Client.Rendering
         // What the grid was last built for: the same again (paused, or between game ticks with the camera still) draws it
         // as it is.
         readonly record struct Inputs(IntPtr Texture, int TextureWidth, double Cx, double Cy, double RadiusPx, int ViewW, int ViewH,
-            BodyAxes Axes, (double x, double y, double z) Light, (byte r, byte g, byte b) Colour, SurfaceShade Shade, LimbHaze Haze);
+            BodyAxes Axes, (double x, double y, double z) Light, (byte r, byte g, byte b) Colour, SurfaceShade Shade, LimbHaze Haze, float GroundAlpha);
         Inputs? _built;
 
         /// <summary>True when the last <see cref="Draw"/> reused the grid built the frame before.</summary>
@@ -135,28 +144,30 @@ namespace Pulsar4X.Client.Rendering
         /// <paramref name="lightView"/> is the unit view direction toward the star ((0, 0, 0) lights it fully; a star itself passes
         /// the direction to the viewer, which gives its limb darkening). <paramref name="shade"/> darkens it further (the rings'
         /// shadow); <paramref name="haze"/> adds the air's haze over the ground near the limb and its glow above. With no <paramref name="texture"/> the sphere takes <paramref name="colour"/>;
-        /// <paramref name="textureWidth"/> is the texture's width in texels (for the detail noise). <paramref name="clouds"/> is a
-        /// whole-sphere cloud texture laid as the surface's (<see cref="CloudField"/>), drawn at <paramref name="cloudAlpha"/> over
-        /// the ground and under the detail tiles <paramref name="under"/> and <paramref name="over"/>.
+        /// <paramref name="textureWidth"/> is the texture's width in texels (for the detail noise). Over the detail tiles
+        /// <paramref name="under"/> and <paramref name="over"/> come the close-up detail textures of <paramref name="look"/>, then
+        /// <paramref name="clouds"/>, a little above the ground.
         /// </summary>
         public void Draw(IntPtr renderer, IntPtr texture, int textureWidth, double cx, double cy, double radiusPx, int viewW, int viewH,
             in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade = default,
-            in LimbHaze haze = default, in DetailOverlay under = default, in DetailOverlay over = default, IntPtr clouds = default,
-            float cloudAlpha = 0)
+            in LimbHaze haze = default, in DetailOverlay under = default, in DetailOverlay over = default, in CloudLayer clouds = default,
+            in GroundLook look = default)
         {
-            var inputs = new Inputs(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze);
+            float groundAlpha = look.GroundTexture != IntPtr.Zero ? look.Alpha : 0;
+            var inputs = new Inputs(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze, groundAlpha);
             LastReused = inputs == _built;
             if (!LastReused)
             {
-                Build(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze);
+                Build(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze, groundAlpha);
                 _built = inputs;
             }
             LastTriangles = _count / 3;
+            LastDetailPasses = 0;
             if (_count == 0)
                 return;
-            // A detail tile opaque at every grid point hides all under it (the surface, the clouds, the tile it replaces): those
+            // A detail tile opaque at every grid point hides all under it (the surface, the tile it replaces): those
             // passes are left out, the same picture for less work close up.
-            bool covered = OverlayVertices(over, ref _overVerts) >= 1;
+            bool covered = OverlayVertices(over, _verts, ref _overVerts) >= 1;
             if (!covered)
             {
                 if (texture != IntPtr.Zero)
@@ -164,16 +175,18 @@ namespace Pulsar4X.Client.Rendering
                 SDL.RenderGeometry(renderer, texture, _verts, _vertexCount, _indices, _count);
                 if (texture != IntPtr.Zero)
                     SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
-                if (clouds != IntPtr.Zero && cloudAlpha > 0)
-                    DrawClouds(renderer, clouds, cloudAlpha);
                 if (under.Texture != IntPtr.Zero && under.Alpha > 0)
                 {
-                    OverlayVertices(under, ref _overlay);
+                    OverlayVertices(under, _verts, ref _overlay);
                     SDL.RenderGeometry(renderer, under.Texture, _overlay, _vertexCount, _indices, _count);
                 }
             }
             if (over.Texture != IntPtr.Zero && over.Alpha > 0)
                 SDL.RenderGeometry(renderer, over.Texture, _overVerts, _vertexCount, _indices, _count);
+            if (groundAlpha > 0)
+                DrawGroundDetail(renderer, look, radiusPx);
+            if (clouds.Texture != IntPtr.Zero && clouds.Alpha > 0)
+                DrawClouds(renderer, clouds, look, cx, cy, radiusPx, axes);
             if (haze.Active)
             {
                 SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
@@ -187,10 +200,10 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far in from a detail tile's edge (a share of its size) it fades from nothing to full.</summary>
         const double OverlayEdge = 0.08;
 
-        /// <summary>A detail tile's (map-zoom item 7) vertices over the grid into <paramref name="buffer"/>: the same positions and
+        /// <summary>A detail tile's (map-zoom item 7) vertices over the grid <paramref name="grid"/> into <paramref name="buffer"/>: the same positions and
         /// light, the tile's texture coordinates from each vertex's latitude and longitude, faded out toward the tile's edges.
         /// Returns the least alpha over them, 0 with no tile.</summary>
-        float OverlayVertices(in DetailOverlay overlay, ref SDL.Vertex[] buffer)
+        float OverlayVertices(in DetailOverlay overlay, SDL.Vertex[] grid, ref SDL.Vertex[] buffer)
         {
             if (overlay.Texture == IntPtr.Zero || !(overlay.Alpha > 0) || _count == 0)
                 return 0;
@@ -200,7 +213,7 @@ namespace Pulsar4X.Client.Rendering
             float least = 1;
             for (int v = 0; v < _vertexCount; v++)
             {
-                var src = _verts[v];
+                var src = grid[v];
                 double lon = (src.TexCoord.X - 0.5) * 360, lat = (0.5 - src.TexCoord.Y) * 180;
                 var (u, w) = b.Uv(lat, lon);
                 double edge = Math.Min(Math.Min(u, 1 - u), Math.Min(w, 1 - w));
@@ -213,22 +226,185 @@ namespace Pulsar4X.Client.Rendering
             return least;
         }
 
-        /// <summary>The clouds over the grid drawn last: the same vertices, light and texture coordinates (wrapping in u, as the
-        /// surface's), see-through by <paramref name="alpha"/>.</summary>
-        void DrawClouds(IntPtr renderer, IntPtr clouds, float alpha)
+        SDL.Vertex[] _cloudVerts = Array.Empty<SDL.Vertex>(), _cloudUnder = Array.Empty<SDL.Vertex>(), _cloudOver = Array.Empty<SDL.Vertex>();
+
+        /// <summary>
+        /// How far toward the middle of the disc (a share of the way) the ground under a cloud seen at a point lies from it: the clouds are
+        /// <see cref="CloudHeightRadii"/> above the ground, so the further from the middle the more slantwise they are seen. It goes back to
+        /// none at the limb (<paramref name="toViewer"/>: the cosine there of the normal and the line to the viewer), where the grid ends.
+        /// </summary>
+        public static double CloudShift(double toViewer) => CloudParallax ? CloudHeightRadii * PlanetaryTraffic.Smooth(toViewer / 0.3) : 0;
+
+        // The body-frame direction under the cloud seen at a grid point (a screen position).
+        static (double x, double y, double z) CloudAt(in SDL.FPoint at, double cx, double cy, double radiusPx, in BodyAxes axes)
         {
-            if (_count == 0)
-                return;
-            if (_overlay.Length < _vertexCount)
-                _overlay = new SDL.Vertex[_verts.Length];
+            double dx = (at.X - cx) / radiusPx, dy = (cy - at.Y) / radiusPx;
+            double k = 1 - CloudShift(Math.Sqrt(Math.Max(0, 1 - dx * dx - dy * dy)));
+            dx *= k;
+            dy *= k;
+            return axes.ToBody(dx, dy, Math.Sqrt(Math.Max(0, 1 - dx * dx - dy * dy)));
+        }
+
+        /// <summary>The clouds over the grid: the same vertices and light, the texture coordinates of what is under each cloud. The
+        /// whole-sphere texture (wrapping in u, as the surface's) shows where the finer tiles do not, and the close-up billows lie over
+        /// both where there is cloud.</summary>
+        void DrawClouds(IntPtr renderer, in CloudLayer clouds, in GroundLook look, double cx, double cy, double radiusPx, in BodyAxes axes)
+        {
+            if (_cloudVerts.Length < _vertexCount)
+                _cloudVerts = new SDL.Vertex[_verts.Length];
             for (int v = 0; v < _vertexCount; v++)
             {
                 var src = _verts[v];
-                src.Color.A = alpha;
-                _overlay[v] = src;
+                var (x, y, z) = CloudAt(src.Position, cx, cy, radiusPx, axes);
+                var (tu, tv) = Uv(x, y, z);
+                // On the ground's side of the seam.
+                src.TexCoord = new SDL.FPoint { X = (float)(tu + Math.Round(src.TexCoord.X - tu)), Y = (float)tv };
+                _cloudVerts[v] = src;
+            }
+            bool over = OverlayVertices(clouds.Over, _cloudVerts, ref _cloudOver) >= 0 && clouds.Over is { Texture: not 0, Alpha: > 0 };
+            bool under = OverlayVertices(clouds.Under, _cloudVerts, ref _cloudUnder) >= 0 && clouds.Under is { Texture: not 0, Alpha: > 0 };
+            for (int v = 0; v < _vertexCount; v++)
+            {
+                float left = 1;
+                if (over)
+                {
+                    left = 1 - _cloudOver[v].Color.A;
+                    _cloudOver[v].Color.A *= clouds.Show;
+                }
+                if (under)
+                {
+                    float a = _cloudUnder[v].Color.A;
+                    _cloudUnder[v].Color.A = a * left * clouds.Show;
+                    left *= 1 - a;
+                }
+                _cloudVerts[v].Color.A = clouds.Alpha * left * clouds.Show;
             }
             SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Clamp);
-            SDL.RenderGeometry(renderer, clouds, _overlay, _vertexCount, _indices, _count);
+            SDL.RenderGeometry(renderer, clouds.Texture, _cloudVerts, _vertexCount, _indices, _count);
+            SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
+            if (under)
+                SDL.RenderGeometry(renderer, clouds.Under.Texture, _cloudUnder, _vertexCount, _indices, _count);
+            if (over)
+                SDL.RenderGeometry(renderer, clouds.Over.Texture, _cloudOver, _vertexCount, _indices, _count);
+
+            float billows = look.Alpha * clouds.Alpha * clouds.Show;
+            if (look.GroundTexture == IntPtr.Zero || look.CloudTexture == IntPtr.Zero || look.Cover == null || billows <= 0)
+                return;
+            if (_coverOf != look.Cover)
+                for (int k = 0; k < _detailCount; k++)
+                    _cover[k] = look.Cover(_cloudPoints[k].X, _cloudPoints[k].Y, _cloudPoints[k].Z);
+            _coverOf = look.Cover;
+            DrawDetail(renderer, look.CloudTexture, _cloudPoints, radiusPx, billows, _cover, false);
+        }
+
+        // ---- close-up detail textures (GroundDetail) ----
+
+        // They are laid on a coarser grid than the ground's, every DetailStep-th point of it: a flat tile needs no more. For each point:
+        // its body-frame direction, that under the cloud seen there, its place on screen, its light, how squarely it faces the viewer (0
+        // to 1, for the fade at the limb), and how much water and cloud lie there.
+        const int DetailStep = 4;
+        (double X, double Y, double Z)[] _points = Array.Empty<(double, double, double)>(), _cloudPoints = Array.Empty<(double, double, double)>();
+        SDL.Vertex[] _detailVerts = Array.Empty<SDL.Vertex>();
+        float[] _facing = Array.Empty<float>(), _water = Array.Empty<float>(), _cover = Array.Empty<float>();
+        int[] _detailIndices = Array.Empty<int>();
+        int _detailCount, _detailIndexCount;
+        // What _water and _cover were last filled from, since the grid was built.
+        Func<double, double, double, float>? _waterOf, _coverOf;
+
+        /// <summary>Detail texture passes drawn in the last <see cref="Draw"/>, for the tests.</summary>
+        public int LastDetailPasses { get; private set; }
+
+        void BuildDetailGrid(int cols, int rows, double cx, double cy, double radiusPx, in BodyAxes axes, (double x, double y, double z) light,
+            in SurfaceShade shade)
+        {
+            _waterOf = _coverOf = null;
+            int across = (cols - 2) / DetailStep + 2, down = (rows - 2) / DetailStep + 2;
+            _detailCount = across * down;
+            _detailIndexCount = 6 * (across - 1) * (down - 1);
+            if (_detailVerts.Length < _detailCount)
+            {
+                _detailVerts = new SDL.Vertex[_detailCount];
+                _points = new (double, double, double)[_detailCount];
+                _cloudPoints = new (double, double, double)[_detailCount];
+                _facing = new float[_detailCount];
+                _water = new float[_detailCount];
+                _cover = new float[_detailCount];
+            }
+            if (_detailIndices.Length < _detailIndexCount)
+                _detailIndices = new int[_detailIndexCount];
+            bool lit = light != (0, 0, 0);
+            for (int j = 0, n = 0; j < down; j++)
+                for (int i = 0; i < across; i++)
+                {
+                    int k = j * across + i;
+                    var at = _verts[Math.Min(j * DetailStep, rows - 1) * cols + Math.Min(i * DetailStep, cols - 1)].Position;
+                    double dx = (at.X - cx) / radiusPx, dy = (cy - at.Y) / radiusPx, dz = Math.Sqrt(Math.Max(0, 1 - dx * dx - dy * dy));
+                    _points[k] = axes.ToBody(dx, dy, dz);
+                    _cloudPoints[k] = CloudAt(at, cx, cy, radiusPx, axes);
+                    _facing[k] = (float)PlanetaryTraffic.Smooth((dz - 0.1) / 0.3);
+                    float bright = lit ? SphereDrawer.Shade(dx * light.x + dy * light.y + dz * light.z) : 1;
+                    if (shade.Active)
+                        bright *= shade.At(dx, dy, dz);
+                    _detailVerts[k] = new SDL.Vertex { Position = at, Color = new SDL.FColor { R = bright, G = bright, B = bright } };
+                    if (i == across - 1 || j == down - 1)
+                        continue;
+                    _detailIndices[n++] = k;
+                    _detailIndices[n++] = k + 1;
+                    _detailIndices[n++] = k + across;
+                    _detailIndices[n++] = k + 1;
+                    _detailIndices[n++] = k + across + 1;
+                    _detailIndices[n++] = k + across;
+                }
+        }
+
+        void DrawGroundDetail(IntPtr renderer, in GroundLook look, double radiusPx)
+        {
+            if (look.Water == null)
+            {
+                DrawDetail(renderer, look.GroundTexture, _points, radiusPx, look.Alpha, null, false);
+                return;
+            }
+            if (_waterOf != look.Water)
+                for (int k = 0; k < _detailCount; k++)
+                    _water[k] = look.Water(_points[k].X, _points[k].Y, _points[k].Z);
+            _waterOf = look.Water;
+            DrawDetail(renderer, look.GroundTexture, _points, radiusPx, look.Alpha, _water, true);
+            if (look.OceanTexture != IntPtr.Zero)
+                DrawDetail(renderer, look.OceanTexture, _points, radiusPx, look.Alpha, _water, false);
+        }
+
+        // One detail texture over the body at `alpha`, by `share` (or what it leaves: rest), at each tile size and layout that shows.
+        void DrawDetail(IntPtr renderer, IntPtr texture, (double X, double Y, double Z)[] points, double radiusPx, float alpha, float[]? share, bool rest)
+        {
+            Span<(double Frequency, double Weight)> octaves = stackalloc (double, double)[GroundDetail.OctaveCount];
+            GroundDetail.Octaves(radiusPx, octaves);
+            var middle = points[_detailCount / 2];
+            SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Wrap);
+            for (int plane = 0; plane < 3; plane++)
+                foreach (var (frequency, weight) in octaves)
+                {
+                    // Counted from the tile in the middle of the window, so the coordinates stay small enough for a float.
+                    var (u0, v0) = GroundDetail.TileAt(plane, middle.X, middle.Y, middle.Z, frequency);
+                    u0 = Math.Floor(u0);
+                    v0 = Math.Floor(v0);
+                    bool any = false;
+                    for (int k = 0; k < _detailCount; k++)
+                    {
+                        var (x, y, z) = points[k];
+                        var planes = GroundDetail.PlaneWeights(x, y, z);
+                        float a = (plane == 0 ? planes.X : plane == 1 ? planes.Y : planes.Z) * _facing[k] * (float)weight * alpha;
+                        if (share != null)
+                            a *= rest ? 1 - share[k] : share[k];
+                        any |= a > 0.004f;
+                        var (u, v) = GroundDetail.TileAt(plane, x, y, z, frequency);
+                        _detailVerts[k].Color.A = a;
+                        _detailVerts[k].TexCoord = new SDL.FPoint { X = (float)(u - u0), Y = (float)(v - v0) };
+                    }
+                    if (!any)
+                        continue;
+                    SDL.RenderGeometry(renderer, texture, _detailVerts, _detailCount, _detailIndices, _detailIndexCount);
+                    LastDetailPasses++;
+                }
             SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
         }
 
@@ -241,7 +417,8 @@ namespace Pulsar4X.Client.Rendering
         const int GlowSegments = 160;
 
         void Build(IntPtr texture, int textureWidth, double cx, double cy, double radiusPx, int viewW, int viewH,
-            in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade, in LimbHaze haze)
+            in BodyAxes axes, (double x, double y, double z) lightView, (byte r, byte g, byte b) colour, in SurfaceShade shade, in LimbHaze haze,
+            float groundAlpha)
         {
             _count = 0;
             double x0 = Math.Max(0, cx - radiusPx), x1 = Math.Min(viewW, cx + radiusPx);
@@ -276,7 +453,7 @@ namespace Pulsar4X.Client.Rendering
 
             // The detail octaves: lattice spacing radiusPx / frequency, the finest about DetailFinestCells cells. The finest fades
             // in and the coarsest out as the zoom moves between powers of two.
-            double detail = DetailAmplitude * DetailWeight(radiusPx, texture != IntPtr.Zero ? textureWidth : 0);
+            double detail = DetailAmplitude * DetailWeight(radiusPx, texture != IntPtr.Zero ? textureWidth : 0) * (1 - (1 - NoiseUnderDetail) * groundAlpha);
             double finest = Math.Log2(radiusPx / (DetailFinestCells * cell));
             int topOctave = (int)Math.Floor(finest);
             double fade = finest - topOctave, norm = 0;
@@ -382,6 +559,8 @@ namespace Pulsar4X.Client.Rendering
             }
 
             _vertexCount = gridVerts;
+            if (groundAlpha > 0)
+                BuildDetailGrid(cols, rows, cx, cy, radiusPx, axes, lightView, shade);
             _glowCount = 0;
             if (haze.Active)
                 BuildGlow(cx, cy, radiusPx, viewW, viewH, (lx, ly, lz), haze);

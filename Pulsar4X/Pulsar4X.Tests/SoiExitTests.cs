@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -21,10 +22,10 @@ namespace Pulsar4X.Tests;
 public class SoiExitTests
 {
     static readonly Game Game = InitializeGame();
-    StarSystem _sys;
+    StarSystem _sys = null!;
     DateTime _epoch;
-    Entity _sol;
-    Entity _planet;
+    Entity _sol = null!;
+    Entity _planet = null!;
 
     static Game InitializeGame()
     {
@@ -41,7 +42,7 @@ public class SoiExitTests
     public void SetUp()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
         _sys = new StarSystem();
         _sys.Initialize(Game, "SoiExit", -1);
         _sys.IncrementExternalObserver(priority: true);
@@ -59,7 +60,7 @@ public class SoiExitTests
         var ship = AddShip();
         SetEllipse(ship, 1.2 * soi, inclinationDeg * Math.PI / 180.0);
 
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(orbit.Eccentricity, Is.LessThan(1));
         Assert.That(orbit.Apoapsis, Is.GreaterThan(soi));
 
@@ -84,7 +85,8 @@ public class SoiExitTests
         double soi = _planet.GetSOI_m();
         var ship = AddShip();
         SetEllipse(ship, 0.95 * soi, 0);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Apoapsis, Is.LessThan(soi));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Apoapsis, Is.LessThan(soi));
         Assert.That(QueuedExitOrNull(ship), Is.Null);
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(_planet));
     }
@@ -95,13 +97,15 @@ public class SoiExitTests
         double soi = _planet.GetSOI_m();
         var ship = AddShip();
         SetEllipse(ship, OrbitMath.SoiCaptureFraction * soi, 0);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Apoapsis, Is.LessThan(soi));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(shipOrbitDB.Apoapsis, Is.LessThan(soi));
         Assert.That(QueuedExitOrNull(ship), Is.Null);
 
         var processor = Game.ProcessorManager.GetInstanceProcessor(nameof(ChangeSOIProcessor));
         processor.ProcessEntity(ship, _epoch + TimeSpan.FromDays(365));
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(_planet));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.LessThan(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.LessThan(1));
     }
 
     [Test]
@@ -111,7 +115,7 @@ public class SoiExitTests
         double rp = OrbitMath.LowOrbitRadius(_planet);
         double mu = OrbitMath.SGP(_planet, ship);
         Place(ship, rp, Math.Sqrt(2.0 * mu / rp) * 1.05, 0);
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(orbit.Eccentricity, Is.GreaterThanOrEqualTo(1));
 
         var exit = QueuedExit(ship);
@@ -132,18 +136,21 @@ public class SoiExitTests
         double rp = OrbitMath.LowOrbitRadius(_planet);
         double mu = OrbitMath.SGP(_planet, ship);
         Place(ship, rp, Math.Sqrt(mu / rp), 0);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Apoapsis, Is.LessThan(soi));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Apoapsis, Is.LessThan(soi));
 
         Assert.That(QueuedExitOrNull(ship), Is.EqualTo(stale), "a new orbit does not cancel the old interrupt");
 
         Game.ProcessorManager.GetInstanceProcessor(nameof(ChangeSOIProcessor)).ProcessEntity(ship, stale);
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(_planet));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.LessThan(0.01));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB2.Eccentricity, Is.LessThan(0.01));
     }
 
     Entity AddPlanet(Entity sol, string name, double mass, double radius, double smaAu)
     {
-        var orbit = OrbitDB.FromAsteroidFormat(sol, sol.GetDataBlob<MassVolumeDB>().MassDry,
+        if (!sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var orbit = OrbitDB.FromAsteroidFormat(sol, massVolumeDB.MassDry,
             mass, smaAu, 0, 0, 0, 0, 0, _epoch);
         var body = Entity.Create();
         _sys.AddEntity(body, new BaseDataBlob[]
@@ -176,13 +183,14 @@ public class SoiExitTests
         double mu = OrbitMath.SGP(_planet, ship);
         double speed = Math.Sqrt(mu * (2.0 / rp - 1.0 / a));
         Place(ship, rp, speed, inclinationRad);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Apoapsis, Is.EqualTo(apoapsis).Within(apoapsis * 1e-6));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Apoapsis, Is.EqualTo(apoapsis).Within(apoapsis * 1e-6));
     }
 
     void Place(Entity ship, double radius, double speed, double inclinationRad)
     {
         var planetAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(_planet, _epoch);
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(_planet);
         pos.RelativePosition = new Vector3(radius, 0, 0);
         pos.AbsolutePosition = planetAbs + pos.RelativePosition;
@@ -201,7 +209,7 @@ public class SoiExitTests
     DateTime? QueuedExitOrNull(Entity ship)
     {
         DateTime? at = null;
-        foreach (var item in ship.Manager.ManagerSubpulses.InstanceProcessorsQueue)
+        foreach (var item in ship.Manager!.ManagerSubpulses.InstanceProcessorsQueue)
         {
             if (item.Item.Item1 == nameof(ChangeSOIProcessor) && item.Item.Item2 == ship)
                 at = item.Time;

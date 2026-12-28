@@ -43,7 +43,9 @@ static class EnergyPriceOracle
     public static double Water_kWh => Ext("water");
 
     /// <summary>materials.json methalox: 4,250 kWh and 4,250 hydrocarbons per 8,500 units.</summary>
-    public static double Methalox_kWh => (4250 + 4250 * Ext("hydrocarbons")) / 8500;
+    public static double Methalox_kWh => (1748 + 1950 * Ext("hydrocarbons") + 6650 * Oxygen_kWh) / 8500;
+    /// <summary>Oxygen's stated kWh a kg (air separation; no recipe).</summary>
+    public static double Oxygen_kWh => 0.48;
 
     /// <summary>materials.json stainless steel: 70 kWh, 88 iron + 11 chromium + 1 hydrocarbons per 100 units.</summary>
     public static double Steel_kWh => (70 + 88 * Ext("iron") + 11 * Ext("chromium") + 1 * Ext("hydrocarbons")) / 100;
@@ -70,9 +72,13 @@ static class EnergyPriceOracle
         // (40,467 at 49,422 kg). Item 19: its 1 t jump drive (+4 kg armour, 51,813 kg): int(2e6 / 51,813 x 1000) = 38,600 m/s.
         // Fuel tanks (11 Dec 2026): 50 kg fittings on each of its two tanks (51,913 kg): int(2e6 / 51,913 x 1000) = 38,525 m/s.
         // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg): int(2e6 / 52,173 x 1000) = 38,334 m/s.
-        // Bleed-capped at half.
-        double speed = 38334 * 0.5;
-        double legKJ = 4e6 / 3 + 15 * (au * UniversalConstants.Units.MetersPerAu / speed);
+        // 19-23 Dec part changes (+72 kg, 52,245 kg, EnergyPricing.ReferenceHauler): int(2e6 / 52,245 x 1000) = 38,281 m/s.
+        // Two-tier warp (24 Dec 2026): four 330 kg drives at EvP 4 (1.32e8 warp power) and a 10 t reactor (57,568 kg):
+        // 1.32e8 / 57,568 x 1000 = 2,292,941 m/s, no longer rounded to whole m/s. Bleed-capped at 0.73 (level 1).
+        // Bubble: 1.32e8 x 0.04 x 0.88^2 = 4,088,832 kJ to open, 1.32e8 x 6e-7 x 0.88^2 = 61.33 kW to hold (level 2).
+        // 25-28 Dec structural supports and hull sections (-489 kg, 57,079 kg): 1.32e8 / 57,079 x 1000 = 2,312,584 m/s.
+        double speed = 1.32e8 / 57079 * 1000 * 0.73;
+        double legKJ = 1.32e8 * 0.04 * 0.88 * 0.88 + 1.32e8 * 0.0000006 * 0.88 * 0.88 * (au * UniversalConstants.Units.MetersPerAu / speed);
         // Energy phase 6: the turbine's fissile fuel for that energy (50 kW of heat per 15 kW,
         // 40e9 kJ per kg) at its embodied energy.
         double fuelKWh = legKJ * 50 / 40e9 / 15 * Fissile_kWhPerKg;

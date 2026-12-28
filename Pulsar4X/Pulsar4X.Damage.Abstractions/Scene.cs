@@ -28,6 +28,8 @@ public sealed record ShipScene(
     /// What the scene stands in. Null (every ship): no gravity and vacuum all round. A colony's scene stands on a body's surface
     /// and gives its gravity and air. Init-only (not a constructor parameter), so an engine built against the seven-argument
     /// constructor keeps working; an engine that does not read it resolves the scene as if in space.
+    /// <para>Contract 1.12.0: to an engine with <see cref="DamageCaps.Interiors"/> it is the air outside the hull of a ship or an
+    /// interior: a hole lets the air out or in, whichever way the pressure goes. A ground unit's scene leaves it null.</para>
     /// </summary>
     public SceneEnvironment? Environment { get; init; }
 
@@ -48,6 +50,32 @@ public sealed record ShipScene(
     /// (and from Pulsar before contract 1.3.0). Init-only.
     /// </summary>
     public IReadOnlyList<MaterialProfile>? MaterialLibrary { get; init; }
+
+    /// <summary>
+    /// Contract 1.9.0. What the scene is of. Pulsar sends a <see cref="SceneKind.GroundUnit"/> or <see cref="SceneKind.Interior"/>
+    /// as such only to an engine that declares <see cref="DamageCaps.GroundTargets"/> or <see cref="DamageCaps.Interiors"/>. Init-only.
+    /// </summary>
+    public SceneKind Kind { get; init; }
+}
+
+/// <summary>Contract 1.9.0. What a <see cref="ShipScene"/> is of.</summary>
+public enum SceneKind
+{
+    /// <summary>A ship, or any scene from before contract 1.9.0 (a missile, a colony's cut, a body's impact site).</summary>
+    Ship,
+    /// <summary>
+    /// One person or vehicle at its real size. A vehicle's bow is +X and its roof +Z; a person lies along X, feet at 0, head at the
+    /// +X end, chest up (+Z), whatever the pose in play. The shell is <see cref="ShipScene.Hull"/>'s stations with each zone's
+    /// layers from <see cref="Scene3D.Plates"/> (all five zones; the innermost layer is the body's own skin); the parts are
+    /// <see cref="Scene3D.Modules"/>, each with its solids and <see cref="SceneModule.HitPoints"/>. An engine takes it as given: it
+    /// does not enlarge it, add plates or bulkheads, or move parts, and declines it when it cannot.
+    /// </summary>
+    GroundUnit,
+    /// <summary>
+    /// The inside of a building, described as a ship is (a plan slice first), for fighting in its rooms. A ship boarded is its own
+    /// <see cref="Ship"/> scene. Nothing sends it yet.
+    /// </summary>
+    Interior,
 }
 
 /// <summary>
@@ -72,7 +100,11 @@ public sealed record SceneModule(
     double VolumeM3,
     int Crew,
     ModuleMount Mount,
-    IReadOnlyList<ModuleRole> AlsoRoles);
+    IReadOnlyList<ModuleRole> AlsoRoles)
+{
+    /// <summary>Contract 1.9.0. The part's hit points, in the engine's scale. Null: the engine works them out. Init-only.</summary>
+    public double? HitPoints { get; init; }
+}
 
 /// <summary>What a module is for. New values are added at the end.</summary>
 public enum ModuleRole
@@ -158,7 +190,26 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// <see cref="Section"/>: an engine that does not read it sees the plain section, which holds the moulded one.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<double>>? Mould { get; init; }
+
+    /// <summary>
+    /// Contract 1.9.0. Where the hull's transverse bulkheads stand, metres along X. Empty: it has none. Null: not said (a ship gets
+    /// the engine's own, a ground unit none). Init-only.
+    /// </summary>
+    public IReadOnlyList<double>? BulkheadsXM { get; init; }
+
+    /// <summary>
+    /// Contract 1.11.0. The hull face by face, for a body that is no tube: a vehicle with sloped plates and a turret. The faces close,
+    /// round one body or several, and each says which zone's plates are on it, however it slopes. <see cref="Stations"/> are then
+    /// only the outline it lies in. Null: the tube through the stations. Only a ground unit's scene has faces, and only an engine
+    /// with <see cref="DamageCaps.HullFaces"/> is sent one. Init-only.
+    /// </summary>
+    public IReadOnlyList<HullFace>? Faces { get; init; }
 }
+
+/// <summary>Contract 1.11.0. One flat face of a hull (<see cref="HullBody3D.Faces"/>).</summary>
+/// <param name="Name">The body it is of and its side: "turret front".</param>
+/// <param name="CornersM">A flat convex polygon, counter-clockwise seen from outside.</param>
+public sealed record HullFace(string Name, HullZone Zone, IReadOnlyList<Vec3d> CornersM);
 
 /// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>
 public enum HullSectionShape
@@ -321,6 +372,12 @@ public sealed record MaterialProfile(
     public double? OxidiserFraction { get; init; }
 
     /// <summary>
+    /// Added after contract 1.8.0 (init-only, not in the scene hash). The hottest the surface may run for minutes without lasting
+    /// harm, K (temper, strength or shape lost). Pulsar uses it for aerobraking; no engine reads it yet.
+    /// </summary>
+    public double? ServiceTemperatureK { get; init; }
+
+    /// <summary>
     /// Contract 1.4.0. The key of what burning this material makes (a metal's oxide: alumina, titania, ...), a material of the
     /// scene or of <see cref="ShipScene.MaterialLibrary"/>: all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it.
     /// Null: the engine's own rule (a hydrocarbon's water and carbon dioxide).
@@ -454,6 +511,17 @@ public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double Thickne
 
     /// <summary>Empty space between the back of the layer outside this one and this plate, metres (0 for the outermost). Init-only.</summary>
     public double StandoffM { get; init; }
+
+    /// <summary>
+    /// Contract 1.10.0. The stretch of the hull this plate is on, metres along X: a breastplate, which does not cover the legs. On that
+    /// stretch the plates with the same <see cref="FromXM"/> and <see cref="ToXM"/> are all there is, in every zone; stretches do not
+    /// overlap. Null: a plate of every part of its zone that is in no stretch. Only a ground unit's scene has stretches, and only an
+    /// engine with <see cref="DamageCaps.ArmorStretches"/> is sent one. Init-only.
+    /// </summary>
+    public double? FromXM { get; init; }
+
+    /// <summary>Contract 1.10.0. Where the stretch that begins at <see cref="FromXM"/> ends. Init-only.</summary>
+    public double? ToXM { get; init; }
 }
 
 /// <summary>
@@ -567,4 +635,11 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// read it sees the box. Null for the rest. Init-only.
     /// </summary>
     public IReadOnlyList<Vec2d>? Section { get; init; }
+
+    /// <summary>
+    /// A <see cref="SolidForm.Cylinder"/> bent along a circle (a curved piece of hull): the way from <see cref="CenterM"/>, the middle of its
+    /// bent axis, to the middle of that circle, square to <see cref="AxisM"/>, its length the circle's radius, metres. <see cref="LengthM"/> is
+    /// measured along the bend. A view hint, drawn by Pulsar's own 3D views: an engine that does not read it sees the straight cylinder. Null for the rest. Init-only.
+    /// </summary>
+    public Vec3d? BendM { get; init; }
 }

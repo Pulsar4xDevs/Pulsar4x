@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
+using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.DoomAsteroid;
 using Pulsar4X.Engine;
@@ -21,6 +24,8 @@ public static class CommsBriefings
     /// when null). For a doom asteroid it names the target and the impact date. Posted once per asteroid unless another
     /// <paramref name="dedupeKey"/> is given. <paramref name="announcedBy"/>: the NPC faction that came across the rock and made
     /// it public (<see cref="DoomAsteroidComms.CheckLateDiscovery"/>); null when the faction's own sensors found it.
+    /// <paramref name="sightedBy"/>: what of the NPC's saw it, named in the alert: its belt prospector (<see cref="DoomAsteroidComms.CheckBeltSighting"/>)
+    /// or its colony's observatory (<see cref="DoomAsteroidComms.CheckNpcSighting"/>); null for a find by chance.
     /// </summary>
     public static CommsMessage AsteroidAlert(Entity faction, Entity asteroid, DateTime now, Entity? colony = null, string? dedupeKey = null,
         Entity? announcedBy = null, Entity? sightedBy = null)
@@ -29,6 +34,9 @@ public static class CommsBriefings
         string home = colony?.GetName(faction.Id) ?? HomeColonyName(faction);
         string found = announcedBy == null
             ? $"Our tracking stations have plotted {rock} on a collision course with "
+            : sightedBy != null && sightedBy.HasDataBlob<ColonyInfoDB>()
+                ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: their observatory at {sightedBy.GetName(faction.Id)} picked up "
+                  + $"{rock} on its passive sensor, and after some days checking its orbit they put it on a collision course with "
             : sightedBy != null
                 ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: their belt prospector {sightedBy.GetName(faction.Id)} picked up "
                   + $"{rock} on its passive sensor out in the asteroid belt, and their tracking puts it on a collision course with "
@@ -53,7 +61,7 @@ public static class CommsBriefings
     /// </summary>
     public static CommsMessage DoomAsteroidCountdown(Entity faction, Entity asteroid, int yearsMark, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         string rock = asteroid.GetName(faction.Id);
         string body = yearsMark <= 1
             ? $"{rock} is less than a year out and still on course for {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}. "
@@ -71,7 +79,7 @@ public static class CommsBriefings
     /// </summary>
     public static CommsMessage? DoomAsteroidOutcome(Entity faction, Entity asteroid, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         string rock = asteroid.GetName(faction.Id);
         string key = $"doom-{doom.State.ToString().ToLowerInvariant()}:{asteroid.Id}";
         switch (doom.State)
@@ -86,9 +94,9 @@ public static class CommsBriefings
             case DoomAsteroidState.Split:
             {
                 var pieces = asteroid.Manager!.GetAllEntitiesWithDataBlob<DoomFragmentDB>()
-                    .Where(e => e.GetDataBlob<DoomFragmentDB>().ParentId == asteroid.Id).ToList();
-                bool cloud = asteroid.Manager.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Any(e => e.GetDataBlob<DebrisCloudDB>().SplitDate == now);
-                var largest = pieces.Select(e => e.GetDataBlob<DoomsdayAsteroidDB>()).OrderByDescending(d => d.MassKg).FirstOrDefault();
+                    .Where(e => (e.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).ParentId == asteroid.Id).ToList();
+                bool cloud = asteroid.Manager.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Any(e => (e.TryGetDataBlob<DebrisCloudDB>(out var debrisCloudDB) ? debrisCloudDB : throw new KeyNotFoundException(nameof(DebrisCloudDB))).SplitDate == now);
+                var largest = pieces.Select(e => e.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).OrderByDescending(d => d.MassKg).FirstOrDefault();
                 return FactionComms.PostFromAdministrator(faction, CommsCategory.Alert,
                     $"{rock} has split",
                     $"{rock} has broken up into {pieces.Count} pieces big enough to track"
@@ -124,12 +132,46 @@ public static class CommsBriefings
             now, ship, focus: body, dedupeKey: dedupeKey ?? $"survey:{ship.Id}:{body.Id}:{finding}");
     }
 
+    // ----- a captain about their orders: only what the player can act on, at most once a month a ship (CaptainReports) -----
+
+    /// <summary>The third failure at one place. <paramref name="where"/> names it, or both ends of a route.</summary>
+    internal static void KeepsFailing(Entity ship, MemoryEntry entry, string where, string why, DateTime now)
+    {
+        string trouble = entry.Kind switch
+        {
+            MemoryKind.Unreachable => $"We have tried {where} three times and cannot make the burn. I would like a tanker or a different target.",
+            MemoryKind.Dry => $"We have called at {where} three times and found nothing to load. I would like another source.",
+            MemoryKind.RouteClosed => $"We have tried the run {where} three times and the trade was closed each time. I would like another run.",
+            _ => $"We have tried {where} three times and could not finish there. The last time: {why}. I would like different orders.",
+        };
+        ship.Manager!.TryGetGlobalEntityById(entry.SubjectId, out var focus);
+        ship.Manager.Game.CaptainReports.Add(ship, $"No luck: {where}", trouble, focus, now);
+    }
+
+    /// <summary>A stop for fuel on the way of a given order.</summary>
+    internal static void FuelDetour(Entity ship, Entity source, string why, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "A stop for fuel",
+            $"We are putting in at {source.GetName(ship.FactionOwnerID)} for fuel first: {why}. Then we carry on with your orders.", null, now);
+
+    /// <summary>A given order failed for want of Δv, and no fuel in reach would have helped.</summary>
+    internal static void LacksFuel(Entity ship, string why, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "Not enough fuel",
+            $"We cannot carry out your orders: the trip {why}, and there is no fuel in reach that would get us there. "
+            + "I would like a tanker, or a target nearer by.", null, now);
+
+    /// <summary>A captain who picks their own work would have some, were it not all tried lately.</summary>
+    internal static void NothingLeft(Entity ship, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "Nothing left to do",
+            "Every job I can find is one we have just failed at. I will try them again in time. Until then we are waiting for your orders.",
+            null, now);
+
     /// <summary>
     /// Dev tools: post one sample message so its look can be checked in game. Each call posts a new message.
     /// </summary>
     public static CommsMessage Preview(Entity faction, CommsPreviewKind kind, DateTime now)
     {
-        string unique = $"preview:{Guid.NewGuid():N}";
+        // The id the posted message will take: unique on the faction, saved with it, and seeded (the determinism scan).
+        string unique = $"preview:{FactionComms.Of(faction).NextId}";
         switch (kind)
         {
             case CommsPreviewKind.CaptainTransmission:
@@ -182,6 +224,6 @@ public static class CommsBriefings
         if (colony?.Manager == null)
             return null;
         return colony.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .FirstOrDefault(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid);
+            .FirstOrDefault(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Asteroid);
     }
 }

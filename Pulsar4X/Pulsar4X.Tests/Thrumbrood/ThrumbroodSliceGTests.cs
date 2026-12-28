@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.DataStructures;
@@ -42,7 +43,7 @@ public class ThrumbroodSliceGTests
 
     static Entity Asteroid(ThrumbroodScene s)
         => s.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid && b.HasDataBlob<Pulsar4X.Industry.MineralsDB>())
+            .Where(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Asteroid && b.HasDataBlob<Pulsar4X.Industry.MineralsDB>())
             .OrderBy(b => b.Id).First();
 
     [Test]
@@ -145,7 +146,8 @@ public class ThrumbroodSliceGTests
         Assert.That(a.IsValid ^ b.IsValid, Is.True, "one is dead");
         var winner = a.IsValid ? a : b;
         var wreck = s.System.GetAllEntitiesWithDataBlob<WreckDB>().Single(w => w.IsValid);
-        Assert.That(wreck.GetDataBlob<WreckDB>().FormerOwnerId, Is.EqualTo(s.Brood.Id));
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        Assert.That(wreckDB.FormerOwnerId, Is.EqualTo(s.Brood.Id));
         double left = Wrecks.MassKg(wreck);
 
         double day = (s.Game.TimePulse.GameGlobalDateTime - s.Start).TotalDays;
@@ -176,7 +178,8 @@ public class ThrumbroodSliceGTests
 
         Day(s, 0.5);
         Assert.That(Db(migrant).Mode, Is.EqualTo(ThrumbroodMode.Migrate), Db(migrant).MoveNote);
-        Assert.That(migrant.GetDataBlob<ActionQueueDB>().ActionList.OfType<ShipJumpAction>().Count(), Is.EqualTo(1), Db(migrant).MoveNote);
+        if (!migrant.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<ShipJumpAction>().Count(), Is.EqualTo(1), Db(migrant).MoveNote);
 
         var sol = s.System;
         for (int step = 0; step < 200 && migrant.Manager == sol; step++)
@@ -204,7 +207,8 @@ public class ThrumbroodSliceGTests
 
         Assert.That(Db(queen).Organs.Any(o => o.Id == ThrumbroodGrowth.JumpOrgan), Is.False);
         Assert.That(Db(queen).Mode, Is.Not.EqualTo(ThrumbroodMode.Migrate));
-        Assert.That(queen.GetDataBlob<ActionQueueDB>().ActionList.OfType<ShipJumpAction>(), Is.Empty);
+        if (!queen.TryGetDataBlob<ActionQueueDB>(out var queenActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(queenActionQueueDB.ActionList.OfType<ShipJumpAction>(), Is.Empty);
     }
 
     [Test]

@@ -168,6 +168,7 @@ namespace Pulsar4X.Sensors
                     : "an unknown emitter";
                 string text = $"Being painted: {painted.GetName(painted.FactionOwnerID)} is lit by an active torch from {who}.";
                 game.Events.Publish(Event.Create(EventType.BeingPainted, at, text, painted.FactionOwnerID, manager.ManagerID, painted.Id));
+                Pulsar4X.GeoSurveys.FleetSurveySystemPlan.WakeFleets(manager, painted.FactionOwnerID);
                 if (db.AlertedAt.Count > 64)
                 {
                     var stale = new List<int>();

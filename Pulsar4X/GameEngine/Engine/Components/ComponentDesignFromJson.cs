@@ -20,7 +20,8 @@ public static class ComponentDesignFromJson
         if(componentDesignBlueprint.Properties != null)
             properties.AddRange(componentDesignBlueprint.Properties);
 
-        var designer = new ComponentDesigner(componentTemplateBlueprint, factionDataStore, faction.GetDataBlob<FactionTechDB>(), componentDesignBlueprint.UniqueID) {
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(componentTemplateBlueprint, factionDataStore, factionTechDB, componentDesignBlueprint.UniqueID) {
             Name = componentDesignBlueprint.Name
         };
 

@@ -37,7 +37,8 @@ public class BayDoorsDesignerTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
         Assert.That(created, Is.Not.Null);
         created!.Value.game.Settings.EnforceSingleThread = true;
-        return (created.Value.faction.GetDataBlob<FactionInfoDB>(), created.Value.game.StartingGameData);
+        if (!created.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (factionInfoDB, created.Value.game.StartingGameData);
     }
 
     [OneTimeSetUp]
@@ -229,9 +230,9 @@ public class BayDoorsDesignerTests
         Assert.That(section, Is.Not.Null.And.Count.EqualTo(6), "the bay's hull is six-sided seen front-on");
         double half = slot.RectM.Width / 2;
         Assert.That(section!.Max(p => p.X), Is.EqualTo(half).Within(1e-6), "its point to port is as wide as the plan");
-        Assert.That(section.Where(p => Math.Abs(p.X - half) < 1e-6).All(p => Math.Abs(p.Y) < 1e-6), Is.True, "the point is at mid-height");
-        double top = section.Max(p => p.Y);
-        var flat = section.Where(p => Math.Abs(p.Y - top) < 1e-6).ToList();
+        Assert.That(section!.Where(p => Math.Abs(p.X - half) < 1e-6).All(p => Math.Abs(p.Y) < 1e-6), Is.True, "the point is at mid-height");
+        double top = section!.Max(p => p.Y);
+        var flat = section!.Where(p => Math.Abs(p.Y - top) < 1e-6).ToList();
         Assert.That(flat, Has.Count.EqualTo(2), "a flat top");
         Assert.That(flat.Max(p => Math.Abs(p.X)), Is.LessThan(0.65 * half).And.GreaterThan(0.2 * half), "the top narrower: the doors slope");
 
@@ -276,9 +277,12 @@ public class BayDoorsDesignerTests
             {
                 double plan = BayDoorSpans.SideY(design.Layout!.ArmorOutlineM, st.XM, 1)!.Value;
                 // Shuttlebay rework 1219: a cargo hold is a box with upright sides, which no oval as narrow as the plan holds: the hull
-                // is a little wider there (BoxWidths), at most an eighth.
+                // is a little wider there (BoxWidths), at most an eighth for the sides, and where the box's top fits under the hull's,
+                // its top corners widen it by up to BoxTopWiden more (the stock Freighter since the Passenger Quarters rebalance,
+                // 031b2d297: 0.24 m deeper, so the top now fits; 10.48 m against 8.66 m).
                 if (part == "cargo-hold")
-                    Assert.That(st.HalfWidthM, Is.InRange(plan - 1e-6, 1.125 * plan), $"{part}: the hull at {st.XM:0.#} m a little wider than the plan's armour");
+                    Assert.That(st.HalfWidthM, Is.InRange(plan - 1e-6, 1.125 * ShipSceneBuilder.BoxTopWiden * plan),
+                        $"{part}: the hull at {st.XM:0.#} m a little wider than the plan's armour");
                 else
                     Assert.That(st.HalfWidthM, Is.EqualTo(plan).Within(1e-6), $"{part}: the hull at {st.XM:0.#} m is as wide as the plan's armour");
             }

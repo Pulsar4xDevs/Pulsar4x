@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Colonies;
 using Pulsar4X.Industry;
@@ -13,7 +14,8 @@ namespace Pulsar4X.Client
         {
             if(!entity.HasDataBlob<ColonyInfoDB>()) return false;
             if(!entity.HasDataBlob<MiningDB>()) return false;
-            if(!entity.GetDataBlob<ColonyInfoDB>().PlanetEntity.HasDataBlob<MineralsDB>()) return false;
+            if (!entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            if(!colonyInfoDB.PlanetEntity.HasDataBlob<MineralsDB>()) return false;
             if(!entity.HasDataBlob<CargoStorageDB>()) return false;
 
             return true;
@@ -28,7 +30,8 @@ namespace Pulsar4X.Client
             else if(entity.FactionOwnerID != -1 && entity.Manager != null)
             {
                 var ownerFaction = entity.Manager.Game.Factions[entity.FactionOwnerID];
-                return ownerFaction.GetDataBlob<NameDB>().OwnersName;
+                if (!ownerFaction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                return nameDB.OwnersName;
             }
             else
             {
@@ -45,7 +48,8 @@ namespace Pulsar4X.Client
             else if(entity.FactionOwnerID != -1 && entity.Manager != null)
             {
                 var ownerFaction = entity.Manager.Game.Factions[entity.FactionOwnerID];
-                return ownerFaction.GetDataBlob<FactionInfoDB>().Abbreviation;
+                if (!ownerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                return factionInfoDB.Abbreviation;
             }
             else
             {

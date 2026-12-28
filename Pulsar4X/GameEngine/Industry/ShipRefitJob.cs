@@ -133,7 +133,7 @@ public class ShipRefitJob
         => design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation);
 
     public static long ShipMass(Entity ship)
-        => ship.GetDataBlob<ShipInfoDB>().Design.MassPerUnit;
+        => (ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.MassPerUnit;
 
     /// <summary>Null when the refit can be queued.</summary>
     public static string? Rejection(
@@ -152,7 +152,7 @@ public class ShipRefitJob
             || !ship.HasDataBlob<ShipInfoDB>()
             || !LocalConstructionProcessor.InTransferRange(yard, ship))
             return OutOfRange;
-        if (ShipMass(ship) > line.MaxVolume)
+        if (SurfaceLimits.OverSlip(yard, line, ShipMass(ship)))
             return OverSlip;
         if (TryFind(ship, out _, out _))
             return InRefit;

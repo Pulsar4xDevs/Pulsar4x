@@ -13,7 +13,7 @@ namespace Pulsar4X.Tests
     [TestFixture, Description("Tests kepler form velocity")]
     public class OrbitTests
     {
-        private EntityManager _entityManager;
+        private EntityManager _entityManager = null!;
         const double Tolerance = 1e-14;
 
 

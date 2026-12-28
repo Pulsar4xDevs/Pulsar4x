@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using Pulsar4X.Orbital;
@@ -128,9 +129,12 @@ namespace Pulsar4X.Movement
                 EndpointRelitivePosition = endpointRelativePos,
                 TransitStartDateTime = transitStartDatetime,
             };
-            if (targetEntity.GetDataBlob<PositionDB>().MoveType != PositionDB.MoveTypes.None)
+            if (!targetEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (positionDB.MoveType != PositionDB.MoveTypes.None)
             {
-                var sgp = GeneralMath.StandardGravitationalParameter(targetEntity.GetDataBlob<MassVolumeDB>().MassTotal + orderEntity.GetDataBlob<MassVolumeDB>().MassTotal);
+                if (!targetEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                if (!orderEntity.TryGetDataBlob<MassVolumeDB>(out var orderEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal + orderEntityMassVolumeDB.MassTotal);
                 cmd.EndpointTargetOrbit = OrbitMath.KeplerCircularFromPosition(sgp, endpointRelativePos, datetimeArrive.Item2);;
             }
             return orderEntity.Manager.Game.OrderHandler.HandleOrder(cmd);
@@ -209,7 +213,8 @@ namespace Pulsar4X.Movement
 
             };
 
-            switch (targetEntity.GetDataBlob<PositionDB>().MoveType) //if the targetEntity's movetype is this:
+            if (!targetEntity.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            switch (targetPositionDB.MoveType) //if the targetEntity's movetype is this:
             {
                 case PositionDB.MoveTypes.None: //this means it's a grav anomaly, jump point
                 {
@@ -223,7 +228,7 @@ namespace Pulsar4X.Movement
                     (Vector3 pos, DateTime eti) targetIntercept  = WarpMath.GetInterceptPosition(orderEntity, targetEntity, transitStartDatetime, lowOrbitPos);
                     var lowOrbit = OrbitMath.KeplerCircularFromPosition(sgp, lowOrbitPos, targetIntercept.eti);
                     var lowOrbitState = OrbitMath.GetStateVectors3D(lowOrbit, targetIntercept.eti);
-                    var targetEntityOrbitDb = targetEntity.GetDataBlob<OrbitDB>();
+                    if (!targetEntity.TryGetDataBlob<OrbitDB>(out var targetEntityOrbitDb)) throw new KeyNotFoundException(nameof(OrbitDB));
                     Vector3 insertionVector = OrbitProcessor.GetOrbitalInsertionVector(departureState.vel, targetEntityOrbitDb, targetIntercept.eti);
                     var deltaV = insertionVector - lowOrbitState.velocity;
 
@@ -238,7 +243,7 @@ namespace Pulsar4X.Movement
                     // solve the intercept. MovePlanner rejects these before we get here; if we're
                     // reached anyway it's a bug in the caller, not a case to guess at.
                     throw new NotImplementedException(
-                        $"No warp intercept solution against a {targetEntity.GetDataBlob<PositionDB>().MoveType} target.");
+                        $"No warp intercept solution against a {targetPositionDB.MoveType} target.");
 
                 case PositionDB.MoveTypes.Warp:
                     // MoveTargeting.TryResolve chases warping targets to their destination, so a
@@ -317,6 +322,11 @@ namespace Pulsar4X.Movement
 
                 _warpingDB = new WarpMovingDB(_entityCommanding, _targetEntity, EndpointRelitivePosition, EndpointTargetOrbit);
 
+                // The blob reads the system clock, which lags the sub-step an agent wakes in. The exit was planned from the
+                // heading at this instant, and in low orbit an older one drops the ship in on a path through the body.
+                if (_entityCommanding.TryGetDataBlob<OrbitDB>(out var leaving))
+                    _warpingDB.SavedNewtonionVector = leaving.InstantaneousOrbitalVelocityVector_m(atDateTime);
+
                 //if we're already in a warp moving state,
                 //then we should carry over the SavedNewtonionVector.
                 //this will happen in the case of serveying grav anomalies.
@@ -328,8 +338,7 @@ namespace Pulsar4X.Movement
                 EntityCommanding.SetDataBlob(_warpingDB);
 
                 WarpMoveProcessor.TryStartWarp(EntityCommanding, _warpingDB, atDateTime);
-                Status = ActionStatus.Running;
-                IsRunning = true;
+                MarkRunning();
                 UpdateDetailString();
 
                 // CreateCommand / CreateCommandEZ used to circularise inside drop-in.
@@ -353,15 +362,13 @@ namespace Pulsar4X.Movement
             WarpMoveProcessor.Abort(_entityCommanding, at);
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
             if (_warpingDB != null && _warpingDB.IsAtTarget)
-                return _isFinished = true;
+                Succeed();
             // EndWarpMove removes the blob; a running warp with no blob has arrived.
-            if (IsRunning && _entityCommanding != null && !_entityCommanding.HasDataBlob<WarpMovingDB>())
-                return _isFinished = true;
-            _isFinished = false;
-            return false;
+            else if (IsRunning && _entityCommanding != null && !_entityCommanding.HasDataBlob<WarpMovingDB>())
+                Succeed();
         }
 
         public override EntityAction Clone()

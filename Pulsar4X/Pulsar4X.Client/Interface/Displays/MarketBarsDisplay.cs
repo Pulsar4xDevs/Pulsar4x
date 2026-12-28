@@ -73,7 +73,7 @@ namespace Pulsar4X.Client
             bool deliversHere = DeliversHere(market, buyers[draft.Buyer].Id);
 
             ImGui.Separator();
-            ImGui.Text(BuyActionLabel(deliversHere));
+            ImGui.TextUnformatted(BuyActionLabel(deliversHere));
             ImGui.PushID("buy-and-ship-" + seller.Id);
             if (ImGui.BeginCombo("Good", goods[draft.Good].Name))
             {

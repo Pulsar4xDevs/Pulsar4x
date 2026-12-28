@@ -13,7 +13,7 @@ public static class ShipDesignFromJson
 {
     public static ShipDesign Create(Entity faction, FactionDataStore factionDataStore, ShipDesignBlueprint shipDesignBlueprint)
     {
-        var factionInfoDB = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var shipComponents = new List<(ComponentDesign, int)>();
 
         foreach(var component in shipDesignBlueprint.Components)
@@ -43,7 +43,7 @@ public static class ShipDesignFromJson
                 shipDesignBlueprint.Armor.Id));
         }
 
-        var design = new ShipDesign(factionInfoDB, shipDesignBlueprint.Name, shipComponents, (armor, shipDesignBlueprint.Armor.Thickness), shipDesignBlueprint.UniqueID)
+        var design = new ShipDesign(factionInfoDB, shipDesignBlueprint.Name, shipComponents, (armor, shipDesignBlueprint.Armor.Thickness), shipDesignBlueprint.UniqueID, shipDesignBlueprint.Station)
         {
             DamageProfileDB = new EntityDamageProfileDB(shipComponents, (armor, shipDesignBlueprint.Armor.Thickness)),
             Tanker = shipDesignBlueprint.Tanker,
@@ -63,6 +63,9 @@ public static class ShipDesignFromJson
             }
             design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
         }
+        // A blueprint lists its parts in no order that matters: the style gives the stock design's list its order.
+        ShipDesignLayout.OrderRowsByStyle(design, ShipDesignLayout.DataFor(factionInfoDB));
+        design.Layout = null;
         design.Initialise(factionInfoDB);
         return design;
     }

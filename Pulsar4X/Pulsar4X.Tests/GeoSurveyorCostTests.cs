@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -35,8 +36,8 @@ public class GeoSurveyorCostTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Survey", "SRV", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        foreach (var id in new[] { templateId, "stainless-steel", "plastic", "aluminium", "copper" })
+        var data = faction.Blob<FactionInfoDB>().Data;
+        foreach (var id in new[] { templateId, "light-structure", "precision-assembly", "power-harness", "control-unit", "magnet-coil", "advanced-control-unit" })
             data.Unlock(id);
 
         var slow = Design(faction, data, templateId, 1);
@@ -46,12 +47,12 @@ public class GeoSurveyorCostTests
         // Crew is the one cost that grows sub-linearly (crew plan phase 0): about 2 a point at the
         // stock size (geo 1, grav 10), fewer per point above it.
         bool grav = templateId == "gravitational-surveyor";
-        AssertCosts(slow, 1, grav ? 3 : 2);
-        AssertCosts(mid, 2, grav ? 6 : 3);
-        AssertCosts(fast, 10, grav ? 20 : 10);
+        AssertCosts(slow, 1, grav ? 3 : 2, grav);
+        AssertCosts(mid, 2, grav ? 6 : 3, grav);
+        AssertCosts(fast, 10, grav ? 20 : 10, grav);
     }
 
-    static void AssertCosts(ComponentDesign design, int speed, int crew)
+    static void AssertCosts(ComponentDesign design, int speed, int crew, bool grav)
     {
         uint actual = design.TryGetAttribute<GeoSurveyAtb>(out var geo) ? geo.Speed : design.GetAttribute<GravSurveyAtb>().Speed;
         Assert.That(actual, Is.EqualTo((uint)speed), "survey speed");
@@ -64,10 +65,10 @@ public class GeoSurveyorCostTests
         Assert.That(design.ResearchCostValue, Is.EqualTo(System.Math.Min(500, 50 * System.Math.Sqrt(speed))).Within(1), "research");
         Assert.That(design.CreditCost, Is.EqualTo(100 * speed * System.Math.Pow(speed, 0.1)).Within(1), "credits");
         Assert.That(design.IndustryPointCosts, Is.EqualTo(100 * speed * System.Math.Pow(speed, 0.15)).Within(1), "build points");
-        Assert.That(design.ResourceCosts["stainless-steel"], Is.EqualTo(40L * speed));
-        Assert.That(design.ResourceCosts["plastic"], Is.EqualTo(20L * speed));
-        Assert.That(design.ResourceCosts["aluminium"], Is.EqualTo(10L * speed));
-        Assert.That(design.ResourceCosts["copper"], Is.EqualTo(30L * speed));
+        Assert.That(design.ResourceCosts[grav ? "advanced-control-unit" : "control-unit"], Is.EqualTo(40L * speed));
+        Assert.That(design.ResourceCosts["light-structure"], Is.EqualTo(20L * speed));
+        Assert.That(design.ResourceCosts["precision-assembly"], Is.EqualTo(20L * speed));
+        Assert.That(design.ResourceCosts[grav ? "magnet-coil" : "power-harness"], Is.EqualTo(20L * speed));
         Assert.That(design.DestructionPercent, Is.EqualTo(0.5f).Within(1e-6f), "HTK stays flat");
     }
 

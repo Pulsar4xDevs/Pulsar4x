@@ -55,7 +55,7 @@ public class TimeStopDiagnosticTests
 
         var system = new StarSystem();
         system.Initialize(game, "Fault System");
-        system.SetActivityState(SystemActivityState.Foreground);
+        system.SetActivityStateInternal(SystemActivityState.Foreground);
 
         var ship = Entity.Create();
         system.AddEntity(ship, new List<BaseDataBlob> { new NameDB("boom") });

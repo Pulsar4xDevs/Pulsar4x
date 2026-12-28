@@ -26,29 +26,36 @@ public static class ThrumbroodQueens
         if (mine.Count == 0)
             return;
         var settings = ThrumbroodFactory.FactionDBOf(mine[0]).Settings;
-        int top = mine.Max(c => c.GetDataBlob<ThrumbroodDB>().Stage);
-        var rivals = mine.Where(c => c.GetDataBlob<ThrumbroodDB>().Stage == top && CanFight(c)).OrderBy(c => c.Id).ToList();
+        int top = mine.Max(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Stage);
+        var rivals = mine.Where(c => (c.TryGetDataBlob<ThrumbroodDB>(out var cThrumbroodDB) ? cThrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Stage == top && CanFight(c)).OrderBy(c => c.Id).ToList();
         foreach (var creature in mine)
-            creature.GetDataBlob<ThrumbroodDB>().RivalCandidate = rivals.Count >= 2 && rivals.Contains(creature);
+        {
+            if (!creature.TryGetDataBlob<ThrumbroodDB>(out var creatureThrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+            creatureThrumbroodDB.RivalCandidate = rivals.Count >= 2 && rivals.Contains(creature);
+        }
         if (rivals.Count >= 2)
         {
             // No candidate while they fight it out.
             foreach (var creature in mine)
-                creature.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt = null;
+            {
+                if (!creature.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB2)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+                thrumbroodDB2.QueenGrowthStartedAt = null;
+            }
             return;
         }
 
-        var candidate = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt != null);
+        var candidate = mine.FirstOrDefault(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB3) ? thrumbroodDB3 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).QueenGrowthStartedAt != null);
         if (candidate == null)
         {
             candidate = mine
-                .OrderByDescending(c => c.GetDataBlob<ThrumbroodDB>().Stage)
-                .ThenByDescending(c => c.GetDataBlob<ThrumbroodDB>().GrowthMass_kg)
+                .OrderByDescending(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB4) ? thrumbroodDB4 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Stage)
+                .ThenByDescending(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB5) ? thrumbroodDB5 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).GrowthMass_kg)
                 .ThenBy(c => c.Id)
                 .First();
-            candidate.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt = at;
+            if (!candidate.TryGetDataBlob<ThrumbroodDB>(out var candidateThrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+            candidateThrumbroodDB.QueenGrowthStartedAt = at;
         }
-        var db = candidate.GetDataBlob<ThrumbroodDB>();
+        if (!candidate.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         if (db.Stage >= settings.StageCount)
             ThrumbroodFactory.TryMakeQueen(candidate, at);
         else if ((at - db.QueenGrowthStartedAt!.Value).TotalDays >= settings.NewQueenGrowth_days)
@@ -61,14 +68,15 @@ public static class ThrumbroodQueens
     /// <summary>The candidate of a queenless system that <paramref name="creature"/> could feed: not itself, and not while rivals fight.</summary>
     public static Entity? CandidateFor(Entity creature, List<Entity> mine)
     {
-        if (creature.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt != null || !creature.GetDataBlob<ThrumbroodDB>().Organs.Any(o => !o.Lost && o.Id == "mandibles"))
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        if (thrumbroodDB.QueenGrowthStartedAt != null || !(creature.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB2) ? thrumbroodDB2 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Organs.Any(o => !o.Lost && o.Id == "mandibles"))
             return null;
-        return mine.FirstOrDefault(c => c.IsValid && c.Id != creature.Id && c.GetDataBlob<ThrumbroodDB>().QueenGrowthStartedAt != null);
+        return mine.FirstOrDefault(c => c.IsValid && c.Id != creature.Id && (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB3) ? thrumbroodDB3 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).QueenGrowthStartedAt != null);
     }
 
     /// <summary>The nearest other rival candidate, or null.</summary>
     public static Entity? RivalOf(Entity creature, List<Entity> mine)
-        => mine.Where(c => c.IsValid && c.Id != creature.Id && c.GetDataBlob<ThrumbroodDB>().RivalCandidate)
+        => mine.Where(c => c.IsValid && c.Id != creature.Id && (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).RivalCandidate)
             .OrderBy(c => ThrumbroodAI.Distance(creature, c)).ThenBy(c => c.Id)
             .FirstOrDefault();
 
@@ -86,7 +94,7 @@ public static class ThrumbroodQueens
     {
         if (!(kg > 0))
             return;
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         if (db.Mode == ThrumbroodMode.FeedCandidate)
         {
             double carried = kg * Math.Clamp(settings.CandidateShare, 0, 1);
@@ -112,7 +120,8 @@ public static class ThrumbroodQueens
         }
         if (db.CarriedFood_kg >= settings.CarryLoad_kg)
         {
-            ThrumbroodAI.MoveToBody(creature, db, candidate.GetDataBlob<Pulsar4X.Movement.PositionDB>().Parent);
+            if (!candidate.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+            ThrumbroodAI.MoveToBody(creature, db, positionDB.Parent);
             return;
         }
         if (ThrumbroodProcessor.WreckFor(creature, settings, settings.WreckReach_km * 1000) is { } wreck && !ThrumbroodHealing.InCombat(creature, settings))
@@ -127,5 +136,5 @@ public static class ThrumbroodQueens
 
     /// <summary>Living mandibles or a ranged organ: a creature that can take part in a rivals' fight.</summary>
     static bool CanFight(Entity creature)
-        => creature.GetDataBlob<ThrumbroodDB>().Organs.Any(o => !o.Lost && o.Id == "mandibles") || ThrumbroodAI.Reach(creature) > 0;
+        => (creature.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Organs.Any(o => !o.Lost && o.Id == "mandibles") || ThrumbroodAI.Reach(creature) > 0;
 }

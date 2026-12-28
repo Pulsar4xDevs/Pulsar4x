@@ -23,6 +23,8 @@ public class ArmorBreachGeometryTests
     static readonly double[] Box = { -5, -2, 5, -2, 5, 2, -5, 2 };
     static readonly Polygon2 BoxOutline = new(new[] { new Vec2(-5, -2), new Vec2(5, -2), new Vec2(5, 2), new Vec2(-5, 2) });
 
+    static readonly BayDoorSpan[] NoDoors = Array.Empty<BayDoorSpan>();
+
     static double TriangleArea(double[] p, int a, int b, int c)
         => ((p[2 * b] - p[2 * a]) * (p[2 * c + 1] - p[2 * a + 1]) - (p[2 * c] - p[2 * a]) * (p[2 * b + 1] - p[2 * a + 1])) / 2;
 
@@ -39,7 +41,7 @@ public class ArmorBreachGeometryTests
     [Test]
     public void Plates_OfAnAxisAlignedOutline_AreOnePerEdge_AndFollowTheOutline()
     {
-        var plates = ShipArmorBreaches.Plates(BoxOutline);
+        var plates = ShipArmorBreaches.Plates(BoxOutline, NoDoors);
         Assert.That(plates.Select(p => p.Id), Is.EqualTo(new[] { "armor.0", "armor.1", "armor.2", "armor.3" }));
         Assert.That(plates[0], Is.EqualTo(new ShipArmorBreaches.Plate("armor.0", -5, -2, 5, -2)));
         Assert.That(plates[2], Is.EqualTo(new ShipArmorBreaches.Plate("armor.2", 5, 2, -5, 2)));
@@ -50,7 +52,7 @@ public class ArmorBreachGeometryTests
     {
         // Edge 1 runs (4,0) to (0,3) (length 5): ceil(5 / 0.5) = 10, capped at 8 pieces; edge 0 and 2 are axis aligned.
         var outline = new Polygon2(new[] { new Vec2(0, 0), new Vec2(4, 0), new Vec2(0, 3) });
-        var plates = ShipArmorBreaches.Plates(outline);
+        var plates = ShipArmorBreaches.Plates(outline, NoDoors);
         var slanted = plates.Where(p => p.Id.StartsWith("armor.1.")).ToList();
         Assert.That(slanted, Has.Count.EqualTo(ShipSceneBuilder.MaxSlantPieces));
         Assert.That(slanted.Select(p => p.Id), Is.EqualTo(Enumerable.Range(0, 8).Select(k => $"armor.1.{k}")));
@@ -70,7 +72,7 @@ public class ArmorBreachGeometryTests
     public void Plates_SkipAZeroLengthEdge_ButKeepTheEdgeNumbering()
     {
         var outline = new Polygon2(new[] { new Vec2(0, 0), new Vec2(0, 0), new Vec2(4, 0), new Vec2(4, 2) });
-        var ids = ShipArmorBreaches.Plates(outline).Select(p => p.Id).ToList();
+        var ids = ShipArmorBreaches.Plates(outline, NoDoors).Select(p => p.Id).ToList();
         Assert.That(ids, Does.Not.Contain("armor.0"));
         Assert.That(ids, Does.Contain("armor.1"));
     }
@@ -78,10 +80,10 @@ public class ArmorBreachGeometryTests
     [Test]
     public void Of_IsNullWhenNothingIsDamaged()
     {
-        Assert.That(ShipArmorBreaches.Of(BoxOutline, null), Is.Null);
-        Assert.That(ShipArmorBreaches.Of(null, new Dictionary<string, float> { ["armor.0"] = 0f }), Is.Null);
-        Assert.That(ShipArmorBreaches.Of(BoxOutline, new Dictionary<string, float>()), Is.Null);
-        Assert.That(ShipArmorBreaches.Of(BoxOutline, new Dictionary<string, float> { ["armor.0"] = 1f, ["armor.1"] = 2f, ["armor.2"] = float.NaN, ["armor.9"] = 0f }), Is.Null,
+        Assert.That(ShipArmorBreaches.Of(BoxOutline, NoDoors, null), Is.Null);
+        Assert.That(ShipArmorBreaches.Of(null, NoDoors, new Dictionary<string, float> { ["armor.0"] = 0f }), Is.Null);
+        Assert.That(ShipArmorBreaches.Of(BoxOutline, NoDoors, new Dictionary<string, float>()), Is.Null);
+        Assert.That(ShipArmorBreaches.Of(BoxOutline, NoDoors, new Dictionary<string, float> { ["armor.0"] = 1f, ["armor.1"] = 2f, ["armor.2"] = float.NaN, ["armor.9"] = 0f }), Is.Null,
             "full health, not a number and unknown plates are all intact");
     }
 
@@ -89,7 +91,7 @@ public class ArmorBreachGeometryTests
     public void Of_ListsDamagedPlates_InOutlineOrder_WithClampedHealth()
     {
         var health = new Dictionary<string, float> { ["armor.2"] = 0.4f, ["armor.0"] = 0f, ["armor.3"] = -0.5f, ["armor.1"] = 1f };
-        var breaches = ShipArmorBreaches.Of(BoxOutline, health)!;
+        var breaches = ShipArmorBreaches.Of(BoxOutline, NoDoors, health)!;
         Assert.That(breaches, Is.EqualTo(new[]
         {
             new ArmorBreachSegment(-5, -2, 5, -2, 0f),
@@ -102,7 +104,7 @@ public class ArmorBreachGeometryTests
     public void Of_FindsAPieceOfASlantedEdge_ByItsSubId()
     {
         var outline = new Polygon2(new[] { new Vec2(0, 0), new Vec2(4, 0), new Vec2(0, 3) });
-        var breaches = ShipArmorBreaches.Of(outline, new Dictionary<string, float> { ["armor.1.2"] = 0f })!;
+        var breaches = ShipArmorBreaches.Of(outline, NoDoors, new Dictionary<string, float> { ["armor.1.2"] = 0f })!;
         Assert.That(breaches, Has.Length.EqualTo(1));
         var edge = new Vec2(-4, 3);
         Assert.That(breaches[0].X0, Is.EqualTo(4 + edge.X * 2 / 8).Within(1e-12));
@@ -327,8 +329,8 @@ public class ArmorBreachGeometryTests
     {
         var outline = new Polygon2(new[] { new Vec2(-4, -1), new Vec2(2, -2), new Vec2(5, 0), new Vec2(2, 2), new Vec2(-4, 1) });
         var flat = outline.Vertices.SelectMany(v => new[] { v.X, v.Y }).ToArray();
-        var plates = ShipArmorBreaches.Plates(outline);
-        var breaches = ShipArmorBreaches.Of(outline, plates.Where(p => p.Id.StartsWith("armor.2.")).ToDictionary(p => p.Id, _ => 0f))!;
+        var plates = ShipArmorBreaches.Plates(outline, NoDoors);
+        var breaches = ShipArmorBreaches.Of(outline, NoDoors, plates.Where(p => p.Id.StartsWith("armor.2.")).ToDictionary(p => p.Id, _ => 0f))!;
         Assert.That(breaches, Is.Not.Empty);
         double perimeter = 0, hole = breaches.Sum(b => Math.Sqrt(Math.Pow(b.X1 - b.X0, 2) + Math.Pow(b.Y1 - b.Y0, 2)));
         for (int i = 0; i < flat.Length / 2; i++)

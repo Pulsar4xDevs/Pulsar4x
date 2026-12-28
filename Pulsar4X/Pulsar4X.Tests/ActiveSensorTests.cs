@@ -39,7 +39,7 @@ public class ActiveSensorTests
         _sol = created.System;
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     Entity HomeColony => Info.Colonies.First(c => c.IsValid);
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
@@ -96,7 +96,7 @@ public class ActiveSensorTests
         var listener = new SensorReceiverAtb(470, 10, 8.1e-13, 8.1e-12, 1, 3600);
 
         SensorTools.SetTorch(owner, "torch", active.RecevingWaveformCapabilty, active.TorchPower_W, active.BeamSolidAngle_sr);
-        var profile = owner.GetDataBlob<SensorProfileDB>();
+        if (!owner.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         Assert.That(profile.TorchEmissions["torch"].Magnitude, Is.EqualTo(1e6 * 4 * Math.PI / 1e-4).Within(1));
 
         SensorReturnValues Heard(double range_m)
@@ -113,15 +113,20 @@ public class ActiveSensorTests
     public void ActiveSensorDesign_LightsADarkRock_ItsOwnScanFindsIt_AndItsTorchIsOnItsProfile()
     {
         // The doom rock with no reflection pass is dark (DoomAsteroid_WithoutItsReflection_IsNotSeen).
-        var body = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         var rock = AsteroidFactory.CreateDoomAsteroid(_sol, body, 0.01);
-        double range = (rock.GetDataBlob<PositionDB>().AbsolutePosition - body.GetDataBlob<PositionDB>().AbsolutePosition).Length();
-        double sigmaRho = rock.GetDataBlob<SensorProfileDB>().ReflectionCoefficent;
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        double range = (positionDB.AbsolutePosition - bodyPositionDB.AbsolutePosition).Length();
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        double sigmaRho = sensorProfileDB.ReflectionCoefficent;
 
         Info.Data.Unlock("active-sensor");
         ComponentDesign Design(double torch_kW)
         {
-            var designer = new ComponentDesigner(Info.Data.ComponentTemplates["active-sensor"], Info.Data, _player.GetDataBlob<FactionTechDB>());
+            if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(Info.Data.ComponentTemplates["active-sensor"], Info.Data, factionTechDB);
             designer.ComponentDesignProperties["Antenna Size"].SetValueFromInput(1000);
             designer.ComponentDesignProperties["Torch Power"].SetValueFromInput(torch_kW, clampToTrack: false);
             designer.Name = "Test Active " + torch_kW;
@@ -145,13 +150,16 @@ public class ActiveSensorTests
         HomeColony.AddComponent(design);
         new SensorScan().TriggerProcess(HomeColony, Now);
         Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.True, "the echo does");
-        var instance = HomeColony.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign(design.UniqueID).Single();
-        Assert.That(HomeColony.GetDataBlob<SensorProfileDB>().TorchEmissions.ContainsKey(instance.UniqueID), Is.True, "the torch is heard while on");
+        if (!HomeColony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var instance = componentInstancesDB.GetComponentsBySpecificDesign(design.UniqueID).Single();
+        if (!HomeColony.TryGetDataBlob<SensorProfileDB>(out var homeColonySensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(homeColonySensorProfileDB.TorchEmissions.ContainsKey(instance.UniqueID), Is.True, "the torch is heard while on");
 
         // Switched off (emission control): the torch goes dark at the next scan.
         instance.IsEnabled = false;
         new SensorScan().TriggerProcess(HomeColony, Now);
-        Assert.That(HomeColony.GetDataBlob<SensorProfileDB>().TorchEmissions.ContainsKey(instance.UniqueID), Is.False);
+        if (!HomeColony.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB2)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB2.TorchEmissions.ContainsKey(instance.UniqueID), Is.False);
         Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.True, "the contact is held through the fade hold");
         new SensorScan().TriggerProcess(HomeColony, Now + SensorScan.ContactHold(atb.ScanTime) + TimeSpan.FromSeconds(1));
         Assert.That(_sol.HasSensorContact(_player.Id, rock.Id), Is.False, "and the rock is lost once the hold runs out");

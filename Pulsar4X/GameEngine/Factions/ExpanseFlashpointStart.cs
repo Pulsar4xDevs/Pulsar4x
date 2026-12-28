@@ -146,7 +146,7 @@ public static class ExpanseFlashpointStart
 
             var faction = FactionFactory.CreateBasicFaction(game, side.Name, side.Abbreviation, 25_000_000);
             faction.FactionOwnerID = faction.Id;
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.KnownSystems.Add(system.ID);
 
             var species = SpeciesFactory.CreateFromBlueprint(system, data.Species[speciesId]);
@@ -164,7 +164,7 @@ public static class ExpanseFlashpointStart
             {
                 if (a.Id == b.Id)
                     continue;
-                var info = a.GetDataBlob<FactionInfoDB>();
+                if (!a.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 info.Stances[b.Id] = FactionStance.Hostile;
                 FactionStanceRules.SeedFromStance(info, b.Id, FactionStance.Hostile);
             }
@@ -203,10 +203,10 @@ public static class ExpanseFlashpointStart
         for (int i = 0; i < ships.Count; i++)
         {
             var ship = ships[i];
-            var posDB = ship.GetDataBlob<PositionDB>();
+            if (!ship.TryGetDataBlob<PositionDB>(out var posDB)) throw new KeyNotFoundException(nameof(PositionDB));
             var stacked = posDB.RelativePosition;
             double along = (i - (ships.Count - 1) / 2.0) * ShipSpacing_m;
-            var orbit = OrbitDB.FromPosition(ceres, AlongTrack(stacked, along), ship.GetDataBlob<OrbitDB>()._myMass, ceres.StarSysDateTime);
+            var orbit = OrbitDB.FromPosition(ceres, AlongTrack(stacked, along), (ship.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB)))._myMass, ceres.StarSysDateTime);
             ship.SetDataBlob(orbit);
             posDB.RelativePosition = OrbitMath.GetPosition(orbit, ceres.StarSysDateTime);
         }
@@ -237,7 +237,7 @@ public static class ExpanseFlashpointStart
     {
         foreach (var body in system.GetAllDataBlobsOfType<SystemBodyInfoDB>())
         {
-            if (body.OwningEntity?.GetDataBlob<NameDB>().DefaultName == name)
+            if (body.OwningEntity != null && body.OwningEntity.TryGetDataBlob<NameDB>(out var bodyName) && bodyName.DefaultName == name)
                 return body.OwningEntity;
         }
         throw new InvalidOperationException($"Sol Flashpoint: no body named {name} in {system.ID}.");
@@ -246,7 +246,7 @@ public static class ExpanseFlashpointStart
     /// <summary>Missile parts and the missile designs of one side: Dart (dumbfire), Torpedo (link and active seeker), Hydra MIRV bus (link; 4 Darts), Lance bomb-pumped laser (link and passive seeker) and an Interceptor (active seeker and link).</summary>
     static void CreateOrdnance(Side side, Entity faction)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         // Each engine is designed to its launcher's calibre, and the missile is as wide as its engine. Warheads are no
         // wider than the engine; fuel and the electronics suite fill the calibre and add length.
         var srb = Part(side, faction, "missile-srb", "srb", "Torpedo Booster", d =>
@@ -323,8 +323,10 @@ public static class ExpanseFlashpointStart
 
     static ComponentDesign Part(Side side, Entity faction, string templateId, string key, string name, Action<ComponentDesigner> set)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>(), $"flashpoint-{side.Key}-part-{key}")
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB, $"flashpoint-{side.Key}-part-{key}")
         {
             Name = name
         };
@@ -336,9 +338,9 @@ public static class ExpanseFlashpointStart
 
     static List<Entity> CreateTaskForce(Game game, StarSystem system, Side side, Entity faction, Entity ceres, Vector3 centre)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var fleet = FleetFactory.Create(system, faction.Id, side.TaskForceName);
-        var fleetDB = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
         fleetDB.SetParent(faction);
 
         var ships = new List<Entity>();
@@ -355,7 +357,8 @@ public static class ExpanseFlashpointStart
             captainDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
             captainDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
             var captain = CommanderFactory.Create(system, faction.Id, captainDB);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = captain.Id;
 
             CargoTransferProcessor.AddRemoveCargoVolume(ship, info.Data.CargoGoods[CoreIds.Methalox], FuelVolume);
             CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[side.AmmoId], AmmoMass_kg);
@@ -371,9 +374,11 @@ public static class ExpanseFlashpointStart
     /// </summary>
     static void Arm(Side side, Entity faction, Entity ship)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        string designId = ship.GetDataBlob<ShipInfoDB>().Design.UniqueID;
-        var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        string designId = shipShipInfoDB.Design.UniqueID;
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var components = componentInstancesDB.AllComponents.Values.ToList();
 
         var launchers = components.Where(c => c.Design.HasAttribute<MissileLauncherAtb>()).ToList();
         foreach (var launcher in launchers)
@@ -420,16 +425,18 @@ public static class ExpanseFlashpointStart
     /// </summary>
     static void OpenFire(Entity ship, List<Entity> taskForces)
     {
-        var position = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var position = positionDB.AbsolutePosition;
         var targets = taskForces
             .Where(t => t.FactionOwnerID != ship.FactionOwnerID)
-            .OrderBy(t => (t.GetDataBlob<PositionDB>().AbsolutePosition - position).Length())
+            .OrderBy(t => ((t.TryGetDataBlob<PositionDB>(out var tPositionDB) ? tPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition - position).Length())
             .ThenBy(t => t.Id)
             .ToList();
         if (targets.Count == 0)
             return;
 
-        var fireControls = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fireControls = shipComponentInstancesDB.AllComponents.Values
             .Where(c => c.HasAblity<FireControlAbilityState>())
             .Select(c => c.GetAbilityState<FireControlAbilityState>())
             .Where(fc => fc.GetChildrenInstances().Length > 0)

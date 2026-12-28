@@ -16,6 +16,10 @@ namespace GameEngine.Engine.Orders
 
         public bool HandleOrder(EntityAction entityAction)
         {
+            // Neither a station nor a hull in tow goes anywhere by itself.
+            if (Pulsar4X.Ships.Stations.IsMovement(entityAction)
+                && (Pulsar4X.Ships.Stations.IsStation(entityAction.EntityCommanding) || Pulsar4X.Towing.Tow.TugOf(entityAction.EntityCommanding) != null))
+                return false;
             if (entityAction.IsValidCommand(Game))
             {
                 // The line is the action as queued. Finishing it does not write again.
@@ -39,7 +43,8 @@ namespace GameEngine.Engine.Orders
                         
                         orderableDB.ActionList.Add(entityAction);
 
-                        Game.Messages.Publish(Message.Create(
+                        OrdersMark.Forget(entityAction.EntityCommanding);
+                        _ = Game.Messages.Publish(Message.Create(
                             MessageTypes.OrdersChanged,
                             entityId: entityAction.EntityCommanding.Id,
                             systemId: entityAction.EntityCommanding.Manager.ManagerID,

@@ -143,6 +143,21 @@ public class CargoShuttleTests
     }
 
     [Test]
+    public void AShuttlesEngines_AreOff_WhileItIsStopped()
+    {
+        bool Lit(double progress)
+        {
+            var b = new ModelMeshBuilder();
+            Assert.That(CargoShuttle.AddFleet(b, Bay, progress, 1, 1, (0, 500, 0), false), Is.EqualTo(1));
+            return b.ToMesh().Parts.Contains(CargoShuttle.Glow);
+        }
+        Assert.That(Lit(0.3), Is.True, "on its way");
+        Assert.That(Lit(0.5), Is.False, "at the far end");
+        Assert.That(Lit(0.7), Is.True, "on its way back");
+        Assert.That(CargoShuttle.Stopped.TriangleCount, Is.EqualTo(CargoShuttle.Model.Parts.Count(p => p != CargoShuttle.Glow)));
+    }
+
+    [Test]
     public void AddFleet_AddsOnlyTheShuttlesOutOfTheBay()
     {
         var b = new ModelMeshBuilder();
@@ -150,8 +165,40 @@ public class CargoShuttleTests
         Assert.That(b.ToMesh().TriangleCount, Is.EqualTo(0));
         Assert.That(CargoShuttle.AddFleet(b, Bay, 0.5, 4, 1, (0, 500, 0), false), Is.EqualTo(4), "half way through one trip each: all out");
         var mesh = b.ToMesh();
-        Assert.That(mesh.TriangleCount, Is.EqualTo(4 * CargoShuttle.Model.TriangleCount));
+        Assert.That(mesh.Parts.Count(p => p != CargoShuttle.Glow), Is.EqualTo(4 * CargoShuttle.Stopped.TriangleCount));
         Assert.That(mesh.Parts.Distinct(), Is.SubsetOf(new[] { CargoShuttle.Body, CargoShuttle.Trim, CargoShuttle.Window, CargoShuttle.Glow }));
+    }
+
+    // Playtest 1223: the shuttles are their own small mesh drawn with the cached ship model (ShipModelRenderer.Build's with), not
+    // copied with the model into a new mesh each frame. Drawn together they are sorted as one mesh, so the picture is the same.
+    [Test]
+    public void ShuttlesDrawnBesideTheModel_GiveTheSameTrianglesAsOneMergedMesh()
+    {
+        var hull = new ModelMeshBuilder();
+        hull.Revolve(new double[] { -30, -10, 10, 30 }, new double[] { 2, 6, 6, 2 }, ShipMapModel.Hull);
+        hull.Cap(-30, 2, ShipMapModel.Hull);
+        var ship = hull.ToMesh();
+        var fleet = new ModelMeshBuilder();
+        Assert.That(CargoShuttle.AddFleet(fleet, Bay, 0.5, 4, 1, (0, 60, 0), false), Is.EqualTo(4));
+        var shuttles = fleet.ToMesh();
+        var merged = new ModelMeshBuilder();
+        merged.Add(ship);
+        merged.Add(shuttles);
+        var one = merged.ToMesh();
+
+        foreach (double tilt in new[] { 0, 0.6, Math.PI * 55 / 180 })
+        {
+            var together = new ShipModelRenderer();
+            together.Build(one, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+            var beside = new ShipModelRenderer();
+            beside.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true, with: shuttles);
+            var alone = new ShipModelRenderer();
+            alone.Build(ship, 0.4, 3, 500, 400, tilt, 1, 0.3, (128, 128, 128), (255, 200, 100), 1, doorsOpen: true);
+
+            Assert.That(beside.TriangleCount, Is.GreaterThan(alone.TriangleCount), $"tilt {tilt}: the shuttles are drawn");
+            Assert.That(beside.TriangleCount, Is.EqualTo(together.TriangleCount), $"tilt {tilt}");
+            Assert.That(beside.Vertices.ToArray(), Is.EqualTo(together.Vertices.ToArray()), $"tilt {tilt}: the same triangles, sorted the same");
+        }
     }
 
     [Test]
@@ -181,7 +228,7 @@ public class CargoShuttleTests
         var kit = OrdnanceTestKit.Quickstart();
         var data = kit.Game.StartingGameData;
         var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == kit.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == kit.Planet);
+            .First(c => c.FactionOwnerID == kit.Faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == kit.Planet);
         var withBay = kit.Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
             && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
         var noBay = kit.Info.ShipDesigns.Values.First(d => !d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
@@ -194,11 +241,11 @@ public class CargoShuttleTests
         var projector = new GameProjector(kit.Game);
         Assert.That(projector.ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "not moving cargo: no shuttles");
 
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var item = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value >= 200)
                 .Select(kv => t.Cargoables[kv.Key]))
-            .First(c => c is not SpeciesCargo && c.MassPerUnit > 0 && CargoMath.GetFreeUnitSpace(freighter.GetDataBlob<CargoStorageDB>(), c) >= 100
-                && CargoMath.GetFreeUnitSpace(other.GetDataBlob<CargoStorageDB>(), c) >= 100);
+            .First(c => c is not SpeciesCargo && c.MassPerUnit > 0 && CargoMath.GetFreeUnitSpace(freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB)), c) >= 100
+                && CargoMath.GetFreeUnitSpace(other.TryGetDataBlob<CargoStorageDB>(out var otherCargoStorageDB) ? otherCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB)), c) >= 100);
         Start(freighter, colony, item);
         Start(other, colony, item);
 
@@ -206,25 +253,35 @@ public class CargoShuttleTests
         Assert.That(view, Is.Not.Null, "a ship with a shuttlebay moving cargo flies shuttles");
         Assert.That(view.PartnerId, Is.EqualTo(colony.Id));
         Assert.That(view.PartnerPositionId, Is.EqualTo(kit.Planet.Id), "to a colony: down to its planet");
-        Assert.That(view.PartnerRadiusM, Is.EqualTo(kit.Planet.GetDataBlob<MassVolumeDB>().RadiusInM));
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(view.PartnerRadiusM, Is.EqualTo(massVolumeDB.RadiusInM));
         Assert.That(view.Progress, Is.EqualTo(0));
         Assert.That(view.TotalKg, Is.EqualTo(100 * item.MassPerUnit).Within(1e-6));
-        double bays = freighter.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+        if (!freighter.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        double bays = componentInstancesDB.BySlot.Values
             .Where(c => c.Design.HasAttribute<CargoTransferAtb>()).Sum(c => c.Design.VolumePerUnit);
         Assert.That(view.BayVolumeM3, Is.EqualTo(bays).Within(1e-6));
         // Shuttlebay rework 1219: only the ship's bays whose own range covers the delta-v work the transfer.
         double dv = CargoTransferProcessor.CalcDVDifference_m(freighter, colony);
-        TestContext.Out.WriteLine($"{withBay.Name}: dv to the colony {dv:0} m/s, own range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps:0} m/s");
-        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(freighter.GetDataBlob<CargoStorageDB>().RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
+        if (!freighter.TryGetDataBlob<CargoStorageDB>(out var freighterCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        TestContext.Out.WriteLine($"{withBay.Name}: dv to the colony {dv:0} m/s, own range {freighterCargoStorageDB.TransferRangeDv_mps:0} m/s");
+        if (!freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(view.OwnRateKgPerSec, Is.EqualTo(cargoStorageDB2.RateAt(dv) * ShipCrew.WorkRate(freighter)).Within(1e-9));
         Assert.That(view.RateKgPerSec, Is.GreaterThanOrEqualTo(view.OwnRateKgPerSec));
         TestContext.Out.WriteLine($"{withBay.Name}: {view}");
-        Assert.That(projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "no shuttlebay: no shuttles");
+        // Refuel animation 1222: a ship with no shuttlebay still has a view, for the colony Spaceport's shuttles visiting it.
+        var noBayView = projector.ProjectEntity(other, kit.Faction.Id).GetView<CargoShuttleView>();
+        Assert.That(noBayView, Is.Not.Null, "no shuttlebay: the colony's shuttles still come");
+        Assert.That(noBayView!.OwnRateKgPerSec, Is.EqualTo(0), "none of its own");
+        Assert.That(noBayView.BayVolumeM3, Is.EqualTo(0));
         Assert.That(projector.ProjectEntity(colony, kit.Faction.Id).GetView<CargoShuttleView>(), Is.Null, "a colony flies none");
 
         // The transfer moves on: so does the progress, by the mass moved.
-        new CargoTransferProcessor().ProcessEntity(freighter.GetDataBlob<CargoTransferDB>(), 60);
+        if (!freighter.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        new CargoTransferProcessor().ProcessEntity(cargoTransferDB, 60);
         var later = projector.ProjectEntity(freighter, kit.Faction.Id).GetView<CargoShuttleView>()!;
-        double moved = freighter.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false) * item.MassPerUnit;
+        if (!freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double moved = cargoStorageDB3.GetUnitsStored(item, false) * item.MassPerUnit;
         Assert.That(later.Progress, Is.EqualTo(moved / later.TotalKg).Within(1e-9));
         if (view.RateKgPerSec > 0)
             Assert.That(later.Progress, Is.GreaterThan(0));
@@ -250,22 +307,25 @@ public class CargoShuttleTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == kit.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == kit.Planet);
+            .First(c => c.FactionOwnerID == kit.Faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == kit.Planet);
         var withBay = kit.Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
             && d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()));
         kit.ShipDesign = withBay;
         var freighter = kit.Ship(kit.Faction, "Move Goods Test");
         var leg = SurfaceLaunch.LegOf(colony, freighter);
-        TestContext.Out.WriteLine($"leg {leg}; colony rate {colony.GetDataBlob<CargoStorageDB>().TransferRate} range {colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}; "
-            + $"ship range {freighter.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps}");
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        TestContext.Out.WriteLine($"leg {leg}; colony rate {colonyCargoStorageDB.TransferRate} range {cargoStorageDB.TransferRangeDv_mps}; "
+            + $"ship range {cargoStorageDB2.TransferRangeDv_mps}");
         Assert.That(leg.Surface, Is.EqualTo(colony), "the colony stands on the planet the ship orbits");
         Assert.That(leg.NeedsSpaceport, Is.True, "only a Spaceport lifts off the home world");
 
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var item = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value >= 200)
                 .Select(kv => t.Cargoables[kv.Key]))
             .First(c => c is not SpeciesCargo && !DropPods.IsDropPod(c) && c.MassPerUnit > 0
-                && CargoMath.GetFreeUnitSpace(freighter.GetDataBlob<CargoStorageDB>(), c) >= 100);
+                && CargoMath.GetFreeUnitSpace(freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3) ? cargoStorageDB3 : throw new KeyNotFoundException(nameof(CargoStorageDB)), c) >= 100);
         var (shipOrder, colonyOrder) = CargoTransferOrder.CreateLoadPair(kit.Faction.Id, freighter, colony,
             new List<(ICargoable, long)> { (item, 100) });
         Assert.That(shipOrder.IsValidCommand(kit.Game), Is.True);
@@ -320,6 +380,34 @@ public class CargoShuttleTests
             Is.EqualTo(0), "the transfer done: all home");
         Assert.That(CargoShuttle.VisitorCount(0), Is.EqualTo(0));
         Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
+    }
+
+    /// <summary>The ship designer's "Shuttles" box: for a ship with a hatch or a tank and no shuttlebay too, with visiting shuttles in view.</summary>
+    [Test]
+    public void DesignerPreview_WithoutAShuttlebay_ShowsShuttlesVisitingTheTanksAndHatches()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var data = kit.Game.StartingGameData;
+        var noBay = kit.Info.ShipDesigns.Values.First(d => !d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == ShipDesignLayout.FuelStoreTypeId));
+        var scene = ShipSceneBuilder.BuildForDesign(noBay, data)!;
+        var view = new Pulsar4X.Client.Model3DView
+        {
+            ShuttleBays = CargoShuttles.BaysOf(noBay),
+            DockingPoints = CargoShuttles.DockingPointsOf(noBay, scene, data),
+        };
+        Assert.That(view.ShuttleBays, Is.Empty);
+        Assert.That(view.HasShuttlePreview, Is.True, noBay.Name);
+        for (double t = 0; t < Pulsar4X.Client.Model3DView.PreviewRoundTripS; t += 1)
+        {
+            var b = new ModelMeshBuilder();
+            int added = view.AddShuttles(b, t);
+            Assert.That(added, Is.GreaterThan(0), $"at {t} s");
+            var (x, y) = Centre(b.ToMesh());
+            Assert.That(Math.Sqrt(x * x + y * y), Is.LessThan(250), "near the ship, where the view shows them");
+        }
+
+        Assert.That(new Pulsar4X.Client.Model3DView().HasShuttlePreview, Is.False, "nothing to fly to: no box");
     }
 
     /// <summary>
@@ -470,6 +558,7 @@ public class CargoShuttleTests
     static void Start(Entity ship, Entity colony, ICargoable item)
     {
         var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (item, 100) });
-        ship.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = ship.GetDataBlob<CargoStorageDB>() });
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        ship.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = shipCargoStorageDB });
     }
 }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
@@ -26,7 +27,7 @@ public class ConcreteTests
     public void Concrete_IsNamedConcrete_AndTakesOnlyRegolithAndWater()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var concrete = (ProcessedMaterial)info.IndustryDesigns[ConcreteId];
 
         Assert.That(concrete.Name, Is.EqualTo("Concrete"));
@@ -44,10 +45,10 @@ public class ConcreteTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
         created.Game.Settings.EnforceSingleThread = true;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = new NameResolver(created.Game, created.Faction).Colony(JToken.FromObject("Earth"));
-        var storage = earth.GetDataBlob<CargoStorageDB>();
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
 

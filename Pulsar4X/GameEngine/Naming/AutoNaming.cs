@@ -20,12 +20,41 @@ namespace Pulsar4X.Naming
         public string ComponentRule { get; set; } = DefaultComponentRule;
         public string ShipRule { get; set; } = DefaultShipRule;
 
+        /// <summary>
+        /// Built-in rules for templates whose default name needs more than the sliders: the mines pick their mineral from a
+        /// dropdown, which {Attr1}/{Attr2} skip, so their default name puts the mineral after the template name.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> BuiltInTemplateRules = new Dictionary<string, string>
+        {
+            ["dedicated-mine"] = DefaultMineRule,
+            ["mantle-mine"] = DefaultMineRule,
+            ["seabed-mine"] = DefaultMineRule,
+        };
+
+        public const string DefaultMineRule = "{Template} {Mineral Type} {Attr1} {Roman}";
+
         /// <summary>Per-template rules by component template id; a template listed here ignores <see cref="ComponentRule"/>.</summary>
         public Dictionary<string, string> TemplateRules { get; set; } = new();
 
-        /// <summary>The rule a design of this template is named by: its own rule, else the faction default.</summary>
+        /// <summary>
+        /// The rule a design of this template is named by: its own rule, else the faction default. While the faction default is
+        /// still the built-in component rule, a template with a built-in rule of its own (<see cref="BuiltInTemplateRules"/>) uses
+        /// that; a faction that changed its default component rule names every template by it.
+        /// </summary>
         public string ComponentRuleFor(string? templateId)
-            => templateId != null && TemplateRules.TryGetValue(templateId, out var rule) ? rule : ComponentRule;
+        {
+            if (templateId != null && TemplateRules.TryGetValue(templateId, out var rule))
+                return rule;
+            if (templateId != null && ComponentRule == DefaultComponentRule
+                && BuiltInTemplateRules.TryGetValue(templateId, out var builtIn))
+                return builtIn;
+            return ComponentRule;
+        }
+
+        /// <summary>Whether this template is named by a built-in rule of its own rather than the faction default.</summary>
+        public bool UsesBuiltInTemplateRule(string? templateId)
+            => templateId != null && !TemplateRules.ContainsKey(templateId) && ComponentRule == DefaultComponentRule
+               && BuiltInTemplateRules.ContainsKey(templateId);
 
         public NamingRules Clone() => new()
         {
@@ -42,13 +71,17 @@ namespace Pulsar4X.Naming
     public sealed record NameAttribute(string Name, string Text, bool IsSlider);
 
     /// <summary>What a component design's name can be made from.</summary>
+    /// <param name="Body">The designer's "Preview at" body; empty when the template has no such picker.</param>
+    /// <param name="Star">The star that body is previewed under; empty likewise.</param>
     public sealed record ComponentNameFacts(
         string TemplateId,
         string TemplateName,
         IReadOnlyList<NameAttribute> Attributes,
         double MassKg,
         double VolumeM3,
-        double BuildPoints);
+        double BuildPoints,
+        string Body = "",
+        string Star = "");
 
     /// <summary>What a ship design's name can be made from. <see cref="Role"/> and <see cref="Class"/> may be empty.</summary>
     public sealed record ShipNameFacts(string Role, string Class, double MassKg, double DeltaV, double BuildPoints);
@@ -66,7 +99,7 @@ namespace Pulsar4X.Naming
     /// </summary>
     public static class AutoNaming
     {
-        public static readonly string[] ComponentTokens = { "Template", "Attr1", "Attr2", "Mass", "Volume", "Cost", "Roman", "Mark", "Version" };
+        public static readonly string[] ComponentTokens = { "Template", "Attr1", "Attr2", "Mass", "Volume", "Cost", "Body", "Star", "Roman", "Mark", "Version" };
         public static readonly string[] ShipTokens = { "Role", "Class", "Tonnage", "Speed", "DeltaV", "Cost", "Roman", "Mark", "Version" };
 
         // Stand-ins while rendering: an empty token, and the place a version numeral goes.
@@ -162,6 +195,8 @@ namespace Pulsar4X.Naming
                 case "mass": return FormatQuantity(facts.MassKg, "kg");
                 case "volume": return FormatQuantity(facts.VolumeM3, "m³");
                 case "cost": return FormatPoints(facts.BuildPoints);
+                case "body": return facts.Body;
+                case "star": return facts.Star;
             }
             if (VersionToken(token, version) is { } numbered)
                 return numbered;

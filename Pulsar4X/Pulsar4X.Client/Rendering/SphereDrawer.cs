@@ -23,8 +23,9 @@ namespace Pulsar4X.Client.Rendering
             => BodySpin.SystemToBody(x, y, z, spin, axialTilt, poleAzimuth);
 
         /// <summary>A world direction in the view, under a camera tilt of <paramref name="tilt"/> radians from straight down and
-        /// a turn of <paramref name="azimuth"/> radians about the map's normal (counter-clockwise on screen; turned first).</summary>
-        public static (double x, double y, double z) WorldToView(double x, double y, double z, double tilt, double azimuth = 0)
+        /// a turn of <paramref name="azimuth"/> radians about the map's normal (counter-clockwise on screen; turned first), then rolled on
+        /// the screen by <paramref name="roll"/> radians, counter-clockwise (<see cref="Camera.Roll"/>).</summary>
+        public static (double x, double y, double z) WorldToView(double x, double y, double z, double tilt, double azimuth = 0, double roll = 0)
         {
             if (azimuth != 0)
             {
@@ -32,12 +33,23 @@ namespace Pulsar4X.Client.Rendering
                 (x, y) = (x * ca - y * sa, x * sa + y * ca);
             }
             double c = Math.Cos(tilt), s = Math.Sin(tilt);
-            return (x, y * c + z * s, -y * s + z * c);
+            (y, z) = (y * c + z * s, -y * s + z * c);
+            if (roll != 0)
+            {
+                double cr = Math.Cos(roll), sr = Math.Sin(roll);
+                (x, y) = (x * cr - y * sr, x * sr + y * cr);
+            }
+            return (x, y, z);
         }
 
         /// <summary>The inverse of <see cref="WorldToView"/>.</summary>
-        public static (double x, double y, double z) ViewToWorld(double x, double y, double z, double tilt, double azimuth = 0)
+        public static (double x, double y, double z) ViewToWorld(double x, double y, double z, double tilt, double azimuth = 0, double roll = 0)
         {
+            if (roll != 0)
+            {
+                double cr = Math.Cos(roll), sr = Math.Sin(roll);
+                (x, y) = (x * cr + y * sr, -x * sr + y * cr);
+            }
             double c = Math.Cos(tilt), s = Math.Sin(tilt);
             double wx = x, wy = y * c - z * s, wz = y * s + z * c;
             if (azimuth != 0)
@@ -50,12 +62,13 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The body frame's axes seen in the view (<see cref="BodyToWorld"/> then <see cref="WorldToView"/>), worked
         /// out once for a frame so each vertex costs no sines.</summary>
-        public static BodyAxes BodyAxesInView(double spin, double axialTilt, double viewTilt, double azimuth = 0, double poleAzimuth = 0)
+        public static BodyAxes BodyAxesInView(double spin, double axialTilt, double viewTilt, double azimuth = 0, double poleAzimuth = 0,
+            double roll = 0)
         {
             (double x, double y, double z) Axis(double x, double y, double z)
             {
                 var (wx, wy, wz) = BodyToWorld(x, y, z, spin, axialTilt, poleAzimuth);
-                return WorldToView(wx, wy, wz, viewTilt, azimuth);
+                return WorldToView(wx, wy, wz, viewTilt, azimuth, roll);
             }
             return new BodyAxes(Axis(1, 0, 0), Axis(0, 1, 0), Axis(0, 0, 1));
         }

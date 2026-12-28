@@ -27,6 +27,7 @@ namespace Pulsar4X.Tests;
 /// The mine depletes only the deposits in its rate dictionary.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class DedicatedMineTests
 {
     static readonly string[] Minerals =
@@ -72,7 +73,8 @@ public class DedicatedMineTests
 
             var type = store.ComponentTemplates["dedicated-mine"].Properties.Single(p => p.Name == "Mineral Type");
             Assert.That(type.GuiHint, Is.EqualTo(GuiHint.GuiTextSelectionFormula));
-            Assert.That(type.DataDict.Values, Is.EquivalentTo(Minerals.Select(m => $"'{m}'")), "every mineral a mine can dig; cobalt is by-product only");
+            Assert.That(type.DataDict.Values, Is.EquivalentTo(Minerals.Append("cobalt").Select(m => $"'{m}'")),
+                "every mineral a mine can dig; cobalt too, as the mantle and seabed mines (no baked cobalt mine)");
             Assert.That(type.DataDict.Keys, Does.Contain("Titanium (iron by-product)"));
             Assert.That(type.DataDict.Keys, Does.Contain("Nickel (copper, cobalt by-products)"));
             Assert.That(type.DataDict.Keys, Does.Contain("Rare Earth Elements (fissionables by-product)"));
@@ -101,7 +103,7 @@ public class DedicatedMineTests
         {
             var blueprint = store.ComponentDesigns[DesignId(id)];
             Assert.That(blueprint.TemplateId, Is.EqualTo("dedicated-mine"), id);
-            Assert.That(blueprint.Properties.Single(p => p.Key == "Mineral Type").Value.ToString(), Is.EqualTo(id), id);
+            Assert.That(blueprint.Properties!.Single(p => p.Key == "Mineral Type").Value.ToString(), Is.EqualTo(id), id);
         }
     }
 
@@ -155,7 +157,7 @@ public class DedicatedMineTests
         var store = LoadWarp();
         var (faction, data) = Faction(store);
         data.Unlock("dedicated-mine");
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = DesignerInputs.Build(data, techs, store.ComponentTemplates["dedicated-mine"],
             new[] { new DesignerInput("Mineral Type", StringValue: "Nickel (copper, cobalt by-products)") });
 
@@ -185,9 +187,12 @@ public class DedicatedMineTests
         int ironId = info.Data.CargoGoods["iron"].ID;
         int copperId = info.Data.CargoGoods["copper"].ID;
         int regolithId = info.Data.CargoGoods["regolith"].ID;
-        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId, regolithId }));
+        if (!earth.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId, regolithId }));
 
-        var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var deposits = mineralsDB.Minerals;
         long ironBefore = deposits[ironId].Amount.Actual;
         long copperBefore = deposits[copperId].Amount.Actual;
         long regolithBefore = deposits[regolithId].Amount.Actual;
@@ -211,9 +216,12 @@ public class DedicatedMineTests
         int cobaltId = info.Data.CargoGoods["cobalt"].ID;
         int ironId = info.Data.CargoGoods["iron"].ID;
         int regolithId = info.Data.CargoGoods["regolith"].ID;
-        Assert.That(earth.GetDataBlob<MiningDB>().BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId, cobaltId, regolithId }));
+        if (!earth.TryGetDataBlob<MiningDB>(out var earthMiningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(earthMiningDB.BaseMiningRate.Keys, Is.EquivalentTo(new[] { nickelId, copperId, cobaltId, regolithId }));
 
-        var deposits = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!earthColonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var planetEntityMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var deposits = planetEntityMineralsDB.Minerals;
         long nickelBefore = deposits[nickelId].Amount.Actual;
         long copperBefore = deposits[copperId].Amount.Actual;
         long cobaltBefore = deposits[cobaltId].Amount.Actual;
@@ -295,7 +303,7 @@ public class DedicatedMineTests
                 : new[] { "colony-earth", "colony-earth-amc" };
             foreach (var colonyId in colonyIds)
             {
-                var inst = store.Colonies[colonyId].Installations.Select(i => i.Id).ToList();
+                var inst = store.Colonies[colonyId].Installations!.Select(i => i.Id).ToList();
                 Assert.That(inst, Does.Contain("default-design-start-iron-mine"), colonyId);
                 Assert.That(inst, Does.Contain("default-design-start-aluminium-mine"), colonyId);
                 Assert.That(inst, Does.Contain("default-design-start-copper-mine"), colonyId);
@@ -336,16 +344,17 @@ public class DedicatedMineTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
 
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(instances.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mines), Is.True);
         foreach (var mine in mines.ToList())
             earth.RemoveComponent(mine);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.ComponentDesigns.ContainsKey(designId), Is.True);
         earth.AddComponent(info.ComponentDesigns[designId]);
         return (game, earth, info);
@@ -380,7 +389,8 @@ public class DedicatedMineTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "DedicatedMines", "DM", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
             data.Unlock(good);
         return (faction, data);

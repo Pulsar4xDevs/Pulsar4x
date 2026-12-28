@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Comms;
 using Pulsar4X.Components;
@@ -18,8 +19,9 @@ namespace Pulsar4X.Tests.Salvage;
 
 /// <summary>
 /// The doom asteroid's buried alien guidance core: nothing marks it until a survey of the rock finds it; then it is a dig site
-/// whose alien warp drive and jump drive a ship with a salvage module alongside the rock cuts out, and studying one teaches the
-/// faction to build that drive, ahead of its research. A core destroyed by weapons leaves nothing to cut out.
+/// whose alien warp drive, jump drive and power plant a ship with a salvage module alongside the rock cuts out, and studying one
+/// teaches the faction to build it, ahead of its research. On the Early Tech start the warp drive and power plant together let a
+/// Starship warp, with no warp research at all. A core destroyed by weapons leaves nothing to cut out.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -37,10 +39,11 @@ public class DoomCoreSalvageTests : SalvageTestBase
         else
         {
             // On the rock's own orbit, 2 km ahead of it: alongside, as a ship that matched it would be.
-            var rockOrbit = alongside.GetDataBlob<OrbitDB>();
+            if (!alongside.TryGetDataBlob<OrbitDB>(out var rockOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             var at = OrbitMath.GetPosition(rockOrbit, Now);
             var velocity = OrbitMath.InstantaneousOrbitalVelocityVector_m(rockOrbit, Now);
-            var orbit = OrbitDB.FromVector(Sun, _design.MassPerUnit, Sun.GetDataBlob<MassVolumeDB>().MassDry,
+            if (!Sun.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var orbit = OrbitDB.FromVector(Sun, _design.MassPerUnit, massVolumeDB.MassDry,
                 at + Vector3.Normalise(velocity) * 2000, velocity, Now);
             ship = ShipFactory.CreateShip(_design, owner, orbit, Sun, name);
         }
@@ -82,8 +85,8 @@ public class DoomCoreSalvageTests : SalvageTestBase
         var designs = site.Parts.ToList();
         for (int day = 0; day < 2000 && salvor.HasDataBlob<SalvageJobDB>(); day++)
             SalvageOps.Work(salvor, 1);
-        Assert.That(site.Parts, Is.Empty, "both drives cut out");
-        var hold = salvor.GetDataBlob<CargoStorageDB>();
+        Assert.That(site.Parts, Is.Empty, "every core part cut out");
+        if (!salvor.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var dug = hold.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>()
             .Where(c => designs.Contains(c.Design)).ToList();
         Assert.That(dug.Select(c => c.Design).Distinct(), Is.EquivalentTo(designs));
@@ -95,10 +98,52 @@ public class DoomCoreSalvageTests : SalvageTestBase
     }
 
     [Test]
+    public void OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch()
+    {
+        var rock = DoomAsteroidBeltSightingTests.SolStartRock(_sol, _earth, 10);
+        DoomAsteroidScan.Scan(rock, _faction.Id, Now);
+        var site = Artefacts.FoundSite(rock, _faction.Id)!;
+        var warp = site.Parts.Single(p => p.TemplateID == "alcubierre-warp-drive");
+        var plant = site.Parts.Single(p => p.TemplateID == DoomAsteroidScan.CorePowerPlant);
+        Assert.That(plant.MassPerUnit, Is.EqualTo(DoomAsteroidScan.CorePowerPlantMassKg).Within(1));
+
+        // Early Tech has no warp: neither drive is ours to build, and the Starship cannot warp.
+        Assert.That(_info.ComponentDesigns.Values.Any(d => d.HasAttribute<WarpDriveAtb>()), Is.False, "no warp drive in Early Tech");
+        foreach (var part in new[] { warp, plant })
+            ReverseEngineering.Learn(_info, part);
+        Assert.That(_info.ComponentDesigns.ContainsKey(warp.UniqueID) && _info.ComponentDesigns.ContainsKey(plant.UniqueID), Is.True);
+
+        // Refit: the alien warp drive and power plant and one more battery hold the bubble.
+        var parts = _design.Components.ToList();
+        parts.Add((warp, 1));
+        parts.Add((plant, 1));
+        parts.Add((_info.ComponentDesigns["default-design-battery-2t"], 1));
+        var refit = new ShipDesign(_info, "Alien Starship", parts, _design.Armor);
+        var warnings = WarpMath.DesignWarpWarnings(refit.Components, cargoGoods: _info.Data.CargoGoods).ToList();
+        Assert.That(warnings, Is.Empty, string.Join("; ", warnings));
+
+        // It warps an AU from Earth orbit, and from the belt, where the Sun gives its panels little.
+        var nearEarth = NewShip(_faction, "Alien Starship", 0, refit);
+        var atEarth = MoveCostCalculator.Warp(nearEarth, 1.5e11);
+        Assert.That(atEarth.Feasible, Is.True, atEarth.Reason);
+        var ceres = Pulsar4X.Names.NameLookup.GetFirstEntityWithName(_sol, "Ceres");
+        if (!ceres.TryGetDataBlob<MassVolumeDB>(out var ceresMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = ceresMassVolumeDB.RadiusInM * 4;
+        var inTheBelt = ShipFactory.CreateShip(refit, _faction, new Vector3(r, 0, 0), ceres, "Belt Warper");
+        var atCeres = MoveCostCalculator.Warp(inTheBelt, 1.5e11);
+        Assert.That(atCeres.Feasible, Is.True, atCeres.Reason);
+
+        // Without the power plant the same ship cannot hold the bubble.
+        var unpowered = new ShipDesign(_info, "Unpowered", parts.Where(p => p.Item1 != plant).ToList(), _design.Armor);
+        Assert.That(WarpMath.DesignWarpWarnings(unpowered.Components, cargoGoods: _info.Data.CargoGoods), Is.Not.Empty);
+    }
+
+    [Test]
     public void ACoreDestroyedByWeapons_LeavesNothingToCutOut()
     {
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(_sol, _earth, 10);
-        rock.GetDataBlob<DoomsdayAsteroidDB>().AlienCoreDestroyed = true;
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        doomsdayAsteroidDB.AlienCoreDestroyed = true;
         Assert.That(DoomAsteroidScan.Scan(rock, _faction.Id, Now), Is.True, "the survey still finds its remains");
         Assert.That(Artefacts.FoundSite(rock, _faction.Id), Is.Null, "nothing to dig");
         Assert.That(FactionComms.Of(_faction).Messages.Single(m => m.DedupeKey == $"doom-alien-tech:{rock.Id}").Body,
@@ -112,7 +157,8 @@ public class DoomCoreSalvageTests : SalvageTestBase
         DoomAsteroidScan.Scan(rock, _faction.Id, Now);
         var salvor = Salvor(_faction, "Late Cutter", rock);
         Assert.That(Artefacts.StartRecovery(salvor, rock), Is.Null);
-        rock.GetDataBlob<DoomsdayAsteroidDB>().AlienCoreDestroyed = true;
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var rockDoomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        rockDoomsdayAsteroidDB.AlienCoreDestroyed = true;
         SalvageOps.Work(salvor, 1);
         Assert.That(salvor.HasDataBlob<SalvageJobDB>(), Is.False, "the job ends");
         Assert.That(Artefacts.RecoverRefusal(salvor, rock), Is.EqualTo(Artefacts.CoreDestroyed));

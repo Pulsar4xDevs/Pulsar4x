@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -23,9 +24,9 @@ public class PatchedConicTests
     const double Au = 149597870700.0;
 
     static readonly Game Game = InitializeGame();
-    StarSystem _sys;
+    StarSystem _sys = null!;
     DateTime _epoch;
-    Entity _sol;
+    Entity _sol = null!;
 
     static Game InitializeGame()
     {
@@ -42,7 +43,7 @@ public class PatchedConicTests
     public void SetUp()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
         _sys = new StarSystem();
         _sys.Initialize(Game, "PatchedConic", -1);
         _sys.IncrementExternalObserver(priority: true);
@@ -218,7 +219,8 @@ public class PatchedConicTests
         Assert.That((lunaEarth.pos + earthSun.pos - lunaSun.pos).Length(), Is.LessThan(1));
         Assert.That((lunaEarth.vel + earthSun.vel - lunaSun.vel).Length(), Is.LessThan(1e-6));
 
-        luna.GetDataBlob<PositionDB>().MoveType = PositionDB.MoveTypes.Orbit;
+        if (!luna.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.MoveType = PositionDB.MoveTypes.Orbit;
         var absolute = (Vector3)MoveMath.GetAbsoluteFuturePosition(luna, when);
         Assert.That((lunaSun.pos - absolute).Length(), Is.LessThan(1));
     }
@@ -265,12 +267,13 @@ public class PatchedConicTests
             TrueAnomalyAtEpoch = 0,
             StandardGravParameter = mu,
         };
-        double shipMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double shipMass = massVolumeDB.MassDry;
 
         Assert.That(PatchedConic.ExitStateAtSphere(escape, earth, shipMass, out DateTime at, out Vector3 pos, out Vector3 vel), Is.True);
 
         var hyperbola = OrbitDB.FromKeplerElements(earth, shipMass, escape, _epoch);
-        var parentOrbit = earth.GetDataBlob<OrbitDB>();
+        if (!earth.TryGetDataBlob<OrbitDB>(out var parentOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Vector3 expectPos = parentOrbit.GetPosition(at) + hyperbola.GetPosition(at);
         Vector3 expectVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(parentOrbit, at)
                             + OrbitMath.InstantaneousOrbitalVelocityVector_m(hyperbola, at);
@@ -290,11 +293,12 @@ public class PatchedConicTests
             new SystemBodyInfoDB(),
             new NameDB(name),
         });
-        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = parentMassVolumeDB.MassDry;
         var orbit = OrbitDB.FromAsteroidFormat_r(
             parent, parentMass, mass, sma, 0, 0, 0, 0, meanAnomaly, _epoch);
         body.SetDataBlob(orbit);
-        var pos = body.GetDataBlob<PositionDB>();
+        if (!body.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(parent);
         pos.RelativePosition = orbit.GetPosition(_epoch);
         pos.MoveType = PositionDB.MoveTypes.Orbit;
@@ -329,7 +333,8 @@ public class PatchedConicTests
             ExhaustVelocity = 10_000,
             FuelBurnRate = 100,
         };
-        double dry = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double dry = shipMassVolumeDB.MassDry;
         double wet = dry * Math.Exp(2.5);
         thrust.SetFuel(wet - dry, wet);
         ship.SetDataBlob(thrust);
@@ -337,12 +342,12 @@ public class PatchedConicTests
 
     void Place(Entity ship, Entity parent, Vector3 relative, Vector3 velocity)
     {
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(parent);
         pos.RelativePosition = relative;
         var parentAbs = parent.TryGetDataBlob<OrbitDB>(out _)
             ? (Vector3)MoveMath.GetAbsoluteFuturePosition(parent, _epoch)
-            : parent.GetDataBlob<PositionDB>().AbsolutePosition;
+            : (parent.TryGetDataBlob<PositionDB>(out var parentPositionDB) ? parentPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
         pos.AbsolutePosition = parentAbs + relative;
         pos.MoveType = PositionDB.MoveTypes.Orbit;
         ship.SetDataBlob(OrbitDB.FromVelocity(parent, ship, velocity, _epoch));

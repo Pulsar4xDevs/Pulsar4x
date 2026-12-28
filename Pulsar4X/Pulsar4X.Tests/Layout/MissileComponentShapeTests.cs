@@ -41,8 +41,10 @@ public class MissileComponentShapeTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
         var faction = FactionFactory.CreateBasicFaction(game, "Missile Shapes", "MS", 0);
-        _data = faction.GetDataBlob<FactionInfoDB>().Data;
-        _techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _techs = factionTechDB;
         foreach (var id in _store.ComponentTemplates.Keys)
             _data.Unlock(id);
     }
@@ -61,6 +63,10 @@ public class MissileComponentShapeTests
     {
         var template = _store.ComponentTemplates[id];
         var designer = new ComponentDesigner(_data.ComponentTemplates[id], _data, _techs);
+        // Big enough that the smallest zone's share is a whole kilogram.
+        foreach (var slider in new[] { "Explosive Mass", "Engine Mass" })
+            if (designer.ComponentDesignProperties.TryGetValue(slider, out var mass))
+                mass.SetValueFromInput(50);
 
         var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
         Assert.That(ownShape, Is.True);

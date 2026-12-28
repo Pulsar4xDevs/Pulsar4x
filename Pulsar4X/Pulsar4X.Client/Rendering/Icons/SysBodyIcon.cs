@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Orbital;
@@ -12,7 +13,9 @@ namespace Pulsar4X.Client
     {
         BodyKind _bodyType;
         double _bodyRadiusAU;
-        float _viewRadius;
+        // The true radius on screen, pixels, and the drawn one (never under the icon's least size); in double, since at building scale
+        // a planet is 1e8 px across and a float's step there moves the colony's pad by pixels (stitched shuttle flight 1223).
+        double _viewRadius, _drawRadius;
         Random _rng;
         int _entityId;
         string _sysId;
@@ -37,6 +40,10 @@ namespace Pulsar4X.Client
         float[]? _lumps;
         // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
         BodyDetailTiles? _detailTiles, _photoTiles;
+        // The close-up tiles of its clouds alone.
+        BodyDetailTiles? _cloudTiles;
+        // When the close-up detail textures were first drawn (they fade in from then), seconds on CloudClock; -1 before.
+        double _groundShownAt = -1;
         // When the whole-sphere cloud texture was first drawn (it fades in from then), seconds on CloudClock; -1 before.
         double _cloudsShownAt = -1;
         static readonly System.Diagnostics.Stopwatch CloudClock = System.Diagnostics.Stopwatch.StartNew();
@@ -54,6 +61,8 @@ namespace Pulsar4X.Client
         /// </summary>
         internal void KeepDrawnStateFrom(SysBodyIcon old)
         {
+            _colonyPatches = old._colonyPatches;
+            old._colonyPatches = new();
             if (!Equals(_surface, old._surface) || _texturePath != old._texturePath || _maskPath != old._maskPath)
                 return;
             _cloudsShownAt = old._cloudsShownAt;
@@ -61,6 +70,9 @@ namespace Pulsar4X.Client
             _photoTiles = old._photoTiles;
             old._detailTiles = null;
             old._photoTiles = null;
+            _cloudTiles = old._cloudTiles;
+            old._cloudTiles = null;
+            _groundShownAt = old._groundShownAt;
         }
 
         /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
@@ -78,13 +90,19 @@ namespace Pulsar4X.Client
         /// <summary>The surface air pressure, atm (0 airless).</summary>
         internal double PressureAtm => _pressureAtm;
 
+        /// <summary>The body's surface gravity, m/s^2 (0 with no mass known).</summary>
+        internal double GravityMps2 { get; }
+
         /// <summary>Planetary traffic 1222: the body as drawn now (centre and radius on screen, its axes in the view, spin and axial
-        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
+        /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>), seen on a colony's ground from the
+        /// camera's eye over it (<see cref="Camera.SurfaceEyeFrom"/>, in radii).</summary>
         internal PlanetFrame Frame(Camera camera)
         {
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
-            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera));
+            double radiusM = WorldRadiusM;
+            var eye = radiusM > 0 ? camera.SurfaceEyeFrom(WorldPosition_m).Scaled(1 / radiusM) : SurfaceEye.None;
+            return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera), eye);
         }
 
         public SysBodyIcon(EntitySnapshot entity, string systemId, IPosition position, double bodyRadiusAU, MapLight? light = null)
@@ -103,6 +121,8 @@ namespace Pulsar4X.Client
             _axialTiltRad = (body?.AxialTiltDegrees ?? 0) * Math.PI / 180;
             _poleAzimuthRad = (body?.PoleAzimuthDeg ?? 0) * Math.PI / 180;
             _pressureAtm = air?.PressureAtm ?? 0;
+            if (entity.GetView<MassVolumeView>() is { RadiusMetres: > 0 } mass)
+                GravityMps2 = UniversalConstants.Science.GravitationalConstant * mass.MassKg / (mass.RadiusMetres * mass.RadiusMetres);
             _rimColour = RimColour(_surface, air);
             _haze = HazeFor(_surface, body, _pressureAtm, Distance.AuToMt(bodyRadiusAU), _rimColour);
             if (surfaceView?.Rings is { } rings && bodyRadiusAU > 0)
@@ -193,15 +213,18 @@ namespace Pulsar4X.Client
         }
 
 
+        protected override Orbital.Vector2 ScreenAt(Camera camera) => camera.SphereOnScreen(WorldPosition_m).Centre;
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            _viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
+            (_screenCentre, double scale) = camera.SphereOnScreen(WorldPosition_m);
+            _viewRadius = _bodyRadiusAU * camera.ZoomLevel * scale;
             var bodyType = UserOrbitSettings.FromBodyKind(_bodyType);
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
-            Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
-            _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            _drawRadius = Math.Max(_viewRadius, minPixels);
+            Scale = (float)_drawRadius * 0.01f;
             base.OnFrameUpdate(matrix, camera);
         }
 
@@ -214,9 +237,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The screen direction toward the star, from its world direction (lwx, lwy) in the map plane, under the camera
         /// tilt; unit length, (0, 0) with no star. Screen Y runs down.</summary>
-        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth)
+        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth, double roll)
         {
-            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth);
+            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth, roll);
             double len = Math.Sqrt(vx * vx + vy * vy);
             return len > 0 ? (vx / len, -vy / len) : (0, 0);
         }
@@ -269,7 +292,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The body's axes in the view for this frame.</summary>
         BodyAxes Axes(double lwx, double lwy, Camera camera)
-            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
 
         /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
         (byte r, byte g, byte b) MeanColour()
@@ -289,10 +312,10 @@ namespace Pulsar4X.Client
             // True pixel radius. A planet at the zoom cap is millions of pixels across: from MapLod.PatchMinPx a round body is a
             // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
             // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
-            double radius = Scale * 100.0;
+            double radius = _drawRadius;
             // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
             // would cover the window (StarIcon.Draw).
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             double cx = centre.X;
             double cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X;
@@ -317,9 +340,11 @@ namespace Pulsar4X.Client
             {
                 // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
                 _patch ??= new SpherePatch();
-                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
-                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, Axes(lwx, lwy, camera), lightView, MeanColour(),
+                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll);
+                var hugeAxes = Axes(lwx, lwy, camera);
+                _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, hugeAxes, lightView, MeanColour(),
                     haze: _haze);
+                DrawColonies(rendererPtr, cx, cy, radius, viewW, viewH, hugeAxes, lightView, camera);
                 return;
             }
 
@@ -339,12 +364,12 @@ namespace Pulsar4X.Client
             }
 
             // A dot under BodyDiscMinPx is not worth shading: flat, in the day side's colour.
-            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth);
+            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth, camera.Roll);
             bool discRings = _rings != null && lod != BodyLod.Dot;
             if (discRings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad);
-                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth));
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad, camera.Roll);
+                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll));
                 _rings.DrawBack(rendererPtr);
             }
             LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, MeanColour());
@@ -361,30 +386,35 @@ namespace Pulsar4X.Client
             return t * t * (3 - 2 * t);
         }
 
+        // The detail tile's place for this view.
+        static DetailBounds TileBounds(double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes, double maxHalfDeg)
+        {
+            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
+            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
+            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
+            return BodyDetailTiles.BoundsFor(lat, lon, halfAngle, maxHalfDeg);
+        }
+
         // Map-zoom item 7: the surface's detail tile round the middle of the view, faded in with the zoom. A rocky or small body's
         // generated look only; an Earth-like body's (clouds, or a land/sea mask) also of its premade picture, with a fine coast
-        // and clouds (Earth detail job).
+        // (Earth detail job).
         (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
             bool generated)
         {
             double weight = DetailTileWeight(radius);
             if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
                 return (default, default);
-            var clouds = CloudField.Has(surfaceParams) ? CloudField.For(surfaceParams.Seed) : null;
-            bool earthLike = clouds != null || _maskPath != null;
+            bool earthLike = CloudField.Has(surfaceParams) || _maskPath != null;
             if (!generated && (_maskPath == null || _texturePath == null))
                 return (default, default);
-            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
-            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
-            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
-            var bounds = earthLike || !generated ? BodyDetailTiles.BoundsFor(lat, lon, halfAngle, EarthDetail.MaxHalfDeg) : BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var bounds = TileBounds(cx, cy, radius, viewW, viewH, axes, earthLike || !generated ? EarthDetail.MaxHalfDeg : 45);
             var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
             if (!generated)
             {
                 if (coast == null || EarthDetail.TryPhoto(_texturePath!) is not { } photo)
                     return (default, default);
                 _photoTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
-                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, clouds, b), bounds, weight);
+                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, b), bounds, weight);
             }
             if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
                 return (default, default);
@@ -396,7 +426,48 @@ namespace Pulsar4X.Client
             if (_maskPath != null && coast == null)
                 return (default, default);
             _detailTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
-            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, clouds, b), bounds, weight);
+            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, b), bounds, weight);
+        }
+
+        /// <summary>
+        /// How much of the clouds shows with <paramref name="viewM"/> metres of ground from the top of the window to the bottom: all from
+        /// 150 km, none within 15 km, where the camera is down under them (a colony's pad, a ferry lifting off).
+        /// </summary>
+        public static double CloudShow(double viewM) => viewM > 0 ? PlanetaryTraffic.Smooth(Math.Log10(viewM / 15e3)) : 0;
+
+        // Close-up ground detail 1224: what the patch lays its detail textures by. The kinds of ground are read from the body's own surface
+        // (or its fine coast), never changed.
+        Func<double, double, double, float>? _waterAt, _coverAt;
+
+        GroundLook GroundLookFor(IntPtr renderer, double radius)
+        {
+            double weight = GroundDetail.Weight(radius, MapLod.FineTextureWidth);
+            if (_surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surface)
+                return default;
+            var family = GroundDetail.FamilyOf(SurfaceKind.Rock, _pressureAtm);
+            // Asked for before it shows, so it is ready when it does.
+            var ground = GroundDetail.TryTexture(family, renderer);
+            if (weight <= 0 || ground == IntPtr.Zero)
+                return default;
+            if (surface.HydroExtentPercent > 0 && _waterAt == null)
+            {
+                if (_maskPath != null && EarthDetail.TryCoast(_maskPath, surface.Seed) is { } coast)
+                    _waterAt = (x, y, z) => coast.IsLand(x, y, z, 8) ? 0 : 1;
+                else if (_maskPath == null && BodySurfaceCache.Shared.TrySurface(surface) is { } made)
+                    _waterAt = (x, y, z) => GroundDetail.FamilyOf(made.SampleAt(x, y, z).Kind, _pressureAtm) == GroundFamily.Ocean ? 1 : 0;
+                else
+                    return default;
+            }
+            if (CloudField.Has(surface) && _coverAt == null)
+            {
+                var clouds = CloudField.For(surface.Seed);
+                _coverAt = (x, y, z) => clouds.At(x, y, z, 0).cover;
+            }
+            if (_groundShownAt < 0)
+                _groundShownAt = CloudClock.Elapsed.TotalSeconds;
+            weight *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _groundShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
+            return new GroundLook(ground, GroundDetail.TryTexture(GroundFamily.Ocean, renderer), GroundDetail.TryTexture(GroundFamily.Cloud, renderer),
+                (float)weight, _waterAt, _coverAt);
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
@@ -420,13 +491,13 @@ namespace Pulsar4X.Client
             bool small = _surface!.Style == SurfaceStyle.Small;
             _drawer ??= new SphereDrawer();
             var axes = Axes(light.x, light.y, camera);
-            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth);
+            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth, camera.Roll);
             // Rings (item 6): the far half under the planet, the near half over it; their shadow on the planet, its on them.
             var shade = default(SurfaceShade);
             bool rings = _rings != null && radius < HugeRadiusPx;
             if (rings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
                 _rings!.Prepare(cx, cy, radius, ringAxes, lightView);
                 _rings.DrawBack(renderer);
                 if (lightView != (0, 0, 0))
@@ -450,8 +521,18 @@ namespace Pulsar4X.Client
                         _cloudsShownAt = CloudClock.Elapsed.TotalSeconds;
                     cloudAlpha *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _cloudsShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
                 }
+                var layer = default(CloudLayer);
+                double show = WorldRadiusM > 0 ? CloudShow(viewH / radius * WorldRadiusM) : 1;
+                if (clouds != IntPtr.Zero && cloudAlpha > 0 && show > 0)
+                {
+                    var field = CloudField.For(_surface.Seed);
+                    _cloudTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+                    var (cloudUnder, cloudOver) = _cloudTiles.Get(renderer, b => EarthDetail.FillClouds(field, b),
+                        TileBounds(cx, cy, radius, viewW, viewH, axes, EarthDetail.MaxHalfDeg), cloudAlpha);
+                    layer = new CloudLayer(clouds, (float)cloudAlpha, cloudUnder, cloudOver, (float)show);
+                }
                 _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
-                    clouds, (float)cloudAlpha);
+                    layer, GroundLookFor(renderer, radius));
             }
             else
             {
@@ -476,29 +557,105 @@ namespace Pulsar4X.Client
             if (rings)
                 _rings!.DrawFront(renderer);
 
-            // Designer-fixes item 7: each colony on the body as a small square at its site, turned with the surface (spin and
-            // axial tilt), on the side facing the viewer.
-            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
-            if (system != null)
-            {
-                foreach (var entity in system.Entities)
-                {
-                    if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
-                        continue;
-                    var (bx, by, bz) = BodySurface.ToUnit(lat, lon);
-                    var (vx, vy, vz) = axes.ToView(bx, by, bz);
-                    if (vz <= 0)
-                        continue;
-                    float sx = (float)(cx + vx * radius), sy = (float)(cy - vy * radius);
-                    if (sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
-                        continue;
-                    SDL.SetRenderDrawColor(renderer, 20, 20, 20, 255);
-                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 4, Y = sy - 4, W = 8, H = 8 });
-                    SDL.SetRenderDrawColor(renderer, 255, 220, 60, 255);
-                    SDL.RenderFillRect(renderer, new SDL.FRect { X = sx - 3, Y = sy - 3, W = 6, H = 6 });
-                }
-            }
+            DrawColonies(renderer, cx, cy, radius, viewW, viewH, axes, lightView, camera);
             return true;
+        }
+
+        // Colony ground patch 1223: each colony's drawer (its buffers), by colony id; passed on to the icon that replaces this one.
+        Dictionary<int, ColonyPatchRenderer> _colonyPatches = new();
+
+        /// <summary>Colony ground patch 1223: the ground frame of a site on this body as drawn this frame, in the view
+        /// (<see cref="ColonySurfaceFrame.InView"/>); the camera pinned to a colony is put on it.</summary>
+        internal ColonySurfaceFrame SurfaceInView(Camera camera, double latDeg, double lonDeg)
+            => ColonySurfaceFrame.InView(Frame(camera).Axes, latDeg, lonDeg, WorldRadiusM);
+
+        /// <summary>
+        /// Colony ground patch 1223, for Phase 2's shuttles: the ground frame of a site on this body now (the map's drawn time), in the
+        /// world (system frame, <see cref="ColonySurfaceFrame.InWorld"/>). With <see cref="ColonySurfaceFrame.PadInWorld"/> and the body's
+        /// <see cref="Icon.WorldPosition_m"/> it gives a colony's pad in world metres and its surface normal.
+        /// </summary>
+        internal ColonySurfaceFrame SurfaceInWorld(double latDeg, double lonDeg)
+        {
+            var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
+            return ColonySurfaceFrame.InWorld(latDeg, lonDeg, Spin(lwx, lwy), _axialTiltRad, _poleAzimuthRad, WorldRadiusM);
+        }
+
+        /// <summary>How the body turns, radians a second about its axis, system frame; zero with no day length.</summary>
+        internal Vector3 TurnRadPerS
+        {
+            get
+            {
+                if (_daySeconds <= 0)
+                    return Vector3.Zero;
+                var (x, y, z) = BodySpin.Pole(_axialTiltRad, _poleAzimuthRad);
+                return new Vector3(x, y, z) * (2 * Math.PI / _daySeconds);
+            }
+        }
+
+        /// <summary>The ground colour of a colony patch on this body:the body's mean colour, a little toward dry regolith.</summary>
+        (byte r, byte g, byte b) PatchGround()
+        {
+            var (r, g, b) = MeanColour();
+            return ((byte)(0.7 * r + 0.3 * 150), (byte)(0.7 * g + 0.3 * 140), (byte)(0.7 * b + 0.3 * 125));
+        }
+
+        /// <summary>
+        /// Each colony on the body at its site, turned with the surface (spin and axial tilt), on the side facing the viewer: a small
+        /// square (designer-fixes item 7) far out, and, zoomed in, its ground patch with its facilities in 3D
+        /// (<see cref="ColonyGroundPatch"/>, colony ground patch 1223), the one fading in as the other fades out
+        /// (<see cref="ColonyGroundPatchFade"/>). Only an owned colony has a layout sent to us; another keeps its square. On a colony's
+        /// ground close in, both are seen in perspective from the camera's eye over it (<see cref="Camera.SurfaceEyeFrom"/>), and a colony
+        /// under that eye's horizon is left out.
+        /// </summary>
+        void DrawColonies(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
+            (double x, double y, double z) lightView, Camera camera)
+        {
+            var system = _state?.GameClient?.Galaxy.GetSystem(_sysId);
+            if (system == null)
+                return;
+            double radiusM = WorldRadiusM;
+            double ppm = radiusM > 0 ? radius / radiusM : 0;
+            var eye = camera.SurfaceEyeFrom(WorldPosition_m);
+            foreach (var entity in system.Entities)
+            {
+                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } colony || on != _entityId)
+                    continue;
+                var frame = ColonySurfaceFrame.InView(axes, lat, lon, radiusM);
+                var site = frame.OffsetM(0, 0, 0);
+                if (!eye.Faces(site, radiusM))
+                    continue;
+                var (seenX, seenY) = eye.Seen(site);
+                double sx = cx + seenX * ppm, sy = cy - seenY * ppm;
+                double patchAlpha = 0;
+                if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
+                {
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
+                    // How far from the site's drawn place the patch can be drawn: its reach at the largest scale it can be seen at, and
+                    // what the scale's spread over its depth moves it by, at its distance across from what the eye looks at.
+                    double reachM = patch.ReachM + patch.TopM, most = eye.Scale(site.Z + reachM), least = eye.Scale(site.Z - reachM);
+                    double across = Math.Sqrt((site.X - eye.Look.X) * (site.X - eye.Look.X) + (site.Y - eye.Look.Y) * (site.Y - eye.Look.Y));
+                    double spanPx = patch.SpanM * ppm, reachPx = (reachM * most + across * (most - least)) * ppm;
+                    patchAlpha = ColonyGroundPatchFade.Alpha(spanPx, frame.Up.Z);
+                    if (patchAlpha > 0 && sx + reachPx > 0 && sy + reachPx > 0 && sx - reachPx < viewW && sy - reachPx < viewH)
+                    {
+                        if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
+                            _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye);
+                        drawer.Draw(renderer);
+                    }
+                }
+                byte markerAlpha = (byte)Math.Round(255 * ColonyGroundPatchFade.MarkerAlpha(patchAlpha));
+                if (markerAlpha == 0 || eye.Behind(site.Z) || sx < -10 || sy < -10 || sx > viewW + 10 || sy > viewH + 10)
+                    continue;
+                float fx = (float)sx, fy = (float)sy;
+                SDL.GetRenderDrawBlendMode(renderer, out var oldBlend);
+                SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+                SDL.SetRenderDrawColor(renderer, 20, 20, 20, markerAlpha);
+                SDL.RenderFillRect(renderer, new SDL.FRect { X = fx - 4, Y = fy - 4, W = 8, H = 8 });
+                SDL.SetRenderDrawColor(renderer, 255, 220, 60, markerAlpha);
+                SDL.RenderFillRect(renderer, new SDL.FRect { X = fx - 3, Y = fy - 3, W = 6, H = 6 });
+                SDL.SetRenderDrawBlendMode(renderer, oldBlend);
+            }
         }
     }
 }

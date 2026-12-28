@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -22,7 +23,7 @@ public class ThrumbroodSliceBTests
 {
     static ShipDesign Body(Entity creature) => ThrumbroodBody.BodyOf(creature)!;
 
-    static FactionInfoDB Info(ThrumbroodScene s) => s.Brood.GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(ThrumbroodScene s) => s.Brood.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     [Test]
     public void ABodyDesign_SurvivesSaveAndLoad_AndStaysOffEveryList()
@@ -34,18 +35,22 @@ public class ThrumbroodSliceBTests
         var loaded = GameSetup.LoadSaveJson(Game.Save(s.Game)).Game;
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(creature.Id, out var after), Is.True);
         var brood = loaded.Factions[s.Brood.Id];
-        var body = brood.GetDataBlob<ThrumbroodFactionDB>().Bodies[creature.Id];
-        Assert.That(after.GetDataBlob<ShipInfoDB>().Design, Is.SameAs(body), "the creature's design is the one in Bodies");
-        var info = brood.GetDataBlob<FactionInfoDB>();
-        Assert.That(info.ShipDesigns.Keys, Is.EquivalentTo(new[] { brood.GetDataBlob<ThrumbroodFactionDB>().LarvaDesignId }));
+        if (!brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        var body = thrumbroodFactionDB.Bodies[creature.Id];
+        if (!after.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design, Is.SameAs(body), "the creature's design is the one in Bodies");
+        if (!brood.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!brood.TryGetDataBlob<ThrumbroodFactionDB>(out var broodThrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        Assert.That(info.ShipDesigns.Keys, Is.EquivalentTo(new[] { broodThrumbroodFactionDB.LarvaDesignId }));
         Assert.That(info.IndustryDesigns.Values.OfType<ShipDesign>().Select(d => d.UniqueID),
-            Is.EquivalentTo(new[] { brood.GetDataBlob<ThrumbroodFactionDB>().LarvaDesignId }));
+            Is.EquivalentTo(new[] { (brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB2) ? thrumbroodFactionDB2 : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB))).LarvaDesignId }));
         Assert.That(ShipSceneBuilder.Build(after).SceneHash, Is.EqualTo(hash), "the loaded body lays out as before");
 
         int steps = Db(after).StepsTaken;
         ThrumbroodGrowth.Grow(after, 20_000);
         Assert.That(Db(after).StepsTaken, Is.GreaterThan(steps), "and still grows");
-        Assert.That(after.GetDataBlob<ShipInfoDB>().Design, Is.SameAs(body), "in place");
+        if (!after.TryGetDataBlob<ShipInfoDB>(out var afterShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(afterShipInfoDB.Design, Is.SameAs(body), "in place");
     }
 
     [Test]
@@ -69,7 +74,7 @@ public class ThrumbroodSliceBTests
     {
         var s = Build();
         var creature = s.Creature(7);
-        var layout = ShipSceneBuilder.LayoutFor(Body(creature), creature.GetDataBlob<ComponentInstancesDB>(), s.Game.StartingGameData);
+        var layout = ShipSceneBuilder.LayoutFor(Body(creature), creature.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB)), s.Game.StartingGameData);
         Assert.That(layout, Is.SameAs(Body(creature).Layout));
     }
 
@@ -130,7 +135,7 @@ public class ThrumbroodSliceBTests
         Assert.That(db.StepsTaken, Is.EqualTo(steps + 1));
         Assert.That(Body(creature).Components.Select(c => c.design), Does.Not.Contain(design));
         var layout = Body(creature).Layout!;
-        foreach (var (slot, part) in creature.GetDataBlob<ComponentInstancesDB>().BySlot)
+        foreach (var (slot, part) in (creature.TryGetDataBlob<ComponentInstancesDB>(out var creatureComponentInstancesDB) ? creatureComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot)
             Assert.That(layout.Find(slot)?.ComponentDesignId, Is.EqualTo(part.Design.UniqueID), "every part sits in its body slot");
     }
 

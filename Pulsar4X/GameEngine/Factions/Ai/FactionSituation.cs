@@ -15,8 +15,8 @@ namespace Pulsar4X.Factions.Ai
     {
         public Entity Colony = null!;
         public long People;
-        /// <summary>The world feeds and waters its own people (Earth): nothing eaten from stock.</summary>
-        public bool SelfSupplied;
+        /// <summary>A colony-cost-0 world (Earth): its own Water Works and farms supply it, so the survive guard leaves it to them.</summary>
+        public bool Habitable;
         public double FoodPerDay;
         public double WaterPerDay;
         /// <summary>Days of stock at today's use; <see cref="double.PositiveInfinity"/> when nothing is eaten.</summary>
@@ -88,7 +88,7 @@ namespace Pulsar4X.Factions.Ai
             foreach (var lab in NpcGeoPlan.Labs(game, faction.Id))
             {
                 s.Labs.Add(lab);
-                var r = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (r.TechQueue.TryPeek(out _))
                     s.LabCostPerMonth += r.CostPerDay.GetValue() * 30;
             }
@@ -101,12 +101,14 @@ namespace Pulsar4X.Factions.Ai
                 {
                     Colony = colony,
                     People = ColonyNeeds.People(colony),
-                    SelfSupplied = ColonyNeeds.SelfSupplied(colony),
+                    Habitable = ColonyNeeds.Habitable(colony),
                     FoodPerDay = ColonyNeeds.FoodPerDay(colony),
                     WaterPerDay = ColonyNeeds.WaterPerDay(colony),
                 };
                 cs.FoodDays = cs.FoodPerDay > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.FoodId) / cs.FoodPerDay : double.PositiveInfinity;
-                cs.WaterDays = cs.WaterPerDay > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.WaterId) / cs.WaterPerDay : double.PositiveInfinity;
+                // The farms drink too (1 kg of water for each kg of food grown): counted, or the stock runs out well before the guard expects.
+                double waterUse = ColonyNeeds.WaterUsePerDay(colony);
+                cs.WaterDays = waterUse > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.WaterId) / waterUse : double.PositiveInfinity;
                 if (colony.TryGetDataBlob<ColonyLifeSupportDB>(out var life))
                     cs.MaxPopulation = life.MaxPopulation;
                 s.Colonies.Add(cs);

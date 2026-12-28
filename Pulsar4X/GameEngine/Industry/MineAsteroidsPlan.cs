@@ -39,9 +39,9 @@ public class MineAsteroidsPlan : IGoalPlanner
     public PlanResult PlanActions(Entity ship, Goal goal)
     {
         if (!ship.HasDataBlob<AsteroidMineAbilityDB>())
-            return PlanResult.Fail("no asteroid miner");
+            return PlanResult.Fail("no asteroid miner", FailCause.Unit);
         if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue))
-            return PlanResult.Fail("no action queue");
+            return PlanResult.Fail("no action queue", FailCause.Unit);
 
         var existing = queue.ActionsFor(goal);
         if (existing.Count > 0)
@@ -68,7 +68,7 @@ public class MineAsteroidsPlan : IGoalPlanner
         if (next == null)
         {
             if (reason == "no warp")
-                return PlanResult.Fail("no warp");
+                return PlanResult.Fail("no warp", FailCause.Unit);
             return PlanResult.Done("nothing left to mine");
         }
 
@@ -137,8 +137,10 @@ public class MineAsteroidsPlan : IGoalPlanner
         goal.TargetEntityID = rock.Id;
         goal.DestEntityId = -1;
 
+        if (MoveRefuelStop.TryPlan(ship, rock, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, rock, out var moveActions, out var moveReason, goal))
-            return PlanResult.Fail(string.IsNullOrEmpty(moveReason) ? "cannot reach the asteroid" : moveReason);
+            return PlanResult.Fail(string.IsNullOrEmpty(moveReason) ? "cannot reach the asteroid" : moveReason, FailCause.Unreachable);
 
         moveActions.Add(new AsteroidMineOrder(ship, rock));
         string name = rock.GetOwnersName();
@@ -150,7 +152,7 @@ public class MineAsteroidsPlan : IGoalPlanner
         if (!TryDestination(ship, goal, out var dest, out var selling, out var reason))
         {
             if (reason == "no warp")
-                return PlanResult.Fail("no warp");
+                return PlanResult.Fail("no warp", FailCause.Unit);
             return PlanResult.Continue(
                 new List<EntityAction> { new UnloadWaitOrder(ship) },
                 "no place to unload");
@@ -159,10 +161,14 @@ public class MineAsteroidsPlan : IGoalPlanner
         goal.DestEntityId = dest.Id;
         string name = dest.GetOwnersName();
 
+        if ((!selling || !MarketExchangeAction.InRange(ship, dest))
+            && MoveRefuelStop.TryPlan(ship, dest, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
+
         if (!selling)
         {
             if (!MovePlanner.TryBuildMoveActions(ship, dest, out var unloadMoves, out var unloadReason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(unloadReason) ? "cannot reach the colony" : unloadReason);
+                return PlanResult.Fail(string.IsNullOrEmpty(unloadReason) ? "cannot reach the colony" : unloadReason, FailCause.Unit);
             if (unloadMoves.Count > 0)
                 return PlanResult.Continue(unloadMoves, $"Unloading at {name}");
             return PlanUnload(ship, dest);
@@ -173,7 +179,7 @@ public class MineAsteroidsPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(ship, dest))
         {
             if (!MovePlanner.TryBuildMoveActions(ship, dest, out var moveActions, out var moveReason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(moveReason) ? "cannot reach the colony" : moveReason);
+                return PlanResult.Fail(string.IsNullOrEmpty(moveReason) ? "cannot reach the colony" : moveReason, FailCause.Unit);
             if (moveActions.Count == 0)
                 TryDropIntoRange(ship, dest, moveActions);
             if (moveActions.Count > 0)
@@ -306,7 +312,7 @@ public class MineAsteroidsPlan : IGoalPlanner
             {
                 if (!IsMineableRock(ship, body) || claimed.Contains(body.Id))
                     continue;
-                if (!AsteroidMineOrder.CanTakeMore(ship, body))
+                if (!AsteroidMineOrder.CanTakeMore(ship, body) || GoalMemory.Avoids(ship, body.Id, ship.StarSysDateTime))
                     continue;
                 rocks.Add(body);
             }

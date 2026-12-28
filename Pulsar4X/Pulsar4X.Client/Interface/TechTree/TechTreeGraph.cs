@@ -602,8 +602,8 @@ public sealed class TechTreeGraph
                 }
                 if (cost < 0)
                     cost = 0;
-                running += cost.Value;
-                levels.Add(new TechTreeLevel(level, cost.Value, running, failedCost));
+                running += cost ?? 0;
+                levels.Add(new TechTreeLevel(level, cost ?? 0, running, failedCost));
             }
             node.Levels = levels;
             node.RpX = RpToX(node.UnlockRp);

@@ -60,7 +60,7 @@ public class GeoNpcLayersTests
     Entity Earth => NameLookup.GetFirstEntityWithName(Sol, "Earth");
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity Faction(string name) => _game.Factions.Values.Single(f => f.TryGetDataBlob<NameDB>(out var n) && n.DefaultName == name);
-    static FactionInfoDB Info(Entity faction) => faction.GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity faction) => faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     Entity Amc => Faction("Americas Compact");
     List<Entity> ColoniesOf(Entity faction) => Colonies().Where(c => c.FactionOwnerID == faction.Id).OrderBy(c => c.Id).ToList();
 
@@ -83,7 +83,8 @@ public class GeoNpcLayersTests
 
     static AccessLevel Access(Entity body, DepositLayer layer, int mask)
     {
-        var deposits = body.GetDataBlob<MineralsDB>().For(layer).Values.ToList();
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var deposits = mineralsDB.For(layer).Values.ToList();
         if (deposits.Count == 0)
             return AccessLevel.None;
         var levels = deposits.Select(d => d.Amount.GetAccess(mask)).Distinct().ToList();
@@ -93,7 +94,7 @@ public class GeoNpcLayersTests
 
     static void EnsureDeposit(Entity body, DepositLayer layer, int mineralId, long amount)
     {
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         if (!minerals.For(layer).ContainsKey(mineralId))
             minerals.For(layer)[mineralId] = new MineralDeposit
             {
@@ -123,7 +124,7 @@ public class GeoNpcLayersTests
 
     /// <summary>The faction's labs holding <paramref name="tech"/> in their queue.</summary>
     List<Entity> LabsQueuing(Entity faction, string tech)
-        => NpcGeoPlan.Labs(_game, faction.Id).Where(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(tech)).ToList();
+        => NpcGeoPlan.Labs(_game, faction.Id).Where(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.Contains(tech)).ToList();
 
     /// <summary>
     /// Run the lab that queued <paramref name="tech"/> for its last point: the same ResearchProcessor day the player's
@@ -140,8 +141,8 @@ public class GeoNpcLayersTests
     /// <summary>Put the materials for <paramref name="units"/> of <paramref name="design"/> in the colony warehouse.</summary>
     static void StockFor(Entity colony, ComponentDesign design, int units = 1)
     {
-        var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, amount) in design.ResourceCosts)
         {
             Assert.That(LocalConstructionProcessor.TryResolve(info, id, out var cargo), Is.True, id);
@@ -152,7 +153,7 @@ public class GeoNpcLayersTests
     /// <summary>Stock every design queued on the colony's site, then run its construction days until the queue is empty.</summary>
     static int BuildOut(Entity colony, int maxDays = 20_000)
     {
-        var site = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var processor = new LocalConstructionProcessor();
         int days = 0;
         while (site.BuildQueue.Count > 0 && days < maxDays)
@@ -194,7 +195,8 @@ public class GeoNpcLayersTests
         foreach (var faction in new[] { _player, Faction("Americas Compact"), Faction("Sino-Pacific Coalition"), Faction("Euro Consortium") })
         {
             var info = Info(faction);
-            string name = faction.GetDataBlob<NameDB>().DefaultName;
+            if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.DefaultName;
             Assert.That(Level(info, MantleSurvey), Is.LessThanOrEqualTo(0), name + " starts without Mantle Survey");
             Assert.That(Level(info, SeabedSurvey), Is.LessThanOrEqualTo(0), name + " starts without Seabed Survey");
             foreach (var tech in new[] { "tech-crust-mining", "tech-mantle-mining", "tech-seabed-mining" })
@@ -231,7 +233,7 @@ public class GeoNpcLayersTests
         Assert.That(FactionSpawner.HasDeposit(info, earth, "iron", DepositLayer.Mantle, out _, out _), Is.False, "unread mantle");
         Assert.That(FactionSpawner.HasDeposit(info, earth, "iron", DepositLayer.Seabed, out _, out _), Is.False, "unread seabed");
 
-        var minerals = earth.GetDataBlob<MineralsDB>();
+        if (!earth.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         minerals.GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         Assert.That(FactionSpawner.HasDeposit(info, earth, "iron", DepositLayer.Mantle, out long amount, out double access), Is.True);
         Assert.That(amount, Is.GreaterThan(0));
@@ -264,7 +266,7 @@ public class GeoNpcLayersTests
         int ironId = amc.Data.CargoGoods["iron"].ID;
         EnsureDeposit(earth, DepositLayer.Mantle, ironId, 1_000_000);
         EnsureDeposit(earth, DepositLayer.Seabed, ironId, 1_000_000);
-        var minerals = earth.GetDataBlob<MineralsDB>();
+        if (!earth.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         minerals.GrantLayerAccess(DepositLayer.Mantle, amc.FactionMask);
 
         var handed = GeoSurveyLevels.HandOverReadings(minerals, amc.FactionMask, sino.FactionMask);
@@ -279,11 +281,13 @@ public class GeoNpcLayersTests
     public void ACharteredCompany_StartsWithFullReadingsOfEveryLayerItsSponsorKnows()
     {
         var amcColony = ColoniesOf(Amc).First();
-        var body = amcColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!amcColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         var amc = Info(Amc);
         int ironId = amc.Data.CargoGoods["iron"].ID;
         EnsureDeposit(body, DepositLayer.Mantle, ironId, 1_000_000);
-        body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, amc.FactionMask);
+        if (!body.TryGetDataBlob<MineralsDB>(out var bodyMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        bodyMineralsDB.GrantLayerAccess(DepositLayer.Mantle, amc.FactionMask);
         bool hasSeabed = MiningHelper.HasOcean(body);
         if (hasSeabed)
             EnsureDeposit(body, DepositLayer.Seabed, ironId, 1_000_000);
@@ -292,7 +296,8 @@ public class GeoNpcLayersTests
         var colony = FactionSpawner.TrySpawn(_game, Sol, "iron", amcColony, Now);
         Assert.That(colony, Is.Not.Null);
         var company = Info(colony!.GetFactionOwner);
-        var companyBody = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var companyBody = colonyColonyInfoDB.PlanetEntity;
         if (companyBody != body)
             Assert.Inconclusive("the iron company was chartered on another body than the sponsor's");
 
@@ -311,11 +316,12 @@ public class GeoNpcLayersTests
         Assert.That(colony, Is.Not.Null);
         var company = colony!.GetFactionOwner;
         var companyInfo = Info(company);
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         var amc = Info(Amc);
         int ironId = amc.Data.CargoGoods["iron"].ID;
         EnsureDeposit(body, DepositLayer.Mantle, ironId, 1_000_000);
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         Assert.That(Access(body, DepositLayer.Mantle, amc.FactionMask), Is.EqualTo(AccessLevel.None));
         // The company surveys the mantle on its own.
         minerals.GrantLayerAccess(DepositLayer.Mantle, companyInfo.FactionMask);
@@ -323,7 +329,7 @@ public class GeoNpcLayersTests
         var funds = companyInfo.Money.GetCurrentFunds();
         if (funds > 0)
             companyInfo.Money.AddExpense(Now, Pulsar4X.Factions.TransactionCategory.Charter, "test drain", funds);
-        var storage = colony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>();
+        if (!colony.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB));
         foreach (var cargo in companyInfo.Data.CargoGoods.GetAll().Values.ToList())
         {
             long have = storage.GetUnitsStored(cargo, includeEscro: false);
@@ -369,7 +375,8 @@ public class GeoNpcLayersTests
         Assert.That(ColoniesOf(amcFaction).Any(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) && a.SpeedFor(DepositLayer.Mantle) > 0),
             Is.False, "not installed until it is built");
         Tick();
-        Assert.That(earthColony.GetDataBlob<LocalConstructionDB>().BuildQueue.Count(j => j.Design.UniqueID == mantleStation.UniqueID), Is.EqualTo(1), "not queued twice");
+        if (!earthColony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue.Count(j => j.Design.UniqueID == mantleStation.UniqueID), Is.EqualTo(1), "not queued twice");
         Assert.That(BuildOut(earthColony), Is.GreaterThan(1), "it takes construction days");
         var stationColonies = ColoniesOf(amcFaction)
             .Where(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) && a.SpeedFor(DepositLayer.Mantle) > 0).ToList();
@@ -387,7 +394,8 @@ public class GeoNpcLayersTests
         Assert.That(ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Seabed) : 0),
             Is.GreaterThan(0), "Earth has an ocean, so the seabed station is allowed");
         var again = ColoniesOf(amcFaction).Sum(c => c.TryGetDataBlob<GroundSurveyAbilityDB>(out var a) ? a.SpeedFor(DepositLayer.Mantle) : 0);
-        Assert.That(again, Is.EqualTo(stationColonies[0].GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Mantle)), "no second station for a layer already covered");
+        if (!stationColonies[0].TryGetDataBlob<GroundSurveyAbilityDB>(out var groundSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GroundSurveyAbilityDB));
+        Assert.That(again, Is.EqualTo(groundSurveyAbilityDB.SpeedFor(DepositLayer.Mantle)), "no second station for a layer already covered");
     }
 
     [Test]
@@ -413,7 +421,8 @@ public class GeoNpcLayersTests
         int before = tech.ResearchProgress;
         new ResearchProcessor().DoResearch(lab, Now);
         Assert.That(tech.ResearchProgress, Is.GreaterThan(before), "a lab day adds points");
-        Assert.That(tech.ResearchProgress - before, Is.EqualTo(lab.GetDataBlob<ResearcherDB>().PointsPerDay.GetValue()));
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(tech.ResearchProgress - before, Is.EqualTo(labResearcherDB.PointsPerDay.GetValue()));
 
         FinishResearch(amcFaction, MantleSurvey);
         Assert.That(Level(info, MantleSurvey), Is.EqualTo(1));
@@ -459,7 +468,8 @@ public class GeoNpcLayersTests
 
         var colonies = ColoniesOf(amcFaction);
         var host = colonies.First();
-        var body = host.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!host.TryGetDataBlob<ColonyInfoDB>(out var hostColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = hostColonyInfoDB.PlanetEntity;
         int ironId = info.Data.CargoGoods["iron"].ID;
         EnsureDeposit(body, DepositLayer.Mantle, ironId, 50_000_000);
         WantIron();
@@ -467,7 +477,8 @@ public class GeoNpcLayersTests
         Tick();
         Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.Zero, "the mantle is unread, so no mine");
 
-        body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         // Take the station off the table (its layer is read now) and stock the mine's materials.
         StockFor(host, design);
         StockFor(host, info.ComponentDesigns["default-design-mantle-survey-station"]);
@@ -477,7 +488,8 @@ public class GeoNpcLayersTests
         BuildOut(host);
         Assert.That(colonies.Sum(c => MantleMines(c, "iron")), Is.EqualTo(1), "now it mines the mantle iron");
         var minedOn = colonies.Single(c => MantleMines(c, "iron") == 1);
-        Assert.That(minedOn.GetDataBlob<MiningDB>().BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True);
+        if (!minedOn.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True);
 
         StockFor(host, design);
         Tick();
@@ -510,14 +522,16 @@ public class GeoNpcLayersTests
             if (Level(info, t) < 1)
                 info.Data.IncrementTechLevel(t);
         var colony = ColoniesOf(luna).First();
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         Assert.That(MiningHelper.HasOcean(body), Is.False, "Luna has no ocean");
         Assert.That(GeoSurveyLevels.InstallRefusal(seabedStation, colony), Does.Contain("ocean"));
         Assert.That(GeoSurveyLevels.InstallRefusal(seabedMine, colony), Does.Contain("ocean"));
 
         int ironId = info.Data.CargoGoods["iron"].ID;
         EnsureDeposit(body, DepositLayer.Seabed, ironId, 10_000_000);
-        body.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Seabed, info.FactionMask);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.GrantLayerAccess(DepositLayer.Seabed, info.FactionMask);
         WantIron();
 
         if (!colony.HasDataBlob<LocalConstructionDB>())
@@ -531,8 +545,10 @@ public class GeoNpcLayersTests
             BuildOut(colony);
         }
 
-        Assert.That(colony.GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Mantle), Is.GreaterThan(0), "control: the mantle station went up");
-        Assert.That(colony.GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Seabed), Is.Zero);
+        if (!colony.TryGetDataBlob<GroundSurveyAbilityDB>(out var colonyGroundSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GroundSurveyAbilityDB));
+        Assert.That(colonyGroundSurveyAbilityDB.SpeedFor(DepositLayer.Mantle), Is.GreaterThan(0), "control: the mantle station went up");
+        if (!colony.TryGetDataBlob<GroundSurveyAbilityDB>(out var groundSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GroundSurveyAbilityDB));
+        Assert.That(groundSurveyAbilityDB.SpeedFor(DepositLayer.Seabed), Is.Zero);
         Assert.That(colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)
             && instances.DesignsAndComponentCount.Keys.Any(d => d.UniqueID.StartsWith("test-seabed")), Is.False);
     }
@@ -562,7 +578,7 @@ public class GeoNpcLayersTests
         var playerDesigns = playerInfo.ComponentDesigns.Keys.OrderBy(k => k).ToList();
         Tick();
         Assert.That(Level(playerInfo, MantleSurvey), Is.EqualTo(mantleBefore));
-        Assert.That(NpcGeoPlan.Labs(_game, _player.Id).Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Any()), Is.False, "the player's labs are not queued");
+        Assert.That(NpcGeoPlan.Labs(_game, _player.Id).Any(l => (l.TryGetDataBlob<ResearcherDB>(out var lResearcherDB) ? lResearcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.Any()), Is.False, "the player's labs are not queued");
         Assert.That(playerInfo.Money.GetCurrentFunds(), Is.EqualTo(playerFunds));
         Assert.That(playerInfo.ComponentDesigns.Keys.OrderBy(k => k).ToList(), Is.EqualTo(playerDesigns), "a monthly tick never grants the player baked designs");
     }
@@ -575,7 +591,8 @@ public class GeoNpcLayersTests
         var amcFaction = Amc;
         var info = Info(amcFaction);
         var amcColony = ColoniesOf(amcFaction).First();
-        var host = amcColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!amcColony.TryGetDataBlob<ColonyInfoDB>(out var amcColonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var host = amcColonyColonyInfoDB.PlanetEntity;
         int ironId = info.Data.CargoGoods["iron"].ID;
 
         // Mantle Survey unlocks the mantle mine template; the hook grants Tweaker's baked mantle mines.
@@ -591,20 +608,27 @@ public class GeoNpcLayersTests
 
         // No crust iron anywhere in the system; the sponsor has read a big mantle deposit on its own body.
         foreach (var body in Sol.GetAllEntitiesWithDataBlob<MineralsDB>())
-            body.GetDataBlob<MineralsDB>().Minerals.Remove(ironId);
+        {
+            if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+            mineralsDB.Minerals.Remove(ironId);
+        }
         EnsureDeposit(host, DepositLayer.Mantle, ironId, 80_000_000);
-        host.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
+        if (!host.TryGetDataBlob<MineralsDB>(out var hostMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        hostMineralsDB.GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         Assert.That(FactionSpawner.HasDeposit(info, host, "iron", out _), Is.False, "no crust iron");
 
         _game.NpcCompanies.LastSpawnBySystem.Remove(Sol.ID);
         var colony = FactionSpawner.TrySpawn(_game, Sol, "iron", amcColony, Now);
 
         Assert.That(colony, Is.Not.Null, "the charter went ahead on the mantle deposit");
-        Assert.That(colony!.GetDataBlob<ColonyInfoDB>().PlanetEntity, Is.EqualTo(host));
+        if (!colony!.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB.PlanetEntity, Is.EqualTo(host));
         var company = Info(colony.GetFactionOwner);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.ContainsKey(designId), Is.True, "the mine is the mantle design");
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.ComponentsByDesign.ContainsKey(designId), Is.True, "the mine is the mantle design");
         Assert.That(Access(host, DepositLayer.Mantle, company.FactionMask), Is.EqualTo(AccessLevel.Full));
-        Assert.That(colony.GetDataBlob<MiningDB>().BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True, "and it digs mantle iron");
+        if (!colony.TryGetDataBlob<MiningDB>(out var colonyMiningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(colonyMiningDB.BaseRate(DepositLayer.Mantle).ContainsKey(ironId), Is.True, "and it digs mantle iron");
     }
 
     [Test]
@@ -615,10 +639,15 @@ public class GeoNpcLayersTests
         var amcColony = ColoniesOf(amcFaction).First();
         int ironId = info.Data.CargoGoods["iron"].ID;
         foreach (var body in Sol.GetAllEntitiesWithDataBlob<MineralsDB>())
-            body.GetDataBlob<MineralsDB>().Minerals.Remove(ironId);
-        var host = amcColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        {
+            if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+            mineralsDB.Minerals.Remove(ironId);
+        }
+        if (!amcColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var host = colonyInfoDB.PlanetEntity;
         EnsureDeposit(host, DepositLayer.Mantle, ironId, 80_000_000);
-        host.GetDataBlob<MineralsDB>().GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
+        if (!host.TryGetDataBlob<MineralsDB>(out var mineralsDB2)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB2.GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         int companiesBefore = _game.NpcCompanies.Spawned.Count;
 
         _game.NpcCompanies.LastSpawnBySystem.Remove(Sol.ID);
@@ -643,7 +672,7 @@ public class GeoNpcLayersTests
         var deposits = view.GetView<MineralDepositsView>()!.Deposits.Where(r => r.Layer == DepositLayer.Crust).ToList();
         Assert.That(deposits, Is.Not.Empty);
         Assert.That(deposits.All(r => r.Access == DepositAccess.Full), Is.True);
-        var minerals = earth.GetDataBlob<MineralsDB>();
+        if (!earth.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         foreach (var row in deposits)
             Assert.That(row.Amount, Is.EqualTo(minerals.Minerals[row.MineralId].Amount.Actual), "full means the true amount");
     }
@@ -652,7 +681,7 @@ public class GeoNpcLayersTests
     public void TheProjector_ShowsAReconExemptBodyAsAtLeastL1_ToAFactionWithNoColonyThere()
     {
         var luna = Faction("Luna Concord");
-        Assert.That(ColoniesOf(luna).Any(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == Earth), Is.False);
+        Assert.That(ColoniesOf(luna).Any(c => (c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == Earth), Is.False);
 
         var geo = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(Earth, luna.Id).GetView<GeoSurveyView>();
 
@@ -669,8 +698,8 @@ public class GeoNpcLayersTests
     public void TheProjector_ReadsStoredAccess_PartialAtL1_FullAtL2()
     {
         var mars = NameLookup.GetFirstEntityWithName(Sol, "Mars");
-        var geo = mars.GetDataBlob<GeoSurveyableDB>();
-        var minerals = mars.GetDataBlob<MineralsDB>();
+        if (!mars.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        if (!mars.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var viewer = Faction("Euro Consortium"); // no colony or survey on Mars
         int mask = Info(viewer).FactionMask;
         var projector = new Pulsar4X.Engine.Api.GameProjector(_game);
@@ -722,7 +751,8 @@ public class GeoNpcLayersTests
         crateDesign.AttributesByType[typeof(GroundSurveyAtb)] = new GroundSurveyAtb("seabed", 10);
         info.InternalComponentDesigns[crateDesign.UniqueID] = crateDesign;
         var crate = new ComponentInstance(crateDesign);
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(crate, 1);
 
         var view = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(colony, lunaFaction.Id).GetView<ConstructionView>();
 

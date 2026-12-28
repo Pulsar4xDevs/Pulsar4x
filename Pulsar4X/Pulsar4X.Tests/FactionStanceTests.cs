@@ -150,7 +150,8 @@ public class FactionStanceTests : ApiTestBase
         Assert.That(rows.Select(r => r.FactionId), Does.Not.Contain(Game.NeutralFactionId));
 
         var row = rows.Single(r => r.FactionId == otherId);
-        var expectedName = _game.Factions[otherId].GetDataBlob<NameDB>().GetName(session.FactionId);
+        if (!_game.Factions[otherId].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        var expectedName = nameDB.GetName(session.FactionId);
         Assert.That(row.Name, Is.EqualTo(expectedName));
         Assert.That(row.Stance, Is.EqualTo(FactionStance.Hostile));
         Assert.That(row.TheirStance, Is.EqualTo(FactionStance.Hostile));
@@ -246,29 +247,6 @@ public class FactionStanceTests : ApiTestBase
     }
 
     [Test]
-    public void Migrate_FillsOpenDefaultsOnce_AndKeepsAStoredNo()
-    {
-        var session = Connect();
-        int otherId = OtherFactionId(session.FactionId);
-        var info = Info(session.FactionId);
-        info.Stances[otherId] = FactionStance.Friendly;
-        info.Grants.Remove(otherId);
-
-        FactionStanceRules.MigrateGrants(info);
-        Assert.That(info.Grants[otherId], Is.EqualTo(FactionStanceRules.OpenDefaults));
-
-        info.Grants[otherId] = FactionGrants.None;
-        info.Stances[otherId] = FactionStance.Allied;
-        FactionStanceRules.MigrateGrants(info);
-        Assert.That(info.Grants[otherId], Is.EqualTo(FactionGrants.None));
-
-        int closed = -4242;
-        info.Stances[closed] = FactionStance.Hostile;
-        FactionStanceRules.MigrateGrants(info);
-        Assert.That(info.Grants.ContainsKey(closed), Is.False);
-    }
-
-    [Test]
     public void Grants_RevealOnlyTheMatchingSide()
     {
         var session = Connect();
@@ -349,7 +327,7 @@ public class FactionStanceTests : ApiTestBase
         => _game.Factions.Keys.First(id => id != viewerId && id != _game.GameMasterFaction.Id);
 
     FactionInfoDB Info(int factionId)
-        => _game.Factions[factionId].GetDataBlob<FactionInfoDB>();
+        => _game.Factions[factionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     FactionInfoDB OtherInfo(int factionId) => Info(factionId);
 

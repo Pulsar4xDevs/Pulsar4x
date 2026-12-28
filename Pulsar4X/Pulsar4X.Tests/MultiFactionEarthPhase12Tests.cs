@@ -45,17 +45,18 @@ public class MultiFactionEarthPhase12Tests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = Colonies().Single(c => c.FactionOwnerID == _player.Id && BodyName(c) == "Earth");
-        _earthBody = _company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        _earthBody = colonyInfoDB.PlanetEntity;
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static string BodyName(Entity c) => ((c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
 
     static long Stock(Entity colony, int mineralId) =>
-        colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
+        (colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.Values
             .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
 
     // ---------------------------------------------------------------- phase 1
@@ -63,12 +64,14 @@ public class MultiFactionEarthPhase12Tests
     [Test]
     public void SharedDeposit_LowerIdTakesItsRate_TheNextTakesTheRemainder_AndAccessibilityMatchesSequentialDepletes()
     {
-        var miners = _earthBody.ColoniesOnBody().Where(c => c.GetDataBlob<MiningDB>().ActualMiningRate.Count > 0)
+        var miners = _earthBody.ColoniesOnBody().Where(c => (c.TryGetDataBlob<MiningDB>(out var miningDB) ? miningDB : throw new KeyNotFoundException(nameof(MiningDB))).ActualMiningRate.Count > 0)
             .OrderBy(c => c.Id).ToList();
         Assert.That(miners.Count, Is.GreaterThanOrEqualTo(2), "company and bloc mines on Earth");
-        var deposits = _earthBody.GetDataBlob<MineralsDB>().Minerals;
-        int mineral = miners[0].GetDataBlob<MiningDB>().ActualMiningRate.Keys
-            .First(id => deposits.ContainsKey(id) && miners[1].GetDataBlob<MiningDB>().ActualMiningRate.ContainsKey(id));
+        if (!_earthBody.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var deposits = mineralsDB.Minerals;
+        if (!miners[0].TryGetDataBlob<MiningDB>(out var miningDB2)) throw new KeyNotFoundException(nameof(MiningDB));
+        int mineral = miningDB2.ActualMiningRate.Keys
+            .First(id => deposits.ContainsKey(id) && (miners[1].TryGetDataBlob<MiningDB>(out var miningDB3) ? miningDB3 : throw new KeyNotFoundException(nameof(MiningDB))).ActualMiningRate.ContainsKey(id));
         var deposit = deposits[mineral];
         var processor = new MineResourcesProcessor();
         processor.Init(_game);
@@ -113,7 +116,7 @@ public class MultiFactionEarthPhase12Tests
         foreach (var row in mined)
         {
             long body = _earthBody.ColoniesOnBody().Sum(c =>
-                c.GetDataBlob<MiningDB>().ActualMiningRate.TryGetValue(row.MineralId, out var r) ? 365 * r : 0);
+                (c.TryGetDataBlob<MiningDB>(out var cMiningDB) ? cMiningDB : throw new KeyNotFoundException(nameof(MiningDB))).ActualMiningRate.TryGetValue(row.MineralId, out var r) ? 365 * r : 0);
             Assert.That(row.BodyAnnualProduction, Is.EqualTo(body), row.Name);
             Assert.That(row.BodyAnnualProduction, Is.GreaterThan(row.AnnualProduction), row.Name + ": the blocs mine it too");
             if (row.AvailableToMine is long amount)
@@ -191,10 +194,12 @@ public class MultiFactionEarthPhase12Tests
     [Test]
     public void OwnColonyMove_OnOneBody_IsInstant_AndOtherBodiesAreRefused()
     {
-        var species = _player.GetDataBlob<FactionInfoDB>().Species[0];
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var species = playerFactionInfoDB.Species[0];
         var second = ColonyFactory.CreateColony(_player, species, _earthBody);
         var iron = Iron(_company);
-        second.GetDataBlob<CargoStorageDB>().TypeStores[iron.CargoTypeID] = new TypeStore(1_000_000_000);
+        if (!second.TryGetDataBlob<CargoStorageDB>(out var secondCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        secondCargoStorageDB.TypeStores[iron.CargoTypeID] = new TypeStore(1_000_000_000);
         long before = MarketBook.Stock(_company, iron);
 
         var translator = new CommandTranslator(_game);

@@ -38,14 +38,14 @@ namespace Pulsar4X.Client
             MainMenuItems.GetInstance().SetActive(false);
             var ellie = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<DoomsdayAsteroidDB>()).Single();
             var system = (StarSystem)ellie.Manager!;
-            var doom = ellie.GetDataBlob<DoomsdayAsteroidDB>();
+            if (!ellie.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
             var earth = system.TryGetEntityById(doom.TargetBodyId, out var e) ? e : throw new InvalidOperationException("no target");
             int rootId = ellie.Id;
 
             yield return SettleFrames;
             StepTo(game, game.TimePulse.GameGlobalDateTime.AddDays(1));
             yield return SettleFrames;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false); // the approach briefing would cover the card
             void LogClient(string when)
             {
@@ -59,7 +59,9 @@ namespace Pulsar4X.Client
                 DoomTracking.Track(ellie, lifecycle.Faction.Id, game.TimePulse.GameGlobalDateTime);
             yield return 10;
             LogClient("A day in");
-            double distAU = Distance.MToAU((ellie.GetDataBlob<PositionDB>().AbsolutePosition - earth.GetDataBlob<PositionDB>().AbsolutePosition).Length());
+            if (!ellie.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!earth.TryGetDataBlob<PositionDB>(out var earthPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double distAU = Distance.MToAU((positionDB.AbsolutePosition - earthPositionDB.AbsolutePosition).Length());
             float wide = (float)(350 / distAU);
             Log(FormattableString.Invariant($"Ellie {2 * doom.RadiusM:0} m, {distAU * 1.495978707e8:N0} km from {doom.TargetName}, due {doom.PredictedImpactDate:yyyy-MM-dd HH:mm}; chance {DoomTracking.ChanceOf(ellie, ellie.StarSysDateTime).Chance:P2}"));
 
@@ -86,19 +88,19 @@ namespace Pulsar4X.Client
             StepTo(game, game.TimePulse.GameGlobalDateTime.AddHours(1));
             yield return 10;
 
-            List<Entity> Pieces() => system.GetAllEntitiesWithDataBlob<DoomFragmentDB>().Where(e => e.IsValid && e.GetDataBlob<DoomFragmentDB>().RootId == rootId)
-                .OrderByDescending(e => e.GetDataBlob<DoomsdayAsteroidDB>().MassKg).ToList();
+            List<Entity> Pieces() => system.GetAllEntitiesWithDataBlob<DoomFragmentDB>().Where(e => e.IsValid && (e.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).RootId == rootId)
+                .OrderByDescending(e => (e.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).MassKg).ToList();
             void LogPieces()
             {
                 foreach (var p in Pieces())
                 {
-                    var d = p.GetDataBlob<DoomsdayAsteroidDB>();
+                    if (!p.TryGetDataBlob<DoomsdayAsteroidDB>(out var d)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
                     var c = DoomTracking.ChanceOf(p, p.StarSysDateTime);
-                    Log(FormattableString.Invariant($"   {NameOf(p)}: {p.GetDataBlob<DoomFragmentDB>().Material}, {2 * d.RadiusM:0} m, chance {c.Chance:P2} (sigma {c.SigmaM / 1000:N0} km, miss {c.MissM / 1000:N0} km), {d.State}"));
+                    Log(FormattableString.Invariant($"   {NameOf(p)}: {(p.TryGetDataBlob<DoomFragmentDB>(out var pDoomFragmentDB) ? pDoomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).Material}, {2 * d.RadiusM:0} m, chance {c.Chance:P2} (sigma {c.SigmaM / 1000:N0} km, miss {c.MissM / 1000:N0} km), {d.State}"));
                 }
                 foreach (var cl in system.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Where(e => e.IsValid))
                 {
-                    var c = cl.GetDataBlob<DebrisCloudDB>();
+                    if (!cl.TryGetDataBlob<DebrisCloudDB>(out var c)) throw new KeyNotFoundException(nameof(DebrisCloudDB));
                     Log(FormattableString.Invariant($"   {NameOf(cl)}: {c.TotalMassKg / 1000:N0} t, {c.DispersalMs:0.##} m/s, share {c.EarthShare:P2}, passes {c.PassageDate:yyyy-MM-dd}"));
                 }
             }
@@ -118,7 +120,7 @@ namespace Pulsar4X.Client
             yield return 90;
             Shot("after-01-split-map-wide-and-piece-card");
             yield return 2;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var splitComms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var splitComms))
                 splitComms.SetActive(false); // the split briefing is in after-01; it would cover the map from here on
 
             // Half a day on the pieces have drifted apart; zoom so the farthest fills about a third of the screen.
@@ -131,8 +133,9 @@ namespace Pulsar4X.Client
             if (pieces.Count == 0)
                 yield break;
             largest = pieces[0];
-            var centre = largest.GetDataBlob<PositionDB>().AbsolutePosition;
-            double spreadAU = Distance.MToAU(pieces.Max(p => (p.GetDataBlob<PositionDB>().AbsolutePosition - centre).Length()));
+            if (!largest.TryGetDataBlob<PositionDB>(out var largestPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var centre = largestPositionDB.AbsolutePosition;
+            double spreadAU = Distance.MToAU(pieces.Max(p => ((p.TryGetDataBlob<PositionDB>(out var pPositionDB) ? pPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition - centre).Length()));
             _state.Camera.PinToEntity(largest.Id, activation.SystemId, _state);
             _state.WindowManager.ActivateEntityCard(new EntityCardEntity(largest.Id, activation.SystemId));
             foreach (var (tag, zoom) in new[] { ("02", (float)(300 / Math.Max(spreadAU, 1e-9))), ("03", (float)(1200 / Math.Max(spreadAU, 1e-9))) })
@@ -146,7 +149,8 @@ namespace Pulsar4X.Client
             if (cloud != null && cloud.IsValid)
             {
                 _state.Camera.PinToEntity(cloud.Id, activation.SystemId, _state);
-                _state.Camera.SetZoomLevel((float)(250 / Math.Max(Distance.MToAU(cloud.GetDataBlob<DebrisCloudDB>().RadiusAt(game.TimePulse.GameGlobalDateTime)), 1e-9)));
+                if (!cloud.TryGetDataBlob<DebrisCloudDB>(out var debrisCloudDB)) throw new KeyNotFoundException(nameof(DebrisCloudDB));
+                _state.Camera.SetZoomLevel((float)(250 / Math.Max(Distance.MToAU(debrisCloudDB.RadiusAt(game.TimePulse.GameGlobalDateTime)), 1e-9)));
                 _state.WindowManager.ActivateEntityCard(new EntityCardEntity(cloud.Id, activation.SystemId));
                 yield return 90;
                 Shot("after-04-debris-cloud-disc-and-card");

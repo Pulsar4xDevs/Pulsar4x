@@ -96,9 +96,9 @@ public class LowThrustTransferAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (atDateTime < ActionOnDate || _isFinished)
+        if (atDateTime < ActionOnDate || IsFinished)
             return;
-        IsRunning = true;
+        MarkRunning();
         var ship = _entityCommanding;
 
         for (int guard = 0; guard < 8; guard++)
@@ -132,7 +132,7 @@ public class LowThrustTransferAction : EntityAction
                 case LowThrustPlanner.LegKind.Done:
                     _details = leg.Reason;
                     ArrivedAt = atDateTime;
-                    _isFinished = true;
+                    Succeed();
                     return;
                 case LowThrustPlanner.LegKind.Fail:
                     Stop(leg.Reason);
@@ -216,7 +216,7 @@ public class LowThrustTransferAction : EntityAction
     {
         Fail(why);
         _details = why;
-        _isFinished = true;
+        Succeed();
     }
 
     public override void Stop(DateTime at)
@@ -243,7 +243,6 @@ public class LowThrustTransferAction : EntityAction
         _details = $"{_name}: {where}";
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -274,7 +273,7 @@ public class LowThrustTransferAction : EntityAction
     /// <summary>Current leg elapsed versus its planned arrival. 0 while waiting for the departure window.</summary>
     public double? TryGetProgress(DateTime now)
     {
-        if (_isFinished)
+        if (Status == ActionStatus.Succeeded)
             return 1.0;
         if (_db == null)
             return null;

@@ -44,13 +44,13 @@ public class SensorReflectionTests
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
-    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+    Entity HomeColony => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Colonies.First(c => c.IsValid);
 
-    Entity HomeBody => HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+    Entity HomeBody => (HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
 
     Entity Sun => SensorProfileTools.Illuminators(_sol).Single();
 
-    static Vector3 At(Entity entity) => entity.GetDataBlob<PositionDB>().AbsolutePosition;
+    static Vector3 At(Entity entity) => (entity.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
 
     Entity ReflectingRock(double years)
     {
@@ -60,7 +60,7 @@ public class SensorReflectionTests
     }
 
     /// <summary>The faintest flux, W/m², the home colony's starting Passive Scanner picks up.</summary>
-    double HomeScannerBest_W => HomeColony.GetDataBlob<SensorAbilityDB>().InstanceAtributes.Min(a => a.BestSensitivity_W);
+    double HomeScannerBest_W => (HomeColony.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB) ? sensorAbilityDB : throw new KeyNotFoundException(nameof(SensorAbilityDB))).InstanceAtributes.Min(a => a.BestSensitivity_W);
 
     /// <summary>Range, m, at which a source of <paramref name="power_W"/> drops to <paramref name="threshold_W"/> W/m².</summary>
     static double Range(double power_W, double threshold_W) => Math.Sqrt(power_W / (4 * Math.PI * threshold_W));
@@ -68,7 +68,8 @@ public class SensorReflectionTests
     [Test]
     public void SensorUnits_TheSunEmitsWatts_AndGivesTheSolarConstantAt1Au()
     {
-        var sun = Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Single();
+        if (!Sun.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var sun = sensorProfileDB.EmittedEMSpectra.Single();
         Assert.That(sun.Magnitude, Is.EqualTo(SensorTools.SolarLuminosity_W).Within(0.02 * SensorTools.SolarLuminosity_W));
         Assert.That(SensorTools.AttenuationCalc(sun.Magnitude, Au), Is.EqualTo(1361).Within(30), "W/m² at 1 AU");
     }
@@ -87,28 +88,34 @@ public class SensorReflectionTests
     public void SensorReflection_IsStarFluxTimesCrossSectionTimesAlbedo()
     {
         var rock = ReflectingRock(0.5);
-        var reflected = rock.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Single();
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var rockSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var reflected = rockSensorProfileDB.ReflectedEMSpectra.Single();
 
         double distance = (At(rock) - At(Sun)).Length();
         double flux = SensorTools.SolarLuminosity_W / (4 * Math.PI * distance * distance);
         double expected = flux * Math.PI * AsteroidFactory.DefaultDoomRadiusM * AsteroidFactory.DefaultDoomRadiusM * AsteroidFactory.DoomAlbedo;
         Assert.That(reflected.Magnitude, Is.EqualTo(expected).Within(1e-3 * expected));
-        Assert.That(reflected.WaveForm, Is.EqualTo(Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm), "the star's colour");
+        if (!Sun.TryGetDataBlob<SensorProfileDB>(out var sunSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(reflected.WaveForm, Is.EqualTo(sunSensorProfileDB.EmittedEMSpectra[0].WaveForm), "the star's colour");
     }
 
     [Test]
     public void SensorReflection_OfOneEntity_LeavesEveryOtherEntitysAlone()
     {
         var rock = ReflectingRock(0.5);
-        var before = rock.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Single().Magnitude;
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var before = sensorProfileDB.ReflectedEMSpectra.Single().Magnitude;
         var ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.HasDataBlob<SensorProfileDB>());
 
         new SensorReflectionProcessor().ProcessEntity(ship, 3600);
         new SensorReflectionProcessor().ProcessEntity(Sun, 3600);
 
-        Assert.That(ship.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra, Is.Not.Empty, "a ship's hull reflects too");
-        Assert.That(rock.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Single().Magnitude, Is.EqualTo(before));
-        Assert.That(Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra, Is.Not.Empty);
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var shipSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(shipSensorProfileDB.ReflectedEMSpectra, Is.Not.Empty, "a ship's hull reflects too");
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB2)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB2.ReflectedEMSpectra.Single().Magnitude, Is.EqualTo(before));
+        if (!Sun.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB3)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB3.EmittedEMSpectra, Is.Not.Empty);
     }
 
     [Test]
@@ -125,7 +132,7 @@ public class SensorReflectionTests
     public void SensorReflectedLight_FallsWithTheSquareOfTheDistance_AndWithThePhase()
     {
         var rock = ReflectingRock(0.5);
-        var profile = rock.GetDataBlob<SensorProfileDB>();
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         double power = profile.ReflectedEMSpectra.Single().Magnitude;
         var towardSun = Vector3.Normalise(At(Sun) - At(rock));
         double d = 0.01 * Au;
@@ -145,18 +152,23 @@ public class SensorReflectionTests
         var rock = ReflectingRock(0.5);
         double rockDistanceToSun = (At(rock) - At(Sun)).Length();
         // The rock's full-phase reflection moved to 1 AU from the Sun.
-        double rockAt1Au = rock.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Single().Magnitude
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        double rockAt1Au = sensorProfileDB.ReflectedEMSpectra.Single().Magnitude
                            * Math.Pow(rockDistanceToSun / Au, 2);
         // Only the part of the starlight inside the scanner's band counts (phase 2).
-        var band = HomeColony.GetDataBlob<SensorAbilityDB>().InstanceAtributes.OrderBy(a => a.BestSensitivity_W).First().RecevingWaveformCapabilty;
-        double inBand = SensorTools.InBandShare(Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm, band.WavelengthMin_nm, band.WavelengthMax_nm);
+        if (!HomeColony.TryGetDataBlob<SensorAbilityDB>(out var homeColonySensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+        var band = homeColonySensorAbilityDB.InstanceAtributes.OrderBy(a => a.BestSensitivity_W).First().RecevingWaveformCapabilty;
+        if (!Sun.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB2)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        double inBand = SensorTools.InBandShare(sensorProfileDB2.EmittedEMSpectra[0].WaveForm, band.WavelengthMin_nm, band.WavelengthMax_nm);
         rockAt1Au *= inBand;
         double scannerRange = Range(rockAt1Au, HomeScannerBest_W);
 
         var ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == _player.Id && s.HasDataBlob<SensorAbilityDB>());
         new SensorReflectionProcessor().ProcessEntity(ship, 3600);
-        double shipReflection = ship.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra.Sum(r => r.Magnitude) * inBand;
-        double shipSensorBest = ship.GetDataBlob<SensorAbilityDB>().InstanceAtributes.Min(a => a.BestSensitivity_W);
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB3)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        double shipReflection = sensorProfileDB3.ReflectedEMSpectra.Sum(r => r.Magnitude) * inBand;
+        if (!ship.TryGetDataBlob<SensorAbilityDB>(out var shipSensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+        double shipSensorBest = shipSensorAbilityDB.InstanceAtributes.Min(a => a.BestSensitivity_W);
 
         TestContext.Out.WriteLine($"home scanner {HomeScannerBest_W:E3} W/m², ship sensor {shipSensorBest:E3} W/m²");
         TestContext.Out.WriteLine($"1 km rock at 1 AU reflects {rockAt1Au:E3} W: home scanner {scannerRange / Au:F3} AU, ship sensor {Range(rockAt1Au, shipSensorBest) / 1000:F0} km");
@@ -184,7 +196,8 @@ public class SensorReflectionTests
     {
         // The emitted spectrum is empty: only the sunlight it reflects shows it.
         var rock = AsteroidFactory.CreateDoomAsteroid(_sol, HomeBody, 0.01);
-        Assert.That(rock.GetDataBlob<SensorProfileDB>().EmittedEMSpectra, Is.Empty);
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB.EmittedEMSpectra, Is.Empty);
 
         new SensorScan().TriggerProcess(HomeColony, Now);
 

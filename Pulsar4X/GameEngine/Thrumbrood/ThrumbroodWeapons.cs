@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
@@ -78,7 +79,8 @@ public static class ThrumbroodWeapons
         double spineKg = db.Organs.Where(o => !o.Lost && o.Id == "spine-launcher").Sum(o => o.Mass_kg);
         if (!(spineKg > 0) || !(days > 0) || !creature.TryGetDataBlob<CargoStorageDB>(out var cargo))
             return 0;
-        var goods = creature.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        if (!creature.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var goods = factionInfoDB.Data.CargoGoods;
         var biomass = goods.GetAny(settings.BiomassId);
         var chitin = goods.GetAny(settings.ChitinId);
         if (biomass == null || chitin == null)

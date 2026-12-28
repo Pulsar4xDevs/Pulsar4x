@@ -103,8 +103,12 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public Vector3 PlannedBurn { get; internal set; }
         /// <summary>The installation (slot id) its fire control aimed at on the colony; null for the whole colony.</summary>
         [JsonProperty] public string? AimSlotId { get; internal set; }
+        /// <summary>At a ground battle, what it is aimed at: the order that its ship had when it was launched.</summary>
+        [JsonProperty] public Pulsar4X.Api.AttackProfile BattleProfile { get; internal set; }
         /// <summary>Its retro burn above the air has started.</summary>
         [JsonProperty] public bool Braking { get; internal set; }
+        /// <summary>Its brake is done: from then on only the terminal reserve corrects its aim, and it does not brake again.</summary>
+        [JsonProperty] public bool BrakeDone { get; internal set; }
         /// <summary>How far from the colony its path came down at the last check, m (where it strikes: the spread of its hits).</summary>
         [JsonProperty] public double GroundMissM { get; internal set; }
         /// <summary>The next time it checks its path and corrects it.</summary>
@@ -167,7 +171,9 @@ namespace Pulsar4X.Weapons
             BurnAt = db.BurnAt;
             PlannedBurn = db.PlannedBurn;
             AimSlotId = db.AimSlotId;
+            BattleProfile = db.BattleProfile;
             Braking = db.Braking;
+            BrakeDone = db.BrakeDone;
             GroundMissM = db.GroundMissM;
             NextCourseCheck = db.NextCourseCheck;
             AirBrakeToMs = db.AirBrakeToMs;
@@ -181,7 +187,8 @@ namespace Pulsar4X.Weapons
         {
             if (SteersOnEstimate && Estimate.IsValid && missile.Manager != null)
                 return Estimate.AbsolutePositionAt(missile.Manager, now);
-            return target.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+            if (!target.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+            return positionDB.AbsolutePosition;
         }
 
         public override object Clone()

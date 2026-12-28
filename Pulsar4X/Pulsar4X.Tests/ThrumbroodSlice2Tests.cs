@@ -35,8 +35,8 @@ public class ThrumbroodSlice2Tests
     sealed record Scene(Game Game, Entity Brood, Entity Body, DateTime Start)
     {
         public EntityManager System => Body.Manager!;
-        public ThrumbroodSettings Settings => Brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
-        public Entity Star => Body.GetDataBlob<PositionDB>().Parent!;
+        public ThrumbroodSettings Settings => (Brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB) ? thrumbroodFactionDB : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB))).Settings;
+        public Entity Star => (Body.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).Parent!;
         public DateTime Day(double days) => Start + TimeSpan.FromDays(days);
     }
 
@@ -47,7 +47,7 @@ public class ThrumbroodSlice2Tests
         return new Scene(created.Game, brood, created.Body, created.Body.StarSysDateTime);
     }
 
-    static ThrumbroodDB Db(Entity e) => e.GetDataBlob<ThrumbroodDB>();
+    static ThrumbroodDB Db(Entity e) => e.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB));
 
     static ThrumbroodOrgan Organ(Entity e, string id) => Db(e).Organs.Single(o => o.Id == id);
 
@@ -67,13 +67,16 @@ public class ThrumbroodSlice2Tests
         });
         rock.SetDataBlob(new SystemBodyInfoDB { BodyType = kind });
         pos.SetParent(s.Star);
-        pos.AbsolutePosition = s.Star.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(distance_m, 0, 0);
+        if (!s.Star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        pos.AbsolutePosition = starPositionDB.AbsolutePosition + new Vector3(distance_m, 0, 0);
         pos.MoveType = PositionDB.MoveTypes.None;
         rock.SetDataBlob(OrbitDB.FromPosition(s.Star, rock, s.Start));
-        var data = s.Brood.GetDataBlob<FactionInfoDB>().Data;
+        if (!s.Brood.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("iron");
         var ironMineral = data.CargoGoods.GetMineral("iron");
-        rock.GetDataBlob<MineralsDB>().Minerals[ironMineral.ID] = new MineralDeposit
+        if (!rock.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.Minerals[ironMineral.ID] = new MineralDeposit
         {
             Amount = new Masked<long>(iron, AccessLevel.Full),
             HalfOriginalAmount = iron / 2,
@@ -85,14 +88,15 @@ public class ThrumbroodSlice2Tests
     /// <summary>Biomass in the creature's stores, kg (slice C: a meal fills them first).</summary>
     static double Biomass(Scene s, Entity creature)
     {
-        var biomass = s.Brood.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(s.Settings.BiomassId);
-        return creature.TryGetDataBlob<CargoStorageDB>(out var cargo) ? cargo.GetUnitsStored(biomass, false) * biomass.MassPerUnit : 0;
+        if (!s.Brood.TryGetDataBlob<FactionInfoDB>(out var broodFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var biomass = broodFactionInfoDB.Data.CargoGoods.GetAny(s.Settings.BiomassId);
+        return creature.TryGetDataBlob<CargoStorageDB>(out var cargo) ? cargo.GetUnitsStored(biomass!, false) * biomass!.MassPerUnit : 0;
     }
 
-    static long Iron(Entity rock) => rock.GetDataBlob<MineralsDB>().Minerals.Values.Single().Amount.Actual;
+    static long Iron(Entity rock) => (rock.TryGetDataBlob<MineralsDB>(out var rockMineralsDB) ? rockMineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals.Values.Single().Amount.Actual;
 
     static double DistanceToStar(Scene s, Entity e)
-        => Vector3.Distance(e.GetDataBlob<PositionDB>().AbsolutePosition, s.Star.GetDataBlob<PositionDB>().AbsolutePosition);
+        => Vector3.Distance((e.TryGetDataBlob<PositionDB>(out var ePositionDB) ? ePositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition, (s.Star.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition);
 
     // ----- organs are components -----
 
@@ -104,7 +108,7 @@ public class ThrumbroodSlice2Tests
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         var db = Db(larva);
         Assert.That(db.Organs.Count, Is.EqualTo(12));
-        var instances = larva.GetDataBlob<ComponentInstancesDB>();
+        if (!larva.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(instances.AllComponents.Count, Is.EqualTo(11), "one component per organ but the carapace, which is armour (slice B)");
         foreach (var organ in db.Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
         {
@@ -116,17 +120,19 @@ public class ThrumbroodSlice2Tests
         Assert.That(DesignOf(larva, "solar-skin").GetAttribute<EnergySolarGenerationAtb>().Area_m2,
             Is.EqualTo(Organ(larva, "solar-skin").Mass_kg * s.Settings.SolarArea_m2PerKg).Within(1e-9));
         Assert.That(DesignOf(larva, "solar-fins").HasAttribute<EnergySolarGenerationAtb>(), Is.True);
-        var gen = larva.GetDataBlob<EnergyGenAbilityDB>();
+        if (!larva.TryGetDataBlob<EnergyGenAbilityDB>(out var gen)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(gen.SolarPanels, Has.Count.EqualTo(2));
         Assert.That(gen.MaxOutputFromSolar, Is.GreaterThan(0), "the solar organs make power at 1 AU");
         Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(Organ(larva, "energy-store").Mass_kg * s.Settings.StoreKJPerKg).Within(1e-6));
-        Assert.That(larva.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0), "the ion drive organ installs thrust");
+        if (!larva.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB.ThrustInNewtons, Is.GreaterThan(0), "the ion drive organ installs thrust");
         Assert.That(larva.HasDataBlob<SensorAbilityDB>(), Is.True, "the sensor pits join the sensor ability");
         Assert.That(ThrumbroodOrgans.BitePerDay(larva),
             Is.EqualTo(s.Settings.AsteroidBite_kgPerDay * Organ(larva, "mandibles").Mass_kg / s.Settings.NewOrganMass_kg).Within(1e-9));
         // Slice C gave the gut, spines, vents and crown their working attributes; the brood sac stays a marker (Q8).
         Assert.That(DesignOf(larva, "brood-sac").GetAttribute<ThrumbroodOrganAtb>().OrganId, Is.EqualTo("brood-sac"));
-        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(ThrumbroodBody.BodyOf(larva)!.SupportMassKg + db.OrganMass_kg).Within(1e-6),
+        if (!larva.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB.MassDry, Is.EqualTo(ThrumbroodBody.BodyOf(larva)!.SupportMassKg + db.OrganMass_kg).Within(1e-6),
             "the mass is the body's supports and the organs");
     }
 
@@ -136,7 +142,7 @@ public class ThrumbroodSlice2Tests
         var s = Build();
         var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
         ThrumbroodGrowth.Grow(larva, s.Settings.StageThresholds_kg[2]); // stage 3: solar-skin, ion-drive, energy-store
-        var gen = larva.GetDataBlob<EnergyGenAbilityDB>();
+        if (!larva.TryGetDataBlob<EnergyGenAbilityDB>(out var gen)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double skinBefore = Organ(larva, "solar-skin").Mass_kg;
         double solarBefore = gen.MaxOutputFromSolar;
         double storeBefore = gen.EnergyStoreMax["electricity"];
@@ -154,7 +160,8 @@ public class ThrumbroodSlice2Tests
         Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(battery.MaxStore).Within(1e-6));
         Assert.That(gen.EnergyStoreMax["electricity"], Is.GreaterThanOrEqualTo(storeBefore));
         Assert.That(gen.StoreCharge_kW, Is.EqualTo(battery.MaxCharge_kW).Within(1e-9), "the rates follow too");
-        Assert.That(larva.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(3), "enlarging adds no component");
+        if (!larva.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.AllComponents.Count, Is.EqualTo(3), "enlarging adds no component");
     }
 
     // ----- solar -----
@@ -219,14 +226,20 @@ public class ThrumbroodSlice2Tests
         var s = Build();
         var larva = ThrumbroodFactory.SpawnLarva(s.Brood, s.Body);
         ThrumbroodGrowth.Grow(larva, s.Settings.StageThresholds_kg[3]);
-        var here = larva.GetDataBlob<PositionDB>().AbsolutePosition - s.Star.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!larva.TryGetDataBlob<PositionDB>(out var larvaPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!s.Star.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var here = larvaPositionDB.AbsolutePosition - positionDB.AbsolutePosition;
         double r = here.Length();
         var outOfRange = Rock(s, r + 2 * s.Settings.EatRange_km * 1000);
-        outOfRange.GetDataBlob<PositionDB>().AbsolutePosition = larva.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(0, 0, 2 * s.Settings.EatRange_km * 1000);
+        if (!outOfRange.TryGetDataBlob<PositionDB>(out var outOfRangePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!larva.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        outOfRangePositionDB.AbsolutePosition = positionDB2.AbsolutePosition + new Vector3(0, 0, 2 * s.Settings.EatRange_km * 1000);
         Assert.That(ThrumbroodProcessor.FoodFor(larva, s.Settings), Is.Null, "Earth is not edible and the rock is too far");
 
         var inRange = Rock(s, r);
-        inRange.GetDataBlob<PositionDB>().AbsolutePosition = larva.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(0, 0, s.Settings.EatRange_km * 500);
+        if (!inRange.TryGetDataBlob<PositionDB>(out var inRangePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!larva.TryGetDataBlob<PositionDB>(out var positionDB3)) throw new KeyNotFoundException(nameof(PositionDB));
+        inRangePositionDB.AbsolutePosition = positionDB3.AbsolutePosition + new Vector3(0, 0, s.Settings.EatRange_km * 500);
         Assert.That(ThrumbroodProcessor.FoodFor(larva, s.Settings), Is.SameAs(inRange));
         ThrumbroodProcessor.Step(s.System, s.Day(1));
         Assert.That(Iron(inRange), Is.LessThan(100_000));
@@ -292,8 +305,9 @@ public class ThrumbroodSlice2Tests
             Assert.That(b.UniqueID, Is.EqualTo(a.UniqueID));
             Assert.That(b.Design.AttributesByType.Keys, Is.EquivalentTo(a.Design.AttributesByType.Keys), organ.Id);
         }
-        var gen = after.GetDataBlob<EnergyGenAbilityDB>();
-        Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(larva.GetDataBlob<EnergyGenAbilityDB>().EnergyStoreMax["electricity"]).Within(1e-6));
+        if (!after.TryGetDataBlob<EnergyGenAbilityDB>(out var gen)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        if (!larva.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(gen.EnergyStoreMax["electricity"], Is.EqualTo(energyGenAbilityDB.EnergyStoreMax["electricity"]).Within(1e-6));
         Assert.That(gen.SolarPanels, Does.Contain(DesignOf(after, "solar-skin").GetAttribute<EnergySolarGenerationAtb>()),
             "the plant holds the organ's own attribute, so resizing it reaches the plant");
         Assert.That(ThrumbroodOrgans.BitePerDay(after), Is.EqualTo(ThrumbroodOrgans.BitePerDay(larva)));
@@ -302,8 +316,10 @@ public class ThrumbroodSlice2Tests
         ThrumbroodGrowth.Grow(after, 5_000);
         foreach (var organ in Db(larva).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
             Assert.That(DesignOf(after, organ.Id).MassPerUnit, Is.EqualTo(DesignOf(larva, organ.Id).MassPerUnit), organ.Id);
-        Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar,
-            Is.EqualTo(larva.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromSolar).Within(1e-9));
+        if (!after.TryGetDataBlob<EnergyGenAbilityDB>(out var afterEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        if (!larva.TryGetDataBlob<EnergyGenAbilityDB>(out var larvaEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(afterEnergyGenAbilityDB.MaxOutputFromSolar,
+            Is.EqualTo(larvaEnergyGenAbilityDB.MaxOutputFromSolar).Within(1e-9));
     }
 
     [Test]
@@ -318,19 +334,22 @@ public class ThrumbroodSlice2Tests
             larva.RemoveComponent(ThrumbroodOrgans.ComponentOf(larva, organ)!);
             organ.ComponentId = "";
         }
-        Assert.That(larva.GetDataBlob<ComponentInstancesDB>().AllComponents, Is.Empty);
+        if (!larva.TryGetDataBlob<ComponentInstancesDB>(out var larvaComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(larvaComponentInstancesDB.AllComponents, Is.Empty);
         // ...and its settings named the flat reserve rate.
         string json = Game.Save(s.Game).Replace("\"ReserveKgPerKWh\":", "\"QueenReservePerDay_kg\":");
 
         var loaded = GameSetup.LoadSaveJson(json).Game;
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(larva.Id, out var after), Is.True);
-        var brood = loaded.Factions[s.Brood.Id].GetDataBlob<ThrumbroodFactionDB>();
+        if (!loaded.Factions[s.Brood.Id].TryGetDataBlob<ThrumbroodFactionDB>(out var brood)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
         Assert.That(brood.Settings.ReserveKgPerKWh, Is.EqualTo(new ThrumbroodSettings().ReserveKgPerKWh), "the old name is ignored; the default applies");
 
         ThrumbroodProcessor.Step(after.Manager!, s.Day(1));
-        Assert.That(after.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(4), "the next pass installs every organ but the carapace");
+        if (!after.TryGetDataBlob<ComponentInstancesDB>(out var afterComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(afterComponentInstancesDB.AllComponents.Count, Is.EqualTo(4), "the next pass installs every organ but the carapace");
         foreach (var organ in Db(after).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
             Assert.That(ThrumbroodOrgans.ComponentOf(after, organ)!.Design.MassPerUnit, Is.EqualTo((long)Math.Round(organ.Mass_kg)), organ.Id);
-        Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().SolarPanels, Has.Count.EqualTo(1));
+        if (!after.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.SolarPanels, Has.Count.EqualTo(1));
     }
 }

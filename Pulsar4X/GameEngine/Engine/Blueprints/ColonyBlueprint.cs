@@ -26,6 +26,11 @@ public class ColonyBlueprint : Blueprint
     public double? LatitudeDeg { get; set; }
     /// <inheritdoc cref="LatitudeDeg"/>
     public double? LongitudeDeg { get; set; }
+    /// <summary>
+    /// A player colony (no <see cref="OwnerFaction"/>) takes its <see cref="Name"/> instead of "Planet HQ". Off by default: start
+    /// colonies keep the HQ name (their blueprint names, such as "Default Earth Start", name the start option, not the colony).
+    /// </summary>
+    public bool UseName { get; set; }
     /// <summary>Name of the faction that owns the placed colony. Presence of this field keeps the colony out of the player start list and creates that faction.</summary>
     public string? OwnerFaction { get; set; }
     public string? OwnerAbbreviation { get; set; }
@@ -58,6 +63,12 @@ public class ColonyBlueprint : Blueprint
     public bool UnlockAllTech { get; set; }
     /// <summary>Multi-faction phase 6: the owning NPC faction runs its own economy (pays wages, collects tax).</summary>
     public bool NpcEconomy { get; set; }
+    /// <summary>
+    /// With <see cref="NpcEconomy"/>: the owner's tax per resident per month, in place of the game's
+    /// <c>BlocTaxPerPersonPerMonth</c> (<see cref="Pulsar4X.Factions.FactionInfoDB.TaxPerPersonPerMonth"/>). Null: the game's.
+    /// A small colony whose staff are a large share of its people (Luna Concord) needs a higher one to pay them.
+    /// </summary>
+    public decimal? TaxPerPersonPerMonth { get; set; }
     /// <summary>
     /// The owner faction's brain profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name, e.g. "BureaucraticBloc").
     /// Null: <see cref="Pulsar4X.Factions.Ai.FactionAi.DefaultProfile"/> picks one when the brain first runs.

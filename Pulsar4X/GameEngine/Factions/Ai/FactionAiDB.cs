@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
+using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Factions.Ai
@@ -35,6 +37,13 @@ namespace Pulsar4X.Factions.Ai
         public Dictionary<string, long?> RaisedMarketMin = new();
         /// <summary>Make targets (industry minimums) the brain raised, with the value before.</summary>
         public Dictionary<string, long?> RaisedMake = new();
+        /// <summary>
+        /// Market policy rows the brain set a bid on for this building, with the row before (null when there was none), so the bid
+        /// is withdrawn with the market minimum.
+        /// </summary>
+        public Dictionary<string, Pulsar4X.Logistics.MarketPolicyRow?> RaisedBid = new();
+        /// <summary>Queued or given up: what is still raised is put back, over more than one pass when the command budget runs out.</summary>
+        public bool Releasing;
 
         public FactionAiBuildIntent Copy() => new()
         {
@@ -43,6 +52,8 @@ namespace Pulsar4X.Factions.Ai
             Since = Since,
             RaisedMarketMin = new Dictionary<string, long?>(RaisedMarketMin),
             RaisedMake = new Dictionary<string, long?>(RaisedMake),
+            RaisedBid = RaisedBid.ToDictionary(kv => kv.Key, kv => kv.Value?.Copy()),
+            Releasing = Releasing,
         };
     }
 
@@ -60,8 +71,24 @@ namespace Pulsar4X.Factions.Ai
         public DateTime NextPass;
         public int Passes;
 
-        /// <summary>Each goal's weight at the last pass (base × urgency).</summary>
-        public Dictionary<FactionGoalType, double> Weights = new();
+        /// <summary>
+        /// Each goal's weight at the last pass, with its factors: base × urgency × readiness (as convenience) × neglect. What the
+        /// brain remembers is already in the urgency.
+        /// </summary>
+        public Dictionary<FactionGoalType, GoalChoice> Weights = new();
+
+        /// <summary>Passes in a row each goal wanted a turn and the commands ran out first. Cleared when it gets one.</summary>
+        public Dictionary<FactionGoalType, int> PassedOver = new();
+
+        /// <summary>Most entries one brain keeps.</summary>
+        public const int MaxMemories = 24;
+
+        /// <summary>Raids, lost ships, shortages and buildings given up. Null until something is remembered.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public MemoryBook? Memory;
+
+        /// <summary>The faction's event log is read up to here (<see cref="FactionMemory.Look"/>).</summary>
+        public DateTime LastLook;
 
         /// <summary>Intent or refusal key → the date before which it is not tried again.</summary>
         public Dictionary<string, DateTime> Cooldowns = new();
@@ -91,6 +118,7 @@ namespace Pulsar4X.Factions.Ai
         {
             Kind = kind;
             Started = started;
+            LastLook = started;
         }
 
         public FactionAiDB(FactionAiDB db)
@@ -99,7 +127,11 @@ namespace Pulsar4X.Factions.Ai
             Started = db.Started;
             NextPass = db.NextPass;
             Passes = db.Passes;
-            Weights = new Dictionary<FactionGoalType, double>(db.Weights);
+            // A pass replaces the choices and never edits them, so the copies share them.
+            Weights = new Dictionary<FactionGoalType, GoalChoice>(db.Weights);
+            PassedOver = new Dictionary<FactionGoalType, int>(db.PassedOver);
+            Memory = db.Memory?.Clone();
+            LastLook = db.LastLook;
             Cooldowns = new Dictionary<string, DateTime>(db.Cooldowns);
             Builds = db.Builds.Select(b => b.Copy()).ToList();
             LastExpand = db.LastExpand;
@@ -112,7 +144,12 @@ namespace Pulsar4X.Factions.Ai
             Log = db.Log.Select(d => d.Copy()).ToList();
         }
 
+        /// <summary>The kind's shared numbers. Not saved: a load would add the saved lists to the shared ones.</summary>
+        [JsonIgnore]
         public FactionAiProfile Profile => FactionAiSettings.Profile(Kind);
+
+        internal void Remember(MemoryKind kind, DateTime now, int subjectId, int otherId = -1, string text = "")
+            => (Memory ??= new MemoryBook()).Remember(kind, now, MaxMemories, subjectId, otherId, text);
 
         internal void Record(FactionAiDecision decision)
         {

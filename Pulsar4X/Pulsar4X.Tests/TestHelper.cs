@@ -11,13 +11,13 @@ namespace Pulsar4X.Tests
 {
     internal class TestHelper
     {
-        protected Game _game;
-        protected EntityManager _entityManager;
-        protected Dictionary<string, GasBlueprint> _gasDictionary;
-        protected SpeciesDB _humans;
-        protected AtmosphereDB _atmosphere;
+        protected Game _game = null!;
+        protected EntityManager _entityManager = null!;
+        protected Dictionary<string, GasBlueprint> _gasDictionary = null!;
+        protected SpeciesDB _humans = null!;
+        protected AtmosphereDB _atmosphere = null!;
 
-        protected Entity GetPlanet(float baseTemperature, float albedo, double gravity, AtmosphereDB atmosphere = null)
+        protected Entity GetPlanet(float baseTemperature, float albedo, double gravity, AtmosphereDB? atmosphere = null)
         {
             SystemBodyInfoDB planetBodyDB = new() {
                 BodyType = BodyType.Terrestrial,
@@ -29,7 +29,7 @@ namespace Pulsar4X.Tests
             NameDB planetNameDB = new("Test Planet");
 
             var result = Entity.Create();
-            _entityManager.AddEntity(result, new List<BaseDataBlob> { planetBodyDB, planetNameDB, atmosphere });
+            _entityManager.AddEntity(result, new List<BaseDataBlob> { planetBodyDB, planetNameDB, atmosphere! });
 
             return result;
         }

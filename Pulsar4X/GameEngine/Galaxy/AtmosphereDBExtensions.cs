@@ -2,6 +2,7 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using System;
+using System.Collections.Generic;
 
 namespace Pulsar4X.Galaxy
 {
@@ -89,7 +90,7 @@ namespace Pulsar4X.Galaxy
                 throw new ArgumentException("Parent Entity isn't a System Body");
             }
 
-            var parentBody = atmosphere.OwningEntity.GetDataBlob<SystemBodyInfoDB>();
+            if (!atmosphere.OwningEntity.TryGetDataBlob<SystemBodyInfoDB>(out var parentBody)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             return parentBody.BaseTemperature;
         }
     }

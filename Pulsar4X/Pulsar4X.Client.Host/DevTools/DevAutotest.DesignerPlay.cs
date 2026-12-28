@@ -52,11 +52,11 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
 
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var data = ShipDesignLayout.DataFor(info);
             DesignerUiHooks.Recording = true;
             var designer = ShipDesignWindow.GetInstance();
@@ -68,11 +68,6 @@ namespace Pulsar4X.Client
             var io = ImGui.GetIO();
 
             // ---- input through ImGui's queue, as a player's ----
-            IEnumerable<int> MoveMouse(Vector2 at)
-            {
-                io.AddMousePosEvent(at.X, at.Y);
-                yield return 2;
-            }
             IEnumerable<int> ClickAt(Vector2 at, int button = 0)
             {
                 io.AddMousePosEvent(at.X, at.Y);
@@ -137,6 +132,16 @@ namespace Pulsar4X.Client
                 yield return 2;
                 io.AddMouseButtonEvent(0, false);
                 yield return 4;
+            }
+            // A row of the parts list, dragged by its name to the far side of another row's (clicked first: that opens the tab).
+            IEnumerable<int> DragRow(int from, int to)
+            {
+                foreach (int w in Click("row-name:" + from))
+                    yield return w;
+                if (!DesignerUiHooks.TryGet("row-name:" + to, out var min, out var max))
+                    yield break;
+                foreach (int w in Drag(Centre("row-name:" + from), new Vector2((min.X + max.X) / 2, to > from ? max.Y - 2 : min.Y + 2)))
+                    yield return w;
             }
             IEnumerable<int> Type(string hook, string text)
             {
@@ -395,10 +400,10 @@ namespace Pulsar4X.Client
                 }
                 Log("  internal fore to aft: " + Order(Design()));
                 Log("  list order: " + string.Join(" > ", Design().Components.Select(c => c.design.Name)));
-                foreach (int w in Act("list: move row 1 down", () => Click("row-down:0")))
+                foreach (int w in Act("list: move row 1 down", () => DragRow(0, 1)))
                     yield return w;
                 Log("  internal fore to aft after: " + Order(Design()));
-                foreach (int w in Act("list: move it back up", () => Click("row-up:1")))
+                foreach (int w in Act("list: move it back up", () => DragRow(1, 0)))
                     yield return w;
 
                 // 2. Fore on the front part, Aft on the rear part (selected by clicking it on the plan).

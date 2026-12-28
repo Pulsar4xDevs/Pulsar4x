@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -39,7 +40,8 @@ public class TugDesignerFixesTests
         _game = created!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _data = _game.StartingGameData;
-        _info = created.Value.faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
     }
 
     ShipDesign Tug()

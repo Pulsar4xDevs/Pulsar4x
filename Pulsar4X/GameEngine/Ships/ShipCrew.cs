@@ -86,11 +86,11 @@ namespace Pulsar4X.Ships
             => components?.Sum(c => SlotsPer(c.design) * c.count) ?? 0;
 
         /// <summary>True when a part list has a bridge: it needs a captain. No bridge means automated.</summary>
-        public static bool NeedsCaptain(IEnumerable<(ComponentDesign design, int count)> components)
+        public static bool NeedsCaptain(IEnumerable<(ComponentDesign design, int count)>? components)
             => components?.Any(c => c.design != null && c.count > 0 && IsBridge(c.design)) ?? false;
 
         /// <summary>Σ part crew × count, whatever the design: what the parts would need if a crew ran them.</summary>
-        public static int PartCrew(IEnumerable<(ComponentDesign design, int count)> components)
+        public static int PartCrew(IEnumerable<(ComponentDesign design, int count)>? components)
             => components?.Sum(c => (c.design?.CrewReq ?? 0) * c.count) ?? 0;
 
         /// <summary>Crew the design needs (ShipDesign.CrewReq): the part crew, or 0 for an automated design with no bridge. Excludes the captain.</summary>
@@ -113,6 +113,8 @@ namespace Pulsar4X.Ships
                 warnings.Add($"Crew {crew} but only {bunks} crew bunks: add crew quarters for {crew - bunks} more.");
             if (OfficerSlots(list) < 1)
                 warnings.Add("The bridge has no officer slot for a captain.");
+            if (!list.Any(c => c.design != null && c.count > 0 && OfficerSeatsDB.HasCaptainSeat(c.design)))
+                warnings.Add(Pulsar4X.Api.CrewText.NoCaptainSeatDesign);
             return warnings;
         }
 
@@ -121,12 +123,14 @@ namespace Pulsar4X.Ships
         /// <summary>Engines whose crew fill first and whose power scales by crew: warp drives only (reaction engines need no crew).</summary>
         public static bool IsEngine(ComponentDesign d) => d.HasAttribute<WarpDriveAtb>();
 
-        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
+        /// <summary>A command or operations room: while one is left the ship keeps its helm and is not wrecked. It may have no Captain seat.</summary>
+        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>() || d.HasAttribute<OfficerSeatsAtb>();
 
-        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules.</summary>
+        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules, a station's production lines.</summary>
         public static bool IsWorkPart(ComponentDesign d)
             => d.HasAttribute<GeoSurveyAtb>() || d.HasAttribute<GravSurveyAtb>() || d.HasAttribute<AsteroidMinerAtb>()
-               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>();
+               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>()
+               || d.HasAttribute<IndustryAtb>();
 
         public static CrewSplit Split(IEnumerable<(ComponentDesign design, int count)> components)
         {
@@ -223,7 +227,7 @@ namespace Pulsar4X.Ships
         public static bool Automated(Entity ship)
             => ship != null && ship.HasDataBlob<ShipInfoDB>() && !ship.HasDataBlob<FleetDB>()
                && ship.HasDataBlob<ComponentInstancesDB>() && SplitOf(ship).Automated
-               && ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count > 0;
+               && (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Count > 0;
 
         /// <summary>True when the ship carries crew (every ship made by ShipFactory).</summary>
         public static bool Tracked(Entity ship) => ship.HasDataBlob<ShipCrewDB>();
@@ -491,7 +495,7 @@ namespace Pulsar4X.Ships
         /// When the colony is short it launches under-crewed and an event says so. Returns crew boarded
         /// (a seated captain is aboard too but is not drawn from the colony).
         /// </summary>
-        public static int BoardAtLaunch(Entity ship, Entity colony, DateTime at)
+        public static int BoardAtLaunch(Entity ship, Entity? colony, DateTime at)
         {
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
             {
@@ -501,16 +505,16 @@ namespace Pulsar4X.Ships
             SyncCaptain(ship);
             var split = SplitOf(ship);
             int captain = CaptainAboard(db);
-            int boarded = Draw(colony, split.Capacity);
+            int boarded = colony == null ? 0 : Draw(colony, split.Capacity);
             db.Aboard = boarded + captain;
-            if (boarded < split.Required && colony.Manager != null)
+            if (boarded < split.Required && (colony ?? ship).Manager is { } manager)
             {
-                colony.Manager.Game.Events.Publish(Event.Create(
+                manager.Game.Events.Publish(Event.Create(
                     EventType.ShipUnderCrewed,
                     at,
                     LaunchShortText(ship.GetName(ship.FactionOwnerID), boarded, split.Required),
                     ship.FactionOwnerID,
-                    ship.Manager?.ManagerID ?? colony.Manager.ManagerID,
+                    ship.Manager?.ManagerID ?? manager.ManagerID,
                     ship.Id));
             }
             return boarded;
@@ -536,7 +540,7 @@ namespace Pulsar4X.Ships
         /// house; the captain is not crew and boards only an officer slot), or by <paramref name="count"/> when ≥ 0. Returns how many boarded.</summary>
         public static int TopUp(Entity ship, Entity colony, int count = -1)
         {
-            var db = ship.GetDataBlob<ShipCrewDB>();
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
             int room = Math.Max(0, SplitOf(ship).Capacity - CrewAboard(ship));
             int want = count < 0 ? room : Math.Min(room, count);
             int got = Draw(colony, want);
@@ -547,7 +551,7 @@ namespace Pulsar4X.Ships
         /// <summary>Sends crew down to the colony's pool: everyone but the captain when <paramref name="count"/> is negative. Returns how many left.</summary>
         public static int ToPool(Entity ship, Entity colony, int count = -1)
         {
-            var db = ship.GetDataBlob<ShipCrewDB>();
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
             int crew = Math.Max(0, db.Aboard - CaptainAboard(db));
             int leave = count < 0 ? crew : Math.Min(crew, count);
             db.Aboard -= leave;
@@ -561,6 +565,14 @@ namespace Pulsar4X.Ships
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
                 return 0;
             db.CachedParts = -1; // a refit can swap parts one for one; recount
+            // Only operations rooms are left: with no Captain seat the captain is free for another ship.
+            if (ship.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID >= 0
+                && !Automated(ship) && !GameEngine.Engine.Orders.CommandGate.HasCaptainSeat(ship))
+            {
+                int captain = info.CommanderID;
+                info.CommanderID = -1;
+                OfficerSeatsDB.Release(ship, captain);
+            }
             SyncCaptain(ship);   // the new bridge may have no slot, or no bridge at all
             int cap = SplitOf(ship).Capacity;
             int excess = Math.Max(0, CrewAboard(ship) - cap);

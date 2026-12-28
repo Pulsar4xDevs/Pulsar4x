@@ -6,6 +6,9 @@
       "Name": "Ceres",
       "Colonizable": true,
       "MineralGeneration": "random",
+      "Minerals": [
+        { "Id": "water", "Abundance": 0.3, "Accessibility": 0.5 }
+      ],
       "GeoSurveyPointsRequired": 750,
       "Info": {
         "Type": "dwarf-planet",

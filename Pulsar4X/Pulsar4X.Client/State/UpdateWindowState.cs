@@ -4,7 +4,7 @@ namespace Pulsar4X.Client
 {
     public abstract class UpdateWindowState : IDisposable
     {
-        internal static GlobalUIState _uiState;
+        internal static GlobalUIState _uiState = null!;
 
         internal WindowManager? WindowManager => _uiState.WindowManager;
 

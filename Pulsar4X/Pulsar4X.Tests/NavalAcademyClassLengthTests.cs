@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -59,8 +60,8 @@ public class NavalAcademyClassLengthTests
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         ColonyFactory.CreateFromBlueprint(game, player, species, sol, earth, store.Colonies["colony-earth"]);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
-        var techs = player.GetDataBlob<FactionTechDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!player.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         return new ComponentDesigner(info.Data.ComponentTemplates["naval-academy"], info.Data, techs);
     }
 }

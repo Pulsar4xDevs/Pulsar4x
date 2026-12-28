@@ -62,7 +62,8 @@ namespace Pulsar4X.Galaxy
             }
 
             //add this system to the GameMaster's Known Systems list.
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(newSystem.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.KnownSystems.Add(newSystem.ID);
             OrbitProcessor.UpdateSystemOrbits(newSystem, game.TimePulse.GameGlobalDateTime); //sets the positions of all the entites.
 
             // Generate Minerals if requested
@@ -89,9 +90,10 @@ namespace Pulsar4X.Galaxy
             sol.Initialize(game, "something", -1);
 
             Entity sun = _starFactory.CreateStar(sol, UniversalConstants.Units.SolarMassInKG, UniversalConstants.Units.SolarRadiusInAu, 4.6E9, "G", 5778, 1, SpectralType.G, "something");
-            sun.GetDataBlob<PositionDB>().AbsolutePosition += new Vector3(x, y, 0);
+            if (!sun.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition += new Vector3(x, y, 0);
 
-            MassVolumeDB sunMVDB = sun.GetDataBlob<MassVolumeDB>();
+            if (!sun.TryGetDataBlob<MassVolumeDB>(out var sunMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
             SystemBodyInfoDB mercuryBodyDB = new SystemBodyInfoDB { BodyType = BodyType.Terrestrial, SupportsPopulations = true, Albedo = 0.068f }; //Albedo = 0.068f
             MassVolumeDB mercuryMVDB = MassVolumeDB.NewFromMassAndRadius_AU(3.3022E23, Distance.KmToAU(2439.7));
@@ -192,7 +194,8 @@ namespace Pulsar4X.Galaxy
 
             JPSurveyFactory.GenerateJPSurveyPoints(sol);
 
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(sol.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var gameMasterFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            gameMasterFactionFactionInfoDB.KnownSystems.Add(sol.ID);
             return sol;
         }
 
@@ -311,7 +314,8 @@ namespace Pulsar4X.Galaxy
                 entity.FactionOwnerID = Game.NeutralFactionId;
             }
 
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(sol.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.KnownSystems.Add(sol.ID);
             return sol;
         }
 
@@ -354,11 +358,13 @@ namespace Pulsar4X.Galaxy
                     double loAN = orbit.LoAN_r ?? orbit.LoAN_d * Math.PI / 180 ?? orbit.LoAN * Math.PI / 180 ?? 0;
                     double aoP = orbit.AoP_r ?? orbit.AoP_d * Math.PI / 180 ?? orbit.AoP * Math.PI / 180 ?? 0;
                     double meanAnomaly = orbit.MeanAnomaly_r ?? orbit.MeanAnomaly_d * Math.PI / 180 ?? orbit.MeanAnomaly * Math.PI / 180 ?? 0;
-                    var orbitDB = OrbitDB.FromAsteroidFormat_r(rootStar, rootStar.GetDataBlob<MassVolumeDB>().MassDry,
-                        starEntity.GetDataBlob<MassVolumeDB>().MassDry, semiMajorAxis_m, orbit.Eccentricity ?? 0, inclination, loAN, aoP,
+                    if (!rootStar.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    if (!starEntity.TryGetDataBlob<MassVolumeDB>(out var starEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    var orbitDB = OrbitDB.FromAsteroidFormat_r(rootStar, massVolumeDB.MassDry,
+                        starEntityMassVolumeDB.MassDry, semiMajorAxis_m, orbit.Eccentricity ?? 0, inclination, loAN, aoP,
                         meanAnomaly, orbit.Epoch ?? game.GalaxyGen.Settings.J2000);
                     starEntity.SetDataBlob(orbitDB);
-                    var position = starEntity.GetDataBlob<PositionDB>();
+                    if (!starEntity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
                     position.SetParent(rootStar);
                     position.MoveType = PositionDB.MoveTypes.Orbit;
                     position.RelativePosition = orbitDB.GetPosition(game.TimePulse.GameGlobalDateTime);
@@ -379,7 +385,7 @@ namespace Pulsar4X.Galaxy
                         id));
                 }
 
-                var bodyEntity = SystemBodyFactory.CreateFromBlueprint(game, system, rootStar, new SensorProfileDB(), bodyBlueprint);
+                var bodyEntity = SystemBodyFactory.CreateFromBlueprint(game, system, rootStar!, new SensorProfileDB(), bodyBlueprint);
             }
 
             if(systemBlueprint.SurveyRings != null)
@@ -403,7 +409,8 @@ namespace Pulsar4X.Galaxy
                 entity.FactionOwnerID = Game.NeutralFactionId;
             }
 
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(system.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.KnownSystems.Add(system.ID);
             system.BeginRuntimeStream();
             return system;
         }
@@ -422,7 +429,7 @@ namespace Pulsar4X.Galaxy
 
             Entity sun = _starFactory.CreateStar(system, UniversalConstants.Units.SolarMassInKG, UniversalConstants.Units.SolarRadiusInAu, 4.6E9, "G", 5778, 1, SpectralType.G, "_ecc");
 
-            MassVolumeDB sunMVDB = sun.GetDataBlob<MassVolumeDB>();
+            if (!sun.TryGetDataBlob<MassVolumeDB>(out var sunMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
 
             double planetSemiMajorAxisAU = 0.387098;
@@ -446,7 +453,8 @@ namespace Pulsar4X.Galaxy
                 Entity planet = Entity.Create();
                 system.AddEntity(planet, new List<BaseDataBlob> { planetPositionDB, planetBodyDB, planetMVDB, planetNameDB, planetOrbitDB });
             }
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(system.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.KnownSystems.Add(system.ID);
             return system;
         }
 
@@ -460,7 +468,7 @@ namespace Pulsar4X.Galaxy
 
             Entity sun = _starFactory.CreateStar(system, UniversalConstants.Units.SolarMassInKG, UniversalConstants.Units.SolarRadiusInAu, 4.6E9, "G", 5778, 1, SpectralType.G, "_lop");
 
-            MassVolumeDB sunMVDB = sun.GetDataBlob<MassVolumeDB>();
+            if (!sun.TryGetDataBlob<MassVolumeDB>(out var sunMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
             double planetSemiMajorAxisAU = 0.387098;
             double planetEccentricity = 0.9;// 0.205630;
@@ -482,7 +490,8 @@ namespace Pulsar4X.Galaxy
                 Entity planet = Entity.Create();
                 system.AddEntity(planet, new List<BaseDataBlob> { planetPositionDB, planetBodyDB, planetMVDB, planetNameDB, planetOrbitDB });
             }
-            game.GameMasterFaction.GetDataBlob<FactionInfoDB>().KnownSystems.Add(system.ID);
+            if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.KnownSystems.Add(system.ID);
             return system;
         }
 

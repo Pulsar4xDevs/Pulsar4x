@@ -77,8 +77,24 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>Concrete kept on hand by a Make target on a colony with a refinery.</summary>
         public const long ConcreteMake = 20_000;
 
+        /// <summary>Laboratory Instruments kept on hand for each lab, kg: a month at 10 kg a day.</summary>
+        public const long InstrumentsMakePerLab = 300;
+
         /// <summary>A colony at this share of its population cap wants more infrastructure.</summary>
         public const double InfrastructureFullShare = 0.9;
+
+        // -------- readiness: how much a goal can do this pass, whatever its need (IFactionGoalPlanner.Readiness)
+        /// <summary>It can finish its next step this pass.</summary>
+        public const double CanFinish = 1.25;
+        /// <summary>It can start its next step now.</summary>
+        public const double CanStart = 1;
+        /// <summary>Something is in the way: the site is busy, or every suitable ship is out.</summary>
+        public const double InTheWay = 0.5;
+        /// <summary>Nothing useful to do yet: no yard, no design, or no money for it.</summary>
+        public const double NothingYet = 0.25;
+
+        /// <summary>Added to a goal's weight factor for each pass in a row it was passed over. Uncapped, so every goal gets its turn.</summary>
+        public const double NeglectPerPass = 0.25;
 
         // -------- pirates (Q10, Q11)
         public static bool PiratesEnabled = true;

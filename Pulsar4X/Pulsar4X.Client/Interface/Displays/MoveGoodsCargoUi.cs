@@ -22,6 +22,9 @@ public readonly record struct CargoPickRow(
 
     /// <summary>One of the five colony needs (<see cref="CargoItemView.IsColonyNeed"/>): it also matches the "Colony Needs" category.</summary>
     public bool IsColonyNeed { get; init; }
+
+    /// <summary>A prefab facility crate (<see cref="CargoItemView.IsPrefab"/>): it also matches the "Prefab" category.</summary>
+    public bool IsPrefab { get; init; }
 }
 
 /// <summary>A picker's filter settings: name search, category ("" or <see cref="MoveGoodsCargoUi.AllCategories"/> keeps all) and in-stock only.</summary>
@@ -78,11 +81,12 @@ public static class MoveGoodsCargoUi
         {
             CargoId = item.CargoId ?? "",
             IsColonyNeed = item.IsColonyNeed,
+            IsPrefab = item.IsPrefab,
         };
 
     /// <summary>
-    /// "All" first, then the distinct item kinds and store type names, and <see cref="WarehouseStockFilter.ColonyNeeds"/> when a row
-    /// is a colony need, sorted.
+    /// "All" first, then the distinct item kinds and store type names, <see cref="WarehouseStockFilter.Prefab"/> when a row is a
+    /// prefab facility and <see cref="WarehouseStockFilter.ColonyNeeds"/> when a row is a colony need, sorted.
     /// </summary>
     public static IReadOnlyList<string> Categories(IEnumerable<CargoPickRow>? rows)
     {
@@ -93,6 +97,8 @@ public static class MoveGoodsCargoUi
                 names.Add(row.ItemKind);
             if (!string.IsNullOrEmpty(row.TypeName))
                 names.Add(row.TypeName);
+            if (row.IsPrefab)
+                names.Add(WarehouseStockFilter.Prefab);
             if (row.IsColonyNeed)
                 names.Add(WarehouseStockFilter.ColonyNeeds);
         }
@@ -104,11 +110,12 @@ public static class MoveGoodsCargoUi
     static bool AllCategory(string? category)
         => string.IsNullOrWhiteSpace(category) || string.Equals(category, AllCategories, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A row can match several categories: its item kind, its store type name, and "Colony Needs" when it is one.</summary>
+    /// <summary>A row can match several categories: its item kind, its store type name, "Prefab" and "Colony Needs" when it is one.</summary>
     public static bool CategoryMatches(CargoPickRow row, string? category)
         => AllCategory(category)
            || string.Equals(row.ItemKind, category, StringComparison.OrdinalIgnoreCase)
            || string.Equals(row.TypeName, category, StringComparison.OrdinalIgnoreCase)
+           || (row.IsPrefab && string.Equals(category, WarehouseStockFilter.Prefab, StringComparison.OrdinalIgnoreCase))
            || (row.IsColonyNeed && string.Equals(category, WarehouseStockFilter.ColonyNeeds, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The row passes the search (name, case-insensitive), the category and, when asked, in-stock only.</summary>
@@ -165,7 +172,8 @@ public static class MoveGoodsCargoUi
     /// to the stock, and, when packed in drop pods and the item can be packed, rounded to whole packs with the shell added to mass
     /// and volume (<see cref="DropPodPacking"/>), as the drop-pod box counts it.
     /// </summary>
-    public static (long Units, double GoodsKg, double ShellKg, double Volume) LoadOf(CargoPickRow row, long asked, bool pack)
+    public static (long Units, double GoodsKg, double ShellKg, double Volume) LoadOf(CargoPickRow row, long asked, bool pack,
+        double shellShare = DropPodPacking.ShellShare)
     {
         long units = Math.Max(0, Math.Min(asked, row.Units));
         if (units <= 0)
@@ -175,17 +183,27 @@ public static class MoveGoodsCargoUi
             var (packs, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
             if (packed <= 0)
                 return (0, 0, 0, 0);
-            return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg),
-                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit));
+            return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg, shellShare),
+                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit, shellShare));
         }
         return (units, units * row.MassPerUnitKg, 0, units * row.VolumePerUnit);
+    }
+
+    /// <summary>
+    /// Drop pod parts 1224: what the packing takes: "Takes 120 Drop Pod Parts; Earth has 20,000.", and whether that is too few.
+    /// </summary>
+    public static (string Text, bool Short) PartsLine(IEnumerable<CargoItemView> piles, long needed, string sourceName)
+    {
+        long have = piles.Where(item => item.CargoId == DropPodPacking.PartsId).Sum(item => item.Units);
+        return ($"Takes {Stringify.Quantity(needed)} Drop Pod Parts; {sourceName} has {Stringify.Quantity(have)}.", needed > have);
     }
 
     /// <summary>
     /// Totals of the queued amounts. Packed goods go aboard as general cargo (<see cref="CoreIds.GeneralStorage"/>); everything else
     /// into the store type it came from.
     /// </summary>
-    public static CargoTotals Totals(IEnumerable<CargoPickRow>? rows, IReadOnlyDictionary<int, int>? amounts, bool pack)
+    public static CargoTotals Totals(IEnumerable<CargoPickRow>? rows, IReadOnlyDictionary<int, int>? amounts, bool pack,
+        double shellShare = DropPodPacking.ShellShare)
     {
         double goods = 0, shell = 0, volume = 0;
         var byStore = new Dictionary<string, (string TypeName, double Volume, double MassKg)>();
@@ -194,7 +212,7 @@ public static class MoveGoodsCargoUi
             int asked = AmountOf(amounts, row.Id);
             if (asked <= 0)
                 continue;
-            var load = LoadOf(row, asked, pack);
+            var load = LoadOf(row, asked, pack, shellShare);
             if (load.Units <= 0)
                 continue;
             goods += load.GoodsKg;

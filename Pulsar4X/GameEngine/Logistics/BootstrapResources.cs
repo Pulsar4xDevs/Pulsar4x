@@ -10,13 +10,16 @@ namespace Pulsar4X.Logistics;
 
 /// <summary>
 /// Which resources the fleet Bootstrap order seals and hauls (decisions 12 and 17). The player does not pick them. They are
-/// what the site-only facilities the player wants built at the destination cost, times the quantity.
+/// what the site-only facilities the player wants built at the destination cost, times the quantity, less the local bulk
+/// (iron and Concrete, industry progression plan rule 5 and §4.5), which the destination mines and pours itself: the haul is
+/// the facilities' parts.
 /// </summary>
 public static class BootstrapResources
 {
     /// <summary>
-    /// The construction cost of the listed facilities, summed per resource (cargo id). Designs the faction
-    /// does not have, and costs of nothing, are left out.
+    /// The construction cost of the listed facilities, summed per resource (cargo id), without the local bulk
+    /// (<see cref="Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk"/>). Designs the faction does not have, and costs of nothing,
+    /// are left out.
     /// </summary>
     public static Dictionary<string, long> Derive(FactionInfoDB info, IEnumerable<BootstrapCrateLine> siteBuilds)
     {
@@ -27,7 +30,7 @@ public static class BootstrapResources
                 continue;
             foreach (var (cargoId, amount) in design.ResourceCosts)
             {
-                if (amount <= 0)
+                if (amount <= 0 || Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk(cargoId))
                     continue;
                 total[cargoId] = total.GetValueOrDefault(cargoId) + amount * build.Count;
             }

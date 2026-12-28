@@ -15,10 +15,10 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.6",
-        "plastic": "[Mass] * 0.1",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.35",
+        "electric-motor": "[Mass] * 0.20",
+        "control-unit": "[Mass] * 0.20"
       },
       "Shape": {
         "Envelope": {
@@ -41,8 +41,7 @@
             "H": 0.9,
             "DriveW": { "Property": "Rate of Fire", "Ref": 50, "Exponent": 0.4, "Min": 0.6, "Max": 1.6 },
             "Resources": {
-              "stainless-steel": 0.6,
-              "aluminium": 0.3
+              "structural-steel": 0.6
             }
           },
           {
@@ -54,9 +53,8 @@
             "H": 0.5,
             "DriveH": { "Property": "Tracking Speed", "Ref": 15, "Exponent": 0.3, "Min": 0.6, "Max": 1.6, "Ceiling": 0.8 },
             "Resources": {
-              "stainless-steel": 0.6,
-              "copper": 0.4,
-              "aluminium": 0.3
+              "electric-motor": 1.0,
+              "structural-steel": 0.3
             }
           },
           {
@@ -68,9 +66,7 @@
             "H": 0.25,
             "DriveH": { "Property": "Tracking Speed", "Ref": 15, "Exponent": 0.4, "Min": 0.5, "Max": 1.8, "Ceiling": 0.5 },
             "Resources": {
-              "plastic": 1.0,
-              "copper": 0.6,
-              "aluminium": 0.4
+              "control-unit": 1.0
             },
             "Bond": "Bolted"
           },
@@ -82,8 +78,8 @@
             "W": 0.3,
             "H": 0.9,
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 0.4
+              "structural-steel": 1.0,
+              "precision-assembly": 0.4
             },
             "Form": "Sphere",
             "Round": true,
@@ -100,7 +96,7 @@
             "DriveW": { "Property": "Range", "Ref": 5, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
             "DriveH": { "Property": "Rate of Fire", "Ref": 50, "Exponent": 0.4, "Min": 0.5, "Max": 1.5, "Ceiling": 0.6 },
             "Resources": {
-              "stainless-steel": 0.5
+              "precision-assembly": 1.0
             },
             "Form": "Cylinder",
             "Bond": "Bolted"
@@ -261,10 +257,10 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.5",
-        "plastic": "[Mass] * 0.2",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.35",
+        "electric-motor": "[Mass] * 0.20",
+        "control-unit": "[Mass] * 0.20"
       },
       "Shape": {
         "Envelope": {
@@ -287,8 +283,7 @@
             "H": 0.9,
             "DriveW": { "Property": "Rate of Fire", "Ref": 4, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
             "Resources": {
-              "stainless-steel": 0.6,
-              "aluminium": 0.3
+              "structural-steel": 0.6
             }
           },
           {
@@ -299,9 +294,8 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "stainless-steel": 0.8,
-              "copper": 0.3,
-              "plastic": 0.1
+              "precision-assembly": 0.6,
+              "electric-motor": 0.3
             }
           },
           {
@@ -313,9 +307,7 @@
             "H": 0.2,
             "DriveH": { "Property": "Tracking Speed", "Ref": 10, "Exponent": 0.4, "Min": 0.5, "Max": 1.8, "Ceiling": 0.45 },
             "Resources": {
-              "plastic": 1.0,
-              "copper": 0.6,
-              "aluminium": 0.3
+              "control-unit": 1.0
             },
             "Bond": "Bolted"
           },
@@ -327,8 +319,8 @@
             "W": 0.2,
             "H": 0.8,
             "Resources": {
-              "stainless-steel": 0.6,
-              "aluminium": 0.6
+              "structural-steel": 1.0,
+              "electric-motor": 1.0
             },
             "Form": "Sphere",
             "Round": true,
@@ -345,7 +337,7 @@
             "DriveW": { "Property": "Range", "Ref": 30, "Exponent": 0.4, "Min": 0.6, "Max": 1.5 },
             "DriveH": { "Property": "Rate of Fire", "Ref": 4, "Exponent": 0.3, "Min": 0.6, "Max": 1.8, "Ceiling": 0.45 },
             "Resources": {
-              "stainless-steel": 1.0
+              "precision-assembly": 1.0
             },
             "Form": "Cylinder",
             "Bond": "Bolted"

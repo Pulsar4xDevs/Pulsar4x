@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.People;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
@@ -14,7 +15,7 @@ using Pulsar4X.Tests.Salvage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Test ships with no parts get their command hardware as datablobs (docs/plans/bridge-levels-review.md): a Flag Bridge / CIC is a
+/// Test ships with no parts get their command hardware as datablobs (docs/plans/bridge-levels-review.md): a Flag Bridge is a
 /// <see cref="FlagBridgeDB"/> with its rating, a Flag Officer is a navy officer in its flag seat.
 /// </summary>
 static class BridgeTestKit
@@ -33,9 +34,10 @@ static class BridgeTestKit
     public static Entity SeatFlagOfficer(Entity holder, int rank)
     {
         var officer = CommanderFactory.Create(holder.Manager!, holder.FactionOwnerID, new CommanderDB("Flag " + rank, rank, CommanderTypes.Navy));
-        var db = holder.GetDataBlob<FlagBridgeDB>();
+        if (!holder.TryGetDataBlob<FlagBridgeDB>(out var db)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
         db.FlagOfficerID = officer.Id;
-        officer.GetDataBlob<CommanderDB>().AssignedTo = holder.Id;
+        if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.AssignedTo = holder.Id;
         return officer;
     }
 
@@ -43,8 +45,10 @@ static class BridgeTestKit
     public static Entity SeatCaptain(Entity ship, int rank = 6)
     {
         var officer = CommanderFactory.Create(ship.Manager!, ship.FactionOwnerID, new CommanderDB("Captain " + rank, rank, CommanderTypes.Navy));
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
-        officer.GetDataBlob<CommanderDB>().AssignedTo = ship.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = officer.Id;
+        if (!officer.TryGetDataBlob<CommanderDB>(out var officerCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        officerCommanderDB.AssignedTo = ship.Id;
         return officer;
     }
 
@@ -52,7 +56,8 @@ static class BridgeTestKit
     public static void FlagHeadquarters(Entity fleet, Entity holder, FlagReach reach = FlagReach.Well)
     {
         AttachFlagBridge(holder, reach);
-        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().HeadquartersID = holder.Id;
+        if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB.HeadquartersID = holder.Id;
     }
 
     /// <summary>The old tests' bridge levels: Ship seats give no flag, Planet seats a Well flag, System seats a System flag.</summary>
@@ -68,25 +73,25 @@ static class BridgeTestKit
 }
 
 /// <summary>
-/// Real Early Tech ships for the bridge-level tests: the Starship (one Ship Bridge), the Starship with a Flag Bridge / CIC part, the
-/// automated drone, and a bridgeless hull with a Flag Bridge (a station HQ stand-in).
+/// Real Early Tech ships for the bridge-level tests: the Starship (one Ship Bridge), the Starship with a second Command Room that is
+/// only a Flag Bridge, the automated drone, and a hull with only that Flag Bridge (a station HQ stand-in).
 /// </summary>
 public abstract class BridgeShipsBase : SalvageTestBase
 {
     int _designs;
 
-    /// <summary>A Flag Bridge / CIC part rated <paramref name="reach"/> (1 Well, 2 System, 3 Sector).</summary>
+    /// <summary>A Command Room with a Flag Deck rated <paramref name="reach"/> (1 Well, 2 System, 3 Sector) and no officer seats, as the stock CICs.</summary>
     protected ComponentDesign FlagPart(FlagReach reach)
     {
         var blueprint = new ComponentDesignBlueprint
         {
             UniqueID = "test-flag-bridge-" + (++_designs),
             Name = "Test CIC " + reach,
-            TemplateId = "flag-bridge",
+            TemplateId = "ship-command",
             Properties = new()
             {
-                new ComponentDesignBlueprint.Property { Key = "Flag Reach", Value = new JValue((int)reach) },
-                new ComponentDesignBlueprint.Property { Key = "Console Space", Value = new JValue(8) },
+                new ComponentDesignBlueprint.Property { Key = "Flag Deck", Value = new JValue((int)reach) },
+                new ComponentDesignBlueprint.Property { Key = "Seat 1", Value = new JValue(0) },
             },
         };
         ComponentDesigner.StartResearched = true;
@@ -94,7 +99,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
         finally { ComponentDesigner.StartResearched = false; }
     }
 
-    /// <summary>The Starship with a Flag Bridge / CIC part added: a flagship with a Ship Bridge and a Flag Bridge.</summary>
+    /// <summary>The Starship with a <see cref="FlagPart"/> added: a flagship with a Ship Bridge and a Flag Bridge.</summary>
     protected Entity Flagship(string name, FlagReach reach = FlagReach.System)
     {
         var parts = _design.Components.ToList();
@@ -102,7 +107,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
         return NewShip(_faction, name, design: new ShipDesign(_info, name + " design", parts, _design.Armor));
     }
 
-    /// <summary>A hull with no Ship Bridge and a Flag Bridge: an automated station that can be a fleet's HQ.</summary>
+    /// <summary>A hull with no Captain seat and a Flag Bridge: a station that can be a fleet's HQ.</summary>
     protected Entity Station(string name, FlagReach reach = FlagReach.System)
     {
         var parts = DroneDesign().Components.ToList();
@@ -116,7 +121,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
     protected Entity FleetOf(params Entity[] ships)
     {
         var fleet = FleetFactory.Create(_sol, _faction.Id, "Fleet");
-        var db = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var db)) throw new KeyNotFoundException(nameof(FleetDB));
         foreach (var ship in ships)
             db.AddChild(ship);
         if (ships.Length > 0)
@@ -124,5 +129,5 @@ public abstract class BridgeShipsBase : SalvageTestBase
         return fleet;
     }
 
-    protected static void EmptyChair(Entity ship) => ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+    protected static void EmptyChair(Entity ship) => (ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID = -1;
 }

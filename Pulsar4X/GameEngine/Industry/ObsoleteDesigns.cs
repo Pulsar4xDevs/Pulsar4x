@@ -30,11 +30,41 @@ namespace Pulsar4X.Industry
             => design is ComponentDesign { IsObsolete: true } or ShipDesign { IsObsolete: true };
 
         /// <summary>
+        /// True for the research project of a design marked obsolete before it was finished: it is not listed, queued or worked on
+        /// until the design is brought back into use. Its progress is kept.
+        /// </summary>
+        public static bool ClosesResearch(Tech tech)
+            => tech.Level < tech.MaxLevel && tech.Design is { IsObsolete: true };
+
+        /// <summary>
+        /// Takes the project of a design just marked obsolete out of every lab queue of the faction. As with any project taken off
+        /// a queue, nothing is refunded and the progress stays on the project.
+        /// </summary>
+        internal static void DropResearch(Game game, Entity faction, ComponentDesign design)
+        {
+            if (string.IsNullOrEmpty(design.TechID) || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || !info.Data.Techs.TryGetValue(design.TechID, out var tech) || !ClosesResearch(tech))
+                return;
+            foreach (var manager in game.GlobalManagerDictionary.Values)
+                foreach (var lab in manager.GetAllEntitiesWithDataBlob<ResearcherDB>())
+                {
+                    if (lab.FactionOwnerID != faction.Id)
+                        continue;
+                    if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+                    int queued = researcherDB.TechQueue.Count(id => id == design.TechID);
+                    for (int i = 0; i < queued; i++)
+                        game.OrderHandler.HandleOrder(RemoveTechFromQueueOrder.Create(lab, design.TechID));
+                    if (queued > 0)
+                        ResearchProcessor.PublishQueueChanged(lab);
+                }
+        }
+
+        /// <summary>
         /// Deletes the faction's obsolete designs that nothing uses any more (Jon, 7 Dec 2026). Ship designs go first, so
         /// one removed in this pass frees its parts in the same pass.
         /// <para>An obsolete ship design is kept while a ship of it exists, or a job, finished hull, launch pad or launch
         /// queue entry names it (a build, a refit's target or a scrap).</para>
-        /// <para>An obsolete component design is kept while any ship design the faction still lists uses it, or a copy
+        /// <para>An obsolete component design is kept while any ship or missile design the faction still lists uses it, or a copy
         /// exists anywhere: installed on a ship or colony, stored or crated in any store or hold, held in a cargo
         /// transfer, or named by a job (its build, an input, a refit's part, a recycle), the installation queue, a
         /// bootstrap order, or a lab's research queue (its design tech).</para>
@@ -66,6 +96,9 @@ namespace Pulsar4X.Industry
             // Every ship design still listed (current, or obsolete and still in use) keeps its parts.
             var inDesigns = new HashSet<string>(info.ShipDesigns.Values.Where(d => d.Components != null)
                 .SelectMany(d => d.Components.Select(c => c.design.UniqueID)));
+            // A missile design is built from its parts, by their ids.
+            inDesigns.UnionWith(info.MissileDesigns.Values.Where(d => d.Components != null)
+                .SelectMany(d => d.Components.Select(c => c.design.UniqueID)));
             foreach (var part in parts)
             {
                 if (inDesigns.Contains(part.UniqueID) || InUse(uses, faction.Id, part, part.UniqueID)
@@ -83,7 +116,9 @@ namespace Pulsar4X.Industry
                     info.Data.LockedTechs.Remove(part.TechID);
                 }
                 removed.Add(part.UniqueID);
-                Publish(faction, at, part.Name);
+                // One that the player deleted is gone already, as far as they know.
+                if (!part.IsDeleted)
+                    Publish(faction, at, part.Name);
             }
             return removed;
         }
@@ -150,13 +185,16 @@ namespace Pulsar4X.Industry
             foreach (var manager in game.GlobalManagerDictionary.Values)
             {
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                    if (ship.GetDataBlob<ShipInfoDB>().Design is { } design)
+                {
+                    if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                    if (shipInfoDB.Design is { } design)
                         uses.Add(new Use(ship, design, design.UniqueID));
+                }
 
                 // A wreck keeps its dead ship's design and parts (docs/plans/wrecks-salvage-spec.md).
                 foreach (var wreck in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Salvage.WreckDB>())
                 {
-                    var db = wreck.GetDataBlob<Pulsar4X.Salvage.WreckDB>();
+                    if (!wreck.TryGetDataBlob<Pulsar4X.Salvage.WreckDB>(out var db)) throw new KeyNotFoundException(nameof(Pulsar4X.Salvage.WreckDB));
                     if (db.Design != null)
                         uses.Add(new Use(wreck, db.Design, db.Design.UniqueID));
                     foreach (var part in db.Parts)
@@ -164,12 +202,15 @@ namespace Pulsar4X.Industry
                 }
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<ComponentInstancesDB>())
-                    foreach (var instance in entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
+                {
+                    if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                    foreach (var instance in componentInstancesDB.AllComponents.Values)
                         AddPart(uses, entity, instance?.Design);
+                }
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<CargoStorageDB>())
                 {
-                    var storage = entity.GetDataBlob<CargoStorageDB>();
+                    if (!entity.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
                     foreach (var store in storage.TypeStores.Values)
                         foreach (var (id, cargo) in store.Cargoables)
                             if (store.CurrentStoreInUnits.TryGetValue(id, out var units) && units > 0)
@@ -185,7 +226,8 @@ namespace Pulsar4X.Industry
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<IndustryAbilityDB>())
                 {
-                    foreach (var line in entity.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+                    if (!entity.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+                    foreach (var line in industryAbilityDB.ProductionLines.Values)
                     {
                         foreach (var job in line.Jobs)
                         {
@@ -210,12 +252,15 @@ namespace Pulsar4X.Industry
                 }
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<LocalConstructionDB>())
-                    foreach (var job in entity.GetDataBlob<LocalConstructionDB>().BuildQueue)
+                {
+                    if (!entity.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+                    foreach (var job in localConstructionDB.BuildQueue)
                         AddPart(uses, entity, job.Design);
+                }
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<LaunchComplexDB>())
                 {
-                    var launch = entity.GetDataBlob<LaunchComplexDB>();
+                    if (!entity.TryGetDataBlob<LaunchComplexDB>(out var launch)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
                     foreach (var pad in launch.Pads.Values)
                         AddId(uses, entity, pad.ShipDesignId);
                     foreach (var entry in launch.LaunchQueue)
@@ -224,7 +269,7 @@ namespace Pulsar4X.Industry
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<GoalsDB>())
                 {
-                    var goals = entity.GetDataBlob<GoalsDB>();
+                    if (!entity.TryGetDataBlob<GoalsDB>(out var goals)) throw new KeyNotFoundException(nameof(GoalsDB));
                     foreach (var goal in new[] { goals.ActiveGoal, goals.GivenGoal })
                     {
                         if (goal == null)
@@ -235,8 +280,11 @@ namespace Pulsar4X.Industry
                 }
 
                 foreach (var entity in manager.GetAllEntitiesWithDataBlob<ResearcherDB>())
-                    foreach (var techId in entity.GetDataBlob<ResearcherDB>().TechQueue.ToList())
+                {
+                    if (!entity.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+                    foreach (var techId in researcherDB.TechQueue.ToList())
                         AddId(uses, entity, techId);
+                }
             }
             return uses.ToLookup(u => u.Id, StringComparer.Ordinal);
         }

@@ -35,13 +35,13 @@ public class WaitOrderTests
         Assert.That(wait.IsValidCommand(scene.Game), Is.True);
 
         wait.Execute(scene.Now);
-        Assert.That(wait.IsFinished(), Is.False);
+        Assert.That(wait.PollFinished(), Is.False);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Running));
         Assert.That(wait.TryGetProgress(scene.Now), Is.EqualTo(0.0).Within(1e-9));
         Assert.That(wait.TryGetProgress(scene.Now + TimeSpan.FromHours(3)), Is.EqualTo(0.5).Within(1e-9));
 
         wait.Execute(until);
-        Assert.That(wait.IsFinished(), Is.True);
+        Assert.That(wait.PollFinished(), Is.True);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Succeeded));
         Assert.That(wait.TryGetProgress(until), Is.EqualTo(1.0).Within(1e-9));
         var log = Scene.Log(scene.Ship);
@@ -57,7 +57,7 @@ public class WaitOrderTests
         var wait = WaitOrder.UntilDate(scene.Ship, until);
         Assert.That(wait.IsValidCommand(scene.Game), Is.True);
         wait.Execute(scene.Now);
-        Assert.That(wait.IsFinished(), Is.True);
+        Assert.That(wait.PollFinished(), Is.True);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Succeeded));
     }
 
@@ -71,13 +71,13 @@ public class WaitOrderTests
 
         var start = scene.Now + TimeSpan.FromHours(2); // previous line overran the queue time
         wait.Execute(start);
-        Assert.That(wait.IsFinished(), Is.False);
+        Assert.That(wait.PollFinished(), Is.False);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Running));
         Assert.That(wait.TryGetProgress(start), Is.EqualTo(0.0).Within(1e-9));
         Assert.That(wait.TryGetProgress(start + TimeSpan.FromHours(2)), Is.EqualTo(0.5).Within(1e-9));
 
         wait.Execute(start + TimeSpan.FromHours(4));
-        Assert.That(wait.IsFinished(), Is.True);
+        Assert.That(wait.PollFinished(), Is.True);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Succeeded));
         Assert.That(Scene.Log(scene.Ship), Does.Contain("Waiting for 4 hours."));
         Assert.That(Scene.Log(scene.Ship), Does.Contain("Wait ended."));
@@ -90,11 +90,13 @@ public class WaitOrderTests
         var wait = WaitOrder.ForDuration(scene.Ship, TimeSpan.FromDays(1));
         Assert.That(wait.IsValidCommand(scene.Game), Is.True);
         Assert.That(scene.Game.OrderHandler.HandleOrder(wait), Is.True);
-        Assert.That(scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WaitOrder>(), Is.Not.Empty);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<WaitOrder>(), Is.Not.Empty);
 
         GoalCancel.CancelLine(scene.Ship, wait, scene.Now);
 
-        Assert.That(scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WaitOrder>(), Is.Empty);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(shipActionQueueDB.ActionList.OfType<WaitOrder>(), Is.Empty);
     }
 
     [Test]
@@ -114,21 +116,22 @@ public class WaitOrderTests
         Game.SaveToFile(scene.Game, path);
         var loaded = Game.LoadFromFile(path);
 
-        Entity ship = null;
+        Entity? ship = null;
         foreach (var sys in loaded.Systems)
         {
             if (sys.TryGetEntityById(shipId, out ship))
                 break;
         }
         Assert.That(ship, Is.Not.Null);
-        var again = ship!.GetDataBlob<ActionQueueDB>().ActionList.OfType<WaitOrder>().Single();
+        if (!ship!.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var again = actionQueueDB.ActionList.OfType<WaitOrder>().Single();
         Assert.That(again.IsValidCommand(loaded), Is.True);
         again.Rehydrate(loaded);
-        Assert.That(again.IsFinished(), Is.False);
+        Assert.That(again.PollFinished(), Is.False);
         Assert.That(again.Status, Is.EqualTo(ActionStatus.Running));
         Assert.That(again.TryGetProgress(scene.Now), Is.EqualTo(0.0).Within(1e-9));
         again.Execute(until);
-        Assert.That(again.IsFinished(), Is.True);
+        Assert.That(again.PollFinished(), Is.True);
     }
 
     [Test]
@@ -138,11 +141,13 @@ public class WaitOrderTests
         var wait = WaitOrder.UntilDate(scene.Ship, scene.Now + TimeSpan.FromHours(1));
         wait.ParentGoalId = "captain-goal-1";
         Assert.That(wait.IsValidCommand(scene.Game), Is.True);
-        scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Add(wait);
-        Assert.That(scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WaitOrder>().Single().ParentGoalId,
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.ActionList.Add(wait);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB2.ActionList.OfType<WaitOrder>().Single().ParentGoalId,
             Is.EqualTo("captain-goal-1"));
         wait.Execute(scene.Now);
-        Assert.That(wait.IsFinished(), Is.False);
+        Assert.That(wait.PollFinished(), Is.False);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Running));
     }
 
@@ -155,7 +160,7 @@ public class WaitOrderTests
         Assert.That(wait.IsValidCommand(scene.Game), Is.True);
 
         wait.Execute(scene.Now);
-        Assert.That(wait.IsFinished(), Is.False);
+        Assert.That(wait.PollFinished(), Is.False);
         Assert.That(wait.IsWaiting, Is.True);
         Assert.That(wait.StatusText, Does.Contain("Waiting for stock: Stainless Steel in production"));
         Assert.That(wait.TryGetProgress(scene.Now), Is.Null);
@@ -163,7 +168,7 @@ public class WaitOrderTests
 
         scene.AddStock(5);
         wait.Execute(scene.Now);
-        Assert.That(wait.IsFinished(), Is.True);
+        Assert.That(wait.PollFinished(), Is.True);
         Assert.That(wait.IsWaiting, Is.False);
         Assert.That(wait.Status, Is.EqualTo(ActionStatus.Succeeded));
         Assert.That(Scene.Log(scene.Ship), Does.Contain("Wait ended."));
@@ -189,7 +194,8 @@ public class WaitOrderTests
         var result = new CommandTranslator(scene.Game).Translate(
             scene.Faction, scene.Ship, new WaitUntilCommand(scene.Ship.Id, until));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<WaitOrder>().Count(), Is.EqualTo(1));
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<WaitOrder>().Count(), Is.EqualTo(1));
     }
 
     sealed class Scene
@@ -228,7 +234,7 @@ public class WaitOrderTests
             modLoader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Data.Unlock("stainless-steel");
             var steel = info.Data.CargoGoods.GetAny("stainless-steel");
             Assert.That(steel, Is.Not.Null);
@@ -254,13 +260,14 @@ public class WaitOrderTests
 
         public void QueueProduction(ushort units)
         {
-            var info = Faction.GetDataBlob<FactionInfoDB>();
+            if (!Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var job = new IndustryJob(info, "stainless-steel") { NumberOrdered = units };
-            Source.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs.Add(job);
+            if (!Source.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            industryAbilityDB.ProductionLines[LineId].Jobs.Add(job);
         }
 
         public void AddStock(long units)
-            => Assert.That(Source.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Steel, units), Is.EqualTo(units));
+            => Assert.That((Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(Steel, units), Is.EqualTo(units));
 
         Entity MakeShip(Vector3 at, int commanderId)
         {

@@ -60,8 +60,10 @@ public class ColonyImpactTiming
                 var (game, colony) = ColonyImpactTests.Quickstart();
                 game.Settings.DamageEngineId = DamageEngineRegistry.DamageSim3DEngineId;
                 game.Damage.ResetEngines();
-                installations = colony.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().BySlot.Count;
-                people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+                if (!colony.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
+                installations = componentInstancesDB.BySlot.Count;
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                people = colonyInfoDB.Population.Values.Sum();
                 var o = ColonyImpact.Run(colony, spec);
                 TestContext.Out.WriteLine(FormattableString.Invariant($"{spec.Name} run {i}{(i == 0 ? " (warm-up)" : "")}: {o.Timings}"));
                 if (i > 0)

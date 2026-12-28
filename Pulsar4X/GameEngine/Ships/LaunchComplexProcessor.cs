@@ -34,6 +34,8 @@ namespace Pulsar4X.Ships
             // Crew plan phase 5: launches are held while the player's balance is negative.
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(entity))
                 return;
+            if (!ReachesOrbit(entity))
+                return;
             ProcessPadLaunches(launchDB, entity);
             LaunchYardHulls(launchDB, entity);
         }
@@ -45,22 +47,44 @@ namespace Pulsar4X.Ships
         /// <summary>"Not enough RP-1": the hold reason naming the pad's launch fuel.</summary>
         public static string NotEnoughOf(string fuelName) => $"{NotEnoughFuel} {fuelName}";
         public const string OverTonnage = "Tonnage over the pad";
+        public const string OutOfReach = "Low orbit is out of the Spaceport's reach";
 
         /// <summary>
-        /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel.
+        /// False when the colony's Spaceports are all rated too low for the climb to low orbit: no pad reaches it
+        /// (<see cref="SurfaceLimits.Reaches"/>), or no working transfer bay does. A colony with no working transfer bay is judged by its pads alone.
         /// </summary>
-        public static string HoldReason(Entity colony, long mass)
+        internal static bool ReachesOrbit(Entity colony)
+        {
+            if (colony.TryGetDataBlob<LaunchComplexDB>(out var launch) && launch.Pads.Count > 0
+                && !launch.Pads.Values.Any(pad => SurfaceLimits.Reaches(colony, pad.RatedDv_mps)))
+                return false;
+            return !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null
+                   || !colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+                   || store.RateAt(SpaceportFuel.LowOrbitDv_mps(info.PlanetEntity).Up_mps) > 0;
+        }
+
+        /// <summary>
+        /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel. A hull in an
+        /// <paramref name="orbital"/> yard needs no free pad and no tonnage, only the fuel that carries its parts up.
+        /// </summary>
+        public static string HoldReason(Entity colony, long mass, bool orbital = false)
         {
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
+            if (Stations.IsStation(colony))
+                return ""; // released into its orbit (Stations.ReleaseHulls)
             if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
                 return NoFreePad;
+            if (!ReachesOrbit(colony))
+                return OutOfReach;
+            if (orbital)
+                return PadToOrbit(colony, launch, mass) != null ? "" : NotEnoughOf(FuelName(colony, launch.Pads.Values.First().LaunchFuel));
 
             bool anyFits = false;
             LaunchPad? firstFree = null;
             foreach (var pad in launch.Pads.Values)
             {
-                if (mass > pad.MaxTonnage)
+                if (mass > SurfaceLimits.Pad_kg(colony, pad))
                     continue;
                 anyFits = true;
                 if (pad.ShipDesignId != null)
@@ -87,6 +111,8 @@ namespace Pulsar4X.Ships
                 return "";
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
+            if (!ReachesOrbit(colony))
+                return OutOfReach;
             return HasFuel(colony, pad.ShipMass, pad, pad.TargetOrbitRadius) ? "" : NotEnoughOf(FuelName(colony, pad.LaunchFuel));
         }
 
@@ -120,12 +146,12 @@ namespace Pulsar4X.Ships
                 {
                     var entry = launchDB.LaunchQueue[i];
 
-                    var factionInfo = colonyEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+                    if (!colonyEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                     if (!factionInfo.IndustryDesigns.TryGetValue(entry.DesignId, out var designInfo))
                         continue;
 
                     var shipDesign = (ShipDesign)designInfo;
-                    if (shipDesign.MassPerUnit > pad.MaxTonnage)
+                    if (shipDesign.MassPerUnit > SurfaceLimits.Pad_kg(colonyEntity, pad))
                         continue;
 
                     pad.ShipDesignId = entry.DesignId;
@@ -165,9 +191,12 @@ namespace Pulsar4X.Ships
             if (!colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo))
                 return false;
 
+            if (!ReachesOrbit(colonyEntity))
+                return false;
+
             var planet = colonyInfo.PlanetEntity;
             var faction = colonyEntity.GetFactionOwner;
-            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             if (!factionInfo.IndustryDesigns.TryGetValue(pad.ShipDesignId, out var designInfo))
                 return false;
@@ -256,6 +285,11 @@ namespace Pulsar4X.Ships
             {
                 if (!line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly))
                     continue;
+                if (line.Orbital)
+                {
+                    ReleaseOrbitalHulls(launchDB, colony, line);
+                    continue;
+                }
                 foreach (var hull in line.Hulls)
                     waiting.Add((line, hull));
             }
@@ -270,7 +304,7 @@ namespace Pulsar4X.Ships
                 {
                     if (launched.Contains(hull))
                         continue;
-                    if (hull.Mass > pad.MaxTonnage)
+                    if (hull.Mass > SurfaceLimits.Pad_kg(colony, pad))
                         continue;
 
                     if (TryLaunchHull(colony, hull, pad))
@@ -282,6 +316,23 @@ namespace Pulsar4X.Ships
                 }
             }
         }
+
+        /// <summary>
+        /// A hull finished in an orbital yard is already up: it leaves with no free pad and no tonnage limit. Its parts were
+        /// shuttled up in small loads, so it still burns the launch fuel of its mass, at the first pad whose fuel covers it.
+        /// </summary>
+        static void ReleaseOrbitalHulls(LaunchComplexDB launchDB, Entity colony, IndustryAbilityDB.ProductionLine line)
+        {
+            foreach (var hull in line.Hulls.ToArray())
+            {
+                if (PadToOrbit(colony, launchDB, hull.Mass) is { } pad && TryLaunchHull(colony, hull, pad))
+                    line.Hulls.Remove(hull);
+            }
+        }
+
+        /// <summary>The first pad whose launch fuel in stock lifts <paramref name="mass"/> to low orbit, or null.</summary>
+        static LaunchPad? PadToOrbit(Entity colony, LaunchComplexDB launchDB, long mass)
+            => launchDB.Pads.Values.FirstOrDefault(pad => HasFuel(colony, mass, pad));
 
         static bool TryLaunchHull(Entity colony, IndustryAbilityDB.YardHull hull, LaunchPad pad)
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Damage;
@@ -30,7 +31,7 @@ public class DoomAsteroidStrikeTests
         return created;
     }
 
-    static long People(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+    static long People(Entity colony) => (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum();
 
     [Test]
     public void TheFiftyYearStart_SetsEllie_FromTheWarpTechData()
@@ -52,7 +53,7 @@ public class DoomAsteroidStrikeTests
         var created = DoomScenario();
         var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
         var onEarth = created.System.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == created.Body.Id).OrderBy(c => c.Id).ToList();
+            .Where(c => (c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id == created.Body.Id).OrderBy(c => c.Id).ToList();
         Assert.That(onEarth.Count, Is.GreaterThan(1), "the scenario has more than one colony on Earth");
         var before = onEarth.ToDictionary(c => c.Id, People);
 
@@ -64,8 +65,10 @@ public class DoomAsteroidStrikeTests
             var colony = onEarth.Single(x => x.Id == c.ColonyId);
             Assert.That(c.PeopleBefore, Is.EqualTo(before[c.ColonyId]));
             Assert.That(People(colony), Is.EqualTo(c.PeopleAfter), $"{c.Name}: written back");
-            Assert.That(colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(1), $"{c.Name}: struck once");
-            Assert.That(colony.GetDataBlob<ColonyStrikeDB>().Casualties, Is.EqualTo(c.KilledDirect), $"{c.Name}: the strike record holds the direct deaths only");
+            if (!colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+            Assert.That(colonyStrikeDB.Impacts, Is.EqualTo(1), $"{c.Name}: struck once");
+            if (!colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyColonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+            Assert.That(colonyColonyStrikeDB.Casualties, Is.EqualTo(c.KilledDirect), $"{c.Name}: the strike record holds the direct deaths only");
             long left = c.PeopleBefore - c.KilledDirect;
             Assert.That(c.KilledFamine, Is.EqualTo((long)Math.Round(left * o.Aftermath.FamineDeathShare)).Within(1), $"{c.Name}: the famine takes a share of who is left");
             Assert.That(c.DistanceM, Is.InRange(0, Math.PI * 6.4e6));
@@ -86,13 +89,15 @@ public class DoomAsteroidStrikeTests
     {
         var created = DoomScenario();
         var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
-        var log = created.Faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         long before = People(created.System.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == created.Faction.Id));
 
         Assert.That(DoomAsteroidProcessor.Impact(rock), Is.True);
 
         var home = created.System.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == created.Faction.Id);
-        Assert.That(home.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(1));
+        if (!home.TryGetDataBlob<ColonyStrikeDB>(out var homeColonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+        Assert.That(homeColonyStrikeDB.Impacts, Is.EqualTo(1));
         Assert.That(People(home), Is.LessThan(before));
         var hit = log.GetEvents().Single(e => e.EventType == EventType.DoomAsteroidImpact);
         Assert.That(hit.Message, Does.Contain("by the impact winter").And.Contain("survive"));

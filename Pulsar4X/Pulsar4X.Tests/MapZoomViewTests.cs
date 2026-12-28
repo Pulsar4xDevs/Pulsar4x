@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
@@ -76,7 +77,7 @@ public class MapZoomViewTests
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 5).Game;
         var earth = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()).First(b => b.GetDefaultName() == "Earth");
         var pole = BodyOrientation.Pole(earth);
-        var orbit = earth.GetDataBlob<OrbitDB>();
+        if (!earth.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double SunUpAtPole(DateTime at)
         {
             var p = orbit.GetPosition(at);
@@ -93,10 +94,11 @@ public class MapZoomViewTests
     {
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 5).Game;
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDefaultName() == "Earth");
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+            .First(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.GetDefaultName() == "Earth");
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         var earth = info.PlanetEntity;
-        double r = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = massVolumeDB.RadiusInM;
         var now = colony.StarSysDateTime;
         var a = ColonySites.RelativePositionAt(colony, now)!.Value;
         var b = ColonySites.RelativePositionAt(colony, now.AddHours(6))!.Value;
@@ -104,9 +106,11 @@ public class MapZoomViewTests
         Assert.That(Math.Acos(Vector3.Dot(a, b) / (r * r)) / Deg, Is.GreaterThan(40), "a quarter day turns it a long way");
         // The map's marker: BodySpin with the projector's pole azimuth and the star's direction.
         var star = BodyOrientation.StarDirection(earth);
-        double tilt = earth.GetDataBlob<SystemBodyInfoDB>().AxialTilt * Deg;
+        if (!earth.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        double tilt = systemBodyInfoDB.AxialTilt * Deg;
         double az = BodyOrientation.PoleAzimuth(earth);
-        double spin = BodySpin.SpinAt(now, earth.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalSeconds, tilt, az, star.X, star.Y, star.Z);
+        if (!earth.TryGetDataBlob<SystemBodyInfoDB>(out var earthSystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        double spin = BodySpin.SpinAt(now, earthSystemBodyInfoDB.LengthOfDay.TotalSeconds, tilt, az, star.X, star.Y, star.Z);
         var marker = BodySpin.SiteDirection(info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value, spin, tilt, az);
         Assert.That((a / r - new Vector3(marker.x, marker.y, marker.z)).Length(), Is.LessThan(1e-9));
         var (pos, vel) = MoveMath.GetRelativeState(colony);
@@ -120,14 +124,14 @@ public class MapZoomViewTests
     {
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 5).Game;
         var bodies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()).ToList();
-        var saturn = bodies.First(b => b.GetDefaultName() == "Saturn").GetDataBlob<SystemBodyInfoDB>().Rings;
+        var saturn = (bodies.First(b => b.GetDefaultName() == "Saturn").TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).Rings;
         Assert.That(saturn, Is.Not.Null);
         Assert.That(saturn!.InnerM, Is.EqualTo(74_658_000).Within(1));
         Assert.That(saturn.TexturePath, Does.EndWith("saturn-rings.png"));
         Assert.That(System.IO.File.Exists(saturn.TexturePath), Is.True);
         foreach (var name in new[] { "Jupiter", "Uranus", "Neptune" })
-            Assert.That(bodies.First(b => b.GetDefaultName() == name).GetDataBlob<SystemBodyInfoDB>().Rings?.Bands.Count, Is.GreaterThan(0), name);
-        Assert.That(bodies.First(b => b.GetDefaultName() == "Earth").GetDataBlob<SystemBodyInfoDB>().Rings, Is.Null);
+            Assert.That((bodies.First(b => b.GetDefaultName() == name).TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB2) ? systemBodyInfoDB2 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).Rings?.Bands.Count, Is.GreaterThan(0), name);
+        Assert.That((bodies.First(b => b.GetDefaultName() == "Earth").TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB3) ? systemBodyInfoDB3 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).Rings, Is.Null);
 
         int ringed = Enumerable.Range(1, 400).Count(seed => BodyRings.Generated(seed, SurfaceStyle.GasGiant, 7e7) != null);
         Assert.That(ringed, Is.InRange(100, 180), "about a third of gas giants");

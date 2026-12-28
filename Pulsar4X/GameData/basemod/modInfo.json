@@ -15,6 +15,7 @@
     "TemplateFiles/industryTypes.json",
     "TemplateFiles/installations.json",
     "TemplateFiles/storage.json",
+    "TemplateFiles/hullsections.json",
     "TemplateFiles/materials.json",
     "TemplateFiles/minerals.json",
     "TemplateFiles/ordnance.json",
@@ -25,6 +26,8 @@
     "TemplateFiles/kinetics.json",
     "TemplateFiles/pointdefence.json",
     "systemGenSettings.json",
-    "asteroidInterior.json"
+    "asteroidInterior.json",
+    "groundCombat.json",
+    "groundKitTemplates.json"
   ]
 }

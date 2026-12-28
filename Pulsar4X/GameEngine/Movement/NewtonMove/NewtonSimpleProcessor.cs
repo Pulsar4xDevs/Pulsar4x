@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
@@ -61,13 +62,14 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         if (db.IsComplete || db.IsFailed)
             return;
 
-        Entity entity = db.OwningEntity;
-        var thrustdb = entity.GetDataBlob<NewtonThrustAbilityDB>();
-        var massdb = entity.GetDataBlob<MassVolumeDB>();
-        CargoDefinitionsLibrary cargoLib = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        Entity entity = db.OwningEntity!;
+        if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrustdb)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!entity.TryGetDataBlob<MassVolumeDB>(out var massdb)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        CargoDefinitionsLibrary cargoLib = factionInfoDB.Data.CargoGoods;
         var fuelType = cargoLib.GetAny(thrustdb.FuelType);
-        var storage = entity.GetDataBlob<CargoStorageDB>();
-        double fuelOnBoard = storage.GetMassStored(fuelType, false);
+        if (!entity.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double fuelOnBoard = storage.GetMassStored(fuelType!, false);
         double mass = massdb.MassTotal;
         double ve = thrustdb.ExhaustVelocity;
         double sgp = GeneralMath.StandardGravitationalParameter(mass + db.ParentMass);
@@ -108,7 +110,7 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         }
 
         db.FuelBurned += fuelThisTick;
-        CargoTransferProcessor.AddRemoveCargoMass(entity, fuelType, -fuelThisTick);
+        CargoTransferProcessor.AddRemoveCargoMass(entity, fuelType!, -fuelThisTick);
         db.LastProcessDateTime = toDateTime;
 
         double f = db.FuelBurned / db.FuelTotal;
@@ -141,7 +143,8 @@ public class NewtonSimpleProcessor : IHotloopProcessor
     {
         if (!entity.TryGetDataBlob<NewtonSimpleMoveDB>(out var db) || db.SOIParent == null)
             return;
-        double mass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double mass = massVolumeDB.MassTotal;
         Fail(db, entity, mass, at);
     }
 

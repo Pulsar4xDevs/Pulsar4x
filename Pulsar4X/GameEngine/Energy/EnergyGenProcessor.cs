@@ -12,7 +12,7 @@ namespace Pulsar4X.Energy
 
         public static void EnergyGen(Entity entity, DateTime atDateTime)
         {
-            EnergyGenAbilityDB _energyGenDB = entity.GetDataBlob<EnergyGenAbilityDB>();
+            if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var _energyGenDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
             // Lasers draw only while engaged: a target lost without an order is noticed here (LaserEngagement).
             LaserEngagement.RefreshAuxDemand(entity);
@@ -74,7 +74,7 @@ namespace Pulsar4X.Energy
         /// </summary>
         internal static void EnergyGenPulse(Entity entity, DateTime atDateTime)
         {
-            var db = entity.GetDataBlob<EnergyGenAbilityDB>();
+            if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             bool was = db.PulseUnclamped;
             db.PulseUnclamped = true;
             try

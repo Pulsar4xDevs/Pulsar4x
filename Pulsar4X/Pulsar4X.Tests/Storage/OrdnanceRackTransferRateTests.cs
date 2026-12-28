@@ -37,7 +37,8 @@ public class OrdnanceRackTransferRateTests
         new ModLoader().LoadScenario("Data/scenarios/expanse-flashpoint/scenarioInfo.json", _store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
         _faction = FactionFactory.CreateBasicFaction(game, "Racks", "RK", 0);
-        _data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _data = factionInfoDB.Data;
     }
 
     ComponentDesign Stock(string designId)
@@ -130,14 +131,15 @@ public class OrdnanceRackTransferRateTests
         Assert.That(rackRate, Is.EqualTo(100 / 3600.0).Within(1e-9));
 
         var ship = ShipFactory.CreateShip(DesignWith(kit, (rack, 2), (bay, 1)), kit.Faction, kit.Planet, "Rack and Bay");
-        var store = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(store.TransferRate, Is.EqualTo(2 * rackRate + bayTransfer.TransferRate_kgs).Within(1e-9));
         Assert.That(store.TransferRangeDv_mps, Is.EqualTo(Math.Max(100, bayTransfer.TransferRange_ms)));
         Assert.That(store.RateAt(50), Is.EqualTo(2 * rackRate + bayTransfer.TransferRate_kgs).Within(1e-9), "within the racks' 100 m/s: all of them");
         Assert.That(store.RateAt(400), Is.EqualTo(bayTransfer.TransferRate_kgs).Within(1e-9), "past the racks' range: the bay alone");
 
         var racksOnly = ShipFactory.CreateShip(DesignWith(kit, (rack, 2)), kit.Faction, kit.Planet, "Racks Only");
-        Assert.That(racksOnly.GetDataBlob<CargoStorageDB>().TransferRate, Is.EqualTo(2 * rackRate).Within(1e-9), "0.056 kg/s, not 200");
+        if (!racksOnly.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.TransferRate, Is.EqualTo(2 * rackRate).Within(1e-9), "0.056 kg/s, not 200");
     }
 
     [Test]
@@ -156,8 +158,9 @@ public class OrdnanceRackTransferRateTests
         Assume.That(ShipCrew.WorkRate(loader), Is.EqualTo(1), "a full crew");
         var missile = kit.Missile("rack-rate-missile", 2, (kit.Srb(), 2), (kit.Explosive(), 1));
         CargoTransferProcessor.AddStartingCount(supplier, missile, 3);
-        var loaderStore = loader.GetDataBlob<CargoStorageDB>();
-        Assume.That(supplier.GetDataBlob<CargoStorageDB>().GetUnitsStored(missile, false), Is.EqualTo(3));
+        if (!loader.TryGetDataBlob<CargoStorageDB>(out var loaderStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!supplier.TryGetDataBlob<CargoStorageDB>(out var supplierCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assume.That(supplierCargoStorageDB.GetUnitsStored(missile, false), Is.EqualTo(3));
 
         double rate = loaderStore.TransferRate;
         Assert.That(rate, Is.EqualTo(2 * 100 / 3600.0).Within(1e-9));

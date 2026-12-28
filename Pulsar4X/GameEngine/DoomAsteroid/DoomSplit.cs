@@ -36,12 +36,13 @@ public static class DoomSplit
     /// </summary>
     public static DoomSplitOutcome Spawn(Entity parent, AsteroidSplitResult result, DateTime at)
     {
-        var doom = parent.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!parent.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var game = parent.Manager!.Game;
         var s = AsteroidInteriorGenerator.Settings(game);
-        var orbit = parent.GetDataBlob<OrbitDB>();
+        if (!parent.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var star = orbit.Parent!;
-        double starMass = star.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!star.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double starMass = massVolumeDB.MassDry;
         var r0 = OrbitMath.GetPosition(orbit, at);
         var v0 = OrbitMath.InstantaneousOrbitalVelocityVector_m(orbit, at);
         var x = Vector3.Normalise(v0);
@@ -59,10 +60,10 @@ public static class DoomSplit
 
         // The cap over every tracked piece: the new ones and those already out there compete by mass.
         var others = parent.Manager.GetAllEntitiesWithDataBlob<DoomFragmentDB>()
-            .Where(e => e.Id != parent.Id && e.GetDataBlob<DoomsdayAsteroidDB>().State is DoomAsteroidState.Inbound or DoomAsteroidState.Deflected)
+            .Where(e => e.Id != parent.Id && (e.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).State is DoomAsteroidState.Inbound or DoomAsteroidState.Deflected)
             .ToList();
         var candidates = result.Fragments.Select(f => (Mass: f.MassKg, Fragment: (Fragment?)f, Existing: (Entity?)null))
-            .Concat(others.Select(e => (Mass: e.GetDataBlob<DoomsdayAsteroidDB>().MassKg, Fragment: (Fragment?)null, Existing: (Entity?)e)))
+            .Concat(others.Select(e => (Mass: (e.TryGetDataBlob<DoomsdayAsteroidDB>(out var eDoomsdayAsteroidDB) ? eDoomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).MassKg, Fragment: (Fragment?)null, Existing: (Entity?)e)))
             .OrderByDescending(c => c.Mass)
             .ToList();
         int cap = Math.Max(1, s.MaxTrackedPieces);
@@ -77,7 +78,7 @@ public static class DoomSplit
         var kept = candidates.Take(cap).Where(c => c.Fragment != null).Select(c => c.Fragment!).ToList();
 
         string baseName = parent.GetDefaultName();
-        var targetOrbit = parent.Manager.TryGetEntityById(doom.TargetBodyId, out var target) ? target.GetDataBlob<OrbitDB>() : null;
+        var targetOrbit = parent.Manager.TryGetEntityById(doom.TargetBodyId, out var target) ? (target.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB))) : null;
         double targetRadius = DoomAsteroidDamage.TargetRadiusM(doom);
         double targetEscape = target != null && target.TryGetDataBlob<MassVolumeDB>(out var tmv) && tmv.RadiusInM > 0
             ? Math.Sqrt(2 * GeneralMath.StandardGravitationalParameter(tmv.MassDry) / tmv.RadiusInM) : 0;

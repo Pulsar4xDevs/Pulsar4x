@@ -76,29 +76,5 @@ namespace Pulsar4X.Tests
             Assert.That(MarketTabDisplay.OffersAppraise(compare: false, ""), Is.False);
             Assert.That(MarketTabDisplay.OffersAppraise(compare: false, null!), Is.False);
         }
-
-        [Test]
-        public void ProductionHaveNeed_AndStockOnHand()
-        {
-            Assert.That(ColonyProductionDisplay.HaveNeedText(5, 12), Is.EqualTo("Have 5, need 12"));
-            Assert.That(ColonyProductionDisplay.HaveNeedText(0, 1000), Is.EqualTo("Have 0, need 1,000"));
-            var storage = new CargoStorageView(0, 0, 0)
-            {
-                Stores = new[]
-                {
-                    new CargoTypeStoreView("bulk", "Bulk", 1, 1)
-                    {
-                        Items = new[]
-                        {
-                            new CargoItemView(1, "Iron Ore", "mineral", "", 40, 0, 0, 0, 0, 0, 0, false),
-                            new CargoItemView(2, "Steel", "material", "", 7, 0, 0, 0, 0, 0, 0, false),
-                        },
-                    },
-                },
-            };
-            Assert.That(ColonyProductionDisplay.StockOnHand(storage, "Iron Ore"), Is.EqualTo(40));
-            Assert.That(ColonyProductionDisplay.StockOnHand(storage, "Water"), Is.EqualTo(0));
-            Assert.That(ColonyProductionDisplay.StockOnHand(null, "Iron Ore"), Is.EqualTo(0));
-        }
     }
 }

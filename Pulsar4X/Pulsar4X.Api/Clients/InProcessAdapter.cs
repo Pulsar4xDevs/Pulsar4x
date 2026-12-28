@@ -102,6 +102,9 @@ public sealed class InProcessAdapter : IGameClient
         return _server.GetProfitHints(Session, colonyId);
     }
 
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId)
+        => IsConnected ? _server.GetGoodInfo(Session, goodId, placeId) : null;
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)
@@ -115,6 +118,24 @@ public sealed class InProcessAdapter : IGameClient
             return DeltaVMapView.None(systemId ?? "", "not connected");
         return _server.PreviewDeltaVMap(Session, systemId);
     }
+
+    public GroundForcesView GetGroundForces()
+        => IsConnected ? _server.GetGroundForces(Session) : GroundForcesView.None("not connected");
+
+    public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
+        => IsConnected ? _server.PreviewGroundDesign(Session, design) : GroundDesignStats.None("not connected");
+
+    public GroundKitStats PreviewGroundKit(GroundKitSpec kit)
+        => IsConnected ? _server.PreviewGroundKit(Session, kit) : GroundKitStats.None("not connected");
+
+    public GroundClashView GetGroundClash(int battleId, int clash)
+        => IsConnected ? _server.GetGroundClash(Session, battleId, clash) : GroundClashView.None(battleId, clash, "not connected");
+
+    public GroundInteriorView GetGroundInterior(int colonyId)
+        => IsConnected ? _server.GetGroundInterior(Session, colonyId) : GroundInteriorView.None(colonyId, "not connected");
+
+    public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
+        => IsConnected ? _server.ReplayGroundHit(Session, battleId, clash, hitEvent) : GroundHitView.None(battleId, clash, hitEvent, "not connected");
 
     public ShipMapModel? GetShipModel(int shipId)
         => IsConnected ? _server.GetShipModel(Session, shipId) : null;
@@ -196,6 +217,7 @@ public sealed class InProcessAdapter : IGameClient
 
             case GameEventType.CommandersChanged:
                 if (evt.Commanders != null) galaxy.SetCommanders(evt.Commanders);
+                if (evt.FreeAgents != null) galaxy.SetFreeAgents(evt.FreeAgents);
                 return;
 
             case GameEventType.StancesChanged:

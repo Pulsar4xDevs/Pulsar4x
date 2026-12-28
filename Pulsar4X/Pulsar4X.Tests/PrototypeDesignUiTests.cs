@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Components;
@@ -44,11 +45,12 @@ public class PrototypeDesignUiTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("fuel-tank");
 
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var design = new ComponentDesigner(info.Data.ComponentTemplates["fuel-tank"], info.Data,
-            faction.GetDataBlob<FactionTechDB>(), "prototype-tank-" + Guid.NewGuid().ToString("N"))
+            factionTechDB, "prototype-tank-" + Guid.NewGuid().ToString("N"))
         {
             Name = "Prototype Tank",
         }.CreateDesign(faction);

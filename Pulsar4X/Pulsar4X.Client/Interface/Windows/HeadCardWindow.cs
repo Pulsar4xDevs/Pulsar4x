@@ -21,9 +21,9 @@ public sealed class HeadCardWindow : UniquePulsarGuiWindow<HeadCardWindow>
 
     internal static HeadCardWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<HeadCardWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<HeadCardWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new HeadCardWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new HeadCardWindow());
     }
 
     /// <summary>
@@ -35,7 +35,7 @@ public sealed class HeadCardWindow : UniquePulsarGuiWindow<HeadCardWindow>
         if (holderId < 0)
             return;
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(HeadCardUi.ClickTooltip);
+            PlainText.Tooltip(HeadCardUi.ClickTooltip);
         if (ImGui.IsItemClicked())
         {
             var window = GetInstance();
@@ -79,7 +79,7 @@ public sealed class HeadCardWindow : UniquePulsarGuiWindow<HeadCardWindow>
             if (person != null)
                 DisplayHelpers.PersonCard(_uiState, person, galaxy.Time.GameDateTime, PortraitRenderer.LargeSize);
             else
-                ImGui.TextColored(Styles.DescriptiveColor,
+                PlainText.Colored(Styles.DescriptiveColor,
                     HeadCardUi.HolderId(view, target.Seat) < 0 ? HeadCardUi.VacantText : HeadCardUi.NotInRosterText);
 
             ImGui.NewLine();

@@ -26,6 +26,11 @@ public sealed record SlotPlacement
     /// </summary>
     public bool Held { get; init; }
     /// <summary>
+    /// Ship designer 1224: a copy of a part inside the armour that the player stood side by side with its other copies, port and
+    /// starboard of the centreline, instead of in decks on it (the designer's Arrangement switch). A re-layout keeps the choice.
+    /// </summary>
+    public bool SideBySide { get; init; }
+    /// <summary>
     /// Designer overhaul (Q5, free angles for outer parts): a further turn, degrees counter-clockwise, on top of
     /// <see cref="RotationDeg"/>, within -45..45. The part's whole angle is <see cref="AngleDeg"/>. <see cref="RectM"/> stays the
     /// quarter-turned box the part is measured by; views and the 3D solids turn the part by the tilt about its centre.
@@ -85,6 +90,15 @@ public sealed record SlotPlacement
 
     /// <summary>Job mount-roll-thirds-1220: how far a spine part reaches out from its root: its <see cref="SpanM"/> at an angle, its height straight up or down.</summary>
     public double Span => RadialDeg != null ? SpanM : HeightM;
+
+    /// <summary>
+    /// On a ship built from hull sections (<see cref="Pulsar4X.Ships.Hulls.HullAssembly"/>): where the part stands and which way it faces, exactly;
+    /// <see cref="RectM"/>, <see cref="ZM"/> and <see cref="HeightM"/> are then the box round it. Null for every other layout.
+    /// </summary>
+    public Pulsar4X.Api.ShipHullPose? Pose { get; init; }
+
+    /// <summary>With a <see cref="Pose"/>: the size the part is built to when it is not its own, as inside a hull section. Null: its own.</summary>
+    public Pulsar4X.Ships.Hulls.HullFit? Fit { get; init; }
 
     /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
     public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)

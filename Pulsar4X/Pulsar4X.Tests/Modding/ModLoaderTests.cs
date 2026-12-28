@@ -8,10 +8,11 @@ namespace Pulsar4X.Tests
 {
     [TestFixture]
     [Description("Tests the ModLoader class")]
+    [Category("FastCheck")]
     internal class ModLoaderTests
     {
-        ModLoader _modLoader;
-        ModDataStore _modDataStore;
+        ModLoader _modLoader = null!;
+        ModDataStore _modDataStore = null!;
 
         [SetUp]
         public void Setup()

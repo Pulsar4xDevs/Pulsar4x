@@ -3,10 +3,11 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-2k",
-      "Name": "Alcuberi-White 2k",
+      "Name": "Alcuberi-White 880",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
-        { "Key": "Mass", "Value": 2000 }
+        { "Key": "Mass", "Value": 880 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
       ]
     }
   },
@@ -14,10 +15,23 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-500",
-      "Name": "Alcuberi-White 500",
+      "Name": "Alcuberi-White 250",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
-        { "Key": "Mass", "Value": 500 }
+        { "Key": "Mass", "Value": 250 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-alcubierre-330",
+      "Name": "Alcuberi-White 330",
+      "TemplateId": "alcubierre-warp-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 330 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
       ]
     }
   },
@@ -122,6 +136,186 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-hull-body-9-6",
+      "Name": "Hull Section 9 m x 6 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 6
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-9-12",
+      "Name": "Hull Section 9 m x 12 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-9-24",
+      "Name": "Hull Section 9 m x 24 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-9-60",
+      "Name": "Hull Section 9 m x 60 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 60
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-12-12",
+      "Name": "Hull Section 12 m x 12 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-12-24",
+      "Name": "Hull Section 12 m x 24 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-body-18-24",
+      "Name": "Hull Section 18 m x 24 m",
+      "TemplateId": "hull-body",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 18
+        },
+        {
+          "Key": "Length",
+          "Value": 24
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-9",
+      "Name": "Nose Cone 9 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 9
+        },
+        {
+          "Key": "Length",
+          "Value": 9
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-12",
+      "Name": "Nose Cone 12 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 12
+        },
+        {
+          "Key": "Length",
+          "Value": 12
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-nose-18",
+      "Name": "Nose Cone 18 m",
+      "TemplateId": "hull-nose",
+      "Properties": [
+        {
+          "Key": "Diameter",
+          "Value": 18
+        },
+        {
+          "Key": "Length",
+          "Value": 18
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-crew-quarters-1",
       "Name": "Crew Bunk 1",
       "TemplateId": "crew-quarters",
@@ -208,7 +402,7 @@
       "TemplateId": "spaceport",
       "Properties": [
         { "Key": "Launch Pads", "Value": 4 },
-        { "Key": "Launch Vehicle", "Value": 2 }
+        { "Key": "Rated Delta-v", "Value": 14000 }
       ]
     }
   },
@@ -335,19 +529,13 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office",
-      "Name": "Prefab Logistics Office",
-      "TemplateId": "logistics-office"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-logistics-office-trade",
-      "Name": "Prefab Trade Logistics Office",
-      "TemplateId": "logistics-office",
+      "UniqueId": "default-design-colony-admin-prefab",
+      "Name": "Prefab Colony Admin",
+      "TemplateId": "admin-complex-prefab",
       "Properties": [
-        { "Key": "Logistic Capacity", "Value": 5 }
+        { "Key": "Logistic Capacity", "Value": 2 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },
@@ -551,6 +739,28 @@
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 7000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-10t",
+      "Name": "122kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 10000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-74t",
+      "Name": "1.64MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 74000 }
       ]
     }
   },
@@ -762,19 +972,52 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office-site",
-      "Name": "Logistics Office",
-      "TemplateId": "logistics-office-site"
+      "UniqueId": "default-design-city-hall",
+      "Name": "City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 20 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-city-hall",
-      "Name": "City Hall",
+      "UniqueId": "default-design-city-hall-bloc",
+      "Name": "Bloc City Hall",
       "TemplateId": "admin-complex",
       "Properties": [
-        { "Key": "Office Space", "Value": 1000 }
+        { "Key": "Logistic Capacity", "Value": 20 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-outpost",
+      "Name": "Outpost City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 10 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-company",
+      "Name": "Company City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 5 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },
@@ -799,6 +1042,48 @@
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 50 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-2",
+      "Name": "Solar Array (2 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 2 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-3",
+      "Name": "Solar Array (3 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 3 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-4",
+      "Name": "Solar Array (4 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 4 },
         { "Key": "Ideal Absorption Wavelength", "Value": 479 },
         { "Key": "Bandwidth", "Value": 150 }
       ]
@@ -845,8 +1130,7 @@
       "Name": "Ship Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -857,8 +1141,7 @@
       "Name": "Ship Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -869,8 +1152,7 @@
       "Name": "Fleet Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 2 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 2 }
       ]
     }
   },
@@ -879,10 +1161,10 @@
     "Payload": {
       "UniqueId": "default-design-flag-bridge-well",
       "Name": "Flag Bridge",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 1 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 1 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -891,10 +1173,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-system",
       "Name": "Fleet CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 2 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 2 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -903,10 +1185,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-sector",
       "Name": "Sector CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 3 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 3 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -921,6 +1203,18 @@
         { "Key": "Class Length", "Value": 12 },
         { "Key": "Crew Seats", "Value": 200 },
         { "Key": "Crew Course Length", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ground-training-base",
+      "Name": "Ground Training Base",
+      "TemplateId": "ground-training-base",
+      "Properties": [
+        { "Key": "Training Places", "Value": 200 },
+        { "Key": "Course Length", "Value": 1 }
       ]
     }
   },
@@ -1416,6 +1710,419 @@
       "TemplateId": "seabed-survey-station",
       "Properties": [
         { "Key": "Survey Speed", "Value": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-site",
+      "Name": "Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works",
+      "Name": "Prefab Water Works",
+      "TemplateId": "water-works",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ice-harvester",
+      "Name": "Prefab Ice Harvester",
+      "TemplateId": "ice-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 20 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-moisture-harvester",
+      "Name": "Atmospheric Moisture Harvester",
+      "TemplateId": "moisture-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment",
+      "Name": "Waste Water Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-small",
+      "Name": "Small Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-town",
+      "Name": "Town Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 40000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-luna",
+      "Name": "Luna Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 60000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-warehouse-luna",
+      "Name": "Luna Warehouse",
+      "TemplateId": "warehouse-site",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 60000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-city",
+      "Name": "City Treatment Works",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-city",
+      "Name": "City Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-farm-city",
+      "Name": "City Farms",
+      "TemplateId": "farm-site",
+      "Properties": [
+        { "Key": "Size", "Value": 1500000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-landfill",
+      "Name": "Dump 50 kt",
+      "TemplateId": "landfill",
+      "Properties": [
+        { "Key": "Capacity", "Value": 50000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank",
+      "Name": "Fluid Tank 100",
+      "TemplateId": "fluid-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm",
+      "Name": "Fluid Tank Farm 100",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-5000",
+      "Name": "Fluid Tank Farm 5,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-8000",
+      "Name": "Fluid Tank Farm 8,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 8000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-15000",
+      "Name": "Fluid Tank Farm 15,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 15000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-40000",
+      "Name": "Fluid Tank Farm 40,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 40000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank-farm-96000",
+      "Name": "Fluid Tank Farm 96,000",
+      "TemplateId": "fluid-tank-farm",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 96000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-recycler",
+      "Name": "Recycler",
+      "TemplateId": "recycler",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-atmosphere-processor",
+      "Name": "Atmosphere Processor",
+      "TemplateId": "atmosphere-processor",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 50000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-smelter-foundry",
+      "Name": "Smelter & Foundry",
+      "TemplateId": "smelter-foundry",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-chemical-plant",
+      "Name": "Chemical & Propellant Plant",
+      "TemplateId": "chemical-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-electronics-fab",
+      "Name": "Electronics Fab",
+      "TemplateId": "electronics-fab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-advanced-recycler",
+      "Name": "Advanced Recycler",
+      "TemplateId": "advanced-recycler",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-precision-works",
+      "Name": "Precision Works",
+      "TemplateId": "precision-works",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hydroponics",
+      "Name": "Hydroponics Hall",
+      "TemplateId": "hydroponics",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-bio-lab",
+      "Name": "Bio-lab",
+      "TemplateId": "bio-lab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-construction-yard",
+      "Name": "Construction Yard",
+      "TemplateId": "construction-yard",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-munitions-plant",
+      "Name": "Munitions Plant",
+      "TemplateId": "munitions-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-zero-g-module",
+      "Name": "Zero-G Module",
+      "TemplateId": "zero-g-module",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "TemplateId": "orbital-drydock",
+      "Properties": [
+        {
+          "Key": "Slip Size",
+          "Value": 340000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-towing-rig-5000",
+      "Name": "Towing Rig 5000 t",
+      "TemplateId": "towing-rig",
+      "Properties": [
+        {
+          "Key": "Tow Rating",
+          "Value": 5000
+        }
       ]
     }
   }

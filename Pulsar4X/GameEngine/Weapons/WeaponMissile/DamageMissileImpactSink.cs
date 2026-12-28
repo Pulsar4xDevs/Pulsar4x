@@ -83,7 +83,7 @@ namespace Pulsar4X.Weapons
         /// </summary>
         void Intercept(MissileDetonationResult result, Entity target)
         {
-            var guidance = target.GetDataBlob<MissileGuidanceDB>();
+            if (!target.TryGetDataBlob<MissileGuidanceDB>(out var guidance)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
             int count = target.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
             double mass = target.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.MassTotal : 0;
             double hitsToKill = 0;
@@ -174,6 +174,16 @@ namespace Pulsar4X.Weapons
             if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var flown) && flown.IsValid
                 && flown.TryGetDataBlob<MissileGuidanceDB>(out var g) && g.GroundAttack)
                 (aim, sigma) = (g.AimSlotId, GroundAttackGuidance.SpreadM(g.GroundMissM, g.GroundAccuracyM));
+            if (GroundStrike.IsBattle(colony))
+            {
+                if (flown == null || !flown.IsValid)
+                    return;
+                string weapon = MissileDamage.DesignOf(flown)?.Name ?? "missile";
+                var profile = flown.TryGetDataBlob<MissileGuidanceDB>(out var aimed) ? aimed.BattleProfile : default;
+                GroundCombat.BattleStrikes.LandMissiles(colony, flown.FactionOwnerID, weapon, events, Math.Max(1, result.MissileCount), sigma, profile, approach, result.DetonationTime);
+                ShipCombatLog.NoteMissileReport(flown, $"came down on {ShipCombatLog.TargetNameForLauncher(flown, colony)}{Landing(approach.MissileFall)}{(events.Count == 0 ? ", nothing reached the ground" : "")}.", result.DetonationTime);
+                return;
+            }
             ColonyStrikeOutcome? outcome = events.Count > 0
                 ? GroundStrike.Land(colony, events, aim, sigma, attacker, Source(result), result.DetonationTime, approach)
                 : null;
@@ -211,7 +221,8 @@ namespace Pulsar4X.Weapons
                 || !missile.TryGetDataBlob<ComponentInstancesDB>(out var parts) || !missile.TryGetDataBlob<MissileGuidanceDB>(out var guidance))
                 return approach;
             // A salvo's mass and fuel are one missile's (MissileProcessor.CreateMissile, NewtonianMovementProcessor).
-            double mass = missile.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!missile.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = massVolumeDB.MassTotal;
             double fuel = 0, thrust = 0, exhaust = 0;
             if (missile.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var motor))
             {

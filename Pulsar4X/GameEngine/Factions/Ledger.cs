@@ -16,6 +16,8 @@ public enum TransactionCategory
     /// <summary>Multi-faction phase 6: staff pay (own staff and contract staff), billed with crew wages on the 1st;
     /// a bloc's share of contract staff wages is booked to it as income under this category.</summary>
     StaffWages,
+    /// <summary>Standing army pay: accrued daily per active soldier (+25% billeting surcharge over base housing capacity), billed on the 1st.</summary>
+    ArmyWages,
     /// <summary>Multi-faction phase 6: a bloc's tax income, booked on the 1st for the month before.</summary>
     Tax,
     /// <summary>Multi-faction phase 8: the transfer fee for trained crew bought on (or sold on) a crew market.</summary>

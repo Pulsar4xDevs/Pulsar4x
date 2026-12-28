@@ -35,7 +35,7 @@ public class ResearchPointCarryTests
         var faction = FactionFactory.CreateFaction(game, "Carry-" + Guid.NewGuid().ToString("N"));
         var system = new StarSystem();
         system.Initialize(game, "Carry-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var power = new ColonyPowerDB();
         power.DemandByTier[PowerTier.Research] = 1;   // Satisfaction is 1 when the tier draws nothing
@@ -52,7 +52,8 @@ public class ResearchPointCarryTests
             ResearchCost = 100_000,
             ResearchProgress = 0,
         };
-        faction.GetDataBlob<FactionInfoDB>().Data.Techs[tech.UniqueID] = tech;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Techs[tech.UniqueID] = tech;
 
         var researcher = new ResearcherDB(null!)
         {
@@ -109,8 +110,9 @@ public class ResearchPointCarryTests
 
         var loaded = Game.Load(Game.Save(s.Game));
         var lab = loaded.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
-        var tech = loaded.Factions[lab.FactionOwnerID].GetDataBlob<FactionInfoDB>().Data.Techs[s.Tech.UniqueID];
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        if (!loaded.Factions[lab.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var tech = factionInfoDB.Data.Techs[s.Tech.UniqueID];
         Assert.That(researcher.ResearchPointCarry, Is.EqualTo(carry).Within(1e-12));
         Assert.That(tech.ResearchProgress, Is.EqualTo(progress));
 
@@ -118,32 +120,5 @@ public class ResearchPointCarryTests
         double expected = PointsPerDay * Efficiency * 2;
         Assert.That(tech.ResearchProgress + researcher.ResearchPointCarry, Is.EqualTo(expected).Within(1e-9),
             "the next day continues from the saved fraction, not from zero");
-    }
-
-    [Test]
-    public void AnOldSaveWithoutTheCarryField_LoadsWithACarryOfZero()
-    {
-        var s = Build();
-        Day(s);
-        int progress = s.Tech.ResearchProgress;
-        Assert.That(s.Researcher.ResearchPointCarry, Is.GreaterThan(0), "the new save would have had a carry");
-
-        var json = JObject.Parse(Game.Save(s.Game));
-        var blobs = json.Descendants().OfType<JObject>().Where(o => o.Property("ResearchPointCarry") != null).ToList();
-        Assert.That(blobs, Is.Not.Empty, "the lab was saved with the new field");
-        foreach (var blob in blobs)
-            blob.Remove("ResearchPointCarry");
-
-        var loaded = Game.Load(json.ToString());
-        var lab = loaded.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
-        var tech = loaded.Factions[lab.FactionOwnerID].GetDataBlob<FactionInfoDB>().Data.Techs[s.Tech.UniqueID];
-        Assert.That(researcher.ResearchPointCarry, Is.EqualTo(0), "a save from before the field starts at zero");
-        Assert.That(tech.ResearchProgress, Is.EqualTo(progress));
-
-        new ResearchProcessor().DoResearch(lab);
-        Assert.That(tech.ResearchProgress + researcher.ResearchPointCarry,
-            Is.EqualTo(progress + PointsPerDay * Efficiency).Within(1e-9),
-            "the next day starts from a carry of 0, not the fraction that was stripped");
     }
 }

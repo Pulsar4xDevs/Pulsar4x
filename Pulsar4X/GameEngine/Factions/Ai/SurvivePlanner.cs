@@ -7,6 +7,7 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
+using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
@@ -38,7 +39,7 @@ namespace Pulsar4X.Factions.Ai
             => ctx.Situation.LabCostPerMonth > 0 && ctx.Situation.RunwayWithLabs < ctx.Profile.LabRunwayMonths;
 
         static IEnumerable<ColonySituation> ShortColonies(FactionAiContext ctx)
-            => ctx.Situation.Colonies.Where(c => !c.SelfSupplied && c.People > 0 && c.SupplyDays < ctx.Profile.FoodWaterDays);
+            => ctx.Situation.Colonies.Where(c => !c.Habitable && c.People > 0 && c.SupplyDays < FactionMemory.FoodWaterDays(ctx, c.Colony));
 
         public void Plan(FactionAiContext ctx)
         {
@@ -62,7 +63,7 @@ namespace Pulsar4X.Factions.Ai
                 };
                 foreach (var (cargo, days) in needs.OrderBy(n => n.Days))
                 {
-                    if (days < ctx.Profile.FoodWaterDays)
+                    if (days < FactionMemory.FoodWaterDays(ctx, colony.Colony))
                         Feed(ctx, colony, cargo, days, colony);
                 }
             }
@@ -109,7 +110,7 @@ namespace Pulsar4X.Factions.Ai
             var s = ctx.Situation;
             decimal net = s.IncomePerMonth - s.OtherSpendPerMonth - s.LabCostPerMonth;
             var running = s.Labs
-                .Select(l => (Lab: l, Db: l.GetDataBlob<ResearcherDB>()))
+                .Select(l => (Lab: l, Db: l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))))
                 .Where(l => l.Db.TechQueue.TryPeek(out _))
                 .OrderByDescending(l => l.Db.CostPerDay.GetValue())
                 .ThenBy(l => l.Lab.Id)
@@ -145,7 +146,7 @@ namespace Pulsar4X.Factions.Ai
             foreach (var ship in ctx.Situation.Ships)
             {
                 if (!ship.TryGetDataBlob<GoalsDB>(out var goals) || (goals.GivenGoal ?? goals.ActiveGoal) is not { } goal
-                    || goal.Type != GoalType.Trade || goal.DestEntityId != colony.Id)
+                    || goal.Type != GoalType.Trade || goal.DestEntityId != colony.Id || goal.SelfChosen)
                     continue;
                 if (goal.CargoId == goodId)
                 {
@@ -159,16 +160,34 @@ namespace Pulsar4X.Factions.Ai
                     switchable = ship;
             }
 
-            var seller = CheapestSeller(ctx, colony, goodId);
-            if (seller == null)
+            var sellers = Sellers(ctx, colony, goodId);
+            if (sellers.Count == 0)
             {
                 ctx.Note("no seller", $"{goodId} for {colony.GetDefaultName()}: nobody in the system lists it ({days:0} days left)", colony.Id);
                 return;
             }
-            var freighter = ctx.Situation.Ships.FirstOrDefault(sh => IsIdleHauler(sh)) ?? switchable;
-            if (freighter == null)
+            if (!LocalConstructionProcessor.TryResolve(ctx.Info, goodId, out var good))
+                return;
+            var haulers = ctx.Situation.Ships.Where(sh => IsIdleHauler(sh, good.CargoTypeID)).ToList();
+            if (switchable != null)
+                haulers.Add(switchable);
+            if (haulers.Count == 0)
             {
                 ctx.Note("no freighter", $"{goodId} for {colony.GetDefaultName()}: no idle ship with a hold ({days:0} days left)", colony.Id);
+                return;
+            }
+            // The cheapest seller some ship has not just failed to buy from.
+            Entity? seller = null, freighter = null;
+            foreach (var candidate in sellers)
+            {
+                seller = candidate;
+                freighter = haulers.FirstOrDefault(sh => !GoalMemory.AvoidsRoute(sh, candidate.Id, colony.Id, goodId, ctx.Now));
+                if (freighter != null)
+                    break;
+            }
+            if (seller == null || freighter == null)
+            {
+                ctx.Note("wait", $"{goodId} for {colony.GetDefaultName()}: every run a ship could make has just failed ({days:0} days left)", colony.Id);
                 return;
             }
             ctx.Issue(freighter, new TradePairCommand(freighter.Id, seller.Id, colony.Id, goodId),
@@ -176,34 +195,35 @@ namespace Pulsar4X.Factions.Ai
                 key: "feed:" + colony.Id + ":" + goodId + ":" + freighter.Id);
         }
 
-        internal static bool IsIdleHauler(Entity ship)
+        /// <summary>
+        /// A captained, unarmed, idle ship with a store for <paramref name="cargoTypeId"/>. A ship with only a fuel tank (a reaction-drive
+        /// belt miner) has storage but no room for food or water, so it is not a hauler.
+        /// </summary>
+        internal static bool IsIdleHauler(Entity ship, string cargoTypeId)
         {
-            if (!ship.HasDataBlob<CargoStorageDB>() || ship.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>())
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var storage) || !storage.TypeStores.ContainsKey(cargoTypeId)
+                || ship.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>())
                 return false;
             if (!ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info) || info.CommanderID < 0)
                 return false;
             return FactionAiTools.IsIdle(ship);
         }
 
-        static Entity? CheapestSeller(FactionAiContext ctx, Entity buyer, string goodId)
+        /// <summary>The colonies in reach that list the good, cheapest first.</summary>
+        static List<Entity> Sellers(FactionAiContext ctx, Entity buyer, string goodId)
         {
+            var sellers = new List<(Entity Colony, decimal Ask)>();
             if (buyer.Manager is not StarSystem system)
-                return null;
-            Entity? best = null;
-            decimal bestAsk = 0;
+                return new List<Entity>();
             foreach (var seller in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().OrderBy(c => c.Id))
             {
                 if (seller.Id == buyer.Id || !FactionStanceRules.CanTrade(ctx.Game, ctx.Faction.Id, seller.FactionOwnerID))
                     continue;
                 if (!MarketBook.TryGet(seller, goodId, out var sell) || sell.Relocation || sell.SellQuantity <= 0 || sell.Ask <= 0)
                     continue;
-                if (best == null || sell.Ask < bestAsk)
-                {
-                    best = seller;
-                    bestAsk = sell.Ask;
-                }
+                sellers.Add((seller, sell.Ask));
             }
-            return best;
+            return sellers.OrderBy(s => s.Ask).Select(s => s.Colony).ToList();
         }
     }
 }

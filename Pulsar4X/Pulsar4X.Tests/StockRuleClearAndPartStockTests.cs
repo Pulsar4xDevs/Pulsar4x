@@ -47,16 +47,16 @@ public class StockRuleClearAndPartStockTests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         // A player start has no heads: these tests run with an industry head.
         var ines = CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Ines", 1, CommanderTypes.Civilian));
         Assert.That(IndustrySeat.Seat(_earth, ines, _earth.StarSysDateTime), Is.Null);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Storage => _earth.GetDataBlob<CargoStorageDB>();
-    IndustryAbilityDB Industry => _earth.GetDataBlob<IndustryAbilityDB>();
-    ColonyMarketPolicyDB Policy => _earth.GetDataBlob<ColonyMarketPolicyDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    CargoStorageDB Storage => _earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
+    IndustryAbilityDB Industry => _earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+    ColonyMarketPolicyDB Policy => _earth.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
     ICargoable Good(string id) => Info.Data.CargoGoods.GetAny(id)!;
 
     void MarketPass() => AgentProcessor.AssignGoal(_earth, new Goal(GoalType.OfferStock));
@@ -171,11 +171,13 @@ public class StockRuleClearAndPartStockTests
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var jobs = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs);
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var earthIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var jobs = earthIndustryAbilityDB.ProductionLines.Values.SelectMany(l => l.Jobs);
         Assert.That(jobs.Single(j => j.JobID == job.JobID).StockRuleCargoId, Is.EqualTo(id));
 
         Assert.That(StockRules.Clear(earth, id), Is.EqualTo(1));
-        Assert.That(earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs).Any(j => j.JobID == job.JobID), Is.False);
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(industryAbilityDB.ProductionLines.Values.SelectMany(l => l.Jobs).Any(j => j.JobID == job.JobID), Is.False);
     }
 
     /// <summary>A part design Earth's warehouse can hold, with two stacked units and two loose instances, one claimed by a refit.</summary>
@@ -207,7 +209,8 @@ public class StockRuleClearAndPartStockTests
         SeatMarketHead();
         // The start colony's own listings already fill its office (20 of 20), and a full book rejects a new item.
         // Capacity is not what this test checks: start from an empty book.
-        foreach (var id in _earth.GetDataBlob<LogiBaseDB>().Listings.Keys.ToList())
+        if (!_earth.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        foreach (var id in logiBaseDB.Listings.Keys.ToList())
             MarketBook.RemoveListing(_earth, id);
         Policy.Rows.Clear();
         Assert.That(StockRules.Set(_earth, design.UniqueID, null, 0), Is.Null);

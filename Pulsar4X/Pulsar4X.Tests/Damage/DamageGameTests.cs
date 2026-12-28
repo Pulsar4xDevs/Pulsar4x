@@ -39,10 +39,10 @@ public class DamageGameTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
     }
 
     [SetUp]
@@ -56,7 +56,7 @@ public class DamageGameTests
 
     Entity NewShip(Entity? owner = null) => ShipFactory.CreateShip(_design, owner ?? _faction, _planet, "Damage Test");
 
-    static ComponentInstancesDB Parts(Entity ship) => ship.GetDataBlob<ComponentInstancesDB>();
+    static ComponentInstancesDB Parts(Entity ship) => ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
     [Test]
     public void ABuiltShip_HasEveryComponentBySlot_WithDesignRowIds()
@@ -354,7 +354,7 @@ public class DamageGameTests
             _game.Damage.ResolveAndApply(unseen, new DamageEvent[] { hit });
             Assert.That(store.Count, Is.EqualTo(1));
 
-            unseen.Manager.GetSensorContacts(_faction.Id).AddContact(new SensorContact(_faction, unseen, unseen.StarSysDateTime));
+            unseen.Manager!.GetSensorContacts(_faction.Id).AddContact(new SensorContact(_faction, unseen, unseen.StarSysDateTime));
             _game.Damage.ResolveAndApply(unseen, new DamageEvent[] { hit });
             Assert.That(store.Count, Is.EqualTo(2));
             Assert.That(store.Snapshot()[^1].TargetId, Is.EqualTo(unseen.Id));

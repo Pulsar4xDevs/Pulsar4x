@@ -2,72 +2,46 @@ using System;
 
 namespace Pulsar4X.Client;
 
-/// <summary>How the Orders tab shows the ship's or fleet's order queue (the left column).</summary>
-public enum OrdersDrawerMode
-{
-    /// <summary>Not editing: three columns of about a third each.</summary>
-    Open,
-    /// <summary>Editing an order: the queue is a slim strip with a toggle, so the editor gets the room.</summary>
-    Collapsed,
-    /// <summary>Editing, with the drawer pulled open to look at the queue.</summary>
-    Peek,
-}
-
-/// <summary>Widths of the Orders tab's three children. <see cref="Queue"/> is the strip width when collapsed.</summary>
-public readonly record struct OrdersColumns(OrdersDrawerMode Mode, float Queue, float Choices, float Editor);
+/// <summary>
+/// Where the Orders tab's two panes go. The queue always gets <see cref="QueueWidth"/>; stacked, it is as tall as its rows
+/// need, up to <see cref="QueueMaxHeight"/>, and the work pane (the list of orders, or one order's editor) gets the rest.
+/// </summary>
+public readonly record struct OrdersPanes(bool SideBySide, float QueueWidth, float QueueMaxHeight, float WorkWidth);
 
 /// <summary>
 /// Layout state of the Fleet window's Orders tab. No ImGui.
-/// Picking an order type in the middle list starts editing, and the queue on the left collapses into a drawer.
-/// The drawer toggle opens it to peek and closes it again; Back ends editing and restores the three columns.
-/// The middle list stays while editing, narrower, so another order type can be picked and the tutorial
-/// highlights on its rows still show. Nothing here touches the ship's queued orders.
+/// Two panes: the queue, and beside it (or under it, in a narrow panel) the work pane. The work pane shows every order there is
+/// to give; picking one opens its editor in the same place, and Back returns to the list. What the work pane shows never
+/// changes the queue's size, and nothing here touches the queued orders.
 /// </summary>
 public sealed class OrdersLayoutUi
 {
-    /// <summary>Share of the width for each column in the normal layout (as before the drawer).</summary>
-    public const float ThirdShare = 0.33f;
-    /// <summary>Normal layout: the editor gives up this share so the three borders fit.</summary>
-    public const float EditorGap = 0.01f;
-    /// <summary>Share of the middle list while editing.</summary>
-    public const float EditingChoicesShare = 0.25f;
-    /// <summary>Share of the queue when the drawer is pulled open while editing.</summary>
-    public const float PeekQueueShare = 0.30f;
+    /// <summary>A tab this wide shows the queue beside the work pane; a narrower one stacks them.</summary>
+    public const float SideBySideWidth = 860f;
+    /// <summary>Share of the width the queue takes beside the work pane, within its limits.</summary>
+    public const float QueueShare = 0.34f;
+    public const float QueueMinWidth = 290f;
+    public const float QueueLimitWidth = 440f;
+    /// <summary>Share of the height the queue may take when stacked; a longer queue scrolls.</summary>
+    public const float QueueHeightShare = 0.36f;
+    /// <summary>Stacked, the queue may always be this tall: its heading and a row or two.</summary>
+    public const float QueueMinHeight = 96f;
 
     int? subjectId;
 
+    /// <summary>An order's editor is open; otherwise the list of orders is.</summary>
     public bool Editing { get; private set; }
-    public bool DrawerOpen { get; private set; }
 
-    public OrdersDrawerMode Mode => !Editing ? OrdersDrawerMode.Open
-        : DrawerOpen ? OrdersDrawerMode.Peek
-        : OrdersDrawerMode.Collapsed;
+    /// <summary>The player picked an order to give.</summary>
+    public void BeginEditing() => Editing = true;
 
-    /// <summary>The player picked an order type (or a plot) for the editor. The drawer closes.</summary>
-    public void BeginEditing()
-    {
-        Editing = true;
-        DrawerOpen = false;
-    }
+    /// <summary>Back: the list of orders again.</summary>
+    public void Reset() => Editing = false;
 
-    /// <summary>The drawer toggle: open to peek at the queue, or close again. Does nothing when not editing.</summary>
-    public void ToggleDrawer()
-    {
-        if (Editing)
-            DrawerOpen = !DrawerOpen;
-    }
-
-    /// <summary>Back, or the subject or tab changed: stop editing and show the three columns. Queued orders are not touched.</summary>
-    public void Reset()
-    {
-        Editing = false;
-        DrawerOpen = false;
-    }
-
-    /// <summary>Execute queued the order being edited: stop editing and show the three columns again, like Back.</summary>
+    /// <summary>The order being edited was sent: back to the list, for the next one.</summary>
     public void OnOrderExecuted() => Reset();
 
-    /// <summary>The ship or fleet the tab shows this frame. A different one resets the layout.</summary>
+    /// <summary>The ship or fleet the tab shows this frame. A different one starts at the list.</summary>
     public void Follow(int? subject)
     {
         if (subject != subjectId)
@@ -75,28 +49,14 @@ public sealed class OrdersLayoutUi
         subjectId = subject;
     }
 
-    /// <summary>
-    /// Column widths for a tab <paramref name="width"/> wide. <paramref name="stripWidth"/> is the collapsed drawer's width and
-    /// <paramref name="spacing"/> the gap ImGui leaves between children on one line.
-    /// </summary>
-    public OrdersColumns Columns(float width, float stripWidth, float spacing)
+    /// <summary>The panes for a tab of this size; <paramref name="spacing"/> is the gap between them.</summary>
+    public OrdersPanes Panes(float width, float height, float spacing)
     {
         width = Math.Max(0f, width);
-        switch (Mode)
-        {
-            case OrdersDrawerMode.Collapsed:
-            {
-                float choices = width * EditingChoicesShare;
-                return new OrdersColumns(Mode, stripWidth, choices, Math.Max(0f, width - stripWidth - choices - 2 * spacing));
-            }
-            case OrdersDrawerMode.Peek:
-            {
-                float queue = width * PeekQueueShare;
-                float choices = width * EditingChoicesShare;
-                return new OrdersColumns(Mode, queue, choices, Math.Max(0f, width - queue - choices - 2 * spacing));
-            }
-            default:
-                return new OrdersColumns(Mode, width * ThirdShare, width * ThirdShare, width * (ThirdShare - EditorGap));
-        }
+        height = Math.Max(0f, height);
+        if (width < SideBySideWidth)
+            return new OrdersPanes(false, width, Math.Max(QueueMinHeight, height * QueueHeightShare), width);
+        float queue = Math.Clamp(width * QueueShare, QueueMinWidth, QueueLimitWidth);
+        return new OrdersPanes(true, queue, height, width - queue - spacing);
     }
 }

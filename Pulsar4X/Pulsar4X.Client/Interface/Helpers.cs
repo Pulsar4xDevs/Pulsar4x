@@ -176,7 +176,7 @@ namespace Pulsar4X.Client
             {
                 var pos = ImGui.GetCursorScreenPos();
 
-                ImGui.Text(list[i]);
+                ImGui.TextUnformatted(list[i]);
                 if (ImGui.IsItemClicked())
                 {
                     selected = i;
@@ -283,7 +283,7 @@ namespace Pulsar4X.Client
             _startPos[_nestIndex] = ImGui.GetCursorScreenPos();
             _startPos[_nestIndex].X -= _dentMulitpier;
             _startPos[_nestIndex].Y += ImGui.GetTextLineHeight() * 0.5f;
-            ImGui.Text(label);
+            ImGui.TextUnformatted(label);
             _labelSize[_nestIndex] = ImGui.GetItemRectSize();
             _nestIndex++;
             ImGui.Indent(_dentMulitpier * _nestIndex);
@@ -352,7 +352,7 @@ namespace Pulsar4X.Client
             float x = cpos.X  + 2 + (intState * (txtWid -4) * 2);
             float y = (float)(cpos.Y + recSize.Y * 0.5 - ImGui.GetTextLineHeight() * 0.5);
             ImGui.SetCursorPos(new System.Numerics.Vector2(x, y));
-            ImGui.Text(strstate);
+            ImGui.TextUnformatted(strstate);
             ImGui.PopItemWidth();
 
 
@@ -396,7 +396,7 @@ namespace Pulsar4X.Client
         {
             //ImGui.GetID(Id);
 
-            ImGui.Text(StringifyValue(value, displayFormat));
+            ImGui.TextUnformatted(StringifyValue(value, displayFormat));
             if(ImGui.BeginPopupContextItem(Id, ImGuiPopupFlags.MouseButtonRight))
             {
                 if(ImGui.SmallButton("Set Display Type"))
@@ -596,7 +596,7 @@ namespace Pulsar4X.Client
         {
             ImGui.PushID(label);
             //BorderGroup.Begin(label);
-            ImGui.Text(label);
+            ImGui.TextUnformatted(label);
             _valueStyle = valueStyle;
             bool changed = false;
             ImGui.SameLine();
@@ -634,7 +634,7 @@ namespace Pulsar4X.Client
         {
             ImGui.PushID(label);
             //BorderGroup.Begin(label);
-            ImGui.Text(label);
+            ImGui.TextUnformatted(label);
             _valueStyle = valueStyle;
             bool changed = false;
             ImGui.SameLine();

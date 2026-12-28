@@ -42,7 +42,7 @@ static class GoalCancel
             var drop = new List<EntityAction>();
             foreach (var other in queue.ActionList)
             {
-                if (other is CirculariseAction
+                if (other is CirculariseAction or AerobrakeCampaignAction
                     && other.ParentGoalId == parent
                     && !Started(other))
                     drop.Add(other);
@@ -71,7 +71,7 @@ static class GoalCancel
         {
             goal.Status = GoalStatus.Active;
             goal.Message = "finishing";
-            AgentProcessor.ScheduleAgent(agentHost, at + CommanderSkills.RecheckInterval(unit));
+            AgentProcessor.ScheduleRecheck(agentHost, unit, at);
             return;
         }
 
@@ -84,8 +84,9 @@ static class GoalCancel
         ShipLogBook.NoteOutcome(unit, goal, at);
     }
 
+    /// <summary>Under way, or done after running: a finished line is not stopped again.</summary>
     public static bool Started(EntityAction action)
-        => action.Status == ActionStatus.Running || action.IsRunning;
+        => action.Status is ActionStatus.Running or ActionStatus.Succeeded;
 
     static void Note(Entity unit, string goalId, DateTime at)
     {

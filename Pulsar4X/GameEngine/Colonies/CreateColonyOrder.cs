@@ -42,11 +42,11 @@ public class CreateColonyOrder : EntityAction
         throw new NotImplementedException();
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
         // Scoped to this faction: another faction's colony on the same body does not count.
-        _isFinished = TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _);
-        return _isFinished;
+        if (TargetSystemBody.TryGetFactionColonyOnBody(RequestingFactionGuid, out _))
+            Succeed();
     }
 
     internal override void Execute(DateTime atDateTime)

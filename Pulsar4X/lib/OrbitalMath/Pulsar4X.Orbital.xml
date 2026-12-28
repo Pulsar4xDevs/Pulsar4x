@@ -1415,11 +1415,19 @@
         </member>
         <member name="M:Pulsar4X.Orbital.OrbitalMath.TryGetHyperbolicAnomaly(System.Double,System.Double,System.Double@)">
             <summary>
-            Uses Newton intergration.
+            Solves the hyperbolic Kepler equation M = e sinh(H) - H for H, by Newton's method.
+            Works for any e > 1 (1.0001 to 1e9 and beyond) and any finite M.
             </summary>
-            <param name="eccentricity"></param>
-            <param name="hyperbolicMeanAnomaly"></param>
-            <param name="hyperbolicAnomalyF"></param>
+            <remarks>
+            The start is an upper bound of the root, the smallest of asinh(|M| / (e - 1)),
+            cbrt(6|M| / e) and max(3, ln(4|M| / e)) (e sinh H - H is at least (e - 1) sinh H, at
+            least e H³ / 6, and for H ≥ 3 at least e e^H / 4).
+            f(H) = e sinh H - H - |M| is increasing and convex for H > 0, so from above each Newton
+            step lands between the root and the last guess: no overshoot, and sinh never overflows.
+            Starting at H = M, as this used to, overflowed sinh once |M| passed about 710, which a
+            hyperbola reaches far out (e = 10 at Earth's sphere edge) or at once on a very thin one
+            (a ship at km/s round an asteroid: e ≈ 1e9, M ≈ 1e11), and the caller got NaN.
+            </remarks>
             <returns>true if converges, false if not.</returns>
         </member>
         <member name="M:Pulsar4X.Orbital.OrbitalMath.GetMeanMotion(System.Double,System.Double)">

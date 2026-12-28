@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -46,13 +47,13 @@ public class ApiPayAndLifeSupportSnapshotTests
     [Test]
     public void Faction_CarriesPayrollCrew_RunningCosts_AndTheFundsFlags()
     {
-        long crew = Owned<ShipCrewDB>().Sum(s => (long)s.GetDataBlob<ShipCrewDB>().Aboard)
-            + Owned<ColonyCrewPoolDB>().Sum(c => c.GetDataBlob<ColonyCrewPoolDB>().Total);
-        decimal labs = Owned<ResearcherDB>().Select(l => l.GetDataBlob<ResearcherDB>())
+        long crew = Owned<ShipCrewDB>().Sum(s => (long)(s.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB) ? shipCrewDB : throw new KeyNotFoundException(nameof(ShipCrewDB))).Aboard)
+            + Owned<ColonyCrewPoolDB>().Sum(c => (c.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB) ? colonyCrewPoolDB : throw new KeyNotFoundException(nameof(ColonyCrewPoolDB))).Total);
+        decimal labs = Owned<ResearcherDB>().Select(l => l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB)))
             .Where(r => r.TechQueue.Count > 0 && r.PointsPerDay.GetValue() > 0).Sum(r => r.CostPerDay.GetValue());
 
         var faction = _projector.ProjectFaction(_player.Id)!;
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         // Phase 6: the day's running cost is crew pay + lab costs + staff wages (own staff and commuters at the staff wage).
         long staff = FactionSpending.StaffOnPayroll(info);
         long commuters = FactionSpending.CommutersByBloc(info).Values.Sum();
@@ -95,7 +96,7 @@ public class ApiPayAndLifeSupportSnapshotTests
     [Test]
     public void Faction_ShowsWhatIsOwedThisMonth_AndSpendableFundsDriveDaysUntilBroke()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var now = _game.TimePulse.GameGlobalDateTime;
         decimal accrued = FactionSpending.PayDay(_game, now); // the crew wages of the run
         Assert.That(accrued, Is.GreaterThan(0m));
@@ -115,7 +116,7 @@ public class ApiPayAndLifeSupportSnapshotTests
     [Test]
     public void Faction_ShowsTheLastWagesLine_AndNegativeFunds()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var day = _game.TimePulse.GameGlobalDateTime;
         decimal funds = info.Money.GetCurrentFunds();
         info.Money.AddExpense(day.AddDays(-1), TransactionCategory.Wages, "Crew pay", 1_000);
@@ -141,7 +142,8 @@ public class ApiPayAndLifeSupportSnapshotTests
         foreach (var ship in ships)
         {
             var power = _projector.ProjectEntity(ship, _player.Id).GetView<ShipPowerView>()!;
-            Assert.That(power.LifeSupportCrew, Is.EqualTo(ship.GetDataBlob<ShipCrewDB>().Aboard));
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipShipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+            Assert.That(power.LifeSupportCrew, Is.EqualTo(shipShipCrewDB.Aboard));
             Assert.That(power.HasLifeSupport, Is.True, "crew plan phase 4: ship life support draws");
             Assert.That(power.LifeSupportPerCrew_kW, Is.EqualTo(1.0).Within(1e-12), "1 kW per crew at life-support tech 0");
             Assert.That(power.LifeSupport_kW, Is.EqualTo(power.LifeSupportCrew * power.LifeSupportPerCrew_kW).Within(1e-9));
@@ -194,7 +196,7 @@ public class ApiPayAndLifeSupportSnapshotTests
     [Test]
     public void Pads_AndAcademies_ShowTheFundsReason_WhileThePlayerIsNegative()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Money.AddExpense(_game.TimePulse.GameGlobalDateTime, TransactionCategory.Trade, "test drain", info.Money.GetCurrentFunds() + 1m);
         var earth = Owned<ColonyInfoDB>().First(c => c.HasDataBlob<Pulsar4X.People.NavalAcademyDB>());
         var projected = _projector.ProjectEntity(earth, _player.Id);

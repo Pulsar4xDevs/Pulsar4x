@@ -6,7 +6,7 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// Planetary traffic 1222: the shared rules for what the map draws round a planet sphere when cargo moves between a ship in orbit
     /// and a colony on the ground: drop pods coming down (<see cref="DropPodDescent"/>) and Spaceport launches going up
-    /// (<see cref="CargoAscent"/>). Visual only.
+    /// (stitched shuttle flight 1223: the Spaceport's ferries, <see cref="SpaceportFerryFlight"/>). Visual only.
     /// <para>
     /// Everything is worked out in the planet's view frame (<see cref="PlanetFrame"/>): centred on the body, in body radii, X right,
     /// Y up the screen, Z toward the viewer, the same frame the sphere and its colony squares are drawn in
@@ -15,8 +15,11 @@ namespace Pulsar4X.Client.Rendering
     /// <para>
     /// Zoom: nothing is drawn while the planet is under <see cref="MinBodyRadiusPx"/> of radius on screen, and it fades in up to
     /// <see cref="FullBodyRadiusPx"/>, so a zoomed-out system view stays clean. Zoomed in to the ship, past
-    /// <see cref="HandOverBodyRadiusPx"/>, the ship-scale drawing takes over (<see cref="DropPodCapsule"/> out of the hatch,
-    /// <see cref="CargoShuttle.AddVisitors"/> at the docking points) over a crossfade up to <see cref="MaxBodyRadiusPx"/>.
+    /// <see cref="HandOverBodyRadiusPx"/>, the ship-scale drawing of drop pods (<see cref="DropPodCapsule"/> out of the hatch) takes
+    /// over in a crossfade up to <see cref="MaxBodyRadiusPx"/>, except on a pinned colony, where its drop pods stay drawn and come down
+    /// on its pad (<see cref="DropPodVisibility"/>, <see cref="DropPodDescent.OnPad"/>). Spaceport ferries have no upper limit: they hand over by their own
+    /// size on screen and the ship's model (<see cref="PlanetaryTrafficLayer.FerryModelShare"/>, <see cref="ShipIcon.FerryShipShare"/>),
+    /// so they are drawn from the pad at building scale up to the ship.
     /// </para>
     /// </summary>
     public static class PlanetaryTraffic
@@ -54,6 +57,21 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>
+        /// How strongly drop pods are drawn round a planet <paramref name="radiusPx"/> across on screen: <see cref="Visibility"/>, but
+        /// with no upper limit when the camera is pinned to the drop's colony (<paramref name="colonyPinned"/>), so they still land at
+        /// building scale (the Spaceport ferries have no upper limit either).
+        /// </summary>
+        public static double DropPodVisibility(double radiusPx, bool colonyPinned)
+            => colonyPinned && radiusPx > HandOverBodyRadiusPx ? 1 : Visibility(radiusPx);
+
+        /// <summary>
+        /// How far a pinned colony's drop pods are drawn on its pad rather than on the planet (<see cref="DropPodDescent.OnPad"/>),
+        /// 0..1: 0 up to <see cref="HandOverBodyRadiusPx"/>, rising to 1 at <see cref="MaxBodyRadiusPx"/> and staying there. NaN is 0.
+        /// </summary>
+        public static double DropPodPadShare(double radiusPx)
+            => radiusPx > HandOverBodyRadiusPx ? 1 - Visibility(radiusPx) : 0;
+
+        /// <summary>
         /// How strongly the ship-scale drawing (pods out of the hatch, Spaceport shuttles at the docks) is drawn with a planet
         /// <paramref name="radiusPx"/> across on screen: 0 up to <see cref="HandOverBodyRadiusPx"/>, rising to 1 at
         /// <see cref="MaxBodyRadiusPx"/>; 1 below <see cref="MinBodyRadiusPx"/> too, where no planetary traffic is drawn (a planet
@@ -71,6 +89,13 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>True when a point (planet view frame, radii) is behind the planet's disc: inside the disc on screen and on the far
         /// side of the planet's centre. A point outside the disc, or in front of it, is seen.</summary>
         public static bool Hidden(Vector3 v) => v.X * v.X + v.Y * v.Y < 1 && v.Z < 0;
+
+        /// <summary>How deep behind the disc's edge a point has faded out, radii (<see cref="Seen"/>).</summary>
+        public const double LimbFade = 0.03;
+
+        /// <summary>How much of a point (planet view frame, radii) is seen, 0..1: 1 where it is not <see cref="Hidden"/>, down to 0 over
+        /// <see cref="LimbFade"/> behind the disc's edge, so what flies behind the planet fades out and does not pop.</summary>
+        public static double Seen(Vector3 v) => v.Z < 0 ? Smooth((Math.Sqrt(v.X * v.X + v.Y * v.Y) - 1 + LimbFade) / LimbFade) : 1;
 
         /// <summary>
         /// A landing site <paramref name="site"/> (unit, any frame) moved across the ground by up to <paramref name="share"/> radii for
@@ -112,12 +137,26 @@ namespace Pulsar4X.Client.Rendering
 
     /// <summary>
     /// A planet as drawn this frame: its centre on screen (<see cref="CentreX"/>, <see cref="CentreY"/>, pixels), its radius on screen
-    /// (<see cref="RadiusPx"/>) and its body axes in the view (<see cref="Axes"/>). Planet view frame points (radii) to screen.
+    /// (<see cref="RadiusPx"/>) and its body axes in the view (<see cref="Axes"/>). Planet view frame points (radii) to screen. The planet
+    /// itself is drawn orthographically; on a colony's ground close in what is about it is seen in perspective, from <see cref="Eye"/>
+    /// (radii, <see cref="Camera.SurfaceEyeFrom"/>; none: orthographic).
     /// </summary>
-    public readonly record struct PlanetFrame(double CentreX, double CentreY, double RadiusPx, BodyAxes Axes)
+    public readonly record struct PlanetFrame(double CentreX, double CentreY, double RadiusPx, BodyAxes Axes, SurfaceEye Eye = default)
     {
-        /// <summary>A planet view frame point (radii) on screen, pixels (screen Y runs down).</summary>
-        public Vector2 ToScreen(Vector3 v) => new(CentreX + v.X * RadiusPx, CentreY - v.Y * RadiusPx);
+        /// <summary>A planet view frame point (radii) on screen, pixels (screen Y runs down), as <see cref="Eye"/> sees it.</summary>
+        public Vector2 ToScreen(Vector3 v)
+        {
+            var (x, y) = Eye.Seen(v);
+            return new(CentreX + x * RadiusPx, CentreY - y * RadiusPx);
+        }
+
+        /// <summary>The drawn size of something at planet view frame point <paramref name="v"/> over the planet's own scale there
+        /// (<see cref="SurfaceEye.Scale"/>; 1 with no eye).</summary>
+        public double ScaleAt(Vector3 v) => Eye.Scale(v.Z);
+
+        /// <summary>Whether the point <paramref name="v"/> of the planet's ground (radii) is in sight: on the near half, or with an eye,
+        /// over its horizon from there (<see cref="SurfaceEye.Faces"/>).</summary>
+        public bool InSight(Vector3 v) => Eye.Faces(v, 1);
 
         /// <summary>A colony site at <paramref name="latDeg"/>, <paramref name="lonDeg"/> as a unit planet view frame direction.</summary>
         public Vector3 Site(double latDeg, double lonDeg)
@@ -130,11 +169,16 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Something drawn at screen point (<paramref name="screenX"/>, <paramref name="screenY"/>) with view depth
         /// <paramref name="depthM"/> above the planet centre's (metres), on a planet of <paramref name="radiusM"/>, in the planet view
-        /// frame (radii). Taking the screen point keeps the far end on the ship's icon exactly, perspective and all.
+        /// frame (radii). Taking the screen point keeps the far end on the ship's icon exactly, perspective and all: the inverse of
+        /// <see cref="ToScreen"/> at that depth.
         /// </summary>
         public Vector3 FromScreen(double screenX, double screenY, double depthM, double radiusM)
-            => RadiusPx > 0 && radiusM > 0
-                ? new Vector3((screenX - CentreX) / RadiusPx, -(screenY - CentreY) / RadiusPx, depthM / radiusM)
-                : new Vector3(0, 0, 0);
+        {
+            if (!(RadiusPx > 0) || !(radiusM > 0))
+                return new Vector3(0, 0, 0);
+            double z = depthM / radiusM;
+            var (x, y) = Eye.Unseen((screenX - CentreX) / RadiusPx, -(screenY - CentreY) / RadiusPx, z);
+            return new Vector3(x, y, z);
+        }
     }
 }

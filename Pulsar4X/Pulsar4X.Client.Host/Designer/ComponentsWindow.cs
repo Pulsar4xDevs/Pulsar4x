@@ -27,12 +27,12 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
     public static ComponentsWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<ComponentsWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<ComponentsWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new ComponentsWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new ComponentsWindow());
     }
 
     private void DisplayComponentCategory(string label, List<string> templateIds, List<string> designIds, FactionInfoDB factionInfoDB)
@@ -176,7 +176,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                     ImGui.SetTooltip("Only prefab facilities: freightable crates that drop by drop pod onto a colony.");
 
                 // Only offered when the faction has an obsolete design, so the window looks as before without one.
-                if(ObsoleteDesignUi.AnyObsolete(factionInfoDB.ComponentDesigns.Values, d => d.IsObsolete))
+                if(ObsoleteDesignUi.AnyObsolete(factionInfoDB.ComponentDesigns.Values, d => d.IsObsolete && !d.IsDeleted))
                 {
                     ImGui.SameLine();
                     ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete", ref _hideObsolete);
@@ -188,7 +188,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                 if(ImGui.BeginChild("ComponentListSelection", new Vector2(350, windowContentSize.Y), ImGuiChildFlags.Borders | ImGuiChildFlags.ResizeX))
                 {
                     var templatesByType = factionInfoDB.Data.ComponentTemplates.GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
-                    var designsByType = factionInfoDB.ComponentDesigns.Where(kvp => !(_hideObsolete && kvp.Value.IsObsolete)).GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
+                    var designsByType = factionInfoDB.ComponentDesigns.Where(kvp => !kvp.Value.IsDeleted && !(_hideObsolete && kvp.Value.IsObsolete)).GroupBy(kvp => kvp.Value.ComponentType).ToDictionary(g => g.Key, g => g.Select(kvp => kvp.Key).ToList());
 
                     var allTypes = templatesByType.Keys.Union(designsByType.Keys).OrderBy(k => k);
 
@@ -436,7 +436,9 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             foreach(var kvp in designer.ResourceCostValues.OrderBy(kvp => kvp.Key))
             {
                 var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
-                DisplayKeyValue(resourceName, $"{kvp.Value:F0}");
+                GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
+                ImGui.SameLine();
+                ImGui.Text($"{kvp.Value:F0}");
             }
             ImGui.Spacing();
         }
@@ -467,7 +469,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             ImGui.Spacing();
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.8f, 0.8f, 0.9f, 1.0f));
-            ImGui.TextWrapped(description);
+            PlainText.Wrapped(description);
             ImGui.PopStyleColor();
         }
     }
@@ -525,7 +527,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             if(!string.IsNullOrEmpty(designProp.Description))
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.7f, 0.7f, 0.8f, 1.0f));
-                ImGui.TextWrapped(designProp.Description);
+                PlainText.Wrapped(designProp.Description);
                 ImGui.PopStyleColor();
             }
 
@@ -647,7 +649,9 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             {
                 var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
 
-                ImGui.Text($"• {resourceName}");
+                ImGui.Text("•");
+                ImGui.SameLine();
+                GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
                 ImGui.SameLine();
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 10);
                 ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.9f, 0.7f, 0.3f, 1.0f));
@@ -722,7 +726,7 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             ImGui.Spacing();
 
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.8f, 0.8f, 0.9f, 1.0f));
-            ImGui.TextWrapped(design.Description);
+            PlainText.Wrapped(design.Description);
             ImGui.PopStyleColor();
         }
     }

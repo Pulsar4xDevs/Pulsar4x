@@ -187,5 +187,33 @@ namespace Pulsar4X.Events
         /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
         PirateSighted,
         #endregion
+
+        #region Ground combat (appended so saved ordinals stay put)
+        /// <summary>Armies met, a clash was fought or a ground battle ended (<see cref="Pulsar4X.GroundCombat.GroundArmies"/>).</summary>
+        GroundBattle,
+        /// <summary>A colony is assaulted, held, taken, settled or lost to a revolt (<see cref="Pulsar4X.GroundCombat.ColonyAssaults"/>).</summary>
+        ColonyAssault,
+        /// <summary>A boarding party sets out, or a ship is boarded, held, taken or lost with everybody aboard (<see cref="Pulsar4X.GroundCombat.ShipBoarding"/>).</summary>
+        ShipBoarding,
+        /// <summary>An army goes aboard a ship, or troops land or drop on a body (<see cref="Pulsar4X.GroundCombat.Planetfall"/>).</summary>
+        Planetfall,
+        #endregion
+
+        #region Jump transit (appended so saved ordinals stay put)
+        /// <summary>A ship finished its transit through a jump gate and arrived in the destination system (<see cref="Pulsar4X.JumpPoints.ShipJumpAction"/>). The jump-point counterpart of <see cref="WarpExited"/>.</summary>
+        JumpExited,
+        #endregion
+
+        #region Towing (appended so saved ordinals stay put)
+        /// <summary>A ship took a hull in tow, let it go, or lost it (<see cref="Pulsar4X.Towing.Tow"/>).</summary>
+        TowReport,
+        #endregion
+
+        #region Ghost and tracked contacts (appended so saved ordinals stay put)
+        /// <summary>A contact the player tracks burned, warped, was found off its predicted track, was lost, or came inside its range trigger (<see cref="Pulsar4X.Sensors.ContactTracking"/>).</summary>
+        TrackedContactAlert,
+        /// <summary>A hostile ship is not where its ghost said it would be, and the ghost was dropped (<see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.DropGhost"/>).</summary>
+        ContactTrackLost,
+        #endregion
     }
 }

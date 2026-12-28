@@ -37,7 +37,7 @@ public static class ThrumbroodStart
         int nest = stars[(int)(pick % (ulong)stars.Count)];
 
         var faction = ThrumbroodFactory.CreateFaction(game, settings);
-        var db = faction.GetDataBlob<ThrumbroodFactionDB>();
+        if (!faction.TryGetDataBlob<ThrumbroodFactionDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
         db.NestStar = nest;
         db.NestLarvae = larvae;
         // A random start builds stars on its way to a start; the nest may be one of them.
@@ -66,12 +66,13 @@ public static class ThrumbroodStart
     /// </summary>
     public static Entity SeedNest(Entity faction, StarSystem system, int larvae)
     {
-        var settings = faction.GetDataBlob<ThrumbroodFactionDB>().Settings;
+        if (!faction.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        var settings = thrumbroodFactionDB.Settings;
         var bodies = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().OrderBy(e => e.Id).ToList();
         Entity? body = null;
         foreach (var type in settings.EdibleBodyTypes)
         {
-            body = bodies.FirstOrDefault(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == type);
+            body = bodies.FirstOrDefault(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == type);
             if (body != null)
                 break;
         }
@@ -81,7 +82,7 @@ public static class ThrumbroodStart
         for (int i = 0; i < larvae; i++)
             ThrumbroodFactory.SpawnLarva(faction, body);
 
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!info.KnownSystems.Contains(system.ID))
             info.KnownSystems.Add(system.ID);
         return queen;

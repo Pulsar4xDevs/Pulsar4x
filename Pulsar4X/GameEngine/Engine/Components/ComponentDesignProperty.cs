@@ -303,7 +303,7 @@ namespace Pulsar4X.Components
                     return null;
                 if (Formula.Result == null)
                     Formula.Evaluate();
-                object current = Formula.Result;
+                object? current = Formula.Result;
                 foreach (var kvp in GuidDictionary)
                 {
                     if (ReferenceEquals(Formula, kvp.Value))

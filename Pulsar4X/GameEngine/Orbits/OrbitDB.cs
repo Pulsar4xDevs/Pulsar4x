@@ -172,19 +172,21 @@ namespace Pulsar4X.Orbits
         /// <param name="velocity_m">Velocity in meters.</param>
         public static OrbitDB FromVelocity(Entity parent, Entity entity, Vector3 velocity_m, DateTime atDateTime)
         {
-            var myMass = entity.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var myMass = massVolumeDB.MassDry;
 
             //var epoch1 = parent.Manager.ManagerSubpulses.StarSysDateTime; //getting epoch from here is incorrect as the local datetime doesn't change till after the subpulse.
 
             //var parentPos = OrbitProcessor.GetAbsolutePosition_AU(parent.GetDataBlob<OrbitDB>(), atDateTime); //need to use the parent position at the epoch
-            var posdb = entity.GetDataBlob<PositionDB>();
+            if (!entity.TryGetDataBlob<PositionDB>(out var posdb)) throw new KeyNotFoundException(nameof(PositionDB));
             posdb.SetParent(parent);
             var relativePos = posdb.RelativePosition;//entity.GetDataBlob<PositionDB>().AbsolutePosition_AU - parentPos;
             if (relativePos.Length() > parent.GetSOI_m())
                 throw new Exception("Entity not in target SOI");
 
             //var sgp = UniversalConstants.Science.GravitationalConstant * (myMass + parentMass) / 3.347928976e33;
-            var sgp_m = GeneralMath.StandardGravitationalParameter(myMass + parent.GetDataBlob<MassVolumeDB>().MassDry);
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var sgp_m = GeneralMath.StandardGravitationalParameter(myMass + parentMassVolumeDB.MassDry);
             var ke_m = OrbitMath.KeplerFromPositionAndVelocity(sgp_m, relativePos, velocity_m, atDateTime);
 
 
@@ -195,7 +197,7 @@ namespace Pulsar4X.Orbits
             if (d > 1)
             {
                 Event e = Event.Create(EventType.EngineError, atDateTime, $"Positional difference of {Stringify.Distance(d)} when creating orbit from velocity", entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
-                EventManager.Instance.Publish(e);
+                entity.Manager?.Game.Events.Publish(e);
 
                 //other info:
                 var keta = Angle.ToDegrees(ke_m.TrueAnomalyAtEpoch);
@@ -244,6 +246,7 @@ namespace Pulsar4X.Orbits
         public static OrbitDB FromKeplerElements(Entity parent, double myMass, KeplerElements ke, DateTime atDateTime)
         {
 
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             OrbitDB orbit = new OrbitDB(parent)
             {
                 SemiMajorAxis = ke.SemiMajorAxis,
@@ -255,7 +258,7 @@ namespace Pulsar4X.Orbits
                 TrueAnomalyAtEpoch = ke.TrueAnomalyAtEpoch,
                 Epoch = ke.Epoch != default ? ke.Epoch : atDateTime,
 
-                _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
+                _parentMass = massVolumeDB.MassDry,
                 _myMass = myMass
 
             };
@@ -266,71 +269,51 @@ namespace Pulsar4X.Orbits
         }
 
         /// <summary>
-        /// Circular orbit from position.
+        /// Circular orbit through the object's present position (see the overload that takes a position).
         /// </summary>
-        /// <param name="parent"></param>
-        /// <param name="obj"></param>
-        /// <param name="atDatetime"></param>
-        /// <returns></returns>
         public static OrbitDB FromPosition(Entity parent, Entity obj, DateTime atDatetime)
         {
-
-            var parpos = parent.GetDataBlob<PositionDB>();
-            var objPos = obj.GetDataBlob<PositionDB>();
+            if (!parent.TryGetDataBlob<PositionDB>(out var parpos)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!obj.TryGetDataBlob<PositionDB>(out var objPos)) throw new KeyNotFoundException(nameof(PositionDB));
             var ralpos = objPos.AbsolutePosition - parpos.AbsolutePosition;
-            var r = ralpos.Length();
-            var i = Math.Atan2(ralpos.Z, r);
-            var m0 = Math.Atan2(ralpos.Y, ralpos.X);
-            var orbit = new OrbitDB(parent)
-            {
-                SemiMajorAxis = r,
-                Eccentricity = 0,
-                Inclination = i,
-                LongitudeOfAscendingNode = 0,
-                ArgumentOfPeriapsis = 0,
-                MeanAnomalyAtEpoch = m0,
-                TrueAnomalyAtEpoch = m0,
-                Epoch = atDatetime,
-
-                _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
-                _myMass = obj.GetDataBlob<MassVolumeDB>().MassDry
-
-            };
-            orbit.IsStationary = false;
-            orbit.CalculateExtendedParameters();
-
-            return orbit;
+            if (!obj.TryGetDataBlob<MassVolumeDB>(out var objMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            return FromPosition(parent, ralpos, objMassVolumeDB.MassDry, atDatetime);
         }
 
         /// <summary>
-        /// Circular orbit from position.
+        /// Circular, prograde orbit through the position at <paramref name="atDatetime"/>. A position on the XY plane gets
+        /// an equatorial orbit. A position off it, at latitude φ, gets the least inclined orbit through it: inclination |φ|,
+        /// with the object at the orbit's highest (or lowest) point, its ascending node 90° behind (or ahead of) it.
         /// </summary>
         /// <param name="parent"></param>
-        /// <param name="objPos">ralitive to parent</param>
+        /// <param name="objPos">relative to parent</param>
         /// <param name="objMass"></param>
         /// <param name="atDatetime"></param>
-        /// <returns></returns>
         public static OrbitDB FromPosition(Entity parent, Vector3 objPos, double objMass, DateTime atDatetime)
         {
-
-            var parpos = parent.GetDataBlob<PositionDB>();
-
-
             var r = objPos.Length();
-            var i = Math.Atan2(objPos.Z, r);
-            var m0 = Math.Atan2(objPos.Y, objPos.X);
+            var longitude = Math.Atan2(objPos.Y, objPos.X);
+            double i = 0, node = 0, anomaly = longitude;
+            if (objPos.Z != 0 && r > 0)
+            {
+                double latitude = Math.Asin(Math.Clamp(objPos.Z / r, -1, 1));
+                i = Math.Abs(latitude);
+                node = latitude > 0 ? longitude - Math.PI / 2 : longitude + Math.PI / 2;
+                anomaly = latitude > 0 ? Math.PI / 2 : 3 * Math.PI / 2;
+            }
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             var orbit = new OrbitDB(parent)
             {
                 SemiMajorAxis = r,
                 Eccentricity = 0,
                 Inclination = i,
-                LongitudeOfAscendingNode = 0,
+                LongitudeOfAscendingNode = node,
                 ArgumentOfPeriapsis = 0,
-                MeanAnomalyAtEpoch = m0,
-                TrueAnomalyAtEpoch = m0,
+                MeanAnomalyAtEpoch = anomaly,
+                TrueAnomalyAtEpoch = anomaly,
                 Epoch = atDatetime,
 
-                _parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry,
+                _parentMass = massVolumeDB.MassDry,
                 _myMass = objMass
 
             };
@@ -660,8 +643,12 @@ namespace Pulsar4X.Orbits
                 && exactPos.ExactOrbit != null && exactPos.ExactOrbit != this)
                 exactPos.UnlinkExactOrbit();
 
-            if (OwningEntity.GetDataBlob<PositionDB>().Parent != Parent)
-                OwningEntity.GetDataBlob<PositionDB>().SetParent(Parent);
+            if (!OwningEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (positionDB.Parent != Parent)
+            {
+                if (!OwningEntity.TryGetDataBlob<PositionDB>(out var owningEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                owningEntityPositionDB.SetParent(Parent);
+            }
 
             // A system body's orbit is what cached transfer windows are built from.
             if (OwningEntity.Manager is StarSystem bodySystem && bodySystem.Game != null
@@ -717,7 +704,8 @@ namespace Pulsar4X.Orbits
             if (!TryRadialBand(this, out double shipInner, out double shipOuter))
                 return;
 
-            var siblings = Parent.GetDataBlob<OrbitDB>().Children;
+            if (!Parent.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var siblings = orbitDB.Children;
             if (siblings.Count == 0)
                 return;
 
@@ -738,7 +726,7 @@ namespace Pulsar4X.Orbits
                     continue;
                 double childSoi = child.GetSOI_m();
 
-                var childOrbit = child.GetDataBlob<OrbitDB>();
+                if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
                 if (!TryRadialBand(childOrbit, out double childInner, out double childOuter))
                     continue;
                 // Distance from the parent is a necessary condition. Two comparisons,
@@ -1006,7 +994,7 @@ namespace Pulsar4X.Orbits
 
         DateTime BisectEntry(Entity child, DateTime outsideAt, DateTime insideAt)
         {
-            var childOrbit = child.GetDataBlob<OrbitDB>();
+            if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             double childSoi = child.GetSOI_m();
             DateTime lo = outsideAt;
             DateTime hi = insideAt;
@@ -1031,7 +1019,8 @@ namespace Pulsar4X.Orbits
 
         public void SensorUpdate(SensorInfoDB sensorInfo)
         {
-            UpdateFromSensorInfo(sensorInfo.DetectedEntity.GetDataBlob<OrbitDB>(), sensorInfo);
+            if (!sensorInfo.DetectedEntity.TryGetDataBlob<OrbitDB>(out var detectedEntityOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            UpdateFromSensorInfo(detectedEntityOrbitDB, sensorInfo);
         }
 
         OrbitDB(OrbitDB toCopy, SensorInfoDB sensorInfo, Entity parentEntity) : base(parentEntity)

@@ -44,6 +44,7 @@ namespace Pulsar4X.Engine.Api
                     Apply(property, input);
             }
 
+            GameEngine.People.OfficerSeatsAtb.CloseGaps(designer);
             designer.EvalAll();
         }
 

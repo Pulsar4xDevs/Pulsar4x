@@ -91,7 +91,8 @@ public static class LayoutRules
     /// <summary>
     /// Faces the slot may be exposed on. Engines default to aft, solar to the style's SolarFace, sensors to its SensorFace,
     /// weapons to any face, and the rest to port, starboard or fore. A slot's own faces are narrowed by the style face for solar and sensors,
-    /// unless that leaves nothing, in which case the slot's own faces stand.
+    /// unless that leaves nothing, in which case the slot's own faces stand. Ship designer 1224: an engine with a plume
+    /// (<see cref="HasPlume"/>) may also stand on a side, as a pod or nacelle, still firing aft; what it needs is a clear plume.
     /// </summary>
     public static LayoutFace AllowedFaces(LayoutSlotInput slot, ResolvedLayoutStyle style)
     {
@@ -101,6 +102,8 @@ public static class LayoutRules
             CoreCategory.Sensors => style.SensorFace,
             _ => LayoutFace.None,
         };
+        if (HasPlume(slot))
+            return (slot.AllowedFaces == LayoutFace.None ? LayoutFace.Aft : slot.AllowedFaces) | LayoutFace.Both;
         if (slot.AllowedFaces == LayoutFace.None)
         {
             if (styleFace != LayoutFace.None)
@@ -108,13 +111,72 @@ public static class LayoutRules
             // Weapons may face aft too (a large one goes in the aft row, job designer-3d item 11).
             return slot.Category switch
             {
-                CoreCategory.Engines => LayoutFace.Aft,
                 CoreCategory.Weapons => LayoutFace.Both | LayoutFace.Fore | LayoutFace.Aft,
                 _ => LayoutFace.Both | LayoutFace.Fore,
             };
         }
         var narrowed = slot.AllowedFaces & styleFace;
         return narrowed != LayoutFace.None ? narrowed : slot.AllowedFaces;
+    }
+
+    /// <summary>Ship designer 1224: an engine through or outside the armour, whose exhaust needs a clear cone aft of it wherever it stands.</summary>
+    public static bool HasPlume(LayoutSlotInput slot) => slot.Category == CoreCategory.Engines && ClassifyKind(slot) != LayoutMountKind.Internal;
+
+    /// <summary>
+    /// How the armour is wrapped round a slot on <paramref name="face"/>: as its own <see cref="ClassifyKind"/>, except that an
+    /// engine on a side stands outside it (a pod on struts), since armour drawn out round it would lie in its plume.
+    /// </summary>
+    public static LayoutMountKind HullKind(LayoutSlotInput slot, LayoutFace face)
+        => HasPlume(slot) && face is LayoutFace.Port or LayoutFace.Starboard ? LayoutMountKind.External : ClassifyKind(slot);
+
+    /// <summary>The rotation of a slot on <paramref name="face"/>: turned to point out of it, except that an engine always fires aft.</summary>
+    public static int RotationOn(LayoutSlotInput slot, LayoutFace face) => RotationFor(NaturalFace(slot), HasPlume(slot) ? LayoutFace.Aft : face);
+
+    /// <summary>
+    /// How much further out than <paramref name="rect"/> an engine on side <paramref name="face"/> must stand for its plume to pass
+    /// clear of <paramref name="armour"/> (a nacelle beside a hull that runs on aft of it), metres; 0 for any other slot or face.
+    /// </summary>
+    public static double PlumeStandoffM(LayoutSlotInput slot, RectM rect, LayoutFace face, Polygon2 armour, LayoutSettings settings)
+    {
+        if (!HasPlume(slot) || face is not (LayoutFace.Port or LayoutFace.Starboard) || EffectiveArc(slot, ClassifyKind(slot), rect, face, settings) is not { } plume)
+            return 0;
+        var outward = Direction(face);
+        bool Clear(double d) => armour.IntersectionArea(ArcPolygon(rect with { Centre = rect.Centre + outward * d }, plume)) <= settings.AreaToleranceM2;
+        if (Clear(0))
+            return 0;
+        double lo = 0, hi = armour.Bounds.Width + rect.Width + plume.RangeM * Math.Tan(plume.HalfAngleDeg * Math.PI / 180);
+        while (hi - lo > settings.DistanceToleranceM)
+        {
+            double mid = (lo + hi) / 2;
+            if (Clear(mid))
+                hi = mid;
+            else
+                lo = mid;
+        }
+        return hi;
+    }
+
+    /// <summary>
+    /// Ship designer 1224: the placed parts that stand out of the parts list's order (<see cref="LayoutSlotInput.ListOrder"/>): a pair of
+    /// slots of an earlier (<c>Before</c>) and a later (<c>After</c>) row whose centres along the ship are the wrong way round, by more
+    /// than <paramref name="toleranceM"/>. Level centres are in order.
+    /// </summary>
+    public static IEnumerable<(string Before, string After)> OutOfListOrder(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs, double toleranceM = 1e-3)
+    {
+        var placed = inputs.Select(i => (i.SlotId, i.ListOrder, X: layout.Find(i.SlotId)?.RectM.Centre.X)).Where(p => p.X != null).ToList();
+        return placed.SelectMany(a => placed.Where(b => a.ListOrder < b.ListOrder && a.X < b.X - toleranceM).Select(b => (a.SlotId, b.SlotId)));
+    }
+
+    /// <summary>
+    /// The face of the armour <paramref name="outline"/> a placed slot counts as on: <see cref="OutwardFace"/>, or at a step or corner of
+    /// the contour the face of the hull's bounding box (<see cref="FaceOf"/>) when only that one is allowed it.
+    /// </summary>
+    public static LayoutFace PlacedFace(LayoutSlotInput slot, RectM rect, Polygon2 outline, ResolvedLayoutStyle style)
+    {
+        var allowed = AllowedFaces(slot, style);
+        var face = OutwardFace(rect, outline);
+        var boxFace = FaceOf(rect, outline);
+        return (allowed & face) == 0 && (allowed & boxFace) != 0 ? boxFace : face;
     }
 
     /// <summary>
@@ -128,7 +190,7 @@ public static class LayoutRules
             arc = new ClearArcRequirement(LayoutFace.Aft, settings.DefaultPlumeHalfAngleDeg, 0);
         if (arc == null)
             return null;
-        var direction = arc.Direction == LayoutFace.None ? placedFace : arc.Direction;
+        var direction = arc.Direction != LayoutFace.None ? arc.Direction : slot.Category == CoreCategory.Engines ? LayoutFace.Aft : placedFace;
         if (direction != LayoutFace.Fore && direction != LayoutFace.Aft && direction != LayoutFace.Port && direction != LayoutFace.Starboard)
             return null;
         double extent = direction == LayoutFace.Fore || direction == LayoutFace.Aft ? rect.Length : rect.Width;

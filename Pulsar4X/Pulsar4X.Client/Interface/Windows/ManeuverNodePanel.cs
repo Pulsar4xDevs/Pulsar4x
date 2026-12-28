@@ -173,13 +173,13 @@ public class ManeuverNodePanel
 
             // Info display
             double dvCost = Math.Sqrt(_progradeDV * _progradeDV + _radialDV * _radialDV);
-            ImGui.Text("Dv cost: " + Stringify.Velocity(dvCost));
+            ImGui.TextUnformatted("Dv cost: " + Stringify.Velocity(dvCost));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Total delta-v magnitude of this maneuver");
-            ImGui.Text("Burn: " + Stringify.Quantity(_node.BurnTimeTotal, "0.#") + " s");
+            ImGui.TextUnformatted("Burn: " + Stringify.Quantity(_node.BurnTimeTotal, "0.#") + " s");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Estimated burn duration at full thrust");
-            ImGui.Text("Time: " + DateDisplay.FormatDateTime(_node.NodeTime, seconds: true));
+            ImGui.TextUnformatted("Time: " + DateDisplay.FormatDateTime(_node.NodeTime, seconds: true));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("When the burn will be centered.\nDrag the node marker on the orbit to change.");
 
@@ -195,15 +195,15 @@ public class ManeuverNodePanel
                     if (enc.EntersSOI)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.4f, 1f, 0.4f, 1f));
-                        ImGui.Text(">> " + enc.BodyName + "  " + distText);
+                        ImGui.TextUnformatted(">> " + enc.BodyName + "  " + distText);
                         ImGui.PopStyleColor();
                     }
                     else
                     {
-                        ImGui.Text("   " + enc.BodyName + "  " + distText);
+                        ImGui.TextUnformatted("   " + enc.BodyName + "  " + distText);
                     }
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Closest approach: " + distText +
+                        PlainText.Tooltip("Closest approach: " + distText +
                             "\nTime: " + DateDisplay.FormatDateTime(enc.EncounterTime, seconds: true) +
                             (enc.EntersSOI ? "\nEnters sphere of influence" : "\nNear miss"));
                 }
@@ -223,26 +223,26 @@ public class ManeuverNodePanel
                     if (seg.EntersSOI)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.4f, 1f, 0.4f, 1f));
-                        ImGui.Text("  > " + seg.ParentName + " orbit -> SOI (" + durText + ")");
+                        ImGui.TextUnformatted("  > " + seg.ParentName + " orbit -> SOI (" + durText + ")");
                         ImGui.PopStyleColor();
                     }
                     else if (seg.ExitsSOI)
                     {
                         string peText = FormatEncounterDistance(seg.Orbit.Periapsis);
                         ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.4f, 0.7f, 1f, 1f));
-                        ImGui.Text("  > " + seg.ParentName + " flyby, Pe: " + peText);
+                        ImGui.TextUnformatted("  > " + seg.ParentName + " flyby, Pe: " + peText);
                         ImGui.PopStyleColor();
                     }
                     else if (i > 0 && seg.Orbit.Eccentricity < 1)
                     {
                         string peText = FormatEncounterDistance(seg.Orbit.Periapsis);
                         ImGui.PushStyleColor(ImGuiCol.Text, new System.Numerics.Vector4(0.4f, 1f, 0.4f, 1f));
-                        ImGui.Text("  > " + seg.ParentName + " capture, Pe: " + peText);
+                        ImGui.TextUnformatted("  > " + seg.ParentName + " capture, Pe: " + peText);
                         ImGui.PopStyleColor();
                     }
                     else
                     {
-                        ImGui.Text("  > " + seg.ParentName + " orbit (" + durText + ")");
+                        ImGui.TextUnformatted("  > " + seg.ParentName + " orbit (" + durText + ")");
                     }
                 }
             }

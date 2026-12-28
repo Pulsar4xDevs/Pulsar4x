@@ -37,13 +37,13 @@ public class JumpApiTests
         return new Scene(created.Game, sol, created.Faction, ship);
     }
 
-    static string EnergyType(Entity ship) => ship.GetDataBlob<JumpDriveAbilityDB>().EnergyType;
+    static string EnergyType(Entity ship) => (ship.TryGetDataBlob<JumpDriveAbilityDB>(out var jumpDriveAbilityDB) ? jumpDriveAbilityDB : throw new KeyNotFoundException(nameof(JumpDriveAbilityDB))).EnergyType;
 
-    static void SetStored(Entity ship, double kJ) => ship.GetDataBlob<EnergyGenAbilityDB>().EnergyStored[EnergyType(ship)] = kJ;
+    static void SetStored(Entity ship, double kJ) => (ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB) ? energyGenAbilityDB : throw new KeyNotFoundException(nameof(EnergyGenAbilityDB))).EnergyStored[EnergyType(ship)] = kJ;
 
     static void FillStore(Entity ship)
     {
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.EnergyStored[EnergyType(ship)] = power.EnergyStoreMax[EnergyType(ship)];
     }
 
@@ -105,7 +105,7 @@ public class JumpApiTests
     public void AStoreThatCanNeverHoldTheJump_IsBatteriesTooSmall()
     {
         var s = Build();
-        var power = s.Ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!s.Ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double need = JumpDrive.EnergyNeeded(s.Ship);
         power.EnergyStoreMax[EnergyType(s.Ship)] = need / 2;
         SetStored(s.Ship, need / 2);
@@ -118,7 +118,8 @@ public class JumpApiTests
     {
         var s = Build();
         FillStore(s.Ship);
-        s.Ship.GetDataBlob<JumpDriveAbilityDB>().MaxJumpMass_kg = 1;
+        if (!s.Ship.TryGetDataBlob<JumpDriveAbilityDB>(out var shipJumpDriveAbilityDB)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
+        shipJumpDriveAbilityDB.MaxJumpMass_kg = 1;
         AssertRefusal(s, s.Ship, JumpRefusalReason.HullTooHeavy, canJump: false);
         Assert.That(Snapshot(s, s.Ship).JumpRefusalText, Is.EqualTo("the hull is too heavy for its jump drive"));
     }
@@ -139,7 +140,7 @@ public class JumpApiTests
     public void TheView_CarriesTheDrive_AndOneJumpsEnergy()
     {
         var s = Build();
-        var drive = s.Ship.GetDataBlob<JumpDriveAbilityDB>();
+        if (!s.Ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
         var view = Snapshot(s, s.Ship).JumpDrive;
         Assert.That(view, Is.Not.Null);
         Assert.That(view!.MaxJumpMassKg, Is.EqualTo(drive.MaxJumpMass_kg));
@@ -150,7 +151,7 @@ public class JumpApiTests
         Assert.That(view.EnergyForJumpKJ, Is.GreaterThan(0));
 
         // Twice the dry mass, twice the energy.
-        var mass = s.Ship.GetDataBlob<MassVolumeDB>();
+        if (!s.Ship.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double dry = mass.MassDry;
         mass.MassDry = dry * 2;
         var heavier = Snapshot(s, s.Ship).JumpDrive!;
@@ -164,7 +165,10 @@ public class JumpApiTests
     static void Detach(Scene s, Entity ship)
     {
         foreach (var fleet in s.Sol.GetAllEntitiesWithDataBlob<FleetDB>().Concat(s.Game.GlobalManager.GetAllEntitiesWithDataBlob<FleetDB>()))
-            fleet.GetDataBlob<FleetDB>().RemoveChild(ship);
+        {
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.RemoveChild(ship);
+        }
     }
 
     /// <summary>A root fleet holding <paramref name="other"/> and a sub-fleet holding the scene ship.</summary>
@@ -175,10 +179,14 @@ public class JumpApiTests
         Detach(s, other);
         var outer = FleetFactory.Create(s.Sol, s.Faction.Id, "Outer");
         var inner = FleetFactory.Create(s.Sol, s.Faction.Id, "Inner");
-        outer.GetDataBlob<FleetDB>().SetParent(s.Faction);
-        inner.GetDataBlob<FleetDB>().SetParent(outer);
-        outer.GetDataBlob<FleetDB>().AddChild(other);
-        inner.GetDataBlob<FleetDB>().AddChild(s.Ship);
+        if (!outer.TryGetDataBlob<FleetDB>(out var outerFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        outerFleetDB.SetParent(s.Faction);
+        if (!inner.TryGetDataBlob<FleetDB>(out var innerFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        innerFleetDB.SetParent(outer);
+        if (!outer.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(other);
+        if (!inner.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB2.AddChild(s.Ship);
         return (outer, inner, other);
     }
 
@@ -190,9 +198,12 @@ public class JumpApiTests
         Detach(s, s.Ship);
         Detach(s, other);
         var fleet = FleetFactory.Create(s.Sol, s.Faction.Id, "Mixed");
-        fleet.GetDataBlob<FleetDB>().SetParent(s.Faction);
-        fleet.GetDataBlob<FleetDB>().AddChild(s.Ship);
-        fleet.GetDataBlob<FleetDB>().AddChild(other);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetFleetDB.SetParent(s.Faction);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(s.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB2.AddChild(other);
         if (other.HasDataBlob<JumpDriveAbilityDB>())
             other.RemoveDataBlob<JumpDriveAbilityDB>();
         FillStore(s.Ship);
@@ -246,7 +257,8 @@ public class JumpApiTests
         FillStore(s.Ship);
 
         // Too heavy: the scene ship's drive takes 1 kg; the other's drive needs energy it cannot store.
-        s.Ship.GetDataBlob<JumpDriveAbilityDB>().MaxJumpMass_kg = 1;
+        if (!s.Ship.TryGetDataBlob<JumpDriveAbilityDB>(out var jumpDriveAbilityDB)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
+        jumpDriveAbilityDB.MaxJumpMass_kg = 1;
         other.SetDataBlob(new JumpDriveAbilityDB(double.MaxValue, "electricity", 1e12));
         Assert.That(JumpDrive.Refusal(s.Ship, out _), Is.EqualTo(JumpRefusalReason.HullTooHeavy));
         Assert.That(JumpDrive.Refusal(other, out _), Is.EqualTo(JumpRefusalReason.BatteriesTooSmall));
@@ -256,8 +268,10 @@ public class JumpApiTests
         Assert.That(snap.CanJump, Is.True, "both ships still have a drive");
 
         // Batteries too small on both.
-        s.Ship.GetDataBlob<JumpDriveAbilityDB>().MaxJumpMass_kg = double.MaxValue;
-        s.Ship.GetDataBlob<EnergyGenAbilityDB>().EnergyStoreMax[EnergyType(s.Ship)] = JumpDrive.EnergyNeeded(s.Ship) / 2;
+        if (!s.Ship.TryGetDataBlob<JumpDriveAbilityDB>(out var jumpDriveAbilityDB2)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
+        jumpDriveAbilityDB2.MaxJumpMass_kg = double.MaxValue;
+        if (!s.Ship.TryGetDataBlob<EnergyGenAbilityDB>(out var shipEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        shipEnergyGenAbilityDB.EnergyStoreMax[EnergyType(s.Ship)] = JumpDrive.EnergyNeeded(s.Ship) / 2;
         Assert.That(JumpDrive.Refusal(s.Ship, out _), Is.EqualTo(JumpRefusalReason.BatteriesTooSmall));
         Assert.That(FleetSnap(s, outer).AnyShipCanJump, Is.False);
     }

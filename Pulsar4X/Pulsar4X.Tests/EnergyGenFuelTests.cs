@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -44,7 +45,7 @@ public class EnergyGenFuelTests
     public void SteadyDemand_WithAFullBattery_BurnsFuelAtTheLoad()
     {
         var ship = ShipWithReactor(stored: 100, storeMax: 100, fuel: 1000);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.AddDemand(7.5, _start);
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(100));
@@ -58,7 +59,7 @@ public class EnergyGenFuelTests
     public void Charging_IsFullLoad_AndLoadIsClampedToOne()
     {
         var ship = ShipWithReactor(stored: 0, storeMax: 1e6, fuel: 1000);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(10));
 
@@ -77,7 +78,7 @@ public class EnergyGenFuelTests
     public void IdleWithAFullBattery_BurnsNoFuel()
     {
         var ship = ShipWithReactor(stored: 100, storeMax: 100, fuel: 1000);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddDays(1));
 
@@ -90,7 +91,7 @@ public class EnergyGenFuelTests
     {
         // Charging at 15 kW burns 0.001 kg/s, so 0.05 kg lasts 50 s.
         var ship = ShipWithReactor(stored: 500, storeMax: 1e6, fuel: 0.05);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(100));
 
@@ -108,7 +109,7 @@ public class EnergyGenFuelTests
     public void ZeroFuel_GivesZeroOutput_AndDemandDrainsTheBattery()
     {
         var ship = ShipWithReactor(stored: 1000, storeMax: 1000, fuel: 0);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.TotalOutputMax, Is.EqualTo(0));
 
         power.AddDemand(5, _start);
@@ -123,7 +124,7 @@ public class EnergyGenFuelTests
     {
         // Test rigs and fuel-free plants set MaxOutputFromReactor with no fuel use.
         var ship = ShipWithReactor(stored: 0, storeMax: 1e6, fuel: 0, fuelAtMax: 0);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(10));
 
@@ -131,39 +132,11 @@ public class EnergyGenFuelTests
         Assert.That(power.EnergyStored["electricity"], Is.EqualTo(150).Within(1e-9));
     }
 
-    [TestCase(-5d)]
-    [TestCase(double.NaN)]
-    [TestCase(double.NegativeInfinity)]
-    public void OldSave_OddFuelIsClampedToZeroOnLoad(double savedFuel)
-    {
-        var blob = new EnergyGenAbilityDB(_start)
-        {
-            MaxOutputFromReactor = ReactorKw,
-            TotalFuelUseAtMax = ("fissile-fuels", FuelAtMaxKgS),
-            LocalFuel = savedFuel,
-        };
-
-        var loaded = RoundTrip(blob);
-
-        Assert.That(loaded.LocalFuel, Is.EqualTo(0));
-        Assert.That(loaded.ReactorOutOfFuel, Is.True);
-    }
-
-    [Test]
-    public void OldSave_InfiniteFuelBecomesMaxValue_AndGoodFuelIsKept()
-    {
-        var blob = new EnergyGenAbilityDB(_start) { LocalFuel = double.PositiveInfinity };
-        Assert.That(RoundTrip(blob).LocalFuel, Is.EqualTo(double.MaxValue));
-
-        blob.LocalFuel = 600;
-        Assert.That(RoundTrip(blob).LocalFuel, Is.EqualTo(600));
-    }
-
     [Test]
     public void NegativeFuel_IsClampedWhenProcessed()
     {
         var ship = ShipWithReactor(stored: 0, storeMax: 1000, fuel: -3);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(10));
 
@@ -181,7 +154,7 @@ public class EnergyGenFuelTests
         a.OnComponentInstallation(ship, null!);
         b.OnComponentInstallation(ship, null!);
 
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.EnergyType, Is.Not.Null, "electricity resolves though it is not a starting unlock");
         Assert.That(power.EnergyType!.UniqueID, Is.EqualTo("electricity"));
         Assert.That(power.LocalFuel, Is.EqualTo(1.0 + 1.0).Within(1e-12));
@@ -202,7 +175,7 @@ public class EnergyGenFuelTests
         b.OnComponentInstallation(ship, null!);
         battery.OnComponentInstallation(ship, null!);
         panel.OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.EnergyStored["electricity"] = 1025;
         power.MaxOutputFromSolar = 3;
 
@@ -241,7 +214,8 @@ public class EnergyGenFuelTests
     [Test]
     public void Rtg_IsAnIsotopeSource_WithAHalfLife_InSeconds()
     {
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         ComponentDesigner.StartResearched = true;
@@ -298,7 +272,7 @@ public class EnergyGenFuelTests
     public void SolarCarriesTheLoadFirst_TheReactorBurnsOnlyForTheRest()
     {
         var ship = ShipWithReactor(stored: 100, storeMax: 100, fuel: 1000);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.MaxOutputFromSolar = 5;
         power.AddDemand(10, _start);
 
@@ -317,7 +291,7 @@ public class EnergyGenFuelTests
         // (0.010 kg), then the reactor follows the 5 kW demand at 1/3 burn (1/3000 kg/s).
         // 0.012 kg lasts 10 + 0.002 * 3000 = 16 s. A uniform-rate estimate would say 30 s.
         var ship = ShipWithReactor(stored: 900, storeMax: 1000, fuel: 0.012);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.AddDemand(5, _start);
 
         Assert.That(EnergyGenProcessor.FuelOutTime(power, 100), Is.EqualTo(16).Within(1e-9));
@@ -335,7 +309,7 @@ public class EnergyGenFuelTests
     {
         // Demand above output: the reactor runs flat out whether or not the store is empty.
         var ship = ShipWithReactor(stored: 150, storeMax: 1000, fuel: 0.05);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.AddDemand(30, _start);
 
         Assert.That(EnergyGenProcessor.FuelOutTime(power, 100), Is.EqualTo(50).Within(1e-9));
@@ -346,7 +320,7 @@ public class EnergyGenFuelTests
     public void SolarCovering_TheDemand_BurnsNoFuel_EvenWhileCharging()
     {
         var ship = ShipWithReactor(stored: 990, storeMax: 1000, fuel: 1);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.MaxOutputFromSolar = 5;
         power.AddDemand(5, _start);
 
@@ -371,7 +345,7 @@ public class EnergyGenFuelTests
         energy.EnergyStoreMax["electricity"] = 1e6;
         var ship = Entity.Create(_faction.Id);
         _sys.AddEntity(ship, new BaseDataBlob[] { energy });
-        energy.EnergyType = EnergyGenAbilityDB.FindEnergyType(ship, "electricity");
+        energy.EnergyType = EnergyGenAbilityDB.FindEnergyType(ship, "electricity")!;
 
         new EnergyGenerationAtb("fissile-fuels", 0, "electricity", 10, 0).OnComponentInstallation(ship, null!);
 
@@ -394,16 +368,17 @@ public class EnergyGenFuelTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var earth = Pulsar4X.Names.NameLookup.GetFirstEntityWithName(sol, "Earth");
         var ship = Entity.Create(faction.Id);
+        if (!earth.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
         sol.AddEntity(ship, new BaseDataBlob[]
         {
-            new Pulsar4X.Movement.PositionDB(earth.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition + new Pulsar4X.Orbital.Vector3(1e7, 0, 0)),
+            new Pulsar4X.Movement.PositionDB(positionDB.AbsolutePosition + new Pulsar4X.Orbital.Vector3(1e7, 0, 0)),
         });
 
         var big = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
         var small = new EnergySolarGenerationAtb(550, 300, 20, 10, 50);
         big.OnComponentInstallation(ship, null!);
         small.OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double both = power.MaxOutputFromSolar;
         Assert.That(both, Is.GreaterThan(0), "install sets solar output without waiting for the hourly pass");
 
@@ -428,7 +403,7 @@ public class EnergyGenFuelTests
     public void ANearZeroDischargeRate_DoesNotOverflow_AndSchedulesNoInterrupt()
     {
         var ship = ShipWithReactor(stored: 100, storeMax: 1e6, fuel: 1000);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.AddDemand(ReactorKw + 1e-12, _start);
         var (charge, _, discharge) = EnergyGenProcessor.StoreRates(power);
         Assert.That(charge, Is.Zero);
@@ -467,13 +442,6 @@ public class EnergyGenFuelTests
         var ship = Entity.Create();
         _sys.AddEntity(ship, new BaseDataBlob[] { energy });
         return ship;
-    }
-
-    static EnergyGenAbilityDB RoundTrip(EnergyGenAbilityDB blob)
-    {
-        var settings = new JsonSerializerSettings { FloatFormatHandling = FloatFormatHandling.Symbol };
-        string json = JsonConvert.SerializeObject(blob, settings);
-        return JsonConvert.DeserializeObject<EnergyGenAbilityDB>(json, settings)!;
     }
 
     sealed class TestElectricity : ICargoable

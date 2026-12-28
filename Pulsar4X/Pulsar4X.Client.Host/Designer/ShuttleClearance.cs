@@ -67,8 +67,9 @@ namespace Pulsar4X.Client
             return zones;
         }
 
-        /// <summary>The shuttle a hold or tank's docking zone is sized for when the design has no shuttlebay of its own, metres.</summary>
-        public const double DefaultVisitorLengthM = 8;
+        /// <summary>The shuttle a hold or tank's docking zone is sized for when the design has no shuttlebay of its own, metres: the
+        /// colony Spaceport's ferry that visits it (<see cref="CargoShuttle.VisitorLengthM"/>, 14 m).</summary>
+        public const double DefaultVisitorLengthM = CargoShuttle.VisitorLengthM;
 
         /// <summary>Parts of one design whose centres are this close along the ship stand at one station (one group).</summary>
         public const double StationToleranceM = 0.05;

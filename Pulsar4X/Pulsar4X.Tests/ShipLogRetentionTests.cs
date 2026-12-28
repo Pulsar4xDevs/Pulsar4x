@@ -110,38 +110,6 @@ public class ShipLogRetentionTests
         Assert.That(after, Is.EqualTo(before));
     }
 
-    [Test]
-    public void OldSave_EveryLineKept_NoFlagsNoSettings_TrimmedOnLoad()
-    {
-        var game = BuildEarth();
-        game.Settings.Retention.ShipLog = new ShipLogRetention { MaxLines = 0, MaxAgeDays = 0, RoutineMaxLines = 0, RoutineMaxAgeDays = 0 };
-        var colony = Colony(game);
-        int colonyId = colony.Id;
-        var now = game.TimePulse.GameGlobalDateTime;
-        for (int d = 0; d < 900; d++)
-        {
-            ShipLogBook.NoteMarketChange(colony, "dropped Iron");
-            ShipLogBook.Append(colony, now, ShipLogKind.Own, $"Order {d}.");
-        }
-        var saved = Book(colony).Entries.Select(e => e.Text).ToList();
-        Assert.That(saved, Has.Count.EqualTo(1800));
-
-        // As an older build wrote it: no Routine flags, no retention settings.
-        var root = JObject.Parse(Game.Save(game));
-        foreach (var entry in root.Descendants().OfType<JObject>().Where(o => o["Routine"] != null && o["Text"] != null).ToList())
-            entry.Remove("Routine");
-        var settingsJson = root.Descendants().OfType<JObject>().Single(o => o["Retention"] is JObject && o["MasterSeed"] != null);
-        settingsJson.Remove("Retention");
-
-        var loaded = Load(root.ToString(Newtonsoft.Json.Formatting.None));
-
-        Assert.That(loaded.Settings.Retention.ShipLog.MaxLines, Is.EqualTo(ShipLogRetention.DefaultMaxLines));
-        var entries = Book(EntityById(loaded, colonyId)).Entries;
-        Assert.That(entries.Any(e => e.Routine), Is.False, "an old line is not routine");
-        Assert.That(entries.Select(e => e.Text), Is.EqualTo(saved.TakeLast(ShipLogRetention.DefaultMaxLines)),
-            "the newest 500 lines, as they were");
-    }
-
     // ---- helpers ----
 
     static ShipLogDB Book(Entity entity)

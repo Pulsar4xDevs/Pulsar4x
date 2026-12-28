@@ -36,10 +36,14 @@ using (var pulsar = new PulsarMainWindow(args))
     DevToolWindows.Register(pulsar.State);
     // Developer-only: --dev-autotest <folder> plays the Hit Replay viewer test with no input, then quits (DevAutotest).
     if (DevAutotest.FolderFrom(args) is { } autotestFolder)
+    {
+        // The run's setting changes stay in the run.
+        Pulsar4X.Client.GameSettings.SaveDisabled = true;
         _ = new DevAutotest(pulsar, autotestFolder, DevAutotest.ColonyFrom(args), DevAutotest.DoomFrom(args), DevAutotest.BombardFrom(args),
             DevAutotest.MissileFrom(args), DevAutotest.BeamFrom(args), DevAutotest.ArmouredFrom(args), DevAutotest.PointDefenceFrom(args),
             DevAutotest.PlacedHullsFrom(args), DevAutotest.CameraFrom(args), DevAutotest.TutorialFrom(args), DevAutotest.Designer3DFrom(args), DevAutotest.EMaserFrom(args), DevAutotest.Map3DFrom(args), DevAutotest.Map3DEarthShipFrom(args),
             DevAutotest.BodyScenesFrom(args));
+    }
     pulsar.Run();
 }
 // Let a queued feedback package finish writing before the process exits (bounded).

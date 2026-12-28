@@ -11,10 +11,10 @@ namespace Pulsar4X.Client;
 /// </summary>
 public static class PersonAssignmentUi
 {
-    public const float DefaultWidth = 720f;
-    public const float DefaultHeight = 500f;
-    public const float MinWidth = 520f;
-    public const float MinHeight = 320f;
+    public const float DefaultWidth = 900f;
+    public const float DefaultHeight = 580f;
+    public const float MinWidth = 640f;
+    public const float MinHeight = 380f;
     public const float MaxHeightFraction = 0.7f;
 
     public static readonly Vector2 DefaultSize = new(DefaultWidth, DefaultHeight);

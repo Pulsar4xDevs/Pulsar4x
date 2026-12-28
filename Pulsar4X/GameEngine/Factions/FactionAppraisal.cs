@@ -73,7 +73,8 @@ public static class FactionAppraisal
             {
                 if (ship.FactionOwnerID != factionId)
                     continue;
-                shipsKWh += energy.OfDesign(ship.GetDataBlob<ShipInfoDB>().Design, info);
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                shipsKWh += energy.OfDesign(shipInfoDB.Design, info);
                 if (ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo))
                     AddCargo(game, ship, shipCargo, energy, info, ref stockKWh, ref stockMarket);
                 AddMagazines(game, ship, energy, info, ref stockKWh, ref stockMarket);
@@ -83,7 +84,8 @@ public static class FactionAppraisal
             {
                 if (colony.FactionOwnerID != factionId)
                     continue;
-                population += colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                population += colonyInfoDB.Population.Values.Sum();
                 if (colony.TryGetDataBlob<ComponentInstancesDB>(out var installed))
                 {
                     foreach (var instances in installed.ComponentsByDesign.Values)
@@ -119,7 +121,7 @@ public static class FactionAppraisal
         }
 
         decimal ledger = info.Money.GetCurrentFunds();
-        decimal wages = info.AccruedWages + info.AccruedStaffWages;
+        decimal wages = info.AccruedWages + info.AccruedStaffWages + info.AccruedArmyWages;
         decimal labs = info.AccruedResearch;
         var bank = Math.Round(ledger - wages - labs, 2);
         var tech = Math.Round((decimal)TechCredits(game, factionId, info), 2);

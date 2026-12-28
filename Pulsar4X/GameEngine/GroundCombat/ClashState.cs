@@ -1,0 +1,2009 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Engine;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// One clash being fought. In every step of a beat each group reads what all of them were at the start of the step and writes only its own
+/// results, which are then applied together, in order of group id. So the order the groups are gone through cannot matter. Every group has
+/// its own random stream for each beat.
+/// </summary>
+internal sealed partial class ClashState
+{
+    enum Task { Hold, Assault, Flank, Pin, Supply, Artillery }
+
+    sealed class Group
+    {
+        public required GroupState Start;
+        public required int Index, Side;
+        public required Task Task;
+        /// <summary>The design of each member, and what it has lost.</summary>
+        public required ClashRunner.Piece[] Pieces;
+        public required GroundCondition[] Conditions;
+        /// <summary>Members that are not out, by index.</summary>
+        public List<int> Alive = new();
+        /// <summary>The designs among them that have a gun, each once.</summary>
+        public List<ClashRunner.Piece> Guns = new();
+        /// <summary>The members that are not out by design, those there are most of first. Each design is a target of its own.</summary>
+        public List<(ClashRunner.Piece Piece, List<int> Members)> Kinds = new();
+        /// <summary>The design most of them are, by which the group behaves.</summary>
+        public ClashRunner.Piece Looks = null!;
+        /// <summary>It moves together: as fast as the slowest, here on good level ground (<see cref="SpeedOf"/> has the rest).</summary>
+        public double SpeedMs;
+        /// <summary>What fire on it counts for, by how many of them are people.</summary>
+        public double SuppressionShare = 1;
+        /// <summary>From how far it is spotted, by the member that shows most, and how far it spots, by the one that sees best.</summary>
+        public double Visibility, Sight = 1;
+        /// <summary>The share of ordinary smoke that it sees through, by the member with the best sights for it.</summary>
+        public double SmokeSeeThrough;
+        /// <summary>One of its members that are not out has the gear of a forward observer.</summary>
+        public bool Observes;
+        public int EntersAt;
+        public bool Entered;
+        /// <summary>The army it came with, and where that leaves the map.</summary>
+        public required ClashForce Force;
+        /// <summary>The circle its members are spread over.</summary>
+        public double FootprintM;
+
+        public Vec2d At, Facing;
+        /// <summary>The way it went in the last movement step.</summary>
+        public Vec2d MovedBy;
+        public double Suppression, Morale, DugIn;
+        public GroupMood Mood;
+        /// <summary>Beats since somebody last shot at it.</summary>
+        public int QuietBeats = 1000;
+        public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
+        public GroupAction Action;
+        public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
+        /// <summary>Enemies would see it, but for the smoke between them.</summary>
+        public bool BehindSmoke;
+        /// <summary>The air group that has just found it, when nobody on the ground did.</summary>
+        public int? FoundBy;
+        /// <summary>In its last beat it stopped before an enemy who is close.</summary>
+        public bool Blocked;
+        /// <summary>The transport it sits in, or null. It is not <see cref="OnMap"/> then: it goes where that goes, and only what that has decides.</summary>
+        public Group? Transport;
+        /// <summary>While it rides: by member, the vehicle of the transport it sits in.</summary>
+        public int[] Seat = Array.Empty<int>();
+        /// <summary>Why it gets out in this beat, or empty.</summary>
+        public string GetsOut = "";
+        /// <summary>For a transport, the groups that rode in it.</summary>
+        public readonly List<Group> Brought = new();
+        /// <summary>Something has hurt or damaged a member since it last decided what to do.</summary>
+        public bool Harmed;
+        /// <summary>Short of ammunition, the truck it goes back to. Null when it is not on such a trip.</summary>
+        public Group? FetchesFrom;
+        /// <summary>Where it was when it left the fight for ammunition, until it is back there.</summary>
+        public Vec2d? LeftAt;
+        /// <summary>Without guns, the last beat in which it had to go back.</summary>
+        public int FellBackAt = -1000;
+        /// <summary>Of what it lost in this beat, how much does not weigh on it, thanks to medics and mechanics.</summary>
+        public double Spared;
+        // As the events so far tell it.
+        public (Vec2d At, Vec2d Facing) ToldPlace;
+        public GroupAction ToldAction;
+        public (double Suppression, double Morale, double DugIn, GroupMood Mood) ToldMind;
+
+        public Vec2d[] Route = Array.Empty<Vec2d>();
+        public int Leg;
+
+        public Pcg32Random Random = null!;
+        // This beat's decision and fire.
+        public Vec2d? GoTo, FaceTo;
+        public double ToGoM;
+        public readonly List<GroupFired> Shots = new();
+        /// <summary>What it lobbed, and the suppression of one shell. The hits are worked out when all have fired.</summary>
+        public readonly List<(GroupShelled Fire, double Suppression)> Shells = new();
+        public readonly List<(int Target, int Member, string Round, HitShot Shot)> Hits = new();
+        /// <summary>For artillery, the enemy before whom it lays a smoke screen in this beat, and who of its own side needs it most.</summary>
+        public (Group Enemy, Group Covers)? Screen;
+
+        /// <summary>Whole levels, with room for the rounding of the parts that add up to one.</summary>
+        public int DugInLevel => (int)(DugIn + 1e-6);
+        public bool InFight => OnMap && !Withdrawn;
+        /// <summary>In the fight and not running from it.</summary>
+        public bool Holds => InFight && Mood < GroupMood.Routing;
+        public Vec2d Goal => Route[Leg];
+    }
+
+    readonly ClashRunner _runner;
+    readonly GroundClashRulesBlueprint _rules;
+    readonly ClashSetup _setup;
+    readonly BattleTerrain _terrain;
+    readonly Group[] _groups;
+    /// <summary>[i, j]: how much of group j's height group i can see, 0..1. Kept from beat to beat for pairs that stay where they are.</summary>
+    readonly float[,] _shown;
+    readonly List<ClashEvent> _events = new();
+    readonly FireCall?[] _calledFor = new FireCall?[2];
+    /// <summary>By side, the groups with guns that came to this clash able to fight. The army's morale is theirs.</summary>
+    readonly List<Group>[] _fighting = new List<Group>[2];
+    readonly int?[] _objectiveBeat = new int?[2], _withdrewBeat = new int?[2];
+    /// <summary>What strikes and lobbed shells did to each group in this beat, for the end of it.</summary>
+    readonly double[] _struckSuppression, _struckLost;
+    /// <summary>By side, whether strikes or lobbed shells have landed on it, so that it spreads out.</summary>
+    readonly bool[] _shelled = new bool[2];
+    /// <summary>By side, whether it came with a medic or a mechanic.</summary>
+    readonly bool[] _cared = new bool[2];
+    readonly ClashRunner.Duel?[,] _duels;
+    /// <summary>What a missile from orbit hits a roof with.</summary>
+    readonly ClashRunner.Shell? _topAttack;
+    /// <summary>Smoke by cell, 0 to 100, and the vehicles that burn: where, and for how many beats yet. It changes only between the steps in which groups act.</summary>
+    readonly double[] _smoke;
+    /// <summary>The same for smoke that hides heat as well. It lies in the same cells as the other kind, and both together count as 100 at most.</summary>
+    readonly double[] _thermalSmoke;
+    readonly bool _smokeHangs;
+    /// <summary>There is smoke somewhere on the field.</summary>
+    bool _smoky;
+    /// <summary>[i, j] with i before j: the smoke between two groups, and the <see cref="_smokeState"/> that it was worked out in.</summary>
+    readonly (int State, double Ordinary, double Thermal)[,] _between;
+    /// <summary>Another number after every change of the smoke or of anybody's place.</summary>
+    int _smokeState = 1;
+    readonly List<(int Cell, int Beats)> _burning = new();
+    /// <summary>What a gun can fire at in this beat, a design in a group each, with the sum of what they are worth up to there.</summary>
+    readonly List<(Group Target, int Kind, double UpTo)> _chances = new();
+    /// <summary>By speed band, the most <see cref="Aim.Slowing"/> in it: endless for the last, whose share is 0.</summary>
+    readonly double[] _bandSlowing;
+    readonly double _beatS;
+    readonly double _cosDugIn, _cosFire;
+    bool _coarse;
+    int _beat;
+
+    static readonly double CosFront = Math.Cos(Math.PI / 4);
+    /// <summary>At sea level, for which lasers have their loss in air.</summary>
+    internal const double EarthAirKgM3 = 1.225;
+
+    public ClashState(ClashRunner runner, ClashSetup setup)
+    {
+        if (setup.Sides.Count != 2)
+            throw new ArgumentException($"a clash has two sides, not {setup.Sides.Count}");
+        _runner = runner;
+        _rules = runner.Clash;
+        _setup = setup;
+        _terrain = setup.Terrain;
+        _beatS = _rules.BeatMinutes * 60;
+        _bandSlowing = runner.Rules.SpeedBands.Select(b => -Math.Log(b.FromShare)).ToArray();
+        _cosDugIn = Math.Cos(_rules.DugInArcDeg / 2 * Math.PI / 180);
+        _cosFire = Math.Cos(_rules.FireArcDeg / 2 * Math.PI / 180);
+
+        var whole = setup.Sides.Select(side => new ClashForce(side.HomeM, side.Plan, Array.Empty<int>())).ToArray();
+        _groups = setup.Sides.SelectMany((side, i) => side.Groups.Select(g => (Side: i, State: g))).OrderBy(g => g.State.Id).Select((g, index) =>
+        {
+            var pieces = g.State.Members.SelectMany(m => Enumerable.Repeat((Piece: runner.PieceOf(m.DesignId, g.State.Techs), m.Condition), m.Count)).ToList();
+            var group = new Group
+            {
+                Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
+                Pieces = pieces.Select(p => p.Piece).ToArray(), Conditions = pieces.Select(p => p.Condition).ToArray(),
+                EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id), FootprintM = _rules.Strike.FootprintM,
+                Force = setup.Sides[g.Side].Forces.FirstOrDefault(f => f.GroupIds.Contains(g.State.Id)) ?? whole[g.Side],
+                At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
+                Mood = g.State.Mood, DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
+            };
+            foreach (var (round, count) in g.State.Ammo)
+                group.Ammo[round] = count;
+            CountMembers(group);
+            group.ToldPlace = (group.At, group.Facing);
+            group.ToldAction = group.Action;
+            group.ToldMind = (group.Suppression, group.Morale, group.DugIn, group.Mood);
+            return group;
+        }).ToArray();
+        for (int i = 1; i < _groups.Length; i++)
+            if (_groups[i].Start.Id == _groups[i - 1].Start.Id)
+                throw new ArgumentException($"two groups have the id {_groups[i].Start.Id}");
+        foreach (var g in _groups)
+            _cared[g.Side] |= g.Pieces.Any(p => p.MedicalCare > 0 || p.RepairSkill > 0);
+        _shown = new float[_groups.Length, _groups.Length];
+        _struckSuppression = new double[_groups.Length];
+        _struckLost = new double[_groups.Length];
+        _smoke = new double[_terrain.Columns * _terrain.Rows];
+        _thermalSmoke = new double[_smoke.Length];
+        _between = new (int, double, double)[_groups.Length, _groups.Length];
+        _smokeHangs = setup.AirDensityKgM3 >= _rules.Smoke.LeastAirKgM3;
+        _topAttack = setup.Strikes == null ? null : runner.TopAttackShell();
+        _flights = setup.Air.OrderBy(a => a.Id).Select(FlightOf).ToArray();
+        _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Concat(_flights.SelectMany(f => f.Pieces)).Max(p => p.Index) + 1];
+        for (int side = 0; side < 2; side++)
+            foreach (var (force, i) in setup.Sides[side].Forces.Append(whole[side]).Select((f, i) => (f, i)))
+                Plan(side, i, force);
+    }
+
+    /// <summary>The groups in the order this run goes through them.</summary>
+    Group InTurn(int i) => _groups[_runner.Backwards ? _groups.Length - 1 - i : i];
+
+    ClashRunner.Duel DuelOf(ClashRunner.Shell shell, ClashRunner.Piece defender)
+        => _duels[shell.Index, defender.Index] ??= _runner.DuelOf(shell, defender);
+
+    static Vec2d Direction(double deg) => new(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180));
+    /// <summary>A facing as a clash gives it back: the same direction, from -180 to 180.</summary>
+    internal static double Normal(double deg) => Degrees(Direction(deg));
+    static double Degrees(Vec2d direction) => Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;
+    static double Dot(Vec2d a, Vec2d b) => a.X * b.X + a.Y * b.Y;
+    static Vec2d Towards(Vec2d from, Vec2d to)
+    {
+        var way = to - from;
+        double length = way.Length;
+        return length < 1e-6 ? new Vec2d(1, 0) : way * (1 / length);
+    }
+
+    bool Suppressed(Group g) => g.Suppression >= _rules.SuppressedAt;
+    bool Pinned(Group g) => g.Suppression >= _rules.PinnedAt;
+    static bool Usable(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.WeaponOut)) == 0;
+    static bool CanFight(Group g) => g.Alive.Any(m => g.Pieces[m].Weapons.Count > 0 && Usable(g.Conditions[m]));
+
+    void CountMembers(Group g)
+    {
+        g.Alive = Enumerable.Range(0, g.Pieces.Length).Where(m => (g.Conditions[m] & GroundCondition.Out) == 0).ToList();
+        g.Guns = g.Alive.Select(m => g.Pieces[m]).Where(p => p.Weapons.Count > 0).Distinct().ToList();
+        g.Observes = g.Alive.Any(m => g.Pieces[m].Observer);
+        if (g.Alive.Count == 0)
+            return;
+        g.Kinds = g.Alive.GroupBy(m => g.Pieces[m]).OrderByDescending(p => p.Count()).Select(p => (p.Key, p.ToList())).ToList();
+        g.Looks = g.Kinds[0].Piece;
+        g.SpeedMs = g.Kinds.Min(k => k.Piece.HasAir(_setup.OxygenKPa) ? k.Piece.SpeedMs : 0);
+        g.Visibility = g.Kinds.Max(k => k.Piece.Visibility);
+        g.Sight = g.Kinds.Max(k => k.Piece.Sight);
+        g.SmokeSeeThrough = g.Kinds.Max(k => k.Piece.SmokeSeeThrough);
+        g.SuppressionShare = _rules.VehicleSuppressionShare + (1 - _rules.VehicleSuppressionShare) * g.Alive.Count(m => g.Pieces[m].IsPerson) / g.Alive.Count;
+    }
+
+    /// <summary>Gives each group of an army its task and the way there.</summary>
+    void Plan(int side, int number, ClashForce force)
+    {
+        var plan = force.Plan;
+        var groups = _groups.Where(g => g.Side == side && g.Force == force).ToList();
+        foreach (var g in groups.Where(g => g.Guns.Count == 0))
+            g.Task = Task.Supply;
+        foreach (var g in groups.Where(IsArtillery))
+        {
+            g.Task = Task.Artillery;
+            g.Route = new[] { plan == ClashPlan.Hold ? g.At : FirePlace(g) };
+        }
+        // Launchers that fire at nothing on the ground stay where they are and cover the rest.
+        var armed = groups.Where(g => g.Guns.Count > 0 && g.Task != Task.Artillery && g.Guns.Any(p => p.Weapons.Any(w => w.Gun.RangeM > 0))).ToList();
+        if (plan is ClashPlan.Hold or ClashPlan.Withdraw || armed.Count == 0)
+            return;
+
+        var middle = armed.Aggregate(Vec2d.Zero, (sum, g) => sum + g.At) * (1.0 / armed.Count);
+        var objective = _setup.ObjectiveM;
+        var ahead = Towards(middle, objective);
+        var left = new Vec2d(-ahead.Y, ahead.X);
+        double Aside(Group g) => Dot(g.At - middle, left);
+        if (plan == ClashPlan.PinAndFlank)
+        {
+            double way = new Pcg32Random(SeedTree.Derive(ClashSeed, "flank", side + 2 * number)).Next(2) == 0 ? 1 : -1;
+            // Those already nearest that side go. Guns without an engine never do.
+            var flankers = armed.Where(g => g.SpeedMs > _rules.PushedSpeedMs && !g.Looks.Observer && !g.Looks.IsAntiAir).GroupBy(g => g.Looks.IsPerson)
+                .SelectMany(kind => kind.OrderByDescending(g => way * Aside(g)).Take((int)Math.Ceiling(kind.Count() * _rules.FlankShare))).ToHashSet();
+            var outside = left * (way * _rules.FlankOutM);
+            int marching = 0;
+            foreach (var g in armed)
+            {
+                g.Task = flankers.Contains(g) ? Task.Flank : Task.Pin;
+                if (g.Task == Task.Pin)
+                {
+                    g.Route = new[] { OnMap(objective - ahead * PinFrom(g) + left * Aside(g)) };
+                    continue;
+                }
+                // Out to the side, past the objective, and back at it from behind; a hundred metres from one group to the next.
+                double place = 100 * (marching++ - (flankers.Count - 1) / 2.0);
+                g.Route = new[]
+                {
+                    OnMap(middle + ahead * (300 + place) + outside), OnMap(objective - ahead * (300 - place) + outside),
+                    OnMap(objective + ahead * 600 + outside * 0.5 + left * place), OnMap(objective + left * (place * 0.5)),
+                };
+            }
+            return;
+        }
+        foreach (var g in armed)
+        {
+            if (g.Looks.IsAntiAir)
+            {
+                // They cover the attack from behind it.
+                g.Task = Task.Pin;
+                g.Route = new[] { OnMap(objective - ahead * PinFrom(g) + left * Aside(g)) };
+                continue;
+            }
+            // Observers watch, from the first place where they see something.
+            g.Task = g.Looks.Observer ? Task.Pin : Task.Assault;
+            g.Route = new[] { OnMap(objective + left * (g.Looks.Observer ? Aside(g) : 0.3 * Aside(g))) };
+        }
+    }
+
+    /// <summary>
+    /// How far before the objective a group stops that fires from the front. The objective is on high ground, and an observer who sees
+    /// nothing goes on to it: from below nobody sees what is behind.
+    /// </summary>
+    double PinFrom(Group g) => g.Looks.Observer ? 0 : g.Looks.IsPerson ? _rules.PinFromM : _rules.VehiclePinFromM;
+
+    static bool IsArtillery(Group g) => IsArtillery(g.Kinds.Select(k => (k.Piece, k.Members.Count)));
+
+    /// <summary>At least half of a group's members with guns have one that lobs its shells for their main gun.</summary>
+    internal static bool IsArtillery(IEnumerable<(ClashRunner.Piece Piece, int Count)> members)
+    {
+        var armed = members.Where(m => m.Piece.Weapons.Count > 0).ToList();
+        int guns = armed.Where(m => m.Piece.IsArtillery).Sum(m => m.Count);
+        return guns > 0 && 2 * guns >= armed.Sum(m => m.Count);
+    }
+
+    /// <summary>Where an attacker's artillery fires from: where it is, or on its own side of the objective, neither too near nor out of range, nor further back than home.</summary>
+    Vec2d FirePlace(Group g)
+    {
+        var objective = _setup.ObjectiveM;
+        var home = Towards(objective, g.Force.HomeM);
+        var aside = new Vec2d(-home.Y, home.X);
+        double from = (g.At - objective).Length, reach = g.Guns.SelectMany(p => p.Weapons).Where(w => w.Gun.Indirect).Min(w => w.Gun.RangeM);
+        double wanted = Math.Min(Math.Max(_rules.IndirectFire.StandOffM, Math.Min(from, 0.9 * reach)), (g.Force.HomeM - objective).Length);
+        return wanted == from ? g.At : OnMap(objective + home * wanted + aside * Dot(g.At - objective, aside));
+    }
+
+    Vec2d OnMap(Vec2d p) => _terrain.OnMap(p);
+
+    ulong ClashSeed => SeedTree.Derive(_setup.BattleSeed, "clash", _setup.ClashIndex);
+
+    public ClashReport Run()
+    {
+        Enter();
+        var offMap = _groups.Where(g => !g.OnMap).Select(g => g.Start.Id).ToList();
+        for (int side = 0; side < 2; side++)
+            _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && g.Force.Plan != ClashPlan.Withdraw && !g.Withdrawn && g.Alive.Count > 0).ToList();
+        Look(everyone: true);
+        foreach (var g in _groups)
+            if ((g.OnMap || g.Transport != null) && g.Force.Plan == ClashPlan.Withdraw)
+                GiveUp(g, "it has orders to leave");
+
+        ulong clash = ClashSeed;
+        for (_beat = 0; _beat < _rules.Beats; _beat++)
+        {
+            ulong beat = SeedTree.Derive(clash, "beat", _beat);
+            foreach (var g in _groups)
+                g.Random = new Pcg32Random(SeedTree.Derive(beat, "group", g.Start.Id));
+
+            if (_beat > 0)
+                Enter();
+            Drift();
+            Strike(beat);
+            Fly(beat);
+            BailOut(_struckLost);
+            PlanTrips();
+            for (int i = 0; i < _groups.Length; i++)
+                Decide(InTurn(i));
+            foreach (var g in _groups)
+                g.Harmed = false;
+            Hide();
+            Spot();
+            Move();
+            Ride();
+            foreach (var g in _groups)
+            {
+                if (g.Action != g.ToldAction)
+                    _events.Add(new GroupActed(_beat, g.Start.Id, g.ToldAction = g.Action));
+                if ((g.At, g.Facing) != g.ToldPlace)
+                    _events.Add(new GroupMoved(_beat, g.Start.Id, g.ToldPlace.At, g.At, Degrees(g.Facing)));
+                g.ToldPlace = (g.At, g.Facing);
+            }
+            foreach (var g in _groups)
+                Resupply(g);
+            Look(everyone: false);
+            PlanScreens();
+            for (int i = 0; i < _groups.Length; i++)
+                Fire(InTurn(i));
+            Settle();
+            TellSmoke();
+        }
+
+        return new ClashReport(_setup.BattleSeed, _setup.ClashIndex, _rules.BeatMinutes, _setup.Sides.Select((s, i) => new ClashSideResult(s.Name,
+            _groups.Where(g => g.Side == i).Select(g => g.Start).ToList(), _groups.Where(g => g.Side == i).Select(Closing).ToList(),
+            _objectiveBeat[i], _withdrewBeat[i])).ToList(), _events, _coarse) { ObjectiveM = _setup.ObjectiveM, OffMapAtStart = offMap, Air = _flights.Select(ResultOf).ToList() };
+    }
+
+    static GroupState Closing(Group g) => g.Start with
+    {
+        PositionM = g.At, FacingDeg = Degrees(g.Facing),
+        Members = g.Pieces.Zip(g.Conditions).GroupBy(m => (m.First.Id, m.Second)).OrderBy(m => m.Key.Id, StringComparer.Ordinal).ThenBy(m => m.Key.Second)
+            .Select(m => new GroupMembers(m.Key.Id, m.Key.Second, m.Count())).ToList(),
+        Suppression = g.Suppression, Morale = g.Morale, Mood = g.Mood, DugIn = g.DugIn, Ammo = g.Ammo, Action = g.Action, Withdrawn = g.Withdrawn,
+    };
+
+    // ----- 1. arrivals and strikes -----
+
+    /// <summary>Those whose time has come, as far as there is room on the map; the rest wait. Those who had to wait come up from home.</summary>
+    void Enter()
+    {
+        var came = new List<Group>();
+        for (int side = 0; side < 2; side++)
+        {
+            int room = _rules.MostGroupsPerSide - _groups.Count(g => g.Side == side && (g.InFight || g.Transport != null));
+            foreach (var g in _groups.Where(g => g.Side == side && !g.Entered && g.EntersAt <= _beat && !g.Withdrawn && g.Alive.Count > 0)
+                .OrderBy(g => g.EntersAt).ThenByDescending(g => g.Morale).ThenBy(g => g.Index).Take(Math.Max(0, room)).OrderBy(g => g.Index).ToList())
+            {
+                g.OnMap = g.Entered = true;
+                came.Add(g);
+                if (_beat == 0)
+                    continue;
+                g.Moved = true;
+                if (g.EntersAt < _beat)
+                    g.At = g.Force.HomeM;
+                g.ToldPlace = (g.At, g.Facing);
+                _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
+            }
+        }
+        Mount(came);
+    }
+
+    // ----- transports -----
+
+    /// <summary>
+    /// Those who come onto the map to attack or to leave get into the transports of their army that are near them, unless an enemy is close.
+    /// The transport takes over their task and their way.
+    /// </summary>
+    void Mount(List<Group> came)
+    {
+        var rules = _rules.Transport;
+        var inContact = came.Where(g => _groups.Any(e => e.Side != g.Side && e.OnMap && (e.At - g.At).Length < rules.DismountFromEnemyM)).ToHashSet();
+        foreach (var force in came.Where(g => g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank || g.Force.Plan == ClashPlan.Withdraw && _beat == 0).GroupBy(g => g.Force))
+        {
+            var groups = force.Where(g => g.Task != Task.Artillery && g.Mood < GroupMood.Routing && !inContact.Contains(g)).ToDictionary(g => g.Start.Id);
+            foreach (var (id, transport) in GroundTransports.Pairs(groups.Values.Select(g => g.Start).ToList(), _runner.Data,
+                (g, t) => (force.Key.Plan == ClashPlan.Withdraw || groups[g.Id].Route.Length > 0) && (groups[g.Id].At - groups[t.Id].At).Length <= rules.MountWithinM && !Stuck(groups[t.Id])))
+            {
+                Group g = groups[id], by = groups[transport];
+                var seats = Enumerable.Range(0, by.Pieces.Length).Where(m => (by.Conditions[m] & (GroundCondition.Out | GroundCondition.MobilityOut)) == 0)
+                    .SelectMany(m => Enumerable.Repeat(m, by.Pieces[m].Seats)).Skip(by.Brought.Sum(b => b.Alive.Count)).ToList();
+                g.Seat = new int[g.Pieces.Length];
+                for (int i = 0; i < g.Alive.Count; i++)
+                    g.Seat[g.Alive[i]] = seats[i];
+                by.Brought.Add(g);
+                (g.Transport, g.OnMap, g.DugIn, g.ToldMind.DugIn) = (by, false, 0, 0);
+                if (by.Brought[0] == g)
+                    (by.Task, by.Route, by.Leg) = (by.Task == Task.Supply ? Task.Supply : g.Task, g.Route, g.Leg);
+                else if (g.Task != by.Brought[0].Task)
+                    (g.Task, g.Route) = (by.Brought[0].Task, by.Brought[0].Route);
+                (g.At, g.Facing) = (by.At, by.Facing);
+                _events.Add(new GroupMounted(_beat, g.Start.Id, by.Start.Id));
+            }
+        }
+    }
+
+    static bool Loaded(Group g) => g.Brought.Any(b => b.Transport == g);
+
+    /// <summary>Why those who sit in a transport get out of it now, or empty. It is the same for all in it, and it stops for them.</summary>
+    string WhyOut(Group g)
+    {
+        var by = g.Transport!;
+        var rules = _rules.Transport;
+        if (Stuck(by) || g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.MobilityOut) != 0))
+            return "the transport cannot go on";
+        // On the way home they stay in it.
+        if (g.Withdrawn && by.Withdrawn)
+            return "";
+        if (by.Withdrawn || by.Mood >= GroupMood.Routing)
+            return "the transport gives way";
+        if (by.Harmed || by.Suppression >= rules.DismountAtSuppression)
+            return "the transport is under fire";
+        double nearest = double.PositiveInfinity;
+        foreach (var e in _groups)
+            if (e.Side != g.Side && e.InFight && e.Spotted)
+                nearest = Math.Min(nearest, (e.At - by.At).Length);
+        return by.Blocked || nearest <= rules.DismountFromEnemyM ? "the enemy is near"
+            : nearest <= rules.CoverFromEnemyM && _terrain.Cover[_terrain.CellAt(by.At)] >= rules.DismountInCover ? "there is cover here"
+            : (by.At - _setup.ObjectiveM).Length <= rules.DismountFromObjectiveM || Remaining(by) < _terrain.CellM ? "the objective is near" : "";
+    }
+
+    /// <summary>After everyone has moved, those who ride are where their transports are, and those who get out stand beside them.</summary>
+    void Ride()
+    {
+        foreach (var g in _groups)
+        {
+            if (g.Transport is not { } by)
+                continue;
+            if (g.GetsOut == "")
+            {
+                (g.At, g.Facing) = (by.At, by.Facing);
+                if (!g.Withdrawn)
+                    g.Leg = by.Leg;
+                continue;
+            }
+            GetOut(g);
+            _events.Add(new GroupDismounted(_beat, g.Start.Id, by.Start.Id, g.GetsOut, g.At));
+        }
+    }
+
+    /// <summary>Beside the transport, one group to its left and the next to its right.</summary>
+    void GetOut(Group g)
+    {
+        var by = g.Transport!;
+        int place = by.Brought.IndexOf(g);
+        var at = OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
+        g.At = _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) > 0 ? at : by.At;
+        g.ToldPlace.At = g.At;
+        g.Facing = by.Facing;
+        (g.Transport, g.OnMap, g.Moved) = (null, true, true);
+        if (Loaded(by) || by.Withdrawn)
+            return;
+        // Its own way is over: from now on it follows them, or goes back.
+        if (by.Guns.Count == 0)
+            by.Route = new[] { by.Force.HomeM };
+        by.Leg = by.Route.Length - 1;
+    }
+
+    /// <summary>Those whose vehicle was knocked out with them in it: some are out with it, and the rest find themselves on the ground, shaken.</summary>
+    void BailOut(double[] lost)
+    {
+        var rules = _rules.Transport;
+        var hurt = _groups.Where(g => g.Transport is { } by && g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.Out) != 0)).ToList();
+        foreach (var g in hurt)
+        {
+            var by = g.Transport!;
+            // A stream of its own, so that nobody else's chances hang on it.
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Derive(ClashSeed, "beat", _beat), "bail-out", g.Start.Id));
+            GetOut(g);
+            int told = _events.Count;
+            _events.Add(new GroupBailedOut(_beat, g.Start.Id, by.Start.Id, 0, g.At));
+            foreach (int m in g.Alive)
+            {
+                var vehicle = by.Conditions[g.Seat[m]];
+                if ((vehicle & GroundCondition.Out) == 0)
+                    continue;
+                double roll = random.NextDouble(), loss = (vehicle & GroundCondition.Catastrophic) != 0 ? rules.BlownUpLossChance : rules.LossChance;
+                if (roll < loss + rules.HurtChance)
+                    Hurt(g, m, roll < loss ? GroundCondition.Out : GroundCondition.CrewHurt, by.Start.Id, "", lost);
+            }
+            _events[told] = new GroupBailedOut(_beat, g.Start.Id, by.Start.Id, _events.Count - told - 1, g.At);
+            CountMembers(g);
+            g.Morale = Math.Max(0, g.Morale - rules.BailOutMorale);
+            _struckSuppression[g.Index] += rules.BailOutSuppression;
+        }
+        if (hurt.Count > 0)
+            Look(everyone: false);
+    }
+
+    /// <summary>What comes down in this beat, on friend and enemy alike, and what the spotters call for in the next.</summary>
+    void Strike(ulong beatSeed)
+    {
+        var rules = _rules.Strike;
+        Array.Clear(_struckSuppression);
+        Array.Clear(_struckLost);
+        foreach (var g in _groups)
+            g.FootprintM = _shelled[g.Side] && g.DugInLevel == 0 ? rules.SpreadFootprintM : rules.FootprintM;
+        if (_setup.Strikes == null)
+            return;
+        // Reports are a beat old. A forward observer who still sees the target leads it, and makes up for part of that.
+        for (int side = 0; side < 2; side++)
+            _calledFor[side] = Call(side, onlyObserved: true) ?? (_calledFor[side] is { } last ? last with { ObserverId = null } : null);
+        int number = 0;
+        foreach (var landing in _setup.Strikes(_beat, _calledFor))
+        {
+            var random = new Pcg32Random(SeedTree.Derive(beatSeed, "strike", number++));
+            _events.Add(new StrikeLanded(_beat, landing));
+            foreach (var g in _groups)
+                if (g.OnMap && g.Alive.Count > 0)
+                    Struck(g, landing.AtM, landing.LethalRadiusM, landing.SuppressionRadiusM, rules.Suppression, -1 - landing.BySide, "", random, landing.Profile);
+            if (landing.Profile == AttackProfile.TopAttack)
+                OnTheRoof(landing, random);
+            Smoke(landing.AtM, landing.LethalRadiusM / rules.LethalMPerCubeRootKg);
+            _shelled[1 - landing.BySide] = true;
+        }
+        for (int side = 0; side < 2; side++)
+            _calledFor[side] = Call(side, onlyObserved: false);
+    }
+
+    /// <summary>The enemy that a side wants strikes on: the largest that a forward observer sees, or else the largest that is spotted, and none near its own groups.</summary>
+    /// <param name="onlyObserved">For what comes down in this beat: only what an observer sees and leads. Otherwise for the next beat, where the target is now.</param>
+    FireCall? Call(int side, bool onlyObserved)
+        => _groups.Where(g => g.Side != side && g.InFight && g.Spotted).Select(g => (Group: g, Observer: ObserverOf(side, g), AimM: onlyObserved ? AimPoint(g, _beatS, observed: true) : g.At))
+            .Where(t => (!onlyObserved || t.Observer != null) && !DangerClose(side, t.Group.At, 0) && !DangerClose(side, t.AimM, 0))
+            .OrderByDescending(t => t.Observer != null).ThenByDescending(t => t.Group.Alive.Count)
+            .Select(t => (FireCall?)new FireCall(t.AimM, t.Observer)).FirstOrDefault();
+
+    /// <summary>
+    /// Where fire comes down that takes <paramref name="lagS"/> seconds from the report to the target: as far behind a group as it went in that
+    /// time, at its pace of the last beat, and no further than it went in that beat. An observer leads it, and makes up for part of the time.
+    /// </summary>
+    Vec2d AimPoint(Group g, double lagS, bool observed)
+        => g.At - g.MovedBy * Math.Clamp(lagS * (observed ? _rules.IndirectFire.ObservedLeadLagShare : 1) / _beatS, 0, 1);
+
+    /// <summary>Whether a point is too near a side's own groups to call for fire on it.</summary>
+    /// <param name="scatterM">Of the fire that is called for, on top of the distance that is always kept.</param>
+    bool DangerClose(int side, Vec2d at, double scatterM)
+    {
+        foreach (var own in _groups)
+            if (own.Side == side && own.OnMap && (own.At - at).Length < _rules.Strike.DangerCloseM + scatterM)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The nearest forward observer of a side that sees a group itself, by its id, or else minus the id of scouts in the air that see it, or null.
+    /// On the ground, pinned or running it directs nothing.
+    /// </summary>
+    int? ObserverOf(int side, Group target)
+    {
+        int? found = null;
+        double nearest = double.PositiveInfinity;
+        foreach (var g in _groups)
+            if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && Sees(g, target) && (g.At - target.At).Length is var distance && distance < nearest)
+                (nearest, found) = (distance, g.Start.Id);
+        return found ?? -SpottedFromAir(side, target).By?.Air.Id;
+    }
+
+    /// <summary>
+    /// Members are anywhere in the circle the group is spread over, so each is hit as often as the circle is covered. A blast kills people
+    /// and stops vehicles; a vehicle that the round itself falls on is gone.
+    /// </summary>
+    /// <param name="burst">Of a lobbed shell. When it kills people by its fragments, these do nothing to vehicles, and less to those who are dug in.</param>
+    void Struck(Group g, Vec2d at, double lethalM, double suppressionM, double suppression, int by, string round, Pcg32Random random, AttackProfile profile = AttackProfile.Direct, GroundBurstBlueprint? burst = null)
+    {
+        var rules = _rules.Strike;
+        int dugIn = DugInAgainst(g, profile);
+        double distance = (g.At - at).Length, exposure = dugIn == 0 && Pinned(g) ? rules.PinnedExposure : rules.DugInExposure[dugIn];
+        double exposedPeople = burst == null || dugIn == 0 ? exposure : GroundBursts.LobbedExposure(burst, _rules, dugIn);
+        double inReach = Covered(distance, suppressionM, g.FootprintM);
+        if (inReach <= 0)
+            return;
+        _struckSuppression[g.Index] += suppression * inReach * g.SuppressionShare * _rules.DugInSuppression[dugIn];
+        double onPeople = Covered(distance, lethalM, g.FootprintM) * exposedPeople;
+        double onVehicles = Covered(distance, (burst == null ? lethalM : GroundBursts.BlastRadiusM(burst, _rules)) * rules.VehicleRadiusShare, g.FootprintM) * exposure;
+        foreach (int m in g.Alive)
+        {
+            var piece = g.Pieces[m];
+            double roll = random.NextDouble();
+            double direct = piece.IsPerson || lethalM <= 0 ? 0 : Covered(distance, Math.Sqrt(piece.TopM2 / Math.PI), g.FootprintM);
+            var hit = piece.IsPerson ? roll < onPeople ? GroundCondition.Out : GroundCondition.NoEffect
+                : roll < direct ? GroundCondition.Out | GroundCondition.Catastrophic
+                : roll < direct + onVehicles ? GroundCondition.MobilityOut : GroundCondition.NoEffect;
+            if (hit != GroundCondition.NoEffect)
+                Hurt(g, m, hit, by, round, _struckLost);
+        }
+        if (profile == AttackProfile.BunkerBuster && onPeople > 0)
+            g.DugIn = Math.Max(0, g.DugIn - rules.BunkerBusterCollapses);
+        CountMembers(g);
+    }
+
+    /// <summary>How well what a group has dug helps against something: a bunker buster comes through some of it.</summary>
+    int DugInAgainst(Group g, AttackProfile profile) => profile == AttackProfile.BunkerBuster ? Math.Max(0, g.DugInLevel - _rules.Strike.BunkerBusterLevels) : g.DugInLevel;
+
+    /// <summary>The seeker of a missile from orbit looks for a vehicle of the enemy's near where it comes down, and brings it onto the roof.</summary>
+    void OnTheRoof(StrikeLanding landing, Pcg32Random random)
+    {
+        var rules = _rules.Strike;
+        bool IsVehicle(Group g, int m) => !g.Pieces[m].IsPerson;
+        var target = _groups.Where(g => g.Side != landing.BySide && g.OnMap && (g.At - landing.AtM).Length <= rules.SeekerRadiusM && g.Alive.Any(m => IsVehicle(g, m))).MinBy(g => (g.At - landing.AtM).Length);
+        if (_topAttack == null || target == null || random.NextDouble() >= rules.SeekerHitChance * (1 - _terrain.Cover[_terrain.CellAt(target.At)]))
+            return;
+        var vehicles = target.Alive.Where(m => IsVehicle(target, m)).ToList();
+        int member = vehicles[random.Next(vehicles.Count)];
+        var duel = DuelOf(_topAttack, target.Pieces[member]);
+        _coarse |= duel.Coarse;
+        var row = duel.Rows[4, 0];
+        var (effect, shot) = row.DrawShot(random.NextDouble());
+        string round = _topAttack.Round.UniqueID;
+        Hurt(target, member, effect, -1 - landing.BySide, round, _struckLost, new HitShot(round, row.Aspect, row.Exposure, 0, shot, effect));
+        CountMembers(target);
+    }
+
+    // ----- smoke -----
+
+    /// <summary>What hangs over the field from the beat before gets thinner, and burning vehicles add to it.</summary>
+    void Drift()
+    {
+        // With less than this in a cell, it is gone from there.
+        const double Least = 1e-3;
+        bool any = _burning.Count > 0;
+        foreach (var kind in new[] { _smoke, _thermalSmoke })
+            for (int cell = 0; _smoky && cell < kind.Length; cell++)
+            {
+                if (kind[cell] <= 0)
+                    continue;
+                kind[cell] *= _rules.Smoke.KeptPerBeat;
+                if (kind[cell] < Least)
+                    kind[cell] = 0;
+                else
+                    any = true;
+            }
+        _smoky = any;
+        _smokeState++;
+        for (int i = _burning.Count - 1; i >= 0; i--)
+        {
+            var (cell, beats) = _burning[i];
+            _smoke[cell] = Math.Min(100, _smoke[cell] + _rules.Smoke.WreckPerBeat);
+            _burning[i] = (cell, beats - 1);
+            if (beats <= 1)
+                _burning.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The smoke and dust of a burst.</summary>
+    /// <param name="size">Cube root of its blast in kilograms of TNT.</param>
+    void Smoke(Vec2d at, double size) => Smoke(at, _rules.Smoke.PerCubeRootKg * size, _rules.Smoke.RadiusMPerCubeRootKg * size);
+
+    /// <summary>In the cell it is in, and in every one whose middle it reaches.</summary>
+    /// <param name="blocksThermal">It hides heat as well.</param>
+    void Smoke(Vec2d at, double amount, double radiusM, bool blocksThermal = false)
+    {
+        if (!_smokeHangs || amount <= 0 || _terrain.OnMap(at) != at)
+            return;
+        var kind = blocksThermal ? _thermalSmoke : _smoke;
+        _smoky = true;
+        _smokeState++;
+        int own = _terrain.CellAt(at), reach = (int)(radiusM / _terrain.CellM) + 1, column = own % _terrain.Columns, row = own / _terrain.Columns;
+        for (int r = Math.Max(0, row - reach); r <= Math.Min(_terrain.Rows - 1, row + reach); r++)
+            for (int c = Math.Max(0, column - reach); c <= Math.Min(_terrain.Columns - 1, column + reach); c++)
+            {
+                int cell = r * _terrain.Columns + c;
+                if (cell == own || (new Vec2d((c + 0.5) * _terrain.CellM, (r + 0.5) * _terrain.CellM) - at).Length <= radiusM)
+                    kind[cell] = Math.Min(100, kind[cell] + amount);
+            }
+    }
+
+    /// <summary>All the smoke in a cell, of both kinds, 0 to 100.</summary>
+    double SmokeIn(int cell) => Math.Min(100, _smoke[cell] + _thermalSmoke[cell]);
+
+    /// <summary>
+    /// All the smoke on the way between two groups, by its metres: 200 m through smoke of 50 are 10000. The kind that hides heat as well is
+    /// counted apart. It is worked out once for each pair, until the smoke or somebody's place changes.
+    /// </summary>
+    (double Ordinary, double Thermal) SmokeBetween(Group one, Group other)
+    {
+        if (!_smoky)
+            return (0, 0);
+        // The same way along the line whoever asks, so that both find the same.
+        var (from, to) = one.Index < other.Index ? (one, other) : (other, one);
+        ref var known = ref _between[from.Index, to.Index];
+        if (known.State != _smokeState)
+        {
+            var way = to.At - from.At;
+            double distance = way.Length, ordinary = 0, thermal = 0;
+            int steps = (int)(distance / _terrain.CellM) + 1;
+            for (int i = 0; i < steps; i++)
+            {
+                int cell = _terrain.CellAt(from.At + way * ((i + 0.5) / steps));
+                thermal += _thermalSmoke[cell];
+                ordinary += Math.Min(_smoke[cell], 100 - _thermalSmoke[cell]);
+            }
+            known = (_smokeState, ordinary * distance / steps, thermal * distance / steps);
+        }
+        return (known.Ordinary, known.Thermal);
+    }
+
+    /// <summary>The smoke that a group has in its eyes when it looks at another, 0 to 100. Thermal sights see through some of the ordinary kind.</summary>
+    double Haze(Group by, Group of)
+    {
+        var (ordinary, thermal) = SmokeBetween(by, of);
+        return Math.Min(100, (ordinary * (1 - by.SmokeSeeThrough) + thermal) / _rules.Smoke.SightDepthM);
+    }
+
+    /// <summary>Whether a group can see where another stands: neither the ground nor thick smoke is in the way.</summary>
+    bool Sees(Group by, Group of) => _shown[by.Index, of.Index] > 0 && (_rules.Smoke.BlocksSightAt <= 0 || Haze(by, of) < _rules.Smoke.BlocksSightAt);
+
+    /// <summary>
+    /// Groups that are spotted and under fire hide themselves in smoke of their own where they stand, when they have to (<see cref="WhyHide"/>),
+    /// with as much as it takes and no more. All decide by the smoke there was before any of them did.
+    /// </summary>
+    void Hide()
+    {
+        if (!_smokeHangs)
+            return;
+        var smoked = new List<(Group Group, GroundRoundBlueprint Round, double Each, int Rounds, string Reason)>();
+        foreach (var g in _groups)
+        {
+            if (!g.OnMap || !g.Spotted || g.QuietBeats > 0 || SmokeIn(_terrain.CellAt(g.At)) is var now && now > _rules.Smoke.EnoughSmoke || WhyHide(g) is not { } reason
+                || g.Kinds.SelectMany(k => k.Piece.SmokeCharges.Keys).FirstOrDefault(r => g.Ammo.GetValueOrDefault(r) > 0 && _runner.Data.GroundRounds[r].Smoke > 0) is not { } id)
+                continue;
+            var round = _runner.Data.GroundRounds[id];
+            double each = round.Smoke * g.Kinds.Where(k => k.Piece.SmokeCharges.ContainsKey(id)).Max(k => k.Piece.SelfSmokeShare);
+            smoked.Add((g, round, each, Math.Min(g.Ammo[id], (int)Math.Ceiling((100 - now) / each)), reason));
+        }
+        foreach (var (g, round, each, rounds, reason) in smoked)
+        {
+            g.Ammo[round.UniqueID] -= rounds;
+            _events.Add(new GroupSmoked(_beat, g.Start.Id, round.UniqueID, rounds, reason));
+            Smoke(g.At, rounds * each, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
+        }
+    }
+
+    /// <summary>What a group under fire needs smoke of its own for, or null.</summary>
+    string? WhyHide(Group g)
+        => g.Action is GroupAction.Withdraw or GroupAction.Rout or GroupAction.FetchSupplies or GroupAction.FallBack ? "it is pulling back"
+            : g.Brought.Any(b => b.Transport == g && b.GetsOut != "") ? "soldiers get out of it"
+            : g.DugInLevel == 0 && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover && (Pinned(g) || g.Mood == GroupMood.Shaken) ? $"it is {(Pinned(g) ? "pinned" : "shaken")} in the open" : null;
+
+    void TellSmoke()
+    {
+        if (!_smoky)
+            return;
+        var cells = Enumerable.Range(0, _smoke.Length).Where(c => SmokeIn(c) >= 1).ToList();
+        if (cells.Count > 0)
+            _events.Add(new SmokeOnField(_beat, cells, cells.Select(c => (int)SmokeIn(c)).ToList())
+                { BlocksThermal = cells.Any(c => _thermalSmoke[c] >= 1) ? cells.Select(c => (int)_thermalSmoke[c]).ToList() : null });
+    }
+
+    /// <summary>The share of a circle of radius <paramref name="footprint"/> that one of radius <paramref name="r"/>, so far from its middle, covers.</summary>
+    internal static double Covered(double distance, double r, double footprint)
+    {
+        if (r <= 0 || distance >= r + footprint)
+            return 0;
+        double least = Math.Min(r, footprint);
+        if (distance <= Math.Abs(r - footprint))
+            return least * least / (footprint * footprint);
+        double angleR = 2 * Math.Acos((distance * distance + r * r - footprint * footprint) / (2 * distance * r));
+        double angleF = 2 * Math.Acos((distance * distance + footprint * footprint - r * r) / (2 * distance * footprint));
+        double lens = (r * r * (angleR - Math.Sin(angleR)) + footprint * footprint * (angleF - Math.Sin(angleF))) / 2;
+        return lens / (Math.PI * footprint * footprint);
+    }
+
+    /// <summary>One more hit on a member, and what it counts for in the losses of the beat.</summary>
+    void Hurt(Group g, int member, GroundCondition effect, int by, string round, double[] lost, HitShot? shot = null)
+    {
+        var before = g.Conditions[member];
+        var after = GroundConditions.Add(before, effect);
+        bool person = g.Pieces[member].IsPerson;
+        double care = _cared[g.Side] && after != before && (before & GroundCondition.Out) == 0 ? CareFor(g, member) : 0;
+        if (care > 0)
+            after = Stabilise(after, care, person, SeedTree.Derive(SeedTree.Derive(ClashSeed, "care", g.Start.Id), "member", member), _rules.Care);
+        // What was still to be saved blows up after all.
+        else if ((after & GroundCondition.Catastrophic) != 0)
+            after &= ~GroundCondition.Stabilised;
+        g.Conditions[member] = after;
+        g.Harmed |= after != before;
+        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
+        if (GroundConditions.IsLost(after) && !GroundConditions.IsLost(before) && !person && _smokeHangs)
+            _burning.Add((_terrain.CellAt(g.At), _rules.Smoke.WreckBeats));
+        double loss = LossOf(before, after, _rules);
+        lost[g.Index] += loss;
+        g.Spared += loss * care * (person ? _rules.Care.MostMoraleSavedByMedics : _rules.Care.MostMoraleSavedByMechanics);
+    }
+
+    /// <summary>What a hit counts for in the losses of a beat: 1 for a member that is out, less for one that is only hurt or damaged.</summary>
+    internal static double LossOf(GroundCondition before, GroundCondition after, GroundClashRulesBlueprint rules)
+        => (after & ~before & GroundCondition.Out) != 0 ? before == GroundCondition.NoEffect ? 1 : 1 - rules.HurtLossShare
+            : before == GroundCondition.NoEffect && after != before ? rules.HurtLossShare : 0;
+
+    /// <summary>How well a member that was hit is looked after, 0 to 1: a person by medics, a vehicle by mechanics, and nobody by themselves.</summary>
+    double CareFor(Group g, int member)
+    {
+        bool person = g.Pieces[member].IsPerson;
+        double CareOf(Group of) => of.Alive.Where(m => (of != g || m != member) && GroundCare.Able(of.Pieces[m], of.Conditions[m])).Sum(m => person ? of.Pieces[m].MedicalCare : of.Pieces[m].RepairSkill);
+        int Kind(Group of) => of.Alive.Count(m => of.Pieces[m].IsPerson == person);
+        // Those who run look after nobody but their own.
+        var others = _groups.Where(o => o != g && o.Side == g.Side && o.Holds).ToList();
+        return GroundCare.InClash(CareOf(g), Kind(g), others.Sum(CareOf), Kind(g) + others.Sum(Kind), _rules.Care);
+    }
+
+    /// <summary>
+    /// What becomes of a member that was hit, with so much care: some of those that would be lost are not, though they are out of the fight
+    /// all the same.
+    /// </summary>
+    /// <param name="seed">Of a stream for this alone, so that nobody else's chances hang on it.</param>
+    internal static GroundCondition Stabilise(GroundCondition after, double care, bool person, ulong seed, GroundCareRulesBlueprint rules)
+        => GroundConditions.IsLost(after) && (after & GroundCondition.Catastrophic) == 0
+            && new Pcg32Random(seed).NextDouble() < care * (person ? rules.MostPeopleSaved : rules.MostVehiclesSaved)
+            ? after | GroundCondition.Stabilised : after;
+
+    // ----- 2. what each group does -----
+
+    void Decide(Group g)
+    {
+        g.GoTo = g.FaceTo = null;
+        g.GetsOut = g.Transport != null ? WhyOut(g) : "";
+        if (!g.OnMap)
+            return;
+        if (g.Withdrawn)
+        {
+            // Pinned groups cannot get away until fire on those who pin them lets them up.
+            Act(g, GroupAction.Withdraw, Pinned(g) ? null : g.Goal);
+            return;
+        }
+        if (g.Mood == GroupMood.Routing)
+        {
+            // Once it is out of the fire it stops, and may pull itself together.
+            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : g.Force.HomeM);
+            return;
+        }
+        if (Pinned(g))
+        {
+            Act(g, GroupAction.Hold, null);
+            return;
+        }
+        if (Loaded(g))
+        {
+            bool stops = g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
+            Act(g, stops ? GroupAction.Hold : g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance, stops ? null : g.Goal);
+            return;
+        }
+        if (g.Task == Task.Supply)
+        {
+            if (g.Brought.Count > 0 && ((g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM)))
+                Act(g, GroupAction.Withdraw, g.Goal);
+            else
+                KeepBack(g);
+            return;
+        }
+        if (g.FetchesFrom is { } truck)
+        {
+            double beside = _rules.ResupplyWithinM / 2;
+            bool there = (truck.At - g.At).Length <= beside, behind = Dot(truck.At - g.At, Towards(_setup.ObjectiveM, g.Force.HomeM)) > 0;
+            // Beside the truck it is still about what it came for.
+            if (!there || g.Action is not (GroupAction.FetchSupplies or GroupAction.GoToSupplies))
+                g.Action = behind ? GroupAction.FetchSupplies : GroupAction.GoToSupplies;
+            Act(g, g.Action, there ? null : truck.At + Towards(truck.At, g.At) * beside);
+            return;
+        }
+
+        // The nearest enemies its side knows of, all round and in front, and the nearest it can see itself.
+        double nearest = double.PositiveInfinity, nearestAhead = double.PositiveInfinity, inSight = double.PositiveInfinity;
+        Vec2d? threat = null;
+        foreach (var e in _groups)
+        {
+            if (e.Side == g.Side || !e.InFight || !e.Spotted)
+                continue;
+            var way = e.At - g.At;
+            double distance = way.Length;
+            if (Sees(g, e))
+                inSight = Math.Min(inSight, distance);
+            if (Dot(way, g.Facing) >= _cosDugIn * distance)
+                nearestAhead = Math.Min(nearestAhead, distance);
+            if (distance < nearest)
+                (nearest, threat) = (distance, e.At);
+        }
+
+        Vec2d? goTo = null;
+        var action = GroupAction.DigIn;
+        if (g.Brought.FirstOrDefault(b => b.Holds) is { } brought)
+        {
+            // It gives fire support from behind those it brought.
+            var post = OnMap(brought.At + Towards(threat ?? _setup.ObjectiveM, brought.At) * _rules.Transport.SupportBehindM);
+            if ((post - g.At).Length > 2 * _terrain.CellM && !Suppressed(g) && g.Mood == GroupMood.Steady)
+                (action, goTo) = (GroupAction.Advance, post);
+        }
+        else if (g.Task != Task.Hold)
+        {
+            double left = Remaining(g);
+            bool there = g.Leg == g.Route.Length - 1 && (g.Task == Task.Artillery ? left < 50 : g.Task == Task.Pin ? left < 50 || inSight <= (g.Looks.Observer ? _rules.IndirectFire.ObserveFromM : PinFrom(g)) : left < _rules.ObjectiveRadiusM / 2);
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken || left < MeanRemaining(g) - _rules.WaitForOthersM || (inSight <= _rules.ContactM && (_beat + g.Index) % 2 == 1);
+            if (!there)
+            {
+                action = wait ? GroupAction.Hold : g.Task == Task.Flank && g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance;
+                goTo = wait ? null : g.Goal;
+            }
+        }
+        else if (g.LeftAt is { } left)
+        {
+            // A defender goes back to its post with what it fetched.
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken;
+            (action, goTo) = (wait ? GroupAction.Hold : GroupAction.Advance, wait ? null : left);
+        }
+        else if (!Suppressed(g) && FlankThreat(g) is { } flanker)
+        {
+            // It goes to meet them, as far as where it can see them and no further from its post than the reserve may.
+            bool seen = Sees(g, flanker);
+            g.FaceTo = seen ? flanker.At : null;
+            bool near = (g.At + Towards(g.At, flanker.At) * _terrain.CellM - g.Start.PositionM).Length <= _rules.ReserveM;
+            Act(g, seen || !near ? GroupAction.DigIn : GroupAction.Advance, seen || !near ? null : flanker.At);
+            return;
+        }
+        if (goTo == null && nearest < nearestAhead && (g.DugInLevel == 0 || nearest < _rules.TurnShare * nearestAhead))
+            g.FaceTo = threat;
+        Act(g, action, goTo);
+    }
+
+    /// <summary>
+    /// The nearest enemy known to be coming round the side or the back of a defender's position, when this group is one of the nearer half
+    /// of the defenders, whose business it is. Its position faces the way its groups did at the start.
+    /// </summary>
+    Group? FlankThreat(Group g)
+    {
+        Group? found = null;
+        double nearest = _rules.ReactM;
+        var front = Direction(g.Start.FacingDeg);
+        foreach (var e in _groups)
+            if (e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length is var distance && distance < nearest
+                && Dot(e.At - g.Start.PositionM, front) < CosFront * (e.At - g.Start.PositionM).Length)
+                (nearest, found) = (distance, e);
+        if (found == null)
+            return null;
+        double sum = 0;
+        int count = 0;
+        foreach (var o in _groups)
+            if (o.Side == g.Side && o.Holds && o.Task == Task.Hold)
+            {
+                sum += (found.At - o.At).Length;
+                count++;
+            }
+        return nearest <= sum / count ? found : null;
+    }
+
+    // ----- supplies -----
+
+    /// <summary>
+    /// Who goes back to a truck for ammunition, those with least left first, and who has done so. It is settled for all before anybody decides
+    /// what to do. A trip goes on until the group has ammunition, runs, or no truck has any more.
+    /// </summary>
+    void PlanTrips()
+    {
+        foreach (var g in _groups)
+        {
+            if (!g.Holds)
+                g.LeftAt = null;
+            if (g.FetchesFrom is { } truck)
+                g.FetchesFrom = !g.Holds || AmmoLeft(g) >= _rules.ResupplyBelow ? null : HandsOutTo(truck, g) ? truck : TruckFor(g);
+            // One who attacks goes on from there, and one whose post the enemy has taken stays before him.
+            if (g.FetchesFrom == null && g.LeftAt is { } left && (g.Blocked || (g.At - left).Length < _terrain.CellM
+                || g.Task != Task.Hold && Dot(g.At - left, Towards(_setup.ObjectiveM, g.Force.HomeM)) < 4 * _terrain.CellM))
+                g.LeftAt = null;
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            var fighting = _groups.Where(g => g.Side == side && g.Holds && g.Guns.Count > 0).ToList();
+            int room = Math.Max(1, (int)(fighting.Count * _rules.Supply.MostAwayShare)) - fighting.Count(g => g.FetchesFrom != null);
+            if (room <= 0)
+                continue;
+            foreach (var g in fighting.Where(g => g.FetchesFrom == null && !Pinned(g) && !Loaded(g) && !Stuck(g)).Select(g => (Group: g, Left: AmmoLeft(g)))
+                .Where(g => g.Left < _rules.ResupplyBelow && !CanGive(g.Group, g.Group)).OrderBy(g => g.Left).ThenBy(g => g.Group.Index).Select(g => g.Group))
+                if (room > 0 && TruckFor(g) is { } truck)
+                {
+                    g.FetchesFrom = truck;
+                    g.LeftAt ??= g.At;
+                    room--;
+                }
+        }
+    }
+
+    /// <summary>The nearest truck that has something for a group and that it can get to without going nearly into the arms of an enemy, or null.</summary>
+    Group? TruckFor(Group g)
+    {
+        Group? found = null;
+        double nearest = double.PositiveInfinity;
+        foreach (var truck in _groups)
+            if (truck.Side == g.Side && (truck.At - g.At).Length is var distance && distance < nearest && HandsOutTo(truck, g)
+                && !_groups.Any(e => e.Side != g.Side && e.Holds && e.Spotted && InTheWayTo(e, g.At, truck.At)))
+                (nearest, found) = (distance, truck);
+        return found;
+    }
+
+    /// <summary>The way leads within contact of an enemy, and to less than half as far from him as where it begins.</summary>
+    bool InTheWayTo(Group enemy, Vec2d from, Vec2d to)
+    {
+        var way = to - from;
+        double share = way.Length < 1 ? 0 : Math.Clamp(Dot(enemy.At - from, way) / Dot(way, way), 0, 1);
+        return (from + way * share - enemy.At).Length < Math.Min(_rules.ContactM, (from - enemy.At).Length / 2);
+    }
+
+    bool HandsOutTo(Group truck, Group g) => truck.Task == Task.Supply && truck.Holds && !Pinned(truck) && !Loaded(truck) && CanGive(truck, g);
+
+    /// <summary>It has supplies enough for at least one round that the other has room for.</summary>
+    bool CanGive(Group from, Group to)
+    {
+        int supplies = from.Ammo.GetValueOrDefault(ClashRunner.Supplies);
+        if (supplies > 0)
+            foreach (var piece in to.Guns)
+                foreach (string round in piece.Magazine.Keys)
+                    if (to.Ammo.GetValueOrDefault(round) < Room(to, round) && _runner.Data.GroundRounds[round].CartridgeKg <= supplies)
+                        return true;
+        return false;
+    }
+
+    /// <summary>
+    /// What a group has left of all its rounds together, by their weight, as a share of what it can carry: of the design in it that has least. A tank
+    /// that is only out of one kind of shell still has others. Endless without a gun.
+    /// </summary>
+    double AmmoLeft(Group g)
+    {
+        double least = double.PositiveInfinity;
+        foreach (var piece in g.Guns)
+        {
+            double left = 0, full = 0;
+            foreach (var (round, rounds) in piece.Magazine)
+            {
+                double weight = rounds * Math.Max(1e-3, _runner.Data.GroundRounds[round].CartridgeKg);
+                full += weight;
+                left += weight * g.Ammo.GetValueOrDefault(round) / Room(g, round);
+            }
+            if (full > 0)
+                least = Math.Min(least, left / full);
+        }
+        return least;
+    }
+
+    /// <summary>
+    /// A group without guns stays behind its army's line and out of the enemy's reach. It goes back when the line does, when an enemy comes near
+    /// enough to hit it and when it is fired on. With supplies it also follows a line that goes on, but never past its place behind it. Whoever
+    /// needs supplies comes to it.
+    /// </summary>
+    void KeepBack(Group g)
+    {
+        var rules = _rules.Supply;
+        var back = Towards(_setup.ObjectiveM, g.Force.HomeM);
+        double Depth(Vec2d at) => Dot(at - _setup.ObjectiveM, back);
+        double here = Depth(g.At), home = Math.Max(here, Depth(g.Force.HomeM));
+
+        // Those away for ammunition, on their way back from it, shaken or broken down are no line, and neither are guns that fire from the rear.
+        double line = double.NegativeInfinity;
+        foreach (var o in _groups)
+            if (o.Side == g.Side && o.Force == g.Force && o.Holds && o.Mood == GroupMood.Steady && o.FetchesFrom == null && o.LeftAt == null && !Stuck(o)
+                && (Loaded(o) || o.Guns.Count > 0 && o.Task != Task.Artillery && !o.Looks.IsAntiAir))
+                line = Math.Max(line, Depth(o.At));
+        double post = double.IsNegativeInfinity(line) ? here : line + rules.BehindLineM;
+        // Until an attacker has the objective, there may be somebody on it.
+        if (g.Force.Plan != ClashPlan.Hold && _objectiveBeat[g.Side] == null)
+            post = Math.Max(post, _rules.ContactM + rules.ReachMarginM);
+        post = Math.Min(post, home);
+
+        bool shotAt = g.QuietBeats == 0;
+        double clear = Clearance(g, g.At);
+        if (Stuck(g))
+        {
+            Act(g, Neediest(g) == null ? GroupAction.HoldBack : GroupAction.Resupply, null);
+            return;
+        }
+        if (shotAt || clear <= 0 || here < post - 2 * _terrain.CellM)
+        {
+            var (to, there) = RearPlace(g, back, Math.Min(home, Math.Max(post, here + (shotAt ? rules.FallBackM : clear <= 0 ? 4 * _terrain.CellM : 0))), home);
+            if ((to - g.At).Length >= _terrain.CellM && (there > 0 || there > clear + _terrain.CellM))
+            {
+                g.FellBackAt = _beat;
+                Act(g, GroupAction.FallBack, to);
+                return;
+            }
+        }
+        else if (here > post + rules.MoveUpM && Math.Min(g.QuietBeats, _beat - g.FellBackAt) >= rules.MoveUpQuietBeats && g.Ammo.GetValueOrDefault(ClashRunner.Supplies) > 0 && !_groups.Any(o => o.FetchesFrom == g))
+        {
+            var (to, there) = RearPlace(g, back, post, here);
+            if (there > 0 && Depth(to) <= here - rules.MoveUpM / 2)
+            {
+                Act(g, GroupAction.MoveUp, to);
+                return;
+            }
+        }
+        Act(g, Neediest(g) == null ? GroupAction.HoldBack : GroupAction.Resupply, null);
+    }
+
+    /// <summary>
+    /// The first place from one depth behind the objective back to another that no known enemy can hit, straight back or somewhat to a side; or, when there
+    /// is none, the one that is least within their reach. With it, how far it is out of their reach.
+    /// </summary>
+    (Vec2d At, double Clear) RearPlace(Group g, Vec2d back, double from, double to)
+    {
+        var aside = new Vec2d(-back.Y, back.X);
+        double own = Dot(g.At - _setup.ObjectiveM, aside), step = 4 * _terrain.CellM;
+        var best = (At: g.At, Clear: double.NegativeInfinity);
+        for (double depth = from; ; depth = Math.Min(depth + step, to))
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                var at = OnMap(_setup.ObjectiveM + back * depth + aside * (own + step * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1)));
+                // At the edge of the map, a place to the side can be one further forward.
+                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) <= 0)
+                    continue;
+                double clear = Clearance(g, at);
+                if (clear > 0)
+                    return (at, clear);
+                if (clear > best.Clear)
+                    best = (at, clear);
+            }
+            if (depth >= to)
+                return best;
+        }
+    }
+
+    /// <summary>
+    /// How far a group would be out of the reach of the nearest known enemy at a place, less than 0 within it. That is the range of guns aimed straight and
+    /// a margin; one who could not see it there counts only within contact.
+    /// </summary>
+    double Clearance(Group g, Vec2d at)
+    {
+        double least = double.PositiveInfinity;
+        foreach (var e in _groups)
+        {
+            if (e.Side == g.Side || !e.Holds || !e.Spotted)
+                continue;
+            double reach = e.Guns.SelectMany(p => p.Weapons).Select(w => w.Gun.Indirect ? w.Gun.DirectRangeM : w.Gun.RangeM).DefaultIfEmpty(0).Max();
+            if (reach <= 0)
+                continue;
+            double distance = (e.At - at).Length, near = Math.Min(reach, _rules.ContactM);
+            reach += _rules.Supply.ReachMarginM;
+            if (distance < reach && distance >= near && _terrain.Shown(at, g.Looks.TallM, e.At, e.Looks.TallM).OfA <= 0)
+                reach = near;
+            least = Math.Min(least, distance - reach);
+        }
+        return least;
+    }
+
+    void Act(Group g, GroupAction action, Vec2d? goTo)
+    {
+        g.GoTo = goTo;
+        g.Action = action;
+    }
+
+    static double Remaining(Group g)
+    {
+        double left = (g.Goal - g.At).Length;
+        for (int leg = g.Leg + 1; leg < g.Route.Length; leg++)
+            left += (g.Route[leg] - g.Route[leg - 1]).Length;
+        return left;
+    }
+
+    /// <summary>
+    /// How far the others with the same task still have to go. Those who cannot go on, pinned, broken down or stopped before an enemy, are left
+    /// out: whoever waited for them would wait for ever. So are those who went for ammunition.
+    /// </summary>
+    double MeanRemaining(Group g)
+    {
+        double sum = 0;
+        int count = 0;
+        foreach (var o in _groups)
+            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.FetchesFrom == null && o.LeftAt == null && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
+            {
+                sum += Remaining(o);
+                count++;
+            }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    /// <summary>The group beside a truck that has the least left of one of its rounds, if that is little enough and the truck has something for it.</summary>
+    Group? Neediest(Group truck)
+    {
+        if (truck.Ammo.GetValueOrDefault(ClashRunner.Supplies) <= 0)
+            return null;
+        Group? found = null;
+        double least = _rules.ResupplyBelow;
+        foreach (var g in _groups)
+            if (g.Side == truck.Side && g.Holds && (g.At - truck.At).Length <= _rules.ResupplyWithinM && Least(g) is var share && share < least && CanGive(truck, g))
+                (found, least) = (g, share);
+        return found;
+    }
+
+    /// <summary>What a group has left of the round it has least of, as a share of what it can carry. Endless without a gun.</summary>
+    static double Least(Group g)
+    {
+        double least = double.PositiveInfinity;
+        foreach (var piece in g.Guns)
+            foreach (string round in piece.Magazine.Keys)
+                least = Math.Min(least, (double)g.Ammo.GetValueOrDefault(round) / Room(g, round));
+        return least;
+    }
+
+    /// <summary>Rounds of a kind that the living members can carry.</summary>
+    static int Room(Group g, string round)
+    {
+        int room = 0;
+        foreach (int m in g.Alive)
+            room += g.Pieces[m].Magazine.GetValueOrDefault(round);
+        return room;
+    }
+
+    // ----- 3. spotting -----
+
+    /// <summary>From how far plain eyes find a group as it is now, when nothing is in the way.</summary>
+    double SpottedFromM(Group g) => _rules.SpotRangeM * g.Visibility * (g.Moved ? 1 : _rules.StillSpotShare)
+        * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
+
+    void Spot()
+    {
+        for (int i = 0; i < _groups.Length; i++)
+        {
+            var g = InTurn(i);
+            double roll = g.Random.NextDouble();
+            if (!g.OnMap)
+                continue;
+            double range = SpottedFromM(g);
+            bool inSight = false;
+            double chance = 0;
+            g.BehindSmoke = false;
+            foreach (var e in _groups)
+                if (e.Side != g.Side && e.OnMap && _shown[e.Index, g.Index] > 0)
+                {
+                    if (!Sees(e, g))
+                    {
+                        g.BehindSmoke = true;
+                        continue;
+                    }
+                    inSight = true;
+                    double clear = GroundBeams.Share(_rules.Smoke.SightShare, Haze(e, g));
+                    if (clear > 0)
+                        chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * e.Sight * clear));
+                }
+            var (air, airChance) = SpottedFromAir(1 - g.Side, g);
+            bool seen = (inSight || air != null) && (g.Spotted || roll < Math.Max(chance, airChance));
+            g.FoundBy = seen && !g.Spotted && roll >= chance ? air?.Air.Id : null;
+            g.SpottedChanged = seen != g.Spotted;
+            g.Spotted = seen;
+        }
+        foreach (var g in _groups)
+        {
+            if (g.SpottedChanged)
+                _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted) { BySmoke = !g.Spotted && g.BehindSmoke, ByAirId = g.FoundBy });
+            g.SpottedChanged = false;
+        }
+    }
+
+    // ----- 4. movement -----
+
+    /// <summary>
+    /// Everyone moves at once, a cell's length at a time, so that two groups that meet on the way stop there and do not walk through each
+    /// other.
+    /// </summary>
+    void Move()
+    {
+        var before = _groups.Select(g => g.At).ToArray();
+        for (int i = 0; i < _groups.Length; i++)
+        {
+            var g = InTurn(i);
+            g.Moved = g.Blocked = false;
+            g.ToGoM = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, goal) * _beatS : 0;
+            if (g.OnMap && g.FaceTo is { } threat)
+            {
+                // What was dug faces the old way.
+                g.Facing = Towards(g.At, threat);
+                g.DugIn = 0;
+            }
+        }
+        while (_groups.Any(g => g.ToGoM > 0))
+        {
+            for (int i = 0; i < _groups.Length; i++)
+            {
+                var g = InTurn(i);
+                g.FaceTo = g.ToGoM > 0 ? InTheWay(g) : null;
+            }
+            for (int i = 0; i < _groups.Length; i++)
+                Step(InTurn(i));
+        }
+        foreach (var g in _groups)
+            g.MovedBy = g.At - before[g.Index];
+    }
+
+    /// <summary>It cannot move: nobody in it can, an engine in it has no air, or it is out of fuel.</summary>
+    static bool Stuck(Group g) => g.SpeedMs <= 0 || g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
+
+    /// <summary>
+    /// The pace of the member that is slowest on this very ground and slope: a truck, as fast as the tanks beside it on a plain, holds them
+    /// back on sand. One that can no longer move by itself still counts with what it goes on, because the others take it along.
+    /// </summary>
+    double SpeedOf(Group g, Vec2d goal)
+    {
+        int cell = _terrain.CellAt(g.At);
+        double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
+        // Nobody left in it: it stays where it fell (with none alive the share below would be 0 / 0).
+        if (g.Alive.Count == 0)
+            return 0;
+        int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules, k.Piece.Pressure));
+        return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
+    }
+
+    /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
+    Vec2d? InTheWay(Group g)
+    {
+        // Those who fetch ammunition go away from him.
+        if (!g.Holds || g.FetchesFrom != null || g.Task == Task.Supply && !Loaded(g))
+            return null;
+        double nearest = _rules.StandOffM;
+        Vec2d? found = null;
+        foreach (var e in _groups)
+            if (e.Side != g.Side && e.Holds && !Pinned(e) && (e.At - g.At).Length is var distance && distance < nearest
+                && _terrain.Shown(g.At, g.Looks.TallM, e.At, e.Looks.TallM).OfB > 0)
+                (nearest, found) = (distance, e.At);
+        return found;
+    }
+
+    void Step(Group g)
+    {
+        if (g.ToGoM <= 0)
+            return;
+        if (g.FaceTo is { } enemy)
+        {
+            g.Facing = Towards(g.At, enemy);
+            g.Blocked = true;
+            g.ToGoM = 0;
+            return;
+        }
+        var goal = g.GoTo!.Value;
+        double left = (goal - g.At).Length, step = Math.Min(Math.Min(g.ToGoM, _terrain.CellM), left);
+        var to = OnMap(g.At + Towards(g.At, goal) * step);
+        if (step <= 0 || _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(to)], 1) <= 0)
+        {
+            g.ToGoM = 0;
+            return;
+        }
+        (g.Facing, g.At, g.Moved, g.DugIn) = (Towards(g.At, goal), to, true, 0);
+        g.ToGoM = step < left ? g.ToGoM - step : 0;
+        if (g.Action != GroupAction.Rout && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
+            g.GoTo = g.Route[++g.Leg];
+    }
+
+    /// <summary>
+    /// A truck hands over what it has to whoever needs it most beside it. A group with guns that has supplies looks after itself first, and then
+    /// after whoever is beside it. Nobody goes to others with supplies: those who are short come for them (<see cref="PlanTrips"/>).
+    /// </summary>
+    void Resupply(Group truck)
+    {
+        if (!truck.Holds || truck.Task == Task.Supply && (Pinned(truck) || Loaded(truck)))
+            return;
+        var needy = Least(truck) < _rules.ResupplyBelow && CanGive(truck, truck) ? truck : Neediest(truck);
+        if (needy == null)
+            return;
+        foreach (var shell in needy.Guns.SelectMany(p => p.Weapons).SelectMany(w => w.Shells).Distinct())
+        {
+            var round = shell.Round;
+            int missing = Room(needy, round.UniqueID) - needy.Ammo.GetValueOrDefault(round.UniqueID);
+            int given = Math.Min(missing, (int)(truck.Ammo[ClashRunner.Supplies] / round.CartridgeKg));
+            if (given <= 0)
+                continue;
+            needy.Ammo[round.UniqueID] = needy.Ammo.GetValueOrDefault(round.UniqueID) + given;
+            int taken = Math.Min(truck.Ammo[ClashRunner.Supplies], (int)Math.Ceiling(given * round.CartridgeKg));
+            truck.Ammo[ClashRunner.Supplies] -= taken;
+            _events.Add(new GroupResupplied(_beat, needy.Start.Id, truck.Start.Id, round.UniqueID, given) { SuppliesKg = taken });
+        }
+    }
+
+    /// <summary>Who can see whom now. Two groups that both stayed where they were see what they saw.</summary>
+    void Look(bool everyone)
+    {
+        _smokeState++;
+        foreach (var a in _groups)
+            foreach (var b in _groups)
+            {
+                if (a.Side != 0 || b.Side != 1 || !a.OnMap || !b.OnMap || !(everyone || a.Moved || b.Moved))
+                    continue;
+                var (ofA, ofB) = _terrain.Shown(a.At, a.Looks.TallM, b.At, b.Looks.TallM);
+                (_shown[b.Index, a.Index], _shown[a.Index, b.Index]) = ((float)ofA, (float)ofB);
+            }
+    }
+
+    // ----- 5. fire -----
+
+    void Fire(Group g)
+    {
+        g.Shots.Clear();
+        g.Hits.Clear();
+        g.Shells.Clear();
+        // On the march round the flank a group that has not been found keeps quiet.
+        if (!g.Holds || (g.Action == GroupAction.Flank && !g.Spotted))
+            return;
+        foreach (var piece in g.Guns)
+            foreach (var weapon in piece.Weapons)
+                Fire(g, weapon, RoundsOf(g, piece, weapon));
+    }
+
+    /// <summary>The rounds that all guns of a kind in a group get off in a beat, as it is now.</summary>
+    double RoundsOf(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
+    {
+        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
+            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
+        return g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m])) * weapon.Gun.RoundsPerBeat * share;
+    }
+
+    /// <summary>
+    /// Which enemy each battery with smoke shells hides in this beat, so that those of its side who advance over open ground get near: the
+    /// enemies who can hurt them most first, a battery for each. Not one in enough smoke already, nor with friends close to it, nor one whom
+    /// the side outguns. It is settled for all before anybody fires.
+    /// </summary>
+    void PlanScreens()
+    {
+        foreach (var g in _groups)
+            g.Screen = null;
+        if (!_smokeHangs || _rules.Smoke.ScreenShells <= 0)
+            return;
+        for (int side = 0; side < 2; side++)
+        {
+            var batteries = _groups.Where(g => g.Side == side && g.Holds && !g.Moved && g.Guns.Any(p => p.Weapons.Any(w => w.Gun.Indirect && SmokeShell(g, w) != null))).ToList();
+            var advancing = batteries.Count == 0 ? new() : _groups.Where(g => g.Side == side && g.Holds && g.Moved && (g.Task is Task.Assault or Task.Flank || Loaded(g)) && g.Action is GroupAction.Advance or GroupAction.Flank
+                && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover).ToList();
+            if (advancing.Count == 0)
+                continue;
+            var wanted = new List<(Group Enemy, Group Covers, double Threat)>();
+            foreach (var e in _groups)
+            {
+                if (e.Side == side || !e.Holds || !e.Spotted || SmokeIn(_terrain.CellAt(e.At)) > _rules.Smoke.EnoughSmoke || DangerClose(side, e.At, 0))
+                    continue;
+                var (covers, threat) = advancing.Select(g => (Group: g, Threat: Firepower(e, g))).MaxBy(t => t.Threat);
+                if (threat > 0 && _groups.Where(g => g.Side == side).Sum(g => Firepower(g, e)) < _rules.Smoke.OutgunnedAt * threat)
+                    wanted.Add((e, covers, threat));
+            }
+            foreach (var (enemy, covers, _) in wanted.OrderByDescending(w => w.Threat))
+                if (batteries.FirstOrDefault(g => g.Guns.Any(p => p.Weapons.Any(w => w.Gun.Indirect && SmokeShell(g, w) != null && InRange(w.Gun, (enemy.At - g.At).Length)))) is { } battery)
+                {
+                    battery.Screen = (enemy, covers);
+                    batteries.Remove(battery);
+                }
+        }
+    }
+
+    static bool InRange(GroundComponentBlueprint gun, double distance) => distance >= gun.MinRangeM && distance <= gun.RangeM;
+
+    /// <summary>The smoke shell that a group has left for a gun, or null.</summary>
+    static GroundRoundBlueprint? SmokeShell(Group g, ClashRunner.Weapon weapon) => weapon.Shells.FirstOrDefault(s => s.Round.Smoke > 0 && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0)?.Round;
+
+    /// <summary>
+    /// The share of a group that another can be expected to take out in a beat with all its guns that are aimed straight, whichever way they
+    /// point now. One that comes nearer counts as in range a beat before it is.
+    /// </summary>
+    double Firepower(Group by, Group at)
+    {
+        if (!by.Holds || !at.OnMap || !Sees(by, at))
+            return 0;
+        double distance = (at.At - by.At).Length, sum = 0;
+        foreach (var piece in by.Guns)
+            foreach (var weapon in piece.Weapons)
+            {
+                double reach = weapon.Gun.Indirect ? weapon.Gun.DirectRangeM : weapon.Gun.RangeM;
+                if (reach > 0 && distance <= reach + at.MovedBy.Length)
+                    sum += RoundsOf(by, piece, weapon) * Enumerable.Range(0, at.Kinds.Count).Max(kind => BestRound(by, at, kind, Math.Min(distance, reach), weapon).Worth);
+            }
+        return sum / at.Alive.Count;
+    }
+
+    /// <summary>One kind of gun of a group: a target for the beat and the round for it.</summary>
+    void Fire(Group g, ClashRunner.Weapon weapon, double wanted)
+    {
+        var gun = weapon.Gun;
+        int most = (int)(wanted + g.Random.NextDouble());
+        if (most <= 0)
+            return;
+
+        double reach = gun.Indirect ? gun.DirectRangeM : gun.RangeM;
+        // The more its best round can be expected to do to a target, the likelier that one.
+        double sum = 0;
+        _chances.Clear();
+        foreach (var e in _groups)
+            if (e.Side != g.Side && e.OnMap && e.Alive.Count > 0 && e.Spotted && Sees(g, e))
+            {
+                var way = e.At - g.At;
+                double distance = way.Length;
+                if (distance <= reach && Dot(way, g.Facing) >= _cosFire * distance)
+                    for (int kind = 0; kind < e.Kinds.Count; kind++)
+                        _chances.Add((e, kind, sum += BestRound(g, e, kind, distance, weapon).Worth));
+            }
+        if (sum <= 0)
+        {
+            if (gun.Indirect)
+                Shell(g, weapon, most);
+            return;
+        }
+        double pick = g.Random.NextDouble() * sum;
+        var (target, aimedAt, _) = _chances.First(c => c.UpTo > pick);
+
+        double range = (target.At - g.At).Length;
+        var (shell, at, _) = BestRound(g, target, aimedAt, range, weapon);
+        var round = shell!.Round;
+        int rounds = Math.Min(most, g.Ammo[round.UniqueID]);
+        void Hit(ClashRunner.Shell with, List<int> members, int view, int band, int pellets = 1)
+        {
+            int member = members[g.Random.Next(members.Count)];
+            var duel = DuelOf(with, target.Pieces[member]);
+            _coarse |= duel.Coarse;
+            var row = duel.Rows[view, band];
+            for (int i = 0; i < pellets; i++)
+            {
+                var (effect, shot) = row.DrawShot(g.Random.NextDouble());
+                g.Hits.Add((target.Index, member, round.UniqueID, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
+            }
+        }
+        int struck = Binomial(rounds, at.HitChance, g.Random.NextDouble()), hits = 0;
+        for (int i = 0; i < struck; i++)
+        {
+            int pellets = round.Pellets > 1 ? (int)(at.Pellets + g.Random.NextDouble()) : 1;
+            Hit(shell, target.Kinds[aimedAt].Members, at.View, round.Beam == null ? at.Band : GroundBeams.Band(Math.Exp(-at.Slowing), _runner.Rules.SpeedBands, g.Random.NextDouble()), pellets);
+            hits += pellets;
+        }
+        if (shell.Fragment != null)
+            // They fly at everyone in the group, whoever the shell was meant for.
+            foreach (var (piece, members) in target.Kinds)
+            {
+                // Fragments come from beside a member as well as from the shooter's side, and are met at their full speed.
+                int fragments = Binomial(rounds * members.Count, AimAt(g, target, piece, range, round, gun, at.Profile).FragmentChance, g.Random.NextDouble());
+                for (int i = 0; i < fragments; i++)
+                    Hit(shell.Fragment, members, at.View == 1 ? 0 : at.View, 0);
+                hits += fragments;
+            }
+        double suppression = rounds * gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale
+            * (1 - (1 - _rules.SuppressionShareAtRange) * range / reach) * target.SuppressionShare * at.SuppressionShare;
+        g.Shots.Add(new GroupFired(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, hits, range,
+            at.View switch { 2 => GroundAspect.Side, 3 => GroundAspect.Rear, 4 => GroundAspect.Roof, _ => GroundAspect.Front }, at.View == 1 ? GroundExposure.HullDown : GroundExposure.Open,
+            Math.Exp(-at.Slowing) * round.MuzzleSpeedMs, suppression) { Profile = at.Profile, BeamShare = round.Beam == null ? null : Math.Exp(-at.Slowing) });
+        g.Ammo[round.UniqueID] -= rounds;
+    }
+
+    /// <summary>
+    /// One kind of gun of a group lobs its shells at an enemy whom others have spotted, seen by itself or not: one that a forward observer
+    /// sees when there is any, and the larger the likelier. Without an observer the shells fall far apart, and fewer are fired. A target that
+    /// moves gets away from where they are aimed (<see cref="AimPoint"/>). Before all that comes the smoke screen it is to lay (<see cref="PlanScreens"/>).
+    /// </summary>
+    void Shell(Group g, ClashRunner.Weapon weapon, int most)
+    {
+        // A gun has to stand still for it.
+        if (g.Moved)
+            return;
+        var smoke = SmokeShell(g, weapon);
+        if (smoke != null && g.Screen is { } screen && InRange(weapon.Gun, (screen.Enemy.At - g.At).Length))
+        {
+            var (enemy, covers) = screen;
+            var directs = ObserverOf(g.Side, enemy);
+            Lob(g, weapon.Gun, smoke, Math.Min(most, _rules.Smoke.ScreenShells), enemy, directs, weapon.Gun.ScatterM * (directs != null ? _rules.IndirectFire.ObservedScatterShare : 1),
+                enemy.At + Towards(enemy.At, covers.At) * _rules.Smoke.ScreenAheadM, covers);
+            return;
+        }
+        var shells = weapon.Shells.Select(s => s.Round).Where(r => r.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(r.UniqueID) > 0).ToList();
+        if (shells.Count == 0)
+            return;
+        var gun = weapon.Gun;
+        var targets = new List<(Group Group, int? Observer, double ScatterM, Vec2d AimM)>();
+        foreach (var e in _groups)
+        {
+            double distance = (e.At - g.At).Length;
+            if (e.Side == g.Side || !e.InFight || e.Alive.Count == 0 || !e.Spotted || !InRange(gun, distance))
+                continue;
+            var observer = ObserverOf(g.Side, e);
+            double scatter = gun.ScatterM * (observer != null ? _rules.IndirectFire.ObservedScatterShare : 1);
+            double flightS = gun.FlightSpeedMs > 0 ? distance / gun.FlightSpeedMs : 0;
+            var aim = AimPoint(e, _rules.IndirectFire.FireDirectionDelayS + flightS, observer != null);
+            // Friends are near neither where the shells are aimed nor where the target has got to.
+            if (!DangerClose(g.Side, aim, scatter) && !DangerClose(g.Side, e.At, scatter))
+                targets.Add((e, observer, scatter, aim));
+        }
+        if (targets.Any(t => t.Observer != null))
+            targets.RemoveAll(t => t.Observer == null);
+        if (targets.Count == 0)
+            return;
+        double pick = g.Random.NextDouble() * targets.Sum(t => t.Group.Alive.Count);
+        var (target, by, scatterM, aimM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
+        // Fragments for people in the open, blast for those who are dug in and for vehicles.
+        bool people = target.Alive.Any(m => target.Pieces[m].IsPerson);
+        double Worth(GroundBurstBlueprint burst)
+        {
+            double reach = people ? GroundBursts.LobbedRadiusM(burst, _rules) : GroundBursts.BlastRadiusM(burst, _rules);
+            return reach * reach * (people ? GroundBursts.LobbedExposure(burst, _rules, target.DugInLevel) : 1);
+        }
+        var round = shells.MaxBy(r => Worth(r.Burst!))!;
+        // Those with lasers are blinded first.
+        if (smoke != null && _smokeHangs && SmokeIn(_terrain.CellAt(target.At)) <= _rules.Smoke.EnoughSmoke
+            && target.Guns.Any(p => p.Weapons.Any(w => w.Shells.Any(s => s.Round.Beam != null))))
+            round = smoke;
+        Lob(g, gun, round, most, target, by, scatterM, aimM);
+    }
+
+    /// <summary>Its shells of one kind come down round a place, fewer without an observer.</summary>
+    /// <param name="covers">For a smoke screen, whom it is for.</param>
+    void Lob(Group g, GroundComponentBlueprint gun, GroundRoundBlueprint round, int most, Group target, int? by, double scatterM, Vec2d aimM, Group? covers = null)
+    {
+        int rounds = Math.Min(by != null ? most : (int)(most * _rules.IndirectFire.UnobservedFireShare + g.Random.NextDouble()), g.Ammo[round.UniqueID]);
+        if (rounds <= 0)
+            return;
+        var landed = new Vec2d[rounds];
+        for (int i = 0; i < rounds; i++)
+            landed[i] = aimM + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
+        double size = Math.Cbrt(round.Burst?.BlastKg ?? 0);
+        g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by, landed,
+            round.Burst == null ? 0 : GroundBursts.LobbedRadiusM(round.Burst, _rules), _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
+        g.Ammo[round.UniqueID] -= rounds;
+    }
+
+    /// <summary>The round of those left that is worth most against one of a group's <see cref="Group.Kinds"/>, and what one of it can be expected to do there: 0 when none does anything.</summary>
+    (ClashRunner.Shell? Shell, Aim At, double Worth) BestRound(Group g, Group e, int kind, double range, ClashRunner.Weapon weapon)
+    {
+        var aimedAt = e.Kinds[kind].Piece;
+        (ClashRunner.Shell? Shell, Aim At, double Worth) best = default;
+        foreach (var shell in weapon.Shells)
+        {
+            if (g.Ammo.GetValueOrDefault(shell.Round.UniqueID) <= 0 || shell.Round.Smoke > 0)
+                continue;
+            foreach (var profile in weapon.Gun.Profiles.Count == 0 ? Straight : weapon.Gun.Profiles)
+            {
+                var at = AimAt(g, e, aimedAt, range, shell.Round, weapon.Gun, profile);
+                double worth = at.HitChance * at.Pellets * DuelOf(shell, aimedAt).Worth[at.View, at.Band];
+                if (shell.Fragment != null)
+                    foreach (var (piece, members) in e.Kinds)
+                        worth += AimAt(g, e, piece, range, shell.Round, weapon.Gun, profile).FragmentChance * members.Count * DuelOf(shell.Fragment, piece).Worth[at.View == 1 ? 0 : at.View, 0];
+                if (worth > best.Worth)
+                    best = (shell, at, worth);
+            }
+        }
+        return best;
+    }
+
+    static readonly List<AttackProfile> Straight = new() { AttackProfile.Direct };
+
+    /// <param name="HitChance">Of one round; of buckshot, that any of its pellets hit.</param>
+    /// <param name="Pellets">How many pellets then hit the same target, on average: 1 for anything but buckshot.</param>
+    /// <param name="FragmentChance">For a shell that bursts, the chance for each member that one round's fragments hit it.</param>
+    /// <param name="View">Row of the duel table (<see cref="ClashRunner.Duel"/>).</param>
+    /// <param name="Slowing">The speed left is e to minus this, of the muzzle speed; for a laser, the energy left.</param>
+    readonly record struct Aim(double HitChance, double FragmentChance, int View, int Band, double Slowing, double SuppressionShare, AttackProfile Profile, double Pellets);
+
+    /// <summary>What one round of a group finds at a member of another: chance to hit, side met, speed left.</summary>
+    Aim AimAt(Group g, Group e, ClashRunner.Piece piece, double range, GroundRoundBlueprint round, GroundComponentBlueprint gun, AttackProfile profile)
+    {
+        double ahead = Dot(g.At - e.At, e.Facing) / Math.Max(1, range);
+        int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
+        bool dugIn = e.DugInLevel > 0 && ahead >= _cosDugIn;
+        double shown = Math.Max(0.1, _shown[g.Index, e.Index]);
+        if (view == 0 && (dugIn || shown <= 0.6))
+            view = 1;
+        // From above neither the crest nor what they have dug hides anything.
+        bool above = profile == AttackProfile.TopAttack;
+        if (above)
+            view = 4;
+        int level = DugInAgainst(e, profile);
+
+        double area = (above ? piece.TopM2 : (view == 2 ? piece.SideM2 : piece.FrontM2) * shown) * (1 - _terrain.Cover[_terrain.CellAt(e.At)]);
+        if (piece.IsPerson)
+            area *= (e.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(e) ? _rules.PinnedPersonExposure : 1);
+        // Of the blast as well: a fragment stands for it on one person.
+        double fragments = round.Burst == null ? 0 : Math.Min(1, area * GroundBursts.HitsPerM2(round.Burst, _rules) * (dugIn ? round.Burst.DugInShare[level] : 1));
+        if (dugIn && !above)
+            area *= _rules.DugInExposure[level];
+        // Each pellet has the same chance. They fly close together, so that they come as fewer hits of several each.
+        double pellets = PelletsOn(round, area, range);
+        double hit = HitChance(area, gun, round, range, piece.IsPerson, g.Moved, _rules) * round.Pellets / pellets;
+
+        // As in a room, whoever aims through smoke hits less.
+        double aim = 1 - (1 - _rules.Smoke.HitShare) * Haze(g, e) / 100;
+        hit *= aim;
+        fragments *= aim;
+
+        double slowing;
+        if (round.Beam is { } beam)
+        {
+            var (ordinary, thermal) = SmokeBetween(g, e);
+            slowing = beam.ExtinctionPerKm * _setup.AirDensityKgM3 / EarthAirKgM3 * range / 1000 - Math.Log(GroundBeams.Through(Math.Min(100, (ordinary + thermal) / _rules.Smoke.DepthM), _rules.Smoke));
+            hit *= GroundBeams.HitShare(Math.Exp(-slowing), _runner.Rules.SpeedBands);
+        }
+        else
+            slowing = SlowingOf(round, _setup.AirDensityKgM3, range);
+        int band = 0;
+        while (slowing > _bandSlowing[band])
+            band++;
+        return new Aim(hit, fragments, view, band, slowing, dugIn && !above ? _rules.DugInSuppression[level] : 1, profile, pellets);
+    }
+
+    /// <summary>The chance that one round, or one pellet of buckshot, hits a target that shows this area, in clear air.</summary>
+    /// <param name="moved">The shooters are on the move: scopes and bipods are of no use to them.</param>
+    internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules)
+    {
+        double spread = (moved && gun.MovingSpreadMrad > 0 ? gun.MovingSpreadMrad : gun.SpreadMrad) / 1000 * range, pattern = round.PatternMrad / 1000 * range;
+        double place = (person ? rules.PersonPlaceErrorM : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
+        return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern)));
+    }
+
+    /// <summary>How many pellets of a cartridge hit a target that shows this area when it is in the middle of the pattern: at least 1, and all of them close by.</summary>
+    internal static double PelletsOn(GroundRoundBlueprint round, double areaM2, double range)
+    {
+        if (round.Pellets <= 1)
+            return 1;
+        // The width of the load as it leaves the barrel, and what it opens by.
+        double pattern = 0.01 + round.PatternMrad / 1000 * range;
+        return Math.Max(1, round.Pellets * (1 - Math.Exp(-areaM2 / (2 * Math.PI * pattern * pattern))));
+    }
+
+    /// <summary>What the air does to solid shot over a distance (<see cref="Aim.Slowing"/>).</summary>
+    internal static double SlowingOf(GroundRoundBlueprint round, double airKgM3, double range)
+    {
+        double calibre = round.CalibreMm / 1000;
+        return airKgM3 * round.DragCoefficient * Math.PI / 4 * calibre * calibre * range / (2 * round.MassKg);
+    }
+
+    /// <summary>How many of <paramref name="n"/> rounds hit, for one roll in [0, 1).</summary>
+    internal static int Binomial(int n, double chance, double roll)
+    {
+        if (chance >= 1)
+            return n;
+        double exactly = Math.Pow(1 - chance, n), odds = chance / (1 - chance);
+        int hits = 0;
+        while (hits < n && roll >= exactly)
+        {
+            roll -= exactly;
+            exactly *= odds * (n - hits) / (hits + 1);
+            hits++;
+        }
+        return hits;
+    }
+
+    // ----- 6. suppression, then morale, and who gives up -----
+
+    /// <summary>Applies the beat's fire together, in order of group id.</summary>
+    void Settle()
+    {
+        var incoming = new double[_groups.Length];
+        var lost = new double[_groups.Length];
+        var hit = new bool[_groups.Length];
+        // The suppression that came in from a group's side, and from behind it.
+        var flanking = new double[_groups.Length];
+        var fromBehind = new double[_groups.Length];
+        foreach (var g in _groups)
+        {
+            g.Fired = g.Shots.Count > 0 || g.Shells.Count > 0;
+            foreach (var shot in g.Shots)
+            {
+                _events.Add(shot);
+                int target = Array.FindIndex(_groups, e => e.Start.Id == shot.TargetId);
+                incoming[target] += shot.Suppression;
+                hit[target] = true;
+                if (shot.Aspect == GroundAspect.Side)
+                    flanking[target] += shot.Suppression;
+                else if (shot.Aspect == GroundAspect.Rear)
+                    fromBehind[target] += shot.Suppression;
+            }
+            foreach (var (target, member, round, shot) in g.Hits)
+                Hurt(_groups[target], member, shot.Effect, g.Start.Id, round, lost, shot);
+            foreach (var (fire, suppression) in g.Shells)
+            {
+                // On friend and enemy alike.
+                int told = _events.Count;
+                _events.Add(fire);
+                var round = _runner.Data.GroundRounds[fire.RoundId];
+                foreach (var at in fire.LandedM)
+                {
+                    foreach (var e in _groups)
+                        if (e.OnMap && e.Alive.Count > 0)
+                            Struck(e, at, fire.LethalRadiusM, fire.SuppressionRadiusM, suppression, g.Start.Id, fire.RoundId, g.Random, burst: round.Burst);
+                    Smoke(at, Math.Cbrt(round.Burst?.BlastKg ?? 0));
+                    Smoke(at, round.Smoke, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
+                }
+                _events[told] = fire with { Hits = _events.Count - told - 1 };
+                _shelled[1 - g.Side] = true;
+            }
+        }
+        BailOut(_struckLost);
+        for (int i = 0; i < _groups.Length; i++)
+        {
+            incoming[i] += _struckSuppression[i];
+            lost[i] += _struckLost[i];
+            hit[i] |= _struckSuppression[i] > 0 || _struckLost[i] > 0;
+        }
+
+        // Neighbours are read as they were before any of them changes.
+        var neighbours = _groups.Select(g => g.OnMap ? MoraleOfNeighbours(g) : 0).ToArray();
+        foreach (var g in _groups)
+        {
+            double weighs = lost[g.Index] > 0 ? 1 - g.Spared / lost[g.Index] : 1;
+            g.Spared = 0;
+            if (!g.OnMap)
+                continue;
+            g.QuietBeats = hit[g.Index] ? 0 : g.QuietBeats + 1;
+            g.Suppression = hit[g.Index] ? Math.Min(100, g.Suppression + incoming[g.Index]) : Math.Max(0, g.Suppression - _rules.SuppressionFallPerQuietBeat);
+
+            double morale = neighbours[g.Index] + _rules.MoralePerDugInLevel * g.DugInLevel - weighs * MoraleOfLosses(lost[g.Index] / g.Pieces.Length, _rules);
+            if (incoming[g.Index] > 0)
+                morale -= (_rules.MoralePerFlankedBeat * flanking[g.Index] + _rules.MoralePerRearBeat * fromBehind[g.Index]) / incoming[g.Index];
+            if (Pinned(g))
+                morale -= _rules.MoralePerPinnedBeat;
+            else if (Suppressed(g))
+                morale -= _rules.MoralePerSuppressedBeat;
+            else if (g.Mood == GroupMood.Routing)
+                morale += g.QuietBeats >= _rules.RallyQuietBeats ? _rules.MoralePerRallyBeat : 0;
+            else if (!hit[g.Index])
+                morale += _rules.MoralePerQuietBeat;
+            if (g.Mood == GroupMood.Steady)
+                morale += _rules.MoralePerSteadyBeat;
+            g.Morale = Math.Clamp(g.Morale + morale, 0, 100);
+
+            if (g.Action == GroupAction.DigIn && !Suppressed(g))
+            {
+                int cell = _terrain.CellAt(g.At);
+                g.DugIn = Math.Min(3, g.DugIn + 1 / _rules.DigBeatsPerLevel * (_terrain.Trench[cell] > g.DugIn ? _rules.TrenchDigFactor : _terrain.RegolithM[cell] < _rules.DigDepthM ? 0.5 : 1));
+            }
+            if (lost[g.Index] > 0)
+                CountMembers(g);
+            g.Mood = MoodOf(g.Mood, g.Morale, g.Pieces.Length - g.Alive.Count, g.Pieces.Length, _rules);
+            if ((g.Suppression, g.Morale, g.DugIn, g.Mood) != g.ToldMind)
+                _events.Add(new GroupPressed(_beat, g.Start.Id, g.Suppression, g.Morale, g.DugIn, g.Mood));
+            g.ToldMind = (g.Suppression, g.Morale, g.DugIn, g.Mood);
+
+            if (g.Alive.Count == 0)
+            {
+                if (!g.Withdrawn)
+                    GiveUp(g, "nobody is left");
+                g.OnMap = false;
+            }
+            else if (g.Withdrawn)
+            {
+                if ((g.At - g.Route[^1]).Length < _terrain.CellM)
+                    Leave(g);
+            }
+            else if (g.Mood == GroupMood.Broken)
+                GiveUp(g, "it is broken");
+            else if (g.Mood == GroupMood.Routing && (g.At - g.Force.HomeM).Length < _terrain.CellM)
+            {
+                GiveUp(g, "it has run from the field");
+                Leave(g);
+            }
+            else if (g.Task != Task.Supply && !CanFight(g))
+                GiveUp(g, "it has no weapon left");
+        }
+
+        for (int side = 0; side < 2; side++)
+        {
+            // Those who run, are broken or are gone count for nothing, and those who still stand for the morale they have.
+            var fighting = _fighting[side];
+            if (_withdrewBeat[side] == null && fighting.Count > 0
+                && fighting.Sum(g => g.Withdrawn || g.Mood >= GroupMood.Routing ? 0 : g.Morale) < _rules.ArmyWithdrawsBelowMorale * fighting.Count)
+            {
+                _withdrewBeat[side] = _beat;
+                _events.Add(new ArmyWithdrew(_beat, side));
+                foreach (var g in _groups.Where(g => g.Side == side && !g.Withdrawn))
+                    GiveUp(g, "the army withdraws");
+            }
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            if (_objectiveBeat[side] != null || _setup.Sides[side].Plan == ClashPlan.Hold)
+                continue;
+            bool CanHold(Group g) => g.Holds && !Pinned(g) && g.Task != Task.Supply && (g.At - _setup.ObjectiveM).Length <= _rules.ObjectiveRadiusM;
+            var taker = _groups.FirstOrDefault(g => g.Side == side && CanHold(g));
+            if (taker == null || _groups.Any(g => g.Side != side && CanHold(g)))
+                continue;
+            _objectiveBeat[side] = _beat;
+            _events.Add(new ObjectiveTaken(_beat, side, taker.Start.Id));
+        }
+    }
+
+    /// <summary>
+    /// Morale that losing <paramref name="share"/> of the group in one beat costs. It counts with its square as well: three men gone at
+    /// once shake a section far more than one now and two later.
+    /// </summary>
+    internal static double MoraleOfLosses(double share, GroundClashRulesBlueprint rules) => rules.MoralePerLoss * share + rules.MoraleShock * share * share;
+
+    /// <summary>What a group's friends nearby do to its morale in a beat: those who run pull at it, one who stands firm steadies it.</summary>
+    double MoraleOfNeighbours(Group g)
+    {
+        int running = 0;
+        bool supported = false;
+        foreach (var o in _groups)
+            if (o != g && o.Side == g.Side && o.OnMap && o.Task != Task.Supply && (o.At - g.At).Length <= _rules.NeighbourM)
+            {
+                if (o.Mood >= GroupMood.Routing)
+                    running++;
+                else if (o.Holds && o.Mood == GroupMood.Steady && !Pinned(o))
+                    supported = true;
+            }
+        return (supported ? _rules.MoralePerSupportedBeat : 0) - _rules.MoralePerRoutingNeighbour * Math.Min(running, _rules.MostRoutingNeighbours);
+    }
+
+    /// <summary>The state its morale and losses bring a group to. Running, it needs more to rally than it had when it ran.</summary>
+    internal static GroupMood MoodOf(GroupMood mood, double morale, int lost, int members, GroundClashRulesBlueprint rules)
+    {
+        if (mood == GroupMood.Broken || morale < rules.BreaksBelow || lost >= rules.ShatteredAtLossShare * members)
+            return GroupMood.Broken;
+        if (morale < rules.RoutsBelow || (mood == GroupMood.Routing && morale < rules.RalliesAt))
+            return GroupMood.Routing;
+        return morale < rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
+    }
+
+    /// <summary>It is off the map, with all who sit in it.</summary>
+    void Leave(Group g)
+    {
+        g.OnMap = false;
+        _events.Add(new GroupLeft(_beat, g.Start.Id));
+        foreach (var b in g.Brought.Where(b => b.Transport == g))
+        {
+            if (!b.Withdrawn)
+                GiveUp(b, "its transport has left the field");
+            b.Transport = null;
+            _events.Add(new GroupLeft(_beat, b.Start.Id));
+        }
+    }
+
+    /// <summary>
+    /// The group goes home, back the way it came, but never towards the enemy's edge: points of its way that are further from home than it is
+    /// now are left out. One that has gone round the enemy or has already run some of the way would turn back for them.
+    /// </summary>
+    void GiveUp(Group g, string reason)
+    {
+        g.Withdrawn = true;
+        var outwards = Towards(g.Force.HomeM, _setup.ObjectiveM);
+        double reached = Dot(g.At, outwards);
+        var back = new List<Vec2d>();
+        foreach (var point in g.Route.Take(g.Leg).Reverse())
+            if (Dot(point, outwards) < reached)
+            {
+                back.Add(point);
+                reached = Dot(point, outwards);
+            }
+        g.Route = back.Append(g.Force.HomeM).ToArray();
+        g.Leg = 0;
+        _events.Add(new GroupWithdrew(_beat, g.Start.Id, reason));
+    }
+}

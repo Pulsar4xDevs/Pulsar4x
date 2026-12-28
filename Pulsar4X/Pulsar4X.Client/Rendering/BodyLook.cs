@@ -144,10 +144,17 @@ namespace Pulsar4X.Client.Rendering
     public sealed class MapLight
     {
         readonly Dictionary<int, IPosition> _stars = new();
+        readonly Dictionary<int, IPosition> _darkStars = new();
 
-        public void AddStar(int entityId, IPosition position) => _stars[entityId] = position;
+        /// <param name="shines">False for a black hole: it lights things only in a system with no other star, so that they still
+        /// have a day side to read their shape by.</param>
+        public void AddStar(int entityId, IPosition position, bool shines = true) => (shines ? _stars : _darkStars)[entityId] = position;
 
-        public void Remove(int entityId) => _stars.Remove(entityId);
+        public void Remove(int entityId)
+        {
+            _stars.Remove(entityId);
+            _darkStars.Remove(entityId);
+        }
 
         /// <summary>The unit direction in the map plane (world X, Y) from <paramref name="worldM"/> to the nearest star; (0, 0)
         /// when there is no star, or the point is the star.</summary>
@@ -165,7 +172,7 @@ namespace Pulsar4X.Client.Rendering
         {
             double best = double.MaxValue;
             Orbital.Vector3? nearest = null;
-            foreach (var star in _stars.Values)
+            foreach (var star in _stars.Count > 0 ? _stars.Values : _darkStars.Values)
             {
                 var p = star.AbsolutePosition;
                 double dx = p.X - worldM.X, dy = p.Y - worldM.Y;

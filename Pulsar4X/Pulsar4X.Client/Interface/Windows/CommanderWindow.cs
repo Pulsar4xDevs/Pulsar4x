@@ -26,12 +26,12 @@ namespace Pulsar4X.Client
 
         internal static CommanderWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<CommanderWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<CommanderWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new CommanderWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new CommanderWindow());
         }
 
         internal override void Display()
@@ -44,45 +44,48 @@ namespace Pulsar4X.Client
             using (var w = Window.Scope("Commanders", ref IsActive, _flags))
             {
                 if (w.Visible)
+                    DrawContent(galaxy);
+            }
+        }
+
+        /// <summary>The roster and the selected person's card, drawn into the current window or panel.</summary>
+        internal void DrawContent(IClientGalaxy? galaxy)
+        {
+            if(galaxy != null)
+            {
+                var people = galaxy.Commanders;
+
+                DisplayRecruitButton(galaxy);
+
+                // Keep the selection valid, defaulting to the first person so the window is
+                // immediately usable without an extra click.
+                CommanderSnapshot? selected = null;
+                if(people.Count > 0)
                 {
-                    if(galaxy != null)
-                    {
-                        var people = galaxy.Commanders;
-
-                        DisplayRecruitButton(galaxy);
-
-                        // Keep the selection valid, defaulting to the first person so the window is
-                        // immediately usable without an extra click.
-                        CommanderSnapshot? selected = null;
-                        if(people.Count > 0)
-                        {
-                            selected = people.FirstOrDefault(p => p.Id == _selectedId) ?? people[0];
-                        }
-                        _selectedId = selected?.Id;
-
-                        Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                        var listSize = new Vector2(windowContentSize.X - Styles.LeftColumnWidthLg - 8, windowContentSize.Y);
-                        var detailSize = new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y);
-
-                        if(ImGui.BeginChild("PeopleList", listSize, ImGuiChildFlags.Borders))
-                        {
-                            DisplayHelpers.Header("Personnel", "Everyone in the corporation's service");
-                            DisplayPeopleList(people, galaxy.Time.GameDateTime);
-                        }
-                        ImGui.EndChild();
-
-                        ImGui.SameLine();
-                        if(ImGui.BeginChild("PersonDetail", detailSize, ImGuiChildFlags.Borders))
-                        {
-                            if(selected != null)
-                                DisplayPersonDetail(selected, galaxy.Time.GameDateTime);
-                            else
-                                ImGui.TextColored(Styles.DescriptiveColor, "No personnel in service.");
-                        }
-                        ImGui.EndChild();
-                    }
-            
+                    selected = people.FirstOrDefault(p => p.Id == _selectedId) ?? people[0];
                 }
+                _selectedId = selected?.Id;
+
+                Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+                var listSize = new Vector2(windowContentSize.X - Styles.LeftColumnWidthLg - 8, windowContentSize.Y);
+                var detailSize = new Vector2(Styles.LeftColumnWidthLg, windowContentSize.Y);
+
+                if(ImGui.BeginChild("PeopleList", listSize, ImGuiChildFlags.Borders))
+                {
+                    DisplayHelpers.Header("Personnel", "Everyone in the corporation's service");
+                    DisplayPeopleList(people, galaxy.Time.GameDateTime);
+                }
+                ImGui.EndChild();
+
+                ImGui.SameLine();
+                if(ImGui.BeginChild("PersonDetail", detailSize, ImGuiChildFlags.Borders))
+                {
+                    if(selected != null)
+                        DisplayPersonDetail(selected, galaxy.Time.GameDateTime);
+                    else
+                        ImGui.TextColored(Styles.DescriptiveColor, "No personnel in service.");
+                }
+                ImGui.EndChild();
             }
         }
 
@@ -114,10 +117,10 @@ namespace Pulsar4X.Client
             bool enabled = target != null;
             if (!enabled) ImGui.BeginDisabled();
             if (ImGui.Button("Recruit") && target is { } t)
-                ColonyManagementWindow.GetInstance().OpenRecruitment(t.colonyId, t.systemId);
+                PeoplePanel.GetInstance().OpenCrew(t.colonyId);
             if (!enabled) ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(!enabled
+                PlainText.Tooltip(!enabled
                     ? "No owned colony offers recruitment."
                     : hasCandidates
                         ? "Open the colony Staffing tab to hire."
@@ -166,31 +169,31 @@ namespace Pulsar4X.Client
                     PortraitRenderer.For(_uiState).DrawPerson(person, PortraitRenderer.SmallSize);
                     ImGui.SameLine();
                     ImGui.SetNextItemAllowOverlap();
-                    ImGui.Text(person.Name);
+                    ImGui.TextUnformatted(person.Name);
                     if(rowHovered || ImGui.IsItemHovered())
-                        ImGui.SetTooltip(NameTooltipText(person));
+                        PlainText.Tooltip(NameTooltipText(person));
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(person.Kind.ToString());
+                    ImGui.TextUnformatted(person.Kind.ToString());
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(RankDisplay(person));
+                    ImGui.TextUnformatted(RankDisplay(person));
 
                     ImGui.TableNextColumn();
                     if(person.AssignmentName != null)
-                        ImGui.Text(person.AssignmentName);
+                        ImGui.TextUnformatted(person.AssignmentName);
                     else
                         ImGui.TextColored(Styles.DescriptiveColor, "Unassigned");
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(YearsText(person.CommissionedOn, now));
+                    ImGui.TextUnformatted(YearsText(person.CommissionedOn, now));
                     if(ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Commissioned on: " + DateDisplay.FormatDate(person.CommissionedOn));
+                        PlainText.Tooltip("Commissioned on: " + DateDisplay.FormatDate(person.CommissionedOn));
 
                     ImGui.TableNextColumn();
-                    ImGui.Text(YearsText(person.RankedOn, now));
+                    ImGui.TextUnformatted(YearsText(person.RankedOn, now));
                     if(ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Promoted on: " + DateDisplay.FormatDate(person.RankedOn));
+                        PlainText.Tooltip("Promoted on: " + DateDisplay.FormatDate(person.RankedOn));
                 }
 
                 ImGui.EndTable();

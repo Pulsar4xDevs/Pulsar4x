@@ -92,7 +92,7 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("Open this hit in the Hit Replay Viewer");
                 ImGui.SameLine();
             }
-            ImGui.TextWrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
+            PlainText.Wrapped(DateDisplay.FormatDateTime(line.At) + "  " + line.Text);
             if (indent)
                 ImGui.Unindent();
         }

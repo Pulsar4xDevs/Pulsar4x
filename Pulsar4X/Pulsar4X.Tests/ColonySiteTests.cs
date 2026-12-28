@@ -41,7 +41,7 @@ public class ColonySiteTests
     }
 
     static List<Entity> ColoniesOn(StarSystem system, Entity body) => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-        .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id).OrderBy(c => c.Id).ToList();
+        .Where(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id == body.Id).OrderBy(c => c.Id).ToList();
 
     /// <summary>
     /// Designer-fixes item 7: every colony of the Warp Tech, Expanse Flashpoint and Early Tech starts stands on dry ground of its
@@ -58,7 +58,7 @@ public class ColonySiteTests
         foreach (var system in game.Systems)
             foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                var info = colony.GetDataBlob<ColonyInfoDB>();
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                 string name = $"{colony.GetOwnersName()} on {info.PlanetEntity.GetOwnersName()}";
                 Assert.That(info.SiteLatitudeDeg, Is.Not.Null, name);
                 var up = ColonySites.Up(info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value);
@@ -74,7 +74,7 @@ public class ColonySiteTests
         if (scenario.EndsWith("ExpanseFlashpoint"))
         {
             var hq = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-                .Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetOwnersName() == "Earth").GetDataBlob<ColonyInfoDB>();
+                .Single(c => (c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.GetOwnersName() == "Earth").TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB));
             Assert.That((hq.SiteLatitudeDeg, hq.SiteLongitudeDeg), Is.EqualTo((19.4, -99.1)));
         }
     }
@@ -88,7 +88,8 @@ public class ColonySiteTests
     public void EarthsColonies_StandWhereTheDataPutsThem_InTheLatitudeBand()
     {
         var created = DoomScenario();
-        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!created.Body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
         var expected = new Dictionary<string, (double Lat, double Lon)>
         {
             ["Earth HQ"] = (43.6, 1.4),
@@ -103,10 +104,11 @@ public class ColonySiteTests
             var (dataLat, lon) = expected[colony.GetOwnersName()];
             double lat = ColonySites.InBand(dataLat);
             Assert.That(lat, Is.EqualTo(Math.Min(dataLat, ColonySites.MaxLatitudeDeg)));
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             Assert.That(info.SiteLatitudeDeg, Is.EqualTo(lat));
             Assert.That(info.SiteLongitudeDeg, Is.EqualTo(lon));
-            var rel = colony.GetDataBlob<PositionDB>().RelativePosition;
+            if (!colony.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var rel = positionDB.RelativePosition;
             Assert.That(rel.Length(), Is.EqualTo(radius).Within(1e-6 * radius), "on the surface");
             var patch = ColonySurfacePatch.Of(colony);
             Assert.That(patch.LatitudeDeg, Is.EqualTo(lat).Within(1e-9));
@@ -125,29 +127,32 @@ public class ColonySiteTests
         {
             var created = DoomScenario(seed);
             var mars = created.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Single(b => b.GetDefaultName() == "Mars");
-            var species = created.Faction.GetDataBlob<FactionInfoDB>().Species[0];
+            if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var species = factionInfoDB.Species[0];
             for (int i = 0; i < 3; i++)
                 ColonyFactory.CreateColony(created.Faction, species, mars, 1000);
-            double radius = mars.GetDataBlob<MassVolumeDB>().RadiusInM;
+            if (!mars.TryGetDataBlob<MassVolumeDB>(out var marsMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double radius = marsMassVolumeDB.RadiusInM;
             var onMars = ColoniesOn(created.System, mars);
             Assert.That(onMars.Count, Is.GreaterThanOrEqualTo(3));
             foreach (var a in onMars)
             {
-                var ia = a.GetDataBlob<ColonyInfoDB>();
+                if (!a.TryGetDataBlob<ColonyInfoDB>(out var ia)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                 Assert.That(ia.SiteLatitudeDeg, Is.Not.Null);
                 Assert.That(Math.Abs(ia.SiteLatitudeDeg!.Value), Is.LessThanOrEqualTo(ColonySites.MaxLatitudeDeg), "in the band");
-                var rel = a.GetDataBlob<PositionDB>().RelativePosition;
+                if (!a.TryGetDataBlob<PositionDB>(out var aPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var rel = aPositionDB.RelativePosition;
                 // The site as Mars has turned at the game time (map-zoom item 9).
                 var up = ColonySites.UpAt(mars, ia.SiteLatitudeDeg!.Value, ia.SiteLongitudeDeg!.Value, a.StarSysDateTime) * radius;
                 Assert.That((rel - up).Length(), Is.LessThan(1e-3), $"{a.GetOwnersName()}: the position is the site");
                 foreach (var b in onMars.Where(b => b.Id > a.Id))
                 {
-                    var ib = b.GetDataBlob<ColonyInfoDB>();
+                    if (!b.TryGetDataBlob<ColonyInfoDB>(out var ib)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                     Assert.That(SurfaceDistanceM(ia.SiteLatitudeDeg.Value, ia.SiteLongitudeDeg.Value, ib.SiteLatitudeDeg!.Value, ib.SiteLongitudeDeg!.Value, radius),
                         Is.GreaterThanOrEqualTo(ColonySites.MinSpacingM));
                 }
             }
-            return onMars.Select(c => (c.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg!.Value, c.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg!.Value)).ToArray();
+            return onMars.Select(c => ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).SiteLatitudeDeg!.Value, (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2) ? colonyInfoDB2 : throw new KeyNotFoundException(nameof(ColonyInfoDB))).SiteLongitudeDeg!.Value)).ToArray();
         }
 
         var first = Found(12345);
@@ -163,31 +168,47 @@ public class ColonySiteTests
         var euro = onEarth.Single(c => c.GetOwnersName() == "Euro Consortium");
         // An old save: no site, the shared point along +X.
         var old = onEarth.Single(c => c.GetOwnersName() == "Americas Compact");
-        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
-        old.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg = null;
-        old.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg = null;
-        old.GetDataBlob<PositionDB>().RelativePosition = new Vector3(radius, 0, 0);
-        var euroRel = euro.GetDataBlob<PositionDB>().RelativePosition;
+        if (!created.Body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = bodyMassVolumeDB.RadiusInM;
+        if (!old.TryGetDataBlob<ColonyInfoDB>(out var oldColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        oldColonyInfoDB.SiteLatitudeDeg = null;
+        if (!old.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.SiteLongitudeDeg = null;
+        if (!old.TryGetDataBlob<PositionDB>(out var oldPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        oldPositionDB.RelativePosition = new Vector3(radius, 0, 0);
+        if (!euro.TryGetDataBlob<PositionDB>(out var euroPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var euroRel = euroPositionDB.RelativePosition;
         // A save from before the band: Earth HQ at its data's 43.6 N.
         var hq = onEarth.Single(c => c.GetOwnersName() == "Earth HQ");
-        hq.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg = 43.6;
-        hq.GetDataBlob<PositionDB>().RelativePosition = ColonySites.Up(43.6, 1.4) * radius;
+        if (!hq.TryGetDataBlob<ColonyInfoDB>(out var hqColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        hqColonyInfoDB.SiteLatitudeDeg = 43.6;
+        if (!hq.TryGetDataBlob<PositionDB>(out var hqPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        hqPositionDB.RelativePosition = ColonySites.Up(43.6, 1.4) * radius;
 
         var loaded = Game.Load(Game.Save(created.Game));
 
         var system = loaded.Systems.First(s => s.ID == created.System.ID);
         Assert.That(system.TryGetEntityById(euro.Id, out var euroAgain), Is.True);
-        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg));
-        Assert.That(euroAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(8.7));
-        Assert.That((euroAgain.GetDataBlob<PositionDB>().RelativePosition - euroRel).Length(), Is.LessThan(1e-3));
+        if (!euroAgain.TryGetDataBlob<ColonyInfoDB>(out var euroAgainColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(euroAgainColonyInfoDB.SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg));
+        if (!euroAgain.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB2.SiteLongitudeDeg, Is.EqualTo(8.7));
+        if (!euroAgain.TryGetDataBlob<PositionDB>(out var euroAgainPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That((euroAgainPositionDB.RelativePosition - euroRel).Length(), Is.LessThan(1e-3));
         Assert.That(system.TryGetEntityById(hq.Id, out var hqAgain), Is.True);
-        Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg), "brought into the band on load");
-        Assert.That(hqAgain.GetDataBlob<ColonyInfoDB>().SiteLongitudeDeg, Is.EqualTo(1.4));
-        var hqSite = ColonySites.UpAt(hqAgain.GetDataBlob<ColonyInfoDB>().PlanetEntity, ColonySites.MaxLatitudeDeg, 1.4, hqAgain.StarSysDateTime) * radius;
-        Assert.That((hqAgain.GetDataBlob<PositionDB>().RelativePosition - hqSite).Length(), Is.LessThan(1e-3), "and its position with it");
+        if (!hqAgain.TryGetDataBlob<ColonyInfoDB>(out var hqAgainColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(hqAgainColonyInfoDB.SiteLatitudeDeg, Is.EqualTo(ColonySites.MaxLatitudeDeg), "brought into the band on load");
+        if (!hqAgain.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB3)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB3.SiteLongitudeDeg, Is.EqualTo(1.4));
+        if (!hqAgain.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB4)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var hqSite = ColonySites.UpAt(colonyInfoDB4.PlanetEntity, ColonySites.MaxLatitudeDeg, 1.4, hqAgain.StarSysDateTime) * radius;
+        if (!hqAgain.TryGetDataBlob<PositionDB>(out var hqAgainPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That((hqAgainPositionDB.RelativePosition - hqSite).Length(), Is.LessThan(1e-3), "and its position with it");
         Assert.That(system.TryGetEntityById(old.Id, out var oldAgain), Is.True);
-        Assert.That(oldAgain.GetDataBlob<ColonyInfoDB>().SiteLatitudeDeg, Is.Null);
-        Assert.That((oldAgain.GetDataBlob<PositionDB>().RelativePosition - new Vector3(radius, 0, 0)).Length(), Is.LessThan(1e-3));
+        if (!oldAgain.TryGetDataBlob<ColonyInfoDB>(out var oldAgainColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(oldAgainColonyInfoDB.SiteLatitudeDeg, Is.Null);
+        if (!oldAgain.TryGetDataBlob<PositionDB>(out var oldAgainPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That((oldAgainPositionDB.RelativePosition - new Vector3(radius, 0, 0)).Length(), Is.LessThan(1e-3));
         var patch = ColonySurfacePatch.Of(oldAgain);
         Assert.That(patch.LatitudeDeg, Is.EqualTo(0).Within(1e-9));
         Assert.That(patch.LongitudeDeg, Is.EqualTo(0).Within(1e-9));
@@ -204,19 +225,21 @@ public class ColonySiteTests
     public void Ellie_StrikesEachColonyAtItsOwnDistance()
     {
         var created = DoomScenario();
-        double radius = created.Body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!created.Body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
         var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
         var onEarth = ColoniesOn(created.System, created.Body);
 
         var o = DoomAsteroidStrike.Run(rock)!;
 
         // The scenario's site as Earth has turned at the impact (map-zoom item 9).
-        var impact = ColonySites.UpAt(created.Body, ColonySites.MaxLatitudeDeg, -5.0, rock.GetDataBlob<DoomsdayAsteroidDB>().PredictedImpactDate);
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        var impact = ColonySites.UpAt(created.Body, ColonySites.MaxLatitudeDeg, -5.0, doomsdayAsteroidDB.PredictedImpactDate);
         Assert.That(o.ImpactUp.X, Is.EqualTo(impact.X).Within(1e-12));
         Assert.That(o.ImpactUp.Z, Is.EqualTo(impact.Z).Within(1e-12));
         foreach (var c in o.Colonies)
         {
-            var info = onEarth.Single(x => x.Id == c.ColonyId).GetDataBlob<ColonyInfoDB>();
+            var info = onEarth.Single(x => x.Id == c.ColonyId).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB));
             double expected = SurfaceDistanceM(ColonySites.MaxLatitudeDeg, -5.0, info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value, radius);
             Assert.That(c.DistanceM, Is.EqualTo(expected).Within(1), c.Name);
             Assert.That(c.KilledFamine, Is.EqualTo((long)Math.Round((c.PeopleBefore - c.KilledDirect) * o.Aftermath.FamineDeathShare)).Within(1), c.Name);

@@ -17,10 +17,6 @@ public class ResupplyAction : EntityAction
         get { return _entityCommanding; }
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     internal override void Execute(DateTime atDateTime)
     {
@@ -47,7 +43,7 @@ public class ResupplyAction : EntityAction
             CreatedDate = this.CreatedDate,
             ActionOnDate = this.ActionOnDate,
             ActionedOnDate = this.ActionedOnDate,
-            IsRunning = this.IsRunning
+            Status = this.Status
         };
 
         return command;

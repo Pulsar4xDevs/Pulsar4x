@@ -69,11 +69,10 @@ namespace Pulsar4X.Client
 
         /// <summary>One consumption good. Food and water use <see cref="Short"/>; 7b goods use <see cref="Met"/> (null before the first monthly draw).
         /// A <see cref="BonusOnly"/> good (spice) gives a bonus when met and costs nothing when short.
-        /// <see cref="Rate"/> is kg per person a day for food and water, kg per 1,000 people a month for the monthly goods;
-        /// <see cref="SelfSupplied"/> marks food and water on a world that feeds and waters its people itself.</summary>
+        /// <see cref="Rate"/> is kg per person a day for food and water, kg per 1,000 people a month for the monthly goods.</summary>
         public readonly record struct NeedGoodRow(
             string Name, double PerDay, long Stock, double? DaysOfStock, bool Short, bool? Met = null, bool MonthlyMet = false, bool BonusOnly = false,
-            double Rate = 0, bool SelfSupplied = false);
+            double Rate = 0);
 
         /// <summary>The consumption rows; spice only once the faction has spice as cargo.</summary>
         public static NeedGoodRow[] Goods(ColonyNeedsView needs)
@@ -81,9 +80,9 @@ namespace Pulsar4X.Client
             var goods = new List<NeedGoodRow>
             {
                 new NeedGoodRow("Food", needs.FoodPerDay, needs.FoodStock, needs.FoodDaysOfStock, needs.FoodShort,
-                    Rate: needs.FoodPerPersonPerDay, SelfSupplied: needs.SelfSupplied),
+                    Rate: needs.FoodPerPersonPerDay),
                 new NeedGoodRow("Water", needs.WaterPerDay, needs.WaterStock, needs.WaterDaysOfStock, needs.WaterShort,
-                    Rate: needs.WaterPerPersonPerDay, SelfSupplied: needs.SelfSupplied),
+                    Rate: needs.WaterPerPersonPerDay),
                 new NeedGoodRow("Consumer Goods", needs.ConsumerGoodsPerDay, needs.ConsumerGoodsStock, needs.ConsumerGoodsDaysOfStock, needs.ConsumerGoodsShort, needs.ConsumerGoodsMet, true,
                     Rate: needs.ConsumerGoodsPer1000PerMonth),
                 new NeedGoodRow("Medical Supplies", needs.MedicalPerDay, needs.MedicalStock, needs.MedicalDaysOfStock, needs.MedicalShort, needs.MedicalMet, true,
@@ -115,8 +114,15 @@ namespace Pulsar4X.Client
         static string Percent(double share)
             => (share * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%";
 
-        /// <summary>Shown under the consumption table on a self-supplied world.</summary>
-        public const string SelfSuppliedNote = "This world feeds and waters its people itself, so food and water are not drawn from stock.";
+        /// <summary>
+        /// "Water per person: 12.5 kg a day (comfortable)": the water tiers, under 1 kg dying of thirst, under 4 short, under 10
+        /// rationed, 10 comfortable, more plenty (up to 200 kg).
+        /// </summary>
+        public static string WaterPerPersonText(double kg)
+        {
+            string tier = kg < 1 ? "dying of thirst" : kg < 4 ? "short" : kg < 9.95 ? "rationed" : kg < 10.5 ? "comfortable" : "plenty";
+            return "Water per person: " + kg.ToString("0.#", CultureInfo.InvariantCulture) + " kg a day (" + tier + ")";
+        }
 
         /// <summary>"0.5 kg per person a day".</summary>
         public static string FormatPerPersonPerDay(double kg)
@@ -126,14 +132,9 @@ namespace Pulsar4X.Client
         public static string FormatPer1000PerMonth(double kg)
             => kg.ToString("0.##", CultureInfo.InvariantCulture) + " kg per 1,000 people a month";
 
-        /// <summary>The row's per-person rate; food and water on a self-supplied world add "(self-supplied)".</summary>
+        /// <summary>The row's per-person rate.</summary>
         public static string RateText(NeedGoodRow good)
-        {
-            if (good.MonthlyMet)
-                return FormatPer1000PerMonth(good.Rate);
-            string text = FormatPerPersonPerDay(good.Rate);
-            return good.SelfSupplied ? text + " (self-supplied)" : text;
-        }
+            => good.MonthlyMet ? FormatPer1000PerMonth(good.Rate) : FormatPerPersonPerDay(good.Rate);
 
         public static string FormatPerDay(double amount)
             => amount.ToString("0.##", CultureInfo.InvariantCulture) + " a day";
@@ -200,7 +201,7 @@ namespace Pulsar4X.Client
                 SummaryRow("Civilians", view.Civilians.ToString("N0"), "Residents not at work. The academy, recruitment and NPC crews draw only from these.");
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Styles.DescriptiveColor, view.TargetSet ? "Target (set)" : "Target");
+                PlainText.Colored(Styles.DescriptiveColor, view.TargetSet ? "Target (set)" : "Target");
                 ImGui.TableNextColumn();
                 ImGui.SetNextItemWidth(120f);
                 ImGui.InputInt("##staff-target", ref draft.Target);
@@ -232,7 +233,7 @@ namespace Pulsar4X.Client
                     + " a month (" + Stringify.Money(view.StaffWagePerDay, 2, CultureInfo.CurrentCulture) + " a day each).");
                 string exactWages = Stringify.MoneyExactTip(view.StaffWagesPerMonth, 2, CultureInfo.CurrentCulture);
                 if (exactWages.Length > 0 && ImGui.IsItemHovered())
-                    ImGui.SetTooltip(exactWages + " a month");
+                    PlainText.Tooltip(exactWages + " a month");
                 DrawWageLevel(colonyId, view, uiState);
             }
 
@@ -384,13 +385,13 @@ namespace Pulsar4X.Client
             if (ImGui.Button("-##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, -1)));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Lower the wage level by 10%.");
+                PlainText.Tooltip("Lower the wage level by 10%.");
             if (atMin)
                 ImGui.EndDisabled();
             ImGui.SameLine();
             ImGui.TextUnformatted(WageLevelText(view, CultureInfo.CurrentCulture));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(WageLevelTip);
+                PlainText.Tooltip(WageLevelTip);
             ImGui.SameLine();
             bool atMax = view.WageLevel >= MaxWageLevel;
             if (atMax)
@@ -398,7 +399,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("+##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, StepWageLevel(view.WageLevel, 1)));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Raise the wage level by 10%.");
+                PlainText.Tooltip("Raise the wage level by 10%.");
             if (atMax)
                 ImGui.EndDisabled();
             ImGui.SameLine();
@@ -408,7 +409,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button("Standard##wage-level"))
                 uiState.GameClient?.SubmitCommandAsync(new SetColonyWageLevelCommand(colonyId, 1.0));
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Back to the standard wage (100%).");
+                PlainText.Tooltip("Back to the standard wage (100%).");
             if (standard)
                 ImGui.EndDisabled();
         }
@@ -449,8 +450,11 @@ namespace Pulsar4X.Client
                 }
                 ImGui.EndTable();
             }
-            if (needs.SelfSupplied)
-                ImGui.TextDisabled(SelfSuppliedNote);
+            ImGui.TextUnformatted(WaterPerPersonText(needs.WaterPerPersonToday));
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip("Last month's average: " + needs.WaterPerPersonMonth.ToString("0.#", CultureInfo.InvariantCulture)
+                    + " kg a day.\nUnder 1 kg people die of thirst; under 4 the colony is short; under 10 they ration (and leave if another need goes unmet);"
+                    + "\nabove 10 they use the water buildings' spare output, up to 200 kg, for a satisfaction bonus.");
 
             if (ImGui.BeginTable("##workforce-needs-summary", 2, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
@@ -509,14 +513,14 @@ namespace Pulsar4X.Client
             if (struck)
                 ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Worms on this spice world now and then cost the spice harvesters part of a day's harvest. Other mines are not touched.");
+                ImGui.SetTooltip("Worms now and then cost the spice harvesters part of a day's harvest. Other mines are safe.");
         }
 
         static void SummaryRow(string name, string value, string tip)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.TextColored(Styles.DescriptiveColor, name);
+            PlainText.Colored(Styles.DescriptiveColor, name);
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(value);
             if (ImGui.IsItemHovered())
@@ -534,7 +538,7 @@ namespace Pulsar4X.Client
             if (ImGui.Button(label))
                 submit();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) && reason != null)
-                ImGui.SetTooltip(reason);
+                PlainText.Tooltip(reason);
             if (reason != null)
                 ImGui.EndDisabled();
         }

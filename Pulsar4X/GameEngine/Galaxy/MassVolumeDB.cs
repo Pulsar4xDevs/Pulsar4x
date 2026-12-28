@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Sensors;
 using Pulsar4X.Storage;
@@ -16,9 +17,16 @@ namespace Pulsar4X.Galaxy
         public double MassDry { get; internal set; }
 
         /// <summary>
-        /// Mass in Kg of this entity including all cargo and fuel
+        /// Mass in Kg of this entity including all cargo and fuel, and the hull it has in tow (<see cref="TowedMass"/>)
         /// </summary>
         public double MassTotal {get; private set;}
+
+        /// <summary>
+        /// Mass in Kg of the hull this ship has in tow, cargo and fuel included; 0 with none (<see cref="Pulsar4X.Towing.Tow"/>).
+        /// In <see cref="MassTotal"/>, never in <see cref="MassDry"/>: whatever pushes the ship pushes both.
+        /// </summary>
+        [JsonProperty]
+        public double TowedMass { get; private set; }
 
         /// <summary>
         /// Volume_km3 of this entity in Km^3.
@@ -137,6 +145,7 @@ namespace Pulsar4X.Galaxy
         {
             MassDry = massVolumeDB.MassDry;
             MassTotal = massVolumeDB.MassTotal;
+            TowedMass = massVolumeDB.TowedMass;
             DensityDry_gcm = massVolumeDB.DensityDry_gcm;
             RadiusInAU = massVolumeDB.RadiusInAU;
             Volume_km3 = massVolumeDB.Volume_km3;
@@ -154,7 +163,7 @@ namespace Pulsar4X.Galaxy
         /// <param name="cargo">optional CargoStorageDB, saves time looking it up</param>
         public void UpdateMassTotal(CargoStorageDB cargo)
         {
-            MassTotal = MassDry + cargo.TotalStoredMass;
+            MassTotal = MassDry + cargo.TotalStoredMass + TowedMass;
         }
 
         /// <summary>
@@ -163,7 +172,26 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         public void UpdateMassTotal()
         {
-            UpdateMassTotal(OwningEntity.GetDataBlob<CargoStorageDB>());
+            if (!OwningEntity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            UpdateMassTotal(cargoStorageDB);
+        }
+
+        /// <summary>The hull in tow now masses this much, kg (0: nothing in tow).</summary>
+        internal void SetTowed(double towedMass_kg)
+        {
+            MassTotal += towedMass_kg - TowedMass;
+            TowedMass = towedMass_kg;
+        }
+
+        /// <summary>A new dry mass and volume, as <see cref="NewFromMassAndVolume"/> makes them, with the cargo aboard on top.</summary>
+        internal void SetDry(double mass, double volume_m3)
+        {
+            var dry = NewFromMassAndVolume(mass, volume_m3);
+            MassDry = dry.MassDry;
+            Volume_m3 = dry.Volume_m3;
+            DensityDry_gcm = dry.DensityDry_gcm;
+            RadiusInM = dry.RadiusInM;
+            UpdateMassTotal();
         }
 
         /// <summary>
@@ -244,7 +272,8 @@ namespace Pulsar4X.Galaxy
 
         public void SensorUpdate(SensorInfoDB sensorInfo)
         {
-            Update(sensorInfo.DetectedEntity.GetDataBlob<MassVolumeDB>(), sensorInfo);
+            if (!sensorInfo.DetectedEntity.TryGetDataBlob<MassVolumeDB>(out var detectedEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            Update(detectedEntityMassVolumeDB, sensorInfo);
         }
 
         void Update(MassVolumeDB originalDB, SensorInfoDB sensorInfo)

@@ -31,12 +31,13 @@ The model lives in `GameData/basemod/TemplateFiles/engines.json` and `GameEngine
 Stock conventional engine, level-0 techs:
 
 - Exhaust velocity is the fuel's, from `materials.json`: RP-1 3510, methalox 3615, hydrolox 4462, NTP 7000 m/s. `tech-conventional-engine-exhaust-velocity` adds `level * 100`.
-- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`). Level 0 is the full burn.
+- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`), and exhaust velocity is divided by the same factor: the thrust stays and each kg of fuel gives more of it. Level 0 is the full burn. The SRB and Missile Liquid Engine do the same, and shuttle range divides by it too. The Spaceport's vehicles use it as exhaust velocity: a higher top Rated Delta-v, smaller pads, and a longer tail past the rated delta-v.
+- A Spaceport launch carries the design's Payload Class (50 t by default) at its Rated Delta-v, by the rocket equation up to twice that below it and down to 1 kg above it (`TransferBay`). The heaviest ship a pad launches is the same curve at Earth's climb, never under the class, 220 t at most. Ship shuttlebays, ordnance racks and the Prefab Spaceport keep a flat rate out to their range.
 - Solid-core NTR burn is `mass_kg * 0.017` kg/s. Fuel is NTP.
 - Volume is `max(1, mass / 150)` for a conventional engine.
 - The Merlin design (`default-design-merlin`) is 470 kg on RP-1. That is 141 kg/s and about 495 kN. The fuel flow is the real-engine neighborhood. Leave it.
 
-The Alcubierre drive's speed stays with engine power over ship mass (`mass * 1000` at efficiency 1). Its electrical budget is below. Do not retune creation, sustain, or the stock reactor to chase a different recharge without saying so.
+The warp drives' speed stays with engine power over ship mass. Since the two-tier warp change (24 Dec 2026) the Alcubierre drive is `mass * 25000` at efficiency 1 and the Superluminal drive `mass * 175000` times its wall-density tech. Their electrical budget is below. Do not retune creation, sustain, or the stock reactor to chase a different recharge without saying so.
 
 ## The rest can change
 
@@ -57,6 +58,18 @@ Component `Volume` is m³ (ship layout, cargo holds, missile bodies and bay fit 
 - Sensors, fire control and surveyors 300; asteroid miner 500; crates and site buildings 300 kg/m³.
 - Conventional engines stay `max(1, mass / 150)`; ion, plasma and NTR keep their own figures.
 - Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold `mass * 0.1` too, with mass `200 * Berths^0.85` (four fifths of crew quarters' `250 * Berths^0.85`: about 100 kg and 10 m³ a berth at 100 berths; its passenger store stays 0.065 m³ a person, and each passenger aboard draws life support like a crew member); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
+
+## Cargo drop pods
+
+Packing cargo in drop pods uses up Drop Pod Parts (`drop-pod-parts`, a Factory good, 1 kg a unit): 1 kg of parts for 1 kg of pod shell. The shell, as a share of the cargo's mass, depends on the destination. The numbers are in `Pulsar4X.Api/DropPodPacking.cs`, and `DropPods.ShellShare` picks them for a trip.
+
+- A world with air: `0.10 + 0.025 * log10(1 atm / pressure)`, never under 0.10. Earth 10%, 0.006 atm (the real Mars) about 16%. The game's Mars has 0.87 atm in its data, so it comes out just over 10% (12% after rounding). Composite Materials multiplies it by 0.8.
+- An airless world: the rocket equation, `1.10 * exp(dv / ve) - 1`, over the climb from the surface (`SurfaceLaunch.LaunchDv_mps`), with a 10% frame. `ve` is 2900 m/s (Isp about 296 s) plus the Rocket Engine Exhaust Velocity tech, divided by the Fuel Consumption tech, as for the engines. Before techs Ceres takes about 26% and Luna about 108%: more pod than cargo.
+- No destination named (Create Transfer, a load to wait aboard), or a world drop pods cannot land on: as for thick air. The share is fixed when the goods are packed, and the packs can still be dropped anywhere drop pods can.
+- A pack is 50 kg of goods and its shell is whole kg, so shares round up in steps of 2%.
+- Prefab facilities and colonists use no parts and keep the mass they had.
+- Dropped pods become scrap in the receiving colony's store, kept over capacity if need be, with the mix Drop Pod Parts are made of (`DropPods.ScrapShells`). In air the whole shell counts, up to 17.5% of the cargo (the heaviest shell made for air). On an airless world only the 10% frame is left, because the rest was propellant.
+- No scrap from prefab drop pods (they become part of the facility), from colonists' pods (no parts or mass of their own), or from packs carried down by shuttle, to a Spaceport or not (they were not dropped).
 
 ## Clock ladder
 
@@ -89,16 +102,19 @@ Layer mines (`mantle-mine`, `seabed-mine`, unlocked at level 1 of Mantle Survey 
 
 ## Warp electrical budget
 
-Applied with the processor change. `BalanceBaselineTests` pins the level-0 designs. Warp speed was not changed. Newtonian engines, the fuel tank, and battery mass were not changed.
+Two-tier warp, 24 Dec 2026 (approved proposal `warp-speed-power-proposal-20261224`). `BalanceBaselineTests` pins the level-0 designs. Batteries, the steam reactor and the Newtonian engines were not changed.
 
-Reference hull: the freighter. One 2 t drive, two 2 t batteries, one 2 t steam reactor. Engine power of that drive is 2,000,000. Each battery is `mass * 500` kJ at battery-tech level 0, so the pair stores 2 GJ.
+| Piece | Alcubierre (Tier 1) | Superluminal (Tier 2, `ftl-warp-drive`) |
+|---|---|---|
+| Engine power | `EvP * mass * 25000` | `EvP * mass * 175000 * wall density` (`1 + 0.2 L`) |
+| Bubble creation, kJ | `power * 0.04 * creation tech` (`0.88^L`). A 2 t drive at EvP 1 is 2 GJ, the stock pair of 2 t batteries. | `power * 0.0008 * field efficiency` (`0.85^L`) |
+| Bubble sustain, kW | `power * 6e-7 * sustain tech` (`0.88^L`). The same 2 t drive is 30 kW. | `power * 8e-8 * field efficiency` |
+| Gravitational coupling | `0.0001 * coupling tech` | 0 (no climb) |
+| Bleed, collapse | shared techs: bleed `0.7 + 0.03 L`, collapse `0.05 L` | shared |
 
-| Piece | Level 0 |
-|---|---|
-| Bubble creation | `enginePower * 2 / 3` kJ. The 2 t drive is 1,333,333 kJ, two thirds of those batteries. |
-| Bubble sustain | 15 kW for that drive (`enginePower * 15 / 2000000`). Four 500 kg drives add up to the same bill. |
-| Stock reactor | 15 kW. Heat per kg of fuel is 0.03125. Mass stays 2,000 kg. The design name is `15kW Steam Turbine Reactor`. |
-| Recharge | Creation leaves about one third. Generation equals sustain, so a cruise holds the battery. Refilling the hole after drop-out takes about a day. |
+Per unit of speed the drive mass is small; the battery that opens the bubble is the limiter, then the reactor that holds it. Tier 1 stays below light speed by its energy curve (about 0.3 c with the whole hull in drive, battery and fusion plant). Tier 2 passes c and is built from Casimir Lattice (zero-g industry); it draws nothing per bubble. The Fusion Reactor (`fusion-reactor`, 0.15 kW/kg at 10 t and level 0, fuel built in) is the late plant.
+
+Warp Tech Start begins with creation and sustain at level 2, bleed and coupling at level 1, battery capacity and engine max power at level 2 (Earth and the three blocs). The stock drives are sized to what each hull's batteries open, at EvP 4: the 880 kg drive on the Courier and Colony Ship, four 330 kg drives on the Gunship, Dropship, Surveyor, Miner and Tanker, four 250 kg drives on the Freighter, Crust Surveyor and Prospector (these also fly for Luna Concord and the companies, whose techs are all level 1). Reactors hold sustain plus life support with 10% to spare, and the start fuel loads are trimmed so every stock warp ship climbs out of 1 AU at 100 km/s or more (`StockWarpSpeedTests`).
 
 `EnergyGenProcessor` adds `(generation − demand) * seconds` to the store. A backwards timestamp only moves the mark. Warp still raises the demand for one second, so the creation cost is paid once as a lump. Matched sustain does not drain the bank and does not refill it.
 

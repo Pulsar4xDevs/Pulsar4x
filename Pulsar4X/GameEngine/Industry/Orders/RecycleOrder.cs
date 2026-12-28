@@ -83,7 +83,6 @@ public class RecycleOrder : EntityAction
             AgentProcessor.CancelAction(ship, action, at);
     }
 
-    internal override bool IsFinished() => true;
 
     internal override bool IsValidCommand(Game game) => Refusal() == null;
 }

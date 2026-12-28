@@ -23,22 +23,22 @@ namespace Pulsar4X.Extensions
     {
         public static string GetDefaultName(this Entity entity)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().DefaultName;
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var nameDB))
+                return nameDB.DefaultName;
             return "Unknown";
         }
 
         public static string GetOwnersName(this Entity entity)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().OwnersName;
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var entityNameDB))
+                return entityNameDB.OwnersName;
             return "Unknown";
         }
 
         public static string GetName(this Entity entity, int factionID)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().GetName(factionID);
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var nameDB))
+                return nameDB.GetName(factionID);
             return "Unknown";
         }
 
@@ -46,6 +46,7 @@ namespace Pulsar4X.Extensions
         /// <summary>
         /// Gets the Sphere of influence parent (the entity this object is orbiting) for a given entity.
         /// *Does not check if the entity is infact within the sphere of influence, just the current position heirarchy.*
+        /// A hull in tow is round whatever its tug is round.
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="positionDB">provide this to save looking it up</param>
@@ -56,7 +57,7 @@ namespace Pulsar4X.Extensions
             {
                 if(entity == null || entity.Manager == null || !entity.IsValid)
                     return null;
-                return entity.TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
+                return (Pulsar4X.Towing.Tow.TugOf(entity) ?? entity).TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
             }
 
             return positionDB.Parent;
@@ -69,9 +70,11 @@ namespace Pulsar4X.Extensions
             {
                 var semiMajAxis = orbitDB.SemiMajorAxis;
 
-                var myMass = entity.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var myMass = massVolumeDB.MassDry;
 
-                var parentMass = orbitDB.Parent.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!orbitDB.Parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var parentMass = parentMassVolumeDB.MassDry;
 
                 return OrbitMath.GetSOI(semiMajAxis, myMass, parentMass);
             }

@@ -48,7 +48,7 @@ The map's animations make sounds when we are zoomed in on them. The drawing code
 | Animation | Drawn by | Voice | What we hear |
 |---|---|---|---|
 | Drop pod coming down to a colony | `PlanetaryTrafficLayer` (`DropPodDescent`) | `DropPodSynth`, one per pod | With air: a plasma rush that rises in pitch and level with the heat, a wind roar, sparse ionized crackle; then a canopy hiss fluttering at about 9 Hz under the chute. Airless: a sharp retro-burn rumble and hiss. On touchdown a muted thump (95 to 40 Hz). |
-| Spaceport cargo launch to a ship | `PlanetaryTrafficLayer` (`CargoAscent`) | `LaunchSynth`, one per launch | An ignition boom on the pad, then a deep rumble with a 27 Hz thrum, a roar and exhaust crackle. As the air thins the roar dulls (its low-pass falls from 3 kHz to 500 Hz), the crackle goes, and a thin hiss is left; silent after engine cutoff. |
+| Spaceport cargo launch to a ship | `PlanetaryTrafficLayer` (`SpaceportFerryFlight`) | `LaunchSynth`, one per launch | An ignition boom on the pad, then a deep rumble with a 27 Hz thrum, a roar and exhaust crackle. As the air thins the roar dulls (its low-pass falls from 3 kHz to 500 Hz), the crackle goes, and a thin hiss is left; silent after engine cutoff. |
 | Cargo planes between colonies on one body | `CargoPlaneIcon` | `CargoPlaneSynth`, all flights in one | A warm turbofan drone: the fan's blade tone (190 Hz) from up to three slightly detuned engines, a jet roar, an airframe hum and a slow Doppler drift. More planes are louder, levelling off. |
 | Cargo shuttles at a ship (its own, or a Spaceport's visiting) | `ShipIcon` (`CargoShuttle`), with the 3D model | `ShuttleSynth`, all ships in one | Random bright RCS bursts, more often with more shuttles, over a soft transfer hum. |
 
@@ -60,6 +60,8 @@ The map's animations make sounds when we are zoomed in on them. The drawing code
 - **Close enough.** Drop pods, launches and planes fade in on the log of the planet's radius on screen, from silent at 40 px to full at 400 px. Shuttles fade in on the ship's length on screen, 48 px to 160 px (they are drawn from 64 px).
 - **On screen.** Off the map (past a tenth of its size beyond an edge) is silent. The middle of the screen is loudest, easing to 0.55 in the corners, so what we look at leads.
 - **In view.** A pod or launch behind the planet's disc is silent, as it is not drawn. A pod coasting in vacuum, a pod on the ground, or a launch after cutoff makes no continuous sound and takes no voice.
+
+The camera follow (`TrafficFollowController`, the map's "Follow Drop Pod / Launch / Shuttle" pill) needs nothing of its own here: it watches pods and launches with the planet 1600 px in radius (full loudness) and holds the followed one in the middle of the screen (weight 1), so it is the loudest and takes a slot. If the player zooms in past the planetary hand-over (150,000 px) the sound fades with the drawing, as before. A followed shuttle is heard through its ship's summed shuttle voice, placed at the ship, which stays on screen while its shuttles are drawn.
 
 ### Many at once
 

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -21,9 +22,10 @@ namespace Pulsar4X.Engine.Orders
 
         public override bool Evaluate(Entity fleet)
         {
-            var fleetDB = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
             var ships = fleetDB.Children.Where(c => c.HasDataBlob<ShipInfoDB>());
-            var cargoLibrary = fleet.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+            if (!fleet.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var cargoLibrary = factionInfoDB.Data.CargoGoods;
 
             if(ships.Count() == 0) return false;
 

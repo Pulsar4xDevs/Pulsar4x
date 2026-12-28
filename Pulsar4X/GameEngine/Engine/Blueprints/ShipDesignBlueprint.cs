@@ -19,6 +19,7 @@ public class ShipDesignBlueprint : Blueprint
 
     public string Name { get; set; }
     public bool Tanker { get; set; }
+    public bool Station { get; set; }
     public ShipArmorBlueprint Armor { get; set; }
     public List<ShipComponentBlueprint> Components { get; set; }
     /// <summary>The design's own layout rules over the default style (null: none), as the designer's Layout Rules panel sets them.</summary>

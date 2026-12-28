@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -25,12 +26,20 @@ public class BalanceBaselineTests
     {
         var store = Load();
 
-        foreach (var id in new[] { "rp-1", "methalox", "hydrolox" })
+        // Industry progression v2: the fuels carry their oxidiser. RP-1 and methalox take oxygen with their hydrocarbons,
+        // hydrolox splits water (its spare oxygen is a by-product).
+        var inputs = new Dictionary<string, Dictionary<string, long>>
+        {
+            ["rp-1"] = new() { ["hydrocarbons"] = 2500, ["oxygen"] = 6110 },
+            ["methalox"] = new() { ["hydrocarbons"] = 1950, ["oxygen"] = 6650 },
+            ["hydrolox"] = new() { ["water"] = 10926 },
+        };
+        foreach (var (id, costs) in inputs)
         {
             var fuel = store.ProcessedMaterials[id];
             Assert.That(fuel.IndustryPointCosts, Is.EqualTo(500), id);
             Assert.That(fuel.OutputAmount, Is.EqualTo(8500), id);
-            Assert.That(fuel.ResourceCosts["hydrocarbons"], Is.EqualTo(4250), id);
+            Assert.That(fuel.ResourceCosts, Is.EquivalentTo(costs), id);
         }
 
         var steel = store.ProcessedMaterials["stainless-steel"];
@@ -44,7 +53,8 @@ public class BalanceBaselineTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, Load());
         var faction = FactionFactory.CreateBasicFaction(game, "Balance", "BAL", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         data.Unlock("tech-factory-max-size");
@@ -63,7 +73,7 @@ public class BalanceBaselineTests
             Assert.That(factory.MassPerUnit, Is.EqualTo(380), "300 kg of frame and 0.4 kg per Size (80 kg before 2026-12-20)");
             Assert.That(factory.IndustryPointCosts, Is.EqualTo(1800));
             Assert.That(factory.CrewReq, Is.EqualTo(1));
-            Assert.That(factory.ResourceCosts["iron"], Is.EqualTo(57));
+            Assert.That(factory.ResourceCosts["light-structure"], Is.EqualTo(190), "a prefab is built from parts: half its mass is light structure");
 
             var yard = Design(faction, data, "shipyard");
             // 8 x the 85 t default slip (the starting yard's slip, 2026-11-15; 38 t before).
@@ -78,7 +88,7 @@ public class BalanceBaselineTests
 
             var reactor = Design(faction, data, "reactor");
             Assert.That(reactor.ResourceCosts.ContainsKey("fissile-fuels"), Is.False);
-            Assert.That(reactor.ResourceCosts["stainless-steel"], Is.EqualTo(750));
+            Assert.That(reactor.ResourceCosts["pressure-vessel"], Is.EqualTo(825));
         }
         finally
         {
@@ -91,7 +101,8 @@ public class BalanceBaselineTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, Load());
         var faction = FactionFactory.CreateBasicFaction(game, "Balance", "BAL", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         foreach (var tech in new[]
@@ -105,20 +116,43 @@ public class BalanceBaselineTests
             "tech-conventional-engine-max-power",
             "tech-conventional-engine-min-power",
             "tech-battery-capacity",
+            "tech-ftl-field-efficiency",
+            "tech-ftl-exotic-wall-density",
+            "tech-reactor-power-density",
+            "tech-power-conversion",
         })
             data.Unlock(tech);
 
         ComponentDesigner.StartResearched = true;
         try
         {
+            // Two-tier warp (24 Dec 2026): Tier 1 makes 25 times the power per kg, and at level 0 a 2 t drive's
+            // bubble is 2 GJ, the two stock 2 t batteries. Sustain 6e-7 kW per EP, coupling 0.0001, bleed 0.7.
             var drive = Design(faction, data, "alcubierre-warp-drive", ("Mass", 2000));
             var warp = drive.GetAttribute<WarpDriveAtb>();
-            Assert.That(warp.WarpPower, Is.EqualTo(2_000_000));
-            Assert.That(warp.BubbleCreationCost, Is.EqualTo(4_000_000d / 3d).Within(0.01));
-            Assert.That(warp.BubbleSustainCost, Is.EqualTo(15).Within(0.001));
+            Assert.That(warp.WarpPower, Is.EqualTo(50_000_000));
+            Assert.That(warp.BubbleCreationCost, Is.EqualTo(2_000_000).Within(0.01));
+            Assert.That(warp.BubbleSustainCost, Is.EqualTo(30).Within(0.001));
             Assert.That(warp.BubbleCollapseCost, Is.EqualTo(0).Within(0.001));
-            Assert.That(warp.Coupling, Is.EqualTo(0.0025).Within(1e-9));
-            Assert.That(warp.BleedFraction, Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(warp.Coupling, Is.EqualTo(0.0001).Within(1e-12));
+            Assert.That(warp.BleedFraction, Is.EqualTo(0.7).Within(1e-9));
+
+            // Tier 2 at level 0: the default 50 t drive is 8.75e9 EP, past int.MaxValue, at a fiftieth of Tier 1's
+            // creation and an eighth of its sustain per EP, with no coupling.
+            var ftl = Design(faction, data, "ftl-warp-drive", ("Mass", 50000)).GetAttribute<WarpDriveAtb>();
+            Assert.That(ftl.WarpPower, Is.EqualTo(8_750_000_000d));
+            Assert.That(ftl.WarpPower, Is.GreaterThan(int.MaxValue));
+            Assert.That(ftl.BubbleCreationCost, Is.EqualTo(7_000_000).Within(0.01));
+            Assert.That(ftl.BubbleSustainCost, Is.EqualTo(700).Within(0.001));
+            Assert.That(ftl.Coupling, Is.EqualTo(0));
+            Assert.That(ftl.BleedFraction, Is.EqualTo(0.7).Within(1e-9));
+            Assert.That(ftl.EnergyType, Is.EqualTo("electricity"));
+
+            // Fusion Reactor: 0.15 kW/kg for the 10 t plant at level 0, its fuel built in.
+            var fusion = Design(faction, data, "fusion-reactor");
+            Assert.That(fusion.MassPerUnit, Is.EqualTo(10000));
+            Assert.That(fusion.GetAttribute<EnergyGenerationAtb>().PowerOutputMax, Is.EqualTo(1500).Within(0.001));
+            Assert.That(fusion.ResourceCosts["fusion-fuel"], Is.EqualTo(100));
 
             var battery = Design(faction, data, "battery-bank", ("Mass", 2000));
             Assert.That(battery.GetAttribute<EnergyStoreAtb>().MaxStore, Is.EqualTo(1_000_000).Within(0.01));
@@ -143,10 +177,11 @@ public class BalanceBaselineTests
 
         var charging = ShipWithPower(sys, start, stored: 0, storeMax: 2_000_000, reactorKw: 15);
         EnergyGenProcessor.EnergyGen(charging, start.AddSeconds(10));
-        Assert.That(charging.GetDataBlob<EnergyGenAbilityDB>().EnergyStored["electricity"], Is.EqualTo(150).Within(0.001));
+        if (!charging.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.EnergyStored["electricity"], Is.EqualTo(150).Within(0.001));
 
         var ship = ShipWithPower(sys, start, stored: 2_000_000, storeMax: 2_000_000, reactorKw: 15);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double creation = 4_000_000d / 3d;
         EnergyGenProcessor.EnergyGen(ship, start);
         EnergyGenProcessor.EnergyGen(ship, start.AddSeconds(-1));

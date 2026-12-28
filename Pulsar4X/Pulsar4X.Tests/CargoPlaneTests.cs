@@ -120,11 +120,15 @@ public class CargoPlaneTests
         game.Settings.EnforceSingleThread = true;
         var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
         var company = colonies.Single(c => c.FactionOwnerID == player.Id
-            && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
-        var earth = company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        var second = ColonyFactory.CreateColony(player, player.GetDataBlob<FactionInfoDB>().Species[0], earth);
-        var iron = player.GetDataBlob<FactionInfoDB>().Data.CargoGoods["iron"];
-        second.GetDataBlob<CargoStorageDB>().TypeStores[iron.CargoTypeID] = new TypeStore(1_000_000_000);
+            && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
+        if (!company.TryGetDataBlob<ColonyInfoDB>(out var companyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var earth = companyColonyInfoDB.PlanetEntity;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var second = ColonyFactory.CreateColony(player, factionInfoDB.Species[0], earth);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var iron = playerFactionInfoDB.Data.CargoGoods["iron"];
+        if (!second.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores[iron.CargoTypeID] = new TypeStore(1_000_000_000);
         var projector = new GameProjector(game);
         Assert.That(projector.ProjectEntity(company, player.Id).GetView<CargoPlaneFlightsView>(), Is.Null, "no planes before a move");
 

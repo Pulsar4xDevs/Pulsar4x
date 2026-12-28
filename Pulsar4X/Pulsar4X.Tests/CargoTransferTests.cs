@@ -21,14 +21,14 @@ namespace Pulsar4X.Tests
     [TestFixture, Description("Cargo Transfer Processor Tests")]
     public class CargoTransferTests
     {
-        private Game _game;
-        private EntityManager _manager;
-        private Entity _station;
-        private Entity _ship;
-        private Entity _parentStar;
-        private TestCargoItem _lightCargo;
-        private TestCargoItem _heavyCargo;
-        private Entity _faction;
+        private Game _game = null!;
+        private EntityManager _manager = null!;
+        private Entity _station = null!;
+        private Entity _ship = null!;
+        private Entity _parentStar = null!;
+        private TestCargoItem _lightCargo = null!;
+        private TestCargoItem _heavyCargo = null!;
+        private Entity _faction = null!;
         private const string CARGO_TYPE_ID = "test-cargo-type";
 
         [SetUp]
@@ -116,7 +116,7 @@ namespace Pulsar4X.Tests
             _manager.AddEntity(_ship, shipBlobs);
 
             // Add some initial cargo to the station
-            var stationCargoDb = _station.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargoDb)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             stationCargoDb.AddCargoByUnit(_lightCargo, 100);
             stationCargoDb.AddCargoByUnit(_heavyCargo, 20);
         }
@@ -124,10 +124,10 @@ namespace Pulsar4X.Tests
         [TearDown]
         public void Cleanup()
         {
-            _game = null;
-            _manager = null;
-            _station = null;
-            _ship = null;
+            _game = null!;
+            _manager = null!;
+            _station = null!;
+            _ship = null!;
         }
 
         /// <summary>
@@ -160,8 +160,8 @@ namespace Pulsar4X.Tests
         [Description("Test basic cargo transfer with light items (MassPerUnit = 1)")]
         public void CargoTransfer_LightItems_TransfersCorrectly()
         {
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Initial state
             Assert.AreEqual(100, stationCargo.GetUnitsStored(_lightCargo, true), "Station should have 100 light cargo initially");
@@ -196,8 +196,8 @@ namespace Pulsar4X.Tests
         [Description("Test cargo transfer with heavy items (MassPerUnit = 50) - validates math bug fix")]
         public void CargoTransfer_HeavyItems_TransfersCorrectly()
         {
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Initial state
             Assert.AreEqual(20, stationCargo.GetUnitsStored(_heavyCargo, true), "Station should have 20 heavy cargo initially");
@@ -249,8 +249,8 @@ namespace Pulsar4X.Tests
         [Description("Test that transfer data escrow lists are properly processed")]
         public void CargoTransfer_EscrowSystem_WorksCorrectly()
         {
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Initial state
             Assert.AreEqual(100, stationCargo.GetUnitsStored(_lightCargo, false), "Station should have 100 light cargo initially");
@@ -292,8 +292,8 @@ namespace Pulsar4X.Tests
         [Description("Test transfer rate calculation based on both entities' capabilities")]
         public void CargoTransfer_TransferRate_CalculatesCorrectly()
         {
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Station has 100 kg/s, Ship has 50 kg/s
             // Expected transfer rate at best range: 100 + 50 = 150 kg/s
@@ -321,8 +321,8 @@ namespace Pulsar4X.Tests
                 MassPerUnit = 2000,
                 VolumePerUnit = 200.0
             };
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             stationCargo.AddCargoByUnit(prefab, 2);
             shipCargo.TransferRate = 3; // kg/s, a small ship: 180 kg per 60 s pass
 
@@ -354,8 +354,8 @@ namespace Pulsar4X.Tests
         [Description("Test that fractional mass transfers correctly calculate remaining items")]
         public void CargoTransfer_FractionalMass_CalculatesItemsCorrectly()
         {
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
-            var shipCargo = _ship.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Heavy cargo: 50 kg per unit
             // Transfer rate: 100 kg/s
@@ -416,7 +416,7 @@ namespace Pulsar4X.Tests
             var itemsToMove = new List<(ICargoable, long)> { (_lightCargo, 150) };
             var transferData = new CargoTransferDataDB(smallShip, _station, itemsToMove);
 
-            var stationCargo = _station.GetDataBlob<CargoStorageDB>();
+            if (!_station.TryGetDataBlob<CargoStorageDB>(out var stationCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
             // Create CargoTransferDB on both entities
             var smallShipTransferDB = new CargoTransferDB(transferData);
@@ -434,7 +434,7 @@ namespace Pulsar4X.Tests
                 Pass(processor, 1);
             }
 
-            var smallShipCargo = smallShip.GetDataBlob<CargoStorageDB>();
+            if (!smallShip.TryGetDataBlob<CargoStorageDB>(out var smallShipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             var transferred = smallShipCargo.GetUnitsStored(_lightCargo, false);  // false = don't include escrow
 
             // Should only transfer what fits (100 units max for 100 volume)
@@ -448,9 +448,9 @@ namespace Pulsar4X.Tests
     public class TestCargoItem : ICargoable
     {
         public int ID { get; set; }
-        public string UniqueID { get; set; }
-        public string Name { get; set; }
-        public string CargoTypeID { get; set; }
+        public string UniqueID { get; set; } = null!;
+        public string Name { get; set; } = null!;
+        public string CargoTypeID { get; set; } = null!;
         public long MassPerUnit { get; set; }
         public double VolumePerUnit { get; set; }
     }

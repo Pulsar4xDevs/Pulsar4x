@@ -213,7 +213,7 @@ public class OrderSubstepProgressProjectionTests : ApiTestBase
         Set(planned, "_planned", true);
         Set(planned, "_plannedAt", now.AddDays(-1));
         Set(planned, "_departAt", now.AddDays(1));
-        var queue = ship.GetDataBlob<ActionQueueDB>();
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         queue.ActionList.Add(planned);
         queue.ActionList.Add(new SoiTransferAction());
 

@@ -191,15 +191,15 @@ namespace Pulsar4X.Client
             _screenRadius = SemiMaj * (1.0 + e) * pixelsPerMetre;
             // Under a camera tilt the ring is squashed in Y (abs handles >90° upward pitch) and perspective-projected.
             double outerWorldR = SemiMaj * (1.0 + e);
-            if (camera.TiltRad > 0 && camera.PerspectiveBlend > 0)
+            if (camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0)
             {
                 double eye = camera.EyeDistance_m();
                 double zFocus = camera.ViewDepth(WorldPosition_m);
                 double near = eye * (1 - Camera.NearPlaneFraction);
                 // Entire orbit is behind the near plane only if even its furthest-from-eye edge is past near.
-                bool allBehind = camera.PerspectiveBlend * (zFocus - outerWorldR * Math.Sin(camera.TiltRad)) >= near;
+                bool allBehind = camera.MapPerspectiveBlend * (zFocus - outerWorldR * Math.Sin(camera.TiltRad)) >= near;
                 double maxScale = eye > 0 && double.IsFinite(eye)
-                    ? eye / Math.Max(eye - camera.PerspectiveBlend * (zFocus + outerWorldR * Math.Sin(camera.TiltRad)), eye * Camera.NearPlaneFraction)
+                    ? eye / Math.Max(eye - camera.MapPerspectiveBlend * (zFocus + outerWorldR * Math.Sin(camera.TiltRad)), eye * Camera.NearPlaneFraction)
                     : 1.0;
                 _screenRadius = outerWorldR * pixelsPerMetre * maxScale;
                 _onScreen = !allBehind && double.IsFinite(_screenRadius) && _screenRadius >= 1.0;
@@ -291,7 +291,7 @@ namespace Pulsar4X.Client
 
             // Draw faded full orbit ghost underneath, as one batched polyline. Screen positions
             // stay double so a segment that crosses the window keeps its slope instead of saturating.
-            bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+            bool perspective = camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0;
             var origin = WorldPosition_m;
 
             byte ghostAlpha = _userSettings.GhostOrbitAlpha;

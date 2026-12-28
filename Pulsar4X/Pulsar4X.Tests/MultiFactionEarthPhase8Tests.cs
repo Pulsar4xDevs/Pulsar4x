@@ -42,11 +42,11 @@ public class MultiFactionEarthPhase8Tests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static string BodyName(Entity c) => ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     static ColonyCrewPoolDB Pool(Entity c) => ColonyCrewPoolDB.Of(c);
-    int Species => _ecn.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+    int Species => (_ecn.TryGetDataBlob<ColonyInfoDB>(out var ecnColonyInfoDB) ? ecnColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Keys.First();
 
     /// <summary>Gets the blocs' first daily pass done (the listing is set up there).</summary>
     void FirstPass()
@@ -137,7 +137,8 @@ public class MultiFactionEarthPhase8Tests
     public void ThePlayerCanList_ItsOwnGraduates_AtAHigherAsk_AndABlocBuysThem()
     {
         FirstPass();
-        int species = _company.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var companyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        int species = companyColonyInfoDB.Population.Keys.First();
         Pool(_company).Trained.Clear();
         Pool(_company).Add(species, 100);
         var commands = new CommandTranslator(_game);

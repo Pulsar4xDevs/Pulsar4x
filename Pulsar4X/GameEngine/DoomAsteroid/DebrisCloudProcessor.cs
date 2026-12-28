@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
@@ -49,7 +50,7 @@ public class DebrisCloudProcessor : IHotloopProcessor
     /// <summary>The cloud passes its target now: works out the share that falls and the capped shower, marks it passed and logs it.</summary>
     public static void Pass(Entity entity)
     {
-        var cloud = entity.GetDataBlob<DebrisCloudDB>();
+        if (!entity.TryGetDataBlob<DebrisCloudDB>(out var cloud)) throw new KeyNotFoundException(nameof(DebrisCloudDB));
         var s = AsteroidInteriorGenerator.Settings(entity.Manager?.Game);
         double share = cloud.EarthShare;
         cloud.FallenMassKg = share * cloud.TotalMassKg;

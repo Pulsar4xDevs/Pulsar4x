@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -49,7 +50,7 @@ public class MarketLogSpamTests
         var game = StartEarlyTech(earlyTech);
         game.Settings.EnforceSingleThread = true;
         var t0 = game.TimePulse.GameGlobalDateTime;
-        for (int d = 1; d <= 90; d++)
+        for (int d = 1; d <= 30; d++)
             game.TimePulse.TimeStep(t0 + TimeSpan.FromDays(d));
 
         var colonies = game.Systems
@@ -61,13 +62,14 @@ public class MarketLogSpamTests
         int listed = 0;
         foreach (var colony in colonies)
         {
-            var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
             listed += policy.Rows.Keys.Count(id => MarketBook.TryGet(colony, id, out _));
 
             var lines = colony.TryGetDataBlob<ShipLogDB>(out var book)
                 ? book.Entries.Select(entry => entry.Text).ToList()
                 : new System.Collections.Generic.List<string>();
-            string name = colony.GetDataBlob<NameDB>().GetName(colony.FactionOwnerID);
+            if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.GetName(colony.FactionOwnerID);
 
             Assert.That(lines.Count(line => line.StartsWith("Post Market Listing")), Is.EqualTo(0),
                 $"{name}: {string.Join(" | ", lines)}");

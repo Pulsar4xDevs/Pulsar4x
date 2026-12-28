@@ -72,8 +72,8 @@ namespace Pulsar4X.Client
         /// <summary>
         /// The icon and orbit line for each entity, by the main map's rules: an ellipse for a bound orbit with a size and a
         /// gravitational parameter, a hyperbola only when the parent's sphere of influence clips it, a star icon for a star
-        /// with mass and volume, a body icon for any other body with mass and volume. Jump points, which the main map only
-        /// labels, get a jump point marker here.
+        /// with mass and volume, a body icon for any other body with mass and volume. Jump points
+        /// get the preview's own marker (<see cref="SmJumpPointIcon"/>).
         /// </summary>
         public static IReadOnlyList<SmMapIconPlan> Plan(SmSystemPreview preview)
         {

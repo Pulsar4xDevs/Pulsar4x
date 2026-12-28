@@ -151,6 +151,8 @@ public class ShipDesignUiTests
     {
         // Section heights with their headers: 2, 3, 4, 3, 5, 4 = 21; 2+3+4 = 9 against 12 and 2+3+4+3 = 12 against 9
         // tie, and on a tie the left half gets more.
+        Assert.That(ShipDesignUi.StatSections(false, false, false, false, 0, station: true).Select(s => s.Section),
+            Is.EqualTo(new[] { StatSection.Mass, StatSection.Station, StatSection.Crew }), "a station's own section comes after its mass");
         var sections = ShipDesignUi.StatSections(true, true, true, true, 2);
         Assert.That(ShipDesignUi.SplitSections(sections), Is.EqualTo(4));
         Assert.That(ShipDesignUi.TallerHalfRows(sections), Is.EqualTo(12));
@@ -215,62 +217,6 @@ public class ShipDesignUiTests
     {
         Assert.That(ShipDesignUi.DirtyName("Tanker", false), Is.EqualTo("Tanker"));
         Assert.That(ShipDesignUi.DirtyName("Tanker", true), Is.EqualTo("Tanker *"));
-    }
-
-    [Test]
-    public void MoveRow_PlainClick_MovesOneStep()
-    {
-        var list = new List<string> { "a", "b", "c", "d" };
-        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: false), Is.True);
-        Assert.That(list, Is.EqualTo(new[] { "a", "c", "b", "d" }));
-        Assert.That(ShipDesignUi.MoveRow(list, 1, up: false, toEnd: false), Is.True);
-        Assert.That(list, Is.EqualTo(new[] { "a", "b", "c", "d" }));
-    }
-
-    [Test]
-    public void MoveRow_ToEnd_MovesToTheTopOrBottom()
-    {
-        var list = new List<string> { "a", "b", "c", "d" };
-        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: true), Is.True);
-        Assert.That(list, Is.EqualTo(new[] { "c", "a", "b", "d" }));
-        Assert.That(ShipDesignUi.MoveRow(list, 1, up: false, toEnd: true), Is.True);
-        Assert.That(list, Is.EqualTo(new[] { "c", "b", "d", "a" }));
-    }
-
-    [Test]
-    public void MoveRow_AlreadyAtTheEnd_DoesNotChangeTheList()
-    {
-        var list = new List<string> { "a", "b", "c" };
-        var original = list.ToArray();
-        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: false), Is.False);
-        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: true), Is.False);
-        Assert.That(ShipDesignUi.MoveRow(list, 2, up: false, toEnd: false), Is.False);
-        Assert.That(ShipDesignUi.MoveRow(list, 2, up: false, toEnd: true), Is.False);
-        Assert.That(list, Is.EqualTo(original));
-    }
-
-    [Test]
-    public void MoveRow_SingleItem_DoesNotChangeTheList()
-    {
-        var list = new List<string> { "only" };
-        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: true), Is.False);
-        Assert.That(ShipDesignUi.MoveRow(list, 0, up: false, toEnd: true), Is.False);
-        Assert.That(ShipDesignUi.MoveRow(list, 0, up: true, toEnd: false), Is.False);
-        Assert.That(list, Is.EqualTo(new[] { "only" }));
-    }
-
-    [Test]
-    public void MoveRow_MovesTheClickedRow_WhenTwoRowsShareTheSameComponent()
-    {
-        var list = new List<(string design, int count)>
-        {
-            ("engine-a", 2),
-            ("tank-b", 1),
-            ("engine-a", 1),
-        };
-        Assert.That(ShipDesignUi.MoveRow(list, 2, up: true, toEnd: true), Is.True);
-        Assert.That(list, Is.EqualTo(new[] { ("engine-a", 1), ("engine-a", 2), ("tank-b", 1) }),
-            "the clicked second group moves; the first match is left in place");
     }
 
     [Test]

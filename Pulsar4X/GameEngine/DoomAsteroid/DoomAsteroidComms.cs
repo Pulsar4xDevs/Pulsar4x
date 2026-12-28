@@ -22,6 +22,8 @@ namespace Pulsar4X.DoomAsteroid;
 /// The doom asteroid talks to the player through officer comms (<see cref="CommsBriefings"/>):
 /// <list type="bullet">
 /// <item><description>Detection: the home administrator's alert, with the impact date (<see cref="CheckDetection"/>, hourly from <see cref="DoomAsteroidProcessor"/>).</description></item>
+/// <item><description>NPC sighting: the first NPC with a colony in the rock's system whose own sensors pick the rock up checks its orbit
+/// for <see cref="SightingCheckDays"/>, then makes it public to every faction it is not hostile to (<see cref="CheckNpcSighting"/>).</description></item>
 /// <item><description>Belt sighting: an NPC belt miner's passive sensor picks the rock up on its confirming pass through the belt and
 /// the NPC makes it public (<see cref="CheckBeltSighting"/>, from <see cref="PublicSightingYears"/> before the impact).</description></item>
 /// <item><description>Late discovery, the fallback: in a campaign start, if no NPC has made it public <see cref="LateDiscoveryYears"/>
@@ -51,6 +53,13 @@ public static class DoomAsteroidComms
     /// and still leaves time to deflect or break the rock up.
     /// </summary>
     public const double LateDiscoveryYears = 4;
+
+    /// <summary>
+    /// Days an NPC spends checking the orbit after its own sensors first pick the rock up, before it makes it public
+    /// (<see cref="CheckNpcSighting"/>). Long enough that the player's own stations, which usually see it within days of Luna's, often
+    /// get there first; short enough that a sighting weeks ahead of the player's still reaches the player weeks early.
+    /// </summary>
+    public const double SightingCheckDays = 5;
 
     /// <summary>When a belt miner's sighting starts to count as a public find (<see cref="PublicSightingYears"/> before the impact).</summary>
     public static DateTime PublicSightingFrom(DoomsdayAsteroidDB doom) => doom.PredictedImpactDate.AddDays(-365.25 * PublicSightingYears);
@@ -84,7 +93,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static bool Detected(Entity asteroid, int factionId, DateTime now, Entity? announcedBy = null, Entity? sightedBy = null)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (doom.DetectedBy.ContainsKey(factionId) || !asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
             return false;
         doom.DetectedBy[factionId] = now;
@@ -120,7 +129,7 @@ public static class DoomAsteroidComms
     /// (<see cref="LateDiscoverer"/>) and makes it public: every faction that has not seen it yet gets the administrator's alert
     /// naming that NPC, and the rock on its map. A faction that already found it hears nothing more. Runs once; with no NPC in the
     /// rock's system nothing happens and the rock stays unseen until a faction's own sensors find it. Returns the NPC, or null.
-    /// An NPC's own sighting earlier is kept to itself: only this date makes the rock public.
+    /// An NPC colony's own sensor sighting earlier makes it public already (<see cref="CheckNpcSighting"/>), and then this does nothing.
     /// </summary>
     public static Entity? CheckLateDiscovery(Entity asteroid, DoomsdayAsteroidDB doom, DateTime now)
     {
@@ -154,6 +163,42 @@ public static class DoomAsteroidComms
                 Detected(asteroid, faction.Id, now, finder, sightedBy);
         }
     }
+
+    /// <summary>
+    /// <see cref="SightingCheckDays"/> after the first NPC's own sensors picked the rock up (<see cref="DoomsdayAsteroidDB.NpcSightingBy"/>,
+    /// set by <see cref="CheckDetection"/>), that NPC makes it public, unless the rock already is. Every faction it is not hostile to
+    /// (<see cref="FactionSituation.IsHostile"/>: its own stance Hostile, or none) and that has not seen the rock gets the alert naming
+    /// the NPC and its colony's observatory, the event and the rock on its map. Its enemies are not told; they still find it with their
+    /// own sensors. Runs once (<see cref="DoomsdayAsteroidDB.LateDiscoveryBy"/>), so the belt sighting and the fallback then do nothing.
+    /// Returns the NPC, or null.
+    /// </summary>
+    public static Entity? CheckNpcSighting(Entity asteroid, DoomsdayAsteroidDB doom, DateTime now)
+    {
+        if (!doom.IsThreat || doom.LateDiscoveryBy != null || doom.NpcSightingBy is not { } by || doom.NpcSightingOn is not { } on
+            || now < on.AddDays(SightingCheckDays))
+            return null;
+        var game = asteroid.Manager.Game;
+        if (!game.Factions.TryGetValue(by, out var npc))
+            return null;
+        var observatory = NpcColony(asteroid, by);
+        if (!npc.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        doom.LateDiscoveryBy = by;
+        doom.LateDiscoveryDate = null;
+        foreach (var faction in game.Factions.Values.ToList())
+        {
+            if (faction != game.GameMasterFaction && faction != npc && !FactionSituation.IsHostile(game, info, faction.Id))
+                Detected(asteroid, faction.Id, now, npc, observatory);
+        }
+        return npc;
+    }
+
+    /// <summary>The colony of <paramref name="factionId"/> in the rock's system, one with a sensor first, then the lowest id; or null.</summary>
+    static Entity? NpcColony(Entity asteroid, int factionId)
+        => asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+            .Where(c => c.FactionOwnerID == factionId)
+            .OrderByDescending(c => c.HasDataBlob<SensorAbilityDB>())
+            .ThenBy(c => c.Id)
+            .FirstOrDefault();
 
     /// <summary>
     /// From <see cref="PublicSightingFrom"/> on, the first NPC belt miner whose passive sensor picks the rock up (<see cref="SightedBy"/>)
@@ -213,14 +258,18 @@ public static class DoomAsteroidComms
         return asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
             .Where(c => !game.IsHumanFaction(c.FactionOwnerID) && c.FactionOwnerID != game.GameMasterFaction.Id
                         && game.Factions.ContainsKey(c.FactionOwnerID))
-            .OrderByDescending(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id == doom.TargetBodyId)
+            .OrderByDescending(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.Id == doom.TargetBodyId)
             .ThenByDescending(c => c.HasDataBlob<SensorAbilityDB>())
             .ThenBy(c => c.FactionOwnerID)
             .Select(c => game.Factions[c.FactionOwnerID])
             .FirstOrDefault();
     }
 
-    /// <summary>Detects the inbound rock for each faction that has not seen it yet and now can (<see cref="CanSee"/>).</summary>
+    /// <summary>
+    /// Detects the inbound rock for each faction that has not seen it yet and now can (<see cref="CanSee"/>). The first NPC (not the
+    /// player's faction or the game master) with a colony in the rock's system to see it while it is not yet public is kept
+    /// (<see cref="DoomsdayAsteroidDB.NpcSightingBy"/>): it makes the rock public a few days later (<see cref="CheckNpcSighting"/>).
+    /// </summary>
     public static void CheckDetection(Entity asteroid, DoomsdayAsteroidDB doom, DateTime now)
     {
         if (!doom.IsThreat)
@@ -230,8 +279,15 @@ public static class DoomAsteroidComms
         {
             if (faction == game.GameMasterFaction || doom.DetectedBy.ContainsKey(faction.Id))
                 continue;
-            if (CanSee(asteroid, faction))
-                Detected(asteroid, faction.Id, now);
+            if (!CanSee(asteroid, faction))
+                continue;
+            Detected(asteroid, faction.Id, now);
+            if (faction.Id != game.LocalHumanFactionId && doom.NpcSightingBy == null && doom.LateDiscoveryBy == null
+                && NpcColony(asteroid, faction.Id) != null)
+            {
+                doom.NpcSightingBy = faction.Id;
+                doom.NpcSightingOn = now;
+            }
         }
     }
 
@@ -271,7 +327,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static void AlienTechFound(Entity asteroid, int factionId, Entity? surveyor, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (!asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
             return;
         Detected(asteroid, factionId, now);
@@ -299,9 +355,9 @@ public static class DoomAsteroidComms
     /// </summary>
     public static string SplitText(Entity asteroid, DoomsdayAsteroidDB doom, DoomSplitOutcome split, DateTime at)
     {
-        var docs = split.Pieces.Select(p => p.GetDataBlob<DoomsdayAsteroidDB>()).ToList();
+        var docs = split.Pieces.Select(p => p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).ToList();
         string largest = docs.Count > 0 ? $", the largest {2 * docs.Max(d => d.RadiusM):N0} m" : "";
-        string cloud = split.Cloud?.GetDataBlob<DebrisCloudDB>() is { } c ? $"; a debris cloud of {c.TotalMassKg / 1000:N0} t spreading at {c.DispersalMs:0.##} m/s" : "";
+        string cloud = split.Cloud != null && split.Cloud.TryGetDataBlob<DebrisCloudDB>(out var c) ? $"; a debris cloud of {c.TotalMassKg / 1000:N0} t spreading at {c.DispersalMs:0.##} m/s" : "";
         return $"{asteroid.GetDefaultName()} split into {split.Pieces.Count} tracked pieces{largest}{cloud}. Each piece's chance of hitting {doom.TargetName} firms up as it is tracked";
     }
 
@@ -312,7 +368,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static List<int> Outcome(Entity asteroid, int? byFactionId, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var briefed = new List<int>();
         if (doom.IsThreat)
             return briefed;
@@ -325,7 +381,8 @@ public static class DoomAsteroidComms
         {
             foreach (var colony in asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                if (colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id == doom.TargetBodyId)
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                if (colonyColonyInfoDB.PlanetEntity.Id == doom.TargetBodyId)
                     told.Add(colony.FactionOwnerID);
             }
         }

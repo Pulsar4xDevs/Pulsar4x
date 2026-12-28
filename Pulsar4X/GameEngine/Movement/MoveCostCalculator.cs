@@ -16,7 +16,7 @@ namespace Pulsar4X.Movement;
 /// </summary>
 public record struct MoveCostShip
 {
-    /// <summary><see cref="MassVolumeDB.MassDry"/>.</summary>
+    /// <summary><see cref="MassVolumeDB.MassDry"/>, and the hull in tow with all it carries (<see cref="MassVolumeDB.TowedMass"/>).</summary>
     public double DryMass_kg;
     /// <summary>Stored cargo that is not the reaction drive's fuel.</summary>
     public double CargoMass_kg;
@@ -121,7 +121,7 @@ public record struct MoveCostShip
         double total = 0;
         if (ship.TryGetDataBlob<MassVolumeDB>(out var mass))
         {
-            spec.DryMass_kg = mass.MassDry;
+            spec.DryMass_kg = mass.MassDry + mass.TowedMass;
             total = mass.MassTotal;
         }
 

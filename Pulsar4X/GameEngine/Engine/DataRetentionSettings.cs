@@ -122,6 +122,8 @@ namespace Pulsar4X.Engine
             { EventType.ContactGained, new EventLogLimit(500, 365) },
             { EventType.MissileShotDown, new EventLogLimit(500, 365) },
             { EventType.BeingPainted, new EventLogLimit(500, 365) },
+            { EventType.TrackedContactAlert, new EventLogLimit(500, 365) },
+            { EventType.ContactTrackLost, new EventLogLimit(500, 365) },
         };
 
         public int MaxCountFor(EventType type)

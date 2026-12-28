@@ -49,7 +49,7 @@ public class NpcLabsIndustryTests
         // These pin NpcGeoPlan, the fallback a faction without a brain runs; FactionAi*Tests cover the brain.
         _game.Settings.FactionAiEnabled = false;
         _amc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact");
         _sol = (StarSystem)_amc.Manager!;
     }
 
@@ -63,10 +63,10 @@ public class NpcLabsIndustryTests
         return colony!;
     }
 
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     static HashSet<string> Installed(Entity colony)
-        => colony.GetDataBlob<ComponentInstancesDB>().DesignsAndComponentCount
+        => (colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).DesignsAndComponentCount
             .Where(kv => kv.Value > 0).Select(kv => kv.Key.UniqueID).ToHashSet();
 
     [TestCase("iron", "default-design-iron-mine")]
@@ -81,7 +81,9 @@ public class NpcLabsIndustryTests
         Assert.That(installed, Does.Contain("default-design-research-lab"));
         Assert.That(installed, Does.Contain(producer), cargoId + " is made by " + producer);
         Assert.That(colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.PointsPerDay > 0, Is.True, "the site gives installation points");
-        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(1), "one lab entity, owned by the company");
+        // A charter that must cover more than one kit's output is sent several kits (FactionSpawner.KitScale), each with its lab.
+        int labs = colony.Blob<ComponentInstancesDB>().DesignsAndComponentCount.Single(kv => kv.Key.UniqueID == "default-design-research-lab").Value;
+        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(labs), "one lab entity per lab built, owned by the company");
     }
 
     [Test]
@@ -107,14 +109,14 @@ public class NpcLabsIndustryTests
         FactionSpawner.TickSystem(_game, _sol, Now);
 
         var lab = NpcGeoPlan.Labs(_game, colony.FactionOwnerID).Single();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         Assert.That(researcher.TechQueue.Contains(next), Is.True, next + " queued on the company's lab");
-        Assert.That(info.Data.Techs[next].Level, Is.EqualTo(levelBefore), "not granted by the month tick");
+        Assert.That(info.Data.Techs[next!].Level, Is.EqualTo(levelBefore), "not granted by the month tick");
         Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.Research), Is.False, "no lump-sum research bill");
 
-        int progress = info.Data.Techs[next].ResearchProgress;
+        int progress = info.Data.Techs[next!].ResearchProgress;
         new ResearchProcessor().DoResearch(lab, Now);
-        Assert.That(info.Data.Techs[next].ResearchProgress, Is.GreaterThan(progress), "the lab is powered and paid for, so its day adds points");
+        Assert.That(info.Data.Techs[next!].ResearchProgress, Is.GreaterThan(progress), "the lab is powered and paid for, so its day adds points");
         Assert.That(info.AccruedResearch, Is.GreaterThan(0m), "the lab day is on the month's research bill");
     }
 
@@ -124,7 +126,7 @@ public class NpcLabsIndustryTests
         var colony = Spawn("iron");
         var info = Info(colony);
         var lab = info.ComponentDesigns["default-design-research-lab"];
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, amount) in lab.ResourceCosts)
         {
             Assert.That(LocalConstructionProcessor.TryResolve(info, id, out var cargo), Is.True, id);
@@ -132,7 +134,7 @@ public class NpcLabsIndustryTests
             if (have < amount)
                 storage.AddCargoByUnitUnbounded(cargo, amount - have);
         }
-        var site = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True, "queued through AddToConstructionQueueOrder");
         Assert.That(site.BuildQueue.Count(j => j.Design.UniqueID == lab.UniqueID), Is.EqualTo(1));
         Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True);
@@ -153,12 +155,13 @@ public class NpcLabsIndustryTests
         var colony = Spawn("iron");
         var info = Info(colony);
         var lab = info.ComponentDesigns["default-design-research-lab"];
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var id in lab.ResourceCosts.Keys)
             if (LocalConstructionProcessor.TryResolve(info, id, out var cargo))
                 storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
         Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.False);
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
         Assert.That(lab.ResourceCosts.Keys.All(id => (StockRules.Get(colony, id)?.MarketMin ?? 0) >= lab.ResourceCosts[id]),
             Is.True, "a buy-and-hold row for every missing input");
         Assert.That(lab.ResourceCosts.Keys.All(id => StockRules.Get(colony, id) is { AdminSet: false }),
@@ -171,17 +174,18 @@ public class NpcLabsIndustryTests
         var earth = _amc;
         var labs = NpcGeoPlan.Labs(_game, earth.FactionOwnerID);
         Assert.That(labs, Is.Not.Empty, "Americas Compact starts with a lab");
-        Assert.That(labs.All(l => l.GetDataBlob<ResearcherDB>().ScientistId < 0), Is.True, "no commander in the chair yet");
-        Assert.That(earth.GetDataBlob<TeamsHousedDB>().TeamsByType.TryGetValue(TeamTypes.Science, out var science) && science.Count > 0,
+        Assert.That(labs.All(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).ScientistId < 0), Is.True, "no commander in the chair yet");
+        if (!earth.TryGetDataBlob<TeamsHousedDB>(out var teamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+        Assert.That(teamsHousedDB.TeamsByType.TryGetValue(TeamTypes.Science, out var science) && science.Count > 0,
             Is.True, "the start-game Scientist team is housed, which used to block AutoHire");
 
         Recruitment.Refresh(earth, Now);
         var lab = labs.Single();
-        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.GreaterThanOrEqualTo(0),
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(labResearcherDB.ScientistId, Is.GreaterThanOrEqualTo(0),
             "AutoHire hired a lab technician into the empty chair");
-        Assert.That(_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<CommanderDB>())
-            .Single(c => c.Id == lab.GetDataBlob<ResearcherDB>().ScientistId)
-            .GetDataBlob<CommanderDB>().Type, Is.EqualTo(CommanderTypes.Scientist));
+        Assert.That((_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<CommanderDB>())
+            .Single(c => c.Id == (lab.TryGetDataBlob<ResearcherDB>(out var researcherDB2) ? researcherDB2 : throw new KeyNotFoundException(nameof(ResearcherDB))).ScientistId).TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type, Is.EqualTo(CommanderTypes.Scientist));
     }
 
     [Test]
@@ -189,19 +193,23 @@ public class NpcLabsIndustryTests
     {
         var colony = Spawn("iron");
         var lab = NpcGeoPlan.Labs(_game, colony.FactionOwnerID).Single();
-        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.LessThan(0), "the kit scientist team is not a lab chair");
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(researcherDB.ScientistId, Is.LessThan(0), "the kit scientist team is not a lab chair");
 
         Recruitment.Refresh(colony, Now);
         FactionSpawner.TickSystem(_game, _sol, Now);
-        int scientistId = lab.GetDataBlob<ResearcherDB>().ScientistId;
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB2)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        int scientistId = researcherDB2.ScientistId;
         Assert.That(scientistId, Is.GreaterThanOrEqualTo(0), "hired and seated through the recruitment path");
 
         // The tech is now queued (or will be). Empty the chair; the next planner pass must retry seating,
         // not return early just because the tech is already in the queue.
         _game.OrderHandler.HandleOrder(UnassignScientistOrder.Create(lab, scientistId));
-        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.LessThan(0));
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB3)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(researcherDB3.ScientistId, Is.LessThan(0));
         FactionSpawner.TickSystem(_game, _sol, Now);
-        Assert.That(lab.GetDataBlob<ResearcherDB>().ScientistId, Is.EqualTo(scientistId), "the same free commander was reseated");
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB4)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(researcherDB4.ScientistId, Is.EqualTo(scientistId), "the same free commander was reseated");
     }
 
     [Test]
@@ -210,7 +218,7 @@ public class NpcLabsIndustryTests
         var colony = Spawn("iron");
         var info = Info(colony);
         var lab = info.ComponentDesigns["default-design-research-lab"];
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var id in lab.ResourceCosts.Keys)
             if (LocalConstructionProcessor.TryResolve(info, id, out var cargo))
                 storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
@@ -226,9 +234,11 @@ public class NpcLabsIndustryTests
 
         // The best ask rises: the next pass re-opens the bid there, through the player's SetMarketPolicyCommand.
         decimal raised = policy.Rows[shortId].Bid * 2;
-        colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[shortId].Ask = raised;
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        colonyMarketPolicyDB.Rows[shortId].Ask = raised;
         MarketBook.SetListing(_amc, new MarketListing { CargoId = shortId, SellQuantity = 1_000_000, Ask = raised });
-        colony.GetDataBlob<LocalConstructionDB>().MaterialHolds[shortId].Touched = true;
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var colonyLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        colonyLocalConstructionDB.MaterialHolds[shortId].Touched = true;
         NpcGeoPlan.SettleConstructionHolds(_game, new[] { colony });
         Assert.That(policy.Rows[shortId].Bid, Is.GreaterThanOrEqualTo(StockRules.OpeningBid(_game, colony, info, shortId)),
             "bid follows the best ask");
@@ -240,7 +250,7 @@ public class NpcLabsIndustryTests
             storage.AddCargoByUnitUnbounded(cargo, amount);
         }
         Assert.That(NpcGeoPlan.TryQueueBuild(_game, info, colony, lab), Is.True);
-        var site = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var processor = new LocalConstructionProcessor();
         int days = 0;
         while (site.BuildQueue.Count > 0 && days++ < 20_000)
@@ -257,25 +267,28 @@ public class NpcLabsIndustryTests
     public void LunaAndCeres_StartWithALabAndAnL1ConstructionSite_AndTheLabRuns(string colonyName)
     {
         var colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == colonyName);
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == colonyName);
         var installed = Installed(colony);
         Assert.That(installed, Does.Contain("default-design-local-construction-site"));
         Assert.That(installed, Does.Contain("default-design-research-lab"));
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.GreaterThan(0), "the site can build");
-        Assert.That(colony.GetFactionOwner.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey("default-design-research-lab"), Is.True);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.PointsPerDay, Is.GreaterThan(0), "the site can build");
+        if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(getFactionOwnerFactionInfoDB.ComponentDesigns.ContainsKey("default-design-research-lab"), Is.True);
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
             .Where(l => l.FactionOwnerID == colony.FactionOwnerID).ToList();
         Assert.That(lab, Is.Not.Empty, "the faction owns a lab chair");
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().Balance_kW, Is.GreaterThanOrEqualTo(0), "the lab and site are powered");
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyPowerDB.Balance_kW, Is.GreaterThanOrEqualTo(0), "the lab and site are powered");
 
-        var finfo = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+        if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var finfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         string? next = NpcGeoPlan.NextTech(finfo, new[] { colony });
         FactionSpawner.TickSystem(_game, _sol, Now);
         // Ceres has no mine yet and its survey techs are already open, so it has nothing to research until it builds one.
         if (colonyName == "Luna Concord")
             Assert.That(next, Is.Not.Null, "Luna mines, so it has a mining tech to research");
         if (next != null)
-            Assert.That(lab.Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(next)), Is.True,
+            Assert.That(lab.Any(l => (l.TryGetDataBlob<ResearcherDB>(out var lResearcherDB) ? lResearcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.Contains(next)), Is.True,
                 colonyName + " queues " + next + " on its own lab");
     }
 }

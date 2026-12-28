@@ -18,6 +18,7 @@ namespace Pulsar4X.Client
         {
             (FactionGrants.Trade, "Trade"),
             (FactionGrants.Positions, "Ships"),
+            (FactionGrants.Sensors, "Sensors"),
             (FactionGrants.Geo, "Geo"),
             (FactionGrants.Grav, "Grav"),
             (FactionGrants.Research, "Research"),
@@ -30,10 +31,10 @@ namespace Pulsar4X.Client
 
         internal static FactionStanceWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<FactionStanceWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<FactionStanceWindow>(out var window))
                 return window;
 
-            return _uiState.AddUniqueWindow(new FactionStanceWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new FactionStanceWindow());
         }
 
         internal override void Display()
@@ -80,7 +81,7 @@ namespace Pulsar4X.Client
                         foreach (var row in galaxy.Stances)
                         {
                             ImGui.TableNextColumn();
-                            ImGui.Text(row.Name);
+                            ImGui.TextUnformatted(row.Name);
 
                             ImGui.TableNextColumn();
                             int current = (int)row.Stance;
@@ -97,7 +98,7 @@ namespace Pulsar4X.Client
                             DrawGrants(row.FactionId, row.GrantedByViewer, editable: true, "mine");
 
                             ImGui.TableNextColumn();
-                            ImGui.Text(row.TheirStance.ToString());
+                            ImGui.TextUnformatted(row.TheirStance.ToString());
 
                             ImGui.TableNextColumn();
                             DrawGrants(row.FactionId, row.GrantedToViewer, editable: false, "theirs");

@@ -70,8 +70,23 @@ namespace Pulsar4X.DataStructures
         G,
         K,
         M,
+        /// <summary>White dwarf.</summary>
         D,
-        C
+        /// <summary>Carbon star: a cool, dusty, deep red giant.</summary>
+        C,
+        // The order is saved and read by the client (StarView.SpectralTypeIndex): add new types at the end.
+        /// <summary>Brown dwarf, 1,300 to 2,400 K.</summary>
+        L,
+        /// <summary>Brown dwarf, 500 to 1,300 K.</summary>
+        T,
+        /// <summary>Brown dwarf, 300 to 500 K.</summary>
+        Y,
+        /// <summary>Wolf-Rayet star.</summary>
+        W,
+        /// <summary>Neutron star, a pulsar when StarInfoDB.IsPulsar.</summary>
+        NS,
+        /// <summary>Stellar-mass black hole.</summary>
+        BH
     }
 
     public enum LuminosityClass : byte
@@ -105,6 +120,12 @@ namespace Pulsar4X.DataStructures
 
         [Description("White Dwarf")]
         D,
+
+        [Description("Brown Dwarf")]
+        Substellar,
+
+        [Description("Stellar Remnant")]
+        Remnant,
     }
 
     public enum SystemBand

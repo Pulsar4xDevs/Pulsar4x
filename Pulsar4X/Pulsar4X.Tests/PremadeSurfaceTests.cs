@@ -27,14 +27,14 @@ public class PremadeSurfaceTests
     static IEnumerable<Pulsar4X.Engine.Entity> Bodies(Game game)
         => game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>());
 
-    static string NameOf(Pulsar4X.Engine.Entity e) => e.GetDataBlob<NameDB>().DefaultName;
+    static string NameOf(Pulsar4X.Engine.Entity e) => (e.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
 
     [Test]
     public void Blueprint_GivesTheSolBodiesTheirTexturePaths()
     {
         var game = NewGame();
         var bodies = Bodies(game).ToList();
-        var earth = bodies.First(b => NameOf(b) == "Earth").GetDataBlob<SystemBodyInfoDB>();
+        var earth = bodies.First(b => NameOf(b) == "Earth").TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
         string sol = Path.Combine("systems", "sol", "surfaces");
         Assert.That(Path.IsPathRooted(earth.SurfaceTexture!), "resolved against the system's folder");
         Assert.That(earth.SurfaceTexture, Does.EndWith(Path.Combine(sol, "earth-2048.png")));
@@ -42,11 +42,11 @@ public class PremadeSurfaceTests
 
         foreach (var name in new[] { "Mercury", "Venus", "Luna", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune" })
         {
-            var info = bodies.First(b => NameOf(b) == name).GetDataBlob<SystemBodyInfoDB>();
+            var info = bodies.First(b => NameOf(b) == name).TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB2) ? systemBodyInfoDB2 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             Assert.That(info.SurfaceTexture, Does.EndWith(Path.Combine(sol, name.ToLowerInvariant() + "-2048.png")), name);
             Assert.That(info.SurfaceMask, Is.Null, name);
         }
-        Assert.That(bodies.First(b => NameOf(b) == "Phobos").GetDataBlob<SystemBodyInfoDB>().SurfaceTexture, Is.Null);
+        Assert.That((bodies.First(b => NameOf(b) == "Phobos").TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB3) ? systemBodyInfoDB3 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).SurfaceTexture, Is.Null);
 
         // The projector hands them to the client.
         var earthEntity = bodies.First(b => NameOf(b) == "Earth");

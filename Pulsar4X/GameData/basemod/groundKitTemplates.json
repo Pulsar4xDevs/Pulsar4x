@@ -1,0 +1,1728 @@
+[
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "chemical-slugthrower",
+      "Name": "Chemical Slugthrower",
+      "Kind": "Weapon",
+      "Description": "A barrel and propellant: rifles and machine guns, autocannons, anti-tank guns, tank cannon and howitzers. What it weighs and how hard it kicks decide whether a soldier can carry it or a vehicle has to.",
+      "Properties": [
+        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true },
+        { "Id": "BarrelCalibres", "Name": "Barrel length", "Unit": "calibres", "Description": "In widths of the bore. A longer barrel makes more of a large charge and shoots straighter, and weighs more.", "Min": 12, "Max": 100, "Step": 1, "Default": 85 },
+        { "Id": "ChargeRatio", "Name": "Propellant charge", "Unit": "of the shot's weight", "Description": "Propellant against the weight of a full-calibre shot. More is faster, kicks harder and makes heavier cartridges.", "Min": 0.05, "Max": 0.8, "Step": 0.01, "Default": 0.4 },
+        { "Id": "Loading", "Name": "Loading", "Description": "By hand is lightest. A self-loading or fully automatic gun has a mechanism that weighs more the heavier its cartridges and the faster it fires: for a large gun, an autoloader.", "Default": 1, "Options": [ "By hand", "Self-loading", "Fully automatic" ] },
+        { "Id": "RoundsPerMinute", "Name": "Rate of fire in a fight", "Unit": "aimed rounds a minute", "Description": "What this weapon fires in a fight: aimed rounds in a minute, kept up for the whole of it. Fights use this figure, and not what the mechanism could do in a burst. A group that moves or is under fire fires less, and inside, at short range, six times as much. More of it costs accuracy, and weight in the loader.", "Min": 0.2, "Max": 16, "Step": 0.1, "Default": 3, "Log": true },
+        { "Id": "Optics", "Name": "Optics", "Description": "For a weapon that a soldier carries. A red dot weighs little and helps a bit, on the move too. A magnified scope and, still more, a ballistic optic with a rangefinder hit far more at long range, but only from a halt, and cost precision parts.", "Default": 0, "Options": [ "Iron sights", "Red dot", "Magnified scope", "Ballistic optic" ] },
+        { "Id": "Support", "Name": "Support", "Description": "For a weapon that a soldier carries. It steadies the aim and takes up the recoil of fast fire, but only from a halt. A tripod does more than a bipod, and weighs much more.", "Default": 0, "Options": [ "None", "Bipod", "Tripod" ] },
+        { "Id": "Indirect", "Name": "Indirect fire", "Description": "A howitzer: it lobs its shells over hills at what others have spotted, and stays in the rear.", "Default": 0, "Toggle": true },
+        { "Id": "Ball", "Name": "Ball", "Description": "Plain full-calibre lead shot, for soldiers without armour. It flattens on what it hits: bad wounds, and little gets through a plate.", "Default": 1, "Toggle": true },
+        { "Id": "Buck", "Name": "Buckshot", "Description": "For a short barrel of 12 to 20 mm: a load of 8.4 mm lead pellets, more the wider the bore. Deadly in a room, spent within a hundred metres, and any armour stops it. A weapon for nothing else is built much lighter.", "Default": 0, "Toggle": true },
+        { "Id": "Ap", "Name": "Armour-piercing", "Description": "Full-calibre shot of hardened steel, in small arms a hard core in a jacket. It goes through plates that stop ball, and through people, with a smaller wound.", "Default": 0, "Toggle": true },
+        { "Id": "Sabot", "Name": "Sabot", "Description": "A thin tungsten dart in a light shoe, from 12 mm up: far faster, and best against thick armour.", "Default": 0, "Toggle": true },
+        { "Id": "He", "Name": "High explosive", "Description": "For the assault, from 12 mm up: a thin case full of explosive.Its blast is strong close by and falls off fast, gets at those who are dug in, and does far more in a small room.", "Default": 0, "Toggle": true },
+        { "Id": "Frag", "Name": "Fragmentation", "Description": "For the defence, from 20 mm up: a scored case that breaks into many fragments. It reaches further than high explosive in the open, and does little to those who are dug in or armoured.", "Default": 0, "Toggle": true },
+        { "Id": "Smoke", "Name": "Smoke", "Description": "For howitzers: smoke that hides, and weakens lasers.", "Default": 0, "Toggle": true }
+      ],
+      "Formulas": {
+        "PropellantJPerKg": "4000000",
+        "GasSpeedMs": "1500",
+        "BoreM": "CalibreMm / 1000",
+        "BoreM3": "Pow(BoreM, 3)",
+        "BarrelM": "BoreM * BarrelCalibres",
+        "Efficiency": "0.32 * (1 - Exp(0 - BarrelCalibres / (12 + 16 * ChargeRatio)))",
+        "BallKg": "22500 * BoreM3",
+        "SmallArm": "Max(0, Min(1, (30 - CalibreMm) / 15))",
+        "ApKg": "(16000 + 4500 * SmallArm) * BoreM3",
+        "ShellKg": "13000 * BoreM3",
+        "DartKg": "0.33 * ApKg",
+        "DartInShoeKg": "0.5 * ApKg",
+        "ChargeKg": "ChargeRatio * (16000 + 6500 * SmallArm) * BoreM3",
+        "ShellChargeKg": "Min(ChargeRatio, Max(0.2, 18 / CalibreMm)) * ShellKg",
+        "BallMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeRatio * BallKg / (BallKg + ChargeRatio * BallKg / 3))",
+        "ApMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeKg / (ApKg + ChargeKg / 3))",
+        "DartMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeKg / (DartInShoeKg + ChargeKg / 3))",
+        "ShellMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ShellChargeKg / (ShellKg + ShellChargeKg / 3))",
+        "PelletMm": "8.4",
+        "PelletKg": "0.0034",
+        "Pellets": "Round(CalibreMm / 2, 0)",
+        "BuckShotKg": "Pellets * PelletKg",
+        "BuckChargeKg": "Min(ChargeRatio, 0.1) * BuckShotKg",
+        "BuckMs": "Sqrt(2 * 0.32 * (1 - Exp(0 - BarrelCalibres / 13.6)) * PropellantJPerKg * BuckChargeKg / (BuckShotKg + BuckChargeKg / 3))",
+        "BuckCartridgeKg": "1.25 * BuckShotKg + BuckChargeKg",
+        "OnlyBuck": "if(Buck != 0 && Ball + Ap + Sabot + He + Frag + Smoke = 0, 1, 0)",
+        "CaseShare": "1 + Min(4, 30 / CalibreMm)",
+        "BallCartridgeKg": "BallKg * (1 + ChargeRatio * CaseShare)",
+        "ApCartridgeKg": "ApKg + ChargeKg * CaseShare",
+        "DartCartridgeKg": "DartInShoeKg + ChargeKg * CaseShare",
+        "ShellCartridgeKg": "ShellKg + ShellChargeKg * CaseShare",
+        "CartridgeKg": "Max(if(Ball != 0, BallCartridgeKg, 0), if(Buck != 0, BuckCartridgeKg, 0), if(Ap != 0, ApCartridgeKg, 0), if(Sabot != 0, DartCartridgeKg, 0), if(He + Frag + Smoke != 0, ShellCartridgeKg, 0))",
+        "RecoilNs": "Max(if(Ball != 0, BallKg * BallMs + ChargeRatio * BallKg * GasSpeedMs, 0), if(Buck != 0, BuckShotKg * BuckMs + BuckChargeKg * GasSpeedMs, 0), if(Ap != 0, ApKg * ApMs + ChargeKg * GasSpeedMs, 0), if(Sabot != 0, DartInShoeKg * DartMs + ChargeKg * GasSpeedMs, 0), if(He + Frag + Smoke != 0, ShellKg * ShellMs + ShellChargeKg * GasSpeedMs, 0))",
+        "BarrelKg": "if(OnlyBuck = 1, 0.35, 1) * 20000 * BoreM3 * BarrelCalibres",
+        "MountKg": "if(OnlyBuck = 1, 0.3, 1) * 0.8 * Pow(Max(RecoilNs, 0.1), 0.7)",
+        "LoaderKg": "if(Loading = 0, 0, if(Loading = 1, 15, 18) * CartridgeKg * RoundsPerMinute)",
+        "GunKg": "BarrelKg + MountKg + LoaderKg",
+        "OpticsKg": "if(Optics = 0, 0, if(Optics = 1, 0.25, if(Optics = 2, 0.7, 1.1)))",
+        "SupportKg": "if(Support = 0, 0, if(Support = 1, 0.3 + 0.04 * GunKg, 4 + 0.3 * GunKg))",
+        "MassKg": "GunKg + if(Carried = 1, OpticsKg + SupportKg, 0)",
+        "MostCarriedKg": "20",
+        "MostCarriedNs": "75",
+        "Carried": "if(GunKg + OpticsKg + SupportKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0, 1, 0)",
+        "MostPerMinute": "if(Loading = 0, Min(2, 4 / Sqrt(Max(1, CartridgeKg / 2))), if(Loading = 1, Min(5, 12 / Sqrt(Max(1, CartridgeKg))), 16 / Sqrt(Max(1, CartridgeKg))))",
+        "MainMs": "if(OnlyBuck = 1, BuckMs, if(Ball != 0, BallMs, if(Ap != 0, ApMs, if(Sabot != 0, DartMs, ShellMs))))",
+        "MainKg": "if(OnlyBuck = 1, PelletKg, if(Ball != 0, BallKg, if(Ap != 0, ApKg, if(Sabot != 0, DartKg, ShellKg))))",
+        "MainM": "if(OnlyBuck = 1, PelletMm / 1000, if(Ball + Ap = 0 && Sabot != 0, 0.6, 1) * BoreM)",
+        "SlowsInM": "2 * MainKg / (1.225 * if(OnlyBuck = 1, 0.6, 0.3) * 0.7854 * MainM * MainM)",
+        "StraightRangeM": "2500 * (1 - Exp(0 - SlowsInM / 2500)) * Min(1.15, Sqrt(MainMs / 900))",
+        "LobbedRangeM": "0.32 * ShellMs * ShellMs / 9.81",
+        "RangeM": "Round(if(Indirect != 0, LobbedRangeM, StraightRangeM) / 50, 0) * 50",
+        "MinRangeM": "Round(0.075 * RangeM / 50, 0) * 50",
+        "DirectRangeM": "Round(0.4 * StraightRangeM / 50, 0) * 50",
+        "BarrelSpread": "Max(0.85, Min(1.5, Pow(50 / BarrelCalibres, 0.3)))",
+        "OpticsSpread": "if(Optics = 0, 1, if(Optics = 1, 0.85, if(Optics = 2, 0.45, 0.3)))",
+        "SteadySpread": "if(Support = 0, 1, if(Support = 1, 0.7, 0.5))",
+        "RecoilSpread": "if(Support = 0, 1, if(Support = 1, 0.4, 0.2))",
+        "SpreadMrad": "(if(Carried = 1, (14 * SteadySpread + 0.7 * RecoilSpread * RoundsPerMinute) * OpticsSpread, 1.8 + 0.15 * RoundsPerMinute) + Indirect) * BarrelSpread",
+        "MovingSpreadMrad": "if(Carried = 1 && Optics + Support > 0, (14 + 0.7 * RoundsPerMinute) * if(Optics = 1, 0.85, 1) * BarrelSpread, 0)",
+        "PlaceErrorShare": "if(Carried = 0 || Optics = 0, 1, if(Optics = 1, 0.9, if(Optics = 2, 0.6, 0.45)))",
+        "PrecisionPartsKg": "if(Carried = 0 || Optics = 0, 0, if(Optics = 1, 0.5, if(Optics = 2, 2, 5)))",
+        "RoundsPerBeat": "5 * RoundsPerMinute",
+        "SuppressionPerRound": "0.22 * Pow(CalibreMm / 5.56, 1.2) / (1 + RoundsPerMinute / 8)",
+        "FragmentsPerM2": "0.0035 * Pow(CalibreMm / 75, 2.5)",
+        "ScoredFragmentsPerM2": "0.012 * Pow(CalibreMm / 75, 2)",
+        "BlastKg": "2.2 * Pow(CalibreMm / 105, 3)",
+        "SmokeLaid": "Min(100, 40 * Pow(CalibreMm / 105, 2))",
+        "LoadKg": "if(Carried = 1, 1.2 * GunKg / Max(1, Ball + Buck + Ap + Sabot + He + Frag + Smoke), Max(150, 4.5 * CartridgeKg))",
+        "Packing": "if(Carried = 1, 1.5, 1.1)",
+        "BuckRounds": "Max(1, Floor(LoadKg / Packing / BuckCartridgeKg))",
+        "ApWoundShare": "Min(1, 0.45 + 0.05 * Max(0, CalibreMm - 9))",
+        "DartWoundShare": "Min(1, 0.4 + 0.05 * Max(0, CalibreMm - 9))",
+        "ApArmourShare": "Min(1, 0.2 + 0.8 * (CalibreMm - 5.5) / 24.5)",
+        "DartArmourShare": "Min(1, 0.55 + 0.45 * (CalibreMm - 5.5) / 24.5)",
+        "BallRounds": "Max(1, Floor(LoadKg / Packing / BallCartridgeKg))",
+        "ApRounds": "Max(1, Floor(LoadKg / Packing / ApCartridgeKg))",
+        "DartRounds": "Max(1, Floor(LoadKg / Packing / DartCartridgeKg))",
+        "ShellRounds": "Max(1, Floor(LoadKg / Packing / ShellCartridgeKg))",
+        "RackM": "if(Carried = 1, 0, if(CalibreMm <= 90 || Indirect != 0, 0.75, 1))",
+        "RackWidthM": "if(Carried = 1, 0, 0.42)",
+        "RackHeightM": "if(Carried = 1, 0, 0.38)",
+        "RackHitPoints": "if(Carried = 1, 0, 25)",
+        "MainLoads": "if(Carried = 1, 1, if(Indirect != 0, 4, 2))",
+        "OtherLoads": "if(Carried = 1, 1, 2)"
+      },
+      "Checks": [
+        { "When": "RoundsPerMinute > MostPerMinute + 0.05 && Loading = 0", "Text": "A crew loads these by hand at most {MostPerMinute:0.0} times a minute. Give it a loader, or fire slower." },
+        { "When": "RoundsPerMinute > MostPerMinute + 0.05", "Text": "This loading keeps up at most {MostPerMinute:0.0} aimed rounds a minute with these cartridges." },
+        { "When": "Ball != 0 && CalibreMm > 40", "Text": "Ball is for calibres up to 40 mm. Take armour-piercing shot or shells." },
+        { "When": "Buck != 0 && (CalibreMm < 12 || CalibreMm > 20 || BarrelCalibres > 45)", "Text": "Buckshot needs a calibre of 12 to 20 mm and a barrel of at most 45 calibres." },
+        { "When": "Sabot != 0 && CalibreMm < 12", "Text": "Sabot shot needs a calibre of at least 12 mm." },
+        { "When": "He != 0 && CalibreMm < 12", "Text": "High-explosive shells need a calibre of at least 12 mm." },
+        { "When": "Frag != 0 && CalibreMm < 20", "Text": "Fragmentation shells need a calibre of at least 20 mm." },
+        { "When": "Indirect != 0 && CalibreMm < 60", "Text": "Indirect fire needs a calibre of at least 60 mm." },
+        { "When": "Indirect != 0 && He + Frag = 0", "Text": "A howitzer needs high-explosive or fragmentation shells to lob." },
+        { "When": "Smoke != 0 && Indirect = 0", "Text": "Smoke shells are for indirect fire." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Barrel", "Text": "{BarrelM:0.00} m, {BarrelKg:#,0.#} kg" },
+        { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
+        { "Name": "Loader", "When": "Loading != 0", "Text": "{LoaderKg:#,0.#} kg" },
+        { "Name": "Optics", "When": "Carried = 1 && Optics > 0", "Text": "{OpticsKg:0.##} kg, and {PrecisionPartsKg:0.#} kg of precision parts" },
+        { "Name": "Support", "When": "Carried = 1 && Support > 0", "Text": "{SupportKg:0.##} kg" },
+        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: a vehicle aims and steadies it already" },
+        { "Name": "Heaviest cartridge", "Text": "{CartridgeKg:#,0.###} kg" },
+        { "Name": "Range", "When": "Indirect = 0", "Text": "{RangeM:#,0} m" },
+        { "Name": "Range", "When": "Indirect != 0", "Text": "{MinRangeM:#,0} to {RangeM:#,0} m over hills, {DirectRangeM:#,0} m straight" },
+        { "Name": "Spread", "When": "MovingSpreadMrad = 0", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Spread", "When": "MovingSpreadMrad > 0", "Text": "{SpreadMrad:0.0} mrad from a halt, {MovingSpreadMrad:0.0} on the move" },
+        { "Name": "Fires in a fight", "Text": "{RoundsPerMinute:0.0#} aimed rounds a minute, {RoundsPerBeat:0.#} in each beat of 5 minutes" },
+        { "Name": "Limit of the loading", "Text": "at most {MostPerMinute:0.0} a minute could be set; it does not change what is fired" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a round" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(12 + 0.55 * CalibreMm, 0))",
+        "SizeM": [
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 1.5, 1.8), 1.1 + 0.0045 * CalibreMm))",
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 0.45, 0.5), 0.18 + 0.0025 * CalibreMm))",
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 0.45, 0.5), 0.18 + 0.0025 * CalibreMm))"
+        ],
+        "Material": "steel",
+        "RoundsPerBeat": "=RoundsPerBeat",
+        "MovingSpreadMrad": "=MovingSpreadMrad",
+        "PlaceErrorShare": "=PlaceErrorShare",
+        "ExtraGoods": { "precision-assembly": "=PrecisionPartsKg" },
+        "RangeM": "=RangeM",
+        "Indirect": "=Indirect",
+        "MinRangeM": "=if(Indirect != 0, MinRangeM, 0)",
+        "DirectRangeM": "=if(Indirect != 0, DirectRangeM, 0)",
+        "ScatterM": "=if(Indirect != 0, 0.0125 * RangeM, 0)",
+        "FlightSpeedMs": "=if(Indirect != 0, 0.53 * ShellMs, 0)",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "ball", "When": "Ball", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm ball", "CalibreMm": "=CalibreMm", "MassKg": "=BallKg", "CartridgeKg": "=BallCartridgeKg", "MuzzleSpeedMs": "=BallMs", "DragCoefficient": 0.3, "Material": "round-lead", "WoundShare": 1.15 },
+          "Ammunition": { "Name": "{Name}: ball", "MassKg": "=BallRounds * BallCartridgeKg * Packing", "Rounds": "=BallRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "buck", "When": "Buck", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm buckshot", "CalibreMm": "=PelletMm", "MassKg": "=PelletKg", "Pellets": "=Pellets", "PatternMrad": 10, "CartridgeKg": "=BuckCartridgeKg", "MuzzleSpeedMs": "=BuckMs", "DragCoefficient": 0.6, "Material": "round-lead", "WoundShare": 2, "SuppressionShare": 0.5 },
+          "Ammunition": { "Name": "{Name}: buckshot", "MassKg": "=BuckRounds * BuckCartridgeKg * Packing", "Rounds": "=BuckRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "ap", "When": "Ap", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm armour-piercing shot", "CalibreMm": "=CalibreMm", "MassKg": "=ApKg", "CartridgeKg": "=ApCartridgeKg", "MuzzleSpeedMs": "=ApMs", "DragCoefficient": 0.3, "Material": "hard-steel", "ArmourShare": "=ApArmourShare", "WoundShare": "=ApWoundShare", "SuppressionShare": 0.8 },
+          "Ammunition": { "Name": "{Name}: armour-piercing", "MassKg": "=ApRounds * ApCartridgeKg * Packing", "Rounds": "=ApRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "sabot", "When": "Sabot", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm sabot shot", "CalibreMm": "=0.6 * CalibreMm", "MassKg": "=DartKg", "CartridgeKg": "=DartCartridgeKg", "MuzzleSpeedMs": "=DartMs", "DragCoefficient": 0.3, "Material": "tungsten", "ArmourShare": "=DartArmourShare", "WoundShare": "=DartWoundShare", "SuppressionShare": 0.4 },
+          "Ammunition": { "Name": "{Name}: sabot", "MassKg": "=DartRounds * DartCartridgeKg * Packing", "Rounds": "=DartRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "he", "When": "He", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm high-explosive shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel", "WoundShare": "=1 + 0.5 * SmallArm", "SuppressionShare": 1.2,
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=FragmentsPerM2", "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": "=BlastKg" } },
+          "Ammunition": { "Name": "{Name}: high explosive", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "frag", "When": "Frag", "Loads": "OtherLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm fragmentation shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel",
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=ScoredFragmentsPerM2", "DugInShare": [ 1, 0.4, 0.2, 0.1 ], "BlastKg": "=if(Indirect != 0, 0.5 * BlastKg, 0)" } },
+          "Ammunition": { "Name": "{Name}: fragmentation", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "smoke", "When": "Smoke", "Loads": "OtherLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm smoke shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel", "Smoke": "=SmokeLaid" },
+          "Ammunition": { "Name": "{Name}: smoke", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Infantry rifle", "Values": { "CalibreMm": 5.5, "BarrelCalibres": 85, "ChargeRatio": 0.4, "Loading": 1, "RoundsPerMinute": 3, "Ball": 1 } },
+        { "Name": "Assault rifle", "Values": { "CalibreMm": 5.5, "BarrelCalibres": 70, "ChargeRatio": 0.4, "Loading": 1, "RoundsPerMinute": 4, "Optics": 1, "Ball": 1 } },
+        { "Name": "Marksman rifle", "Values": { "CalibreMm": 7.5, "BarrelCalibres": 72, "ChargeRatio": 0.4, "Loading": 1, "RoundsPerMinute": 2.5, "Optics": 2, "Support": 1, "Ball": 1 } },
+        { "Name": "Sniper rifle", "Values": { "CalibreMm": 8.5, "BarrelCalibres": 80, "ChargeRatio": 0.4, "Loading": 0, "RoundsPerMinute": 1.2, "Optics": 3, "Support": 1, "Ball": 1, "Ap": 1 } },
+        { "Name": "Anti-materiel rifle", "Values": { "CalibreMm": 13, "BarrelCalibres": 72, "ChargeRatio": 0.3, "Loading": 0, "RoundsPerMinute": 1.5, "Optics": 3, "Support": 1, "Ball": 0, "Ap": 1, "Sabot": 1, "He": 1 } },
+        { "Name": "Shotgun", "Values": { "CalibreMm": 18.5, "BarrelCalibres": 25, "ChargeRatio": 0.1, "Loading": 1, "RoundsPerMinute": 4, "Ball": 0, "Buck": 1 } },
+        { "Name": "Machine gun", "Values": { "CalibreMm": 7.5, "BarrelCalibres": 72, "ChargeRatio": 0.4, "Loading": 2, "RoundsPerMinute": 8, "Support": 1, "Ball": 1 } },
+        { "Name": "Autocannon", "Values": { "CalibreMm": 30, "BarrelCalibres": 80, "ChargeRatio": 0.42, "Loading": 2, "RoundsPerMinute": 8, "Ball": 0, "Ap": 1, "He": 1 } },
+        { "Name": "Anti-tank gun", "Values": { "CalibreMm": 75, "BarrelCalibres": 46, "ChargeRatio": 0.3, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1, "He": 1 } },
+        { "Name": "Tank cannon", "Values": { "CalibreMm": 105, "BarrelCalibres": 52, "ChargeRatio": 0.45, "Loading": 0, "RoundsPerMinute": 0.8, "Ball": 0, "Sabot": 1, "He": 1 } },
+        { "Name": "Howitzer", "Values": { "CalibreMm": 105, "BarrelCalibres": 25, "ChargeRatio": 0.12, "Loading": 0, "RoundsPerMinute": 1.2, "Indirect": 1, "Ball": 0, "He": 1, "Smoke": 1 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "energy-weapon",
+      "Name": "Energy Weapon",
+      "Kind": "Weapon",
+      "Description": "A pulsed laser, from a rifle with a power pack to a cannon on a tank. It hits at once and has no recoil, but air takes something out of the beam and smoke takes a lot.",
+      "Properties": [
+        { "Id": "PulseKJ", "Name": "Pulse energy", "Unit": "kJ", "Description": "What leaves the lens in one pulse. Capacitors, laser and cooling all grow with it.", "Min": 10, "Max": 20000, "Step": 10, "Default": 100, "Log": true },
+        { "Id": "PulseMs", "Name": "Pulse length", "Unit": "ms", "Description": "A shorter pulse is more intense.", "Min": 1, "Max": 50, "Step": 1, "Default": 10 },
+        { "Id": "WavelengthNm", "Name": "Wavelength", "Unit": "nm", "Description": "Shorter light makes a smaller spot, and air takes more out of it. Generating light shorter than 1000 nm costs efficiency.", "Min": 350, "Max": 10600, "Step": 10, "Default": 1060, "Log": true },
+        { "Id": "ApertureMm", "Name": "Aperture", "Unit": "mm", "Description": "The width of the lens or mirror. A wider one makes a smaller spot far away, and weighs more.", "Min": 20, "Max": 400, "Step": 5, "Default": 80, "Log": true },
+        { "Id": "FocusM", "Name": "Focus distance", "Unit": "m", "Description": "As far as it fires. The spot grows with it.", "Min": 200, "Max": 5000, "Step": 50, "Default": 800 },
+        { "Id": "PulsesPerMinute", "Name": "Firing rate", "Unit": "a minute", "Description": "Aimed pulses in a minute of a fight. Its cooling has to carry off the waste heat of them all.", "Min": 0.2, "Max": 12, "Step": 0.1, "Default": 2.4, "Log": true },
+        { "Id": "Reserve", "Name": "Capacitor reserve", "Unit": "pulses", "Description": "Pulses its capacitors hold when full. Those beyond the first are fired on top of its rate in each beat of a clash.", "Min": 1, "Max": 6, "Step": 1, "Default": 1 }
+      ],
+      "Formulas": {
+        "CapacitorJPerKg": "150000",
+        "PackJPerKg": "9500000",
+        "CoolingKgPerKW": "0.1",
+        "Efficiency": "0.35 * Min(1, 0.4 + 0.6 * WavelengthNm / 1000)",
+        "PulseJ": "PulseKJ * 1000",
+        "ChargeJ": "PulseJ / Efficiency",
+        "HeatKW": "(ChargeJ - PulseJ) * PulsesPerMinute / 60 / 1000",
+        "ApertureM": "ApertureMm / 1000",
+        "SpotRadiusM": "Max(0.002, 1.2 * WavelengthNm / 1000000000 * FocusM / (3.1416 * ApertureM / 2))",
+        "SpotMm": "2000 * SpotRadiusM",
+        "EfficiencyPercent": "100 * Efficiency",
+        "ExtinctionPerKm": "0.1 * Pow(1060 / WavelengthNm, 1.3) + 0.15 * Pow(WavelengthNm / 10600, 2)",
+        "ArrivesPercent": "100 * Exp(0 - ExtinctionPerKm * FocusM / 1000)",
+        "CapacitorKg": "Round(Reserve, 0) * ChargeJ / CapacitorJPerKg",
+        "OpticsKg": "200 * ApertureM * ApertureM",
+        "LaserKg": "0.01 * PulseKJ",
+        "CoolingKg": "HeatKW * CoolingKgPerKW",
+        "WorksKg": "0.5 + CapacitorKg + OpticsKg + LaserKg + CoolingKg",
+        "MostCarriedKg": "20",
+        "Carried": "if(WorksKg <= MostCarriedKg && ApertureMm <= 150, 1, 0)",
+        "MassKg": "if(Carried = 1, WorksKg, 1.4 * WorksKg)",
+        "SpreadMrad": "if(Carried = 1, 10, 1.5)",
+        "SuppressionPerRound": "Min(5, 0.15 * Sqrt(PulseKJ / 100))",
+        "PulseWeighsKg": "ChargeJ / PackJPerKg",
+        "PackPulses": "Max(5, Floor(if(Carried = 1, 6, 150) / PulseWeighsKg))",
+        "WidthM": "if(Carried = 1, 0, Min(0.45, Max(ApertureM + 0.05, 0.16 + 0.04 * Sqrt(MassKg / 100))))"
+      },
+      "Checks": [
+        { "When": "SpotRadiusM > 0.05", "Text": "The spot is {SpotMm:0} mm wide at that distance and only warms what it hits. Take a wider aperture, shorter light or a nearer focus." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.#} kg" },
+        { "Name": "Laser", "Text": "{LaserKg:#,0.#} kg, {EfficiencyPercent:0} % efficient" },
+        { "Name": "Optics", "Text": "{OpticsKg:#,0.#} kg" },
+        { "Name": "Cooling", "Text": "{CoolingKg:#,0.##} kg for {HeatKW:#,0.#} kW" },
+        { "Name": "Range", "Text": "{FocusM:#,0} m" },
+        { "Name": "Spot there", "Text": "{SpotMm:0.#} mm wide" },
+        { "Name": "Gets there through clear air", "Text": "{ArrivesPercent:0} %" },
+        { "Name": "Spread", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a pulse" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(Min(60, 10 + 1.2 * Sqrt(MassKg)), 0))",
+        "SizeM": [ "=if(Carried = 1, 0, Min(1.5, 0.9 + 0.15 * Sqrt(MassKg / 100)))", "=WidthM", "=WidthM" ],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * PulsesPerMinute + Round(Reserve, 0) - 1",
+        "RangeM": "=FocusM",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "pulse", "Loads": "if(Carried = 1, 1, 2)",
+          "Round": { "Name": "{PulseKJ:#,0} kJ laser pulse", "CalibreMm": "=ApertureMm", "CartridgeKg": "=PulseWeighsKg",
+            "Beam": { "EnergyJ": "=PulseJ", "DurationS": "=PulseMs / 1000", "WavelengthNm": "=WavelengthNm", "SpotRadiusM": "=SpotRadiusM", "ExtinctionPerKm": "=ExtinctionPerKm" } },
+          "Ammunition": { "Name": "{Name}: power pack", "MassKg": "=PackPulses * PulseWeighsKg", "Rounds": "=PackPulses", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Laser rifle", "Values": { "PulseKJ": 100, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 80, "FocusM": 800, "PulsesPerMinute": 2.4, "Reserve": 1 } },
+        { "Name": "Vehicle laser", "Values": { "PulseKJ": 2000, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 200, "FocusM": 2000, "PulsesPerMinute": 2, "Reserve": 2 } },
+        { "Name": "Laser cannon", "Values": { "PulseKJ": 12000, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 350, "FocusM": 3000, "PulsesPerMinute": 1, "Reserve": 2 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "ground-railgun",
+      "Name": "Railgun",
+      "Kind": "Weapon",
+      "Description": "Two rails, a large current and a dart: faster than any propellant can drive it, and so far through armour. Capacitors, cooling and rails that hold together make it heavy.",
+      "Properties": [
+        { "Id": "BoreMm", "Name": "Bore", "Unit": "mm", "Description": "Between the rails. The dart is half as thick.", "Min": 4, "Max": 90, "Step": 0.5, "Default": 40, "Log": true },
+        { "Id": "DartBores", "Name": "Dart length", "Unit": "bores", "Description": "A longer dart is heavier and goes through more, and needs more force behind it.", "Min": 2, "Max": 12, "Step": 0.5, "Default": 5 },
+        { "Id": "RailM", "Name": "Rail length", "Unit": "m", "Description": "Longer rails need less force for the same speed, and weigh more.", "Min": 0.4, "Max": 7, "Step": 0.1, "Default": 5 },
+        { "Id": "MuzzleMs", "Name": "Muzzle velocity", "Unit": "m/s", "Description": "Its energy, and what the capacitors have to hold, grows with the square.", "Min": 1000, "Max": 4000, "Step": 50, "Default": 2300 },
+        { "Id": "ShotsPerMinute", "Name": "Firing rate", "Unit": "a minute", "Description": "Aimed shots in a minute of a fight. Its cooling has to carry off the waste heat of them all.", "Min": 0.2, "Max": 12, "Step": 0.1, "Default": 2, "Log": true },
+        { "Id": "Reserve", "Name": "Capacitor reserve", "Unit": "shots", "Description": "Shots its capacitors hold when full. Those beyond the first are fired on top of its rate in each beat of a clash.", "Min": 1, "Max": 6, "Step": 1, "Default": 1 },
+        { "Id": "Dart", "Name": "Dart", "Description": "Tungsten is heavy and goes deepest. Hard steel weighs under half as much for its size, and is easier to drive fast.", "Default": 0, "Options": [ "Tungsten", "Hard steel" ] }
+      ],
+      "Formulas": {
+        "Efficiency": "0.5",
+        "CapacitorJPerKg": "150000",
+        "PackJPerKg": "9500000",
+        "CoolingKgPerKW": "0.1",
+        "MostPressureMPa": "700",
+        "BoreM": "BoreMm / 1000",
+        "DensityKgM3": "if(Dart = 0, 17000, 7850)",
+        "DartKg": "DensityKgM3 * 0.7854 * Pow(0.5 * BoreM, 2) * DartBores * BoreM",
+        "LaunchedKg": "1.4 * DartKg",
+        "ShotJ": "LaunchedKg * MuzzleMs * MuzzleMs / 2",
+        "ChargeJ": "ShotJ / Efficiency",
+        "PressureMPa": "ShotJ / RailM / (BoreM * BoreM) / 1000000",
+        "HeatKW": "(ChargeJ - ShotJ) * ShotsPerMinute / 60 / 1000",
+        "RecoilNs": "LaunchedKg * MuzzleMs",
+        "RailKg": "72000 * BoreM * BoreM * RailM * (0.4 + 0.6 * PressureMPa / MostPressureMPa)",
+        "CapacitorKg": "Round(Reserve, 0) * ChargeJ / CapacitorJPerKg",
+        "CoolingKg": "HeatKW * CoolingKgPerKW",
+        "MountKg": "0.8 * Pow(RecoilNs, 0.7)",
+        "ShotWeighsKg": "1.2 * LaunchedKg + ChargeJ / PackJPerKg",
+        "LoaderKg": "15 * ShotWeighsKg * ShotsPerMinute",
+        "MassKg": "RailKg + CapacitorKg + CoolingKg + MountKg + LoaderKg",
+        "MostCarriedKg": "20",
+        "MostCarriedNs": "75",
+        "MostCarriedM": "1.2",
+        "Carried": "if(MassKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && RailM <= MostCarriedM, 1, 0)",
+        "SlowsInM": "2 * DartKg / (1.225 * 0.3 * 0.7854 * Pow(0.5 * BoreM, 2))",
+        "StraightRangeM": "2500 * (1 - Exp(0 - SlowsInM / 2500)) * Min(1.6, Sqrt(MuzzleMs / 900))",
+        "RangeM": "Round(if(Carried = 1, Min(1200, StraightRangeM), StraightRangeM) / 50, 0) * 50",
+        "SpreadMrad": "if(Carried = 1, 13, 1.6)",
+        "SuppressionPerRound": "0.04 * BoreMm / (1 + ShotsPerMinute / 8)",
+        "PackShots": "Max(1, Floor(if(Carried = 1, 5, 150) / 1.1 / ShotWeighsKg))"
+      },
+      "Checks": [
+        { "When": "PressureMPa > MostPressureMPa", "Text": "The rails would burst: {PressureMPa:#,0} MPa, and they hold {MostPressureMPa:0}. Take longer rails, a shorter or lighter dart, or a lower velocity." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Rails", "Text": "{RailKg:#,0.#} kg, {PressureMPa:0} of {MostPressureMPa:0} MPa" },
+        { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.##} kg" },
+        { "Name": "Cooling", "Text": "{CoolingKg:#,0.##} kg for {HeatKW:#,0.##} kW" },
+        { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
+        { "Name": "Loader", "Text": "{LoaderKg:#,0.#} kg" },
+        { "Name": "Range", "Text": "{RangeM:#,0} m" },
+        { "Name": "Spread", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a shot" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(15 + 0.7 * BoreMm, 0))",
+        "SizeM": [
+          "=if(Carried = 1, 0, Min(1.8, 1.1 + 0.007 * BoreMm))",
+          "=if(Carried = 1, 0, 0.18 + 0.0035 * BoreMm)",
+          "=if(Carried = 1, 0, 0.18 + 0.0035 * BoreMm)"
+        ],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * ShotsPerMinute + Round(Reserve, 0) - 1",
+        "RangeM": "=RangeM",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "tungsten", "When": "Dart = 0", "Loads": "if(Carried = 1, 1, 3)",
+          "Round": { "Name": "{BoreMm:0.##} mm railgun tungsten dart", "CalibreMm": "=0.5 * BoreMm", "MassKg": "=DartKg", "CartridgeKg": "=ShotWeighsKg", "MuzzleSpeedMs": "=MuzzleMs", "DragCoefficient": 0.3, "Material": "tungsten" },
+          "Ammunition": { "Name": "{Name}: tungsten darts", "MassKg": "=PackShots * ShotWeighsKg * 1.1", "Rounds": "=PackShots", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        },
+        {
+          "Id": "steel", "When": "Dart = 1", "Loads": "if(Carried = 1, 1, 3)",
+          "Round": { "Name": "{BoreMm:0.##} mm railgun steel dart", "CalibreMm": "=0.5 * BoreMm", "MassKg": "=DartKg", "CartridgeKg": "=ShotWeighsKg", "MuzzleSpeedMs": "=MuzzleMs", "DragCoefficient": 0.3, "Material": "hard-steel" },
+          "Ammunition": { "Name": "{Name}: steel darts", "MassKg": "=PackShots * ShotWeighsKg * 1.1", "Rounds": "=PackShots", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel", "Fitting": "fitting-ammunition" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Heavy-weapons railgun", "Values": { "BoreMm": 6, "DartBores": 8, "RailM": 0.8, "MuzzleMs": 1800, "ShotsPerMinute": 3, "Reserve": 1, "Dart": 0 } },
+        { "Name": "Light vehicle railgun", "Values": { "BoreMm": 25, "DartBores": 6, "RailM": 3.5, "MuzzleMs": 2200, "ShotsPerMinute": 4, "Reserve": 1, "Dart": 0 } },
+        { "Name": "Tank railgun", "Values": { "BoreMm": 60, "DartBores": 5, "RailM": 6, "MuzzleMs": 2200, "ShotsPerMinute": 1, "Reserve": 2, "Dart": 0 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "combustion-engine",
+      "Name": "Combustion Engine",
+      "Kind": "Engine",
+      "Description": "A piston engine for vehicles, from a light truck to a heavy tank: compact, cheap and easy to feed. It needs air, unless it carries oxygen of its own.",
+      "Properties": [
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "Fuel", "Name": "Fuel", "Description": "Diesel goes further. A petrol engine is lighter for the same power, and burns 30 % more.", "Default": 0, "Options": [ "Diesel", "Petrol" ] },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "FuelKg",
+        "KgPerKWh": "if(Fuel = 0, 0.23, 0.3)",
+        "FuelKgPerM3": "if(Fuel = 0, 840, 750)",
+        "WorksKg": "200 + if(Fuel = 0, 1.6, 1.2) * PowerKw",
+        "WorksM3": "0.05 + if(Fuel = 0, 0.002, 0.0018) * PowerKw",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
+        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "PowerKw": 100, "Fuel": 0, "FuelKg": 150 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "Fuel": 0, "FuelKg": 300 } },
+        { "Name": "Tank", "Values": { "PowerKw": 400, "Fuel": 0, "FuelKg": 500 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 600, "Fuel": 0, "FuelKg": 600 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "gas-turbine",
+      "Name": "Gas Turbine",
+      "Kind": "Engine",
+      "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs air, unless it carries oxygen of its own.",
+      "Properties": [
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "ExchangerPercent", "Name": "Heat exchanger", "Unit": "%", "Description": "Warms the air it takes in with its exhaust. A full one saves 30 % of the fuel, and is heavy and bulky.", "Min": 0, "Max": 100, "Step": 5, "Default": 0 },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "FuelKg",
+        "Exchanger": "ExchangerPercent / 100",
+        "KgPerKWh": "(0.34 + 8 / PowerKw) * (1 - 0.3 * Exchanger)",
+        "FuelKgPerM3": "840",
+        "WorksKg": "150 + (0.9 + 0.5 * Exchanger) * PowerKw",
+        "WorksM3": "0.05 + (0.0012 + 0.0006 * Exchanger) * PowerKw",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
+        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "PowerKw": 100, "ExchangerPercent": 0, "FuelKg": 150 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "ExchangerPercent": 0, "FuelKg": 300 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 700, "ExchangerPercent": 50, "FuelKg": 900 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "electric-drive",
+      "Name": "Electric Drive",
+      "Kind": "Engine",
+      "Description": "Electric motors with a fuel cell, which goes further on the same fuel than anything that burns it, or with a micro-reactor, which needs neither fuel nor air and fills the engine room of a tank.",
+      "Properties": [
+        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ] },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks of a fuel cell hold when full. It counts in the weight and size of the engine. A micro-reactor has none.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "For a fuel cell: it runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "if(Source = 1, 0, FuelKg)",
+        "KgPerKWh": "if(Source = 1, 0, 0.13)",
+        "FuelKgPerM3": "840",
+        "WorksKg": "if(Source = 1, 3500 + 5 * PowerKw, 100 + 2.8 * PowerKw)",
+        "WorksM3": "if(Source = 1, 0.9 + 0.0018 * PowerKw, 0.05 + 0.0025 * PowerKw)",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(Source = 1 || OwnOxygen != 0, 0, 4)",
+        "HitPoints": "Round(if(Source = 1, 1, 0.7) * Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "When": "Source = 0", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Fuel", "When": "Source = 1", "Text": "none, and none to bring up" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck, fuel cell", "Values": { "Source": 0, "PowerKw": 100, "FuelKg": 150 } },
+        { "Name": "Troop carrier, fuel cell", "Values": { "Source": 0, "PowerKw": 170, "FuelKg": 220 } },
+        { "Name": "Heavy tank, fuel cell", "Values": { "Source": 0, "PowerKw": 600, "FuelKg": 600 } },
+        { "Name": "Heavy tank, micro-reactor", "Values": { "Source": 1, "PowerKw": 600 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "rapid-cannon",
+      "Name": "Aircraft and Anti-Aircraft Cannon",
+      "Kind": "Weapon",
+      "Description": "A fast cannon with one barrel or several: in the nose of an aircraft against the ground or against other aircraft, or on a high-angle mount that a vehicle carries.",
+      "Properties": [
+        {"Id": "Mount", "Name": "Mount", "Description": "What it is for. In an aircraft it shoots at the ground, or only at other aircraft. The anti-aircraft mount is for a vehicle: it is heavy, and shoots at aircraft and at the ground.", "Default": 0, "Options": ["Aircraft, at the ground", "Aircraft, at aircraft", "Anti-aircraft, on a vehicle"]},
+        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. Larger shells do more and reach further. Weight grows fast with it.", "Min": 20, "Max": 57, "Step": 1, "Default": 30},
+        {"Id": "BarrelCalibres", "Name": "Barrel length", "Unit": "calibres", "Description": "In widths of the bore. A longer barrel is faster and shoots straighter, and weighs more.", "Min": 50, "Max": 110, "Step": 5, "Default": 80},
+        {"Id": "Barrels", "Name": "Barrels", "Unit": "", "Description": "More barrels fire more in the moment that an aircraft is in reach, and weigh more.", "Min": 1, "Max": 6, "Step": 1, "Default": 1},
+        {"Id": "Burst", "Name": "Rounds in an attack", "Unit": "rounds", "Description": "What it fires at the ground in one attack, or in five minutes of a fight. At aircraft it gets off a fifth of that with each barrel. A faster feed weighs more.", "Min": 10, "Max": 300, "Step": 5, "Default": 100, "Log": true},
+        {"Id": "Ap", "Name": "Armour-piercing", "Description": "Solid shot, for vehicles and for the armour of aircraft.", "Default": 1, "Toggle": true},
+        {"Id": "He", "Name": "High explosive", "Description": "Shells that burst, for soldiers and thin skins.", "Default": 1, "Toggle": true}
+      ],
+      "Formulas": {
+        "Size": "CalibreMm / 30",
+        "Size3": "Pow(Size, 3)",
+        "Longer": "Pow(BarrelCalibres / 80, 0.25)",
+        "BarrelM": "CalibreMm * BarrelCalibres / 1000",
+        "CartridgeKg": "0.8 * Size3",
+        "BarrelKg": "0.54 * BarrelCalibres * Size3",
+        "FeedKg": "0.8 * Burst * Size3",
+        "MountKg": "if(Mount = 2, 400, 90) * Pow(Size, 1.7)",
+        "MassKg": "Barrels * (BarrelKg + 60 * Size3) + FeedKg + MountKg",
+        "AirRounds": "Max(1, Round(0.2 * Burst * Barrels, 0))",
+        "RangeM": "Round(1800 * Pow(Size, 0.4) * Longer / 50, 0) * 50",
+        "AirRangeM": "Round(if(Mount = 1, 1200, 2500) * Pow(Size, 0.5) * Longer / 50, 0) * 50",
+        "SpreadMrad": "if(Mount = 0, 5, if(Mount = 1, 4, 3)) * Pow(80 / BarrelCalibres, 0.3)",
+        "Deterrence": "Min(0.4, 0.15 * Sqrt(AirRounds / 20))",
+        "BoxRounds": "Max(1, Floor(120 / CartridgeKg))",
+        "MostKg": "if(Mount = 2, 4000, 1200)",
+        "WidthM": "0.3 * Sqrt(Size) * (0.5 + 0.5 * Barrels) + if(Mount = 2, 0.15, 0)",
+        "HeightM": "Max(0.3 * Sqrt(Size), 0.35 * WidthM) + if(Mount = 2, 0.1, 0)"
+      },
+      "Checks": [
+        {"When": "MassKg > MostKg", "Text": "It weighs {MassKg:#,0} kg, and such a mount carries {MostKg:#,0}. Take fewer barrels, a smaller calibre or fewer rounds in an attack."}
+      ],
+      "Stats": [
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg"},
+        {"Name": "Barrels", "Text": "{Barrels:0} of {BarrelM:0.00} m, {BarrelKg:#,0} kg each"},
+        {"Name": "At the ground", "When": "Mount != 1", "Text": "{Burst:0} rounds in an attack or five minutes, to {RangeM:#,0} m"},
+        {"Name": "At aircraft", "When": "Mount > 0", "Text": "{AirRounds:0} rounds at each, to {AirRangeM:#,0} m"},
+        {"Name": "At aircraft", "When": "Mount = 0", "Text": "does not fire at them"},
+        {"Name": "Spread", "Text": "{SpreadMrad:0.0} mrad"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Round((22 + 3 * Barrels) * Sqrt(Size) + if(Mount = 2, 7, 0), 0)",
+        "SizeM": ["=Round(0.7 + 0.25 * BarrelM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"],
+        "Material": "steel",
+        "RoundsPerBeat": "=if(Mount = 1, 0, Burst)",
+        "RangeM": "=if(Mount = 1, 0, RangeM)",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=if(Mount = 1, 0, 0.6 * Size)",
+        "AirToAirRangeM": "=if(Mount = 1, AirRangeM, 0)",
+        "AirRangeM": "=if(Mount = 2, AirRangeM, 0)",
+        "AirRounds": "=if(Mount = 0, 0, AirRounds)",
+        "AirDeterrence": "=if(Mount = 0, 0, Deterrence)",
+        "AirBandShare": [1, 0.35, 0]
+      },
+      "Rounds": [
+        {
+          "Id": "ap",
+          "When": "Ap != 0 && Mount = 0",
+          "Loads": "1",
+          "Round": {
+            "Name": "{CalibreMm:0.##} mm armour-piercing shot",
+            "CalibreMm": "=CalibreMm",
+            "MassKg": "=0.4 * Size3",
+            "CartridgeKg": "=CartridgeKg",
+            "MuzzleSpeedMs": "=1050 * Longer",
+            "DragCoefficient": 0.3,
+            "Material": "hard-steel",
+            "SuppressionShare": 0.8
+          },
+          "Ammunition": {"Name": "{Name}: armour-piercing", "MassKg": "=BoxRounds * CartridgeKg * 1.125", "Rounds": "=BoxRounds", "HitPoints": 25, "SizeM": [0.8, 0.45, 0.45], "Material": "steel", "Fitting": "fitting-ammunition"}
+        },
+        {
+          "Id": "he",
+          "When": "He",
+          "Loads": "if(Mount = 2, 3, 1)",
+          "Round": {
+            "Name": "{CalibreMm:0.##} mm high-explosive shell",
+            "CalibreMm": "=CalibreMm",
+            "MassKg": "=0.36 * Size3",
+            "CartridgeKg": "=CartridgeKg",
+            "MuzzleSpeedMs": "=950 * Longer",
+            "DragCoefficient": 0.3,
+            "Material": "steel",
+            "Burst": {"Fragment": "shell-fragment", "HitsPerM2": "=0.0002 * Pow(CalibreMm / 30, 2)", "DugInShare": [1, 0.6, 0.4, 0.25], "BlastKg": "=0.05 * Size3"}
+          },
+          "Ammunition": {"Name": "{Name}: high explosive", "MassKg": "=BoxRounds * CartridgeKg * 1.125", "Rounds": "=BoxRounds", "HitPoints": 25, "SizeM": [0.8, 0.45, 0.45], "Material": "steel", "Fitting": "fitting-ammunition"}
+        },
+        {
+          "Id": "shot",
+          "When": "Ap != 0 && Mount != 0",
+          "Loads": "1",
+          "Round": {
+            "Name": "{CalibreMm:0.##} mm armour-piercing shot",
+            "CalibreMm": "=CalibreMm",
+            "MassKg": "=0.4 * Size3",
+            "CartridgeKg": "=CartridgeKg",
+            "MuzzleSpeedMs": "=1050 * Longer",
+            "DragCoefficient": 0.3,
+            "Material": "hard-steel",
+            "SuppressionShare": 0.8
+          },
+          "Ammunition": {"Name": "{Name}: armour-piercing", "MassKg": "=BoxRounds * CartridgeKg * 1.125", "Rounds": "=BoxRounds", "HitPoints": 25, "SizeM": [0.8, 0.45, 0.45], "Material": "steel", "Fitting": "fitting-ammunition"}
+        }
+      ],
+      "Presets": [
+        {"Name": "Ground-attack cannon", "Values": {"Mount": 0, "CalibreMm": 30, "Barrels": 1, "Burst": 100}},
+        {"Name": "Fighter cannon", "Values": {"Mount": 1, "CalibreMm": 30, "Barrels": 1, "Burst": 100}},
+        {"Name": "Twin anti-aircraft gun", "Values": {"Mount": 2, "CalibreMm": 30, "Barrels": 2, "Burst": 50}},
+        {"Name": "Rotary cannon", "Values": {"Mount": 0, "CalibreMm": 20, "Barrels": 6, "Burst": 250}},
+        {"Name": "Heavy anti-aircraft gun", "Values": {"Mount": 2, "CalibreMm": 57, "Barrels": 1, "Burst": 40}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "guided-missile",
+      "Name": "Guided Missile",
+      "Kind": "Weapon",
+      "Description": "A missile with a shaped charge for tanks and bunkers. A light one is fired by a soldier; a heavier one, or one with several tubes, needs a vehicle.",
+      "Properties": [
+        {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 60, "Max": 200, "Step": 5, "Default": 100},
+        {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 500, "Max": 6000, "Step": 100, "Default": 2500},
+        {"Id": "PerMinute", "Name": "Rate of fire", "Unit": "a minute", "Description": "Aimed missiles in a minute of a fight, kept up for the whole of it.", "Min": 0.05, "Max": 1.5, "Step": 0.05, "Default": 0.2},
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A homing seeker hits closer to where it was aimed. It adds a tenth to the weight of the missile.", "Default": 1, "Options": ["Command", "Homing"]},
+        {"Id": "OnVehicle", "Name": "For a vehicle", "Description": "A mount for a vehicle even when a soldier could carry it. It takes heavier missiles and fires faster.", "Default": 0, "Toggle": true},
+        {"Id": "Tubes", "Name": "Tubes", "Unit": "", "Description": "For a vehicle: more of them fire faster, and weigh more.", "Min": 1, "Max": 6, "Step": 1, "Default": 1},
+        {"Id": "InPack", "Name": "Missiles in a pack", "Unit": "", "Description": "How many go in one pack or box.", "Min": 1, "Max": 8, "Step": 1, "Default": 3}
+      ],
+      "Formulas": {
+        "D": "DiameterMm / 100",
+        "JetKg": "1.8 * Pow(D, 3)",
+        "MissileKg": "(4.5 * Pow(D, 3) + 1.85 * RangeM / 1000 * D * D) * if(Guidance = 1, 1.1, 1)",
+        "SoldiersKg": "4 + 0.6 * MissileKg",
+        "Carried": "if(OnVehicle = 0 && Tubes = 1 && SoldiersKg + MissileKg <= 28, 1, 0)",
+        "MassKg": "if(Carried = 1, SoldiersKg, 60 + 3 * MissileKg * Tubes)",
+        "MostPerMinute": "if(Carried = 1, 0.4, 0.15 + 0.25 * Tubes)",
+        "SpreadMrad": "if(Guidance = 1, 0.4, 0.9)",
+        "PackKg": "InPack * MissileKg * if(Carried = 1, 1, 1.15)",
+        "TubeM": "0.9 + 0.3 * D",
+        "WideM": "0.15 * D * Min(3, Tubes) + 0.15",
+        "HighM": "0.15 * D * Ceiling(Tubes / 3) + 0.2"
+      },
+      "Checks": [
+        {"When": "PerMinute > MostPerMinute + 0.001", "Text": "It can be loaded and aimed at most {MostPerMinute:0.0#} times a minute. Give it more tubes, or fire slower."},
+        {"When": "Carried = 1 && PackKg > 45", "Text": "A pack of {PackKg:0} kg is more than a soldier can carry. Put fewer missiles in it."}
+      ],
+      "Stats": [
+        {"Name": "Carried by", "When": "Carried = 1", "Text": "a soldier"},
+        {"Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle"},
+        {"Name": "Launcher", "Text": "{MassKg:#,0.#} kg"},
+        {"Name": "Missile", "Text": "{MissileKg:0.#} kg"},
+        {"Name": "Range", "Text": "{RangeM:#,0} m"},
+        {"Name": "Spread", "Text": "{SpreadMrad:0.0} mrad"},
+        {"Name": "Flies at", "Text": "the roof, the front or a dug-in position, whichever is worth most"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=if(Carried = 1, 0, 15 + 3 * Tubes)",
+        "SizeM": ["=if(Carried = 1, 0, Round(TubeM, 2))", "=if(Carried = 1, 0, Round(WideM, 2))", "=if(Carried = 1, 0, Round(HighM, 2))"],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * PerMinute",
+        "RangeM": "=RangeM",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=5 * D",
+        "Profiles": ["TopAttack", "Direct", "BunkerBuster"]
+      },
+      "Rounds": [
+        {
+          "Id": "missile",
+          "Loads": "if(Carried = 1, 1, 2)",
+          "Round": {
+            "Name": "{DiameterMm:0} mm guided missile",
+            "CalibreMm": "=DiameterMm",
+            "MassKg": "=JetKg",
+            "CartridgeKg": "=MissileKg",
+            "MuzzleSpeedMs": 2200,
+            "DragCoefficient": 0,
+            "Material": "copper",
+            "Burst": {"Fragment": "shell-fragment", "HitsPerM2": "=0.006 * D * D", "DugInShare": [1, 0.6, 0.4, 0.25]}
+          },
+          "Ammunition": {
+            "Name": "{Name}: missiles",
+            "MassKg": "=PackKg",
+            "Rounds": "=InPack",
+            "HitPoints": "=if(Carried = 1, 0, 20)",
+            "SizeM": ["=if(Carried = 1, 0, Round(TubeM, 2))", "=if(Carried = 1, 0, Round(0.18 * D * Min(4, InPack), 2))", "=if(Carried = 1, 0, Round(0.18 * D * Ceiling(InPack / 4), 2))"],
+            "Material": "steel",
+            "Fitting": "fitting-ammunition"
+          }
+        }
+      ],
+      "Presets": [
+        {"Name": "Infantry missile", "Values": {"DiameterMm": 100, "RangeM": 2500, "PerMinute": 0.2, "Guidance": 1, "InPack": 3}},
+        {"Name": "Light missile", "Values": {"DiameterMm": 70, "RangeM": 1000, "PerMinute": 0.3, "Guidance": 0, "InPack": 4}},
+        {"Name": "Tank destroyer", "Values": {"DiameterMm": 150, "RangeM": 4500, "PerMinute": 0.8, "Guidance": 1, "OnVehicle": 1, "Tubes": 4, "InPack": 4}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "air-to-ground-missile",
+      "Name": "Air-to-Ground Missile",
+      "Kind": "Weapon",
+      "Description": "Missiles under an aircraft that dive on the roofs of vehicles.",
+      "Properties": [
+        {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 90, "Max": 300, "Step": 5, "Default": 150},
+        {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 1500, "Max": 12000, "Step": 250, "Default": 4000},
+        {"Id": "PerAttack", "Name": "Missiles in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. More rails weigh more.", "Min": 1, "Max": 8, "Step": 1, "Default": 4}
+      ],
+      "Formulas": {"D": "DiameterMm / 100", "JetKg": "1.2 * Pow(D, 3)", "MissileKg": "5.5 * Pow(D, 3) + 2.2 * RangeM / 1000 * D * D", "MassKg": "18 + 0.2 * MissileKg * PerAttack", "Thick": "D / 1.5"},
+      "Stats": [
+        {"Name": "Rack", "Text": "{MassKg:#,0} kg"},
+        {"Name": "Missile", "Text": "{MissileKg:0.#} kg"},
+        {"Name": "Range", "Text": "{RangeM:#,0} m"},
+        {"Name": "Attacks", "Text": "up to {PerAttack:0} vehicles at a time, on the roof"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": 12,
+        "SizeM": [0.4, 0.4, 0.1],
+        "Material": "steel",
+        "RoundsPerBeat": "=PerAttack",
+        "RangeM": "=RangeM",
+        "SpreadMrad": 1,
+        "SuppressionPerRound": "=5 * Sqrt(Thick)",
+        "Profiles": ["TopAttack"]
+      },
+      "Rounds": [
+        {
+          "Id": "missile",
+          "Loads": "2",
+          "Round": {"Name": "{DiameterMm:0} mm top-attack missile", "CalibreMm": "=DiameterMm", "MassKg": "=JetKg", "CartridgeKg": "=MissileKg", "MuzzleSpeedMs": 2200, "DragCoefficient": 0, "Material": "copper"},
+          "Ammunition": {
+            "Name": "{Name}: two missiles",
+            "MassKg": "=2.4 * MissileKg",
+            "Rounds": 2,
+            "HitPoints": 20,
+            "SizeM": ["=Round(1.6 * Pow(MissileKg / 38, 0.3333), 2)", "=Round(0.45 * Thick, 2)", "=Round(0.3 * Thick, 2)"],
+            "Material": "steel",
+            "Fitting": "fitting-ammunition"
+          }
+        }
+      ],
+      "Presets": [
+        {"Name": "Anti-tank missiles", "Values": {"DiameterMm": 150, "RangeM": 4000, "PerAttack": 4}},
+        {"Name": "Stand-off missiles", "Values": {"DiameterMm": 200, "RangeM": 10000, "PerAttack": 2}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "anti-air-missile",
+      "Name": "Anti-Aircraft Missile",
+      "Kind": "Weapon",
+      "Description": "A missile that homes on aircraft, from a launcher on a vehicle or from under the wings of a fighter.",
+      "Properties": [
+        {"Id": "Mount", "Name": "Mount", "Description": "A launcher stands on a vehicle and guards the troops round it. A rack hangs under an aircraft and is for other aircraft only.", "Default": 0, "Options": ["Launcher on a vehicle", "Rack under an aircraft"]},
+        {"Id": "MissileKg", "Name": "Missile weight", "Unit": "kg", "Description": "A heavier missile flies further.", "Min": 10, "Max": 400, "Step": 5, "Default": 95, "Log": true},
+        {"Id": "WarheadPercent", "Name": "Warhead", "Unit": "%", "Description": "Of the weight of the missile. A larger one needs to come less close to hit, and leaves less for propellant.", "Min": 10, "Max": 45, "Step": 1, "Default": 25},
+        {"Id": "Seeker", "Name": "Seeker", "Description": "An advanced one hits a third more often. It costs precision parts.", "Default": 0, "Options": ["Plain", "Advanced"]},
+        {"Id": "Salvo", "Name": "Missiles at a time", "Unit": "", "Description": "How many it fires at each aircraft in reach.", "Min": 1, "Max": 4, "Step": 1, "Default": 2}
+      ],
+      "Formulas": {
+        "M": "MissileKg / 95",
+        "Third": "Pow(M, 0.3333)",
+        "RangeM": "Round(8000 * Pow(M, 0.6) * Pow((100 - WarheadPercent) / 75, 1.5) * if(Mount = 1, 1.07, 1) / 100, 0) * 100",
+        "HitChance": "Min(0.6, if(Mount = 1, 0.3, 0.2) * Pow(WarheadPercent / 25, 0.4) * if(Seeker = 1, 1.33, 1))",
+        "HitPercent": "100 * HitChance",
+        "MassKg": "if(Mount = 1, 16 + 0.4 * MissileKg * Salvo, 130 + 3 * MissileKg * Salvo)",
+        "RodKg": "0.8 * M * WarheadPercent / 25",
+        "Deterrence": "Min(0.4, if(Mount = 1, 0.25, 0.127) * Sqrt(Salvo))"
+      },
+      "Stats": [
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg without missiles"},
+        {"Name": "Range", "Text": "{RangeM:#,0} m to aircraft"},
+        {"Name": "Hits", "Text": "{HitPercent:0} % of its missiles"},
+        {"Name": "Fires", "Text": "{Salvo:0} at each aircraft in reach"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=if(Mount = 1, 12, 35)",
+        "SizeM": ["=if(Mount = 1, 0.4, Round(1.8 * Third, 2))", "=if(Mount = 1, 0.4, Round(1.2 * Third, 2))", "=if(Mount = 1, 0.1, Round(0.8 * Third, 2))"],
+        "Material": "steel",
+        "ExtraGoods": {"precision-assembly": "=if(Seeker = 1, 20, 0)"},
+        "AirRangeM": "=if(Mount = 0, RangeM, 0)",
+        "AirToAirRangeM": "=if(Mount = 1, RangeM, 0)",
+        "AirRounds": "=Salvo",
+        "AirHitChance": "=HitChance",
+        "AirDeterrence": "=Deterrence",
+        "AirBandShare": [1, 1.2, 1]
+      },
+      "Rounds": [
+        {
+          "Id": "missile",
+          "Loads": "2",
+          "Round": {
+            "Name": "{MissileKg:0} kg anti-aircraft missile",
+            "CalibreMm": "=40 * Pow(RodKg / 0.8, 0.3333)",
+            "MassKg": "=RodKg",
+            "CartridgeKg": "=MissileKg",
+            "MuzzleSpeedMs": "=if(Mount = 1, 1700, 1800)",
+            "DragCoefficient": 0,
+            "Material": "steel"
+          },
+          "Ammunition": {
+            "Name": "{Name}: missiles",
+            "MassKg": "=if(Mount = 1, 2, 4.2) * MissileKg",
+            "Rounds": "=if(Mount = 1, 2, 4)",
+            "HitPoints": "=if(Mount = 1, 20, 35)",
+            "SizeM": ["=Round(if(Mount = 1, 1.6, 2) * Third, 2)", "=Round(if(Mount = 1, 0.45, 1) * Third, 2)", "=Round(if(Mount = 1, 0.3, 0.6) * Third, 2)"],
+            "Material": "steel",
+            "Fitting": "fitting-ammunition"
+          }
+        }
+      ],
+      "Presets": [
+        {"Name": "Surface-to-air launcher", "Values": {"Mount": 0, "MissileKg": 95, "Salvo": 2}},
+        {"Name": "Air-to-air rack", "Values": {"Mount": 1, "MissileKg": 85, "Salvo": 1}},
+        {"Name": "Light launcher", "Values": {"Mount": 0, "MissileKg": 20, "Salvo": 2}},
+        {"Name": "Long-range launcher", "Values": {"Mount": 0, "MissileKg": 300, "WarheadPercent": 15, "Seeker": 1, "Salvo": 2}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "bomb-rack",
+      "Name": "Bombs",
+      "Kind": "Weapon",
+      "Description": "Bombs under an aircraft, with the rack that holds them.",
+      "Properties": [
+        {"Id": "BombKg", "Name": "Bomb weight", "Unit": "kg", "Description": "Of each. Its blast and its fragments reach further the heavier it is.", "Min": 25, "Max": 1000, "Step": 25, "Default": 125, "Log": true},
+        {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight. More is blast, which gets at those who are dug in; less leaves a thick case that breaks into more fragments.", "Min": 20, "Max": 65, "Step": 5, "Default": 40},
+        {"Id": "PerAttack", "Name": "Bombs in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. A larger rack weighs more.", "Min": 1, "Max": 12, "Step": 1, "Default": 4},
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A guidance kit weighs a tenth of the bomb and lands it within a few metres. It costs precision parts.", "Default": 0, "Options": ["None", "Guided"]}
+      ],
+      "Formulas": {
+        "Third": "Pow(BombKg / 125, 0.3333)",
+        "AllKg": "BombKg * if(Guidance = 1, 1.1, 1)",
+        "MassKg": "20 + 0.08 * AllKg * PerAttack",
+        "ScatterM": "if(Guidance = 1, 8, 60)",
+        "BlastKg": "BombKg * FillPercent / 100",
+        "HitsPerM2": "0.03 * Third * Third * (100 - FillPercent) / 60"
+      },
+      "Stats": [
+        {"Name": "Rack", "Text": "{MassKg:#,0} kg"},
+        {"Name": "Bomb", "Text": "{AllKg:#,0} kg, {BlastKg:0} kg of it explosive"},
+        {"Name": "Lands", "Text": "some {ScatterM:0} m from where it was aimed"},
+        {"Name": "Attacks", "Text": "with up to {PerAttack:0}"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": 15,
+        "SizeM": [0.4, 0.4, 0.1],
+        "Material": "steel",
+        "ExtraGoods": {"precision-assembly": "=if(Guidance = 1, 15, 0)"},
+        "RoundsPerBeat": "=PerAttack",
+        "RangeM": 3000,
+        "Indirect": 1,
+        "ScatterM": "=ScatterM",
+        "SpreadMrad": 20,
+        "SuppressionPerRound": "=10 * Third"
+      },
+      "Rounds": [
+        {
+          "Id": "bomb",
+          "Loads": "2",
+          "Round": {
+            "Name": "{BombKg:0} kg bomb",
+            "CalibreMm": "=230 * Third",
+            "MassKg": "=0.96 * BombKg",
+            "CartridgeKg": "=AllKg",
+            "MuzzleSpeedMs": 250,
+            "DragCoefficient": 0.1,
+            "Material": "steel",
+            "SuppressionShare": 1,
+            "Burst": {"Fragment": "shell-fragment", "HitsPerM2": "=HitsPerM2", "DugInShare": [1, 0.8, 0.6, 0.5], "BlastKg": "=BlastKg"}
+          },
+          "Ammunition": {
+            "Name": "{Name}: two bombs",
+            "MassKg": "=2 * AllKg",
+            "Rounds": 2,
+            "HitPoints": 30,
+            "SizeM": ["=Round(1.6 * Third, 2)", "=Round(0.45 * Third, 2)", "=Round(0.3 * Third, 2)"],
+            "Material": "steel",
+            "Fitting": "fitting-ammunition"
+          }
+        }
+      ],
+      "Presets": [
+        {"Name": "125 kg bombs", "Values": {"BombKg": 125, "PerAttack": 4}},
+        {"Name": "Heavy bombs", "Values": {"BombKg": 500, "PerAttack": 2}},
+        {"Name": "Guided bombs", "Values": {"BombKg": 250, "PerAttack": 2, "Guidance": 1}},
+        {"Name": "Fragmentation bombs", "Values": {"BombKg": 50, "FillPercent": 20, "PerAttack": 8}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "rocket-pod",
+      "Name": "Rocket Pod",
+      "Kind": "Weapon",
+      "Description": "Unguided rockets under an aircraft: many at once, spread over the target.",
+      "Properties": [
+        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "Larger rockets burst harder, and fewer go in a pod.", "Min": 40, "Max": 130, "Step": 5, "Default": 70},
+        {"Id": "PerAttack", "Name": "Rockets in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. More tubes weigh more.", "Min": 2, "Max": 120, "Step": 2, "Default": 38, "Log": true},
+        {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight of the warhead. More is blast; less leaves a thicker case for fragments.", "Min": 20, "Max": 60, "Step": 5, "Default": 40}
+      ],
+      "Formulas": {
+        "D": "CalibreMm / 70",
+        "RocketKg": "10 * Pow(D, 3)",
+        "WarheadKg": "6 * Pow(D, 3)",
+        "BlastKg": "WarheadKg * FillPercent / 100",
+        "MassKg": "10 + 0.08 * PerAttack * RocketKg",
+        "InLoad": "Max(1, Round(19 / D / D, 0))",
+        "LoadKg": "1.2 * InLoad * RocketKg"
+      },
+      "Stats": [
+        {"Name": "Pod", "Text": "{MassKg:#,0} kg"},
+        {"Name": "Rocket", "Text": "{RocketKg:0.#} kg, with a warhead of {WarheadKg:0.#} kg"},
+        {"Name": "Load", "Text": "{InLoad:0} rockets, {LoadKg:#,0} kg"},
+        {"Name": "Attacks", "Text": "with up to {PerAttack:0}"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": 12,
+        "SizeM": [0.4, 0.4, 0.1],
+        "Material": "steel",
+        "RoundsPerBeat": "=PerAttack",
+        "RangeM": 3000,
+        "Indirect": 1,
+        "ScatterM": 70,
+        "SpreadMrad": 20,
+        "SuppressionPerRound": "=5 * D"
+      },
+      "Rounds": [
+        {
+          "Id": "rocket",
+          "Loads": "2",
+          "Round": {
+            "Name": "{CalibreMm:0} mm rocket",
+            "CalibreMm": "=CalibreMm",
+            "MassKg": "=WarheadKg",
+            "CartridgeKg": "=RocketKg",
+            "MuzzleSpeedMs": 600,
+            "DragCoefficient": 0.3,
+            "Material": "steel",
+            "Burst": {"Fragment": "shell-fragment", "HitsPerM2": "=0.009 * D * D * (100 - FillPercent) / 60", "DugInShare": [1, 0.8, 0.6, 0.5], "BlastKg": "=BlastKg"}
+          },
+          "Ammunition": {"Name": "{Name}: rockets", "MassKg": "=LoadKg", "Rounds": "=InLoad", "HitPoints": 25, "SizeM": ["=Round(1.6 * Pow(D, 0.5), 2)", 0.45, 0.3], "Material": "steel", "Fitting": "fitting-ammunition"}
+        }
+      ],
+      "Presets": [
+        {"Name": "70 mm rockets", "Values": {"CalibreMm": 70, "PerAttack": 38}},
+        {"Name": "Heavy rockets", "Values": {"CalibreMm": 125, "PerAttack": 8}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "jet-engine-kit",
+      "Name": "Jet Engine",
+      "Kind": "Engine",
+      "Description": "A jet for aircraft with wings: fast and thirsty. It needs oxygen in the air.",
+      "Properties": [
+        {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "An aircraft with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 5, "Max": 200, "Step": 1, "Default": 40, "Log": true},
+        {"Id": "BypassPercent", "Name": "Bypass", "Unit": "%", "Description": "Air led round the core. A wide fan burns up to a third less, and is heavier and larger.", "Min": 0, "Max": 100, "Step": 5, "Default": 0},
+        {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 2600, "Log": true},
+        {"Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails, and weighs more.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1}
+      ],
+      "Formulas": {
+        "Wide": "BypassPercent / 100",
+        "MassKg": "(100 + 17 * ThrustKn * (1 + 0.3 * Wide)) * (1 + 0.4 * (Casing - 1)) + 0.045 * FuelKg",
+        "PerKm": "0.065 * ThrustKn * (1 - 0.35 * Wide)",
+        "HaulsKg": "408 * ThrustKn",
+        "AcrossM": "0.9 * Pow(ThrustKn / 40, 0.4) * (1 + 0.3 * Wide)",
+        "LongM": "1.4 + 1.6 * Pow(ThrustKn / 40, 0.3)",
+        "HitPoints": "Round(45 * Pow(ThrustKn / 40, 0.4) * Casing, 0)",
+        "HaulsT": "HaulsKg / 1000",
+        "RangeKm": "FuelKg / PerKm",
+        "FuelM3": "FuelKg / 800"
+      },
+      "Checks": [
+        {"When": "HaulsKg < 500", "Text": "It is too weak for any aircraft."}
+      ],
+      "Stats": [
+        {"Name": "Thrust", "Text": "{ThrustKn:0} kN"},
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg, without fuel"},
+        {"Name": "Carries", "Text": "up to {HaulsT:0.0} t in the air at full speed on Earth, fuel and load with it"},
+        {"Name": "Fuel", "Text": "{FuelKg:#,0} kg"},
+        {"Name": "Burns", "Text": "{PerKm:0.##} kg a km"},
+        {"Name": "Range on full tanks", "Text": "{RangeKm:#,0} km"}
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=HitPoints",
+        "SizeM": ["=Round(LongM, 2)", "=Round(AcrossM, 2)", "=Round(AcrossM, 2)"],
+        "Material": "steel",
+        "FuelKg": "=FuelKg",
+        "FuelKgPerKm": "=Round(PerKm, 3)",
+        "HaulsKg": "=Round(HaulsKg, 0)",
+        "NeedsOxygenKPa": 12
+      },
+      "Presets": [
+        {"Name": "Attack aircraft", "Values": {"ThrustKn": 40, "FuelKg": 2600}},
+        {"Name": "Light jet", "Values": {"ThrustKn": 20, "FuelKg": 1200}},
+        {"Name": "Heavy fighter", "Values": {"ThrustKn": 80, "FuelKg": 4500}},
+        {"Name": "Long-range turbofan", "Values": {"ThrustKn": 45, "BypassPercent": 80, "FuelKg": 4000}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "turboshaft-kit",
+      "Name": "Turboshaft Engine",
+      "Kind": "Engine",
+      "Description": "A turbine that drives the rotors of a helicopter. It needs oxygen in the air.",
+      "Properties": [
+        {"Id": "ShaftKw", "Name": "Power", "Unit": "kW", "Description": "A helicopter with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 150, "Max": 8000, "Step": 50, "Default": 1200, "Log": true},
+        {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 700, "Log": true},
+        {"Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails, and weighs more.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1}
+      ],
+      "Formulas": {
+        "MassKg": "(80 + 0.23 * ShaftKw) * (1 + 0.4 * (Casing - 1)) + 0.06 * FuelKg",
+        "PerKm": "0.0011667 * ShaftKw",
+        "HaulsKg": "5 * ShaftKw",
+        "Size": "Pow(ShaftKw / 1200, 0.3333)",
+        "HitPoints": "Round(35 * Size * Casing, 0)",
+        "HaulsT": "HaulsKg / 1000",
+        "RangeKm": "FuelKg / PerKm",
+        "FuelM3": "FuelKg / 800"
+      },
+      "Checks": [
+        {"When": "HaulsKg < 500", "Text": "It is too weak for any aircraft."}
+      ],
+      "Stats": [
+        {"Name": "Power", "Text": "{ShaftKw:#,0} kW"},
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg, without fuel"},
+        {"Name": "Carries", "Text": "up to {HaulsT:0.0} t in the air at full speed on Earth, fuel and load with it"},
+        {"Name": "Fuel", "Text": "{FuelKg:#,0} kg"},
+        {"Name": "Burns", "Text": "{PerKm:0.##} kg a km"},
+        {"Name": "Range on full tanks", "Text": "{RangeKm:#,0} km"}
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=HitPoints",
+        "SizeM": ["=Round(1.4 * Size, 2)", "=Round(0.8 * Size, 2)", "=Round(0.7 * Size, 2)"],
+        "Material": "steel",
+        "FuelKg": "=FuelKg",
+        "FuelKgPerKm": "=Round(PerKm, 3)",
+        "HaulsKg": "=Round(HaulsKg, 0)",
+        "NeedsOxygenKPa": 12
+      },
+      "Presets": [
+        {"Name": "Attack helicopter", "Values": {"ShaftKw": 1200, "FuelKg": 700}},
+        {"Name": "Light helicopter", "Values": {"ShaftKw": 500, "FuelKg": 300}},
+        {"Name": "Heavy transport", "Values": {"ShaftKw": 4000, "FuelKg": 2500}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "rocket-engine",
+      "Name": "Rocket Engine",
+      "Kind": "Engine",
+      "Description": "Propellant tanks and pumps for lift thrusters. It needs no air and flies anywhere, not far, and best where gravity is low.",
+      "Properties": [
+        {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "What it can feed to the thrusters. It has to hold up all of the aircraft; with too little it is slower, or does not get off the ground.", "Min": 15, "Max": 600, "Step": 5, "Default": 120, "Log": true},
+        {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 5000, "Log": true},
+        {"Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails, and weighs more.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1}
+      ],
+      "Formulas": {
+        "MassKg": "(100 + 3.3 * ThrustKn) * (1 + 0.4 * (Casing - 1)) + 0.04 * FuelKg",
+        "PerKm": "0.1333 * ThrustKn",
+        "HaulsKg": "102 * ThrustKn",
+        "Size": "Pow(0.5 * ThrustKn / 120 + 0.5 * FuelKg / 5000, 0.3333)",
+        "HitPoints": "Round(45 * Size * Casing, 0)",
+        "HaulsT": "HaulsKg / 1000",
+        "RangeKm": "FuelKg / PerKm",
+        "FuelM3": "FuelKg / 800"
+      },
+      "Checks": [
+        {"When": "HaulsKg < 500", "Text": "It is too weak for any aircraft."}
+      ],
+      "Stats": [
+        {"Name": "Thrust", "Text": "{ThrustKn:0} kN"},
+        {"Name": "Weight", "Text": "{MassKg:#,0} kg, without fuel"},
+        {"Name": "Carries", "Text": "up to {HaulsT:0.0} t in the air at full speed on Earth, fuel and load with it"},
+        {"Name": "Fuel", "Text": "{FuelKg:#,0} kg"},
+        {"Name": "Burns", "Text": "{PerKm:0.##} kg a km"},
+        {"Name": "Range on full tanks", "Text": "{RangeKm:#,0} km"}
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=HitPoints",
+        "SizeM": ["=Round(1.8 * Size, 2)", "=Round(1.6 * Size, 2)", "=Round(1.2 * Size, 2)"],
+        "Material": "steel",
+        "FuelKg": "=FuelKg",
+        "FuelKgPerKm": "=Round(PerKm, 3)",
+        "HaulsKg": "=Round(HaulsKg, 0)",
+        "NeedsOxygenKPa": 0
+      },
+      "Presets": [
+        {"Name": "Moon gunship", "Values": {"ThrustKn": 120, "FuelKg": 5000}},
+        {"Name": "Light hopper", "Values": {"ThrustKn": 40, "FuelKg": 1500}}
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-track",
+      "Name": "Track",
+      "Kind": "Fitting",
+      "Description": "A track on each side of the hull.",
+      "Properties": [
+        {"Id": "WidthPercent", "Name": "Track width", "Unit": "%", "Description": "A wider track spreads the weight and sinks in less on soft ground. It weighs more and makes the vehicle wider.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
+        {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 80, "Max": 125, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Wheels": "Count",
+        "Across": "WidthPercent / 100",
+        "Size": "WheelPercent / 100",
+        "LengthM": "BaseLengthM * (2 + Wheels * Size) / (2 + BaseWheels)",
+        "WidthM": "BaseWidthM * Across",
+        "HeightM": "BaseHeightM * (0.4 + 0.6 * Size)",
+        "WheelM": "BaseWheelM * Size",
+        "MassKg": "BaseMassKg * (0.15 + 0.4 * LengthM / BaseLengthM * Across + 0.45 * Wheels / BaseWheels * Size * Size)",
+        "BothKg": "2 * MassKg",
+        "HitPoints": "BaseHitPoints * (0.4 + 0.6 * Wheels / BaseWheels * Size)",
+        "WheelMm": "1000 * WheelM",
+        "WidthMm": "1000 * WidthM"
+      },
+      "Pair": {
+        "OldPair": 6,
+        "Further": 2,
+        "Least": 2,
+        "Most": 12,
+        "Text": "{Wheels:0} road wheels a side"
+      },
+      "Stats": [
+        {"Name": "Road wheels", "Text": "{Wheels:0} a side, {WheelMm:0} mm across"},
+        {"Name": "Track", "Text": "{LengthM:0.0} m long and {WidthMm:0} mm wide on each side"},
+        {"Name": "Weight", "Text": "{BothKg:#,0} kg, both sides together"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Round(HitPoints, 0)",
+        "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 3)", "=Round(HeightM, 3)"],
+        "Wheels": "=Wheels",
+        "WheelM": "=Round(WheelM, 3)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-wheel",
+      "Name": "Wheel",
+      "Kind": "Fitting",
+      "Description": "A wheel on each side of the hull.",
+      "Properties": [
+        {"Id": "WheelPercent", "Name": "Wheel size", "Unit": "%", "Description": "A larger wheel stands on more ground and takes more hits. It weighs more.", "Min": 70, "Max": 160, "Step": 5, "Default": 100},
+        {"Id": "TyrePercent", "Name": "Tyre width", "Unit": "%", "Description": "A wider tyre sinks in less on soft ground, and weighs more.", "Min": 70, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "WheelPercent / 100",
+        "Across": "TyrePercent / 100",
+        "WheelM": "BaseWheelM * Size",
+        "WheelMm": "1000 * WheelM",
+        "WidthM": "BaseWidthM * Across",
+        "WidthMm": "1000 * WidthM",
+        "MassKg": "BaseMassKg * Size * Size * (0.4 + 0.6 * Across)",
+        "BothKg": "2 * MassKg"
+      },
+      "Pair": {
+        "OldPair": 1,
+        "Each": true,
+        "Most": 6,
+        "Text": "a wheel on each side for every one"
+      },
+      "Stats": [{"Name": "Wheels", "Text": "{WheelMm:0} mm across, {WidthMm:0} mm wide"}, {"Name": "Weight", "Text": "{BothKg:#,0} kg for a pair"}],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=Round(WidthM, 3)", "=Round(BaseHeightM * Size, 2)"],
+        "WheelM": "=Round(WheelM, 3)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-axle",
+      "Name": "Axle",
+      "Kind": "Fitting",
+      "Description": "An axle under the hull with a wheel at each end. More axles share the weight.",
+      "Properties": [
+        {"Id": "WheelPercent", "Name": "Wheel size", "Unit": "%", "Description": "A larger wheel stands on more ground and takes more hits. It weighs more.", "Min": 80, "Max": 150, "Step": 5, "Default": 100},
+        {"Id": "TyrePercent", "Name": "Tyre width", "Unit": "%", "Description": "A wider tyre sinks in less on soft ground, and weighs more. At 200 % it is twin tyres.", "Min": 70, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "WheelPercent / 100",
+        "Across": "TyrePercent / 100",
+        "WheelM": "BaseWheelM * Size",
+        "WheelMm": "1000 * WheelM",
+        "TyreMm": "1000 * BaseWheelWideM * Across",
+        "MassKg": "BaseMassKg * (0.4 + 0.6 * Size * Size * (0.4 + 0.6 * Across))"
+      },
+      "Stats": [{"Name": "Wheels", "Text": "two, {WheelMm:0} mm across, {TyreMm:0} mm wide"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Round(BaseHitPoints * (0.5 + 0.5 * Size), 0)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=BaseWidthM", "=Round(BaseHeightM * (0.5 + 0.5 * Size), 2)"],
+        "WheelM": "=Round(WheelM, 3)",
+        "WheelWideM": "=Round(BaseWheelWideM * Across, 3)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-wing",
+      "Name": "Wing",
+      "Kind": "Fitting",
+      "Description": "One wing of an aircraft, set for all of them.",
+      "Properties": [
+        {"Id": "SpanPercent", "Name": "Span", "Unit": "%", "Description": "A longer wing lifts more and flies in thinner air. It is slower, and a long one is heavy for its size.", "Min": 60, "Max": 150, "Step": 5, "Default": 100},
+        {"Id": "ChordPercent", "Name": "Depth", "Unit": "%", "Description": "From its front edge to its rear edge. A deeper wing lifts more, and is slower.", "Min": 70, "Max": 140, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Span": "SpanPercent / 100",
+        "Chord": "ChordPercent / 100",
+        "Area": "Span * Chord",
+        "SpanM": "BaseWidthM * Span",
+        "ChordM": "BaseLengthM * Chord",
+        "AreaM2": "SpanM * ChordM",
+        "LiftKg": "BaseLiftKg * Area",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * Area * Sqrt(Span)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Area, 0 - 0.3)",
+        "SpeedKmh": "3.6 * SpeedMs",
+        "AirKgM3": "BaseLeastAirKgM3 / Area"
+      },
+      "Stats": [
+        {"Name": "Size", "Text": "{SpanM:0.0} m long, {ChordM:0.0} m deep, {AreaM2:0.0} m²"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Air", "Text": "needs {AirKgM3:0.##} kg/m³"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Area), 0)",
+        "SizeM": ["=Round(ChordM, 2)", "=Round(SpanM, 2)", "=BaseHeightM"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "LeastAirKgM3": "=Round(AirKgM3, 3)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-rotor",
+      "Name": "Rotor",
+      "Kind": "Fitting",
+      "Description": "A main rotor with its gearbox.",
+      "Properties": [
+        {"Id": "BladePercent", "Name": "Blade length", "Unit": "%", "Description": "Longer blades lift more. They are slower and heavier, and are seen from further away.", "Min": 60, "Max": 150, "Step": 5, "Default": 100},
+        {"Id": "Blades", "Name": "Number of blades", "Unit": "", "Description": "More blades lift more with the same length, and take more hits. They are heavier and a little slower.", "Min": 2, "Max": 6, "Step": 1, "Default": 4}
+      ],
+      "Formulas": {
+        "Size": "BladePercent / 100",
+        "More": "Blades / 4",
+        "BladeM": "BaseBladeM * Size",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.33) * Pow(More, 0.4)",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * Pow(Size, 1.7) * (0.6 + 0.4 * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.4) * Pow(More, 0 - 0.1)",
+        "SpeedKmh": "3.6 * SpeedMs"
+      },
+      "Stats": [
+        {"Name": "Blades", "Text": "{Blades:0}, {BladeM:0.0} m from hub to tip"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size * (0.8 + 0.2 * More), 0)",
+        "SizeM": ["=Round(BaseLengthM * Sqrt(Size), 2)", "=Round(BaseWidthM * Sqrt(Size), 2)", "=BaseHeightM"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)",
+        "BladeM": "=Round(BladeM, 2)",
+        "Blades": "=Blades"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-thruster",
+      "Name": "Thruster",
+      "Kind": "Fitting",
+      "Description": "A lift thruster, set for all of them.",
+      "Properties": [
+        {"Id": "ThrustPercent", "Name": "Thrust", "Unit": "%", "Description": "A stronger thruster lifts more, and is larger and heavier.", "Min": 50, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "ThrustPercent / 100",
+        "Side": "Pow(Size, 0.3333)",
+        "LiftKg": "BaseLiftKg * Size",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * Pow(Size, 1.1)"
+      },
+      "Stats": [{"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Side, 0)",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"],
+        "LiftKg": "=Round(LiftKg, 0)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-crew",
+      "Name": "Crew station",
+      "Kind": "Fitting",
+      "Description": "How the crew are at their posts, set for all of them. It changes the room that each takes, and nothing else.",
+      "Properties": [
+        {"Id": "Posture", "Name": "Posture", "Description": "Reclining is low and long, for a flat hull or a slim fuselage. Sitting is in between. Standing is short and tall: the hull or turret gets higher.", "Default": 1, "Options": ["Reclining", "Sitting", "Standing"]}
+      ],
+      "Formulas": {
+        "LengthM": "if(Posture = 0, 1.7, if(Posture = 2, 0.55, BaseLengthM))",
+        "HeightM": "if(Posture = 0, 0.95, if(Posture = 2, 1.85, BaseHeightM))"
+      },
+      "Stats": [{"Name": "Room", "Text": "{LengthM:0.00} m long, {BaseWidthM:0.00} m wide and {HeightM:0.00} m high, each"}],
+      "Component": {
+        "Posture": "=Posture",
+        "SizeM": ["=LengthM", "=BaseWidthM", "=HeightM"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-bench",
+      "Name": "Bench",
+      "Kind": "Fitting",
+      "Description": "A bench for soldiers who ride along, set for all of them.",
+      "Properties": [
+        {"Id": "Seats", "Name": "Seats", "Unit": "", "Description": "Soldiers on each bench. A longer bench makes the hull longer.", "Min": 2, "Max": 10, "Step": 1, "Default": 5}
+      ],
+      "Formulas": {
+        "LengthM": "BaseLengthM * Seats / BaseSeats",
+        "MassKg": "BaseMassKg * Seats / BaseSeats"
+      },
+      "Stats": [{"Name": "Seats", "Text": "{Seats:0} on each bench, {LengthM:0.0} m long"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "Seats": "=Seats",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Max(4, Round(BaseHitPoints * Seats / BaseSeats, 0))",
+        "SizeM": ["=Round(LengthM, 2)", "=BaseWidthM", "=BaseHeightM"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-supplies",
+      "Name": "Supplies",
+      "Kind": "Fitting",
+      "Description": "What a pack, rack or crate holds for others, set for all of them.",
+      "Properties": [
+        {"Id": "FillPercent", "Name": "Capacity", "Unit": "%", "Description": "More supply points in each. They weigh as much as they are worth.", "Min": 25, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "FillPercent / 100",
+        "Side": "Pow(Size, 0.3333)",
+        "Points": "Round(BaseSupplyPoints * Size, 0)",
+        "MassKg": "BaseMassKg * Points / BaseSupplyPoints"
+      },
+      "Stats": [{"Name": "Holds", "Text": "{Points:#,0} supply points each"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "SupplyPoints": "=Points",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=Round(BaseHitPoints * Side, 0)",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-ammunition",
+      "Name": "Ammunition",
+      "Kind": "Fitting",
+      "Description": "How many rounds a magazine, belt, box or rack holds, set for all of its kind.",
+      "Properties": [
+        {"Id": "FillPercent", "Name": "Capacity", "Unit": "%", "Description": "More rounds in each: heavier and larger, and more that can burn at one hit. Fewer let a small vehicle take several kinds.", "Min": 50, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Rounds": "Max(1, Round(BaseRounds * FillPercent / 100, 0))",
+        "Size": "Rounds / BaseRounds",
+        "MassKg": "BaseMassKg * Size"
+      },
+      "Stats": [{"Name": "Holds", "Text": "{Rounds:#,0} rounds each"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "Rounds": "=Rounds",
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=Round(BaseHitPoints * Pow(Size, 0.3333), 0)",
+        "SizeM": ["=Round(BaseLengthM * Pow(Size, 0.2), 2)", "=Round(BaseWidthM * Pow(Size, 0.4), 2)", "=Round(BaseHeightM * Pow(Size, 0.4), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-optics",
+      "Name": "Optics and sensors",
+      "Kind": "Fitting",
+      "Description": "What a unit looks through.",
+      "Properties": [
+        {"Id": "AperturePercent", "Name": "Aperture", "Unit": "%", "Description": "A larger lens or antenna sees further, and weighs more.", "Min": 50, "Max": 200, "Step": 5, "Default": 100},
+        {"Id": "Thermal", "Name": "Thermal channel", "Description": "Sees through more than half of ordinary smoke, though not through smoke that hides heat. It weighs a third more, and at least 2 kg.", "Toggle": true, "Default": 0}
+      ],
+      "Formulas": {
+        "Size": "AperturePercent / 100",
+        "Better": "Sqrt(Size)",
+        "Sees": "1 + (BaseSpotsShare - 1) * Better",
+        "SeesPercent": "100 * (Sees - 1)",
+        "SeesFromAir": "if(BaseAirSpotsShare > 1, 1 + (BaseAirSpotsShare - 1) * Better, BaseAirSpotsShare)",
+        "Through": "Max(BaseSmokeSeeThrough, if(Thermal != 0, 0.55, 0))",
+        "ThroughPercent": "100 * Through",
+        "OpticsKg": "BaseMassKg * Pow(Size, 1.3)",
+        "MassKg": "OpticsKg + if(Thermal != 0, Max(2, OpticsKg / 3), 0)",
+        "Side": "Pow(MassKg / BaseMassKg, 0.3333)"
+      },
+      "Stats": [
+        {"Name": "Spots", "Text": "{SeesPercent:0} % further than plain eyes"},
+        {"Name": "From the air", "Text": "{SeesFromAir:0.#} times as far", "When": "SeesFromAir > 1"},
+        {"Name": "Smoke", "Text": "sees through {ThroughPercent:0} % of ordinary smoke", "When": "Through > 0"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "SpotsShare": "=Round(Sees, 3)",
+        "AirSpotsShare": "=Round(SeesFromAir, 2)",
+        "SmokeSeeThrough": "=Through",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-dischargers",
+      "Name": "Smoke dischargers",
+      "Kind": "Fitting",
+      "Description": "Tubes on the outside of the hull.",
+      "Properties": [
+        {"Id": "Salvos", "Name": "Salvos", "Unit": "", "Description": "How many times it can hide itself in smoke before it is supplied again. Each has tubes of its own.", "Min": 1, "Max": 4, "Step": 1, "Default": 1}
+      ],
+      "Formulas": {
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Salvos)"
+      },
+      "Stats": [{"Name": "Hides itself", "Text": "{Salvos:0} times"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "SelfSmokeCharges": "=BaseSelfSmokeCharges * Salvos",
+        "MassKg": "=Round(MassKg, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-recovery",
+      "Name": "Recovery rig",
+      "Kind": "Fitting",
+      "Description": "Crane, winch and workshop.",
+      "Properties": [
+        {"Id": "SizePercent", "Name": "Size", "Unit": "%", "Description": "A larger crane and workshop look after more vehicles.", "Min": 50, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "SizePercent / 100",
+        "Side": "Pow(Size, 0.3333)",
+        "Skill": "BaseRepairSkill * Size",
+        "MassKg": "BaseMassKg * Pow(Size, 1.1)"
+      },
+      "Stats": [{"Name": "Mechanic", "Text": "for {Skill:0.#} vehicles"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "RepairSkill": "=Round(Skill, 2)",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Side, 0)",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-armour",
+      "Name": "Worn armour",
+      "Kind": "Fitting",
+      "Description": "What a soldier wears.",
+      "Properties": [
+        {"Id": "ThicknessPercent", "Name": "Thickness", "Unit": "%", "Description": "Thicker armour stops more and weighs more.", "Min": 60, "Max": 150, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Share": "ThicknessPercent / 100",
+        "MassKg": "BaseMassKg * Share"
+      },
+      "Stats": [{"Name": "Thickness", "Text": "{ThicknessPercent:0} % of the usual"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "LayerShare": "=Share",
+        "MassKg": "=Round(MassKg, 2)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-propeller",
+      "Name": "Propeller",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "Turned by a combustion engine, a gas turbine, an electric drive or a jet engine, it pulls an aircraft with wings along. One is on the nose, two are in front of the wings.",
+      "Properties": [
+        {"Id": "DiameterM", "Name": "Diameter", "Unit": "m", "Description": "A larger propeller makes more of a strong engine. It is heavier, and not made to go as fast.", "Min": 1, "Max": 5, "Step": 0.1, "Default": 3},
+        {"Id": "Blades", "Name": "Number of blades", "Unit": "", "Description": "More blades take up more power with the same diameter. They are heavier and a little slower.", "Min": 2, "Max": 6, "Step": 1, "Default": 3}
+      ],
+      "Formulas": {
+        "Size": "DiameterM / 3",
+        "More": "Blades / 3",
+        "ShaftKw": "BaseShaftKw * Pow(Size, 3) * Sqrt(More)",
+        "MassKg": "BaseMassKg * (0.35 + 0.65 * Pow(Size, 2.2) * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.25) * Pow(More, 0 - 0.05)",
+        "SpeedKmh": "3.6 * SpeedMs"
+      },
+      "Stats": [
+        {"Name": "Propeller", "Text": "{DiameterM:0.0} m across, {Blades:0} blades"},
+        {"Name": "Suits", "Text": "{ShaftKw:#,0} kW: it loses some of a stronger engine's pull, and adds a little to a weaker one's"},
+        {"Name": "Up to", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "SizeM": ["=Round(BaseLengthM * (0.4 + 0.6 * Size), 2)", "=DiameterM", "=DiameterM"],
+        "BladeM": "=DiameterM / 2",
+        "Blades": "=Blades",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-jet-exhaust",
+      "Name": "Jet exhaust",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "What a jet engine blows out of at the rear of an aircraft with wings. A gas turbine can too, with less thrust than a propeller would make of it.",
+      "Properties": [
+        {"Id": "WidthPercent", "Name": "Nozzle width", "Unit": "%", "Description": "A wide nozzle gives more thrust and burns less, and the aircraft is slower. A narrow one is fast and thirsty.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
+        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true}
+      ],
+      "Formulas": {
+        "Wide": "WidthPercent / 100",
+        "ThrustShare": "Pow(Wide, 0.3) * if(Afterburner != 0, 1.4, 1)",
+        "SpeedShare": "Pow(Wide, 0 - 0.2) * if(Afterburner != 0, 1.15, 1)",
+        "FuelShare": "Pow(Wide, 0 - 0.4) * if(Afterburner != 0, 1.8, 1)",
+        "ThrustPercent": "100 * ThrustShare",
+        "SpeedPercent": "100 * SpeedShare",
+        "FuelPercent": "100 * FuelShare",
+        "MassKg": "BaseMassKg + 200 * Max(0, Wide - 1) + if(Afterburner != 0, 150, 0)"
+      },
+      "Stats": [
+        {"Name": "Thrust", "Text": "{ThrustPercent:0} % of the engine's own"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of what its wings are made for"},
+        {"Name": "Burns", "Text": "{FuelPercent:0} % of what the engine does"},
+        {"Name": "Weight", "When": "MassKg > 0", "Text": "{MassKg:#,0.#} kg more than a plain one"},
+        {"Name": "Weight", "When": "MassKg = 0", "Text": "already in the weight of the engine"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "SizeM": ["=Round(BaseLengthM * if(Afterburner != 0, 2.1, 1), 2)", "=Round(BaseWidthM * Wide, 2)", "=Round(BaseHeightM * Wide, 2)"],
+        "ThrustShare": "=ThrustShare",
+        "SpeedShare": "=SpeedShare",
+        "FuelShare": "=FuelShare",
+        "NozzleShare": "=Wide",
+        "Afterburner": "=Afterburner != 0",
+        "SpottedShare": "=if(Afterburner != 0, 1.1, 1)"
+      }
+    }
+  }
+]

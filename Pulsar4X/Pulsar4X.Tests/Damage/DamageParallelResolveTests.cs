@@ -42,10 +42,10 @@ public class DamageParallelResolveTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
     }
 
     [SetUp]
@@ -89,7 +89,7 @@ public class DamageParallelResolveTests
         _game.Damage.ResetEngines();
 
         var targets = Enumerable.Range(0, ships).Select(i => ShipFactory.CreateShip(_design, _faction, _planet, $"Parallel {i}")).ToList();
-        targets[0].Manager.RNG = new Random(4242);
+        targets[0].Manager!.RNG = new Random(4242);
         var queue = _game.Damage.BeginQueue();
         var reported = new List<string>();
         foreach (var direction in new[] { new Vector3(1, 0, 0), new Vector3(0, 1, 0) })

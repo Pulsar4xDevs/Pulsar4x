@@ -44,13 +44,13 @@ namespace Pulsar4X.Client
 
             if (enable && !_isEnabled)
             {
-                if (!state.SelectedSysMapRender.SelectedEntityExtras.Contains(_debugWidget))
+                if (!state.SelectedSysMapRender!.SelectedEntityExtras.Contains(_debugWidget))
                     state.SelectedSysMapRender.SelectedEntityExtras.Add(_debugWidget);
                 _isEnabled = true;
             }
             else if (!enable && _isEnabled)
             {
-                if (state.SelectedSysMapRender.SelectedEntityExtras.Contains(_debugWidget))
+                if (state.SelectedSysMapRender!.SelectedEntityExtras.Contains(_debugWidget))
                     state.SelectedSysMapRender.SelectedEntityExtras.Remove(_debugWidget);
                 _isEnabled = false;
             }

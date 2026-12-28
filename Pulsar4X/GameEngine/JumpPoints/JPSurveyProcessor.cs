@@ -42,13 +42,13 @@ public class JPSurveyProcessor : IHotloopProcessor
             }
 
             // Make sure the surveyor is within distance of the target
-            var distance =  MoveMath.GetDistanceBetween(entity, jpSurveyableDB.OwningEntity);
+            var distance =  MoveMath.GetDistanceBetween(entity, jpSurveyableDB.OwningEntity!);
             if (distance < 100000) // FIXME: needs to be an attribute of the JPSurveyAbilityDB
             {
                 uint rate = Pulsar4X.Ships.ShipCrew.ScaleSurvey(entity, CommanderSkills.SurveyRate(jpSurveyAbilityDB.Speed, entity), grav: true);
                 if (rate >= jpSurveyableDB.SurveyPointsRemaining[entity.FactionOwnerID])
                 {
-                    RollToDiscoverJumpPoint(entity.StarSysDateTime, entity, jpSurveyableDB.OwningEntity);
+                    RollToDiscoverJumpPoint(entity.StarSysDateTime, entity, jpSurveyableDB.OwningEntity!);
                     MarkSurveyAsComplete(jpSurveyableDB, entity, entity.StarSysDateTime);
                 }
                 else
@@ -65,7 +65,7 @@ public class JPSurveyProcessor : IHotloopProcessor
 
         foreach (var db in surveyors)
         {
-            ProcessEntity(db.OwningEntity, deltaSeconds);
+            ProcessEntity(db.OwningEntity!, deltaSeconds);
         }
 
         return surveyors.Count;
@@ -144,7 +144,7 @@ public class JPSurveyProcessor : IHotloopProcessor
             .OrderBy(db => db.TargetStarId ?? int.MaxValue)
             .ToList();
         foreach (var jp in assigned)
-            JumpPointReveal.Grant(game, factionId, jp.OwningEntity, atDateTime);
+            JumpPointReveal.Grant(game, factionId, jp.OwningEntity!, atDateTime);
 
         bool allFound = manager.GetAllDataBlobsOfType<JumpPointDB>().All(db => db.IsDiscovered.Contains(factionId));
         if (!allFound) return;

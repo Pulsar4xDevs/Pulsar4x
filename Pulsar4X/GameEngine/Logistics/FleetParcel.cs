@@ -33,7 +33,7 @@ static class FleetParcel
             Dest = dest;
         }
         public bool Equals(PairKey other) => Source == other.Source && Dest == other.Dest && Cargo == other.Cargo;
-        public override bool Equals(object obj) => obj is PairKey other && Equals(other);
+        public override bool Equals(object? obj) => obj is PairKey other && Equals(other);
         public override int GetHashCode() => HashCode.Combine(Cargo, Source, Dest);
     }
 
@@ -113,8 +113,8 @@ static class FleetParcel
         var taken = new HashSet<PairKey>(claimed);
         while (free.Count > 0)
         {
-            Entity bestShip = null;
-            Pair bestPair = null;
+            Entity? bestShip = null;
+            Pair? bestPair = null;
             double bestScore = 0;
             double bestDist = double.MaxValue;
             foreach (var ship in free)
@@ -157,16 +157,21 @@ static class FleetParcel
         Dictionary<PairKey, long> claimed, List<(Entity, Goal)> subGoals)
     {
         var blocked = new HashSet<PairKey>();
+        var now = fleet.StarSysDateTime;
+        // A route the player named is flown whatever the fleet remembers.
+        bool named = MarketRun.HasRoute(goal);
         while (free.Count > 0)
         {
-            Pair best = null;
-            long bestUnits = 0;
+            Pair? best = null;
+            double bestUnits = 0;
             double bestDist = double.MaxValue;
             foreach (var pair in FreightPairs(markets, HubOf(goal)))
             {
                 if (blocked.Contains(pair.Key))
                     continue;
-                long remaining = Remaining(fleet, pair, claimed);
+                if (!named && GoalMemory.AvoidsRoute(fleet, pair.Source.Id, pair.Dest.Id, pair.Cargo, now))
+                    continue;
+                double remaining = Remaining(fleet, pair, claimed) * GoalMemory.RouteFactor(fleet, pair.Source, pair.Dest, pair.Cargo, now);
                 if (remaining <= 0)
                     continue;
                 double dist = MarketRun.DistanceMeters(pair.Source, pair.Dest);
@@ -184,7 +189,7 @@ static class FleetParcel
             if (best == null)
                 break;
 
-            Entity ship = Closest(free, best);
+            Entity? ship = Closest(free, best);
             if (ship == null)
             {
                 blocked.Add(best.Key);
@@ -392,7 +397,11 @@ static class FleetParcel
         if (!MarketBook.TryGet(pair.Source, pair.Cargo, out var sell)
             || !MarketBook.TryGet(pair.Dest, pair.Cargo, out var buy))
             return 0;
-        return (double)(buy.Bid - sell.Ask) - Hours(ship, pair.Source, pair.Dest);
+        var now = ship.StarSysDateTime;
+        if (GoalMemory.AvoidsRoute(ship, pair.Source.Id, pair.Dest.Id, pair.Cargo, now))
+            return 0;
+        return ((double)(buy.Bid - sell.Ask) - Hours(ship, pair.Source, pair.Dest))
+            * GoalMemory.RouteFactor(ship, pair.Source, pair.Dest, pair.Cargo, now);
     }
 
     static double Hours(Entity ship, Entity source, Entity dest)
@@ -443,13 +452,14 @@ static class FleetParcel
         return Math.Max(0, store.GetFreeUnitSpace(good));
     }
 
-    static Entity Closest(List<Entity> free, Pair pair)
+    static Entity? Closest(List<Entity> free, Pair pair)
     {
-        Entity best = null;
+        Entity? best = null;
         double bestDist = double.MaxValue;
         foreach (var ship in free)
         {
-            if (FreeSpace(ship, pair.Cargo) <= 0)
+            if (FreeSpace(ship, pair.Cargo) <= 0
+                || GoalMemory.AvoidsRoute(ship, pair.Source.Id, pair.Dest.Id, pair.Cargo, ship.StarSysDateTime))
                 continue;
             double dist = MarketRun.DistanceMeters(ship, pair.Source);
             if (best == null || dist < bestDist || (dist == bestDist && ship.Id < best.Id))
@@ -493,14 +503,14 @@ static class FleetParcel
         return false;
     }
 
-    static Goal OurGoal(Entity ship, Goal parent)
+    static Goal? OurGoal(Entity ship, Goal parent)
     {
         if (!ship.TryGetDataBlob<GoalsDB>(out var goals) || goals.ActiveGoal == null)
             return null;
         return goals.ActiveGoal.ParentGoalId == parent.Id ? goals.ActiveGoal : null;
     }
 
-    static bool TryGetFleetTanker(FleetDB fleetDB, out Entity tanker)
+    static bool TryGetFleetTanker(FleetDB fleetDB, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Entity? tanker)
     {
         tanker = null;
         foreach (var child in fleetDB.Children)

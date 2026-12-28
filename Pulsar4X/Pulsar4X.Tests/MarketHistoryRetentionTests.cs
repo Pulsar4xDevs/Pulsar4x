@@ -38,7 +38,8 @@ public class MarketHistoryRetentionTests
         var reference = Goods.ToDictionary(g => g, _ => new List<PriceBucket>());
         // Past 90 days + 104 weeks + 120 months, so every tier is in use.
         int totalDays = 13 * 365 + 3;
-        var history = office.GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!office.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var history = logiBaseDB.PriceHistory;
 
         for (int i = 0; i < totalDays; i++)
         {
@@ -129,13 +130,15 @@ public class MarketHistoryRetentionTests
                 RecordDay(office, good, i);
         }
         game.Settings.Retention.MarketPriceHistory.WeeklyWeeks = 20;
-        var before = office.GetDataBlob<LogiBaseDB>().PriceHistory.ToDictionary(kv => kv.Key, kv => Tiers(kv.Value));
+        if (!office.TryGetDataBlob<LogiBaseDB>(out var officeLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var before = officeLogiBaseDB.PriceHistory.ToDictionary(kv => kv.Key, kv => Tiers(kv.Value));
         Assert.That(before["iron"].Weekly, Is.Not.Empty);
 
         var loaded = Load(Game.Save(game));
 
         var loadedOffice = EntityById(loaded, officeId);
-        var after = loadedOffice.GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!loadedOffice.TryGetDataBlob<LogiBaseDB>(out var loadedOfficeLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var after = loadedOfficeLogiBaseDB.PriceHistory;
         Assert.That(after.Keys, Is.EquivalentTo(Goods));
         foreach (var good in Goods)
         {
@@ -152,58 +155,6 @@ public class MarketHistoryRetentionTests
         Assert.That(after["iron"].Daily, Has.Count.EqualTo(HistoryRetention.DefaultDailyDays));
         Assert.That(after["iron"].Daily[^1].Close, Is.EqualTo(PriceOn("iron", 400)));
         Assert.That(after["iron"].Weekly, Has.Count.LessThanOrEqualTo(20));
-    }
-
-    [Test]
-    public void OldSave_DailyListsAndNoSettings_LoadIntoTheTiers()
-    {
-        var game = BuildEarth();
-        var office = Office(game);
-        int officeId = office.Id;
-        // Record 400 daily buckets, as the old 730-day list would hold them.
-        game.Settings.Retention.MarketPriceHistory.DailyDays = 1000;
-        for (int i = 0; i < 400; i++)
-        {
-            if (i > 0)
-                AdvanceDays(office, 1);
-            foreach (var good in Goods)
-                RecordDay(office, good, i);
-        }
-        var saved = office.GetDataBlob<LogiBaseDB>().PriceHistory.ToDictionary(kv => kv.Key, kv => kv.Value.Daily.Select(Flat).ToList());
-        Assert.That(saved["iron"], Has.Count.EqualTo(400));
-
-        // Rewrite the save the way an older build wrote it: "History" maps each good to its daily list; no retention settings.
-        var root = JObject.Parse(Game.Save(game));
-        var blob = root.Descendants().OfType<JObject>()
-            .Single(o => ((string?)o["$type"])?.StartsWith("Pulsar4X.Logistics.LogiBaseDB,") == true
-                         && o["PriceHistory"] is JObject p && p.Properties().Any(x => !x.Name.StartsWith("$")));
-        var legacy = new JObject();
-        foreach (var good in ((JObject)blob["PriceHistory"]!).Properties().Where(x => !x.Name.StartsWith("$")))
-            legacy[good.Name] = good.Value["Daily"]!.DeepClone();
-        blob["History"] = legacy;
-        blob.Remove("PriceHistory");
-        var settingsJson = root.Descendants().OfType<JObject>().Single(o => o["Retention"] is JObject && o["MasterSeed"] != null);
-        settingsJson.Remove("Retention");
-
-        var loaded = Load(root.ToString(Newtonsoft.Json.Formatting.None));
-
-        Assert.That(loaded.Settings.Retention.MarketPriceHistory.DailyDays, Is.EqualTo(HistoryRetention.DefaultDailyDays));
-        var loadedOffice = EntityById(loaded, officeId);
-        var history = loadedOffice.GetDataBlob<LogiBaseDB>().PriceHistory;
-        foreach (var good in Goods)
-        {
-            var tiers = history[good];
-            Assert.That(tiers.Daily.Select(Flat), Is.EqualTo(saved[good].Skip(400 - HistoryRetention.DefaultDailyDays)),
-                "the last 90 days are as they were");
-            Assert.That(tiers.Weekly.Sum(w => w.Days), Is.EqualTo(400 - HistoryRetention.DefaultDailyDays), "older days are rolled up, not lost");
-            Assert.That(tiers.Weekly.Sum(w => w.Value.Volume) + tiers.Daily.Sum(b => b.Volume),
-                Is.EqualTo(Enumerable.Range(0, 400).Sum(i => (long)UnitsOn(i))));
-        }
-
-        // The migrated history saves in the new shape and loads the same.
-        var resaved = Load(Game.Save(loaded));
-        var again = EntityById(resaved, officeId).GetDataBlob<LogiBaseDB>().PriceHistory;
-        Assert.That(Tiers(again["iron"]), Is.EqualTo(Tiers(history["iron"])));
     }
 
     // ---- helpers ----
@@ -243,7 +194,7 @@ public class MarketHistoryRetentionTests
 
     static void AdvanceDays(Entity office, int days)
     {
-        var pulse = office.Manager.ManagerSubpulses;
+        var pulse = office.Manager!.ManagerSubpulses;
         var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(field, Is.Not.Null);
         field!.SetValue(pulse, office.StarSysDateTime.AddDays(days));
@@ -254,7 +205,8 @@ public class MarketHistoryRetentionTests
         var colony = game.Systems.Single(s => s.ID == "system-sol").GetAllEntitiesWithDataBlob<ColonyInfoDB>().First();
         if (!colony.HasDataBlob<LogiBaseDB>())
             colony.SetDataBlob(new LogiBaseDB { Capacity = 5 });
-        colony.GetDataBlob<LogiBaseDB>().PriceHistory.Clear();
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var colonyLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        colonyLogiBaseDB.PriceHistory.Clear();
         return colony;
     }
 

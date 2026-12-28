@@ -38,6 +38,11 @@ public class CommsMessage
     /// <summary>A message posted with a key already on the faction is not posted again.</summary>
     [JsonProperty] public string? DedupeKey { get; internal set; }
 
+    /// <summary>
+    /// The client lists the message under NEEDS YOU until it is acknowledged (a colony administrator's storage warning).
+    /// </summary>
+    [JsonProperty] public bool NeedsYou { get; internal set; }
+
     [JsonProperty] public bool Read { get; internal set; }
     [JsonProperty] public bool Dismissed { get; internal set; }
 
@@ -61,6 +66,7 @@ public class CommsMessage
         TutorialStepId = other.TutorialStepId;
         ActionHint = other.ActionHint;
         DedupeKey = other.DedupeKey;
+        NeedsYou = other.NeedsYou;
         Read = other.Read;
         Dismissed = other.Dismissed;
     }
@@ -84,6 +90,11 @@ public class FactionCommsDB : BaseDataBlob
     [JsonProperty] public int TutorialStepIndex { get; internal set; }
     /// <summary>When the running step was posted; a <see cref="TutorialTrigger.TimeAdvanced"/> step finishes once the clock passes it.</summary>
     [JsonProperty] public DateTime TutorialStepPostedOn { get; internal set; }
+    /// <summary>
+    /// The running step's engine trigger was already met when it was posted (the design step, when the faction already has
+    /// a cargo design but no ship that carries). Such a step waits for Next, so its message does not flash past.
+    /// </summary>
+    [JsonProperty] public bool TutorialStepMetWhenPosted { get; internal set; }
 
     public FactionCommsDB() { }
 
@@ -94,6 +105,7 @@ public class FactionCommsDB : BaseDataBlob
         TutorialState = other.TutorialState;
         TutorialStepIndex = other.TutorialStepIndex;
         TutorialStepPostedOn = other.TutorialStepPostedOn;
+        TutorialStepMetWhenPosted = other.TutorialStepMetWhenPosted;
     }
 
     public override object Clone() => new FactionCommsDB(this);

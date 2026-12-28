@@ -74,10 +74,6 @@ public class MoveInConstructionQueueToIndexOrder : EntityAction
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(_colonyEntity);
     }
 
-    internal override bool IsFinished()
-    {
-        return true;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

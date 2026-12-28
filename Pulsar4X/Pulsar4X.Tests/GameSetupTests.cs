@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -17,7 +18,8 @@ public class GameSetupTests
         var created = GameSetup.NewFromScenario("Data", scenario, 12345);
         var game = created.Game;
         Assert.That(game.LocalHumanFactionId, Is.EqualTo(created.Faction.Id));
-        Assert.That(created.Faction.GetDataBlob<FactionInfoDB>().KnownSystems, Does.Contain(created.System.ID));
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.KnownSystems, Does.Contain(created.System.ID));
         Assert.That(GameSetup.HumanFaction(game, out var systemId), Is.SameAs(created.Faction));
         Assert.That(systemId, Is.EqualTo(created.System.ID));
 

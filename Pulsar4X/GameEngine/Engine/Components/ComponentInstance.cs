@@ -57,7 +57,8 @@ namespace Pulsar4X.Components
             internal set
             {
                 _parentEntity = value;
-                ParentInstances = ParentEntity.GetDataBlob<ComponentInstancesDB>();
+                if (!ParentEntity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                ParentInstances = componentInstancesDB;
             }
         }
         [JsonProperty]
@@ -104,6 +105,13 @@ namespace Pulsar4X.Components
         /// </summary>
         [JsonProperty]
         public string? SlotId { get; internal set; }
+
+        /// <summary>
+        /// Fluid tank selector: the UniqueID of the only fluid this tank stores, "" for Any, or null when never set (the
+        /// default: Any, or Waste Water for a treatment plant's holding basin). See <see cref="Pulsar4X.Storage.FluidTanks"/>.
+        /// </summary>
+        [JsonProperty]
+        public string? FluidTankGood { get; set; }
 
         [JsonProperty]
         private Dictionary<Type, ComponentAbilityState> _instanceAbilities = new Dictionary<Type, ComponentAbilityState>();

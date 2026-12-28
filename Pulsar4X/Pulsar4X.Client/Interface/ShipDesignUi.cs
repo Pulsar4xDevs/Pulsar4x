@@ -5,7 +5,7 @@ namespace Pulsar4X.Client;
 
 public readonly record struct CargoTypeCapacity(string TypeName, double Volume);
 
-public enum StatSection { Mass, Crew, Propulsion, Warp, Power, Cargo, Jump }
+public enum StatSection { Mass, Crew, Propulsion, Warp, Power, Cargo, Jump, Station }
 
 public readonly record struct StatSectionRows(StatSection Section, int Rows);
 
@@ -25,31 +25,8 @@ public static class ShipDesignUi
 {
     public const int NameBufferSize = 128;
 
-    public const string MoveRowTooltip = "Shift-click: move to top/bottom. Or drag the name; the line shows where it goes.";
-
     public static string DirtyName(string name, bool dirty)
         => dirty ? name + " *" : name;
-
-    /// <summary>
-    /// Moves the item at <paramref name="index"/> up or down. A one-step move swaps with the neighbour.
-    /// A jump (<paramref name="toEnd"/>) sends it to the start (up) or end (down). Returns false when
-    /// the index is already at that end, out of range, or the list has fewer than two items.
-    /// </summary>
-    public static bool MoveRow<T>(IList<T> list, int index, bool up, bool toEnd)
-    {
-        if (list == null) throw new ArgumentNullException(nameof(list));
-        if (index < 0 || index >= list.Count)
-            return false;
-        int target = up
-            ? (toEnd ? 0 : index - 1)
-            : (toEnd ? list.Count - 1 : index + 1);
-        if (target < 0 || target >= list.Count || target == index)
-            return false;
-        T item = list[index];
-        list.RemoveAt(index);
-        list.Insert(target, item);
-        return true;
-    }
 
     /// <summary>
     /// Drag-and-drop move: the item at <paramref name="from"/> ends up at index <paramref name="to"/>, the
@@ -184,13 +161,15 @@ public static class ShipDesignUi
     /// header). The counts must match the rows the designer draws for each section.
     /// </summary>
     public static IReadOnlyList<StatSectionRows> StatSections(bool hasEngine, bool hasFuel, bool hasWarp,
-        bool hasPower, int cargoTypeRows, bool hasJump = false)
+        bool hasPower, int cargoTypeRows, bool hasJump = false, bool station = false)
     {
         var sections = new List<StatSectionRows>
         {
             new(StatSection.Mass, 1),  // Mass
             new(StatSection.Crew, 2),  // Crew / Bunks, Officer slots
         };
+        if (station)
+            sections.Insert(1, new(StatSection.Station, 5)); // Structure, Industry load, Drydock slip, Zero-G lines, Transfer bays
         if (ShowNewtonian(hasEngine))
             sections.Add(new(StatSection.Propulsion, ShowFuel(hasFuel) ? 3 : 2)); // Thrust to Mass, Delta V, Fuel
         if (ShowWarp(hasWarp))
@@ -312,11 +291,4 @@ public static class ShipDesignUi
         rows.Sort((a, b) => string.Compare(a.TypeName, b.TypeName, StringComparison.OrdinalIgnoreCase));
         return rows;
     }
-
-    /// <summary>
-    /// Fixed width for the x / ^ / v action buttons so they are not clipped when
-    /// the Current Design pane is narrow.
-    /// </summary>
-    public static float ActionsColumnWidth(float buttonWidth, float itemSpacingX, float cellPaddingX)
-        => buttonWidth * 3f + itemSpacingX * 2f + cellPaddingX * 2f;
 }

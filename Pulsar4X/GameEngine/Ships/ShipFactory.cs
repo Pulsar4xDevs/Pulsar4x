@@ -29,7 +29,8 @@ namespace Pulsar4X.Ships
         public static Entity CreateShip(ShipDesign shipDesign, Entity ownerFaction, Entity parent, string? shipName = null)
         {
 
-            double distanceFromParent = parent.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double distanceFromParent = massVolumeDB.RadiusInM * 2;
             var pos = new Vector3(distanceFromParent, 0, 0);
             var orbit = OrbitDB.FromPosition(parent, pos, shipDesign.MassPerUnit, parent.StarSysDateTime);
             return CreateShip(shipDesign, ownerFaction, orbit, parent, shipName);
@@ -48,7 +49,8 @@ namespace Pulsar4X.Ships
         {
 
 
-            var distanceFromParent = parent.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var distanceFromParent = parentMassVolumeDB.RadiusInM * 2;
 
             var x = distanceFromParent * Math.Cos(angleRad);
             var y = distanceFromParent * Math.Sin(angleRad);
@@ -134,6 +136,12 @@ namespace Pulsar4X.Ships
                     ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(shipDesign.Components, row, n) });
             }
 
+            if (shipDesign.Station)
+            {
+                Stations.WorkBeforeCharging(ship);
+                ship.SetDataBlob(new SurfaceLinkDB());
+            }
+
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
             {
                 NewtonionMovementProcessor.UpdateNewtonThrustAbilityDB(ship);
@@ -161,8 +169,11 @@ namespace Pulsar4X.Ships
                 if (components[r].design.UniqueID == design.UniqueID)
                     k += components[r].count;
             }
-            return $"s{k}:{design.UniqueID}";
+            return SlotId(k, design);
         }
+
+        /// <summary>The slot id of copy number <paramref name="k"/> (from 0) of <paramref name="design"/> on a ship.</summary>
+        internal static string SlotId(int k, ComponentDesign design) => $"s{k}:{design.UniqueID}";
 
         public static void DestroyShip(Entity shipToDestroy)
         {
@@ -175,6 +186,9 @@ namespace Pulsar4X.Ships
 
             var game = shipToDestroy.Manager.Game;
             var faction = game.Factions[shipToDestroy.FactionOwnerID];
+
+            // A fight aboard ends with it
+            Pulsar4X.GroundCombat.ShipBoarding.ShipLost(shipToDestroy);
 
             // Remove the ship from its fleet
             if(faction.TryGetDataBlob<FleetDB>(out var fleetDB))
@@ -197,12 +211,12 @@ namespace Pulsar4X.Ships
             }
 
             // Kill any officers on board
-            // (currently just the commander)
-            // TODO: check for additional people on board (passengers, officers, scientists etc)
-            if(shipToDestroy.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)
-                && shipToDestroy.Manager.TryGetEntityById(shipInfoDB.CommanderID, out var commanderEntity))
+            // (the captain and the officers in the ship's other seats)
+            // TODO: check for additional people on board (passengers, scientists etc)
+            foreach (int officerId in GameEngine.People.OfficerSeatsDB.OfficersOn(shipToDestroy))
             {
-                CommanderFactory.DestroyCommander(commanderEntity);
+                if (shipToDestroy.Manager.TryGetGlobalEntityById(officerId, out var officer) && officer.IsValid)
+                    CommanderFactory.DestroyCommander(officer);
             }
 
 

@@ -61,7 +61,7 @@ public class MapZoomToSolSweepTests
             Assert.That(MapZoomTo.IsFinitePositive(fit), Is.True, Name(target));
             float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, ViewportShortSide);
             Assert.That(zoom, Is.Not.Null, Name(target));
-            Assert.That(zoom.Value, Is.GreaterThan((float)Camera.MinZoomLevel).Or.EqualTo((float)Camera.MinZoomLevel));
+            Assert.That(zoom!.Value, Is.GreaterThan((float)Camera.MinZoomLevel).Or.EqualTo((float)Camera.MinZoomLevel));
             Assert.That(zoom.Value, Is.LessThanOrEqualTo((float)Camera.MaxZoomLevel), Name(target));
             // Stars (and a body whose child system is wider than 1.5M km) zoom out
             // further; nothing Zoom-to-this's tighter than the local neighbourhood.

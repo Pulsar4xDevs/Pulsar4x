@@ -16,6 +16,7 @@ namespace Pulsar4X.Tests;
 /// TemplateId is not a loaded template, which used to go unnoticed.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ScenarioDesignValidationTests
 {
     private static ScenarioDesignCatalog Catalog() => new ()

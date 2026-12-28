@@ -30,8 +30,8 @@ public static class EarthImpactSlice
     public const double CrustRealM = 25000;
 
     /// <summary>
-    /// Real metres of sea over the impact point <paramref name="up"/> (a unit direction from the target's centre, the frame the
-    /// impact cinematic uses) on the target's generated surface; 0 on land; <see cref="OceanRealM"/> when the target has no surface.
+    /// Real metres of sea over the impact point <paramref name="up"/> (a unit direction from the target's centre on its turned
+    /// surface, <see cref="Pulsar4X.Galaxy.BodyOrientation.SurfaceUp"/>) on the target's generated surface; 0 on land; <see cref="OceanRealM"/> when the target has no surface.
     /// </summary>
     public static double OceanAt(Pulsar4X.Api.Surfaces.BodySurface? surface, Vec3d up)
         => surface == null ? OceanRealM : surface.SampleAt(up.X, up.Y, up.Z).WaterDepthM;

@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -67,6 +68,7 @@ public static class TutorialTargets
 public static class TutorialHighlight
 {
     static string? _stepId;
+    static string? _path;
     static List<string[]> _levels = new();
     static HashSet<string> _drawn = new();
     static HashSet<string> _drawnLast = new();
@@ -75,9 +77,13 @@ public static class TutorialHighlight
     static Dictionary<string, Vector2> _litCentres = new();
     static Dictionary<string, Vector2> _litCentresLast = new();
     static int _frame = -1;
+    static float? _pendingScrollY;
 
     /// <summary>True when the running step has targets; buttons skip building their ids otherwise.</summary>
     public static bool On => _levels.Count > 0;
+
+    /// <summary>True when <paramref name="id"/> is on the running step's path: a list that hides rows can show this one.</summary>
+    public static bool Targets(string id) => _levels.Any(level => Array.IndexOf(level, id) >= 0);
 
     /// <summary>A final target was clicked since this step's targets were set.</summary>
     public static bool FinalClicked { get; private set; }
@@ -86,11 +92,14 @@ public static class TutorialHighlight
     public static void SetTargets(string? stepId, string? path)
     {
         NewFrame();
-        if (stepId == _stepId)
+        if (stepId == _stepId && path == _path)
             return;
+        // The same step with other targets (edited, or its line or ship changed) keeps a click already made.
+        if (stepId != _stepId)
+            FinalClicked = false;
         _stepId = stepId;
+        _path = path;
         _levels = TutorialTargets.Parse(path);
-        FinalClicked = false;
         _scrolledTo.Clear();
         _drawn.Clear();
         _drawnLast.Clear();
@@ -112,9 +121,18 @@ public static class TutorialHighlight
         _drawn.Add(id);
         if (!_lit.Contains(id))
             return;
-        // A target scrolled out of its list (the selector under an entity card, a long job form) is brought into view once.
-        if (!ImGui.IsItemVisible() && _scrolledTo.Add(id))
+        // A target scrolled out of its list (the selector under an entity card, a long job form), or cut by its edge, is
+        // brought into view once.
+        var viewport = ImGui.GetMainViewport();
+        var winMin = Vector2.Max(ImGui.GetWindowPos(), viewport.WorkPos);
+        var winMax = Vector2.Min(ImGui.GetWindowPos() + ImGui.GetWindowSize(), viewport.WorkPos + viewport.WorkSize);
+        bool cut = ImGui.GetItemRectMin().Y < winMin.Y || ImGui.GetItemRectMax().Y > winMax.Y;
+        if ((!ImGui.IsItemVisible() || cut) && _scrolledTo.Add(id))
+        {
             ImGui.SetScrollHereY(0.5f);
+            // A card does not scroll: the window it sits in does, when the card ends (Kit.EndCard).
+            _pendingScrollY = (ImGui.GetItemRectMin().Y + ImGui.GetItemRectMax().Y) * 0.5f;
+        }
 
         var min = ImGui.GetItemRectMin() - new Vector2(3f, 3f);
         var max = ImGui.GetItemRectMax() + new Vector2(3f, 3f);
@@ -128,8 +146,24 @@ public static class TutorialHighlight
         drawList.AddRect(min, max, colour, 4f, ImDrawFlags.None, 2.5f);
         drawList.PopClipRect();
 
-        if (ImGui.IsItemClicked() && TutorialTargets.IsFinal(_levels, id))
+        // On the release, not the press: the next briefing takes focus, and a button pressed but not yet released would
+        // lose its click.
+        if (ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)
+            && TutorialTargets.IsFinal(_levels, id))
             FinalClicked = true;
+    }
+
+    /// <summary>
+    /// Called as a card (a child that does not scroll) ends: when a target inside it asked to be brought into view, the
+    /// window the card sits in scrolls to put it in the middle.
+    /// </summary>
+    public static void ApplyPendingScroll()
+    {
+        if (_pendingScrollY is not { } y || ImGui.GetScrollMaxY() <= 0)
+            return;
+        _pendingScrollY = null;
+        float middle = ImGui.GetWindowPos().Y + ImGui.GetWindowSize().Y * 0.5f;
+        ImGui.SetScrollY(Math.Clamp(ImGui.GetScrollY() + y - middle, 0, ImGui.GetScrollMaxY()));
     }
 
     /// <summary>

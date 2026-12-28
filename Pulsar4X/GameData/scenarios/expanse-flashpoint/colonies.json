@@ -11,6 +11,26 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-5000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure",
           "Amount": 10
         },
@@ -27,7 +47,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -49,8 +69,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 720000
         },
         {
           "Id": "consumer-goods",
@@ -74,7 +138,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 2400000
         },
         {
           "Id": "methalox",
@@ -83,11 +147,15 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse",
+        "default-design-water-works-site",
+        "default-design-farm-site",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
         "default-design-spaceport",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",
@@ -124,7 +192,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-5000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",
@@ -186,6 +255,26 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse-luna",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-harvester",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-15000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure-mars",
           "Amount": 20
         },
@@ -198,7 +287,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -220,8 +309,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 360000
         },
         {
           "Id": "consumer-goods",
@@ -245,7 +378,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 7200000
         },
         {
           "Id": "methalox",
@@ -254,10 +387,14 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse-luna",
+        "default-design-ice-harvester",
+        "default-design-farm-small",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure-mars",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",
@@ -294,7 +431,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-15000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",
@@ -356,6 +494,26 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse-luna",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-harvester",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure-ceres",
           "Amount": 10
         },
@@ -368,7 +526,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -390,8 +548,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 180000
         },
         {
           "Id": "consumer-goods",
@@ -415,7 +617,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 3600000
         },
         {
           "Id": "methalox",
@@ -424,10 +626,14 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse-luna",
+        "default-design-ice-harvester",
+        "default-design-farm-small",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure-ceres",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",
@@ -464,7 +670,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-8000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",

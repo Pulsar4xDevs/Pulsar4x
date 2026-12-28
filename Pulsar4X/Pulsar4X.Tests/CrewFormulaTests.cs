@@ -24,13 +24,14 @@ namespace Pulsar4X.Tests;
 /// counts every copy of a part.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class CrewFormulaTests
 {
     Game _game = null!;
     Entity _faction = null!;
     int _designs;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionDataStore Data => Info.Data;
 
     [SetUp]
@@ -181,13 +182,16 @@ public class CrewFormulaTests
         var seen = new HashSet<string>();
         var crew = new Dictionary<string, int>();
         foreach (var faction in game.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()))
-        foreach (var design in faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.OrderBy(d => d.Name))
+        {
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            foreach (var design in factionFactionInfoDB.ShipDesigns.Values.OrderBy(d => d.Name))
         {
             if (!seen.Add(design.UniqueID))
                 continue;
             crew[design.Name] = design.CrewReq;
             int partCrew = ShipCrew.PartCrew(design.Components);
-            TestContext.Out.WriteLine($"{design.Name} ({faction.GetDataBlob<NameDB>().DefaultName}): crew {design.CrewReq}, credits {design.CreditCost} = "
+            if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{design.Name} ({nameDB.DefaultName}): crew {design.CrewReq}, credits {design.CreditCost} = "
                 + string.Join(" + ", design.Components.Where(c => c.design.CrewReq > 0).Select(c => $"{c.design.Name} {c.design.CrewReq}x{c.count}")));
             Assert.That(design.CrewReq, Is.EqualTo(design.NeedsCaptain ? partCrew : 0), design.Name);
             Assert.That(partCrew, Is.EqualTo(design.Components.Sum(c => c.design.CrewReq * c.count)), design.Name);
@@ -199,6 +203,7 @@ public class CrewFormulaTests
             foreach (var (part, _) in design.Components)
                 Assert.That(part.CrewReq, Is.InRange(0, 20), design.Name + ": " + part.Name);
         }
+        }
         Assert.That(crew, Is.Not.Empty);
 
         if (scenario.EndsWith("WarpTechStart"))
@@ -206,9 +211,9 @@ public class CrewFormulaTests
             // Lower again since the crew sanity pass (2026-12-12): warp drive, reactor, sensor and fire control
             // crew follow 0.01 x mass^0.7, 0.02 x mass^0.6 and 0.05 x mass^0.6 (docs/plans/damage-crew-requirements-notes.md).
             Assert.That(crew["Sanctum Adroit Gunship"], Is.EqualTo(16), "was 20,365, then 28, then 21 before the Thermal Sensor T10, then 22 before the four-slider EMaser (crew 5 to 2 a laser)");
-            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(39), "was 20,454, then 51, then 44 before the T10, then 45 before the four-slider EMaser");
-            Assert.That(crew["Surveyor"], Is.EqualTo(33), "was 103, then 36, then 32 before the T10");
-            Assert.That(crew["Colony Ship"], Is.EqualTo(34), "was 126, then 43, then 37 before the shuttlebay rework (4 Standard shuttles: crew 2, was 5)");
+            Assert.That(crew["Ob'enn Dropship"], Is.EqualTo(38), "was 20,454, then 51, then 44 before the T10, then 45 before the four-slider EMaser, then 39 before the Command Room's seat formula (Fleet Command Bridge crew 1, was 2)");
+            Assert.That(crew["Surveyor"], Is.EqualTo(32), "was 103, then 36, then 32 before the T10, then 33 before the Command Room's seat formula");
+            Assert.That(crew["Colony Ship"], Is.EqualTo(33), "was 126, then 43, then 37 before the shuttlebay rework (4 Standard shuttles: crew 2, was 5), then 34 before the two-tier warp resize (880 kg drive: crew 1, was 2)");
         }
     }
 

@@ -30,6 +30,22 @@ namespace Pulsar4X.Blueprints
 		public WeightedList<SpectralType> StarTypeDistributionForFakeStars { get; set; }
 
 		/// <summary>
+		/// Subgiants, giants and supergiants. Once a star's spectral type is rolled, each entry of that type takes its chance of
+		/// it; what is left is main sequence. Their ranges replace the ones by spectral type below.
+		/// </summary>
+		public List<EvolvedStarBlueprint> EvolvedStars { get; set; } = new();
+
+		/// <summary>
+		/// The share (0 to 1) of generated neutron stars whose beam sweeps the system: pulsars.
+		/// </summary>
+		public double PulsarChance { get; set; } = 0.6;
+
+		/// <summary>
+		/// The chance (0 to 1) that a black hole with no star close enough to feed it still has an accretion disk.
+		/// </summary>
+		public double BlackHoleAccretionChance { get; set; } = 0.1;
+
+		/// <summary>
 		/// This Dictionary holds the minium and maximum radius values (in AU) for a Star given its spectral type.
 		/// @note Do Not Modify these values as they are based on SCIENCE!!! See: http://en.wikipedia.org/wiki/Stellar_classification
 		/// </summary>
@@ -43,6 +59,7 @@ namespace Pulsar4X.Blueprints
 
 		/// <summary>
 		/// This Dictionary holds the minium and maximum Luminosity (in Solar luminosity, i.e. Sol = 1). values for a Star given its spectral type.
+		/// Main-sequence types only (O to M): any other star's luminosity follows from its radius and temperature.
 		/// @note Do Not Modify these values as they are based on SCIENCE!!! See: http://en.wikipedia.org/wiki/Stellar_classification
 		/// </summary>
 		public Dictionary<SpectralType, MinMaxStruct> StarLuminosityBySpectralType { get; set; }

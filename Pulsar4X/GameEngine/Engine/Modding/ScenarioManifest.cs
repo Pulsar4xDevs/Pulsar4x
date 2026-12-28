@@ -43,15 +43,15 @@ namespace Pulsar4X.Modding
         public class ScenarioStart
         {
             public string Species { get; set; }
-            public string Colony { get; set; }
-            public string System { get; set; }
-            public string Body { get; set; }
-            public string Theme { get; set; }
+            public string? Colony { get; set; }
+            public string? System { get; set; }
+            public string? Body { get; set; }
+            public string? Theme { get; set; }
             public int? StartingFunds { get; set; }
             public int? MaxSystems { get; set; }
             public bool? EleStart { get; set; }
-            public string FactionName { get; set; }
-            public string FactionAbbreviation { get; set; }
+            public string? FactionName { get; set; }
+            public string? FactionAbbreviation { get; set; }
 
             /// <summary>Human factions founded beside the first player (a multiplayer start). Each gets the first
             /// player's start: the same species, start colony on the same body, funds and starting people, and is a

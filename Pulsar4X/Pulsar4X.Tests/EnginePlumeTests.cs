@@ -249,7 +249,7 @@ public class EnginePlumeTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var data = created.Game.StartingGameData;
         var designs = created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Select(s => s.GetDataBlob<ShipInfoDB>().Design).Where(d => d?.Layout != null).Distinct().ToList();
+            .Select(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design).Where(d => d?.Layout != null).Distinct().ToList();
         int withNozzles = 0;
         foreach (var design in designs)
         {
@@ -278,7 +278,8 @@ public class EnginePlumeTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Plume Test");
-        Assume.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assume.That(newtonThrustAbilityDB.ThrustInNewtons, Is.GreaterThan(0));
         var projector = new GameProjector(kit.Game);
         Assert.That(EngineThrottle.Of(ship), Is.EqualTo(0), "parked in orbit: idle");
 
@@ -312,11 +313,13 @@ public class EnginePlumeTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Manoeuvre Plume Test");
-        Assume.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var shipNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assume.That(shipNewtonThrustAbilityDB.ThrustInNewtons, Is.GreaterThan(0));
         var projector = new GameProjector(kit.Game);
         var now = ship.StarSysDateTime;
         var parent = ship.GetSOIParentEntity()!;
-        double r = ship.GetDataBlob<Pulsar4X.Orbits.OrbitDB>().SemiMajorAxis;
+        if (!ship.TryGetDataBlob<Pulsar4X.Orbits.OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Orbits.OrbitDB));
+        double r = orbitDB.SemiMajorAxis;
         Assert.That(ChangeOrbitalAltitudeAction.TryPlanBurns(ship, r * 1.05, now, out var burns, out string reason), Is.True, reason);
         var (start, end, _) = burns[0];
 
@@ -328,9 +331,10 @@ public class EnginePlumeTests
         Assert.That(waiting.ThrottleFraction, Is.EqualTo(0));
 
         // Fuel for the burn (the kit's ship flies dry).
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-        var fuel = kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
-        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel, 5000);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!kit.Faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var fuel = factionInfoDB.Data.CargoGoods.GetAny(thrust.FuelType);
+        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel!, 5000);
         var burn = new NewtonSimpleMoveDB(parent, start, end, now);
         ship.SetDataBlob(burn);
         var running = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!;

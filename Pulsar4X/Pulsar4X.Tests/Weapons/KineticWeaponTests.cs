@@ -167,19 +167,21 @@ public class KineticWeaponTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _hull = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         _railgun = Design("railgun");
         _autocannon = Design("autocannon");
     }
 
     ComponentDesign Design(string templateId)
     {
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB);
         ComponentDesigner.StartResearched = true;
         try { return designer.CreateDesign(_faction); }
         finally { ComponentDesigner.StartResearched = false; }
@@ -248,7 +250,7 @@ public class KineticWeaponTests
         var (_, gun) = Mount(shooter, _autocannon);
         var atb = _autocannon.GetAttribute<KineticWeaponAtb>();
         Assert.That(gun.RoundsLoaded, Is.EqualTo(200), "starts with a full magazine");
-        int salvosBefore = shooter.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Count;
+        int salvosBefore = shooter.Manager!.GetAllDataBlobsOfType<KineticSalvoDB>().Count;
 
         var now = shooter.StarSysDateTime;
         Assert.That(atb.TryFire(shooter, target, gun, now), Is.EqualTo(5));
@@ -306,7 +308,8 @@ public class KineticWeaponTests
             "the test hull has a general hold");
         var (_, gun) = Mount(shooter, _autocannon);
         var atb = _autocannon.GetAttribute<KineticWeaponAtb>();
-        var steel = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("stainless-steel")!;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var steel = factionFactionInfoDB.Data.CargoGoods.GetAny("stainless-steel")!;
         long before = cargo!.GetUnitsStored(steel, false);
         cargo.AddCargoByUnit(steel, 1000);
         long stocked = cargo.GetUnitsStored(steel, false);
@@ -331,25 +334,29 @@ public class KineticWeaponTests
         var target = Ship(0.0005);
         var (_, gun) = Mount(shooter, _autocannon);
         var atb = _autocannon.GetAttribute<KineticWeaponAtb>();
-        var parts = target.GetDataBlob<ComponentInstancesDB>().AllComponents.Values;
+        if (!target.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var parts = componentInstancesDB.AllComponents.Values;
         float healthBefore = parts.Sum(c => c.HealthPercent);
         long replaysBefore = _game.Damage.Replays.Version;
 
         Assert.That(atb.TryFire(shooter, target, gun, shooter.StarSysDateTime), Is.EqualTo(5));
-        var salvo = shooter.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
+        var salvo = shooter.Manager!.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
         salvo.SpreadSigmaM = 0; // every round on the aim point
         salvo.SlugMassKg = 50;  // heavy enough that the hits must hurt
         var salvoEntity = salvo.OwningEntity;
 
         KineticSalvoProcessor.UpdateSalvo(salvo, (int)Math.Ceiling((salvo.ArrivalTime - salvo.FiredAt).TotalSeconds) + 1);
 
-        Assert.That(salvoEntity.IsValid, Is.False, "a landed salvo is removed");
+        Assert.That(salvoEntity!.IsValid, Is.False, "a landed salvo is removed");
         Assert.That(_game.Damage.Replays.Version, Is.EqualTo(replaysBefore + 1), "the player's own ship is seen, so the hit is recorded");
         var record = _game.Damage.Replays.Snapshot().Last();
         Assert.That(record.Impacts, Has.Count.EqualTo(5));
         Assert.That(record.Impacts.All(i => i.Kind == "Kinetic"), Is.True);
         if (target.IsValid)
-            Assert.That(target.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Sum(c => c.HealthPercent), Is.LessThan(healthBefore));
+        {
+            if (!target.TryGetDataBlob<ComponentInstancesDB>(out var targetComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            Assert.That(targetComponentInstancesDB.AllComponents.Values.Sum(c => c.HealthPercent), Is.LessThan(healthBefore));
+        }
     }
 
     [Test]
@@ -360,8 +367,8 @@ public class KineticWeaponTests
         var (instance, gun) = Mount(shooter, _autocannon);
         var atb = _autocannon.GetAttribute<KineticWeaponAtb>();
         Assert.That(atb.TryFire(shooter, target, gun, shooter.StarSysDateTime), Is.EqualTo(5));
-        var salvo = shooter.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
-        int salvoId = salvo.OwningEntity.Id;
+        var salvo = shooter.Manager!.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
+        int salvoId = salvo.OwningEntity!.Id;
 
         var loaded = Game.Load(Game.Save(_game));
 
@@ -375,19 +382,20 @@ public class KineticWeaponTests
         }
         Assert.That(loadedShooter, Is.Not.Null);
         Assert.That(loadedSalvo, Is.Not.Null);
-        var loadedGun = loadedShooter!.GetDataBlob<ComponentInstancesDB>().AllComponents[instance.UniqueID].GetAbilityState<KineticWeaponState>();
+        if (!loadedShooter!.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var loadedGun = componentInstancesDB.AllComponents[instance.UniqueID].GetAbilityState<KineticWeaponState>();
         Assert.That(loadedGun.RoundsLoaded, Is.EqualTo(195));
         Assert.That(loadedGun.NextFire, Is.EqualTo(gun.NextFire));
         Assert.That(loadedGun.RecoilImpulseNs, Is.EqualTo(gun.RecoilImpulseNs).Within(1e-9));
 
-        var loadedDb = loadedSalvo!.GetDataBlob<KineticSalvoDB>();
+        if (!loadedSalvo!.TryGetDataBlob<KineticSalvoDB>(out var loadedDb)) throw new KeyNotFoundException(nameof(KineticSalvoDB));
         Assert.That(loadedDb.Rounds, Is.EqualTo(5));
         Assert.That(loadedDb.MaterialId, Is.EqualTo("stainless-steel"));
         Assert.That(loadedDb.ArrivalTime, Is.EqualTo(salvo.ArrivalTime));
         Assert.That(loadedDb.TargetEntity.Id, Is.EqualTo(target.Id));
 
         int seconds = (int)Math.Ceiling((loadedDb.ArrivalTime - loadedSalvo.StarSysDateTime).TotalSeconds) + 1;
-        new KineticSalvoProcessor().ProcessManager(loadedSalvo.Manager, seconds);
+        new KineticSalvoProcessor().ProcessManager(loadedSalvo.Manager!, seconds);
         Assert.That(loadedSalvo.IsValid, Is.False, "the hotloop pass lands it");
     }
 }

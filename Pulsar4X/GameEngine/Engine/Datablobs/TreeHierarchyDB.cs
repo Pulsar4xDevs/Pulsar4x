@@ -170,7 +170,7 @@ namespace Pulsar4X.Datablobs
             // FIXME: this has/get combo can crash on race conditions
             return !entity.IsValid && entity.HasDataBlob(this.GetType()) ?
                 null :
-                (TreeHierarchyDB)entity.GetDataBlob(this.GetType());
+                entity.TryGetDataBlob(this.GetType(), out var blob) ? (TreeHierarchyDB)blob : throw new KeyNotFoundException(this.GetType().Name);
         }
 
         public TreeHierarchyDB? TryGetChild<T>(Entity entity) where T : TreeHierarchyDB

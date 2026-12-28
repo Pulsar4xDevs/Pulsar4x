@@ -29,6 +29,8 @@ namespace Pulsar4X.Engine.Api
         private readonly Game _game;
         private readonly GameProjector _projector;
         private readonly CommandTranslator _commands;
+        private readonly GroundCombatProjector _ground;
+        private readonly GroundInteriorProjector _interiors;
 
         // Active subscriptions. Time is global, but faction snapshots (funds) differ per subscriber, so
         // we track the subscriptions (which know their faction), not bare sinks.
@@ -83,6 +85,8 @@ namespace Pulsar4X.Engine.Api
             _game = game;
             _projector = new GameProjector(game);
             _commands = new CommandTranslator(game);
+            _interiors = new GroundInteriorProjector(game);
+            _ground = new GroundCombatProjector(game, _interiors);
 
             // The clock advances on the engine thread with no per-tick request from clients; push a
             // TimeChanged delta (and a refreshed faction snapshot — funds track the economy) whenever it
@@ -969,7 +973,7 @@ namespace Pulsar4X.Engine.Api
                     sub.Send(new GameEventEnvelope(GameEventType.ResearchChanged, Research: research));
                 var commanders = _projector.ProjectCommanders(sub.FactionId);
                 if (commanders != null)
-                    sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                    sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(sub.FactionId)));
                 sub.Send(StancesEnvelope(sub.FactionId));
                 // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
                 if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
@@ -993,7 +997,8 @@ namespace Pulsar4X.Engine.Api
                 if (!colony.IsValid) continue;
                 PushEntityRefresh(colony, sub.FactionId);
 
-                var planet = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()?.PlanetEntity;
+                if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+                var planet = colonyInfoDB?.PlanetEntity;
                 if (planet != null && planet.IsValid)
                     PushEntityRefresh(planet, sub.FactionId);
             }
@@ -1093,6 +1098,18 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.ProfitHints.For(_game, colony);
         }
 
+        public GoodInfoView? GetGoodInfo(PlayerSession session, string goodId, int? placeId)
+        {
+            if (string.IsNullOrEmpty(goodId) || !_game.Factions.TryGetValue(session.FactionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return null;
+            // Somebody else's place, or one that is gone, gives the page without a place.
+            Entity? place = null;
+            if (placeId is { } id && _game.GlobalManager.TryGetGlobalEntityById(id, out var found) && found.FactionOwnerID == session.FactionId)
+                place = found;
+            return Pulsar4X.Industry.GoodSources.For(_game, info, place, goodId);
+        }
+
         public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         {
             if (!IsValidSession(session))
@@ -1111,7 +1128,7 @@ namespace Pulsar4X.Engine.Api
             int asked = originBodyId ?? -1;
             if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return TransferWindowTable.None(systemId ?? "", asked, InvalidSession);
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
 
@@ -1167,7 +1184,7 @@ namespace Pulsar4X.Engine.Api
         {
             if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return DeltaVMapView.None(systemId ?? "", InvalidSession);
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
             if (system == null)
                 return DeltaVMapView.None(systemId ?? "", "system not known");
@@ -1188,10 +1205,10 @@ namespace Pulsar4X.Engine.Api
                 }
             }
             origin ??= system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                .Where(b => known.Contains(b.Id) && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Moon
-                            && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Asteroid && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Comet
+                .Where(b => known.Contains(b.Id) && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Moon
+                            && (b.TryGetDataBlob<SystemBodyInfoDB>(out var bSystemBodyInfoDB) ? bSystemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Asteroid && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB2) ? systemBodyInfoDB2 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Comet
                             && b.HasDataBlob<MassVolumeDB>())
-                .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().MassDry)
+                .OrderByDescending(b => (b.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)
                 .FirstOrDefault();
             if (origin == null)
                 return DeltaVMapView.None(systemId!, "no planet known in this system");
@@ -1199,6 +1216,18 @@ namespace Pulsar4X.Engine.Api
             var map = Pulsar4X.Galaxy.DeltaVMap.Build(origin, session.FactionId);
             return map with { Bodies = map.Bodies.Where(b => known.Contains(b.BodyId)).ToList() };
         }
+
+        public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
+
+        public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
+
+        public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit) => GroundCombat.GroundKitDesigner.Stats(_game, session.FactionId, kit);
+
+        public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
+
+        public GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId) => _interiors.Interior(session.FactionId, colonyId);
+
+        public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent) => _ground.Hit(session.FactionId, battleId, clash, hitEvent);
 
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)
         {
@@ -1270,11 +1299,13 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetFactionStanceCommand)
                     PushStances(session.FactionId);
 
-                if (command is SetEventHaltCommand)
+                if (command is SetEventHaltCommand or SetContactPauseCommand)
                     PushFaction(session.FactionId);
 
+                // A captain answers an order at once, paused or not.
+                bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
-                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                if (answered || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
                     or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
                     || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
                     PushComms(session.FactionId);
@@ -1283,23 +1314,37 @@ namespace Pulsar4X.Engine.Api
                 {
                     PushStances(session.FactionId);
                     PushStances(grant.OtherFactionId);
-                    if (grant.Grant is FactionGrants.Trade or FactionGrants.Positions)
+                    if (grant.Grant is FactionGrants.Trade or FactionGrants.Positions or FactionGrants.Sensors)
                     {
                         PushKnownSystems(session.FactionId);
                         PushKnownSystems(grant.OtherFactionId);
                     }
                 }
 
+                if (command is SetContactTrackCommand track)
+                    PushContact(track.ContactEntityId, session.FactionId);
+                else if (command is SetContactRangeAlertCommand rangeAlert)
+                    PushContact(rangeAlert.ContactEntityId, session.FactionId);
+
                 // Ship and component designs are saved on the faction, but each producer's
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
-                if (command is SaveShipDesignCommand or CreateComponentDesignCommand
-                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
+                if (command is SaveShipDesignCommand or DeleteShipDesignCommand or CreateComponentDesignCommand
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushProducerRefresh(session.FactionId);
 
+                // Ships already flying wear a new livery at once, paused or not.
+                if (command is SetFactionLiveryCommand)
+                    PushShips(session.FactionId, null);
+                else if (command is SaveShipDesignCommand { Livery: not null, DesignId: { Length: > 0 } designId })
+                    PushShips(session.FactionId, designId);
+
                 // A new component design also registers a research project for itself.
-                // The obsolete flag is part of the component design list.
-                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand)
+                // The obsolete flags and the ship designs are part of the design list.
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushComponentDesigns(session.FactionId);
             }
 
@@ -1365,7 +1410,8 @@ namespace Pulsar4X.Engine.Api
         private GameEventEnvelope CommsEnvelope(int factionId)
             => new(GameEventType.CommsChanged, Comms: _projector.ProjectComms(factionId));
 
-        private void PushComms(int factionId)
+        /// <summary>Send the faction's comms to its clients. Public for the host's dev tools, which change the tutorial without a command.</summary>
+        public void PushComms(int factionId)
         {
             var evt = CommsEnvelope(factionId);
             foreach (var sub in SnapshotSubscriptions())
@@ -1422,10 +1468,20 @@ namespace Pulsar4X.Engine.Api
         {
             var commanders = _projector.ProjectCommanders(factionId);
             if (commanders == null) return;
-            var evt = new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders);
+            var evt = new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(factionId));
             foreach (var sub in SnapshotSubscriptions())
                 if (sub.FactionId == factionId)
                     sub.Send(evt);
+        }
+
+        /// <summary>Pushes a fresh snapshot of every ship the faction owns, or of those of one design.</summary>
+        private void PushShips(int factionId, string? designId)
+        {
+            foreach (var system in _game.Systems)
+                foreach (var ship in system.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>())
+                    if (ship.FactionOwnerID == factionId && ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info)
+                        && (designId == null || info.Design?.UniqueID == designId))
+                        PushEntityRefresh(ship, factionId);
         }
 
         private void PushEntityRefresh(Entity commanded, int factionId)
@@ -1437,6 +1493,20 @@ namespace Pulsar4X.Engine.Api
             foreach (var sub in SnapshotSubscriptions())
                 if (sub.FactionId == factionId)
                     sub.Send(evt);
+        }
+
+        /// <summary>Pushes a contact, live or ghost, again: what the faction asked of it changed (<see cref="ContactView.Tracked"/>).</summary>
+        private void PushContact(int entityId, int factionId)
+        {
+            foreach (var system in _game.Systems)
+            {
+                if (_projector.ProjectShown(system, entityId, factionId) is not { } shown)
+                    continue;
+                var evt = new GameEventEnvelope(GameEventType.EntityChanged, system.ID, entityId, factionId, Entity: shown);
+                foreach (var sub in SnapshotSubscriptions())
+                    if (sub.FactionId == factionId)
+                        sub.Send(evt);
+            }
         }
 
         // ----- events -----
@@ -1471,7 +1541,8 @@ namespace Pulsar4X.Engine.Api
 
             if (_game.Factions.TryGetValue(session.FactionId, out var factionEntity))
             {
-                foreach (var systemId in factionEntity.GetDataBlob<FactionInfoDB>().KnownSystems)
+                if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                foreach (var systemId in factionInfoDB.KnownSystems)
                 {
                     var system = _projector.ProjectSystem(systemId, session.FactionId);
                     if (system != null)
@@ -1491,7 +1562,7 @@ namespace Pulsar4X.Engine.Api
 
             var commanders = _projector.ProjectCommanders(session.FactionId);
             if (commanders != null)
-                sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(session.FactionId)));
 
             sink(StancesEnvelope(session.FactionId));
             sink(CommsEnvelope(session.FactionId));
@@ -1613,6 +1684,8 @@ namespace Pulsar4X.Engine.Api
             // not a broadcast: Forward drops it unless this client was told about that entity.
             private bool PassesFactionFilter(Message m) => m.FactionId is null || m.FactionId == _session.FactionId;
 
+            private StarSystem? SystemOf(Message m) => _server._game.Systems.FirstOrDefault(s => s.ID == m.SystemId);
+
             private Task Forward(GameEventType type, Message m)
             {
                 var projector = _server._projector;
@@ -1625,7 +1698,7 @@ namespace Pulsar4X.Engine.Api
                     {
                         var commanders = projector.ProjectCommanders(_session.FactionId);
                         if (commanders != null)
-                            _sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                            _sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: projector.ProjectFreeAgents(_session.FactionId)));
                     }
                     // EntityCard reads OrdersView on the per-entity system snapshot,
                     // not the fleet tree. OrdersChanged is mapped to FleetsChanged, so
@@ -1655,13 +1728,23 @@ namespace Pulsar4X.Engine.Api
                     // The engine's add/change messages aren't visibility-scoped; drop pushes for
                     // entities this faction can't see — or can't be resolved (mid-construction
                     // DBAdded messages) — rather than leak them into its galaxy.
-                    if (m.EntityId is not { } id
-                        || !_server._game.GlobalManager.TryGetGlobalEntityById(id, out var e)
-                        || e.Manager == null
-                        || !e.Manager.IsEntityVisibleToFaction(e, _session.FactionId))
+                    // A ship our sensors lost is shown as its ghost, which knows nothing of the ship since.
+                    if (m.EntityId is not { } id)
                         return Task.CompletedTask;
-
-                    entity = projector.ProjectEntity(e, _session.FactionId);
+                    if (_server._game.GlobalManager.TryGetGlobalEntityById(id, out var e)
+                        && e.Manager != null
+                        && e.Manager.IsEntityVisibleToFaction(e, _session.FactionId))
+                        entity = projector.ProjectEntity(e, _session.FactionId);
+                    else if (type == GameEventType.EntityRevealed && SystemOf(m) is { } lostIn)
+                        entity = projector.ProjectShown(lostIn, id, _session.FactionId);
+                    if (entity == null)
+                        return Task.CompletedTask;
+                }
+                else if (type == GameEventType.EntityRemoved && m.EntityId is { } goneId
+                         && SystemOf(m)?.FindGhost(_session.FactionId, goneId) != null)
+                {
+                    // Nothing of ours saw it go: the ghost stays, and the client is not told.
+                    return Task.CompletedTask;
                 }
                 else if (type == GameEventType.SystemRevealed && m.SystemId is { } sysId)
                 {

@@ -1,7 +1,10 @@
 using System;
+using System.Diagnostics;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Tests;
 
@@ -150,5 +153,65 @@ public class MapDisplayClockTests
         c.Reset();
         Assert.That(S(c.Now(Clock(0, running: false, tickS: 3600), 2.0)), Is.EqualTo(0).Within(1e-6),
             "reloading a save at the same timestamp must not carry over the old interpolation offset");
+    }
+
+    // Playtest 1222: zoomed in on a pinned ship at minute or hour steps it flickered off and on. The camera's point and the
+    // ship were each read at their own wall time, microseconds apart, which at an hour a second is kilometres of orbit.
+
+    /// <summary>A ship moving 30 km/s (Earth's pace round the Sun) drawn at <paramref name="clock"/>'s time; each read spends
+    /// half a millisecond, like the frame's work between the camera's read and the ship's.</summary>
+    sealed class MovingShip(MapDisplayClock clock, TimeState time) : IPosition
+    {
+        public Vector3 AbsolutePosition
+        {
+            get
+            {
+                double t = S(clock.Now(time));
+                long until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2000;
+                while (Stopwatch.GetTimestamp() < until) { }
+                return new Vector3(30_000 * t, 0, 0);
+            }
+        }
+
+        public Vector3 RelativePosition => AbsolutePosition;
+    }
+
+    [Test]
+    public void AFrame_ReadsOneTime_SoAPinnedShipStaysAtTheCameraPoint_AtHourSteps()
+    {
+        var clock = new MapDisplayClock();
+        var time = Clock(0, tickS: 3600);
+        clock.Now(time);
+        var ship = new MovingShip(clock, time);
+        var camera = new Camera(() => new Vector2(1280, 720));
+        camera.PinToPositionForTest(7, ship);
+        camera.SetZoomLevel((float)Camera.MaxZoomLevel);
+        double before = -1;
+        for (int frame = 0; frame < 5; frame++)
+        {
+            clock.BeginFrame();
+            var shipAt = camera.ViewCoordinateV2_m(ship.AbsolutePosition);
+            var cameraAt = camera.ViewCoordinateV2_m(camera.CameraWorldPosition);
+            Assert.That(shipAt.X, Is.EqualTo(cameraAt.X).Within(0.5), $"frame {frame}: the ship is where the camera is pinned");
+            Assert.That(shipAt.Y, Is.EqualTo(cameraAt.Y).Within(0.5), $"frame {frame}");
+            double drawn = S(clock.Now(time));
+            Assert.That(drawn, Is.GreaterThan(before), "the clock still runs from frame to frame");
+            before = drawn;
+        }
+    }
+
+    [Test]
+    public void AFrame_ReadsOneTime_AndTheNextFrameMovesOn()
+    {
+        var clock = new MapDisplayClock();
+        var time = Clock(0, tickS: 60);
+        clock.Now(time);
+        clock.BeginFrame();
+        var first = clock.Now(time);
+        long until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 100;
+        while (Stopwatch.GetTimestamp() < until) { }
+        Assert.That(clock.Now(time), Is.EqualTo(first), "within a frame every read is the same time");
+        clock.BeginFrame();
+        Assert.That(clock.Now(time), Is.GreaterThan(first), "10 ms later, at a minute a second, the next frame is 0.6 s on");
     }
 }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
@@ -25,7 +26,8 @@ public class ComponentResearchCostTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Research Cost", "RC", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         // Engine fuels and tank shells are looked up among the faction's unlocked materials.
         foreach (var id in store.ProcessedMaterials.Keys)
             data.Unlock(id);
@@ -35,7 +37,8 @@ public class ComponentResearchCostTests
     static long Cost(Entity faction, FactionDataStore data, string templateId, params DesignerInput[] inputs)
     {
         data.Unlock(templateId);
-        var designer = DesignerInputs.Build(data, faction.GetDataBlob<FactionTechDB>(), data.ComponentTemplates[templateId], inputs);
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = DesignerInputs.Build(data, factionTechDB, data.ComponentTemplates[templateId], inputs);
         foreach (var input in inputs.Where(i => i.NumericValue != null))
             Assert.That(designer.ComponentDesignProperties[input.PropertyName].Value, Is.EqualTo(input.NumericValue!.Value),
                 $"{templateId} {input.PropertyName} was clamped");
@@ -146,7 +149,7 @@ public class ComponentResearchCostTests
 
     static ComponentDesign PlayerDesign(Game game, Entity faction, string templateId, string name, params DesignerInput[] inputs)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(templateId);
         var result = new CommandTranslator(game).Translate(faction, faction,
             new CreateComponentDesignCommand(faction.Id, templateId, name, inputs));
@@ -158,7 +161,7 @@ public class ComponentResearchCostTests
     public void APlayersCostlyDesign_IsAPrototypeUntilResearched_AndAFreeOneIsBuildable()
     {
         var (game, faction, _) = Faction();
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         var engine = PlayerDesign(game, faction, "conventional-engine", "Player Rocket", new DesignerInput("Mass", 1000));
         Assert.That(engine.ResearchCostValue, Is.EqualTo(100));
@@ -186,7 +189,7 @@ public class ComponentResearchCostTests
     public void FinishingADesignsResearch_UnlocksIt_AtDesignVersion1()
     {
         var (game, faction, _) = Faction();
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var engine = PlayerDesign(game, faction, "conventional-engine", "Researched Rocket", new DesignerInput("Mass", 1000));
         Assert.That(engine.DesignVersion, Is.EqualTo(0));
 
@@ -206,7 +209,7 @@ public class ComponentResearchCostTests
     public void StartDesigns_StayResearched_WhateverTheyCost()
     {
         var (_, faction, data) = Faction();
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);

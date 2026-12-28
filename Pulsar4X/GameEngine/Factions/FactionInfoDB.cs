@@ -123,12 +123,19 @@ namespace Pulsar4X.Factions
 
         /// <summary>Everything accrued this month and not yet billed, cr.</summary>
         [JsonIgnore]
-        public decimal AccruedOwed => AccruedWages + AccruedResearch + AccruedStaffWages;
+        public decimal AccruedOwed => AccruedWages + AccruedResearch + AccruedStaffWages + AccruedArmyWages;
 
         /// <summary>Multi-faction phase 6: an NPC with its own economy (the Earth blocs): pays crew and staff wages,
         /// collects tax, and stops bidding below three months of running costs. Other NPCs (Luna, Ceres) are exempt.</summary>
         [JsonProperty]
         public bool NpcEconomy { get; internal set; }
+
+        /// <summary>
+        /// With <see cref="NpcEconomy"/>: tax per resident per month, in place of the game's <c>BlocTaxPerPersonPerMonth</c>
+        /// (<see cref="FactionSpending.TaxPerPersonPerMonth"/>). Null: the game's. Set from the colony data (Luna Concord's levy).
+        /// </summary>
+        [JsonProperty]
+        public decimal? TaxPerPersonPerMonth { get; internal set; }
 
         /// <summary>Multi-faction phase 9: the sponsor bloc of a runtime NPC company; 0 if this faction was not chartered at runtime.</summary>
         [JsonProperty]
@@ -150,6 +157,26 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public Dictionary<int, decimal> AccruedCommuterWages { get; internal set; } = new();
 
+        /// <summary>Standing army wages owed for <see cref="AccrualMonth"/>, cr.</summary>
+        [JsonProperty]
+        public decimal AccruedArmyWages { get; internal set; }
+
+        /// <summary>Soldier-days behind <see cref="AccruedArmyWages"/>.</summary>
+        [JsonProperty]
+        public long AccruedArmySoldierDays { get; internal set; }
+
+        /// <summary>Pending 1s game-time Hostile reciprocations keyed by aggressor faction id -> dueAt.</summary>
+        [JsonProperty]
+        public Dictionary<int, DateTime> PendingHostileReactions { get; internal set; } = new();
+
+        /// <summary>Next scheduled lightweight NPC ground-combat AI check for this faction.</summary>
+        [JsonProperty]
+        public DateTime? NextGroundAiCheck { get; internal set; }
+
+        /// <summary>Last time the NPC ground-combat AI ran for this faction.</summary>
+        [JsonProperty]
+        public DateTime? LastGroundAiCheck { get; internal set; }
+
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
         public Dictionary<string, ShipDesign> ShipDesigns = new ();
@@ -167,6 +194,17 @@ namespace Pulsar4X.Factions
         /// (<see cref="Pulsar4X.Api.SaveNamingRuleCommand"/>).
         /// </summary>
         public Pulsar4X.Naming.NamingRules NamingRules { get; internal set; } = new ();
+
+        /// <summary>
+        /// The livery the player chose for the faction's ships (<see cref="Pulsar4X.Api.SetFactionLiveryCommand"/>). Null, as in saves
+        /// from before it: the one the faction's id gives it.
+        /// </summary>
+        [JsonProperty]
+        public Pulsar4X.Api.ShipLiverySpec? ShipLivery { get; internal set; }
+
+        /// <summary>Attached user-space faction profile and any saved designs waiting on tech/component prerequisites.</summary>
+        [JsonProperty]
+        public FactionProfileState? ProfileState { get; internal set; }
 
         /// <summary>
         /// This includes non researched and not constructible designs.
@@ -194,6 +232,17 @@ namespace Pulsar4X.Factions
         /// </summary>
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
+
+        /// <summary>
+        /// The contacts the player tracks, by entity id (<see cref="ContactTracking"/>). A track outlives its contact and its ghost,
+        /// so a ship found again is still tracked.
+        /// </summary>
+        [JsonProperty]
+        internal Dictionary<int, ContactTrack> TrackedContacts = new ();
+
+        /// <summary>Where hostile ships were seen, and what they shot with (<see cref="GameEngine.Engine.Orders.CombatIntel"/>).</summary>
+        [JsonProperty]
+        public GameEngine.Engine.Orders.MemoryBook Intel { get; internal set; } = new();
 
         /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
         [JsonIgnore]
@@ -254,16 +303,25 @@ namespace Pulsar4X.Factions
             AccruedResearch = factionDB.AccruedResearch;
             AccruedLabDays = factionDB.AccruedLabDays;
             NpcEconomy = factionDB.NpcEconomy;
+            TaxPerPersonPerMonth = factionDB.TaxPerPersonPerMonth;
             SponsorFactionId = factionDB.SponsorFactionId;
             SpawnedGood = factionDB.SpawnedGood;
             AccruedStaffWages = factionDB.AccruedStaffWages;
             AccruedStaffDays = factionDB.AccruedStaffDays;
             AccruedCommuterWages = new Dictionary<int, decimal>(factionDB.AccruedCommuterWages ?? new Dictionary<int, decimal>());
+            AccruedArmyWages = factionDB.AccruedArmyWages;
+            AccruedArmySoldierDays = factionDB.AccruedArmySoldierDays;
+            PendingHostileReactions = new Dictionary<int, DateTime>(factionDB.PendingHostileReactions ?? new Dictionary<int, DateTime>());
+            NextGroundAiCheck = factionDB.NextGroundAiCheck;
+            LastGroundAiCheck = factionDB.LastGroundAiCheck;
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
+            ShipLivery = factionDB.ShipLivery;
+            ProfileState = factionDB.ProfileState?.Clone();
+            Intel = factionDB.Intel.Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

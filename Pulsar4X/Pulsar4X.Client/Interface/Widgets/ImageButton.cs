@@ -89,7 +89,7 @@ public static class ImageButton
             ImGui.SameLine();
 
             ImGui.PushStyleColor(ImGuiCol.Text, currentColors.Text);
-            ImGui.Text(label);
+            ImGui.TextUnformatted(label);
             ImGui.PopStyleColor();
         }
         ImGui.EndChild();

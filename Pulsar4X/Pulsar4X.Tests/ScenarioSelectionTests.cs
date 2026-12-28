@@ -38,7 +38,7 @@ public class ScenarioSelectionTests
         {
             WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing",
             "Pulsar4x.Scenario.ExpanseFlashpoint", "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN", "Pulsar4x.Scenario.ExpanseFlashpoint.OPA",
-            "Pulsar4x.Scenario.OrbitalStrikeQA",
+            "Pulsar4x.Scenario.OrbitalStrikeQA", "Pulsar4x.Scenario.GroundCombatTest",
             "Pulsar4x.Scenario.EarlyTechMultiplayer3"
         }));
         Assert.That(discovered["Pulsar4x.Scenario.Testing"].DefaultEnabled, Is.False);
@@ -89,9 +89,9 @@ public class ScenarioSelectionTests
             FactionName: "United Earth Corp",
             FactionAbbreviation: "UEC",
             SpeciesId: catalog.DefaultStart!.SpeciesId,
-            ColonyId: catalog.DefaultStart.ColonyId,
-            SystemId: catalog.DefaultStart.SystemId,
-            BodyId: catalog.DefaultStart.BodyId,
+            ColonyId: catalog.DefaultStart.ColonyId!,
+            SystemId: catalog.DefaultStart.SystemId!,
+            BodyId: catalog.DefaultStart.BodyId!,
             EnabledSystems: systems.Select(s => s.Id).ToList(),
             MaxSystems: 10,
             MasterSeed: 12345678,
@@ -108,7 +108,7 @@ public class ScenarioSelectionTests
             .Where(c => c.FactionOwnerID == result.Value.faction.Id)
             .ToList();
         Assert.That(playerColonies, Has.Count.EqualTo(2));
-        var names = playerColonies.Select(c => c.GetDataBlob<NameDB>().GetName(result.Value.faction.Id)).ToList();
+        var names = playerColonies.Select(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(result.Value.faction.Id)).ToList();
         Assert.That(names.Any(n => n.Contains("Earth")), Is.True);
         Assert.That(names.Any(n => n.Contains("Mars")), Is.True);
     }
@@ -126,9 +126,9 @@ public class ScenarioSelectionTests
             FactionName: "United Earth Corp",
             FactionAbbreviation: "UEC",
             SpeciesId: catalog.DefaultStart!.SpeciesId,
-            ColonyId: catalog.DefaultStart.ColonyId,
-            SystemId: catalog.DefaultStart.SystemId,
-            BodyId: catalog.DefaultStart.BodyId,
+            ColonyId: catalog.DefaultStart.ColonyId!,
+            SystemId: catalog.DefaultStart.SystemId!,
+            BodyId: catalog.DefaultStart.BodyId!,
             EnabledSystems: systems.Select(s => s.Id).ToList(),
             MaxSystems: 10,
             MasterSeed: 12345678,
@@ -143,13 +143,15 @@ public class ScenarioSelectionTests
         var colonies = result!.Value.game.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
-        Assert.That(colonies, Has.Count.EqualTo(4), "the early company plus three early Earth blocs");
+        // Luna Concord is back in Early Tech since 22 Dec 2026 (c5c0a5d9c).
+        Assert.That(colonies, Has.Count.EqualTo(5), "the early company, three early Earth blocs and Luna Concord");
         colonies = colonies.Where(c => c.FactionOwnerID == result.Value.faction.Id).ToList();
         Assert.That(colonies, Has.Count.EqualTo(1));
-        Assert.That(colonies[0].GetDataBlob<NameDB>().GetName(result.Value.faction.Id),
+        if (!colonies[0].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.GetName(result.Value.faction.Id),
             Does.Contain("Earth"));
 
-        var info = result.Value.faction.GetDataBlob<FactionInfoDB>();
+        if (!result.Value.faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.ShipDesigns.Keys,
             Is.EquivalentTo(new[] { "early-ship-design-starship", "early-ship-design-newton-tug" }));
     }

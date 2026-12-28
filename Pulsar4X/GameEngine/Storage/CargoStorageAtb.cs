@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
@@ -20,11 +21,16 @@ public class CargoStorageAtb : IComponentDesignAttribute
         if (!parentEntity.HasDataBlob<CargoStorageDB>())
         {
             var newdb = new CargoStorageDB(StoreTypeID, MaxVolume);
+            if (FluidTanks.IsTankStore(StoreTypeID))
+            {
+                newdb.TypeStores[StoreTypeID].TankSizes = new() { MaxVolume };
+                newdb.TypeStores[StoreTypeID].Tanks = new() { FluidTanks.SlotOf(componentInstance, MaxVolume) };
+            }
             parentEntity.SetDataBlob(newdb);
         }
         else
         {
-            var db = parentEntity.GetDataBlob<CargoStorageDB>();
+            if (!parentEntity.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             if (db.TypeStores.ContainsKey(StoreTypeID))
             {
                 db.TypeStores[StoreTypeID].MaxVolume += MaxVolume;
@@ -33,6 +39,11 @@ public class CargoStorageAtb : IComponentDesignAttribute
             else
             {
                 db.TypeStores.Add(StoreTypeID, new TypeStore(MaxVolume));
+            }
+            if (FluidTanks.IsTankStore(StoreTypeID))
+            {
+                (db.TypeStores[StoreTypeID].TankSizes ??= new()).Add(MaxVolume);
+                (db.TypeStores[StoreTypeID].Tanks ??= new()).Add(FluidTanks.SlotOf(componentInstance, MaxVolume));
             }
         }
     }

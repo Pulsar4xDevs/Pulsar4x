@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -18,8 +19,8 @@ sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Sta
     const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
 
     public EntityManager System => Body.Manager!;
-    public ThrumbroodSettings Settings => Brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
-    public ThrumbroodFactionDB BroodDB => Brood.GetDataBlob<ThrumbroodFactionDB>();
+    public ThrumbroodSettings Settings => (Brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB) ? thrumbroodFactionDB : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB))).Settings;
+    public ThrumbroodFactionDB BroodDB => Brood.TryGetDataBlob<ThrumbroodFactionDB>(out var broodThrumbroodFactionDB) ? broodThrumbroodFactionDB : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
     public DateTime Day(double days) => Start + TimeSpan.FromDays(days);
 
     public static ThrumbroodScene Build(int seed = 1811, ThrumbroodSettings? settings = null)
@@ -38,7 +39,7 @@ sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Sta
         return creature;
     }
 
-    public static ThrumbroodDB Db(Entity e) => e.GetDataBlob<ThrumbroodDB>();
+    public static ThrumbroodDB Db(Entity e) => e.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB));
 
     public static ThrumbroodOrgan Organ(Entity e, string id) => Db(e).Organs.Single(o => o.Id == id);
 
@@ -50,5 +51,5 @@ sealed record ThrumbroodScene(Game Game, Entity Brood, Entity Body, DateTime Sta
             organs.Select(id => new ComponentDamage(Part(e, id)!.SlotId!, 1f, 0f, true)).ToArray(),
             Array.Empty<Breach>(), Array.Empty<DebrisBody>());
 
-    public static double Mass(Entity e) => e.GetDataBlob<MassVolumeDB>().MassDry;
+    public static double Mass(Entity e) => (e.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry;
 }

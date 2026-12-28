@@ -51,13 +51,13 @@ public class MultiFactionEarthPhase7bTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static ColonyNeedsDB Needs(Entity c) => c.GetDataBlob<ColonyNeedsDB>();
-    static ICargoable Good(Entity c, string id) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static ColonyNeedsDB Needs(Entity c) => c.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB) ? colonyNeedsDB : throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+    static ICargoable Good(Entity c, string id) => (c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.CargoGoods.GetAny(id)!;
 
     static void SetStock(Entity c, string id, long units)
     {
-        var storage = c.GetDataBlob<CargoStorageDB>();
+        if (!c.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Good(c, id);
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
@@ -136,7 +136,8 @@ public class MultiFactionEarthPhase7bTests
         {
             Start(WarpTechStart);
             var mars = Named("Mars HQ");
-            foreach (var line in mars.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+            if (!mars.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            foreach (var line in industryAbilityDB.ProductionLines.Values)
                 line.IndustryTypeRates.Remove(ColonyNeeds.AgricultureId);
             SetStock(mars, "food", 0);
             if (!medical)
@@ -187,7 +188,7 @@ public class MultiFactionEarthPhase7bTests
     public void Data_GoodsAreMadeStockedAndTradedByTheBlocs()
     {
         Start(WarpTechStart);
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var id in ColonyNeeds.GoodsIds)
         {
             Assert.That(info.IndustryDesigns.ContainsKey(id), Is.True, id + " has a recipe");
@@ -197,9 +198,12 @@ public class MultiFactionEarthPhase7bTests
         Assert.That(ColonyNeeds.Stock(ecn, Medical), Is.GreaterThan(0));
         Assert.That(ColonyNeeds.Stock(ecn, Luxury), Is.GreaterThan(0));
         Assert.That(ColonyNeeds.Stock(spc, Consumer), Is.GreaterThan(0));
-        var ecnRows = ecn.GetDataBlob<ColonyMarketPolicyDB>().Rows;
-        var spcRows = spc.GetDataBlob<ColonyMarketPolicyDB>().Rows;
-        var amcRows = amc.GetDataBlob<ColonyMarketPolicyDB>().Rows;
+        if (!ecn.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        var ecnRows = colonyMarketPolicyDB.Rows;
+        if (!spc.TryGetDataBlob<ColonyMarketPolicyDB>(out var spcColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        var spcRows = spcColonyMarketPolicyDB.Rows;
+        if (!amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var amcColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        var amcRows = amcColonyMarketPolicyDB.Rows;
         Assert.That(ecnRows[Medical].IsDemand(), Is.False, "ECN sells medical");
         Assert.That(ecnRows[Medical].Min, Is.GreaterThan(0), "and keeps its own use back");
         Assert.That(ecnRows[Luxury].IsDemand(), Is.False);
@@ -212,7 +216,7 @@ public class MultiFactionEarthPhase7bTests
         foreach (var c in Colonies())
             foreach (var id in ColonyNeeds.GoodsIds)
                 Assert.That(ColonyNeeds.Stock(c, id), Is.GreaterThanOrEqualTo((long)Math.Floor(ColonyNeeds.GoodsPerDay(c, id) * 30)),
-                    c.GetDataBlob<NameDB>().DefaultName + " " + id);
+                    (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName + " " + id);
     }
 
     [Test]
@@ -227,7 +231,8 @@ public class MultiFactionEarthPhase7bTests
         AgentProcessor.AssignGoal(amc, new Goal(GoalType.OfferStock));          // AMC holds medical too (its own spare)
         long sellersBefore = ColonyNeeds.Stock(ecn, Medical) + ColonyNeeds.Stock(amc, Medical);
         SetStock(spc, Medical, 0);
-        var row = spc.GetDataBlob<ColonyMarketPolicyDB>().Rows[Medical];
+        if (!spc.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        var row = colonyMarketPolicyDB.Rows[Medical];
         row.ShortSince = t0.AddDays(-90);                                       // a full shortage premium: bid 1.5 x the seed ask
         AgentProcessor.AssignGoal(spc, new Goal(GoalType.OfferStock));
         Assert.That(ColonyNeeds.Stock(spc, Medical), Is.GreaterThan(0), "SPC bought medical on Earth");
@@ -242,7 +247,7 @@ public class MultiFactionEarthPhase7bTests
         foreach (var c in Colonies())
             foreach (var id in ColonyNeeds.GoodsIds)
                 Assert.That(ColonyNeeds.Stock(c, id), Is.GreaterThanOrEqualTo((long)Math.Floor(ColonyNeeds.GoodsPerDay(c, id) * 30)),
-                    c.GetDataBlob<NameDB>().DefaultName + " " + id);
+                    (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName + " " + id);
     }
 
     [Test]
@@ -277,8 +282,8 @@ public class MultiFactionEarthPhase7bTests
     {
         Start(WarpTechStart);
         var earth = Colonies().First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<IndustryAbilityDB>() && c.HasDataBlob<LaunchComplexDB>());
-        var info = _player.GetDataBlob<FactionInfoDB>();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var raptor = info.ComponentDesigns["default-design-raptor"];
         long stack0 = storage.GetUnitsStoredByDesign(raptor);
 
@@ -314,19 +319,25 @@ public class MultiFactionEarthPhase7bTests
     public void AShipsSeatedCaptain_ShowsOnTheShipFleetAndRosterViews_AsACaptain()
     {
         Start(WarpTechStart);
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = Colonies().First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<NavalAcademyDB>());
         var design = info.ShipDesigns["default-ship-design-starship"];
-        var ship = ShipFactory.CreateShip(design, _player, earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Portrait Starship");
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var ship = ShipFactory.CreateShip(design, _player, colonyInfoDB.PlanetEntity, "Portrait Starship");
         var fleetEntity = Pulsar4X.Fleets.FleetFactory.Create(ship.Manager, _player.Id, "Portrait Fleet");
-        fleetEntity.GetDataBlob<Pulsar4X.Fleets.FleetDB>().SetParent(_player);
-        fleetEntity.GetDataBlob<Pulsar4X.Fleets.FleetDB>().AddChild(ship);
-        fleetEntity.GetDataBlob<Pulsar4X.Fleets.FleetDB>().FlagShipID = ship.Id;
+        if (!fleetEntity.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB.SetParent(_player);
+        if (!fleetEntity.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetEntityFleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetEntityFleetDB.AddChild(ship);
+        if (!fleetEntity.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB2.FlagShipID = ship.Id;
         // A civilian in the captain's chair is still a captain while they command: the post decides.
         var captain = Pulsar4X.People.CommanderFactory.Create(_game.GlobalManager, _player.Id,
             new Pulsar4X.People.CommanderDB("Cap", 1, Pulsar4X.DataStructures.CommanderTypes.Civilian));
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
-        int seed = captain.GetDataBlob<Pulsar4X.People.CommanderDB>().PortraitSeed;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = captain.Id;
+        if (!captain.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(Pulsar4X.People.CommanderDB));
+        int seed = commanderDB.PortraitSeed;
         var projector = new GameProjector(_game);
 
         var view = projector.ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
@@ -347,13 +358,15 @@ public class MultiFactionEarthPhase7bTests
             Is.EqualTo((seed, "captain", "human")));
 
         // A captain id that points at nothing is an empty chair on every view, not an id-derived face.
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 765_432;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipShipInfoDB.CommanderID = 765_432;
         var dangling = projector.ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
         var danglingFleet = projector.ProjectFleetHierarchy(_player.Id).Fleets.Single(f => f.Id == fleetEntity.Id);
         Assert.That((danglingFleet.CommanderPortraitSeed, danglingFleet.CommanderPortraitRole, danglingFleet.CommanderPortraitSpecies), Is.EqualTo((0, "", "")));
         Assert.That((dangling.CommanderPortraitSeed, dangling.CommanderPortraitRole, dangling.CommanderPortraitSpecies), Is.EqualTo((0, "", "")));
 
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB2.CommanderID = -1;
         var empty = projector.ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
         Assert.That((empty.CommanderPortraitSeed, empty.CommanderPortraitRole, empty.CommanderPortraitSpecies), Is.EqualTo((0, "", "")));
         Assert.That(projector.ProjectCommanders(_player.Id)!.Single(c => c.Id == captain.Id).PortraitRole, Is.EqualTo("civilian"),
@@ -364,15 +377,18 @@ public class MultiFactionEarthPhase7bTests
     public void ShipCrew_AfterAPartSwap_ShowsOneConsistentNeedAndUnderCrewedMatchesIt()
     {
         Start(WarpTechStart);
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = Colonies().First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<NavalAcademyDB>());
         var pool = ColonyCrewPoolDB.Of(earth);
         pool.Trained.Clear();
-        pool.Add(earth.GetDataBlob<ColonyInfoDB>().Population.Keys.First(), 100);
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        pool.Add(earthColonyInfoDB.Population.Keys.First(), 100);
 
         var design = info.ShipDesigns["default-ship-design-starship"];
-        var ship = ShipFactory.CreateShip(design, _player, earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Crewview Starship");
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242; // a captain sits the ship: an officer, not crew
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var ship = ShipFactory.CreateShip(design, _player, colonyInfoDB.PlanetEntity, "Crewview Starship");
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242; // a captain sits the ship: an officer, not crew
         var projector = new GameProjector(_game);
         ShipView View() => projector.ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
 

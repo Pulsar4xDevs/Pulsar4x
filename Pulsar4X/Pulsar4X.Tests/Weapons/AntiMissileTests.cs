@@ -127,7 +127,7 @@ namespace Pulsar4X.Tests.Weapons
             public MissileLauncherAtb Launcher = null!;
             public DateTime Now;
 
-            public long Stock => Defender.GetDataBlob<CargoStorageDB>().GetUnitsStored(Interceptor, false);
+            public long Stock => (Defender.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Interceptor, false);
 
             public List<MissileGuidanceDB> InterceptorsAt(Entity missile)
                 => Defender.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.TargetId == missile.Id).ToList();
@@ -140,12 +140,16 @@ namespace Pulsar4X.Tests.Weapons
             {
                 var missile = Kit.MissileInFlight(Dart, target, from);
                 missile.FactionOwnerID = Enemy.Id;
-                missile.GetDataBlob<PositionDB>().AbsolutePosition = target.GetDataBlob<PositionDB>().AbsolutePosition + to;
-                missile.GetDataBlob<ProjectileInfoDB>().Count = count;
+                if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                positionDB.AbsolutePosition = targetPositionDB.AbsolutePosition + to;
+                if (!missile.TryGetDataBlob<ProjectileInfoDB>(out var projectileInfoDB)) throw new KeyNotFoundException(nameof(ProjectileInfoDB));
+                projectileInfoDB.Count = count;
                 missile.SetDataBlob(new ComponentInstancesDB());
                 foreach (var (part, n) in Dart.Components)
                     missile.AddComponent(part, n);
-                missile.GetDataBlob<NewtonThrustAbilityDB>().SetFuel(Dart.WetMass - Dart.DryMass, Dart.WetMass);
+                if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                newtonThrustAbilityDB.SetFuel(Dart.WetMass - Dart.DryMass, Dart.WetMass);
                 return missile;
             }
         }
@@ -186,7 +190,8 @@ namespace Pulsar4X.Tests.Weapons
             var defender = ShipFactory.CreateShip(design, kit.Faction, kit.Planet, "Defender");
             CargoTransferProcessor.AddStartingCount(defender, interceptor, 10);
 
-            foreach (var tube in defender.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.Design == launcherDesign))
+            if (!defender.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            foreach (var tube in componentInstancesDB.AllComponents.Values.Where(c => c.Design == launcherDesign))
                 Assert.That(tube.GetAbilityState<WeaponState>().AssignOrdnance(interceptor), Is.True);
             var pd = new PointDefenceDB();
             defender.SetDataBlob(pd);
@@ -296,12 +301,15 @@ namespace Pulsar4X.Tests.Weapons
             {
                 g.HasSample = true;
                 g.LastSampleTime = rig.Now;
-                g.LastMissilePosition_m = gunship.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1000, 0, 0);
-                g.LastTargetPosition_m = incoming.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!gunship.TryGetDataBlob<PositionDB>(out var gunshipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                g.LastMissilePosition_m = gunshipPositionDB.AbsolutePosition + new Vector3(1000, 0, 0);
+                if (!incoming.TryGetDataBlob<PositionDB>(out var incomingPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                g.LastTargetPosition_m = incomingPositionDB.AbsolutePosition;
             }
 
             PointDefenceProcessor.Engage(rig.Defender.Manager!, rig.Now + TimeSpan.FromSeconds(5));
-            Assert.That(gunship.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
+            if (!gunship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(pointDefenceDB.Engagements, Is.Empty);
         }
 
         [Test]
@@ -336,20 +344,26 @@ namespace Pulsar4X.Tests.Weapons
             interceptor.SetDataBlob(new ComponentInstancesDB());
             foreach (var (part, n) in rig.Interceptor.Components)
                 interceptor.AddComponent(part, n);
-            interceptor.GetDataBlob<NewtonThrustAbilityDB>().SetFuel(rig.Interceptor.WetMass - rig.Interceptor.DryMass, rig.Interceptor.WetMass);
-            interceptor.GetDataBlob<MissileGuidanceDB>().LaunchedById = rig.Defender.Id;
+            if (!interceptor.TryGetDataBlob<NewtonThrustAbilityDB>(out var interceptorNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            interceptorNewtonThrustAbilityDB.SetFuel(rig.Interceptor.WetMass - rig.Interceptor.DryMass, rig.Interceptor.WetMass);
+            if (!interceptor.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            missileGuidanceDB.LaunchedById = rig.Defender.Id;
             var suite = ElectronicsSuite.Of(rig.Interceptor.Components)!;
-            interceptor.GetDataBlob<MissileGuidanceDB>().ParentLink = suite.ParentLink;
-            interceptor.GetDataBlob<MissileGuidanceDB>().LinkRange_m = suite.LinkRange_m;
+            if (!interceptor.TryGetDataBlob<MissileGuidanceDB>(out var interceptorMissileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            interceptorMissileGuidanceDB.ParentLink = suite.ParentLink;
+            if (!interceptor.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB2)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            missileGuidanceDB2.LinkRange_m = suite.LinkRange_m;
             rig.Pd.Interceptors.Add(new InterceptorAssignment(interceptor.Id, target.Id));
             return interceptor;
         }
 
         static void MoveTo(Entity missile, Vector3 position)
         {
-            var g = missile.GetDataBlob<MissileGuidanceDB>();
-            Vector3 shift = position - missile.GetDataBlob<PositionDB>().AbsolutePosition;
-            missile.GetDataBlob<PositionDB>().AbsolutePosition = position;
+            if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var g)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            if (!missile.TryGetDataBlob<PositionDB>(out var missilePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 shift = position - missilePositionDB.AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition = position;
             g.LastMissilePosition_m += shift;
         }
 
@@ -360,23 +374,26 @@ namespace Pulsar4X.Tests.Weapons
             var first = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
             var second = rig.Incoming(rig.Defender, new Vector3(60_000, 12_000, 0), new Vector3(59_000, 12_000, 0));
             var interceptor = InterceptorAt(rig, first);
-            Vector3 here = interceptor.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!interceptor.TryGetDataBlob<PositionDB>(out var interceptorPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = interceptorPositionDB.AbsolutePosition;
 
             // Closer than the hostile missile: one of the kit faction's own missiles, flying at an enemy ship.
             var friendly = rig.Kit.MissileInFlight(rig.Dart, rig.Kit.Ship(rig.Enemy, "Enemy"), new Vector3(1_000, 0, 0));
             MoveTo(friendly, here + new Vector3(0, 2_000, 0));
             // And an enemy interceptor flying at a missile: no threat to a ship.
             var enemyInterceptor = rig.Incoming(rig.Defender, new Vector3(60_000, 3_000, 0), new Vector3(59_000, 3_000, 0));
-            enemyInterceptor.GetDataBlob<MissileGuidanceDB>().TargetId = friendly.Id;
+            if (!enemyInterceptor.TryGetDataBlob<MissileGuidanceDB>(out var enemyInterceptorMissileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            enemyInterceptorMissileGuidanceDB.TargetId = friendly.Id;
 
             first.Destroy();
             new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
 
-            var guidance = interceptor.GetDataBlob<MissileGuidanceDB>();
+            if (!interceptor.TryGetDataBlob<MissileGuidanceDB>(out var guidance)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
             Assert.That(interceptor.IsValid, Is.True, "it did not self-destruct");
             Assert.That(guidance.TargetId, Is.EqualTo(second.Id));
             Assert.That(guidance.Phase, Is.EqualTo(MissileGuidancePhase.Terminal));
-            Assert.That(guidance.LastTargetPosition_m, Is.EqualTo(second.GetDataBlob<PositionDB>().AbsolutePosition));
+            if (!second.TryGetDataBlob<PositionDB>(out var secondPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Assert.That(guidance.LastTargetPosition_m, Is.EqualTo(secondPositionDB.AbsolutePosition));
             Assert.That(rig.Pd.Interceptors, Is.EqualTo(new[] { new InterceptorAssignment(interceptor.Id, second.Id) }), "the assignment follows it");
         }
 
@@ -393,7 +410,8 @@ namespace Pulsar4X.Tests.Weapons
             first.Destroy();
             new MissileGuidanceProcessor().ProcessEntity(interceptor, 5);
 
-            Assert.That(interceptor.GetDataBlob<MissileGuidanceDB>().TargetId, Is.EqualTo(open.Id), "the nearer one already has an interceptor");
+            if (!interceptor.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            Assert.That(missileGuidanceDB.TargetId, Is.EqualTo(open.Id), "the nearer one already has an interceptor");
         }
 
         [Test]
@@ -411,7 +429,8 @@ namespace Pulsar4X.Tests.Weapons
             var second = rig.Incoming(rig.Defender, new Vector3(60_000, 0, 0), new Vector3(59_000, 0, 0));
             rig.Incoming(rig.Defender, new Vector3(60_000, 2_000, 0), new Vector3(59_000, 2_000, 0));
             var shipMissile = InterceptorAt(rig, second);
-            shipMissile.GetDataBlob<MissileGuidanceDB>().TargetClass = MissileTargetClass.Ship;
+            if (!shipMissile.TryGetDataBlob<MissileGuidanceDB>(out var shipMissileMissileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            shipMissileMissileGuidanceDB.TargetClass = MissileTargetClass.Ship;
             second.Destroy();
             new MissileGuidanceProcessor().ProcessEntity(shipMissile, 5);
             Assert.That(shipMissile.IsValid, Is.False);
@@ -442,7 +461,8 @@ namespace Pulsar4X.Tests.Weapons
             sink.OnMissileDetonation(result);
 
             Assert.That(incoming.IsValid, Is.True);
-            Assert.That(incoming.GetDataBlob<ProjectileInfoDB>().Count, Is.EqualTo(3));
+            if (!incoming.TryGetDataBlob<ProjectileInfoDB>(out var incomingProjectileInfoDB)) throw new KeyNotFoundException(nameof(ProjectileInfoDB));
+            Assert.That(incomingProjectileInfoDB.Count, Is.EqualTo(3));
         }
     }
 }

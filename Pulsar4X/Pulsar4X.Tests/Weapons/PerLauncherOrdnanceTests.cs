@@ -54,13 +54,13 @@ namespace Pulsar4X.Tests.Weapons
         }
 
         static List<WeaponState> Tubes(Entity ship, ComponentDesign launcherDesign) =>
-            ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+            (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values
                 .Where(c => c.Design.UniqueID == launcherDesign.UniqueID)
                 .OrderBy(c => c.UniqueID)
                 .Select(c => c.GetAbilityState<WeaponState>())
                 .ToList();
 
-        static long Stored(Entity ship, OrdnanceDesign design) => ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(design, false);
+        static long Stored(Entity ship, OrdnanceDesign design) => (ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(design, false);
 
         [Test]
         public void TwoLaunchersOfOneDesign_OnOneShipAndOnTwo_HoldDifferentMissiles_AndEachFiresItsOwn()
@@ -116,7 +116,7 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(loadedSecond.Select(Loaded), Is.EqualTo(new string?[] { rig.Lance.UniqueID, null }));
 
             // The loaded tubes hold the loaded game's designs, so a launch draws from the loaded ship's hold.
-            var info = loaded.GlobalManager.GetGlobalEntityById(rig.Kit.Faction.Id).GetDataBlob<FactionInfoDB>();
+            if (!loaded.GlobalManager.GetGlobalEntityById(rig.Kit.Faction.Id).TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(loadedFirst[0].AssignedOrdnance, Is.SameAs(info.MissileDesigns[rig.Dart.UniqueID]));
             Assert.That(loadedFirst[1].AssignedOrdnance, Is.SameAs(info.MissileDesigns[rig.Lance.UniqueID]));
         }

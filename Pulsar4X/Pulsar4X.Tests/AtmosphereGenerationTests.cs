@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -30,11 +31,11 @@ public class AtmosphereGenerationTests
             var system = game.GalaxyGen.StarSystemFactory.CreateSystem(game, "Iodine " + seed, seed);
             foreach (var body in system.GetAllEntitiesWithDataBlob<AtmosphereDB>())
             {
-                var atmosphere = body.GetDataBlob<AtmosphereDB>();
+                if (!body.TryGetDataBlob<AtmosphereDB>(out var atmosphere)) throw new KeyNotFoundException(nameof(AtmosphereDB));
                 if (!atmosphere.Exists)
                     continue;
                 checkedAtmospheres++;
-                var info = body.GetDataBlob<SystemBodyInfoDB>();
+                if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
                 if (!atmosphere.Composition.TryGetValue("iodine", out float amount))
                     continue;
 

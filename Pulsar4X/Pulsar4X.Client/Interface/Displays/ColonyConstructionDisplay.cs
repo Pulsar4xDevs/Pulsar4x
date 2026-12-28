@@ -50,6 +50,21 @@ namespace Pulsar4X.Client
             PickedColonies[shipId] = colonyId;
         }
 
+        /// <summary>Where a ship's Construction Bay can build: the colonies in range, and for a station itself first.</summary>
+        public static List<ConstructionColonyView> Targets(int shipId, ConstructionView construction)
+        {
+            var targets = new List<ConstructionColonyView>(construction.ColoniesInRange);
+            if (construction.IsStation)
+                targets.Insert(0, new ConstructionColonyView(shipId, "This station"));
+            return targets;
+        }
+
+        /// <summary>The view for the picked target. A station building onto itself queues as a colony does: no target to name.</summary>
+        public static ConstructionView AtTarget(int shipId, ConstructionView construction)
+            => construction.IsStation && PickedColony(shipId, Targets(shipId, construction).ConvertAll(t => t.EntityId)) == shipId
+                ? construction with { IsShip = false, Crates = construction.OwnParts, SiteDesigns = construction.OwnDesigns }
+                : construction;
+
         public void Display(int entityId, ConstructionView? construction, GlobalUIState uiState)
         {
             if (construction == null)
@@ -58,7 +73,7 @@ namespace Pulsar4X.Client
                 if (ImGui.BeginChild("NoConstructionAvailable", new Vector2(topSize.X, 72f), ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
-                    ImGui.TextWrapped("This colony needs a Construction Office.\n\nDrop a Prefab Construction Office (it sets itself up where it lands) "
+                    PlainText.Wrapped("This colony needs a Construction Office.\n\nDrop a Prefab Construction Office (it sets itself up where it lands) "
                         + "or mount one, then bring colonists to work it.");
                     ImGui.PopStyleColor();
                 }
@@ -70,13 +85,14 @@ namespace Pulsar4X.Client
 
             if (construction.IsShip)
                 DisplayColonyPicker(entityId, construction);
+            construction = AtTarget(entityId, construction);
 
             // Header with construction points
             DisplayConstructionHeader(construction);
             if (!construction.IsShip && construction.RateNote != null)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, construction.EffectivePointsPerDay <= 0 ? Styles.BadColor : Styles.MediocreColor);
-                ImGui.TextWrapped(construction.RateNote.Replace("%", "%%"));
+                PlainText.Wrapped(construction.RateNote);
                 ImGui.PopStyleColor();
             }
 
@@ -99,13 +115,12 @@ namespace Pulsar4X.Client
 
         private static void DisplayColonyPicker(int entityId, ConstructionView construction)
         {
-            var ids = new List<int>(construction.ColoniesInRange.Count);
-            foreach (var colony in construction.ColoniesInRange)
-                ids.Add(colony.EntityId);
+            var targets = Targets(entityId, construction);
+            var ids = targets.ConvertAll(t => t.EntityId);
 
             int picked = PickedColony(entityId, ids);
             string label = "No colony in transfer range";
-            foreach (var colony in construction.ColoniesInRange)
+            foreach (var colony in targets)
             {
                 if (colony.EntityId == picked)
                     label = colony.Name;
@@ -113,9 +128,9 @@ namespace Pulsar4X.Client
 
             if (ids.Count == 0)
                 ImGui.BeginDisabled();
-            if (ImGui.BeginCombo("Colony##construction-target", label))
+            if (ImGui.BeginCombo((construction.IsStation ? "Build at" : "Colony") + "##construction-target", label))
             {
-                foreach (var colony in construction.ColoniesInRange)
+                foreach (var colony in targets)
                 {
                     if (ImGui.Selectable(colony.Name + "##colony" + colony.EntityId, colony.EntityId == picked))
                         PickColony(entityId, colony.EntityId);
@@ -134,7 +149,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
                 foreach (var colony in construction.ColoniesBlocked)
-                    ImGui.TextWrapped((colony.Name + ": " + colony.Blocked).Replace("%", "%%"));
+                    PlainText.Wrapped((colony.Name + ": " + colony.Blocked));
                 ImGui.PopStyleColor();
             }
         }
@@ -150,7 +165,7 @@ namespace Pulsar4X.Client
                 ImGui.Text("Installation points per day:");
                 ImGui.SameLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-                ImGui.Text(construction.PointsPerDay.ToString(Styles.IntFormat));
+                ImGui.TextUnformatted(construction.PointsPerDay.ToString(Styles.IntFormat));
                 ImGui.PopStyleColor();
 
                 if (ImGui.IsItemHovered())
@@ -162,10 +177,10 @@ namespace Pulsar4X.Client
                 {
                     ImGui.SameLine();
                     ImGui.PushStyleColor(ImGuiCol.Text, construction.EffectivePointsPerDay <= 0 ? Styles.BadColor : Styles.MediocreColor);
-                    ImGui.Text($"(working: {construction.EffectivePointsPerDay.ToString(Styles.IntFormat)})");
+                    ImGui.TextUnformatted($"(working: {construction.EffectivePointsPerDay.ToString(Styles.IntFormat)})");
                     ImGui.PopStyleColor();
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("What the offices build today: their points times the colony's Industry staffing and power shares.");
+                        PlainText.Tooltip(construction.IsStation ? "What the crew builds today: fewer aboard than needed build less." : "What the offices build today: their points times the colony's Industry staffing and power shares.");
                 }
 
                 ImGui.SameLine(ImGui.GetWindowWidth() - 200);
@@ -174,7 +189,7 @@ namespace Pulsar4X.Client
                 ImGui.Text("Items in Queue:");
                 ImGui.SameLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, queueCount > 0 ? Styles.GoodColor : Styles.DescriptiveColor);
-                ImGui.Text(queueCount.ToString());
+                ImGui.TextUnformatted(queueCount.ToString());
                 ImGui.PopStyleColor();
 
                 ImGui.Unindent(8);
@@ -231,7 +246,7 @@ namespace Pulsar4X.Client
                     }
                     if (!canMoveUp) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                        ImGui.SetTooltip(canMoveUp ? "Move up in queue\nShift-click: move to top" : "Already at top");
+                        PlainText.Tooltip(canMoveUp ? "Move up in queue\nShift-click: move to top" : "Already at top");
 
                     if (!canMoveDown) ImGui.BeginDisabled();
                     if (ImGui.ArrowButton("down", ImGuiDir.Down))
@@ -246,7 +261,7 @@ namespace Pulsar4X.Client
                     }
                     if (!canMoveDown) ImGui.EndDisabled();
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                        ImGui.SetTooltip(canMoveDown ? "Move down in queue\nShift-click: move to bottom" : "Already at bottom");
+                        PlainText.Tooltip(canMoveDown ? "Move down in queue\nShift-click: move to bottom" : "Already at bottom");
 
                     // Content column
                     ImGui.TableNextColumn();
@@ -283,10 +298,10 @@ namespace Pulsar4X.Client
                     ImGui.SetCursorScreenPos(contentPos);
 
                     // Item name and whether this row mounts a crate or assembles a design.
-                    ImGui.Text(job.Name);
+                    ImGui.TextUnformatted(job.Name);
                     ImGui.SameLine();
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.Text(job.TargetName.Length > 0 ? job.Kind + " on " + job.TargetName : job.Kind);
+                    ImGui.TextUnformatted(job.TargetName.Length > 0 ? job.Kind + " on " + job.TargetName : job.Kind);
                     ImGui.PopStyleColor();
 
                     // Progress bar. The denominator is the cost copied onto the job.
@@ -299,7 +314,7 @@ namespace Pulsar4X.Client
 
                     if (ImGui.IsItemHovered())
                     {
-                        ImGui.SetTooltip($"Progress: {progress * 100:F1}%\n{job.PointsAccumulated:N0} of {job.PointCost:N0} installation points");
+                        PlainText.Tooltip($"Progress: {progress * 100:F1}%\n{job.PointsAccumulated:N0} of {job.PointCost:N0} installation points");
                     }
 
                     // Estimated completion time, at what the offices build today (staff and power)
@@ -327,13 +342,13 @@ namespace Pulsar4X.Client
                         }
                         else if (totalDays < 365)
                         {
-                            ImGui.Text($"{totalDays:F1} days");
+                            ImGui.TextUnformatted($"{totalDays:F1} days");
                         }
                         else
                         {
                             double years = totalDays / 365.0;
                             ImGui.PushStyleColor(ImGuiCol.Text, Styles.OkColor);
-                            ImGui.Text($"{years:F1} years");
+                            ImGui.TextUnformatted($"{years:F1} years");
                             ImGui.PopStyleColor();
                         }
                     }
@@ -376,9 +391,9 @@ namespace Pulsar4X.Client
         {
             DisplayHelpers.Header("Installations");
 
-            string where = construction.IsShip ? "hold" : "warehouse";
+            string where = construction.IsShip || construction.IsStation ? "hold" : "warehouse";
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextWrapped($"Mount a {where} crate, or assemble a design that cannot be cargo.");
+            PlainText.Wrapped($"Mount a {where} crate, or assemble a design that cannot be cargo.");
             ImGui.PopStyleColor();
             ImGui.Spacing();
 
@@ -404,12 +419,12 @@ namespace Pulsar4X.Client
 
             if (ImGui.BeginChild("DesignsTableArea", tableSize, ImGuiChildFlags.None))
             {
-                DisplayHelpers.Header(construction.IsShip ? "Hold" : "Warehouse Crates");
+                DisplayHelpers.Header(where == "hold" ? "Hold" : "Warehouse Crates");
                 if (construction.Crates.Count == 0)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.TextWrapped(construction.IsShip
-                        ? "No installation crates in the hold."
+                    PlainText.Wrapped(where == "hold"
+                        ? "Nothing to mount in the hold."
                         : "No installation crates in the warehouse.");
                     ImGui.PopStyleColor();
                 }
@@ -431,16 +446,16 @@ namespace Pulsar4X.Client
                             _selectedSiteId = "";
                         }
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip($"{crate.Name}\nMount cost: {crate.MountCost:N0} installation points");
+                            PlainText.Tooltip($"{crate.Name}\nMount cost: {crate.MountCost:N0} installation points");
 
                         ImGui.TableNextColumn();
-                        ImGui.Text($"{crate.MountCost:N0}");
+                        ImGui.TextUnformatted($"{crate.MountCost:N0}");
                     }
                     ImGui.EndTable();
                 }
 
                 ImGui.Spacing();
-                DisplayHelpers.Header("Site-only Designs");
+                DisplayHelpers.Header(construction.IsStation && !construction.IsShip ? "Parts to build" : "Site-only Designs");
                 if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
                     ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-sites", ref _hideObsoleteSites);
                 var siteDesigns = ObsoleteDesignUi.Visible(construction.SiteDesigns, s => s.IsObsolete, _hideObsoleteSites);
@@ -483,15 +498,15 @@ namespace Pulsar4X.Client
                                 tip += $"\nMissing: {missing}";
                             if (site.IsObsolete)
                                 tip += "\n" + ObsoleteDesignUi.QueueRefusal;
-                            ImGui.SetTooltip(tip);
+                            PlainText.Tooltip(tip);
                         }
 
                         ImGui.TableNextColumn();
-                        ImGui.Text($"{site.IndustryPointCosts:N0}");
+                        ImGui.TextUnformatted($"{site.IndustryPointCosts:N0}");
 
                         ImGui.TableNextColumn();
                         ImGui.PushStyleColor(ImGuiCol.Text, missing.Length > 0 ? Styles.BadColor : Styles.DescriptiveColor);
-                        ImGui.Text(missing.Length > 0 ? missing : "—");
+                        ImGui.TextUnformatted(missing.Length > 0 ? missing : "—");
                         ImGui.PopStyleColor();
                     }
                     ImGui.EndTable();
@@ -540,14 +555,14 @@ namespace Pulsar4X.Client
             {
                 ImGui.EndDisabled();
                 if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                    ImGui.SetTooltip(hasColony
+                    PlainText.Tooltip(hasColony
                         ? "Select a crate or a site-only design"
                         : "No colony in transfer range.");
             }
             else if (ImGui.IsItemHovered())
             {
                 string name = selectedCrate != null ? selectedCrate.Name : selectedSite!.Name;
-                ImGui.SetTooltip($"Add {name} to the build queue");
+                PlainText.Tooltip($"Add {name} to the build queue");
             }
         }
     }

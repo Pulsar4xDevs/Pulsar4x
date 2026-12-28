@@ -32,10 +32,12 @@ public class SpineScannerFacingTests
     {
         _game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
         _game.Settings.EnforceSingleThread = true;
-        _info = _game.Factions[_game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+        if (!_game.Factions[_game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         var faction = _game.Factions[_game.LocalHumanFactionId];
         _info.Data.Unlock("active-sensor");
-        _active = new ComponentDesigner(_info.Data.ComponentTemplates["active-sensor"], _info.Data, faction.GetDataBlob<FactionTechDB>(), "test-active-sensor")
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _active = new ComponentDesigner(_info.Data.ComponentTemplates["active-sensor"], _info.Data, factionTechDB, "test-active-sensor")
             .CreateDesign(faction);
     }
 
