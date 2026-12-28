@@ -512,7 +512,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         }
         // A shot has words of its own in the picture, and the report under it names the parts it hit.
         if (Looks != Look.Outside && _shot == null)
-            PartNames(model, arrows == null ? null : hull.Picked!.SlotId);
+            PartNames(model, hull, arrows == null ? null : hull.Picked!.SlotId);
         if (arrows != null)
             DrawArrows(arrows, hull);
         Legend(shown, origin, size);
@@ -666,10 +666,11 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
 
     /// <summary>The names of the parts, each once however many there are of it, and one under the other where they would overlap.</summary>
     /// <param name="only">The one that is being moved, by its slot: the others would hide it. Null: all.</param>
-    void PartNames(ReplayModel3D model, string? only)
+    void PartNames(ReplayModel3D model, GroundHullEditor hull, string? only)
     {
+        var jobs = hull.Made?.Parts.Where(p => p.Job != "").ToDictionary(p => p.SlotId, p => p.Job) ?? new();
         var names = new List<(string Name, Vector2 At, Vector2 Size)>();
-        foreach (var same in model.Modules.Where(m => only == null ? !m.SlotId.StartsWith("gear.") || _outside.ContainsKey(m.SlotId) : m.SlotId == only).GroupBy(m => _outside.GetValueOrDefault(m.SlotId)?.Name ?? m.Name))
+        foreach (var same in model.Modules.Where(m => only == null ? !m.SlotId.StartsWith("gear.") || _outside.ContainsKey(m.SlotId) : m.SlotId == only).GroupBy(m => _outside.GetValueOrDefault(m.SlotId)?.Name ?? jobs.GetValueOrDefault(m.SlotId) ?? m.Name))
         {
             var part = same.MinBy(m => Vector3.Distance(V((m.Min + m.Max) * 0.5), _camera.Eye))!;
             if (!_camera.Project(V((part.Min + part.Max) * 0.5), out var at, out _))

@@ -28,7 +28,8 @@ public sealed class ClashRunner
     internal sealed record Shell(int Index, GroundRoundBlueprint Round, Shell? Fragment);
 
     /// <summary>A gun and the rounds it can fire that its design carries.</summary>
-    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells);
+    /// <param name="ShareWithoutLoader">Of its rate of fire (<see cref="GroundCrewWork.ShareWithoutLoader"/>).</param>
+    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells, double ShareWithoutLoader);
 
     /// <summary>One ground design as the clash needs it.</summary>
     /// <param name="Index">Its place among the designs this runner has met.</param>
@@ -48,6 +49,8 @@ public sealed class ClashRunner
         public bool IsAntiAir { get; } = Weapons.Any(w => w.Gun.AirRangeM > 0);
         /// <summary>How far an aircraft spots those on the ground, against plain eyes.</summary>
         public double AirSight { get; init; }
+        /// <summary>What its crew can do at once.</summary>
+        public GroundCrewWork CrewWork { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
@@ -100,6 +103,7 @@ public sealed class ClashRunner
     internal DuelTableSampler Sampler => _sampler;
     internal GroundCombatRulesBlueprint Rules { get; }
     internal GroundClashRulesBlueprint Clash { get; }
+    internal GroundCrewRulesBlueprint Crew { get; }
 
     /// <summary>Goes through the groups from last to first in every step, for the test that the order cannot matter.</summary>
     internal bool Backwards { get; init; }
@@ -111,6 +115,7 @@ public sealed class ClashRunner
         _sampler = sampler;
         Rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
         Clash = Rules.Clash ?? throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' has no {nameof(GroundCombatRulesBlueprint.Clash)}, so there are no clashes");
+        Crew = Rules.Battle?.Crew ?? new();
         if (Clash.DugInExposure.Count != 4 || Clash.DugInSuppression.Count != 4 || Clash.Strike.DugInExposure.Count != 4)
             throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' needs a value for each dug-in level, 0 to 3");
     }
@@ -272,7 +277,7 @@ public sealed class ClashRunner
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
             var weapons = guns.DistinctBy(g => g.UniqueID)
-                .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
+                .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList(), GroundCrewWork.ShareWithoutLoader(g, Crew))).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
             // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.
@@ -285,6 +290,7 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
+                CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew),
                 Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),

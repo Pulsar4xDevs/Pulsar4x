@@ -1164,6 +1164,26 @@ namespace Pulsar4X.Blueprints
         public double MostBoardingHours { get; set; }
         /// <summary>A battle that is over is kept this long for its log.</summary>
         public double DaysLogIsKept { get; set; }
+
+        /// <summary>What the crew of a vehicle can do at once. A save from before there was this gets the numbers of the class.</summary>
+        public GroundCrewRulesBlueprint Crew { get; set; } = new();
+    }
+
+    /// <summary>What a vehicle or a gun with too small a crew cannot do, or does worse (<see cref="Pulsar4X.GroundCombat.GroundCrewWork"/>). Soldiers and aircraft do not go by it.</summary>
+    public class GroundCrewRulesBlueprint
+    {
+        /// <summary>While it moves, one person who drives alone spots only in this arc ahead, half of it to each side, in degrees.</summary>
+        public double LoneMovingArcDeg { get; set; } = 100;
+        /// <summary>The same for a crew without a commander. With one they see all round.</summary>
+        public double MovingArcDeg { get; set; } = 200;
+        /// <summary>How far a crew with a commander spots, against the same without.</summary>
+        public double CommanderSightShare { get; set; } = 1.15;
+        /// <summary>A gun that is loaded by hand fires at its full rate without a loader up to this calibre, in millimetres.</summary>
+        public double LightGunMm { get; set; } = 40;
+        /// <summary>And at <see cref="BigGunFireShare"/> of it at this one. Between the two, and past them, it falls evenly, but never under <see cref="LeastFireShare"/>.</summary>
+        public double BigGunMm { get; set; } = 105;
+        public double BigGunFireShare { get; set; } = 0.6;
+        public double LeastFireShare { get; set; } = 0.3;
     }
 
     /// <summary>What it takes to raise an army at a colony, and the size of the groups a player can design.</summary>

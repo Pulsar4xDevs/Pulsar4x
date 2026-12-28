@@ -41,6 +41,8 @@ internal sealed partial class ClashState
         public double Visibility, Sight = 1;
         /// <summary>The share of ordinary smoke that it sees through, by the member with the best sights for it.</summary>
         public double SmokeSeeThrough;
+        /// <summary>One of its members that are not out is a vehicle or a gun, whose crew may be too small to look all round.</summary>
+        public bool Crewed;
         /// <summary>One of its members that are not out has the gear of a forward observer.</summary>
         public bool Observes;
         public int EntersAt;
@@ -273,6 +275,7 @@ internal sealed partial class ClashState
         g.Alive = Enumerable.Range(0, g.Pieces.Length).Where(m => (g.Conditions[m] & GroundCondition.Out) == 0).ToList();
         g.Guns = g.Alive.Select(m => g.Pieces[m]).Where(p => p.Weapons.Count > 0).Distinct().ToList();
         g.Observes = g.Alive.Any(m => g.Pieces[m].Observer);
+        g.Crewed = g.Alive.Any(m => g.Pieces[m].CrewWork.Crew > 0);
         if (g.Alive.Count == 0)
             return;
         g.Kinds = g.Alive.GroupBy(m => g.Pieces[m]).OrderByDescending(p => p.Count()).Select(p => (p.Key, p.ToList())).ToList();
@@ -696,7 +699,7 @@ internal sealed partial class ClashState
         int? found = null;
         double nearest = double.PositiveInfinity;
         foreach (var g in _groups)
-            if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && Sees(g, target) && (g.At - target.At).Length is var distance && distance < nearest)
+            if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && Sees(g, target) && SightTo(g, target) > 0 && (g.At - target.At).Length is var distance && distance < nearest)
                 (nearest, found) = (distance, g.Start.Id);
         return found ?? -SpottedFromAir(side, target).By?.Air.Id;
     }
@@ -1354,6 +1357,35 @@ internal sealed partial class ClashState
     double SpottedFromM(Group g) => _rules.SpotRangeM * g.Visibility * (g.Moved ? 1 : _rules.StillSpotShare)
         * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
 
+    static int CrewHurt(Group g, int member) => (g.Conditions[member] & GroundCondition.CrewHurt) != 0 ? 1 : 0;
+
+    /// <summary>
+    /// How far a group spots towards another, against plain eyes, by the member that sees best there; 0 when none looks that way. A vehicle on the
+    /// move looks only ahead unless it has a commander.
+    /// </summary>
+    double SightTo(Group g, Group to)
+    {
+        if (!g.Crewed)
+            return g.Sight;
+        double best = 0;
+        var way = to.At - g.At;
+        foreach (int m in g.Alive)
+        {
+            var piece = g.Pieces[m];
+            double sight = piece.Sight;
+            if (piece.CrewWork.Crew > 0)
+            {
+                int hurt = CrewHurt(g, m);
+                if (g.Moved && piece.CrewWork.MovingArcDeg(hurt, _runner.Crew) is < 360 and var arc && Dot(way, g.Facing) < Math.Cos(arc / 2 * Math.PI / 180) * way.Length)
+                    continue;
+                if (piece.CrewWork.HasCommander(hurt))
+                    sight *= _runner.Crew.CommanderSightShare;
+            }
+            best = Math.Max(best, sight);
+        }
+        return best;
+    }
+
     void Spot()
     {
         for (int i = 0; i < _groups.Length; i++)
@@ -1367,7 +1399,7 @@ internal sealed partial class ClashState
             double chance = 0;
             g.BehindSmoke = false;
             foreach (var e in _groups)
-                if (e.Side != g.Side && e.OnMap && _shown[e.Index, g.Index] > 0)
+                if (e.Side != g.Side && e.OnMap && _shown[e.Index, g.Index] > 0 && SightTo(e, g) is > 0 and var sight)
                 {
                     if (!Sees(e, g))
                     {
@@ -1377,7 +1409,7 @@ internal sealed partial class ClashState
                     inSight = true;
                     double clear = GroundBeams.Share(_rules.Smoke.SightShare, Haze(e, g));
                     if (clear > 0)
-                        chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * e.Sight * clear));
+                        chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * sight * clear));
                 }
             var (air, airChance) = SpottedFromAir(1 - g.Side, g);
             bool seen = (inSight || air != null) && (g.Spotted || roll < Math.Max(chance, airChance));
@@ -1571,7 +1603,24 @@ internal sealed partial class ClashState
     {
         double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
             * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
-        return g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m])) * weapon.Gun.RoundsPerBeat * share;
+        return Crewed(g, piece, weapon) * weapon.Gun.RoundsPerBeat * share;
+    }
+
+    /// <summary>
+    /// How many guns of a kind a group fires, by what their crews can do: one whose gunner loads it as well counts for less, and one whose only
+    /// crew member is driving for nothing.
+    /// </summary>
+    static double Crewed(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
+    {
+        double guns = 0;
+        foreach (int m in g.Alive)
+        {
+            if (g.Pieces[m] != piece || !Usable(g.Conditions[m]))
+                continue;
+            int hurt = CrewHurt(g, m);
+            guns += piece.CrewWork.Crew == 0 ? 1 : g.Moved && piece.CrewWork.IsAlone(hurt) ? 0 : piece.CrewWork.HasLoader(hurt) ? 1 : weapon.ShareWithoutLoader;
+        }
+        return guns;
     }
 
     /// <summary>
