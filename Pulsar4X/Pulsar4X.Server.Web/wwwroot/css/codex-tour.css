@@ -1,0 +1,68 @@
+/* The Codex modal and the Quick Tour (js/modules/codex-tour.js). */
+
+.ct-modal {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(2, 5, 10, 0.6);
+}
+.ct-panel {
+  width: min(1080px, calc(100vw - 32px)); height: min(720px, calc(100vh - 48px));
+  display: flex; flex-direction: column;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+.ct-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.ct-head h2 { margin: 0 8px 0 0; font-size: 1.05rem; }
+#ct-search { flex: 1; min-width: 120px; }
+#ct-count { white-space: nowrap; font-size: 0.85rem; }
+
+.ct-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.ct-tabs button.ct-on { border-color: var(--accent); color: var(--accent); }
+
+.ct-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 34%) 1fr; }
+.ct-list { list-style: none; margin: 0; padding: 0; overflow: auto; border-right: 1px solid var(--line); }
+.ct-list > li { padding: 6px 12px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; flex-direction: column; }
+.ct-list > li:hover { background: var(--raised); }
+.ct-list > li.ct-on { background: var(--raised); box-shadow: inset 3px 0 0 var(--accent); }
+.ct-title { font-weight: 600; }
+.ct-sub { font-size: 0.8rem; color: var(--dim); }
+
+.ct-detail { overflow: auto; padding: 12px 16px; }
+.ct-detail h3 { margin: 0 0 8px; font-size: 1.2rem; }
+.ct-detail h4 { margin: 14px 0 4px; font-size: 0.95rem; }
+.ct-kicker { margin: 0 0 2px; font-size: 0.8rem; color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.ct-formula {
+  margin: 8px 0; padding: 8px 10px; white-space: pre-wrap;
+  background: var(--space); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.ct-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ct-tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 0.8rem; color: var(--dim); }
+.ct-links { margin: 0; padding-left: 18px; }
+.ct-modal mark { background: rgba(95, 215, 255, 0.28); color: inherit; border-radius: 2px; }
+
+/* The tour: a ring on the element it points at, and a card in the other half of the screen. */
+.ct-spot {
+  outline: 3px solid var(--accent) !important; outline-offset: 3px;
+  box-shadow: 0 0 0 9999px rgba(2, 5, 10, 0.45), 0 0 18px var(--accent);
+  border-radius: 4px;
+}
+.ct-tour {
+  position: fixed; z-index: 70; left: 50%; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 32px)); padding: 12px 16px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+}
+.ct-tour[data-place="bottom"] { bottom: 24px; }
+.ct-tour[data-place="top"] { top: 72px; }
+.ct-tour.ct-centred { top: 50%; transform: translate(-50%, -50%); }
+.ct-tour h3 { margin: 4px 0 6px; }
+.ct-tour .buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin: 10px 0 0; }
+
+.ct-offer { display: inline-flex; gap: 2px; }
+.ct-offer button { font-size: 0.85rem; }
+
+@media (max-width: 700px) {
+  .ct-panes { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; }
+  .ct-list { border-right: 0; border-bottom: 1px solid var(--line); }
+}

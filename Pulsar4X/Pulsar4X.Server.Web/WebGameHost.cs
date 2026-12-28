@@ -41,6 +41,7 @@ public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, Da
 /// <item><c>GET /api/lobby</c>: the claimable slots, as the TCP lobby gives them.</item>
 /// <item><c>POST /api/local-join</c>: a one-time join ticket, only with <c>localJoin</c> on and only from this machine.</item>
 /// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, only with <c>newcomers</c> on.</item>
+/// <item><c>GET /api/codex</c>: the read-only codex of mod data and rules (<see cref="CodexView"/>).</item>
 /// <item><c>GET /api/mp/players</c>, <c>GET</c>/<c>POST /api/mp/chat</c>: the multiplayer HUD (<see cref="MultiplayerChatHub"/>).</item>
 /// <item><c>GET /ws</c>: the game connection, one JSON <see cref="WireFrame"/> per message.</item>
 /// </list>
@@ -62,6 +63,7 @@ public sealed class WebGameHost : IDisposable
     private readonly WebApplication _app;
     private readonly List<OpenSocket> _open = new();
     private readonly MultiplayerChatHub _chat;
+    private CodexPayload? _codex;
 
     /// <summary>The browser players' chat and the session HUD's player list.</summary>
     public MultiplayerChatHub Chat => _chat;
@@ -168,6 +170,8 @@ public sealed class WebGameHost : IDisposable
             case "/api/logistics/forecast" when HttpMethods.IsPost(http.Request.Method): await Calculate<ForecastRequest, ForecastPayload>(http, LogisticsAndRefitView.Forecast).ConfigureAwait(false); return;
             case "/api/logistics/routes" when HttpMethods.IsPost(http.Request.Method): await Calculate<RouteRequest, RouteResult>(http, LogisticsAndRefitView.Routes).ConfigureAwait(false); return;
             case "/api/logistics/refit" when HttpMethods.IsPost(http.Request.Method): await Calculate<RefitRequest, RefitEstimate>(http, LogisticsAndRefitView.Refit).ConfigureAwait(false); return;
+            // The Codex: the game's static mod data and the rules glossary, read-only (CodexView.cs).
+            case "/api/codex" when HttpMethods.IsGet(http.Request.Method): await Json(http, _codex ??= CodexView.Build(_host.StaticData)).ConfigureAwait(false); return;
         }
         if ((HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
             && Assets.TryGetValue(path == "/" ? "/index.html" : path, out var asset))
