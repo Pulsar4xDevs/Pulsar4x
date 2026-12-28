@@ -428,11 +428,13 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     /// <summary>What it needs to cross the sea aboard a flotilla: seats, and weight on vehicle decks. What of it floats goes by itself.</summary>
     public int SeaSeats { get; init; }
     public double SeaDeckKg { get; init; }
-    /// <summary>What it has to do with a crossing of the sea, in a few words: "Aboard 2nd Flotilla". Empty when nothing.</summary>
+    /// <summary>What it has to do with a crossing of the sea, in a few words: "Aboard 2nd Flotilla", or "Boarding 2nd Flotilla, 5 h 20 min left". Empty when nothing.</summary>
     public string Ferry { get; init; } = "";
     /// <summary>The flotilla that fetches or carries it, or -1, and whether it is aboard.</summary>
     public int FlotillaId { get; init; } = -1;
     public bool Aboard { get; init; }
+    /// <summary>When it is all aboard or all ashore, or, for a flotilla, when the army that it loads or lands is; null while nobody goes aboard or ashore.</summary>
+    public DateTime? BoardingEnds { get; init; }
     /// <summary>Why it cannot go ashore now; empty when it can, or is not aboard.</summary>
     public string NoLanding { get; init; } = "";
     /// <summary>It is a flotilla with an army aboard.</summary>

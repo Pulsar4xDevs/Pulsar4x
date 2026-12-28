@@ -50,7 +50,14 @@ public partial class SeaTransportTests
         Assert.That(Send(new BoardFlotillaCommand(army.Id, port)), Is.Not.Null);
 
         Assert.That(Send(new BoardFlotillaCommand(army.Id, flotilla.Id)), Is.Null);
+        RunUntil(world, () => Boards(army));
+        world.Run(Db(army).Crossing!.Done!.Value.AddMinutes(-125) - world.Now);
+        Told("Expedition", "Boarding Flotilla, 2 h 5 min left", "is going aboard Flotilla at", "2 h 5 min left, done on");
+        Told("Flotilla", "Loading Expedition, 2 h 5 min left", "is loading Expedition at", "2 h 5 min left, done on");
+        Assert.That((View("Expedition").BoardingEnds, View("Flotilla").BoardingEnds), Is.EqualTo((Db(army).Crossing!.Done, Db(army).Crossing!.Done)));
+        Assert.That(ArmyMarks.Label(View("Expedition")), Is.EqualTo("Expedition (Boarding Flotilla, 2 h 5 min left)"));
         RunUntil(world, () => Db(army).Aboard);
+        Assert.That(ArmyMarks.Label(View("Expedition")), Is.EqualTo("Expedition"));
         Told("Expedition", "Aboard Flotilla", "is aboard Flotilla", "waits for orders");
         Told("Flotilla", "Ferrying Expedition", "has Expedition aboard");
         Assert.That((View("Expedition").NoLanding, View("Flotilla").HasArmyAboard), Is.EqualTo(("", true)));
@@ -59,10 +66,16 @@ public partial class SeaTransportTests
 
         Assert.That(Send(new MarchArmyCommand(army.Id, island)), Is.Null);
         world.Run(TimeSpan.FromHours(8));
-        Told("Expedition", "Aboard Flotilla", "on its way to Blue home", "goes ashore on");
+        Told("Expedition", "Aboard Flotilla", "on its way to Blue home", "begins to go ashore on");
         Told("Flotilla", "Ferrying Expedition", "takes Expedition across the sea");
         Assert.That(View("Expedition").NoLanding, Does.Contain("at sea"));
         Assert.That(Send(new LeaveFlotillaCommand(army.Id)), Does.Contain("at sea"));
+
+        RunUntil(world, () => Lands(army));
+        world.Run(Db(army).Crossing!.Done!.Value.AddMinutes(-40) - world.Now);
+        Told("Expedition", "Going ashore from Flotilla, 40 min left", "is going ashore from Flotilla at", "40 min left, done on", "Then it marches to Blue home");
+        Told("Flotilla", "Landing Expedition, 40 min left", "is landing Expedition at", "Then Expedition marches to Blue home");
+        Assert.That(View("Expedition").NoLanding, Does.Contain("going ashore already"));
     }
 
     [Test]
@@ -84,6 +97,9 @@ public partial class SeaTransportTests
         Look(GroundForcesWindow.View.Overview, "free");
         Assert.That(GroundArmies.Order(army, Island), Is.Null);
         Look(GroundForcesWindow.View.Overview, "fetched");
+        RunUntil(world, () => Boards(army));
+        Look(GroundForcesWindow.View.Overview, "boarding");
+        Look(GroundForcesWindow.View.Map, "map-boarding");
         RunUntil(world, () => Db(army).Aboard);
         world.Run(TimeSpan.FromHours(6));
         Look(GroundForcesWindow.View.Overview, "aboard");

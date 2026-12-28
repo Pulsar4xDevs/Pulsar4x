@@ -544,7 +544,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             if (Kit.Button("Disembark", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: army.NoLanding.Length == 0))
                 Order(client, new LeaveFlotillaCommand(army.Id));
-            Kit.Tip("It goes ashore where its flotilla is, and the flotilla is free.");
+            Kit.Tip("It goes ashore where its flotilla is, and then the flotilla is free. That takes some hours, longer with many vehicles and few vessels. Until it is done the army is aboard.");
             if (army.NoLanding.Length > 0)
                 Kit.Wrapped(army.NoLanding, Kit.Faint, Kit.SmallPx);
         }
@@ -552,7 +552,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             if (Kit.Button("Cancel the crossing", Kit.Tone.Secondary, height: 28, px: Kit.SmallPx))
                 Order(client, new LeaveFlotillaCommand(army.Id));
-            Kit.Tip("The army stops where it is, and the flotilla that was to take it across is free.");
+            Kit.Tip("The army stops where it is, and the flotilla that was to take it across is free. Until all of the army is aboard it counts as on the shore.");
         }
         else if (army.BattleId < 0 && army.AssaultId < 0 && army.Flotillas.Count > 0)
         {

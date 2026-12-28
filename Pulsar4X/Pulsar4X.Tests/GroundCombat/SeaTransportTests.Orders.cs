@@ -184,11 +184,14 @@ public partial class SeaTransportTests
         world.Run(TimeSpan.FromDays(2));
         Assert.That((Db(army).Aboard, Db(flotilla).Marching), Is.EqualTo((true, false)), "it waits aboard for orders");
         Assert.That(SeaTransports.Disembark(army), Is.Null);
+        Assert.That(Lands(army), Is.True);
+        RunUntil(world, () => Db(army).Crossing == null);
         Assert.That((Db(army).Aboard, Db(flotilla).ServesId, Grid(world).IsLand(At(world, army))), Is.EqualTo((false, -1, true)));
 
-        // They are together now, so it is aboard at once.
+        // They are together now, so it begins at once.
         Assert.That(SeaTransports.Embark(army, flotilla), Is.Null);
-        Assert.That(Db(army).Aboard, Is.True);
+        Assert.That(Boards(army), Is.True);
+        RunUntil(world, () => Db(army).Aboard);
         Assert.That(GroundArmies.Order(army, Island), Is.Null);
         RunUntil(world, () => Db(army) is { Aboard: false, Marching: false });
         Assert.That(Km(army, At(world, army), Island), Is.LessThan(1));

@@ -303,6 +303,8 @@ public static class GroundArmies
         var next = army.ReadyAt ?? (ColonyAssaults.Target(entity, at) != null ? at : Meetings(entity, at).Select(m => (DateTime?)m.At).Min());
         if (army.Marching && army.ArrivesAt(RulesOf(entity.Manager.Game), RadiusM(BodyOf(entity))) is var arrives && !(next < arrives))
             next = arrives;
+        if (SeaTransports.DoneAt(entity) is { } done && !(next < done))
+            next = done;
         if (next is not { } then)
             return;
         // Not in the second that is under way: the queue has passed it.
@@ -562,8 +564,8 @@ public static class GroundArmies
         if (!stays)
         {
             SeaTransports.GivesUp(entity, at);
-            if (road != null)
-                SetOut(army, Enumerable.Reverse(road).ToList(), at, BodyOf(entity));
+            if ((road != null ? Enumerable.Reverse(road).ToList() : SeaTransports.WayHome(entity, at)) is { } back)
+                SetOut(army, back, at, BodyOf(entity));
         }
         else if (next is { } goal)
         {

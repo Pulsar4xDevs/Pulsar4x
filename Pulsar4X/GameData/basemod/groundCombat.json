@@ -285,6 +285,10 @@
         "SupplyCutKm": 20,
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,
+        "BoardingBaseHours": 2,
+        "BoardingSoldiersPerVesselHour": 15,
+        "BoardingTonnesPerVesselHour": 4,
+        "MostBoardingHours": 24,
         "DaysLogIsKept": 30
       },
       "Raising": {

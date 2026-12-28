@@ -104,6 +104,7 @@ internal sealed partial class GroundCombatProjector
                 bool afloat = SeaTransports.IsFlotilla(groups, data);
                 SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
                 var other = SeaTransports.PartnerOf(entity);
+                var boards = army.Crossing ?? other?.Need<ArmyDB>().Crossing;
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     Counts(groups),
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
@@ -116,7 +117,9 @@ internal sealed partial class GroundCombatProjector
                     Progress = ProgressOf(army, system.StarSysDateTime, rules), Going = GoingOf(army),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
                     DeckKg = room.DeckKg, SeaSeats = needs.Seats, SeaDeckKg = needs.DeckKg, FlotillaId = army.Crossing?.FlotillaId ?? -1, Aboard = army.Aboard, HasArmyAboard = SeaTransports.CargoOf(entity) != null,
-                    Ferry = other == null ? "" : army.Aboard ? $"Aboard {other.GetName(factionId)}" : army.Crossing != null ? army.Marching ? "" : "Waiting for sea transport"
+                    BoardingEnds = boards?.Done,
+                    Ferry = other == null ? "" : boards?.Done is { } done ? $"{(army.Crossing == null ? boards.Aboard ? "Landing" : "Loading" : boards.Aboard ? "Going ashore from" : "Boarding")} {other.GetName(factionId)}, {LeftOf(done, system.StarSysDateTime)} left"
+                        : army.Aboard ? $"Aboard {other.GetName(factionId)}" : army.Crossing != null ? army.Marching ? "" : "Waiting for sea transport"
                         : $"{(SeaTransports.CargoOf(entity) != null ? "Ferrying" : "Fetching")} {other.GetName(factionId)}",
                     NoLanding = army.Aboard && other != null ? SeaTransports.LandingRefusal(entity, system.StarSysDateTime, out _) ?? "" : "",
                     Flotillas = afloat || army.Aboard ? Array.Empty<GroundFlotillaView>() : SeaTransports.FlotillasFor(entity)
@@ -199,14 +202,30 @@ internal sealed partial class GroundCombatProjector
         var crossing = (army.Crossing ?? its.Crossing)!;
         string name = other.GetName(factionId), there = crossing.Ashore.Count > 0 ? place(crossing.Ashore[^1]) : "";
         string When(ArmyDB one) => FormattableString.Invariant($"{one.ArrivesAt(rules, RadiusM(BodyOf(entity)!)):yyyy-MM-dd HH:mm}");
+        if (crossing.Done is { } done)
+        {
+            string until = FormattableString.Invariant($", {LeftOf(done, entity.Manager.StarSysDateTime)} left, done on {done:yyyy-MM-dd HH:mm}");
+            string next = there == "" ? "" : !crossing.Aboard ? $". Then they cross the sea, on the way to {there}" : $". Then {(army.Aboard ? "it" : name)} marches to {there}";
+            return crossing.Aboard ? $"is {(army.Aboard ? "going ashore from" : "landing")} {name} at {place(crossing.Sea[^1])}{until}{next}"
+                : $"is {(army.Crossing != null ? "going aboard" : "loading")} {name} at {place(crossing.Meet)}{until}{next}";
+        }
+        if (crossing.Aboard && crossing.Sea.Count > 0 && there == "" && its.BattleId < 0 && army.BattleId < 0)
+            return (army.Aboard ? $"is aboard {name}, and begins to go ashore" : $"has {name} aboard, and begins to land it") + $" at {place(crossing.Sea[^1])} on {When(army)}";
         if (crossing.Aboard)
-            return army.Aboard ? $"is aboard {name}" + (its.BattleId >= 0 ? ", which is fighting" : there == "" ? $" at {place(army.Route[^1])}, and waits for orders" : $", on its way to {there}, and goes ashore on {When(army)}")
+            return army.Aboard ? $"is aboard {name}" + (its.BattleId >= 0 ? ", which is fighting" : there == "" ? $" at {place(army.Route[^1])}, and waits for orders" : $", on its way to {there}, and begins to go ashore on {When(army)}")
                 : there == "" ? $"has {name} aboard" + (army.Marching ? $", and goes to {place(army.Route[^1])}, there on {When(army)}" : $" at {place(army.Route[^1])}")
-                : $"takes {name} across the sea, and puts it ashore on {When(army)}";
+                : $"takes {name} across the sea, and begins to land it on {When(army)}";
         string goes = army.Marching ? $"there on {When(army)}" : "";
         return army.Crossing == null ? $"goes to fetch {name} at {place(crossing.Meet)}, " + (army.Marching ? goes : $"and waits for it there")
             : (army.Marching ? $"marches to the shore at {place(crossing.Meet)}, {goes}" : $"waits for sea transport at {place(crossing.Meet)}") + $"; {name} "
                 + (its.BattleId >= 0 ? "is fighting on the way there" : its.Marching ? $"comes there on {When(its)}" : "is there") + (there == "" ? "" : $" and takes it across, on its way to {there}");
+    }
+
+    /// <summary>How long until a time, in words: "5 h 20 min".</summary>
+    static string LeftOf(DateTime then, DateTime now)
+    {
+        int minutes = (int)Math.Ceiling(Math.Max(0, (then - now).TotalMinutes));
+        return minutes < 60 ? $"{minutes} min" : $"{minutes / 60} h {minutes % 60} min";
     }
 
     /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>

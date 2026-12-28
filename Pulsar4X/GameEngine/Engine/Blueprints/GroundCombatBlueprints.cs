@@ -1152,6 +1152,16 @@ namespace Pulsar4X.Blueprints
         public double HoursToDigIn { get; set; }
         /// <summary>An army that has left a battle meets nobody for this long.</summary>
         public double HoursToBreakAway { get; set; }
+
+        // ----- across the sea: how long an army takes to go aboard a flotilla, and as long again to go ashore -----
+        /// <summary>Hours for even the smallest army: to beach the vessels, put down the ramps and sort everybody out.</summary>
+        public double BoardingBaseHours { get; set; }
+        /// <summary>Soldiers who go up or down the ramps of one vessel in an hour, on top of that. 0: they take no time.</summary>
+        public double BoardingSoldiersPerVesselHour { get; set; }
+        /// <summary>And tonnes of vehicles and guns, one after the other with the soldiers. 0: they take no time.</summary>
+        public double BoardingTonnesPerVesselHour { get; set; }
+        /// <summary>It never takes longer than this. 0, as in data from before there was this: no time at all.</summary>
+        public double MostBoardingHours { get; set; }
         /// <summary>A battle that is over is kept this long for its log.</summary>
         public double DaysLogIsKept { get; set; }
     }

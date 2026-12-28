@@ -26,12 +26,16 @@ public readonly record struct SeaLift(int Seats, double DeckKg)
 /// <param name="Ashore">From that shore to its goal; empty like <paramref name="Sea"/>.</param>
 /// <param name="Aboard">It is aboard; before that both are on their way to <paramref name="Meet"/>.</param>
 /// <param name="Room">What all the vessels of the flotilla that were afloat had, when the army went aboard or after the last battle: what is lost of it is lost with whoever was in it.</param>
-public sealed record SeaCrossing(int FlotillaId, RoutePoint Meet, List<RoutePoint> Sea, List<RoutePoint> Ashore, bool Aboard = false, SeaLift Room = default);
+/// <param name="Done">When the last of it is aboard, or ashore, while it is going aboard at <paramref name="Meet"/> or ashore at the end of <paramref name="Sea"/>; null at any other time.</param>
+public sealed record SeaCrossing(int FlotillaId, RoutePoint Meet, List<RoutePoint> Sea, List<RoutePoint> Ashore, bool Aboard = false, SeaLift Room = default, DateTime? Done = null);
 
 /// <summary>
 /// Armies that cross the sea aboard a flotilla. A flotilla is an army of its own, all of whose vehicles are vessels or hovercraft. An army with
 /// orders to a place that no land leads to finds a free one with room for it; both go to the shore where they meet soonest, the army goes
-/// aboard, is put ashore on the other side and marches on, and the flotilla is free again there. Going aboard and ashore takes no time.
+/// aboard, is put ashore on the other side and marches on, and the flotilla is free again there.
+/// <para>Going aboard and going ashore take hours each (<see cref="BoardingTime(SeaLift, int, GroundBattleRulesBlueprint)"/>), and count only when they are finished:
+/// until then an army that goes aboard is on the shore, and one that goes ashore is aboard. Whatever breaks it off, a fight or another order, leaves it
+/// so, and it begins afresh. An army that lands against an enemy on the coast does not wait for that: it goes ashore at once and fights.</para>
 /// <para>The rule for what fits: an army crosses as a whole. What of it floats, hovers or swims goes alongside by itself. Each of its soldiers
 /// who finds no seat in one of those needs a seat of the flotilla, also when they ride in trucks on land. Each other vehicle or gun, and each that
 /// can no longer move, needs its whole weight on a vehicle deck; its crew stay in it. The weights are added up, and nobody looks at how they share
@@ -110,6 +114,24 @@ public static class SeaTransports
         return grid.Nearest(site, RouteOver.Water) != null ? site : SeaRoutes.NearestShore(grid, site) ?? site;
     }
 
+    /// <summary>
+    /// How long an army with such needs takes to go aboard so many vessels, and also to go ashore from them: the hours that any army takes, and those of the
+    /// soldiers and of the vehicles, which all vessels share, up to the most there is. In whole minutes.
+    /// </summary>
+    public static TimeSpan BoardingTime(SeaLift needs, int vessels, GroundBattleRulesBlueprint rules)
+    {
+        double Hours(double load, double perVesselHour) => perVesselHour > 0 ? load / (perVesselHour * Math.Max(1, vessels)) : 0;
+        double hours = rules.BoardingBaseHours + Hours(needs.Seats, rules.BoardingSoldiersPerVesselHour) + Hours(needs.DeckKg / 1000, rules.BoardingTonnesPerVesselHour);
+        return TimeSpan.FromMinutes(Math.Ceiling(Math.Min(hours, rules.MostBoardingHours) * 60 - 1e-6));
+    }
+
+    static TimeSpan BoardingTime(ArmyDB army, ArmyDB flotilla, Game game)
+        => BoardingTime(NeedsOf(army.Groups, game.StartingGameData), VesselsOf(flotilla.Groups, game.StartingGameData), GroundArmies.RulesOf(game));
+
+    /// <summary>The vessels that can move and have seats or a deck.</summary>
+    internal static int VesselsOf(IEnumerable<GroupState> groups, ModDataStore data)
+        => groups.SelectMany(GroundTransports.Living).Where(m => Moves(m) && data.GroundDesigns[m.DesignId] is { Species: "" } design && design.GearIn(data).Any(p => p.Seats > 0 || p.DeckKg > 0)).Sum(m => m.Count);
+
     // ----- who is with whom -----
 
     /// <summary>The other one of an army and the flotilla that fetches or carries it.</summary>
@@ -120,6 +142,9 @@ public static class SeaTransports
     internal static Entity? CargoOf(Entity entity)
         => entity.TryGetDataBlob<ArmyDB>(out var army) && army.ServesId >= 0 && PartnerOf(entity) is { } cargo && cargo.Need<ArmyDB>().Aboard ? cargo : null;
 
+    /// <summary>When a flotilla has an army all aboard or all ashore, while that goes on. The flotilla has the interrupt for it.</summary>
+    internal static DateTime? DoneAt(Entity flotilla) => flotilla.Need<ArmyDB>().ServesId >= 0 ? PartnerOf(flotilla)?.Need<ArmyDB>().Crossing?.Done : null;
+
     /// <summary>The flotillas of an army's faction on its body, with their room, whether they are free or not.</summary>
     internal static List<(Entity Entity, ArmyDB Army, SeaLift Room)> FlotillasFor(Entity entity)
     {
@@ -128,7 +153,7 @@ public static class SeaTransports
             .Select(a => (a.Entity, a.Army, Room: RoomOf(a.Army.Groups, data))).Where(f => f.Room.Seats > 0 || f.Room.DeckKg > 0).ToList();
     }
 
-    static bool IsIdle(ArmyDB flotilla) => flotilla is { Marching: false, ServesId: < 0, Crossing: null } && flotilla.Posture != ArmyPosture.Withdraw;
+    internal static bool IsIdle(ArmyDB flotilla) => flotilla is { Marching: false, ServesId: < 0, Crossing: null } && flotilla.Posture != ArmyPosture.Withdraw;
 
     /// <summary>
     /// They have nothing to do with each other any more, because one of them is gone, was beaten or has other orders. A flotilla that was on its
@@ -140,7 +165,7 @@ public static class SeaTransports
         if (CargoOf(entity) is { } cargo)
         {
             var aboard = cargo.Need<ArmyDB>();
-            aboard.Crossing = aboard.Crossing! with { Sea = new(), Ashore = new() };
+            aboard.Crossing = aboard.Crossing! with { Sea = new(), Ashore = new(), Done = null };
             return;
         }
         if (army.Aboard)
@@ -163,7 +188,7 @@ public static class SeaTransports
             return;
         its.StandAt(PlaceOf(other, at), at);
         if (waited)
-            Tell(other, at, $"{NameOf(entity)} does not come for {NameOf(other)}, which stops where it is. {refusal}".TrimEnd());
+            Tell(other, at, $"{NameOf(entity)} does not take {NameOf(other)} across, which stops where it is. {refusal}".TrimEnd());
         GroundArmies.Plan(other, at);
     }
 
@@ -195,6 +220,13 @@ public static class SeaTransports
         }
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules);
         double pace = GroundTransports.KmPerDay(army.Groups, data, rules);
+        // One that is going aboard already, and now has another goal, goes on with that.
+        if (army.Crossing is { Done: not null } boards && fit.FirstOrDefault(f => f.Entity.Id == boards.FlotillaId) is { Entity: not null } same
+            && SeaRoutes.Find(grid, null, PlaceOf(same.Entity, at), RouteOver.Water, to, pace, GroundTransports.KmPerDay(same.Army.Groups, data, rules)) is { } on)
+        {
+            army.Crossing = boards with { Sea = on.Sea, Ashore = on.Ashore };
+            return null;
+        }
         foreach (var (flotilla, its, _) in fit.OrderByDescending(f => f.Entity.Id == army.Crossing?.FlotillaId).ThenBy(f => grid.Km(PlaceOf(f.Entity, at), place)).ThenBy(f => f.Entity.Id))
         {
             if (SeaRoutes.Find(grid, place, PlaceOf(flotilla, at), GroundTransports.GoesOver(its.Groups, data, rules), to, pace, GroundTransports.KmPerDay(its.Groups, data, rules)) is not { } way)
@@ -235,18 +267,31 @@ public static class SeaTransports
             return $"{NameOf(flotilla)}, which the army is aboard of, is fighting.";
         var place = PlaceOf(flotilla, at);
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(GroundArmies.BodyOf(entity)), game.GroundCombat.Rules);
-        if (grid.IsLand(place) && grid.Find(place, to, RouteOver.Land) != null)
+        if (grid.IsLand(place) && grid.Find(place, to, RouteOver.Land) is { } ashore)
         {
-            Land(entity, flotilla, place, at);
-            GroundArmies.March(entity, to, at);
+            GoAshore(entity, flotilla, place, ashore, at);
             return null;
         }
         if (SeaRoutes.Find(grid, null, place, RouteOver.Water, to, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, rules), GroundTransports.KmPerDay(its.Groups, game.StartingGameData, rules)) is not { } way)
             return "No way over the sea leads there from where the flotilla is.";
-        army.Crossing = army.Crossing! with { Sea = way.Sea, Ashore = way.Ashore };
+        army.Crossing = army.Crossing! with { Sea = way.Sea, Ashore = way.Ashore, Done = null };
         GroundArmies.SetOut(its, way.Sea, at, GroundArmies.BodyOf(entity));
         GroundArmies.Plan(flotilla, at);
         return null;
+    }
+
+    /// <summary>An army that is aboard is to go ashore near its flotilla, and on from there. One that is doing that already goes on with it.</summary>
+    static void GoAshore(Entity entity, Entity flotilla, RoutePoint shore, List<RoutePoint> ashore, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var place = PlaceOf(flotilla, at);
+        var before = army.Crossing!;
+        bool begun = before.Done != null && before.Sea[^1] == shore;
+        var sea = place == shore ? new List<RoutePoint> { shore } : new() { place, shore };
+        army.Crossing = before with { Sea = sea, Ashore = ashore, Done = begun ? before.Done : null };
+        if (!begun)
+            GroundArmies.SetOut(flotilla.Need<ArmyDB>(), new(sea), at, GroundArmies.BodyOf(entity));
+        GroundArmies.Plan(flotilla, at);
     }
 
     /// <summary>Why an army cannot go aboard a flotilla, or null when it can: at once, or when the two have met at a shore.</summary>
@@ -263,6 +308,8 @@ public static class SeaTransports
             return "The army is still mustering.";
         if (army.Aboard)
             return "The army is aboard a flotilla.";
+        if (army.Crossing?.Done != null)
+            return "The army is going aboard already.";
         if (army.ServesId >= 0)
             return "The flotilla is taking another army across.";
         if (its.BattleId >= 0 || its.AssaultId >= 0)
@@ -297,7 +344,7 @@ public static class SeaTransports
         return null;
     }
 
-    /// <summary>An army leaves its flotilla: it goes ashore where that is, or no longer waits for it. Why that cannot be, or null.</summary>
+    /// <summary>An army leaves its flotilla: it begins to go ashore where that is, or no longer waits for it or goes aboard. Why that cannot be, or null.</summary>
     public static string? Disembark(Entity entity)
     {
         if (!entity.TryGetDataBlob<ArmyDB>(out var army) || army.Crossing == null || PartnerOf(entity) is not { } flotilla)
@@ -314,7 +361,7 @@ public static class SeaTransports
         }
         if (LandingRefusal(entity, at, out var shore) is { } refusal)
             return refusal;
-        Land(entity, flotilla, shore, at);
+        GoAshore(entity, flotilla, shore, army.Crossing.Ashore is { Count: > 1 } on && on[0] == shore ? on : new(), at);
         return null;
     }
 
@@ -325,6 +372,8 @@ public static class SeaTransports
         shore = PlaceOf(flotilla, at);
         if (flotilla.Need<ArmyDB>() is { BattleId: >= 0 } or { AssaultId: >= 0 })
             return "The flotilla is fighting.";
+        if (entity.Need<ArmyDB>().Crossing!.Done != null)
+            return "The army is going ashore already. To call that off, send it or its flotilla somewhere else.";
         var game = entity.Manager.Game;
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(GroundArmies.BodyOf(entity)), game.GroundCombat.Rules);
         var place = shore;
@@ -341,8 +390,8 @@ public static class SeaTransports
     // ----- what happens -----
 
     /// <summary>
-    /// Looks whether an army and its flotilla have met, or are at the shore where the army lands, whenever one of them has a new plan. An army that
-    /// is aboard is where the flotilla is.
+    /// Looks whether an army and its flotilla have met, or are at the shore where the army lands, whenever one of them has a new plan. There the army
+    /// begins to go aboard or ashore, and when the time for that is up it is. An army that is aboard is where the flotilla is.
     /// </summary>
     internal static void GoesOn(Entity entity, DateTime at)
     {
@@ -353,26 +402,44 @@ public static class SeaTransports
         var crossing = its.Crossing!;
         if (crossing.Aboard)
             (its.Route, its.RouteStarted, its.KmPerDay, its.Profile) = (new(afloat.Route), afloat.RouteStarted, afloat.KmPerDay, afloat.Profile);
-        if (its.BattleId >= 0 || its.AssaultId >= 0 || afloat.BattleId >= 0 || afloat.AssaultId >= 0 || afloat.Marching)
-            return;
+        bool fights = its.BattleId >= 0 || its.AssaultId >= 0 || afloat.BattleId >= 0 || afloat.AssaultId >= 0;
         double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(army));
-        bool IsAt(ArmyDB one, RoutePoint place) => LandRoutes.DistanceKm(one.Route[^1], place, radius) <= 1;
-        if (crossing.Aboard)
+        bool IsAt(ArmyDB one, RoutePoint place) => !one.Marching && LandRoutes.DistanceKm(one.Route[^1], place, radius) <= 1;
+        bool there = crossing.Aboard ? crossing.Sea.Count > 0 && IsAt(afloat, crossing.Sea[^1]) : IsAt(its, crossing.Meet) && IsAt(afloat, crossing.Meet);
+        if (fights || !there)
         {
-            if (crossing.Sea.Count > 0 && IsAt(afloat, crossing.Sea[^1]))
-                Land(army, flotilla, crossing.Sea[^1], at);
+            if (crossing.Done == null)
+                return;
+            its.Crossing = crossing with { Done = null };
+            if (fights)
+                Tell(army, at, crossing.Aboard ? $"A fight stops {NameOf(army)} from going ashore. It stays aboard {NameOf(flotilla)}."
+                    : $"A fight stops {NameOf(army)} from going aboard {NameOf(flotilla)}. All of it is on the shore.");
             return;
         }
-        if (its.Marching || !IsAt(its, crossing.Meet) || !IsAt(afloat, crossing.Meet))
-            return;
         var data = army.Manager.Game.StartingGameData;
-        if (!RoomOf(afloat.Groups, data).Holds(NeedsOf(its.Groups, data)))
+        if (!crossing.Aboard && !RoomOf(afloat.Groups, data).Holds(NeedsOf(its.Groups, data)))
         {
             // It has lost vessels on the way.
             GivesUp(flotilla, at);
             return;
         }
-        its.Crossing = crossing with { Aboard = true, Room = Room(afloat.Groups, data, _ => true) };
+        if (crossing.Done == null && BoardingTime(its, afloat, army.Manager.Game) is var time && time > TimeSpan.Zero)
+        {
+            its.Crossing = crossing with { Done = at + time };
+            Tell(army, at, FormattableString.Invariant($"{NameOf(army)} begins to go {(crossing.Aboard ? "ashore from" : "aboard")} {NameOf(flotilla)}, and is done on {at + time:yyyy-MM-dd HH:mm}."));
+            // The flotilla has the interrupt. When this is its own plan, that is made next.
+            if (entity != flotilla)
+                GroundArmies.Plan(flotilla, at);
+            return;
+        }
+        if (crossing.Done > at)
+            return;
+        if (crossing.Aboard)
+        {
+            Land(army, flotilla, crossing.Sea[^1], at);
+            return;
+        }
+        its.Crossing = crossing with { Aboard = true, Room = Room(afloat.Groups, data, _ => true), Done = null };
         its.NextEvent = null;
         its.NoContactBefore = default;
         Tell(army, at, $"{NameOf(army)} has gone aboard {NameOf(flotilla)}.");
@@ -406,8 +473,24 @@ public static class SeaTransports
     }
 
     /// <summary>
+    /// The way of a beaten flotilla to where it was launched, for when none leads to its home itself because that lies inland; null when it has no
+    /// home, or no way there either.
+    /// </summary>
+    internal static List<RoutePoint>? WayHome(Entity entity, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        if (!IsFlotilla(army.Groups, game.StartingGameData) || !entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) || !home.IsValid || home.FactionOwnerID != entity.FactionOwnerID
+            || GroundArmies.SiteOf(home) is not { } site)
+            return null;
+        var body = GroundArmies.BodyOf(entity);
+        return LandRoutes.Find(BodySurfaces.SurfaceFor(body), PlaceOf(entity, at), LaunchedAt(body, site, army.Groups.Select(g => g.GroupDesignId)), game.GroundCombat.Rules,
+            GroundTransports.GoesOver(army.Groups, game.StartingGameData, GroundArmies.RulesOf(game)));
+    }
+
+    /// <summary>
     /// Who fights when an entity meets a hostile army or a battle: itself, unless it is a flotilla that is about to land an army, and not up
-    /// against another flotilla. Then the army goes ashore and fights there, and the flotilla draws off.
+    /// against another flotilla. Then the army goes ashore at once, however far it was with that, and fights there, and the flotilla draws off.
     /// </summary>
     internal static Entity Fighter(Entity entity, Entity met, DateTime at)
     {
