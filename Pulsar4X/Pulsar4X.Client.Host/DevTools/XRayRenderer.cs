@@ -6,7 +6,7 @@
 // Changes from the original: it reads Pulsar's engine-neutral replay records (DamageReplay.Model, Shots, Modules, ray kinds)
 // instead of DamageSim3D's types; module health at the playhead comes from the replay's frames; the geometry is built into
 // lists first (Build) and drawn after (Draw), so it can be checked without ImGui; hull colouring by zone; no aim preview; a placed
-// module is drawn as its own solids (contract 1.7.0, ReplayModule3D.Solids), not its box.
+// module is drawn as its own solids (contract 1.7.0, ReplayModule3D.Solids), not its box, or as a figure the caller has (ModuleMesh).
 
 using System;
 using System.Collections.Generic;
@@ -147,6 +147,11 @@ namespace Pulsar4X.Client
         public Func<int, Vector3>? PlateColour;
         /// <summary>A module's own colour by its slot, instead of that of its category; null, or null for a slot: none.</summary>
         public Func<string, Vector3?>? ModuleColour;
+        /// <summary>
+        /// The triangles that a module is drawn as instead of its solids or box, each in its own colour while it is whole, by its slot; none at all for one
+        /// that is not to be drawn. Null, or null for a slot: as the model has it. Asked once for a model.
+        /// </summary>
+        public Func<string, IReadOnlyList<XRayRenderer.ModuleTri>?>? ModuleMesh;
         /// <summary>Which plates, by their place in the model's list, are left out; null: none.</summary>
         public Func<int, bool>? PlateHidden;
         /// <summary>
@@ -187,6 +192,9 @@ namespace Pulsar4X.Client
         /// <summary>A line (<see cref="A"/> to <see cref="B"/>, <see cref="Size"/> wide), a filled dot (at A, radius Size) or a label (at A).</summary>
         public readonly record struct DrawPrim(PrimKind Kind, Vector2 A, Vector2 B, float Size, uint Col, string? Text = null);
 
+        /// <summary>A triangle of a module with a figure of its own (<see cref="XRayOptions.ModuleMesh"/>), in the frame of the model.</summary>
+        public readonly record struct ModuleTri(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, Vector3 Colour);
+
         readonly List<DrawTri> _tris = new(4096);
         readonly List<DrawPrim> _prims = new(1024);
         readonly List<DrawEdge> _edges = new(4096);
@@ -206,6 +214,8 @@ namespace Pulsar4X.Client
             public Vector3[] Centres = Array.Empty<Vector3>();
             public float[] Shades = Array.Empty<float>();
             public int[] Contents = Array.Empty<int>();
+            /// <summary>Of a module with a figure of its own: the colour of each triangle.</summary>
+            public Vector3[]? Colours;
             public (int A, int B)[] Rims = Array.Empty<(int, int)>();
             /// <summary>The (up to) two triangles each rim edge borders, -1 for none: a rim between two faces turned away is hidden.</summary>
             public (int A, int B)[] RimFaces = Array.Empty<(int, int)>();
@@ -381,7 +391,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Each module's solids as triangles and end rims (null for a module drawn as its box), worked out once per model.</summary>
-        void EnsureSolids(ReplayModel3D model)
+        void EnsureSolids(ReplayModel3D model, XRayOptions opt)
         {
             if (ReferenceEquals(_solidModel, model))
                 return;
@@ -389,6 +399,13 @@ namespace Pulsar4X.Client
             _solidMeshes.Clear();
             foreach (var m in model.Modules)
             {
+                if (opt.ModuleMesh?.Invoke(m.SlotId) is { } figure)
+                {
+                    var own = Index(figure.Select(t => new SolidMeshes.SolidTri(t.A, t.B, t.C, t.Normal, 0)).ToList(), new());
+                    own.Colours = figure.Select(t => t.Colour).ToArray();
+                    _solidMeshes.Add(own);
+                    continue;
+                }
                 if (m.Solids is not { Count: > 0 } solids)
                 {
                     _solidMeshes.Add(null);
@@ -500,7 +517,7 @@ namespace Pulsar4X.Client
                 return;
             long stage = System.Diagnostics.Stopwatch.GetTimestamp();
             EnsureEdges(model);
-            EnsureSolids(model);
+            EnsureSolids(model, opt);
             FrameStages.Add("xray.ensure-meshes", stage);
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
             var eye = cam.Eye;
@@ -748,7 +765,7 @@ namespace Pulsar4X.Client
                         var (ia, ib, ic) = mesh.Tris[k];
                         if (!inFront[ia] || !inFront[ib] || !inFront[ic])
                             continue;
-                        var tc = mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
+                        var tc = mesh.Colours is { } colours && own == null && health >= 0.999f ? Vector3.Lerp(colours[k], new Vector3(1f, 1f, 0.75f), flash) : mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
                         float sh = mesh.Shades[k];
                         tris.Add(new DrawTri(screen[ia], screen[ib], screen[ic], (depth[ia] + depth[ib] + depth[ic]) / 3f,
                             Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha), depth[ia], depth[ib], depth[ic]));
