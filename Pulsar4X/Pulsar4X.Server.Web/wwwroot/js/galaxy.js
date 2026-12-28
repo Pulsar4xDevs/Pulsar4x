@@ -35,6 +35,9 @@ export class Galaxy {
     this.fault = null;
     this.missed = null;    // what happened while nobody played us (persistent clock)
     this.log = [];         // newest first
+    this.commanders = [];  // the faction's people, and the free agents it may hire
+    this.freeAgents = [];
+    this.comms = null;     // the officers' messages
   }
 
   /** Applies one event and names the part of the UI that it changes. */
@@ -60,6 +63,8 @@ export class Galaxy {
       case 'FleetsChanged': this.fleets = e.Fleets ?? []; this.ships = e.UnattachedShips ?? []; return 'fleets';
       case 'FactionChanged': this.faction = e.Faction ?? this.faction; return 'faction';
       case 'StancesChanged': this.stances = e.Stances ?? []; return null;
+      case 'CommandersChanged': this.commanders = e.Commanders ?? []; this.freeAgents = e.FreeAgents ?? []; return 'people';
+      case 'CommsChanged': this.comms = e.Comms ?? null; return 'people';
       case 'LogEvent': {
         const lines = (e.Log ?? []).map(l => ({ ...l, at: time(l.StarDate) }));
         this.log = [...lines.reverse(), ...this.log].slice(0, MAX_LOG);

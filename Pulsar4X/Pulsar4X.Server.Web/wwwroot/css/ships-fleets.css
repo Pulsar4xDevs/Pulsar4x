@@ -1,0 +1,30 @@
+/* The Ships and People tabs and the fleet's Organise section (js/modules/ships-detail.js, commanders.js, fleets-manage.js). */
+[role=tab] { padding: 8px 4px; }
+#ship-list .sf-summary { padding: 4px 12px 6px; }
+#ship-list .row { padding-left: 12px; }
+#fleet-manage:not(:empty) { margin-top: 12px; }
+.sf-state { font-weight: 600; margin: 6px 0; }
+.sf-state.sf-full { color: var(--good); }
+.sf-state.sf-charging { color: var(--accent); }
+.sf-state.sf-covered { color: var(--warn); }
+.sf-state.sf-short, .sf-state.sf-none { color: var(--bad); }
+.sf-reasons { list-style: disc; padding-left: 18px; margin: 4px 0 8px; }
+.sf-reasons li { margin-bottom: 3px; }
+.sf-group { margin-bottom: 8px; }
+.sf-priority li, .sf-seats li, .sf-queue li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.sf-priority .buttons { margin: 0; gap: 2px; }
+.sf-priority button { min-height: 22px; padding: 0 6px; }
+.sf-seats li > span { flex: 1; min-width: 0; }
+.sf-seats select { max-width: 55%; }
+.sf-open > span strong { color: var(--warn); }
+.sf-queue li.running { border-left: 2px solid var(--accent); padding-left: 6px; }
+.sf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+.sf-grid label { display: grid; gap: 2px; color: var(--dim); }
+.sf-grid input, .sf-grid select { color: var(--text); min-width: 0; }
+.sf-person summary .line { font-weight: 400; }
+.sf-person summary { display: block; }
+.sf-comms li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sf-comms .buttons { margin: 4px 0 0; }
+.sf-log li { padding: 2px 0; }
+.sf-log time { color: var(--dim); font-variant-numeric: tabular-nums; }
+tr.warn td { color: var(--warn); }

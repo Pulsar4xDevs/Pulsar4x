@@ -7,6 +7,9 @@ import { SystemMap } from './map.js';
 import { OrderForm } from './orders.js';
 import * as panels from './panels.js';
 import { Wire } from './wire.js';
+import * as ships from './modules/ships-detail.js';
+import * as people from './modules/commanders.js';
+import * as manage from './modules/fleets-manage.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -14,7 +17,7 @@ const galaxy = new Galaxy();
 const state = {
   seat: null,             // { factionId, token, name }; no token when we joined from the server's own machine
   session: null, controlsClock: false,
-  tab: 'fleets', unit: null, colony: null, inspected: null,
+  tab: 'fleets', unit: null, colony: null, inspected: null, ship: null,
   open: new Set(), seenFleets: new Set(),
   logFilter: '',
 };
@@ -176,7 +179,7 @@ function leave(message) {
 
 // ---- Events in, changes out ----
 
-const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities'];
+const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities', 'people'];
 let dirty = new Set(ALL), version = 0;
 
 function onEvent(event) {
@@ -274,6 +277,18 @@ const actions = {
   openUnit: id => { setTab('fleets'); selectUnit(id); },
   openColony: id => { setTab('colonies'); state.colony = id; dirty.add('entities'); },
 };
+
+// What the Ships, People and fleet-organising parts may do (see js/modules).
+const shipsCtx = {
+  send, say, locate, goTo,
+  factionId: () => state.session?.FactionId,
+  openUnit: actions.openUnit,
+  openShip: id => { setTab('ships'); state.ship = id; dirty.add('entities'); },
+  selectShip: id => { state.ship = id; dirty.add('entities'); },
+  refresh: () => dirty.add('people'),
+};
+// A part held back while the player typed in it is drawn once they leave the field.
+addEventListener('focusout', () => setTimeout(() => dirty.add('people').add('fleets')));
 
 const map = new SystemMap($('map'), galaxy, {
   onSelect: inspect,
@@ -420,8 +435,16 @@ function draw() {
     if (!row) state.unit = null;
     $('fleet-empty').hidden = !!row;
     render($('fleet-detail'), version, () => row && panels.unitDetail(galaxy, row, actions));
+    if (!ships.typing($('fleet-manage'))) render($('fleet-manage'), version, () => manage.manageUnit(galaxy, row, shipsCtx));
     form.setUnit(row);
   }
+  const people_ = changed.has('people');
+  if (state.tab === 'ships' && (moved || changed.has('fleets') || people_)) {
+    render($('ship-list'), version, () => ships.shipList(galaxy, state.ship, shipsCtx));
+    if (!ships.typing($('ship-detail'))) render($('ship-detail'), version, () => ships.shipDetail(galaxy, state.ship, shipsCtx));
+  }
+  if (state.tab === 'people' && (moved || changed.has('fleets') || people_) && !ships.typing($('people-detail')))
+    render($('people-detail'), version, () => people.peoplePanel(galaxy, shipsCtx));
   if (state.tab === 'colonies' && (moved || changed.has('fleets'))) {
     const colonies = galaxy.colonies();
     if (!colonies.some(c => c.entity.id === state.colony)) state.colony = colonies[0]?.entity.id ?? null;
@@ -436,7 +459,8 @@ function draw() {
     render($('inspector'), version, () => found && panels.inspector(galaxy, found, actions));
   }
   // A part whose rebuild was held back by a pressed button is drawn on the next round.
-  for (const [id, part] of [['fleet-list', 'fleets'], ['fleet-detail', 'fleets'], ['colony-list', 'entities'], ['colony-detail', 'entities'], ['inspector', 'entities'], ['log', 'log']])
+  for (const [id, part] of [['fleet-list', 'fleets'], ['fleet-detail', 'fleets'], ['colony-list', 'entities'], ['colony-detail', 'entities'], ['inspector', 'entities'], ['log', 'log'],
+    ['fleet-manage', 'fleets'], ['ship-list', 'entities'], ['ship-detail', 'entities'], ['people-detail', 'people']])
     if ($(id).shownKey !== version && changed.has(part) && !$(id).closest('[hidden]')) dirty.add(part);
 }
 setInterval(draw, 250);
@@ -472,7 +496,8 @@ for (const tab of document.querySelectorAll('[role=tab]')) {
   tab.onclick = () => setTab(tab.dataset.tab);
   tab.onkeydown = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const other = [...document.querySelectorAll('[role=tab]')].find(t => t !== tab);
+    const tabs = [...document.querySelectorAll('[role=tab]')];
+    const other = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     setTab(other.dataset.tab);
     other.focus();
   };

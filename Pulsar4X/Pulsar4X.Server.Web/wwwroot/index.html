@@ -6,6 +6,7 @@
   <title>Pulsar4X</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/css/ships-fleets.css">
   <script type="module" src="/js/app.js"></script>
 </head>
 <body>
@@ -64,6 +65,8 @@
       <div role="tablist" aria-label="Panels">
         <button role="tab" id="tab-fleets" data-tab="fleets" aria-controls="fleets">Fleets</button>
         <button role="tab" id="tab-colonies" data-tab="colonies" aria-controls="colonies">Colonies</button>
+        <button role="tab" id="tab-ships" data-tab="ships" aria-controls="ships">Ships</button>
+        <button role="tab" id="tab-people" data-tab="people" aria-controls="people">People</button>
       </div>
       <div id="fleets" role="tabpanel" aria-labelledby="tab-fleets">
         <div id="fleet-list" class="list"></div>
@@ -71,11 +74,19 @@
           <p id="fleet-empty" class="empty">Choose a fleet or a ship to see its orders and give it new ones.</p>
           <div id="order-form"></div>
           <div id="fleet-detail"></div>
+          <div id="fleet-manage"></div>
         </div>
       </div>
       <div id="colonies" role="tabpanel" aria-labelledby="tab-colonies" hidden>
         <div id="colony-list" class="list"></div>
         <div id="colony-detail" class="detail"></div>
+      </div>
+      <div id="ships" role="tabpanel" aria-labelledby="tab-ships" hidden>
+        <div id="ship-list" class="list"></div>
+        <div id="ship-detail" class="detail"></div>
+      </div>
+      <div id="people" role="tabpanel" aria-labelledby="tab-people" hidden>
+        <div id="people-detail" class="detail"></div>
       </div>
     </aside>
 
