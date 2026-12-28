@@ -209,7 +209,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 
 ## The Ground Combat Test start
 
-`GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
+`GameData/scenarios/ground-combat-test`: pick *Ground Combat Test* in the scenario list of New game. `GroundCombatTestStart`
 sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
 both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
 battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers, but with smoke shells
