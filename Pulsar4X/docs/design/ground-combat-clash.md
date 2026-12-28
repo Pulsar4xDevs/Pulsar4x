@@ -10,16 +10,32 @@ on the components there. What a hit does comes from the [duel tables](ground-com
 
 | Type | What it is |
 |---|---|
-| `BattleTerrain` | 6 x 4 km in cells of 50 m: height, kind of ground, regolith depth, cover |
+| `BattleTerrain` | 6 x 4 km in cells of 50 m: height, kind of ground, regolith depth, cover, roads and crossings |
 | `GroundGroup` (mod data) | What moves: a rifle section of 10, a tank squad of 3, a gun, a column of 4 trucks, or a mix such as a scout tank with two heavy ones |
 | `GroupState` | A group before and after a clash: members and their conditions, place, suppression, morale and mood, digging, ammunition |
 | `ClashSetup` | The seed, the clash's number in the battle, terrain, air density, objective and two sides |
 | `ClashReport` | Both sides at the start and end, and every event between. The events applied to the start give the end |
 | `ClashLog` | The report as text |
 
-The terrain takes ground, broad height and regolith from the body's surface at the site. The battle's seed adds a ridge, small folds and
-patches of cover, and leaves open ground on both sides of the ridge. The cells are kept, not the seed, so a later change of the generator
-does not alter a battle under way.
+### The ground of a battle
+
+`BattleTerrainMaker` makes it from the body's seed and the place, in hundredths of a degree (about 1 km on Earth), and from nothing else. Whoever fights there again
+finds the same ground, whatever the date; wrecks and trenches of the battle before are not on it. The fighting has a seed of its own, with the time in it.
+The cells are kept, not the seed, so a later change of the generator does not alter a battle under way. Numbers: `Clash.Terrain`.
+
+The body's surface has nothing smaller than some 100 km. It says what climate the site has, the broad height and the depth of the regolith. In this order come:
+
+- **Hills**: rolling, ridges, mesas or dunes, higher where there are more tectonics and less gravity. Craters where there is hardly any air.
+- **The objective**, a hill or ridge near the middle, with open ground round it.
+- **Water**: a river, a lake, both or neither (`WaterChance`, by how wet the body is). Frozen in the cold, and then in nobody's way; lava on a volcanic world. A site at sea
+  is taken as a shore with water on it.
+- **Zones of ground** by height, slope and water, a share of the map each: rock high up, sand low down, and so on by climate. Then woods and rocks.
+- **Roads**: one from the west edge over the objective to the east edge, and often one from the north or the south (`CrossroadsChance`). They go round steep ground, and get a
+  bridge where they cross water. They hang on the place, not on where the armies come from.
+- **Fords**, 2 or 3 on each river. Where lava flows they are crusts of rock.
+- **A check** that all open ground hangs together: what is cut off gets a crossing, or is flooded when it is small.
+
+`BattleTerrain.Ways` has the roads, bridges and fords by cell. A battle saved before there were any has none.
 
 ## A beat
 
@@ -59,7 +75,7 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 
 | Ground | Feet | Wheels | HalfTrack | Tracks | Legs | Hover |
 |---|---|---|---|---|---|---|
-| Road (for later: there are none yet) | 1 | 1.3 | 1.15 | 1 | 0.9 | 1.2 |
+| Road, bridge | 1 | 1.3 | 1.15 | 1 | 0.9 | 1.2 |
 | Lowland | 1 | 1 | 1 | 1 | 1 | 1.1 |
 | Regolith | 0.9 | 0.7 | 0.85 | 0.95 | 0.9 | 1 |
 | Sand | 0.8 | 0.45 | 0.7 | 0.85 | 0.8 | 1 |
@@ -70,10 +86,12 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 
 - **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
 - **Soft ground** slows a vehicle that presses hard on it, and one with wide tracks less ([ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit)).
+- **Roads and bridges** are hard, whatever is under them, and no slower than the ground beside them. A ford is `FordSpeed` (0.4) for all.
 - **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
 - **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
   running gear is lost keeps its kind and slows the group down as before.
-- **Sea, lava and cloud** nobody crosses: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
+- **Round water** a group finds its way over bridges and fords (`GroundPaths`), by the time it takes. It does so only when it cannot go straight; it does not look for a road otherwise.
+- **Sea, lava and cloud** nobody crosses but by a bridge or ford: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
   kind and for data without the table, such as saves from before there was one.
 
 The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.

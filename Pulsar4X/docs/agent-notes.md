@@ -272,6 +272,10 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 
+### RetreatTests and D2 fail on the fixed test field
+
+Seen 28 December 2026, job proc-battle-maps. `RetreatTests.EachArmyOfABattle_GoesBackOverTheEdgeItCameBy`: in seed 4, clash 3, supply columns go 56 to 406 m straight along the edge of the map, 4 and 26 m of it away from home. `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 32 % where 28 % is the most. Both use the field of `ClashTestField`, which is the old one and has no water and no roads, so the new ground should have no part in it. Not run on the commit before.
+
 ### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0
 
 2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.
