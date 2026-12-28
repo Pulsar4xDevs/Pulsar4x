@@ -261,9 +261,9 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 
 2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found.
 
-### The reference hauler's dry mass is 37 kg off the starting Miner
+### The reference hauler's dry mass is 37 kg off the starting Miner (fixed)
 
-2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little.
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg.
 
 ### 'fusion-fuel' has no physics profile (fixed)
 
