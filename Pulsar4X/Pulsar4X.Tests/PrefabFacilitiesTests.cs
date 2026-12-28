@@ -133,10 +133,12 @@ public class PrefabFacilitiesTests
         // yet), so the outpost's grid equipment is the one exception.
         static bool Grid(ComponentDesign d) => d.HasAttribute<Pulsar4X.Energy.PowerPlantAtb>() || d.HasAttribute<Pulsar4X.Energy.EnergyStoreAtb>();
         // Multi-faction phase 7a: ice mines and the site Farm are site-built. Prefab audit 1219: Mars's Prefab Farm is a crate now.
-        static bool Food(ComponentDesign d) => d.UniqueID.Contains("farm") || d.UniqueID == "default-design-ice-mine";
-        Assert.That(SiteOnly(mars).Where(d => !Grid(d) && !Food(d)), Is.Empty);
+        static bool Food(ComponentDesign d) => (d.UniqueID.Contains("farm") && !Fluid(d)) || d.UniqueID == "default-design-ice-mine";
+        // Water in fluid storage (28 Dec 2026): every start colony gets a bulk Fluid Tank Farm, a colony-only template with no crate.
+        static bool Fluid(ComponentDesign d) => d.UniqueID.StartsWith("default-design-fluid-tank-farm");
+        Assert.That(SiteOnly(mars).Where(d => !Grid(d) && !Food(d) && !Fluid(d)), Is.Empty);
         Assert.That(SiteOnly(mars).Select(d => d.UniqueID), Is.EquivalentTo(new[] { "default-design-fission-plant-4", "default-design-grid-battery-50t",
-            "default-design-ice-mine" }));
+            "default-design-ice-mine", "default-design-fluid-tank-farm", "default-design-fluid-tank-farm-5000" }));
 
         // NPC labs: Luna Concord and Ceres Depot also start with a research lab and an L1
         // construction site (both site-built). City hall remains unique to these two outposts.
@@ -146,10 +148,11 @@ public class PrefabFacilitiesTests
             "default-design-local-construction-site",
             "default-design-research-lab",
         };
-        // Luna also starts with a site-built Warehouse for its water (1c257af1f, tiered water).
+        // Luna also starts with a site-built Warehouse for its water (1c257af1f, tiered water), and a Fluid Tank Farm for it.
         Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID),
-            Is.EquivalentTo(lunaAndCeresSites.Append("default-design-warehouse-luna")));
-        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
+            Is.EquivalentTo(lunaAndCeresSites.Append("default-design-warehouse-luna").Append("default-design-fluid-tank-farm-96000")));
+        Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID),
+            Is.EquivalentTo(lunaAndCeresSites.Append("default-design-fluid-tank-farm-5000")));
     }
 
     [Test]
