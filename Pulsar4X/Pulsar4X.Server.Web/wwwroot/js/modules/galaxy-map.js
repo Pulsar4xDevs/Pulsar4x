@@ -5,6 +5,7 @@ import { h, render } from '../dom.js';
 import { date, duration, words } from '../format.js';
 import { floatingWindow, isCombatLine, toolButton } from '../modules/combat.js';
 import { lookSettings } from '../modules/ux-tools.js';
+import { createGalaxy3D } from './galaxy-map-3d.js';
 
 const LIGHT_YEAR = 9.4607e15;   // metres
 
@@ -87,7 +88,7 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
   document.getElementById('minor')?.addEventListener('change', e => { prefs.minor = e.target.checked; savePrefs(); });
 
   // ---- Galaxy map ----
-  const view = { x: 0, y: 0, scale: 1, drag: null, hits: [], ruler: null };   // ruler: null when off, else the systems picked
+  const view = { x: 0, y: 0, scale: 1, drag: null, hits: [], ruler: null, selected: null, dim: '2d' };   // ruler: null when off, else the systems picked
   const readout = h('p', { class: 'ux-galaxy-ruler', role: 'status' });
   const rulerButton = h('button', { 'aria-pressed': 'false', onclick: () => {
     view.ruler = view.ruler ? null : [];
@@ -96,13 +97,46 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
     drawGalaxy();
   } }, 'Ruler');
   const canvas = h('canvas', { class: 'b4-galaxy', width: 640, height: 440, tabindex: 0, 'aria-label': 'Galaxy map. Drag to move, wheel to zoom, click a system to show it.' });
+  // The 2D | 3D toggle: the 3D view (galaxy-map-3d.js) sits over the same stage, shares the selection, and gives its graphics
+  // context back when switched off or when the window closes.
+  const stage = h('div', { class: 'g3d-stage' }, canvas);
+  const dimButtons = ['2d', '3d'].map(dim => h('button', { type: 'button', 'data-dim': dim, 'aria-pressed': String(dim === view.dim), onclick: () => setDim(dim) }, dim.toUpperCase()));
+  const dimToggle = h('span', { class: 'g3d-toggle', role: 'group', 'aria-label': 'Galaxy map view' }, dimButtons);
+  const dimNote = h('span', { class: 'g3d-badge', role: 'status', hidden: true });
+  const galaxyData = () => {
+    const summary = systemSummary(galaxy), here = currentSystem();
+    return { summary, here, galaxy, ...placeSystems(galaxy, summary, galaxy.colonies()[0]?.system.id ?? here) };
+  };
+  const view3d = createGalaxy3D({
+    host: stage, data: galaxyData, selected: () => view.selected,
+    onSelect: id => { view.selected = id; },
+    onOpen: id => { view.selected = id; actions.showSystem(id); },
+  });
+  view3d.onFail = message => {
+    setDim('2d');
+    dimNote.textContent = message;
+    dimNote.hidden = false;
+    dimButtons[1].disabled = true;
+    dimButtons[1].title = message;
+  };
+  function setDim(dim) {
+    if (dim === '3d' && !view3d.start()) { view3d.onFail(view3d.failed); return; }
+    if (dim === '2d') view3d.release();
+    view.dim = dim;
+    canvas.hidden = dim === '3d';
+    rulerButton.disabled = dim === '3d';
+    for (const b of dimButtons) b.setAttribute('aria-pressed', String(b.dataset.dim === dim));
+    drawGalaxy();
+  }
   const galaxyWin = floatingWindow('b4-galaxy', 'Galaxy map', body => {
-    if (!body.contains(canvas)) body.replaceChildren(h('div', { class: 'b4-row' }, rulerButton), canvas, readout, h('p', { class: 'dim' }, 'Solid lines are explored jump links; a short dash is a jump point that leads somewhere we do not know yet.'));
+    if (!body.contains(stage)) body.replaceChildren(h('div', { class: 'b4-row' }, dimToggle, rulerButton, dimNote), stage, readout, h('p', { class: 'dim' }, 'Solid lines are explored jump links; a short dash is a jump point that leads somewhere we do not know yet.'));
+    if (view.dim === '3d' && !view3d.active && !view3d.start()) view3d.onFail(view3d.failed);
     drawGalaxy();
   });
+  new MutationObserver(() => { if (galaxyWin.box.hidden) view3d.release(); }).observe(galaxyWin.box, { attributes: true, attributeFilter: ['hidden'] });
   function drawGalaxy() {
-    const summary = systemSummary(galaxy), here = currentSystem();
-    const { place, real } = placeSystems(galaxy, summary, galaxy.colonies()[0]?.system.id ?? here);
+    if (view.dim === '3d') { view3d.refresh(); readout.textContent = 'Drag to turn, right-drag or Shift-drag to move, wheel to zoom. Click a system to select it, double-click to open it.'; return; }
+    const { summary, here, place, real } = galaxyData();
     const ctx = canvas.getContext('2d'), w = canvas.width, hgt = canvas.height;
     const at = p => ({ x: w / 2 + (p.x + view.x) * view.scale, y: hgt / 2 + (p.y + view.y) * view.scale });
     ctx.fillStyle = '#0a0e14';
@@ -131,6 +165,7 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
       view.hits.push({ id: s.id, x: p.x, y: p.y });
       ctx.fillStyle = s.id === here ? '#ffffff' : '#ffd27a';
       ctx.beginPath(); ctx.arc(p.x, p.y, s.id === here ? 7 : 5, 0, 2 * Math.PI); ctx.fill();
+      if (s.id === view.selected) { ctx.strokeStyle = '#ffd866'; ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, 2 * Math.PI); ctx.stroke(); }
       ctx.fillStyle = '#d8dee6';
       ctx.fillText(s.name, p.x + 9, p.y + 4);
       const badges = [s.colonies ? `◆${s.colonies}` : '', s.ships ? `▲${s.ships}` : '', s.foreign ? `!${s.foreign}` : ''].filter(Boolean).join(' ');
@@ -181,7 +216,7 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
     if (!was || was.moved) return;
     const hit = view.hits.find(p => Math.hypot(p.x - e.offsetX, p.y - e.offsetY) < 12);
     if (hit && view.ruler) { view.ruler = view.ruler.length >= 2 ? [hit.id] : [...view.ruler, hit.id]; drawGalaxy(); }
-    else if (hit) { actions.showSystem(hit.id); drawGalaxy(); }
+    else if (hit) { view.selected = hit.id; actions.showSystem(hit.id); drawGalaxy(); }
   });
   canvas.addEventListener('wheel', e => { e.preventDefault(); view.scale = Math.min(6, Math.max(0.2, view.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); drawGalaxy(); }, { passive: false });
 
