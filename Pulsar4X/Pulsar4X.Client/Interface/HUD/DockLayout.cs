@@ -55,13 +55,13 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>Screen x of the Navigator's left edge: the right edge of the map area.</summary>
+        /// <summary>Screen x of the Navigator's left edge, however far it is slid out: the right edge of the map area.</summary>
         internal static float RightEdge
         {
             get
             {
                 var work = ImGui.GetMainViewport();
-                return work.WorkPos.X + work.WorkSize.X - Navigator.Width;
+                return work.WorkPos.X + work.WorkSize.X - Navigator.ShownWidth;
             }
         }
 

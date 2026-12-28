@@ -46,6 +46,10 @@ public class SystemMapHotKeys : IHotKeyHandler
             {
                 CommandPalette.GetInstance().Open();
             }
+            else if (e.Key.Key == SDL.Keycode.N)
+            {
+                Navigator.ToggleSlide();
+            }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {
                 // Escape steps back one thing at a time: the wide layout, then a followed drop pod, launch or shuttle
