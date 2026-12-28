@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
+using Pulsar4X.GroundCombat;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
@@ -212,7 +213,7 @@ public partial class ArmyTests
         var saved = world.Game.StartingGameData.GroundDesigns[own].Components.ToList();
         var units = OpenUnitDesigner(screen, "rifle-soldier");
         screen.Click("unit-" + own);
-        Assert.That((Field<string>(units, "_from"), Field<string>(units, "_species"), Field<string>(units, "_name")), Is.EqualTo((own, "", "")));
+        Assert.That((Field<string>(units, "_from"), Field<string>(units, "_species"), Field<string>(units, "_name")), Is.EqualTo((own, "", "Own heavy tank")));
         Assert.That(Field<List<string>>(units, "_parts"), Is.EquivalentTo(saved));
         screen.Click("less-crewman");
         Assert.That(world.Game.StartingGameData.GroundDesigns[own].Components, Is.EqualTo(saved), "only the copy changes");
@@ -223,6 +224,81 @@ public partial class ArmyTests
         // Nothing was changed since: nothing to save. A change makes it another design.
         screen.Click("less-crewman");
         Assert.That(Field<string>(units, "_saved"), Is.Empty);
+        CloseUnitDesigner(screen);
+    }
+
+    /// <summary>Opened, changed and saved under its name, again and again; not under the name of a stock one.</summary>
+    [Test]
+    public void ADesignOfOnesOwn_IsOverwrittenInTheDesigner_AndAStockOneIsNot()
+    {
+        var world = new World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        using var screen = new HeadlessClient(world.Game, red);
+        var data = world.Game.StartingGameData;
+        string own = screen.Client.SubmitCommandAsync(new SaveGroundDesignCommand(red, new GroundDesignSpec("Own heavy tank", "", _heavyTank.ToList(), 0))).Result.CommandId!;
+        var units = OpenUnitDesigner(screen, "rifle-soldier");
+        var name = typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!;
+        int Crew(string id) => data.GroundDesigns[id].Components.Count(c => c == "crewman");
+        screen.Click("unit-" + own);
+        int crew = Crew(own);
+        for (int taken = 1; taken <= 2; taken++)
+        {
+            screen.Click("less-crewman");
+            Assert.That(Field<string>(units, "_saved"), Is.Empty);
+            screen.Click("save-bar");
+            Assert.That((Field<string>(units, "_saved"), Field<string>(units, "_from"), Crew(own)), Is.EqualTo((own, own, crew - taken)));
+        }
+
+        // In the field: the new version is on the table, and the old one is off the list.
+        GroundArmies.Raise(world.Colony("Red home"), "Tanks", new Dictionary<string, int> { [GroundFormations.Save(world.Game, red, new GroundGroupSpec("", "Tanks", new Dictionary<string, int> { [own] = 1 }), out _)!] = 1 }, ArmyPosture.Defend);
+        screen.Click("more-crewman");
+        screen.Click("save-bar");
+        string next = Field<string>(units, "_saved");
+        Assert.That((next.Length > 0, next == own, Field<string>(units, "_from") == next, Crew(own), Crew(next)), Is.EqualTo((true, false, true, crew - 2, crew - 1)));
+        GroundForcesSource.Refresh();
+        screen.Frame(3);
+        Assert.That(screen.Items.Keys, Does.Contain("unit-" + next).And.Not.Contain("unit-" + own));
+
+        int designs = data.GroundDesigns.Count;
+        name.SetValue(units, data.GroundDesigns["tank"].Name);
+        screen.Click("less-crewman");
+        screen.Click("save-bar");
+        Assert.That((Field<string>(units, "_saved"), data.GroundDesigns.Count), Is.EqualTo(("", designs)), "the button is off");
+        CloseUnitDesigner(screen);
+    }
+
+    /// <summary>A design on the table has a weapon that is overwritten meanwhile.</summary>
+    [Test]
+    public void AWeaponOfOnesOwn_IsOverwrittenInItsDesigner_AndIsAnotherOnTheUnitThatHasIt()
+    {
+        var world = new World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        using var screen = new HeadlessClient(world.Game, red);
+        var data = world.Game.StartingGameData;
+        string rifle = screen.Client.SubmitCommandAsync(new SaveGroundKitCommand(red, Longshot(world))).Result.CommandId!;
+        string unit = screen.Client.SubmitCommandAsync(new SaveGroundDesignCommand(red, Marksmen(rifle))).Result.CommandId!;
+        GroundForcesSource.Refresh();
+        var units = OpenUnitDesigner(screen, unit);
+        string Carries() => Field<GroundDesignStats>(units, "_stats").Stats.Single(s => s.Name == "Carries").Value;
+        string before = Carries();
+
+        var panel = DesignPanel.GetInstance();
+        panel.OpenDesigner(DesignTabs.GroundKit, rifle);
+        screen.Frame(3);
+        var kit = GroundKitDesignWindow.GetInstance();
+        Assert.That(kit.SpecForTest.Name, Is.EqualTo("Longshot"));
+        kit.Set("CalibreMm", 8);
+        screen.Frame(3);
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        Assert.That((Field<string>(kit, "_saveError"), kit.SpecForTest.Template), Is.EqualTo(("", "")), "saved, so the sliders are empty");
+        Assert.That(data.GroundComponents[rifle].TemplateValues["CalibreMm"], Is.EqualTo(8));
+        // It can be opened again, and is what was saved.
+        panel.OpenDesigner(DesignTabs.GroundKit, rifle);
+        Assert.That(kit.SpecForTest.Values["CalibreMm"], Is.EqualTo(8));
+        panel.OpenDesigner(DesignTabs.GroundUnit, unit);
+        screen.Frame(3);
+        Assert.That(Carries(), Is.Not.EqualTo(before));
         CloseUnitDesigner(screen);
     }
 
