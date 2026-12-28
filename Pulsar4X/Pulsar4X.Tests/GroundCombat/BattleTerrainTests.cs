@@ -9,9 +9,11 @@ using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
 using Pulsar4X.Client;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GroundCombat;
@@ -72,6 +74,36 @@ public class BattleTerrainTests
         Assert.That(early.Terrain.Ways, Is.EqualTo(late.Terrain.Ways));
         Assert.That(early.ObjectiveM, Is.EqualTo(late.ObjectiveM));
         Assert.That(early.Seed, Is.Not.EqualTo(late.Seed), "the fight has chances of its own");
+    }
+
+    /// <summary>The owner of a colony is sent the ground round its site (the map draws it), made once, and it is the ground of a battle fought at the colony.</summary>
+    [Test]
+    public void AColonysGround_IsTheGroundOfABattleFoughtAtIt()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.GroundCombatTest", NewGameRequests.DefaultMasterSeed).Game;
+        var (body, first) = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<GroundBattleDB>()).Select(b => (GroundArmies.BodyOf(b), b.Need<GroundBattleDB>())).First();
+        var colony = body.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == first.Factions[0] && GroundArmies.SiteOf(c) != null && c.Need<ColonyInfoDB>().PlanetEntity == body);
+        var site = GroundArmies.SiteOf(colony)!.Value;
+
+        var projector = new GameProjector(game);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var view = projector.ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyGroundView>();
+        TestContext.Out.WriteLine($"the colony's ground, made and sent: {watch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.That(view, Is.Not.Null);
+        Assert.That(projector.ProjectEntity(colony, colony.FactionOwnerID).GetView<ColonyGroundView>(), Is.SameAs(view), "made once");
+        Assert.That(projector.ProjectEntity(colony, first.Factions[1]).GetView<ColonyGroundView>(), Is.Null, "to the owner only");
+
+        Entity Raise(int side) => GroundArmies.Place(first.Factions[side], body, site, $"Army {side}", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Defend);
+        var battle = GroundArmies.HaveMet(Raise(0), Raise(1), body.Manager.StarSysDateTime.AddHours(-1)).Need<GroundBattleDB>();
+        Assert.That(battle.Site, Is.EqualTo(site), "fought at the colony");
+        var ground = battle.Battle.Terrain;
+        Assert.That((view!.Map.Columns, view.Map.Rows, view.Map.CellM), Is.EqualTo((ground.Columns, ground.Rows, ground.CellM)));
+        Assert.That(view.Map.HeightM, Is.EqualTo(ground.HeightM));
+        Assert.That(view.Map.Ground, Is.EqualTo(ground.Ground));
+        Assert.That(view.Map.Cover, Is.EqualTo(ground.Cover));
+        Assert.That(view.Map.Ways, Is.EqualTo(ground.Ways));
+        Assert.That(view.Map.WaterDepthM, Is.EqualTo(ground.WaterDepthM));
+        Assert.That((view.SiteXM, view.SiteYM), Is.EqualTo((battle.Battle.ObjectiveM.X, battle.Battle.ObjectiveM.Y)), "the colony stands on the objective");
     }
 
     [Test]

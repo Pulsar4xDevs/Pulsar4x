@@ -696,6 +696,13 @@ public sealed record GroundMapView(int Columns, int Rows, double CellM, float[] 
         => WaterDepthM.Length == 0 ? 0 : WaterDepthM[Math.Clamp((int)(yM / CellM), 0, Rows - 1) * Columns + Math.Clamp((int)(xM / CellM), 0, Columns - 1)];
 }
 
+/// <summary>
+/// The ground round a colony's site: the ground that a battle fought there is given, as it is before anybody fights on it. The colony stands at
+/// (<paramref name="SiteXM"/>, <paramref name="SiteYM"/>) on it, the battle's objective. <paramref name="Key"/> names the body and the place, so
+/// that a client builds what it draws from it once. Owning faction only.
+/// </summary>
+public sealed record ColonyGroundView(GroundMapView Map, double SiteXM, double SiteYM, string Key) : IComponentView;
+
 /// <summary>What a group's symbol on the map shows.</summary>
 public enum GroundUnitKind
 {
