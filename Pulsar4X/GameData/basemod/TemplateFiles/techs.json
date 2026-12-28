@@ -1648,7 +1648,7 @@
     "Payload": {
       "UniqueID": "tech-ceramic-armour",
       "Name": "Ceramic Armour",
-      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere. Needs Composite Armour.",
+      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere, and Flapping-wing Flight. Needs Composite Armour.",
       "Category": "tech-category-defensive-systems",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1656,7 +1656,8 @@
       "Unlocks": {
         "1": [
           "ceramic",
-          "ceramic-armor"
+          "ceramic-armor",
+          "tech-flapping-flight"
         ]
       }
     }
@@ -2097,6 +2098,19 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-flapping-flight",
+      "Name": "Flapping-wing Flight",
+      "Description": "Slender composite wings that beat, twist and fold faster than the eye follows, and the joints that stand it. Opens Ornithopter wings in the ground unit designer. Needs Ceramic Armour.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 8000",
       "Unlocks": {}
     }
   },

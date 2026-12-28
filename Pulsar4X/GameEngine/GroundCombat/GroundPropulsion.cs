@@ -10,6 +10,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// How the engines of an aircraft and what they push it with go together: a piston engine, a turbine or an electric drive turns a propeller, a jet
 /// engine blows out of an exhaust or turns a propeller, a turboshaft engine turns a rotor or a propeller, and a rocket engine feeds lift thrusters.
+/// The fans of tilting pods and wings that beat hang on the engine themselves, and need neither propeller nor exhaust.
 /// An aircraft from before there were propellers and exhausts has neither, and flies by the figures of its engines alone, as it always did.
 /// </summary>
 internal static class GroundPropulsion
@@ -24,6 +25,8 @@ internal static class GroundPropulsion
     const double TurbopropThrust = 1.1, TurbopropFuel = 0.65;
     /// <summary>A gas turbine without a propeller, that only blows.</summary>
     const double BlownTurbineThrust = 0.6;
+    /// <summary>Of what an engine carries on a propeller, so much on the fans of tilting pods, which are small for what they hold up, and so much on wings that beat. And what they burn for it.</summary>
+    const double FanPull = 0.72, FanFuel = 1.5, BeatPull = 1.3, BeatFuel = 0.7;
     /// <summary>What a propeller makes of an engine that is too strong or too weak for it.</summary>
     const double LeastPull = 0.4, MostPull = 1.15;
     /// <summary>The most exhausts that a design from before there were any gets.</summary>
@@ -56,6 +59,12 @@ internal static class GroundPropulsion
         var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
         var propellers = parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList();
         var exhausts = parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList();
+        if (parts.FirstOrDefault(p => p.Lift is GroundLiftKind.FanPods or GroundLiftKind.FlappingWings) is { } moved)
+        {
+            var (pulls, thirst) = moved.Lift == GroundLiftKind.FanPods ? (FanPull, FanFuel) : (BeatPull, BeatFuel);
+            return new(pulls * engines.Sum(TurnedKg), thirst * engines.Sum(e => e.FuelKgPerKm * (OfTheGround(e) ? ShaftFuelShare : DriveOf(e) == GroundDrive.Jet ? TurbopropFuel : 1)),
+                parts.Where(p => !OfTheGround(p)).Sum(p => p.FuelKg), 1, double.PositiveInfinity);
+        }
         if (propellers.Count == 0 && exhausts.Count == 0)
             return new(engines.All(e => e.HaulsKg > 0) ? engines.Sum(e => e.HaulsKg) : double.PositiveInfinity, parts.Sum(p => p.FuelKgPerKm), parts.Sum(p => p.FuelKg), 1, double.PositiveInfinity);
 
@@ -108,8 +117,22 @@ internal static class GroundPropulsion
         GroundComponentBlueprint? The(params GroundDrive[] kinds) => engines.FirstOrDefault(e => kinds.Contains(DriveOf(e)));
         const string turners = "Add a Combustion engine, a Gas turbine, an Electric drive or a Jet engine.";
 
+        if (parts.FirstOrDefault(p => p.Lift is GroundLiftKind.FanPods or GroundLiftKind.FlappingWings) is { } moved)
+        {
+            bool fans = moved.Lift == GroundLiftKind.FanPods;
+            if (parts.FirstOrDefault(p => p.Lift != GroundLiftKind.None && p.Lift != moved.Lift) is { } other)
+                return $"It has {moved.Name} and the {other.Name}, and can fly on only one of the two. Take the other off.";
+            if (propellers.Concat(exhausts).FirstOrDefault() is { } idle)
+                return $"The {idle.Name} is for wings that stay still. Take it off: the engine moves the {(fans ? "fans of the pods" : "wings")} itself.";
+            string movers = fans ? "a Gas turbine, a Jet engine, a Turboshaft engine or an Electric drive" : "an Electric drive, a Combustion engine, a Gas turbine or a Turboshaft engine";
+            if (engines.Count == 0)
+                return $"It has no engine. Add {movers} to {(fans ? "turn the fans of its pods" : "beat its wings")}.";
+            if (The(GroundDrive.Rocket, fans ? GroundDrive.Combustion : GroundDrive.Jet) is { } unfit)
+                return fans ? $"The {unfit.Name} does not turn the fast fans of its pods. Put {movers} in its place." : $"The {unfit.Name} has no shaft to beat its wings with. Put {movers} in its place.";
+            return null;
+        }
         if (wings.Count == 0 && propellers.Concat(exhausts).FirstOrDefault() is { } pushes)
-            return drives ? $"The {pushes.Name} is for an aircraft with wings: tracks and wheels move a vehicle." : $"The {pushes.Name} needs wings to fly on. Add a pair of wings.";
+            return drives ? $"The {pushes.Name} is for an aircraft with wings: tracks, wheels and legs move a vehicle." : $"The {pushes.Name} needs wings to fly on. Add a pair of wings.";
         if (propellers.Count > 0 && exhausts.Count > 0)
             return "Its engines turn a Propeller or blow out of a Jet exhaust, and not both. Take one of the two off.";
         if (wings.Count == 0 && !rotors && !thrusters)

@@ -17,7 +17,7 @@ namespace Pulsar4X.GroundCombat;
 /// hull. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
 /// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
-/// under them, rotors on top with the stores under the belly, thrusters under both sides with the stores inside.</item>
+/// under them, rotors and beating wings on top with the stores under the belly, thrusters under both sides with the stores inside, and pods with fans beside it.</item>
 /// <item>A part that the player put somewhere stays there. One that arranged itself into its way goes to the nearest free place.</item>
 /// </list>
 /// Lengths are metres: to the front, to the left and up.
@@ -53,11 +53,36 @@ internal sealed class GroundHullLayout
     /// <summary>A long part beside the hull, such as a track, against an axle under it.</summary>
     public static bool IsAxle(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.SizeM[1] > part.SizeM[0];
 
+    /// <summary>The duct round the fan of a pod, over all, and how high it is.</summary>
+    public static double DuctM(GroundComponentBlueprint pod) => 2.3 * pod.BladeM;
+    public static double DuctHighM(GroundComponentBlueprint pod) => 0.34 * DuctM(pod);
+
+    /// <summary>How deep a beating wing is, from its front edge to its rear edge.</summary>
+    public static double BeatingChordM(GroundComponentBlueprint wing) => 0.2 * wing.BladeM;
+
+    /// <summary>The height of the beams on the roof that hold up two rotors or more.</summary>
+    public const double BoomM = 0.2;
+
+    /// <summary>
+    /// Where the n-th of so many rotors is: one over the middle, two in front of one another, and more at the corners of a ring round the body, left and right in turn from the front
+    /// and a last odd one behind. Two or more are far enough apart that their blades never meet.
+    /// </summary>
+    static (double X, double Y) RotorAt(int n, int count, double bladeM)
+    {
+        if (count == 1)
+            return (0, 0);
+        double apart = 2.06 * bladeM;
+        if (count == 2)
+            return ((n == 0 ? 0.5 : -0.5) * apart, 0);
+        double ring = apart / 2 / Math.Sin(Math.PI / count), angle = n == count - 1 && count % 2 == 1 ? Math.PI : (2 * (n / 2) + 1) * Math.PI / count;
+        return (ring * Math.Cos(angle), (n % 2 == 0 ? 1 : -1) * (angle == Math.PI ? 0 : ring * Math.Sin(angle)));
+    }
+
     /// <summary>What hangs under wings: flat racks and pods, and what is fired from them.</summary>
     public static HashSet<int> Hung(IReadOnlyList<GroundComponentBlueprint> parts)
     {
         // Thrusters are in the way under the belly.
-        if (parts.All(p => p.Lift is not (GroundLiftKind.Wings or GroundLiftKind.Rotors)))
+        if (parts.All(p => p.Lift is GroundLiftKind.None or GroundLiftKind.Thrusters))
             return new();
         var racks = parts.Where(p => p.Kind == GroundComponentKind.Gun && p.SizeM[2] < 0.3 * p.SizeM[1]).ToList();
         var rounds = racks.SelectMany(r => r.AlsoFires.Prepend(r.Round)).ToHashSet();
@@ -284,10 +309,22 @@ internal sealed class GroundHullLayout
         for (int i = 0; i < wings.Count; i++)
             _at[wings[i]] = new Vec3d(Along(i / 2, (wings.Count + 1) / 2, wings.Max(Long), length * 0.7), i % 2 == 0 && i == wings.Count - 1 ? 0 : (i % 2 == 0 ? 1 : -1) * Wide(wings[i]) / 2, under - High(wings[i]) / 2);
         var rotors = lifts.Where(i => _parts[i].Lift == GroundLiftKind.Rotors).ToList();
+        double OnTheRoof(int i) => inside.Select(High).Append(0).Max() + 2 * _spec.ClearanceM + _spec.RoofMm / 1000 + 0.003 + High(i) / 2;
         for (int i = 0; i < rotors.Count; i++)
-            _at[rotors[i]] = new Vec3d(Along(i, rotors.Count, rotors.Max(Long), length * 0.8), 0, inside.Select(High).Append(0).Max() + 2 * _spec.ClearanceM + _spec.RoofMm / 1000 + 0.003 + High(rotors[i]) / 2);
+        {
+            var (x, y) = RotorAt(i, rotors.Count, rotors.Max(r => _parts[r].BladeM));
+            _at[rotors[i]] = new Vec3d(x, y, OnTheRoof(rotors[i]) + (rotors.Count > 1 ? BoomM : 0));
+        }
+        // Beside the body, clear of it and of one another.
+        var pods = lifts.Where(i => _parts[i].Lift == GroundLiftKind.FanPods).ToList();
+        for (int i = 0; i < pods.Count; i++)
+            _at[pods[i]] = new Vec3d(Along(i / 2, (pods.Count + 1) / 2, pods.Max(p => DuctM(_parts[p])) + 0.1, length), (i % 2 == 0 ? 1 : -1) * (side + 0.3 + DuctM(_parts[pods[i]]) / 2), 0.62 * _height);
+        // Along the back, their roots on both sides of its middle.
+        var beating = lifts.Where(i => _parts[i].Lift == GroundLiftKind.FlappingWings).ToList();
+        for (int i = 0; i < beating.Count; i++)
+            _at[beating[i]] = new Vec3d(Along(i / 2, (beating.Count + 1) / 2, beating.Max(b => Math.Max(Long(b), 1.3 * BeatingChordM(_parts[b]))), length * 0.6), (i % 2 == 0 ? 1 : -1) * (Wide(beating[i]) / 2 + 0.1), OnTheRoof(beating[i]));
         // Apart in the middle, so that each side has a housing of its own.
-        var thrusters = lifts.Except(wings).Except(rotors).ToList();
+        var thrusters = lifts.Except(wings).Except(rotors).Except(pods).Except(beating).ToList();
         double Outside(int i) => _spec.ClearanceM + _spec.SidesMm / 1000 + 0.05 + Wide(i) / 2;
         for (int i = 0; i < thrusters.Count; i++)
             _at[thrusters[i]] = new Vec3d(Along(i / 2, (thrusters.Count + 1) / 2, thrusters.Max(Long), length * 0.8), (i % 2 == 0 ? 1 : -1) * Outside(thrusters[i]), under - High(thrusters[i]) / 2);

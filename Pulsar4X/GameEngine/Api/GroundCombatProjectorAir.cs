@@ -71,7 +71,8 @@ internal sealed partial class GroundCombatProjector
         var data = _game.StartingGameData;
         return data.GroundGroups[group.GroupDesignId].Members.Keys.SelectMany(d => data.GroundDesigns[d].GearIn(data)).Select(c => c.Lift).First(l => l != GroundLiftKind.None) switch
         {
-            GroundLiftKind.Rotors => GroundLift.Rotors,
+            // What hovers attacks as a helicopter does, and looks like one in the picture of a battle.
+            GroundLiftKind.Rotors or GroundLiftKind.FanPods or GroundLiftKind.FlappingWings => GroundLift.Rotors,
             GroundLiftKind.Thrusters => GroundLift.Thrusters,
             _ => GroundLift.Wings,
         };

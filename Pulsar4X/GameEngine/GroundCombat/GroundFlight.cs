@@ -79,7 +79,7 @@ public static class GroundFlight
             return FlightRating.No($"Its engine needs {oxygen:0.#} kPa of oxygen, and the air there has {world.OxygenKPa:0.#}.");
         var working = lifts.Where(l => world.AirKgM3 >= l.LeastAirKgM3).ToList();
         if (working.Count == 0)
-            return FlightRating.No($"The air is too thin for its {(lifts[0].Lift == GroundLiftKind.Rotors ? "rotors" : "wings")}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
+            return FlightRating.No($"The air is too thin for its {(lifts[0].Lift switch { GroundLiftKind.Rotors => "rotors", GroundLiftKind.FanPods => "fans", _ => "wings" })}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
 
         var push = GroundPropulsion.Of(parts);
         double lifted = LiftedKg(lifts, world);

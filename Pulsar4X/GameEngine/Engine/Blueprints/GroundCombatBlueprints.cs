@@ -30,7 +30,7 @@ namespace Pulsar4X.Blueprints
         /// <summary>Layers over a person's skin (<see cref="GroundLayerBlueprint"/>).</summary>
         WornArmour,
         Engine,
-        /// <summary>Tracks, wheels, axles.</summary>
+        /// <summary>Tracks, wheels, axles, legs.</summary>
         RunningGear,
         Gun,
         Ammunition,
@@ -456,10 +456,21 @@ namespace Pulsar4X.Blueprints
         public double WheelM { get; set; }
         /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
         public double WheelWideM { get; set; }
-        /// <summary>Rotors and propellers: the length of a blade.</summary>
+        /// <summary>Rotors and propellers: the length of a blade. Fan pods: that of a blade in the duct. Flapping wings: the span of one from its root.</summary>
         public double BladeM { get; set; }
-        /// <summary>Rotors and propellers: how many blades it has. 0: not said.</summary>
+        /// <summary>Rotors, propellers and fan pods: how many blades it has. 0: not said.</summary>
         public int Blades { get; set; }
+        /// <summary>Walker legs only: how many are on this side of the hull, and how high they hold its belly over the ground.</summary>
+        public int Legs { get; set; }
+        public double LegM { get; set; }
+        /// <summary>Walker legs only: the weight that those of both sides carry, the vehicle with it.</summary>
+        public double CarriesKg { get; set; }
+        /// <summary>Running gear only: what it makes of the pull of the engines, against wheels and tracks. Legs lift a part of their load with each step.</summary>
+        public double PullShare { get; set; } = 1;
+        /// <summary>Running gear only: the full speed of its vehicle in a fight, against that of wheels and tracks.</summary>
+        public double PaceShare { get; set; } = 1;
+        /// <summary>The faction needs this tech, at any level, to have it on a new design (<see cref="Pulsar4X.GroundCombat.GroundTech.Lacks"/>). Empty: everybody can.</summary>
+        public string NeedsTech { get; set; } = "";
         /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
         public double LayerShare { get; set; } = 1;
         /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>

@@ -1657,6 +1657,25 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "walker-legs",
+      "Name": "Walker legs",
+      "Fitting": "fitting-legs", "Legs": 2, "LegM": 1.5,
+      "Kind": "RunningGear",
+      "Mobility": "Legs",
+      "MassKg": 2200,
+      "HitPoints": 70,
+      "SizeM": [1.6, 0.38, 0.6],
+      "Material": "steel",
+      "CarriesKg": 24000,
+      "PullShare": 0.6,
+      "PaceShare": 0.95,
+      "SpottedShare": 1.058,
+      "ExtraGoods": { "precision-assembly": 264 }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "ammunition-crate",
       "Name": "Supply crate",
       "Fitting": "fitting-supplies",
@@ -1826,6 +1845,43 @@
       "LeastAirKgM3": 0.7,
       "AirSpeedMs": 70,
       "Ceiling": "Low"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "fan-pods",
+      "Name": "Ducted-fan pods",
+      "Fitting": "fitting-fan-pods", "BladeM": 0.9, "Blades": 5,
+      "Kind": "Lift",
+      "MassKg": 420,
+      "HitPoints": 40,
+      "SizeM": [0.5, 0.5, 0.5],
+      "Material": "steel",
+      "Lift": "FanPods",
+      "LiftKg": 4200,
+      "LeastAirKgM3": 0.6,
+      "AirSpeedMs": 125,
+      "Ceiling": "Medium"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ornithopter-wings",
+      "Name": "Ornithopter wings",
+      "Fitting": "fitting-ornithopter-wings", "BladeM": 5,
+      "NeedsTech": "tech-flapping-flight",
+      "Kind": "Lift",
+      "MassKg": 240,
+      "HitPoints": 30,
+      "SizeM": [0.7, 0.4, 0.35],
+      "Material": "steel",
+      "Lift": "FlappingWings",
+      "LiftKg": 2700,
+      "LeastAirKgM3": 0.5,
+      "AirSpeedMs": 90,
+      "Ceiling": "Medium"
     }
   },
   {

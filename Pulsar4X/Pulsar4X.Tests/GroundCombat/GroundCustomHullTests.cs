@@ -246,7 +246,7 @@ public class GroundCustomHullTests
     {
         string? Of(params string[] parts) => Problem(Draft(new GroundCustomHullSpec(), parts));
         Assert.That(Of("tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.EqualTo("It needs a crew."));
-        Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks or wheels."));
+        Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks, wheels or legs."));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "aircraft-wing"), Does.Contain("not for both"));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");

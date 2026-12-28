@@ -123,12 +123,19 @@ public static class GroundDesigner
             if (parts.All(p => p.Kind != GroundComponentKind.Crew))
                 return "It needs a crew.";
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            var legs = parts.FirstOrDefault(p => p.Legs > 0);
+            if (flies && legs != null)
+                return "Walker legs are for a vehicle on the ground, and an aircraft has no use for them. Take off the legs, or what holds it up in the air.";
+            if (legs != null && parts.Any(p => p.Kind == GroundComponentKind.RunningGear && p.Legs == 0))
+                return "It walks on legs or drives on tracks and wheels, and not both. Take one of the two off.";
             if (flies && parts.Any(p => p.Kind == GroundComponentKind.RunningGear))
                 return "It has room for tracks and wheels, or for wings, rotors and thrusters, and not for both.";
             if (GroundPropulsion.Problem(parts) is { } unpaired)
                 return unpaired;
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && !flies && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
-                return "It has an engine and no tracks or wheels.";
+                return "It has an engine and no tracks, wheels or legs.";
+            if (legs != null && LegProblem(legs, parts) is { } lame)
+                return lame;
             var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
             // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
             if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
@@ -167,6 +174,30 @@ public static class GroundDesigner
         return null;
     }
 
+    /// <summary>The engine that legs need, and the weight that they carry; null when all is well.</summary>
+    static string? LegProblem(GroundComponentBlueprint legs, List<GroundComponentBlueprint> parts)
+    {
+        const string movers = "a Combustion engine, an Electric drive or a Gas turbine";
+        var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
+        if (engines.Count == 0)
+            return $"Nothing moves its legs. Add {movers}.";
+        if (engines.FirstOrDefault(e => GroundPropulsion.DriveOf(e) is GroundDrive.Jet or GroundDrive.Turboshaft or GroundDrive.Rocket) is { } airborne)
+            return $"The {airborne.Name} is for an aircraft and does not move legs. Put {movers} in its place.";
+        double kg = parts.Sum(p => p.MassKg), hauls = ClashRunner.HauledKg(parts);
+        if (kg > legs.CarriesKg)
+            return $"Its legs carry {legs.CarriesKg / 1000:0.0} t, and it weighs {kg / 1000:0.0} t. Give it another pair of legs or stronger joints, make the legs shorter, or take weight off.";
+        double kw = engines.Sum(GroundCustomHull.PowerKw);
+        return hauls >= LeastLegPull * kg ? null : $"Its engine is too weak for its legs: with {kg / 1000:0.0} t on them they need {Math.Ceiling(kw * LeastLegPull * kg / hauls / 10) * 10:0} kW at least, and it has {kw:0} kW. Give the engine more power, or take weight off.";
+    }
+
+    /// <summary>Legs that get less than this share of the pull that they need for a full pace do not get up at all.</summary>
+    const double LeastLegPull = 0.5;
+
+    /// <summary>The first component that the faction has not learnt to make yet, in words, or null.</summary>
+    static string? NotResearched(GroundDesignBlueprint design, Game game, int factionId)
+        => design.PartsIn(game.StartingGameData).Select(p => (Part: p, Tech: GroundTech.Lacks(p, game, factionId))).FirstOrDefault(p => p.Tech != null) is { Tech: { } tech } locked
+            ? $"{locked.Part.Name} cannot be built yet: research {tech} first, or take them off." : null;
+
     /// <summary>Saves a design for a faction, and a group of it when it names its members. The id of both; null, with what is wrong, when it cannot be.</summary>
     internal static string? Save(Game game, int factionId, GroundDesignSpec spec, out string problem)
     {
@@ -179,7 +210,7 @@ public static class GroundDesigner
         problem = design.Name.Length is 0 or > 60 ? "The design needs a name of up to 60 letters."
             : data.GroundDesigns.Values.Any(d => !d.Deleted && (d.OwnerFactionId ?? factionId) == factionId && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is a design named {design.Name} already. Give this one another name."
-                : Problem(design, spec.Members, data, spec) ?? "";
+                : NotResearched(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
         if (problem != "")
             return null;
         // New dictionaries, since a clash may be reading the old ones.
@@ -210,7 +241,7 @@ public static class GroundDesigner
     {
         var data = game.StartingGameData;
         var design = Draft(spec, data, "draft", factionId);
-        string problem = Problem(design, spec.Members, data, spec) ?? "";
+        string problem = NotResearched(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
         var stats = new List<GroundStatView>();
         void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
         var levels = GroundTech.LevelsOf(game, factionId);
@@ -246,6 +277,9 @@ public static class GroundDesigner
                 if (parts.Max(p => p.LeastAirKgM3) is > 0 and var thin)
                     Add("Flight", "Air", $"needs {thin:0.##} kg/m³; Earth's has {FlightWorld.Earth.AirKgM3:0.##}");
                 Add("Flight", "Lift", $"{Weight(parts.Sum(p => p.LiftKg))} on Earth");
+                if (parts.Count(p => p.Lift == GroundLiftKind.Rotors) is > 0 and var rotors)
+                    Add("Flight", "Rotors", rotors == 1 ? "one, and a small one at the tail that keeps the body from turning with it"
+                        : (rotors == 2 ? "two, one in front of the other" : $"{rotors} on booms round the body") + ": neighbours turn opposite ways, so it needs none at the tail");
                 if (driven && double.IsFinite(push.HaulsKg))
                     Add("Flight", "Thrust", $"carries {Weight(push.HaulsKg)} at full speed on Earth; it has {Weight(kg + push.FuelKg)} with fuel and a full load");
                 var role = GroundFlight.RoleOf(parts);
@@ -262,7 +296,10 @@ public static class GroundDesigner
             }
             else
                 Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
-                : speed < clash.VehicleSpeedMs ? $", too heavy for its engine: at up to {Weight(parts.Sum(p => p.HaulsKg))} it would do {clash.VehicleSpeedMs * 3.6:0.0} km/h" : ""));
+                : speed < ClashRunner.FullSpeedOf(parts, clash) ? $", too heavy for its engine: at up to {Weight(ClashRunner.HauledKg(parts))} it would do {ClashRunner.FullSpeedOf(parts, clash) * 3.6:0.0} km/h" : ""));
+            if (parts.FirstOrDefault(p => p.Legs > 0) is { } legs)
+                stats.Add(new GroundStatView("Unit", "Stands", $"on {2 * legs.Legs} legs, its belly {legs.LegM:0.0} m over the ground; they carry {Weight(legs.CarriesKg)}")
+                    { Tip = "From higher up it sees and fires over more of the ground before it, and more of it is seen and hit over that. Legs are at their best on rock, in woods and between ruins, and uphill." });
             CrossCountry(speed);
             if (burns > 0)
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
@@ -301,7 +338,7 @@ public static class GroundDesigner
             if (shape != null)
                 Add("Hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above");
             if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var kw)
-                Add("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed up to {Weight(parts.Sum(p => p.HaulsKg))}" : ""));
+                Add("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed up to {Weight(ClashRunner.HauledKg(parts))}" : ""));
         }
         if (shape != null)
         {
@@ -540,7 +577,7 @@ public static class GroundDesigner
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),
             GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
-            GroundComponentKind.Lift => $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
+            GroundComponentKind.Lift => (c.Lift == GroundLiftKind.FanPods ? "a pair of tilting pods; each " : c.Lift == GroundLiftKind.FlappingWings ? "a pair of beating wings; each " : "") + $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
                 + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
             GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.Propeller => $"{2 * c.BladeM:0.0} m across with {c.Blades} blades, for some {c.ShaftKw:#,0} kW; up to {c.AirSpeedMs * 3.6:0} km/h",
             GroundComponentKind.Propulsion => "what a jet engine or a gas turbine blows out of; it can have an afterburner",
@@ -551,7 +588,7 @@ public static class GroundDesigner
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
-            GroundComponentKind.RunningGear => GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
+            GroundComponentKind.RunningGear => (c.Legs > 0 ? "Hips, knees and feet on both sides of the hull. " : "") + GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
             _ => "",
         };
     }

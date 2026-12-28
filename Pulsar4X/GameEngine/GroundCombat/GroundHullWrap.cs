@@ -13,7 +13,7 @@ namespace Pulsar4X.GroundCombat;
 /// <list type="number">
 /// <item>The outside of a plate is as far from a part as the clearance and the plate's own thickness. So thicker armour makes a larger hull.</item>
 /// <item>The body is a hull with a sloped front, and a turret on it round the parts that stand higher, where that takes less plate than one tall box.</item>
-/// <item>Axles, wings, thrusters, rotors and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
+/// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
 /// One that is not is wrapped in with the rest.</item>
 /// <item>Blocks touch and never go into one another.</item>
 /// </list>
@@ -155,16 +155,27 @@ internal sealed class GroundHullWrap
         double belly = body[0].Levels[0].ZM, roof = body[^1].Levels[^1].ZM;
         var pods = new List<Pod>();
         stuck = new();
+        // Two rotors or more stand on beams over the roof, unless the player put one lower.
+        var rotors = apart.Where(i => parts[i].Lift == GroundLiftKind.Rotors).ToList();
+        double onBeams = rotors.Count > 1 && rotors.All(i => _boxes[i].Low.Z - _spec.ClearanceM >= roof + GroundHullLayout.BoomM - 1e-6) ? roof + GroundHullLayout.BoomM : roof;
+        double leftSide = body.Max(b => b.CentreYM + b.Levels.Max(l => l.HalfWidthM)), rightSide = body.Min(b => b.CentreYM - b.Levels.Max(l => l.HalfWidthM));
         bool Below(int i, double z) => _boxes[i].High.Z + _spec.ClearanceM <= z + 1e-6;
         foreach (var kind in apart.Where(i => !hung.Contains(i)).GroupBy(i => parts[i].Lift).OrderBy(g => g.Key))
         {
-            string name = kind.Key switch { GroundLiftKind.Wings => "wing", GroundLiftKind.Rotors => "mast", GroundLiftKind.Thrusters => "thrusters", _ => "frame" };
+            string name = kind.Key switch { GroundLiftKind.Wings => "wing", GroundLiftKind.Rotors => "mast", GroundLiftKind.Thrusters => "thrusters", GroundLiftKind.FanPods => "fan pod", GroundLiftKind.FlappingWings => "wing root", _ => "frame" };
+            if (kind.Key == GroundLiftKind.FanPods)
+            {
+                var beside = kind.Where(i => _boxes[i].Low.Y - _sides >= leftSide - 1e-6 || _boxes[i].High.Y + _sides <= rightSide + 1e-6).Order().ToList();
+                stuck.AddRange(kind.Except(beside));
+                pods.AddRange(Clusters(beside, together: false).Select((c, n) => Around($"{name} {n + 1}", c, null, null)));
+                continue;
+            }
             var under = kind.Where(i => Below(i, belly)).Order().ToList();
             var over = kind.Except(under).Where(i => _boxes[i].Low.Z - _spec.ClearanceM >= roof - 1e-6).Order().ToList();
             stuck.AddRange(kind.Except(under).Except(over));
             // One frame carries all the axles.
             pods.AddRange(Clusters(under, together: kind.Key == GroundLiftKind.None).Select((c, n) => Around($"{name} {n + 1}", c, null, belly)));
-            pods.AddRange(Clusters(over, together: false).Select((c, n) => Around($"{name} {n + 1}", c, roof, null)));
+            pods.AddRange(Clusters(over, together: false).Select((c, n) => Around($"{name} {n + 1}", c, kind.Key == GroundLiftKind.Rotors ? onBeams : roof, null)));
         }
         var carriers = pods.ToList();
         foreach (var (cluster, n) in Clusters(hung.Where(apart.Contains).Order().ToList(), together: false).Select((c, n) => (c, n)))
@@ -177,26 +188,70 @@ internal sealed class GroundHullWrap
             else
                 pods.Add(Around($"pylon {n + 1}", cluster, null, under));
         }
+        if (stuck.Count == 0 && onBeams > roof)
+            pods.AddRange(Beams(body, roof, pods.Where(p => p.Block.Name.StartsWith("mast")).Select(p => p.Block).ToList()));
+        if (stuck.Count == 0)
+            foreach (var (i, n) in apart.Where(i => parts[i].Lift is GroundLiftKind.FanPods or GroundLiftKind.FlappingWings).Order().Select((i, n) => (i, n + 1)).ToList())
+                pods.AddRange(parts[i].Lift == GroundLiftKind.FanPods ? Duct(parts[i], _boxes[i], n, leftSide, rightSide) : new[] { Beating(parts[i], _boxes[i], n) });
         if (stuck.Count == 0 && apart.Any(i => parts[i].Lift != GroundLiftKind.None))
-            pods.AddRange(Tail(body, roof, belly, apart.Where(i => parts[i].Lift != GroundLiftKind.None).Select(i => parts[i].Lift).ToHashSet(), pods, parts.Max(p => p.BladeM) is > 0 and var blade ? blade : 5));
+            pods.AddRange(Tail(body, roof, belly, apart.Where(i => parts[i].Lift != GroundLiftKind.None).Select(i => parts[i].Lift).ToHashSet(), pods, parts.Max(p => p.BladeM) is > 0 and var blade ? blade : 5, rotors.Count));
         return pods;
     }
 
-    /// <summary>Fin and tailplane, or tail boom and blades. They are light, but they are seen, and stop splinters.</summary>
-    static IEnumerable<Pod> Tail(List<GroundBlockBlueprint> body, double roof, double belly, HashSet<GroundLiftKind> lifts, List<Pod> pods, double bladeM)
+    static Pod Bare(GroundBlockBlueprint block) => new(block, new());
+
+    /// <summary>What two rotors or more stand on: a beam along the roof to those in the middle, and booms from it out to those at the sides.</summary>
+    static IEnumerable<Pod> Beams(List<GroundBlockBlueprint> body, double roof, List<GroundBlockBlueprint> masts)
     {
-        Pod Bare(GroundBlockBlueprint block) => new(block, new());
+        const double half = 0.15;
+        double y = body[0].CentreYM, top = roof + GroundHullLayout.BoomM, middle = (body[0].Levels[^1].RearM + body[0].Levels[^1].FrontM) / 2;
+        double Along(GroundBlockBlueprint mast) => (mast.Levels[0].RearM + mast.Levels[0].FrontM) / 2;
+        bool Beside(GroundBlockBlueprint mast) => Math.Abs(mast.CentreYM - y) > mast.Levels[0].HalfWidthM + half;
+        yield return Bare(Upright("rotor beam", roof, top, masts.Select(m => Beside(m) ? Along(m) - half : m.Levels[0].RearM).Append(middle).Min(), masts.Select(m => Beside(m) ? Along(m) + half : m.Levels[0].FrontM).Append(middle).Max(), y - half, y + half));
+        foreach (var (mast, n) in masts.Where(Beside).Select((m, n) => (m, n + 1)))
+        {
+            double outside = Math.Abs(mast.CentreYM - y) + mast.Levels[0].HalfWidthM, x = Along(mast);
+            yield return Bare(mast.CentreYM > y ? Upright($"rotor boom {n}", roof, top, x - half, x + half, y + half, y + outside) : Upright($"rotor boom {n}", roof, top, x - half, x + half, y - outside, y - half));
+        }
+    }
+
+    /// <summary>The duct round the fan of a pod, as four walls, and the stub of a wing that holds it on the body.</summary>
+    static IEnumerable<Pod> Duct(GroundComponentBlueprint pod, Box box, int n, double left, double right)
+    {
+        var at = (box.Low + box.High) * 0.5;
+        double round = GroundHullLayout.DuctM(pod) / 2, thick = 0.12 * round, high = GroundHullLayout.DuctHighM(pod) / 2, deep = 0.28 * round;
+        GroundBlockBlueprint Wall(double rear, double front, double from, double to) => Upright($"fan duct {n}", Math.Round(at.Z - high, 3), Math.Round(at.Z + high, 3), at.X + rear, at.X + front, at.Y + from, at.Y + to);
+        yield return Bare(Wall(round - thick, round, -round, round));
+        yield return Bare(Wall(-round, thick - round, -round, round));
+        yield return Bare(Wall(thick - round, round - thick, round - thick, round));
+        yield return Bare(Wall(thick - round, round - thick, -round, thick - round));
+        double z = Math.Round(at.Z, 3);
+        yield return Bare(at.Y > left ? Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, left, at.Y - round) : Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, at.Y + round, right));
+    }
+
+    /// <summary>A beating wing in the middle of its beat, from its root outwards.</summary>
+    Pod Beating(GroundComponentBlueprint wing, Box box, int n)
+    {
+        var at = (box.Low + box.High) * 0.5;
+        double deep = GroundHullLayout.BeatingChordM(wing) / 2, z = Math.Round(at.Z, 3), root = at.Y > 0 ? Up(box.High.Y + _sides) : Down(box.Low.Y - _sides), tip = root + (at.Y > 0 ? 1 : -1) * wing.BladeM;
+        return Bare(Upright($"wing blade {n}", z - 0.03, z + 0.03, at.X - deep, at.X + deep, Math.Min(root, tip), Math.Max(root, tip)));
+    }
+
+    /// <summary>Fin and tailplane, or tail boom and blades. They are light, but they are seen, and stop splinters. Only a rotor alone needs a boom, for a small one at its end.</summary>
+    static IEnumerable<Pod> Tail(List<GroundBlockBlueprint> body, double roof, double belly, HashSet<GroundLiftKind> lifts, List<Pod> pods, double bladeM, int rotors)
+    {
         double rear = body[0].Levels.Min(l => l.RearM), top = body[0].Levels[^1].ZM, y = body[0].CentreYM;
-        if (lifts.Contains(GroundLiftKind.Wings))
+        if (lifts.Contains(GroundLiftKind.Wings) || lifts.Contains(GroundLiftKind.FanPods))
         {
             yield return Bare(new GroundBlockBlueprint { Name = "fin", CentreYM = y, Levels = { Level(top, rear, rear + 1.4, 0.06), Level(top + 1.4, rear - 0.2, rear + 0.6, 0.05) } });
             yield return Bare(Upright("tailplane", belly - 0.12, belly, rear, rear + 1.2, y - 1.8, y + 1.8));
         }
-        if (!lifts.Contains(GroundLiftKind.Rotors))
+        if (!lifts.Contains(GroundLiftKind.Rotors) && !lifts.Contains(GroundLiftKind.FlappingWings))
             yield break;
         // On the upper half of the rear, which is upright.
         double middle = body[0].Levels[0].ZM + 0.55 * (top - body[0].Levels[0].ZM);
-        yield return Bare(Upright("tail boom", Math.Round(middle, 3), Math.Round(top - 0.05, 3), rear - 0.72 * bladeM, rear, y - 0.2, y + 0.2));
+        if (rotors <= 1)
+            yield return Bare(Upright("tail boom", Math.Round(middle, 3), Math.Round(top - 0.05, 3), rear - 0.72 * bladeM, rear, y - 0.2, y + 0.2));
         foreach (var (mast, n) in pods.Where(p => p.Block.Name.StartsWith("mast")).Select((p, n) => (p.Block, n)).ToList())
             if (mast.Levels[^1] is var hub && mast.Levels[0].ZM >= roof - 1e-6)
                 yield return Bare(Upright($"rotor blade {n + 1}", hub.ZM, hub.ZM + 0.08, (hub.RearM + hub.FrontM) / 2 - bladeM, (hub.RearM + hub.FrontM) / 2 + bladeM, mast.CentreYM - 0.25, mast.CentreYM + 0.25));

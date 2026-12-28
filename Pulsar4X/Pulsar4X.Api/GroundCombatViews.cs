@@ -161,6 +161,8 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public GroundDrive Drive { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
     public bool Superseded { get; init; }
+    /// <summary>Why the faction cannot put it on a new design yet: the research that it lacks. Empty when it can.</summary>
+    public string Locked { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
@@ -182,6 +184,9 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
     public int Standard { get; init; } = 1;
     /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
     public bool PairOnly { get; init; }
+    /// <summary>What the slider for the number of it is called, and what it says; empty for none.</summary>
+    public string CountName { get; init; } = "";
+    public string CountText { get; init; } = "";
 }
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>

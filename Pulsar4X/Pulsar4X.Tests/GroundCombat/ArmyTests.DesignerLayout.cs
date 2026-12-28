@@ -64,7 +64,7 @@ public partial class ArmyTests
         Assert.That(Parts().Count(p => p == "crewman"), Is.EqualTo(3));
         screen.Click("less-crewman");
         screen.Click("remove-tank-track");
-        Assert.That((Parts().Count(p => p == "crewman"), Parts().Contains("tank-track"), Stats().Problem), Is.EqualTo((2, false, "It has an engine and no tracks or wheels.")));
+        Assert.That((Parts().Count(p => p == "crewman"), Parts().Contains("tank-track"), Stats().Problem), Is.EqualTo((2, false, "It has an engine and no tracks, wheels or legs.")));
         PickCategory(screen, "Running Gear");
         // A track comes with 6 road wheels, and there is none with fewer than 2.
         screen.Click("add-tank-track");

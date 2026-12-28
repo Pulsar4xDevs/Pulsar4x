@@ -48,6 +48,15 @@ internal static class GroundTech
         return levels.Count > 0 ? levels : null;
     }
 
+    /// <summary>The name of the tech that a faction has to research before it can put a component on a design, or null when it can already. The Space Master can put on anything.</summary>
+    public static string? Lacks(GroundComponentBlueprint part, Game game, int factionId)
+    {
+        if (part.NeedsTech == "" || !game.Factions.TryGetValue(factionId, out var faction) || factionId == game.GameMasterFaction.Id || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+            || info.Data.Techs.TryGetValue(part.NeedsTech, out var known) && known.Level > 0)
+            return null;
+        return info.Data.GetName(part.NeedsTech) is { Length: > 0 } name ? name : part.NeedsTech;
+    }
+
     /// <summary>A group of a faction that goes into a fight, with what its faction knows.</summary>
     public static GroupState Equipped(this GroupState group, Game game, int factionId) => group with { Techs = LevelsOf(game, factionId) };
 

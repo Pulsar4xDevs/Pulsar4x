@@ -41,6 +41,9 @@ namespace Pulsar4X.Blueprints
         public GroundKitPairBlueprint? Pair { get; set; }
         /// <summary>For the fitting of one without a <see cref="Pair"/>: the most of it that a design can have. Null: any number.</summary>
         public int? Most { get; set; }
+        /// <summary>For the fitting of one that a design can have several of: what the slider for their number is called, and what it says. Empty: there is no slider.</summary>
+        public string CountName { get; set; } = "";
+        public string CountText { get; set; } = "";
     }
 
     /// <summary>

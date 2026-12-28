@@ -194,12 +194,22 @@ public sealed class ClashRunner
     /// </summary>
     internal static double SpeedOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
     {
-        var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
-        if (person || engines.Count == 0)
+        if (person || parts.All(c => c.Kind != GroundComponentKind.Engine))
             return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
+        return Math.Max(rules.PushedSpeedMs, FullSpeedOf(parts, rules) * Math.Min(1, HauledKg(parts) / parts.Sum(c => c.MassKg)));
+    }
+
+    /// <summary>How fast a vehicle of these components goes with an engine that is strong enough.</summary>
+    internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
+        => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min();
+
+    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit.</summary>
+    internal static double HauledKg(IReadOnlyCollection<GroundComponentBlueprint> parts)
+    {
+        var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
         double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
-        double hauls = engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity : engines.Sum(e => e.HaulsKg) + hull;
-        return Math.Max(rules.PushedSpeedMs, rules.VehicleSpeedMs * Math.Min(1, hauls / parts.Sum(c => c.MassKg)));
+        return engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity
+            : (engines.Sum(e => e.HaulsKg) + hull) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min();
     }
 
     /// <summary>The oxygen in the air that a unit of these components needs to drive: that of its engine that needs most.</summary>
@@ -258,6 +268,8 @@ public sealed class ClashRunner
                 .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
+            // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.
+            tall += parts.Max(c => c.LegM);
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {

@@ -137,7 +137,7 @@ public class GroundPropulsionTests
     [TestCase("attack-jet", "", "propeller", "Its engines turn a Propeller or blow out of a Jet exhaust, and not both. Take one of the two off.")]
     [TestCase("attack-rotorcraft", "turboshaft-engine", "", "It has no engine. Add a Turboshaft engine to turn its rotor.")]
     [TestCase("attack-rotorcraft", "turboshaft-engine", "jet-engine", "The Jet engine does not turn a rotor. Put a Turboshaft engine in its place.")]
-    [TestCase("tank", "", "propeller", "The Propeller is for an aircraft with wings: tracks and wheels move a vehicle.")]
+    [TestCase("tank", "", "propeller", "The Propeller is for an aircraft with wings: tracks, wheels and legs move a vehicle.")]
     public void WhatIsMissing_IsSaidInPlainWords(string design, string without, string with, string problem)
         => Assert.That(GroundDesigner.Problem(Unit(design, without.Split(','), with.Split(',', StringSplitOptions.RemoveEmptyEntries)), 1, _data), Is.EqualTo(problem));
 

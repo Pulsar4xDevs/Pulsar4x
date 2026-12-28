@@ -174,6 +174,11 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 if (part.Kind == GroundComponentKind.RunningGear)
                 {
                     var (at, half) = (volume.CenterM, volume.HalfExtentsM);
+                    if (part.Legs > 0)
+                    {
+                        Legs(slot.SlotId, part, at, half);
+                        continue;
+                    }
                     if (part.Wheels > 0)
                     {
                         Wheels(slot.SlotId, part, at, half);
@@ -209,6 +214,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             }
             foreach (var part in parts.Where(p => p.Outside && p.SelfSmokeCharges > 0).DistinctBy(p => p.UniqueID))
                 OnTheSides(part);
+            TailRotor();
             Exhausts(parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList());
             Propellers(parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList());
             return gear;
@@ -226,6 +232,17 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 }).ToArray());
             }
 
+            // Along the side of the body from hips in it down to the ground, which is as far under the belly as the legs are high.
+            void Legs(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
+            {
+                double ground = floor - part.LegM, top = at.Z + half.Z, wide = 0.3 + 0.24 * (at.Z - ground), foot = GroundGoing.FootLongM(part.LegM);
+                double rear = blocks.Count > 0 ? blocks[0].Levels.Min(l => l.RearM) : at.X - half.X, front = blocks.Count > 0 ? blocks[0].Levels.Max(l => l.FrontM) : at.X + half.X;
+                // The feet are clear of one another, also on a short hull.
+                double apart = part.Legs < 2 ? 0 : Math.Max(0.74 * (front - rear) / (part.Legs - 1), 1.35 * foot);
+                int left = at.Y < 0 ? -1 : 1;
+                Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(part.Legs < 2 ? at.X : (rear + front) / 2, left * (SideOf(left, top) + BesideM + wide / 2), (ground + top) / 2), forward, apart * (part.Legs - 1) + 1.2 * foot, wide, top - ground));
+            }
+
             // How far the hull goes out to one side, where it is no higher than this.
             double SideOf(int left, double top) => corners?.Where(c => c.Z <= top).Max(c => left * c.Y) ?? target.Scene.Hull!.Stations.Max(s => s.HalfWidthM);
 
@@ -241,11 +258,24 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                     double hub = at.Z + half.Z + (design.CustomHull is { Spec: var s } ? s.ClearanceM + s.RoofMm / 1000 : 0) + 0.06 + 0.05 * part.BladeM;
                     Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, hub - 0.05), forward, 2 * part.BladeM, 2 * part.BladeM, 0.1));
                 }
+                else if (part.Lift == GroundLiftKind.FanPods)
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, at, forward, GroundHullLayout.DuctM(part), GroundHullLayout.DuctM(part), GroundHullLayout.DuctHighM(part)));
+                else if (part.Lift == GroundLiftKind.FlappingWings)
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, at + new Vec3d(0, (at.Y < 0 ? -0.5 : 0.5) * part.BladeM, 0), forward, GroundHullLayout.BeatingChordM(part), part.BladeM, part.SizeM[2]));
                 else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.SpotsShare > 1) && RoofOver(at) is { } roof)
                 {
                     double high = (part.RepairSkill > 0 ? 1.1 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];
                     Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, roof + high / 2), forward, part.SizeM[0], part.SizeM[1], high));
                 }
+            }
+
+            // At the end of the boom behind a rotor that is alone: it keeps the body from turning with it.
+            void TailRotor()
+            {
+                if (parts.Where(p => p.Lift == GroundLiftKind.Rotors).ToList() is not [{ BladeM: > 0 } main] || blocks.FirstOrDefault(b => b.Name == "tail boom") is not { } boom)
+                    return;
+                double round = 0.36 * main.BladeM;
+                Add("tail-rotor", "Tail rotor", "Other", Solid(SolidForm.Cylinder, new Vec3d(boom.Levels[0].RearM + 0.12, boom.CentreYM + boom.Levels[0].HalfWidthM + 0.12, (boom.Levels[0].ZM + boom.Levels[^1].ZM) / 2), new Vec3d(0, 1, 0), 0.1, round, round));
             }
 
             // On both sides of the turret, or of the hull, near the front of its top.

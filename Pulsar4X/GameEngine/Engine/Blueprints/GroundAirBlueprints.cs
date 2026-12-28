@@ -13,6 +13,10 @@ namespace Pulsar4X.Blueprints
         Rotors,
         /// <summary>Push against nothing but their own exhaust, so they fly anywhere.</summary>
         Thrusters,
+        /// <summary>Fans in ducts that tilt, on both sides of the body: they blow down to hover and back to fly ahead. They need air.</summary>
+        FanPods,
+        /// <summary>Wings on the back of the body that beat. They need air, but no speed.</summary>
+        FlappingWings,
     }
 
     /// <summary>What an engine pushes a winged aircraft with.</summary>

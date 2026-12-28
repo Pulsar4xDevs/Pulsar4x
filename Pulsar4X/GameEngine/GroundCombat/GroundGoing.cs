@@ -23,8 +23,12 @@ public static class GroundGoing
     /// <summary>What a track, wheel or axle stands on, estimated: a track with all of its length, a tyre with a short stretch of its round.</summary>
     internal static double ContactM2(GroundComponentBlueprint gear) => gear.Kind != GroundComponentKind.RunningGear || gear.Mobility == GroundMobility.Hover ? 0
         : gear.Mobility is GroundMobility.Tracks or GroundMobility.HalfTrack ? gear.SizeM[0] * gear.SizeM[1]
+        : gear.Legs > 0 ? gear.Legs * FootLongM(gear.LegM) * 0.7 * FootLongM(gear.LegM)
         // Two tyres on an axle, 30 cm wide unless it says more.
         : 0.3 * (gear.WheelM > 0 ? gear.WheelM : gear.SizeM[0]) * (GroundHullLayout.IsAxle(gear) ? 2 * (gear.WheelWideM > 0 ? gear.WheelWideM : 0.3) : gear.SizeM[1]);
+
+    /// <summary>The length of the foot of a leg that holds the belly so high. It is 0.7 of that wide.</summary>
+    public static double FootLongM(double legM) => 0.35 + 0.25 * legM;
 
     /// <summary>
     /// The pressure under the wheels of a vehicle on Earth: more than its weight spread over all it stands on, since a track sags between its road

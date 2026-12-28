@@ -1393,6 +1393,9 @@
       "UniqueID": "fitting-rotor",
       "Name": "Rotor",
       "Kind": "Fitting",
+      "Most": 6,
+      "CountName": "Number of rotors",
+      "CountText": "One needs a small rotor at the tail to keep the body from turning with it. Two are one in front of the other, and three to six are on booms round the body: these turn opposite ways, and need none at the tail. More rotors lift more, and take stronger engines.",
       "Description": "A main rotor with its gearbox.",
       "Properties": [
         {"Id": "BladePercent", "Name": "Blade length", "Unit": "%", "Description": "Longer blades lift more. They are slower and heavier, and are seen from further away.", "Min": 60, "Max": 150, "Step": 5, "Default": 100},
@@ -1722,6 +1725,136 @@
         "NozzleShare": "=Wide",
         "Afterburner": "=Afterburner != 0",
         "SpottedShare": "=if(Afterburner != 0, 1.1, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-legs",
+      "Name": "Walker legs",
+      "Kind": "Fitting",
+      "Description": "Legs on both sides of the hull, which walk where wheels and tracks get stuck: over rock, through woods and ruins, and up steep slopes. They are heavier and dearer, and stand up high.",
+      "Pair": {"Each": true, "Most": 1, "Text": "{AllLegs:0} legs"},
+      "Properties": [
+        {"Id": "LegPairs", "Name": "Pairs of legs", "Unit": "", "Description": "1 is a biped, 2 a quadruped, 3 a hexapod and 4 an octopod. More legs carry more weight and take more hits. They are heavier, take a little more power, and walk a little slower.", "Min": 1, "Max": 4, "Step": 1, "Default": 2},
+        {"Id": "LegM", "Name": "Leg height", "Unit": "m", "Description": "How high the belly is over the ground. Long legs take longer steps, and the crew looks and fires over more of the ground. They are heavier, carry less, take more power, and the vehicle is seen from further away.", "Min": 0.6, "Max": 3.5, "Step": 0.1, "Default": 1.5},
+        {"Id": "StrengthPercent", "Name": "Joint strength", "Unit": "%", "Description": "Stronger joints and drives in the legs carry more weight, and are heavier.", "Min": 60, "Max": 250, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "More": "LegPairs / BaseLegs",
+        "Tall": "LegM / BaseLegM",
+        "Strong": "StrengthPercent / 100",
+        "AllLegs": "2 * LegPairs",
+        "MassKg": "BaseMassKg * More * (0.3 + 0.7 * Pow(Tall, 1.2) * Strong)",
+        "BothKg": "2 * MassKg",
+        "CarriesKg": "BaseCarriesKg * More * Strong * Pow(Tall, 0 - 0.3)",
+        "CarriesT": "CarriesKg / 1000",
+        "PullShare": "BasePullShare * Pow(Tall, 0 - 0.4) * Pow(More, 0 - 0.15)",
+        "PowerTimes": "1 / PullShare",
+        "PaceShare": "BasePaceShare * Sqrt(Tall) * Pow(More, 0 - 0.1)",
+        "PacePercent": "100 * PaceShare"
+      },
+      "Stats": [
+        {"Name": "Legs", "Text": "{AllLegs:0}, {LegPairs:0} on each side"},
+        {"Name": "Stands", "Text": "with its belly {LegM:0.0} m over the ground"},
+        {"Name": "Carry", "Text": "{CarriesT:0.0} t, the vehicle with them"},
+        {"Name": "Power", "Text": "take {PowerTimes:0.0} times the power that wheels or tracks do"},
+        {"Name": "Pace", "Text": "{PacePercent:0} % of that of wheels or tracks on open ground"},
+        {"Name": "Weight", "Text": "{BothKg:#,0} kg, all legs together"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * (0.4 + 0.6 * More) * Pow(Strong, 0.3), 0)",
+        "SizeM": ["=Round(0.3 + 0.65 * LegPairs, 2)", "=BaseWidthM", "=Round(BaseHeightM * (0.7 + 0.3 * Tall), 2)"],
+        "Legs": "=LegPairs",
+        "LegM": "=Round(LegM, 2)",
+        "CarriesKg": "=Round(CarriesKg, 0)",
+        "PullShare": "=Round(PullShare, 3)",
+        "PaceShare": "=Round(PaceShare, 3)",
+        "SpottedShare": "=Round(Sqrt(1 + 0.08 * LegM), 3)",
+        "ExtraGoods": {"precision-assembly": "=Round(0.12 * MassKg, 0)"}
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-fan-pods",
+      "Name": "Ducted-fan pods",
+      "Kind": "Fitting",
+      "Description": "A pod on each side of the body with a fan in a duct that tilts: down to hover, back to fly ahead. Faster than a rotor, heavier for what it lifts, and hungry for power. A gas turbine, a jet engine, a turboshaft engine or an electric drive turns the fans.",
+      "Pair": {"Each": true, "Most": 2, "Text": "a pod on each side"},
+      "CountName": "Pairs of pods",
+      "CountText": "1 is a pod on each side, 2 are two on each side, one behind the other. Two pairs lift twice as much and need a stronger engine.",
+      "Properties": [
+        {"Id": "FanM", "Name": "Fan diameter", "Unit": "m", "Description": "Larger fans lift more. They are heavier and a little slower, and make the aircraft wider.", "Min": 1.2, "Max": 3, "Step": 0.1, "Default": 1.8},
+        {"Id": "Blades", "Name": "Fan blades", "Unit": "", "Description": "More blades lift a little more with the same diameter, and are heavier.", "Min": 3, "Max": 9, "Step": 1, "Default": 5}
+      ],
+      "Formulas": {
+        "Size": "FanM / (2 * BaseBladeM)",
+        "More": "Blades / BaseBlades",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.8) * Pow(More, 0.15)",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Pow(Size, 2.1)) * (0.9 + 0.1 * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.3)",
+        "SpeedKmh": "3.6 * SpeedMs",
+        "DuctM": "1.15 * FanM"
+      },
+      "Stats": [
+        {"Name": "Fan", "Text": "{FanM:0.0} m across with {Blades:0} blades, in a duct of {DuctM:0.0} m"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg, each"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=Round(BaseWidthM * Size, 2)", "=Round(BaseHeightM * Size, 2)"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)",
+        "BladeM": "=Round(FanM / 2, 3)",
+        "Blades": "=Blades"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-ornithopter-wings",
+      "Name": "Ornithopter wings",
+      "Kind": "Fitting",
+      "Description": "Slender ribbed wings on the back of the body that beat. They hover like a rotor and fly ahead faster, and make the most of little power, but only where there is air enough. An electric drive, a combustion engine, a gas turbine or a turboshaft engine beats them.",
+      "Pair": {"Each": true, "Most": 3, "Text": "a wing on each side"},
+      "CountName": "Pairs of wings",
+      "CountText": "1 to 3 pairs, one behind the other: 2, 4 or 6 wings. More pairs lift more, and weigh more.",
+      "Properties": [
+        {"Id": "SpanM", "Name": "Wing span", "Unit": "m", "Description": "The length of one wing from its root to its tip. Longer wings lift more and fly in thinner air. They are heavier and a little slower.", "Min": 3, "Max": 9, "Step": 0.1, "Default": 5}
+      ],
+      "Formulas": {
+        "Size": "SpanM / BaseBladeM",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.5)",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * Pow(Size, 1.8)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.25)",
+        "SpeedKmh": "3.6 * SpeedMs",
+        "AirKgM3": "BaseLeastAirKgM3 * Pow(Size, 0 - 0.5)"
+      },
+      "Stats": [
+        {"Name": "Wing", "Text": "{SpanM:0.0} m from root to tip"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Air", "Text": "needs {AirKgM3:0.##} kg/m³"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg, each"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "SizeM": ["=Round(BaseLengthM * Sqrt(Size), 2)", "=Round(BaseWidthM * Sqrt(Size), 2)", "=Round(BaseHeightM * Sqrt(Size), 2)"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "LeastAirKgM3": "=Round(AirKgM3, 3)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)",
+        "BladeM": "=Round(SpanM, 2)"
       }
     }
   }
