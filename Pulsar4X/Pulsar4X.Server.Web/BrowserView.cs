@@ -18,8 +18,7 @@ internal static class BrowserView
     /// <summary>The event with only what the UI reads, or null when it reads nothing of it.</summary>
     public static GameEventEnvelope? Trim(GameEventEnvelope e) => e.Type switch
     {
-        GameEventType.ComponentDesignsChanged
-            or GameEventType.SmConsentPolicyChanged or GameEventType.SmLog
+        GameEventType.SmConsentPolicyChanged or GameEventType.SmLog
             or GameEventType.SmFactionOverviews => null,
         // The People panel: the roster with its free agents, and the officers' latest messages.
         GameEventType.CommandersChanged => e,

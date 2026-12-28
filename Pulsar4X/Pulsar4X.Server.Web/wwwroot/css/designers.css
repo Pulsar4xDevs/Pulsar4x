@@ -1,0 +1,59 @@
+/* The Design window: a sheet over the game, the hub's library and the four designers. */
+
+#designers {
+  position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--space);
+  --dz-c1: #2f5d7c; --dz-c2: #3f6e4f; --dz-c3: #6b5a2e; --dz-c4: #5b3f6e; --dz-c5: #2e6b67;
+  --dz-armor: #4a5563; --dz-label: #e8f0f7;
+}
+#designers ol { list-style: decimal inside; }
+.dz-head { display: flex; align-items: center; gap: 16px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.dz-tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+.dz-tabs button, .dz-kinds button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); padding: 6px 10px; }
+.dz-tabs button[aria-pressed=true], .dz-kinds button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--accent); }
+.dz-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.dz-kinds { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.dz-tools { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.dz-tools input[type=search] { width: min(320px, 60vw); }
+
+.dz-split { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 14px; min-height: 0; }
+.dz-designer { display: grid; grid-template-columns: minmax(220px, 300px) minmax(300px, 1fr) minmax(260px, 360px); gap: 14px; align-items: start; }
+.dz-columns { display: grid; grid-template-columns: minmax(220px, 300px) minmax(300px, 1fr) minmax(260px, 360px); gap: 14px; align-items: start; }
+.dz-ground { display: block; }
+
+.dz-list { max-height: calc(100vh - 170px); overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.dz-list li button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 0; padding: 4px 10px; }
+.dz-list li button:hover { background: var(--raised); }
+.dz-list li button[aria-pressed=true] { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+.dz-list summary { padding: 4px 8px; color: var(--dim); cursor: pointer; }
+.dz-list .empty { padding: 8px 10px; }
+.dz-pick { display: flex; flex-direction: column; gap: 6px; }
+
+.dz-card, .dz-form, .dz-stats, .dz-saved { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dz-card h3, .dz-form h3, .dz-stats h3 { margin-bottom: 2px; }
+.dz-stats h4, .dz-form h4 { margin-top: 8px; color: var(--dim); font-weight: 600; }
+.dz-field { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 8px; align-items: center; }
+.dz-slider { display: flex; gap: 6px; align-items: center; }
+.dz-slider input[type=range] { flex: 1; min-width: 80px; }
+.dz-slider input[type=number] { width: 96px; }
+.dz-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+button.danger { border-color: var(--bad); color: var(--bad); }
+
+.dz-parts li { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+.dz-parts li > span { flex: 1; }
+.dz-parts input[type=number] { width: 64px; }
+.dz-silhouette { width: 100%; max-width: 520px; height: auto; background: var(--space); border: 1px solid var(--line); border-radius: 4px; }
+.dz-power { padding: 6px 10px; border-radius: 4px; border: 1px solid var(--good); color: var(--good); }
+.dz-power.short { border-color: var(--bad); color: var(--bad); background: rgba(255, 128, 128, .1); }
+.dz-power span { color: var(--text); }
+.dz-warnings li { color: var(--warn); padding: 2px 0; }
+.dz-warnings li::before { content: "⚠ "; }
+.good { color: var(--good); }
+
+@media (max-width: 1100px) {
+  .dz-designer, .dz-columns { grid-template-columns: minmax(200px, 260px) 1fr; }
+  .dz-stats { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .dz-designer, .dz-columns, .dz-split { grid-template-columns: minmax(0, 1fr); }
+  .dz-list { max-height: 40vh; }
+}

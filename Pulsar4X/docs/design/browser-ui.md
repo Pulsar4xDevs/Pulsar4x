@@ -56,6 +56,15 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/production.js` | Production tab: every line's jobs (reorder, repeat, cancel), new jobs from the line's catalog, the construction queue |
 | `modules/research.js` | Research tab: labs (scientist, funding, queue) and the tech tree with what opens what |
 | `modules/markets.js` | Markets tab (books, listings, price chart, price intel, profit hints) and Finance tab (ledger, categories, assets valuation) |
+| `modules/designers.js` | The Design window (header button): the library of designs by kind, obsolete, delete, copy into a designer |
+| `modules/component-designer.js` | Component and ordnance designers: the server works the design out (`previewComponentDesign`) |
+| `modules/ship-designer.js` | Ship classes: stacks, armour, sums from the parts, power balance, side view; `SaveShipDesignCommand` |
+| `modules/ordnance-ground-designer.js` | Which templates are ordnance; the ground unit and kit designers (`previewGroundDesign`, `previewGroundKit`) |
+
+The page cannot run a template's formulas, so `previewComponentDesign` (an `IComponentDesignPreviewer` the engine server has; not on
+`IGameServer`, so its test doubles need not grow) builds the design on a fresh designer exactly as `CreateComponentDesignCommand` does,
+and is not saved. The ship designer's sums are worked out on the page from the parts' own numbers; the server works the class out
+again on save, and the library then says whether it is valid. Its delta-v is not shown (it needs the fuel load the server works out).
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
 
@@ -83,10 +92,7 @@ A new view or event type reaches the page only after it is added to `BrowserView
 
 ## Not there yet
 
-Research, designs, production orders, trade and ground forces are read from the desktop client only. There is no galaxy map; systems
-are chosen from a list.
-
 The Ships, People and fleet panels (29 Dec 2026) leave out: switching one part on or off (no command for it; the power order decides
-who goes short), a heat balance (the server reports none), reordering queued orders (no command; cancel and order again), aiming fire
-controls, a porkchop or Δv map, wrecks as tow or salvage targets (`WreckView` is not sent), load and unload orders for a trip (cargo moves
-between a ship and what is in range), and seating scientists in labs (`ResearcherView` is not sent).
+who goes short), a heat balance (the server reports none), reordering queued orders (no command; cancel and order again), a porkchop or
+Δv map, wrecks as tow or salvage targets (`WreckView` is not sent), and load and unload orders for a trip (cargo moves between a ship and
+what is in range).
