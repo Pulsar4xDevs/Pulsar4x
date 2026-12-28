@@ -48,6 +48,8 @@ public sealed class ClashRunner
         public bool IsAntiAir { get; } = Weapons.Any(w => w.Gun.AirRangeM > 0);
         /// <summary>How far an aircraft spots those on the ground, against plain eyes.</summary>
         public double AirSight { get; init; }
+        /// <summary>The weight of vehicles and guns that it takes on its deck.</summary>
+        public double DeckKg { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
@@ -285,7 +287,7 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
-                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                DeckKg = parts.Sum(c => c.DeckKg), Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),

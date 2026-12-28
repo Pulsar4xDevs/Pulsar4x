@@ -818,6 +818,8 @@ namespace Pulsar4X.Blueprints
         public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
         /// <summary>Soldiers who ride in vehicles.</summary>
         public GroundTransportRulesBlueprint Transport { get; set; } = new();
+        /// <summary>An army that is landed from the sea against an enemy on the shore.</summary>
+        public GroundLandingRulesBlueprint Landing { get; set; } = new();
         /// <summary>What medics and mechanics do while a clash lasts, and medics in a fight inside.</summary>
         public GroundCareRulesBlueprint Care { get; set; } = new();
 
@@ -1022,6 +1024,22 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
+    /// How an army fares that goes ashore from the vessels of a flotilla under fire. The values here are those of the game data, for saves and data from
+    /// before there were any.
+    /// </summary>
+    public class GroundLandingRulesBlueprint
+    {
+        /// <summary>Beats that landing craft lie at the beach for each group they put ashore, one after the other.</summary>
+        public int UnloadBeatsPerGroup { get; set; } = 2;
+        /// <summary>What craft with troops aboard show to those who fire at them, against others. 1: no more than any vessel of their size. More for slower and clumsier craft, less for those that come in under smoke or by night.</summary>
+        public double CraftExposure { get; set; } = 1;
+        /// <summary>The chance for each soldier and vehicle aboard a craft that goes down to be lost with it. 1: all, as when a flotilla loses vessels at sea.</summary>
+        public double SunkLossChance { get; set; } = 1;
+        /// <summary>The chance for each soldier aboard a craft that is hit and damaged, but stays afloat, to be wounded.</summary>
+        public double DamagedHurtChance { get; set; } = 0.1;
+    }
+
+    /// <summary>
     /// How groups without guns keep out of the fire, and how those who are short of ammunition come back to them. The values here are those of the game
     /// data, for saves from before there were any.
     /// </summary>
@@ -1080,6 +1098,12 @@ namespace Pulsar4X.Blueprints
         /// still broken count as 0.
         /// </summary>
         public double GivesUpBelowMorale { get; set; }
+
+        // ----- a landing from the sea: whoever holds the shore. Data from before there were any landings under fire get these numbers -----
+        /// <summary>How far behind the beach the defenders have their positions.</summary>
+        public double ShorePostM { get; set; } = 60;
+        /// <summary>The level that defenders who were at the shore before the landing are dug in there: at least, and after <see cref="HoursToDigIn"/>.</summary>
+        public double[] ShoreDugIn { get; set; } = { 1, 2 };
 
         // ----- the night -----
         /// <summary>Groups in contact that are not dug in pull back by this much.</summary>
@@ -1528,6 +1552,14 @@ namespace Pulsar4X.Blueprints
         /// <summary>Of a lake or the sea: by the shore and at the most, and how far the bed falls for each metre from the shore.</summary>
         public double[] LakeDepthM { get; set; } = { 3, 18 };
         public double LakeBedSlope { get; set; } = 0.06;
+        /// <summary>Where an army lands from the sea: how far the shore is from the objective, and how wide the beach is.</summary>
+        public double CoastFromObjectiveM { get; set; } = 700;
+        public double BeachWidthM { get; set; } = 200;
+        /// <summary>The most cover there is on the beach.</summary>
+        public double BeachCover { get; set; }
+        /// <summary>The least and the most cover that dunes and scrub give in a strip of this depth behind it, where the defenders are.</summary>
+        public double[] ShoreCover { get; set; } = { 0.25, 0.45 };
+        public double ShoreCoverDepthM { get; set; } = 250;
         /// <summary>The share of green sites with a river or a lake, on a world nearly without water and on one that is all sea. Dry sites have a third of it.</summary>
         public double[] WaterChance { get; set; } = { 0.4, 0.85 };
         /// <summary>The share of volcanic sites with a stream or a lake of lava.</summary>

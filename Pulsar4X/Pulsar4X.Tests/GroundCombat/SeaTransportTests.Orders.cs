@@ -255,26 +255,6 @@ public partial class SeaTransportTests
     }
 
     [Test]
-    public void OntoAHeldCoast_TheArmyLandsFighting_AndTheFlotillaDrawsOff()
-    {
-        var world = Load();
-        var (army, flotilla) = Pair(world, ArmyPosture.Attack);
-        Assert.That(GroundArmies.Order(army, Island), Is.Null);
-        var landing = Db(army).Crossing!.Sea[^1];
-        Put(world, landing, "Coast guard", new() { ["rifle-section"] = 1 }, "Blue home");
-        RunUntil(world, () => Db(army).BattleId >= 0);
-        Assert.That((Db(army).Aboard, Db(flotilla).BattleId, Db(flotilla).ServesId), Is.EqualTo((false, -1, -1)));
-        Assert.That(world.Battles.Single().SideNames, Is.EquivalentTo(new[] { "Blue", world.Battles.Single().SideNames.Single(n => n != "Blue") }));
-        for (int i = 0; i < 40 && world.Battles.Any(b => !b.Over); i++)
-            world.Run(TimeSpan.FromHours(12));
-        Assert.That(world.Battles.All(b => b.Over), Is.True);
-        Assert.That(army.IsValid, Is.True, "seventy against ten");
-        // The road on is by land, to the colony that it assaults there.
-        RunUntil(world, () => !army.IsValid || !Db(army).Marching && Db(army).BattleId < 0 && Db(army).AssaultId < 0);
-        Assert.That(army.IsValid && Km(army, At(world, army), Island) < 11, Is.True);
-    }
-
-    [Test]
     public void AFlotillaThatComesWithTooFewVessels_LeavesTheArmyOnItsShore()
     {
         var world = Load();

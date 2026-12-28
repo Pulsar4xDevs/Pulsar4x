@@ -12,7 +12,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// Makes the ground of a battle from the body and the place alone, in this order: hills and craters, the high ground of the objective, a river
 /// or a lake, zones of ground, woods and rocks, roads with bridges, fords. The body's surface has nothing smaller than some 100 km, so it only
-/// says what climate the site has. All chances come from the seed of the place.
+/// says what climate the site has. All chances come from the seed of the place. For a landing the sea takes the place of rivers and lakes.
 /// </summary>
 internal sealed class BattleTerrainMaker
 {
@@ -56,15 +56,17 @@ internal sealed class BattleTerrainMaker
     readonly GroundWay[] _ways;
     /// <summary>How far a cell is from water, and how much of a crater's rim it is, 0 to 1.</summary>
     readonly double[] _shore, _rim;
+    /// <summary>The side of the objective where the sea is, or null for a battle inland.</summary>
+    readonly double? _seaDeg;
     /// <summary>How deep the water is, but for fords.</summary>
     readonly double[] _deep;
     /// <summary>For how deep the water is alone: a place keeps the ground that it had before its water had a depth.</summary>
     readonly Pcg32Random _depths;
     Vec2d _crest;
 
-    public BattleTerrainMaker(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules)
+    public BattleTerrainMaker(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null)
     {
-        (_surface, _rules) = (surface, rules.Terrain);
+        (_surface, _rules, _seaDeg) = (surface, rules.Terrain, seaDeg);
         // In hundredths of a degree. 180 west is 180 east.
         long north = (long)Math.Round(latitudeDeg * 100), east = (((long)Math.Round(longitudeDeg * 100) + 18000) % 36000 + 36000) % 36000 - 18000;
         ulong seed = SeedTree.Derive(SeedTree.Derive(SeedTree.Derive(SeedTree.Root(surface.Params.Seed), "battle-terrain", 0), "latitude", north), "longitude", east);
@@ -120,11 +122,15 @@ internal sealed class BattleTerrainMaker
         if (_climate == Climate.Airless || _surface.Params.PressureAtm < 0.1)
             Craters();
         RaiseCrest();
-        var river = Water();
+        var river = _seaDeg == null ? Water() : null;
+        if (_seaDeg is { } sea)
+            Sea(sea * Math.PI / 180);
         for (int cell = 0; cell < _cells; cell++)
             _steep[cell] = SteepnessAt(cell);
         Zones();
         Growth();
+        if (_seaDeg != null)
+            Beach();
         Roads();
         if (river != null)
             Fords(river);
@@ -330,6 +336,38 @@ internal sealed class BattleTerrainMaker
             Sink(cell, Beyond(cell), 260, level, kind, Math.Min(_rules.LakeDepthM[1], _rules.LakeDepthM[0] + _rules.LakeBedSlope * -Beyond(cell)));
     }
 
+    /// <summary>
+    /// Open sea beyond a coast across one side of the objective. The beach is flat, and the land rises behind it. Vessels float right up to it, whatever the climate:
+    /// they would not have come here through ice.
+    /// </summary>
+    void Sea(double towards)
+    {
+        const double bends = 60;
+        double Beyond(int cell)
+        {
+            var off = Turned(Middle(cell) - _crest, towards);
+            return _rules.CoastFromObjectiveM + bends * (1 + Noise(new Vec2d(off.Y, 0), 900, 2, 18)) - off.X;
+        }
+        double level = Enumerable.Range(0, _cells).Where(cell => Beyond(cell) <= 0).Select(cell => _height[cell]).DefaultIfEmpty(_height[CellAt(_crest)]).Min();
+        for (int cell = 0; cell < _cells; cell++)
+            Sink(cell, Beyond(cell), _rules.BeachWidthM + 300, level, SurfaceKind.Ocean, Math.Min(_rules.LakeDepthM[1], _rules.LakeDepthM[0] + _rules.LakeBedSlope * -Beyond(cell)));
+    }
+
+    /// <summary>Open sand by the sea, and a strip of dunes and scrub behind it that one can see over.</summary>
+    void Beach()
+    {
+        for (int cell = 0; cell < _cells; cell++)
+        {
+            double inland = _shore[cell] - _rules.BeachWidthM;
+            if (Wet(cell) || inland > _rules.ShoreCoverDepthM)
+                continue;
+            if (inland <= 0)
+                (_ground[cell], _cover[cell]) = (SurfaceKind.Sand, (float)Math.Min(_cover[cell], _rules.BeachCover));
+            else
+                _cover[cell] = (float)(_rules.ShoreCover[0] + (_rules.ShoreCover[1] - _rules.ShoreCover[0]) * Math.Clamp(0.5 + Noise(Middle(cell), 170, 2, 19), 0, 1));
+        }
+    }
+
     /// <summary>Puts a cell under water, or on the slope down to it.</summary>
     /// <param name="beyond">Metres from the bank, less than 0 in the water.</param>
     /// <param name="deep">How deep the water is there, when it is under it.</param>
@@ -526,7 +564,7 @@ internal sealed class BattleTerrainMaker
             if (wet && from % _columns != to % _columns && from / _columns != to / _columns)
                 return double.PositiveInfinity;
             double slope = Math.Abs(_height[to] - _height[from]) / _rules.CellM / 0.06;
-            double cost = 1 + Math.Min(12, slope * slope) + 1.5 * _cover[to] + 0.9 * Math.Max(0, 0.5 + Noise(Middle(to), 650, 2, 17)) + (wet ? 14 : _ground[to] == SurfaceKind.SeaIce && _climate != Climate.SeaIce ? 2 : 0);
+            double cost = 1 + Math.Min(12, slope * slope) + 1.5 * _cover[to] + 0.9 * Math.Max(0, 0.5 + Noise(Middle(to), 650, 2, 17)) + (wet ? _seaDeg != null ? 500 : 14 : _ground[to] == SurfaceKind.SeaIce && _climate != Climate.SeaIce ? 2 : 0);
             // On what there is already, but no road runs along the edge of the map.
             return (_ways[to] != GroundWay.None ? 0.3 : 1) * cost + (to % _columns is 0 || to % _columns == _columns - 1 || to / _columns is 0 || to / _columns == _rows - 1 ? 6 : 0);
         }

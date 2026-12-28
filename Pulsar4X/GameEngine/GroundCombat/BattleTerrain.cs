@@ -48,8 +48,9 @@ public sealed class BattleTerrain
     /// The ground at a site. It hangs on the body and the place alone (to 0.01 degrees, about 1 km on Earth), not on when somebody fights there:
     /// every battle at the same place has the same ground.
     /// </summary>
-    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules)
-        => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules).Make();
+    /// <param name="seaDeg">For a landing: the ground is a coast, with open sea on this side of the objective (0 is east, 90 north) and a beach before it.</param>
+    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null)
+        => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules, seaDeg).Make();
 
     public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
 
@@ -61,6 +62,16 @@ public sealed class BattleTerrain
         double AlongY() => y > 0 ? (WidthM - from.Y) / y : -from.Y / y;
         double far = Math.Min(Math.Abs(x) < 1e-9 ? double.PositiveInfinity : AlongX(), Math.Abs(y) < 1e-9 ? double.PositiveInfinity : AlongY());
         return OnMap(from + new Vec2d(x, y) * far);
+    }
+
+    /// <summary>The last dry place on the way from a point in a direction, before the water or the edge of the map.</summary>
+    public Vec2d Waterline(Vec2d from, double towardsDeg)
+    {
+        var step = new Vec2d(Math.Cos(towardsDeg * Math.PI / 180), Math.Sin(towardsDeg * Math.PI / 180)) * (CellM / 5);
+        var at = OnMap(from);
+        while (at + step is var next && next == OnMap(next) && !Afloat(next))
+            at = next;
+        return at;
     }
 
     /// <summary>The cell a point is in, or the nearest one to a point off the map.</summary>

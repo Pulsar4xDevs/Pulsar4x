@@ -116,14 +116,17 @@ public partial class SeaTransportTests
     }
 
     [Test]
-    public void AttackedFromTheLandWhileItGoesAshore_ItIsAshoreAtOnce_AndFights()
+    public void AttackedFromTheLandWhileItGoesAshore_ItFightsFromItsCraft_TogetherWithTheFlotilla()
     {
         var (world, army, flotilla) = Underway(Lands);
         int people = Living(army);
         Put(world, Db(army).Crossing!.Sea[^1], "Coast guard", new() { ["rifle-section"] = 1 }, "Blue home", ArmyPosture.Attack);
         world.Run(TimeSpan.FromMinutes(5));
-        Assert.That((Db(army).BattleId >= 0, Db(army).Crossing, Db(flotilla).BattleId, Db(flotilla).ServesId), Is.EqualTo((true, (SeaCrossing?)null, -1, -1)));
-        Assert.That(world.Battles.Single().Armies.Single(a => a.EntityId == army.Id).Groups.Sum(g => g.Members.Sum(m => m.Count)), Is.EqualTo(people), "all of it, once");
+        var battle = world.Battles.Single();
+        Assert.That((Db(army).BattleId, Db(army).Aboard, Db(army).Crossing!.Done, Db(flotilla).ServesId), Is.EqualTo((Db(flotilla).BattleId, true, (DateTime?)null, army.Id)));
+        Assert.That((Db(army).BattleId >= 0, battle.Landing?.Side), Is.EqualTo((true, (int?)In(battle, "Flotilla").Side)));
+        Assert.That(In(battle, "Expedition").CarriedBy, Is.EqualTo(In(battle, "Flotilla").Number));
+        Assert.That(In(battle, "Expedition").Groups.Sum(g => g.Members.Sum(m => m.Count)), Is.EqualTo(people), "all of it, once");
     }
 
     [Test]

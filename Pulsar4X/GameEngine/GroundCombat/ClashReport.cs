@@ -101,6 +101,13 @@ public sealed record GroupDismounted(int Beat, int GroupId, int TransportId, str
 /// </summary>
 public sealed record GroupBailedOut(int Beat, int GroupId, int TransportId, int Hits, Vec2d AtM) : GroupEvent(Beat, GroupId);
 
+/// <summary>
+/// A landing craft with some of the group aboard was hit. Those who went down with it or were hurt in it have the next <paramref name="Hits"/> events of the
+/// report; the others stay aboard.
+/// </summary>
+/// <param name="Sunk">It went down. Otherwise it was only damaged.</param>
+public sealed record GroupHitAboard(int Beat, int GroupId, int TransportId, int Hits, bool Sunk) : GroupEvent(Beat, GroupId);
+
 /// <summary>A withdrawing group is off the map.</summary>
 public sealed record GroupLeft(int Beat, int GroupId) : GroupEvent(Beat, GroupId);
 

@@ -103,6 +103,12 @@ public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOn
     /// </summary>
     public IReadOnlyDictionary<int, int> EntersAtBeat { get; init; } = new Dictionary<int, int>();
 
+    /// <summary>
+    /// For a landing: the groups that begin aboard the landing craft of another group, in the order in which they go ashore from it. They come onto the map
+    /// with it. Unlike soldiers in a carrier, whole vehicles are among them, and nobody gets out before the craft lies at the beach.
+    /// </summary>
+    public IReadOnlyList<(int GroupId, int CraftId)> Aboard { get; init; } = Array.Empty<(int, int)>();
+
     /// <summary>Its armies, when there are several. A group in none has the side's own plan and home.</summary>
     public IReadOnlyList<ClashForce> Forces { get; init; } = Array.Empty<ClashForce>();
 }

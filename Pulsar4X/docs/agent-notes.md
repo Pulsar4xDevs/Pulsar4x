@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Landings under fire (built, not played)
+
+2026-12-29, branch `feat/contested-amphibious-landings`. An army that lands where an enemy holds the shore no longer walks ashore untouched: [landing under fire](design/ground-combat-battle.md#landing-under-fire), checked by `SeaTransportTests.Contested.cs` and `BattleTerrainTests.ACoast_...`. Left out: an army that has got ashore and is beaten there is not taken off again, and landing craft do not turn away from a beach with guns on it. For balance, look first at how easily tank guns sink the unarmoured landing ship.
+
 ### Sea transports that fetch an army and take it across (built, not played)
 
 2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Going aboard and ashore takes hours, and computer factions invade over the sea, since `feat/sea-transport-ai-and-loading` (same day). Left out: a flotilla takes one army at a time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
