@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ground designs: obsolete, deleted from the profile, stock hidden, and parts one step before their research (built, not played)
+
+2026-12-29, branch `feat/ground-design-obsolete-research`. A deleted ground design came back in new games because its profile entry was kept while another saved design used it. It now always leaves the profile, and *Mark obsolete* hides one without that. Also *Hide stock*, and designing with parts whose tech can be researched now: [the rules, with the defaults that were chosen](design/ground-kit-templates.md#obsolete-deleted-hidden-and-waiting-for-research), checked by `GroundDesignListTests`. Left out: ship parts keep the old rule for the profile, and the targets of *Test Fire* are not filtered.
+
 ### The size of a vehicle's crew counts in a clash (built, not played)
 
 2026-12-29, branch `feat/vehicle-crew-workload`. One person drives or shoots, a big gun loaded by hand is slow without a loader, and only a commander sees all round on the move: [crew](design/ground-combat-clash.md#crew), with the defaults that were chosen, checked by `GroundCrewWorkTests`. `ClashTests.C1` gets 0.295 with it (open note below).
