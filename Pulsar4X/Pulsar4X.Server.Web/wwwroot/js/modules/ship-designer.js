@@ -6,6 +6,7 @@
 
 import { h, facts, table } from '../dom.js';
 import { count, duration, mass, money, short, speed } from '../format.js';
+import { Ship3d } from './ship-3d.js';
 
 const ARMOR_DENSITY = 8000;   // kg/m³ when the armour's own is not known
 
@@ -38,6 +39,7 @@ export class ShipDesigner {
     this.preview = null;      // ShipDesignPreview for previewKey
     this.previewKey = null;
     this.asked = 0;
+    this.view3d = new Ship3d();
     this.element = h('div', { class: 'dz-designer dz-ship' });
   }
 
@@ -185,7 +187,8 @@ export class ShipDesigner {
       if (this.parts.length && this.armorId) this.wait = setTimeout(() => this.ask(spec, key), 150);
     }
     this.element.replaceChildren(this.catalogue(), this.layout(), this.stats(s));
-    this.paint(this.element.querySelector('canvas'), s);
+    this.paint(this.element.querySelector('canvas.dz-silhouette'), s);
+    this.view3d.update(this);
     if (focused) this.element.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -206,7 +209,7 @@ export class ShipDesigner {
       h('label', { for: 'dz-sname' }, 'Class name'),
       h('input', { id: 'dz-sname', 'data-key': 'name', maxlength: 64, value: this.name, oninput: e => { this.name = e.target.value; } }),
       this.designId ? h('p', { class: 'dim' }, 'Changing a held class. One that has been built is saved as a new version.') : null,
-      h('canvas', { class: 'dz-silhouette', width: 520, height: 150, 'aria-label': 'The class from the side, nose to the left' }),
+      this.view3d.mount(h('canvas', { class: 'dz-silhouette', width: 520, height: 150, 'aria-label': 'The class from the side, nose to the left' })),
       h('h4', null, 'Components, nose first'),
       this.parts.length ? h('ol', { class: 'dz-parts' }, this.parts.map((p, i) => {
         const d = this.component(p.id);

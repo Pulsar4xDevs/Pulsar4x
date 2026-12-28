@@ -72,6 +72,9 @@ namespace Pulsar4X.Engine.Api
         }
 
 
+        /// <summary>The game it serves, for a bridge that works something out from it. Never handed to a client.</summary>
+        public Game Game => _game;
+
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         /// <summary>The game's mod reference data (minerals, techs, component templates), for the browser's read-only codex.</summary>

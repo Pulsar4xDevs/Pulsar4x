@@ -207,7 +207,7 @@ public sealed class WebGameHost : IDisposable
         channel = new WebSocketWireChannel(socket, frame => OnConnect(frame, open, member), _chat, member);
         try
         {
-            await _host.ServeAsync(channel).ConfigureAwait(false);
+            await _host.ServeAsync(new Web3dPreviewChannel(channel, _host.Game)).ConfigureAwait(false);
         }
         finally
         {

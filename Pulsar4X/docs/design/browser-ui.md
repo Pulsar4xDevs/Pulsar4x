@@ -73,6 +73,8 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/component-designer.js` | Component and ordnance designers: the server works the design out (`previewComponentDesign`) |
 | `modules/ship-designer.js` | Ship classes: stacks, armour, sums from the parts, power balance, side view; `SaveShipDesignCommand` |
 | `modules/ordnance-ground-designer.js` | Which templates are ordnance; the ground unit and kit designers (`previewGroundDesign`, `previewGroundKit`) |
+| `modules/webgl-engine.js` | The 3D views' engine, plain WebGL2 with no library: a mesh maker, an orbit camera, lighting, the cutaway, wires, picking; and the panel (`Viewer3d`) that asks the server and falls back to the 2D picture |
+| `modules/ship-3d.js`, `modules/ground-3d.js` | The ship class and the ground unit in 3D, mounted by their designers |
 | `modules/combat.js` | Defence (fire controls, weapons, ordnance), sensor contacts, the combat and ship's log; the floating window the others use |
 | `modules/ground.js` | Ground forces from `groundForces`: armies, troop ships, raising armies and formations, battles, after-action and flat map (`groundClash`) |
 | `modules/diplomacy.js` | Stances and grants toward each known faction, a faction's profile, the foreign entities we see |
@@ -84,6 +86,19 @@ The page cannot run a template's formulas, so `previewComponentDesign` (an `ICom
 `IGameServer`, so its test doubles need not grow) builds the design on a fresh designer exactly as `CreateComponentDesignCommand` does,
 and is not saved. The ship designer's sums are worked out on the page from the parts' own numbers; the server works the class out
 again on save, and the library then says whether it is valid. Its delta-v is not shown (it needs the fuel load the server works out).
+
+### The 3D views
+
+The page asks `preview3d` with the design as it stands in the form, and `Web3dPreview.cs` answers with the shapes of the desktop's own
+models: for a ship the armour skin and the solids of its damage scene (or its hull sections), for a ground unit the skin and the box and
+kind of each part. Nothing is saved. The op is the bridge's own: `Web3dPreviewChannel` answers it for the faction the server has bound to
+the connection, and passes everything else on, so TCP clients and `IGameServer` do not have it.
+
+- X is ahead, Y to the left and Z up, in metres. A soldier lies on the back in the damage model; `ground-3d.js` stands them up.
+- The figures in `ground-3d.js` (guns by their template, engines, tracks, wheels, wings, rotors, crew, stores) are ports of
+  `GroundModel3D` and `GroundPartShape`; the solids in `webgl-engine.js` are those of `SolidMeshes`. Change one, change the other.
+- The cutaway cuts what an item marks as `shell`: the skin, hull sections, and what is on the outside of a vehicle.
+- The view is drawn only when something moves. Without WebGL2 the 3D button is off and the 2D picture shows.
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
 

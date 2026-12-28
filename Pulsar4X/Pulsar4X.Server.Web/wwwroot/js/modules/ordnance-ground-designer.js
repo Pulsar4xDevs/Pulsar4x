@@ -6,6 +6,7 @@
 
 import { h, facts, table } from '../dom.js';
 import { count } from '../format.js';
+import { Ground3d } from './ground-3d.js';
 
 const MISSILE_MOUNT = 1 << 5;   // ComponentMountFlags.Missile
 
@@ -39,18 +40,19 @@ export class GroundDesigner {
     this.ctx = ctx;
     this.forces = null;           // GroundForcesView
     this.mode = 'unit';
-    this.unit = { name: 'New unit', species: '', members: 1, parts: [] };
+    this.unit = { name: 'New unit', species: null, members: 1, parts: [] };
     this.unitStats = null;
     this.kit = { name: 'New kit', template: null, values: {} };
     this.kitStats = null;
     this.filter = '';
     this.asked = 0;
+    this.view3d = new Ground3d();
     this.element = h('div', { class: 'dz-designer dz-ground' });
   }
 
   async shown() {
     try { this.forces = await this.ctx.request('groundForces'); } catch (e) { this.ctx.say(e.message, true); }
-    if (!this.unit.species) this.unit.species = this.forces?.Species?.[0]?.Item1 ?? '';
+    this.unit.species ??= this.forces?.Species?.[0]?.Item1 ?? '';
     this.draw();
     if (this.unit.parts.length) this.previewUnit();
   }
@@ -93,6 +95,7 @@ export class GroundDesigner {
       : this.forces.Reason && !this.forces.Components?.length ? h('p', { class: 'empty' }, this.forces.Reason)
       : this.mode === 'unit' ? this.unitForm() : this.mode === 'kit' ? this.kitForm() : this.saved();
     this.element.replaceChildren(modes, body);
+    if (this.forces && this.mode === 'unit') this.view3d.update(this);
     if (focused) this.element.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -115,9 +118,10 @@ export class GroundDesigner {
       h('div', { class: 'dz-form' },
         h('label', { for: 'dz-gname' }, 'Unit name'),
         h('input', { id: 'dz-gname', 'data-key': 'gname', maxlength: 64, value: u.name, oninput: e => { u.name = e.target.value; } }),
+        this.view3d.mount(),
         h('div', { class: 'dz-field' }, h('label', { for: 'dz-species' }, 'Species'),
           h('select', { id: 'dz-species', 'data-key': 'species', onchange: e => { u.species = e.target.value; changed(); } },
-            (f.Species ?? []).map(sp => { const o = h('option', { value: sp.Item1 }, sp.Item2); o.selected = sp.Item1 === u.species; return o; }))),
+            [...(f.Species ?? []), { Item1: '', Item2: 'None: a vehicle or aircraft' }].map(sp => { const o = h('option', { value: sp.Item1 }, sp.Item2); o.selected = sp.Item1 === u.species; return o; }))),
         h('div', { class: 'dz-field' }, h('label', { for: 'dz-members' }, 'Soldiers or crew in it'),
           h('input', { id: 'dz-members', type: 'number', min: 1, step: 1, value: u.members, 'data-key': 'members',
             onchange: e => { u.members = Math.max(1, Math.round(+e.target.value) || 1); changed(); } })),

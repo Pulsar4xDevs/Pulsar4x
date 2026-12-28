@@ -734,3 +734,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### Browser chat reaches browsers only
 
 2026-12-29, job web-p3-multiplayer-ux. `MultiplayerChatHub` (Server.Web) keeps the chat for browser players: in memory, the newest 200 lines, lost on restart. A browser gets its chat key over the game socket (`mp-hello`) after its connect succeeds, and lines are pushed as `mp-chat`. Desktop (TCP) players show in the HUD's player list from the lobby, but cannot read or send chat: that needs a wire op in `NetworkGameHost` and a desktop chat window. The ready marks come from `PauseStatus` (locked in / planning / waiting on), not from the hub. Tests: `BrowserMultiplayerUxTests`.
+
+### Browser ship designer: armour thickness is labelled in metres, but a class has it in millimetres
+
+2026-12-28, job web-3d-designers. `ship-designer.js` starts `thickness` at 0.1, labels it "(m)", caps it at 5 and multiplies the armour mass by it as metres. `SaveShipDesignCommand.ArmorThickness`, `ShipDesign.ArmorMass` (`* 0.001`) and `ShipSceneBuilder` take millimetres. So a new class made there has 0.1 mm of armour, and a held one shows an armour mass 1000 times too high (Newton Tug: 11,500 t for 1 mm, and an acceleration of 0). The 3D view shows the thickness as the engine has it.
