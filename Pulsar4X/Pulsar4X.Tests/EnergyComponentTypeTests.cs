@@ -16,7 +16,7 @@ public class EnergyComponentTypeTests
         var generators = store.ComponentTemplates.Values.Where(t => t.ComponentType == "Energy Generator").Select(t => t.UniqueID);
         Assert.That(generators, Is.EquivalentTo(new[]
         {
-            "reactor", "rtg", "fuel-cell", "steam-turbine-reactor", "solarArray", "thermal-plant", "oxidiser-turbine", "fission-plant",
+            "reactor", "rtg", "fuel-cell", "steam-turbine-reactor", "fusion-reactor", "solarArray", "thermal-plant", "oxidiser-turbine", "fission-plant",
             "solar-farm", "prefab-power",
         }));
         Assert.That(store.ComponentTemplates.Values.Any(t => t.ComponentType == "Energy Generation"), Is.False);
