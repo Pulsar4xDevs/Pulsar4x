@@ -2777,7 +2777,7 @@
       "Components": [
         "lift-gunship-airframe", "aircraft-cannon-30mm", "rocket-pod", "air-to-ground-missile-rack", "crewman", "crewman", "crewman", "rocket-turbopump",
         "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "rocket-load-70mm", "rocket-load-70mm", "air-to-ground-missiles"
+        "shell-box-30mm-ap", "shell-box-30mm-he", "rocket-load-70mm", "rocket-load-70mm", "air-to-ground-missiles", "air-to-ground-missiles"
       ]
     }
   },

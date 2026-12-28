@@ -162,7 +162,9 @@ public class GroundKitEngineTests
         string Named(string hull) => _data.GroundComponents[hull].Name;
 
         var truck = Chassis(Preset(Combustion, "Light truck"));
-        Assert.That(truck.Keys, Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull", "truck-body", "troop-carrier-hull" }.Select(Named)), "gun carriages take none");
+        // The air groups (1f5782185) brought airframes and an anti-aircraft truck body, which take an engine too.
+        Assert.That(truck.Keys, Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull", "truck-body", "troop-carrier-hull",
+            "attack-jet-airframe", "attack-rotorcraft-airframe", "lift-gunship-airframe", "fighter-airframe", "anti-air-truck-body" }.Select(Named)), "gun carriages take none");
         Assert.That(truck.Values, Has.All.StartsWith("fits in the "));
         Assert.That(truck[Named("truck-body")], Is.EqualTo("fits in the bonnet"));
         var tank = Chassis(Preset(Combustion, "Heavy tank"));
@@ -170,7 +172,7 @@ public class GroundKitEngineTests
         Assert.That(tank[Named("troop-carrier-hull")], Does.StartWith("too big"));
         Assert.That(tank[Named("heavy-tank-hull")], Is.EqualTo("fits in the engine room"));
         Assert.That(Chassis(Preset(Electric, "Heavy tank, micro-reactor", "", ("PowerKw", 30))).Where(c => c.Value.StartsWith("fits")).Select(c => c.Key),
-            Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull" }.Select(Named)), "no reactor is small enough for a truck");
+            Is.EquivalentTo(new[] { "tank-hull", "light-tank-hull", "heavy-tank-hull", "lift-gunship-airframe" }.Select(Named)), "no reactor is small enough for a truck");
         Assert.That(server.PreviewGroundKit(red, new GroundKitSpec("", "chemical-slugthrower", new Dictionary<string, double>())).Stats, Has.None.Matches<GroundStatView>(s => s.Section == "Chassis"));
 
         // It can be saved, for a chassis to come; a truck with it cannot.

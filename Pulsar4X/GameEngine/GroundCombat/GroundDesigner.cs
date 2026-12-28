@@ -458,9 +458,12 @@ public static class GroundDesigner
         {
             var with = parts.Where(p => p != kind).ToList();
             double items = with.Where(IsEquipment).Sum(p => p.MassKg);
+            // Where the design has it: parts are placed in the bays in order, so one put last can find its bay taken by those
+            // the design places after it (the attack rotorcraft's rocket loads in its gun bay, before the 30 mm belts).
+            int at = parts.IndexOf(kind) is int first and >= 0 ? first : with.Count;
             for (int n = 0; ; n++)
             {
-                with.Add(kind);
+                with.Insert(at, kind);
                 bool room = design.Species == "" ? Fits("", with.Select(p => p.UniqueID), data)
                     : rules.Raising is not { MostItemKgOnPerson: > 0 } raising || ExtraAmmoKg(with, data) is var extra && (extra <= 0 || items + extra <= raising.MostItemKgOnPerson);
                 if (!room || n == GroundAmmoPackView.MostShown)
