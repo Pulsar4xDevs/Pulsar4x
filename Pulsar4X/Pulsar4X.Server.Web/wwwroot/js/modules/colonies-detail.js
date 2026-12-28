@@ -4,6 +4,7 @@
 import { bar, facts, h, table } from '../dom.js';
 import { count, num, percent, short } from '../format.js';
 import { colonyLayout, migrationCard } from './colony-layout.js';
+import { globeWidget } from './planet-globe-3d.js';
 
 const rules = { cargo: '', min: '', max: '', filter: '' };
 
@@ -132,6 +133,6 @@ export function colonyExtra({ system, entity }, galaxy, ctx) {
   const v = entity.views;
   const body = system.entities.get(v.ColonyView?.PlanetEntityId);
   return h('div', { class: 'ce-colony' },
-    colonyLayout(entity.id, v), migrationCard(v),
+    globeWidget('colony', system, body), colonyLayout(entity.id, v), migrationCard(v),
     power(v.ColonyPowerView), people(v), air(body), mining(v), miningOverview(galaxy.colonies()), installations(v), stock(entity.id, v, ctx));
 }
