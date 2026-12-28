@@ -1,10 +1,11 @@
 // The ship designer: the component stacks of a class front to back, its armour, and the sums of what its parts give and use.
 // The sums are worked out here from the component designs the faction holds (mass, volume, crew, cost, and the parts' own
 // stats such as Thrust, Power Output and Power Draw); the server works the design out again when it is saved
-// (SaveShipDesignCommand) and says whether it is valid. Armour types come from the design data (designData).
+// (SaveShipDesignCommand) and says whether it is valid. Armour types come from the design data (designData). The fuel the tanks
+// hold, and so delta-v, burn time and acceleration, are worked out by the server as the class changes (previewShipDesign).
 
 import { h, facts, table } from '../dom.js';
-import { count, mass, money, speed } from '../format.js';
+import { count, duration, mass, money, short, speed } from '../format.js';
 
 const ARMOR_DENSITY = 8000;   // kg/m³ when the armour's own is not known
 
@@ -34,6 +35,9 @@ export class ShipDesigner {
     this.station = false;
     this.obsolete = false;
     this.filter = '';
+    this.preview = null;      // ShipDesignPreview for previewKey
+    this.previewKey = null;
+    this.asked = 0;
     this.element = h('div', { class: 'dz-designer dz-ship' });
   }
 
@@ -154,9 +158,32 @@ export class ShipDesigner {
     else this.ctx.say(result?.RejectionReason || 'The server refused.', true);
   }
 
+  /** What the server is asked about the class: its parts, armour and whether it is a station. */
+  previewSpec() {
+    return { Components: this.parts.map(p => ({ ComponentDesignId: p.id, Count: p.count })), ArmorId: this.armorId ?? '', ArmorThickness: this.thickness, Station: this.station };
+  }
+
+  /** Asks the server for the class's fuel and delta-v. The last answer wins; an older one is dropped. */
+  async ask(spec, key) {
+    const mine = ++this.asked;
+    try {
+      const answer = await this.ctx.request('previewShipDesign', spec);
+      if (mine !== this.asked || key !== this.previewKey) return;
+      this.preview = answer;
+    } catch (e) { if (mine === this.asked) this.preview = { Problem: e.message }; }
+    this.draw();
+  }
+
   draw() {
     const focused = this.element.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const s = this.sums();
+    const spec = this.previewSpec(), key = JSON.stringify(spec);
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      this.preview = null;
+      clearTimeout(this.wait);
+      if (this.parts.length && this.armorId) this.wait = setTimeout(() => this.ask(spec, key), 150);
+    }
     this.element.replaceChildren(this.catalogue(), this.layout(), this.stats(s));
     this.paint(this.element.querySelector('canvas'), s);
     if (focused) this.element.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
@@ -215,15 +242,35 @@ export class ShipDesigner {
         h('span', null, ` ${count(s.power)} kW made, ${count(s.draw)} kW drawn (${balance < 0 ? '' : '+'}${count(balance)} kW)`)),
       facts([
         ['Mass', mass(s.total)], ['of which armour', mass(s.armorMass)], ['Volume', `${count(s.volume)} m³`],
-        ['Thrust', s.thrust ? `${count(s.thrust)} N` : 'None'], ['Acceleration', s.accel ? `${count(s.accel)} m/s²` : null],
-        ['Thrust to weight', s.twr ? count(s.twr) : null], ['Exhaust velocity', s.ve ? speed(s.ve) : null],
+        ['Thrust', s.thrust ? `${count(s.thrust)} N` : 'None'], ['Acceleration', s.accel ? `${short(s.accel)} m/s²` : null],
+        ['Thrust to weight', s.twr ? short(s.twr) : null], ['Exhaust velocity', s.ve ? speed(s.ve) : null],
         ['Waste heat', s.heat ? `${count(s.heat)} kW` : null], ['Best sensor', s.sensor ? count(s.sensor) : null],
         ['Crew', count(s.crew)], ['Berths', count(s.berths)], ['Officer slots', count(s.officers)],
         ['Cost', money(s.cost)], ['Build points', count(s.points)],
       ]),
-      h('p', { class: 'dim' }, 'Worked out here from the parts. The server works the class out again when it is saved; the Library then shows whether it is valid. Delta-v needs the fuel the server loads, and is shown by the desktop designer.'),
+      this.propulsion(),
+      h('p', { class: 'dim' }, 'Worked out here from the parts; fuel, delta-v and burn time by the server. The server works the class out again when it is saved; the Library then shows whether it is valid.'),
       s.resources.size ? [h('h4', null, 'Minerals and materials'), table(['Resource', 'Amount'], [...s.resources].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, count(v)]))] : null,
       warnings.length ? h('ul', { class: 'dz-warnings' }, warnings.map(w => h('li', null, w))) : h('p', { class: 'good' }, 'Nothing wrong that we can see here.'));
+  }
+
+  /** The server's figures: fuel, delta-v, burn time and acceleration on full tanks. */
+  propulsion() {
+    const p = this.preview;
+    const head = h('h4', null, 'Propulsion (from the server)');
+    if (!this.parts.length || !this.armorId) return [head, h('p', { class: 'empty' }, 'Add components and choose an armour to see the delta-v.')];
+    if (!p) return [head, h('p', { class: 'dim' }, 'Working it out…')];
+    if (p.Problem) return [head, h('p', { class: 'bad' }, p.Problem)];
+    if (!p.ThrustN) return [head, h('p', { class: 'dim' }, this.station ? 'A station: no engines.' : 'No engine, so no delta-v.')];
+    return [head, facts([
+      ['Delta-v', speed(p.DeltaVMps)],
+      ['Burn time', p.BurnTimeS > 0 ? duration(p.BurnTimeS) : 'No fuel'],
+      ['Acceleration, full', `${short(p.WetAccelerationMps2)} m/s²`],
+      ['Acceleration, empty (max)', `${short(p.MaxAccelerationMps2)} m/s²`],
+      ['Fuel', p.FuelName ? `${p.FuelName}: ${short(p.FuelVolumeM3)} m³, ${mass(p.FuelMassKg)}` : null],
+      ['Mass, full / empty', `${mass(p.WetMassKg)} / ${mass(p.DryMassKg)}`],
+      ['Exhaust velocity', p.ExhaustVelocityMps ? speed(p.ExhaustVelocityMps) : null],
+    ]), p.FuelVolumeM3 > 0 ? null : h('p', { class: 'warn' }, 'Its engines have no tank of their fuel: add a fuel tank.')];
   }
 
   /** The class from the side: each stack a section as long as its share of the volume, the armour round them. */

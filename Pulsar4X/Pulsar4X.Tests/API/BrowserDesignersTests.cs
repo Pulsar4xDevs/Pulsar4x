@@ -10,6 +10,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Api.Net;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
 using Pulsar4X.Server.Web;
 
 namespace Pulsar4X.Tests
@@ -28,6 +29,7 @@ namespace Pulsar4X.Tests
         private NetworkGameHost _host = null!;
         private WebGameHost _web = null!;
         private HttpClient _http = null!;
+        private List<string> _ordnance = null!;
 
         [OneTimeSetUp]
         public void SetUpHost()
@@ -37,6 +39,12 @@ namespace Pulsar4X.Tests
             _game.Settings.EnforceSingleThread = true;
             _human = created.Faction.Id;
             _game.LocalHumanFactionId = _human;
+            // No research unlocks the missile templates in Early Tech; the scenarios that use them unlock them as this does.
+            created.Faction.TryGetDataBlob<FactionInfoDB>(out var info);
+            _ordnance = info.Data.LockedComponentTemplates.Values.Where(t => t.MountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.Missile))
+                .Select(t => t.UniqueID).ToList();
+            foreach (var id in _ordnance)
+                info.Data.Unlock(id);
             _server = new EngineGameServer(_game);
             _tokens = new FactionTokenStore(null);
             _tokens.GetOrCreate(_human);
@@ -217,6 +225,73 @@ namespace Pulsar4X.Tests
             var kit = await tab.Ask("previewGroundKit", new { Kit = new GroundKitSpec("Test kit", template.GetProperty("Id").GetString()!, values) });
             Assert.That(kit.GetProperty("Problem").GetString(), Is.Empty, kit.ToString());
             Assert.That(kit.GetProperty("MassKg").GetDouble(), Is.GreaterThan(0));
+        }
+
+        /// <summary>The ordnance designer's filter (isOrdnance in ordnance-ground-designer.js): the template mounts in a missile.</summary>
+        private static bool IsOrdnance(JsonElement template)
+            => template.GetProperty("MountFlags").GetString()!.Split(',').Any(f => f.Trim() == "Missile");
+
+        [Test]
+        public async Task The_ordnance_templates_reach_the_ordnance_designer_preview_and_save()
+        {
+            Assert.That(_ordnance, Does.Contain("missile-warhead-he"));
+            var (tab, designs) = await Join(_human);
+            using var _ = tab;
+            var ordnance = designs.GetProperty("Templates").EnumerateArray().Where(IsOrdnance).Select(t => t.GetProperty("Id").GetString()!).ToList();
+            Assert.That(ordnance, Is.EquivalentTo(_ordnance), "the missile templates, and only they, pass the ordnance filter");
+
+            var preview = await tab.Ask("previewComponentDesign", new { TemplateId = "missile-warhead-he", Inputs = Array.Empty<object>() });
+            Assert.That(preview.GetProperty("Problem").GetString(), Is.Empty, preview.ToString());
+            Assert.That(preview.GetProperty("MassPerUnit").GetInt64(), Is.GreaterThan(0));
+            var inputs = preview.GetProperty("Inputs").Deserialize<List<DesignerInput>>(WireJson.Options)!;
+            Accepted(await Command(tab, new CreateComponentDesignCommand(_human, "missile-warhead-he", "Browser Test Warhead", inputs)));
+            await Designs(tab, c => c.GetProperty("Designs").EnumerateArray().Any(d => d.GetProperty("Name").GetString() == "Browser Test Warhead"));
+        }
+
+        [Test]
+        public async Task A_ship_preview_gives_fuel_delta_v_burn_time_and_acceleration()
+        {
+            var (tab, designs) = await Join(_human);
+            using var _ = tab;
+            var data = await tab.Ask("designData", new { });
+            using var json = JsonDocument.Parse(data.GetProperty("Json").GetString()!);
+            var armor = json.RootElement.GetProperty("Data").GetProperty("Armor").EnumerateObject().First(p => !p.Name.StartsWith('$'));
+            string armorId = armor.Value.TryGetProperty("UniqueID", out var uid) ? uid.GetString()! : armor.Name;
+
+            // A stock class with an engine and a tank of its fuel.
+            var seen = new List<string>();
+            foreach (var ship in designs.GetProperty("ShipDesigns").EnumerateArray().Where(s => !s.GetProperty("IsStation").GetBoolean()))
+            {
+                var parts = ship.GetProperty("Parts").EnumerateArray()
+                    .Select(p => new ShipComponentCount(p.GetProperty("DesignId").GetString()!, p.GetProperty("Count").GetInt32())).ToList();
+                var preview = await tab.Ask("previewShipDesign", new ShipDesignPreviewBody(parts, armorId, 0.1f, false));
+                Assert.That(preview.GetProperty("Problem").GetString(), Is.Empty, preview.ToString());
+                seen.Add($"{ship.GetProperty("Name").GetString()}: {preview}");
+                if (preview.GetProperty("ThrustN").GetDouble() <= 0 || preview.GetProperty("FuelVolumeM3").GetDouble() <= 0) continue;
+
+                double dry = preview.GetProperty("DryMassKg").GetDouble(), wet = preview.GetProperty("WetMassKg").GetDouble();
+                double ve = preview.GetProperty("ExhaustVelocityMps").GetDouble(), thrust = preview.GetProperty("ThrustN").GetDouble();
+                double burn = (wet - dry) * ve / thrust;
+                Assert.That(dry, Is.GreaterThan(0));
+                Assert.That(wet - dry, Is.EqualTo(preview.GetProperty("FuelMassKg").GetDouble()).Within(1e-6).And.GreaterThan(0));
+                Assert.That(preview.GetProperty("FuelName").GetString(), Is.Not.Empty);
+                Assert.That(preview.GetProperty("DeltaVMps").GetDouble(), Is.EqualTo(ve * Math.Log(wet / dry)).Within(1e-6).And.GreaterThan(0));
+                Assert.That(preview.GetProperty("BurnTimeS").GetDouble(), Is.EqualTo(burn).Within(1e-6 * burn).And.GreaterThan(0));
+                Assert.That(preview.GetProperty("WetAccelerationMps2").GetDouble(), Is.EqualTo(thrust / wet).Within(1e-9));
+                Assert.That(preview.GetProperty("MaxAccelerationMps2").GetDouble(), Is.EqualTo(thrust / dry).Within(1e-9));
+                return;
+            }
+            Assert.Fail("no stock class with an engine and fuel:\n" + string.Join("\n", seen));
+        }
+
+        [Test]
+        public async Task A_ship_preview_without_an_armour_is_refused_in_words()
+        {
+            var (tab, _) = await Join(_human);
+            using var __ = tab;
+            var preview = await tab.Ask("previewShipDesign", new ShipDesignPreviewBody(Array.Empty<ShipComponentCount>(), "no-such-armour", 0.1f, false));
+            Assert.That(preview.GetProperty("Problem").GetString(), Is.Not.Empty);
+            Assert.That(preview.GetProperty("DeltaVMps").GetDouble(), Is.EqualTo(0));
         }
 
         [TestCase("/css/designers.css", "text/css")]

@@ -385,6 +385,10 @@ namespace Pulsar4X.Engine.Api
                         if (server is IComponentDesignPreviewer previewer && Body<ComponentDesignPreviewBody>(f) is { } cp)
                             Respond(f.Id, previewer.PreviewComponentDesign(_session, cp.TemplateId, cp.Inputs ?? Array.Empty<DesignerInput>()));
                         break;
+                    case WireOp.PreviewShipDesign:
+                        if (server is IShipDesignPreviewer shipPreviewer && Body<ShipDesignPreviewBody>(f) is { } sp)
+                            Respond(f.Id, shipPreviewer.PreviewShipDesign(_session, sp.Components ?? Array.Empty<ShipComponentCount>(), sp.ArmorId ?? "", sp.ArmorThickness, sp.Station));
+                        break;
                     case WireOp.Disconnect:
                         Close();
                         break;
