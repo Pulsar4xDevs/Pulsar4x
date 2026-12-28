@@ -55,7 +55,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 
 - It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
   them from other factions.
-- A saved design never changes and cannot be deleted, because battles and old reports name it.
+- One saved under the name of one's own [overwrites it](ground-kit-templates.md#overwriting). Battles and old reports name their designs, so an old one that is in use stays as it was, off the lists.
 - The parts of a vehicle are arranged by what they are, whatever order they were picked in. A soldier's
   armour goes on in the order picked, the last one outermost.
 - `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has a crew, and one main gun and one machine gun

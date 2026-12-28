@@ -296,10 +296,23 @@ The uniform and the sealed suit have neither settings nor a tech.
 ## Saving
 
 `PreviewGroundKit` asks what a weapon would be like, and `SaveGroundKitCommand` saves it. (Both still take an engine, but no window asks for one.) As a unit design, it goes into the game's own copy of
-the mod data, is saved with the game and is never changed again; a better one is a new one. The ids are `kit-<faction>-<number>`,
+the mod data and is saved with the game. The ids are `kit-<faction>-<number>`,
 `kit-<faction>-<number>-<round>` and `kit-<faction>-<number>-<round>-load`. `OwnerFactionId` keeps the weapon and its rounds, or the engine, from other
 factions: they do not see them, and `GroundDesigner.Problem` refuses a unit with them. The values it was made with are kept (`TemplateValues`), so that
 it can go back on the sliders.
+
+### Overwriting
+
+A unit design, weapon or engine that is saved under the name of one of the faction's own takes the place of that (`GroundDesigner.Save`,
+`GroundKitDesigner.Save`). Stock ones are never overwritten: their names are refused.
+
+- **While nothing in the game names the old one**, the new one goes in under its id. Rounds and ammunition that a weapon no longer has go, and
+  the unit designs with it get the new one (`GroundDesigner.WithChangedPart`): lost ammunition is taken out, with the standard load in its place when none
+  is left, and a hull of their own is wrapped anew. One that does not work any more says why in `Unfit`, and is not raised until it is saved again.
+- **Else** (`GroundDesignUse`: armies, airfields, troops aboard ships, landings, battles, fights inside, and reports) the old one stays as it was with `Deleted` set,
+  off the lists, and the new one gets an id of its own. Unit designs with an old weapon keep it, and have to swap it for the newer one before they are saved again.
+- The group that was saved with a design goes over to the new one, as large as it was. Other groups with the design have the new one only when it kept its id.
+- The faction profile has one entry for a name, so the new one replaces that too.
 
 When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
 from when there were only weapons. Those it has stay as they were saved, but for a fitting that has more settings now or a shorter track. Its stock weapons and engines get the template and values that the mods have for them
@@ -315,9 +328,10 @@ now, and keep every figure they were saved with. It also gets the stock engines,
   ammunition and figures), and under them *All Ground Units* with *Create New Design* (soldier, vehicle or aircraft) and *Copy Design*. The picture is in the middle. On the right are the tabs *Design*
   (arrangement, components and armour), *Stats*, *Test Fire* and *Check* (what is wrong, with links to parts that overlap, saving, and *Put it in a group*). Under 800 pixels the right side
   and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table, and a right click deletes one's own.
+  One's own comes with its name, and *Save* says *Overwrite* while the name is that of one's own.
   *Open Ground Unit Designer* in the Ground Forces panel leads to it.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
-  is. A click on a weapon of one's own, or on a stock one, puts it on the sliders; a click on anything else shows what it is. *Compare With*
+  is. A click on a weapon of one's own, or on a stock one, puts it on the sliders; a click on anything else shows what it is. *Save* says *Overwrite* here too. *Compare With*
   sets any stock design or one's own beside the sliders. *All designs* has the stock ones after one's own, marked *Stock*. An engine fits any vehicle,
   because the [hull](ground-combat-tables.md#hulls) is wrapped round it.
 
@@ -337,5 +351,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundOverwriteTests` (saving over one's own, unused and in use), `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Exterior.cs` (the outside; `PicturesOfTheOutside` by name), `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.
