@@ -302,9 +302,10 @@ internal sealed class GroundFormationBuilder
             if (Kit.Button("Delete...", Kit.Tone.Ghost))
                 _buttons.Ask(_id);
             Kit.Tip("Deletes it, also from the saved profile. You are asked first.");
-            if (!_formation)
+            // Copy clears _id part-way through this frame, so the saved group may no longer be found here.
+            if (!_formation && forces.GroupDesigns.FirstOrDefault(g => g.Id == _id) is { } savedGroup)
             {
-                bool obsolete = forces.GroupDesigns.First(g => g.Id == _id).Obsolete;
+                bool obsolete = savedGroup.Obsolete;
                 Kit.SameLineIfFits(130);
                 if (Kit.Button(ObsoleteDesignUi.ToggleLabel(obsolete), Kit.Tone.Ghost))
                     Watch(client, GroundDesignUi.ToggleObsolete(GroundDesignKind.Group, client.Session.FactionId, _id, obsolete), order, _ => { });
