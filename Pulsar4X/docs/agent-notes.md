@@ -18,6 +18,16 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### In the designers the name is beside the save button (built, not played)
+
+2026-12-29, branch `feat/designer-header-layout`. Ground Units has no bar over all its width any more: the name, Save, the *For [planet]* picker and the state stand over the Design/Stats/Test Fire/Check tabs, so the sidebar and the 3D view begin right under the tabs of the panel. Ships and Stations, Ship Parts and Facilities, Ground Parts, and Ground Groups have the name on the row of their save button. `DesignerHeaderTests` checks it from 820 to 1920 pixels wide, and saves pictures when `DESIGNER_PICTURES` names a folder. Defaults chosen:
+
+1. In Ground Units the state is after the planet picker; what does not fit is cut with "...", and all of it is in the tooltip.
+2. Where the picture is a tab (a narrow panel), the planet picker stays in Stats, as before.
+3. Ship Parts, Facilities and Ground Parts keep their name and Save in *Finalize the Design* at the lower right, now on one row; Save goes under the name where there is no room.
+4. In Ships and Stations the state is at the left of the bar, then 3D Preview, Copy, the name and Save.
+5. The builder in the Ground Forces panel is the one of Ground Groups, so it has changed too. The missile designer, which has no tab, is as it was.
+
 ### Unit designer: the only part of a needed kind is added, and rivals of a single part are hidden (built, not played)
 
 2026-12-29, branch `feat/ground-design-obsolete-research`. [Which class needs what, and what hides what](design/ground-kit-templates.md#parts-that-a-class-needs), checked by `GroundDesignListTests`. The rules stand in the client (`GroundPartRules`) beside those of `GroundDesigner.Problem`, `GroundPropulsion.Problem` and `GroundFloating.Problem`: a change to what a unit needs goes in both.

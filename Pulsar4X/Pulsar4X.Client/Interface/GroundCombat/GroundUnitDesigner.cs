@@ -10,9 +10,9 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The designer of ground units (<see cref="GroundUnitDesignWindow"/>), laid out as the Ship Designer is: a bar with the name, what is wrong and the save
-/// button; the sidebar with the parts on offer, the inspected part and all the saved designs; the picture in the middle; and the design's own parts,
-/// its figures, the test fire and the check as tabs on the right. The hull of a vehicle is wrapped round its parts (<see cref="GroundHullEditor"/>).
+/// The designer of ground units (<see cref="GroundUnitDesignWindow"/>), laid out much as the Ship Designer is: the sidebar with the parts on offer, the inspected
+/// part and all the saved designs; the picture in the middle; and on the right the name, the save button, the world and what is wrong, over the design's own
+/// parts, its figures, the test fire and the check as tabs. The hull of a vehicle is wrapped round its parts (<see cref="GroundHullEditor"/>).
 /// The engine works it all out (<see cref="IGameClient.PreviewGroundDesign"/>); this only holds the list.
 /// </summary>
 internal sealed class GroundUnitDesigner
@@ -132,8 +132,6 @@ internal sealed class GroundUnitDesigner
             _against = (forces.Designs.FirstOrDefault(d => d.Id == "tank") ?? forces.Designs.FirstOrDefault(d => !d.Deleted && d.Species == "") ?? forces.Designs.First(d => !d.Deleted)).Id;
 
         Refresh(client, forces);
-        float wide = ImGui.GetContentRegionAvail().X;
-        DesignBar(client, forces, order, worlds: wide >= ThreePanels);
         if (_hull.JustPicked && (_hull.Picked?.Place.Component ?? _hull.Outside) is { Length: > 0 } picked)
             (_inspect, _showInspect) = (picked, true);
         _hull.JustPicked = false;
@@ -163,7 +161,9 @@ internal sealed class GroundUnitDesigner
             ImGui.EndChild();
             ImGui.SameLine();
         }
-        if (ImGui.BeginChild("ground-unit-right", new Vector2(0, room.Y), ImGuiChildFlags.Borders) && ImGui.BeginTabBar("##ground-unit-right-tabs", ImGuiTabBarFlags.FittingPolicyScroll))
+        ImGui.BeginGroup();
+        DesignBar(client, forces, order, worlds: middle && forces.Worlds.Count > 0);
+        if (ImGui.BeginChild("ground-unit-right", Vector2.Zero, ImGuiChildFlags.Borders) && ImGui.BeginTabBar("##ground-unit-right-tabs", ImGuiTabBarFlags.FittingPolicyScroll))
         {
             if (!sidebar)
             {
@@ -173,7 +173,7 @@ internal sealed class GroundUnitDesigner
             if (!middle)
                 Tab("View", () => Picture?.Draw(_shown!, _against, _hull, forces));
             Tab("Design", () => Design(forces));
-            Tab("Stats", () => Statistics(forces, worlds: wide < ThreePanels));
+            Tab("Stats", () => Statistics(forces, worlds: !middle));
             Tab("Test Fire", () =>
             {
                 if (!middle)
@@ -189,6 +189,7 @@ internal sealed class GroundUnitDesigner
             ImGui.EndTabBar();
         }
         ImGui.EndChild();
+        ImGui.EndGroup();
     }
 
     /// <summary>The figures of what is on the table now.</summary>
@@ -323,14 +324,26 @@ internal sealed class GroundUnitDesigner
 
     // ----- the bar -----
 
-    /// <summary>The name, what is wrong with the design or whether it is saved, the world that it is for, and the save button, in view whichever tab is open.</summary>
+    /// <summary>Over the tabs on the right, in view whichever is open: the name beside the save button, and under them the world that the design is for and what is wrong with it or whether it is saved.</summary>
     void DesignBar(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, bool worlds)
     {
+        const float save = 100, gap = 10;
         float width = ImGui.GetContentRegionAvail().X, h = Kit.BodyPx + 14, top = ImGui.GetCursorPosY(), inset = (h - ImGui.GetFrameHeight()) / 2;
-        const float save = 100, world = 210;
         ImGui.SetCursorPosY(top + inset);
-        NameField("##designer-name", MathF.Min(360, width * 0.35f));
-        ImGui.SameLine(0, 14);
+        NameField("##designer-name", MathF.Max(80, width - save - gap));
+        ItemDrawn?.Invoke("name-bar");
+        ImGui.SameLine(0, gap);
+        ImGui.SetCursorPosY(top);
+        SaveButton(client, forces, order, "bar", save, h);
+
+        top += h + 6;
+        if (worlds)
+        {
+            ImGui.SetCursorPosY(top + inset);
+            TargetWorld(forces, MathF.Min(210, width * 0.45f));
+            ItemDrawn?.Invoke("world");
+            ImGui.SameLine(0, gap);
+        }
         ImGui.SetCursorPosY(top);
 
         bool named = _name.Trim().Length > 0;
@@ -341,22 +354,13 @@ internal sealed class GroundUnitDesigner
             : (named ? "Unsaved design" : from.Length > 0 ? $"A copy of {from}: name it to save it" : "Name it to save it", Kit.Muted);
         if (_stats.Problem.Length == 0 && _stats.NeedsResearch.Length > 0 && same is not { Yours: false })
             (state, colour) = ($"{state}. {GroundDesignUi.TechOf(_stats.NeedsResearch)}", Kit.Warning);
-        float say = MathF.Max(40, ImGui.GetContentRegionAvail().X - save - 12 - (worlds ? world + 12 : 0));
+        float say = MathF.Max(40, ImGui.GetContentRegionAvail().X);
         var p = ImGui.GetCursorScreenPos();
         ImGui.Dummy(new Vector2(say, h));
-        Kit.Tip(_stats.Problem.Length > 0 ? _stats.Problem : _stats.NeedsResearch.Length > 0 ? _stats.NeedsResearch + " It can be saved now, and raised once that is researched." : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Under the name of a design of your own it replaces that one. Under a new name it is a new design. Stock designs are never changed.");
+        // There is not always room for all of it.
+        Kit.Tip(state + (state.EndsWith('.') ? "\n" : ".\n") + (_stats.Problem.Length > 0 ? "It cannot be saved like this: see Check." : _stats.NeedsResearch.Length > 0 ? _stats.NeedsResearch + " It can be saved now, and raised once that is researched." : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Under the name of a design of your own it replaces that one. Under a new name it is a new design. Stock designs are never changed."));
         ImGui.GetWindowDrawList().AddCircleFilled(p + new Vector2(5, h / 2), 4, Kit.U32(colour));
         Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) / 2), state, say - 16, colour);
-        ImGui.SameLine(0, 12);
-        if (worlds)
-        {
-            ImGui.SetCursorPosY(top + inset);
-            TargetWorld(forces, world);
-            ImGui.SameLine(0, 12);
-            ImGui.SetCursorPosY(top);
-        }
-        SaveButton(client, forces, order, "bar", save, h);
-        ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), top + h + 10));
     }
 
     void NameField(string id, float width)

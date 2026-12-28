@@ -121,9 +121,7 @@ public partial class ArmyTests
         void ClickSave()
         {
             screen.Frame(3);
-            // Down the card, till the button is met.
-            for (float y = 150; y < 400 && Get<bool>("_changed"); y += 8)
-                screen.Click(700, y);
+            screen.Click("group-save");
             Assert.That(Get<bool>("_changed"), Is.False);
         }
         Change("Strong patrol", "tank", 1);
