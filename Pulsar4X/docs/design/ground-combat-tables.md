@@ -104,7 +104,7 @@ tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, a
 skull, vests on chest and belly (one of them on the arms too), hard plates on the chest (the heaviest with plates on the arms), and guards and plates for the arms, hips and legs.
 
 **Armour on an area of the body.** A body plan cuts the body into areas (`Areas`). A human's, by height above the feet:
-head 1.64 to 1.80 m, face and neck with the top of the shoulders 1.42 to 1.64, chest 1.05 to 1.42, belly 0.95 to 1.05, arms 0.85 to 1.42, and legs with the hips below 0.95.
+head 1.68 to 1.80 m, face and neck with the top of the shoulders 1.42 to 1.68, chest 1.05 to 1.42, belly 0.95 to 1.05, arms 0.85 to 1.42, and legs with the hips below 0.95.
 An area is one or more stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
 back are chest and belly. Stretches begin and end at the body's `Stations`, because DamageSim3D armours whole facets. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
 without an area is on its zones over the whole length of the body, as a uniform is.

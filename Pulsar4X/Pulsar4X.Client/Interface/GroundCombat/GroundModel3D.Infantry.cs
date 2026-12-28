@@ -294,11 +294,11 @@ internal sealed partial class GroundModel3D
         }
         if (look.Head != SoldierGuard.None)
         {
-            // Lower behind than in front. One with plates is larger and has them on its brow and its sides.
+            // Lower behind than in front, and the front rim is up over the brow. One with plates is larger and has them on its brow and its sides.
             bool heavy = look.Head == SoldierGuard.Plate;
             float more = (heavy ? 0.01f : 0) + (look.Sealed ? 0.012f : 0);
-            soldier.Loft(cloth, Skull(1.668f, 0.1f + more, 0.127f + more, -0.006f, 0.24f), Skull(1.682f, 0.105f + more, 0.13f + more, -0.006f, 0.24f), Skull(1.735f, 0.1f + more, 0.122f + more, -0.004f, 0.14f), Skull(1.785f, 0.082f + more, 0.099f + more, -0.004f, 0.06f), Skull(1.82f + more, 0.052f + more, 0.064f + more, -0.004f), Skull(1.834f + more, 0.018f, 0.022f, -0.004f))
-                .Loft(GroundPaint.SideDark, Skull(1.66f, 0.101f + more, 0.128f + more, -0.006f, 0.24f), Skull(1.672f, 0.107f + more, 0.133f + more, -0.006f, 0.24f));
+            soldier.Loft(cloth, Skull(1.678f, 0.1f + more, 0.127f + more, -0.006f, 0.33f), Skull(1.692f, 0.105f + more, 0.13f + more, -0.006f, 0.33f), Skull(1.735f, 0.1f + more, 0.122f + more, -0.004f, 0.14f), Skull(1.785f, 0.082f + more, 0.099f + more, -0.004f, 0.06f), Skull(1.82f + more, 0.052f + more, 0.064f + more, -0.004f), Skull(1.834f + more, 0.018f, 0.022f, -0.004f))
+                .Loft(GroundPaint.SideDark, Skull(1.67f, 0.101f + more, 0.128f + more, -0.006f, 0.33f), Skull(1.682f, 0.107f + more, 0.133f + more, -0.006f, 0.33f));
             soldier.Limb(H(0.117f + more, 0, 1.735f), H(0.11f + more, 0, 1.768f), left, 0.018f, 0.01f, 0.015f, 0.01f, GroundPaint.Dark);
             foreach (int side in new[] { -1, 1 })
             {
@@ -310,7 +310,7 @@ internal sealed partial class GroundModel3D
                     soldier.Limb(H(-0.015f, side * (0.108f + more), 1.69f), H(-0.015f, side * (0.096f + more), 1.76f), ahead, 0.065f, 0.007f, 0.045f, 0.007f, GroundPaint.Metal);
             }
             if (heavy)
-                soldier.Loft(GroundPaint.Metal, Skull(1.695f, 0.078f, 0.05f, 0.09f, 0, 3), Skull(1.735f, 0.074f, 0.05f, 0.083f, 0, 3), Skull(1.765f, 0.05f, 0.04f, 0.072f, 0, 3));
+                soldier.Loft(GroundPaint.Metal, Skull(1.715f, 0.078f, 0.05f, 0.09f, 0, 3), Skull(1.75f, 0.074f, 0.05f, 0.083f, 0, 3), Skull(1.775f, 0.05f, 0.04f, 0.072f, 0, 3));
         }
         else if (!look.Sealed)
             // A cap with a peak.
