@@ -20,7 +20,7 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ### Sea transports that fetch an army and take it across (built, not played)
 
-2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Left out: computer factions do not order crossings, a flotilla takes one army at a time, going aboard and ashore takes no time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
+2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Going aboard and ashore takes hours, and computer factions invade over the sea, since `feat/sea-transport-ai-and-loading` (same day). Left out: a flotilla takes one army at a time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
 
 ### Vessels, hovercraft and swimming vehicles (built, not played)
 
@@ -250,6 +250,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### A battle of vessels at a shore can end without a shot, and those who were there first win
+
+Seen 2026-12-29, branch feat/sea-transport-ai-and-loading. Two patrol boats beside a flotilla of four gunboats and four landing ships, at the landing place in the west of Madagascar: nobody fires in two clashes, so the battle ends for the side that holds the objective, the two patrol boats, and the flotilla goes home. The clash map there is probably mostly land and the vessels do not see each other; not looked into. If it is always so, one boat turns back an invasion.
 
 ### DestructionPercentIsAFraction fails on the sphere hull
 

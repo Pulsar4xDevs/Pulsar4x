@@ -66,7 +66,7 @@ Code: `SeaTransports` (what fits, orders, going aboard and ashore, losses) and `
 
 A **flotilla** is an army of its own whose vehicles are all vessels or hovercraft, such as the stock *Transport flotilla* of four landing ships (120 seats, 160 t). An army ordered to a place that no land leads to
 gets the nearest free flotilla of its faction on the body that has room for it and can reach a shore where they meet. Both go there, the army goes aboard, is put ashore on the other side and marches on. The flotilla is
-free again there. Going aboard and ashore takes no time. The shores are those that get the army there soonest, with the time that the flotilla takes to come for it.
+free again there. The shores are those that get the army there soonest, with the time that the flotilla takes to come for it.
 
 Vessels raised at a colony that no water comes near (within 3 cells of the grid) are launched at the nearest shore of the largest sea. Earth HQ lies in the middle of the Sahara, so its flotillas start about 1600 km away, on the Atlantic.
 
@@ -78,16 +78,43 @@ Vessels raised at a colony that no water comes near (within 3 cells of the grid)
 - The weights are added up; how they share out over the decks is not looked at.
 - The flotilla's own soldiers keep their seats, and a vessel that cannot move takes nobody.
 
+**Going aboard and ashore** takes the same number of hours each, by `SeaTransports.BoardingTime` and the `Battle` rules:
+
+`hours = min(24, 2 + soldiers / (15 x vessels) + tonnes / (4 x vessels))`, rounded up to a whole minute.
+
+- `BoardingBaseHours` 2, `BoardingSoldiersPerVesselHour` 15, `BoardingTonnesPerVesselHour` 4, `MostBoardingHours` 24. Data without them, as in an older save, take no time.
+- Soldiers and tonnes are what the army needs of the flotilla, as above. The vessels are those that can move and have seats or a deck, counted anew each time: with vessels lost, landing takes longer.
+- With the four landing ships of a Transport flotilla: 30 soldiers 2.5 hours, 60 soldiers and a tank squad 9.2, a full load of 120 soldiers and 160 t 14.
+- It begins when both are at the shore. The end is saved (`SeaCrossing.Done`), and the flotilla has the interrupt for it.
+
+Nothing is half aboard. Until the time is up an army that goes aboard is wholly on the shore, and one that goes ashore wholly aboard. What breaks it off:
+
+| | While it goes aboard | While it goes ashore |
+|---|---|---|
+| Enemy at that place | Both are ordinary armies there and fight. Afterwards it begins afresh, if both are still fit for it | By an enemy flotilla: ours fights, the army stays aboard and shares its losses. After a victory it begins afresh, after a defeat the flotilla takes the army home. By any other enemy: the army is ashore at once and fights, the flotilla draws off |
+| Another goal for the army | Over the sea: the same flotilla goes on loading. Over land: the army marches there, and the flotilla is free | It sails there with the army aboard. A place that land leads to from this shore only changes the march afterwards |
+| *Cancel the crossing* | The army stays on the shore, the flotilla is free | There is none: send the army or the flotilla somewhere else |
+| Another order for the flotilla | It leaves. The army finds another flotilla or stays | It leaves with the army aboard, which then has no goal |
+| Disbanding | Either can be; the other one is free | Neither can be |
+| Storming of a colony there | The army takes part, the crossing is off | The army is ashore at once and takes part |
+
 **Orders.** With no flotilla free or none large enough the order is refused, and says what the army needs. Another order, *Cancel the crossing* or a disbanding frees the flotilla, which stops where it is. A flotilla that is
 sent elsewhere, beaten or lost before the army is aboard is replaced by another when there is one; otherwise the army stops and the log says so. By hand an army goes aboard a certain flotilla (*Embark on flotilla*), waits
 there for orders, and goes ashore where the flotilla lies within `ContactKm` of dry land (*Disembark*). An army that is still mustering looks for its flotilla when it is ready.
 
 **Battles.** An army that is aboard meets nobody: its flotilla does. After the battle it has lost the share of its soldiers that went down with the seats, and of its vehicles and guns that went down with the decks; with the last
-vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, the army goes ashore and fights there
+vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it: to its home, or, when that lies inland, to the shore where it was launched. There the army waits aboard for orders. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, the army goes ashore and fights there
 as in any battle, and the flotilla draws off.
 
-What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `ServesId`). An army aboard is still an army of its own, so wages and supplies count it once. Computer factions leave an army that crosses, and its
-flotilla, to finish that, and do not order crossings themselves.
+What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `ServesId`). An army aboard is still an army of its own, so wages and supplies count it once.
+
+**Computer factions** (`NpcGroundCombatAi`, tests in `NpcGroundCombatAiTests`) invade over the sea too. In the check of each day at war:
+
+- They look only when no hostile army threatens a colony of theirs on the body, and only at hostile colonies that no land leads to from where the army is: the three nearest that the army is strong enough for (1.25 times the hostile armies there).
+- The army is one that has nothing else to do, the strongest first. With hostile armies on the body one stays for each colony, as long as there is one to go. One crossing a body at a time.
+- For an army without a flotilla that has room for it they raise one, before the garrisons take the trained soldiers: of two landing ship squads, or as many as the army needs, up to four. The colony pays in people, goods and muster time, and has a month of the crew's wages to spare.
+- At most two flotillas a body, also counting those that muster, sail or fight. None while one musters, while one with room is only busy, or when no way over the sea leads from the colony's shore to a target. With two that are too small a free one is disbanded to make place.
+- Flotillas do not defend or attack colonies. A beaten one goes into service again when it is home, and an army left aboard without a goal is brought home, or put ashore where it is.
 
 ### What an army costs
 
