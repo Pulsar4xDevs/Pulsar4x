@@ -98,8 +98,12 @@ internal sealed partial class GroundCombatProjector
                     .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
                 string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
                     : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
+                    : FerryOf(entity, army, Place, rules, factionId) is { Length: > 0 } ferry ? ferry
                     : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
                     : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                bool afloat = SeaTransports.IsFlotilla(groups, data);
+                SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
+                var other = SeaTransports.PartnerOf(entity);
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     Counts(groups),
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
@@ -111,6 +115,12 @@ internal sealed partial class GroundCombatProjector
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
                     Progress = ProgressOf(army, system.StarSysDateTime, rules), Going = GoingOf(army),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
+                    DeckKg = room.DeckKg, SeaSeats = needs.Seats, SeaDeckKg = needs.DeckKg, FlotillaId = army.Crossing?.FlotillaId ?? -1, Aboard = army.Aboard, HasArmyAboard = SeaTransports.CargoOf(entity) != null,
+                    Ferry = other == null ? "" : army.Aboard ? $"Aboard {other.GetName(factionId)}" : army.Crossing != null ? army.Marching ? "" : "Waiting for sea transport"
+                        : $"{(SeaTransports.CargoOf(entity) != null ? "Ferrying" : "Fetching")} {other.GetName(factionId)}",
+                    NoLanding = army.Aboard && other != null ? SeaTransports.LandingRefusal(entity, system.StarSysDateTime, out _) ?? "" : "",
+                    Flotillas = afloat || army.Aboard ? Array.Empty<GroundFlotillaView>() : SeaTransports.FlotillasFor(entity)
+                        .Select(f => new GroundFlotillaView(f.Entity.Id, f.Entity.GetName(factionId), f.Room.Seats, f.Room.DeckKg, SeaTransports.Refusal(entity, f.Entity) ?? "")).ToList(),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
             }
@@ -168,7 +178,7 @@ internal sealed partial class GroundCombatProjector
                     Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? AirSpeedOf(d.PartsIn(data).ToList())
                         : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
-                    Seats = d.GearIn(data).Sum(c => c.Seats), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
+                    Seats = d.GearIn(data).Sum(c => c.Seats), DeckKg = d.GearIn(data).Sum(c => c.DeckKg), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
                     Locked = GroundDesigner.NotResearched(d, _game, factionId) ?? "",
                 }).ToList(),
             MarchKmPerDay = _game.GroundCombat.Rules.Battle?.MarchKmPerDay ?? 0, MountedMarchKmPerDay = _game.GroundCombat.Rules.Battle?.MountedMarchKmPerDay ?? 0,
@@ -179,6 +189,25 @@ internal sealed partial class GroundCombatProjector
     /// <summary>How fast an aircraft flies on Earth; one that cannot fly there, as fast as what lifts it is made for.</summary>
     double AirSpeedOf(List<Blueprints.GroundComponentBlueprint> parts)
         => GroundFlight.Rate(parts, _game.GroundCombat.Rules.Air, FlightWorld.Earth) is { Problem: "" } rating ? rating.SpeedMs : parts.Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs);
+
+    /// <summary>What an army and the flotilla that takes it across the sea are about, in words. Empty for one that has nothing to do with that.</summary>
+    static string FerryOf(Entity entity, ArmyDB army, Func<RoutePoint, string> place, Blueprints.GroundBattleRulesBlueprint rules, int factionId)
+    {
+        if (SeaTransports.PartnerOf(entity) is not { } other)
+            return "";
+        var its = other.Need<ArmyDB>();
+        var crossing = (army.Crossing ?? its.Crossing)!;
+        string name = other.GetName(factionId), there = crossing.Ashore.Count > 0 ? place(crossing.Ashore[^1]) : "";
+        string When(ArmyDB one) => FormattableString.Invariant($"{one.ArrivesAt(rules, RadiusM(BodyOf(entity)!)):yyyy-MM-dd HH:mm}");
+        if (crossing.Aboard)
+            return army.Aboard ? $"is aboard {name}" + (its.BattleId >= 0 ? ", which is fighting" : there == "" ? $" at {place(army.Route[^1])}, and waits for orders" : $", on its way to {there}, and goes ashore on {When(army)}")
+                : there == "" ? $"has {name} aboard" + (army.Marching ? $", and goes to {place(army.Route[^1])}, there on {When(army)}" : $" at {place(army.Route[^1])}")
+                : $"takes {name} across the sea, and puts it ashore on {When(army)}";
+        string goes = army.Marching ? $"there on {When(army)}" : "";
+        return army.Crossing == null ? $"goes to fetch {name} at {place(crossing.Meet)}, " + (army.Marching ? goes : $"and waits for it there")
+            : (army.Marching ? $"marches to the shore at {place(crossing.Meet)}, {goes}" : $"waits for sea transport at {place(crossing.Meet)}") + $"; {name} "
+                + (its.BattleId >= 0 ? "is fighting on the way there" : its.Marching ? $"comes there on {When(its)}" : "is there") + (there == "" ? "" : $" and takes it across, on its way to {there}");
+    }
 
     /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>
     static IReadOnlyList<GroundProgress> ProgressOf(ArmyDB army, DateTime now, Blueprints.GroundBattleRulesBlueprint rules)

@@ -169,6 +169,20 @@ internal sealed class GroundFormationBuilder
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
     }
 
+    /// <summary>What these units, so many of each design by id, have room for, in a sentence: soldiers in seats, and on vehicle decks vehicles and guns. Empty for nothing.</summary>
+    internal static string Carries(GroundForcesView forces, IEnumerable<KeyValuePair<string, long>> units)
+    {
+        var designs = units.Select(u => (Design: forces.Designs.FirstOrDefault(d => d.Id == u.Key), u.Value)).Where(u => u.Design != null).ToList();
+        long seats = designs.Sum(d => d.Value * d.Design!.Seats);
+        double deck = designs.Sum(d => d.Value * d.Design!.DeckKg);
+        return deck > 0 ? $"Takes across the sea: {(seats > 0 ? $"{seats:N0} soldiers in seats and " : "")}{GroundForcesWindow.Weight(deck)} of vehicles and guns on its vehicle decks."
+            : seats > 0 ? $"Has seats for {seats:N0} soldiers." : "";
+    }
+
+    /// <summary>The same for groups.</summary>
+    internal static string Carries(GroundForcesView forces, IEnumerable<(GroundGroupDesignView Group, long Count)> groups)
+        => Carries(forces, groups.SelectMany(g => g.Group.Units.Select(u => new KeyValuePair<string, long>(u.Key, u.Value * g.Count))));
+
     /// <summary>
     /// How a group of these units fares over the ground in a fight: a line on the one that holds it back most, and for a tooltip its speed on
     /// each ground, with who is slowest there. Null when the game data do not say how each of them goes.
@@ -233,6 +247,8 @@ internal sealed class GroundFormationBuilder
             var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
             if (marching.Count > 0)
                 Kit.Wrapped(MapTravel(forces, GroundMarch.Of(forces, marching)), Kit.Text, Kit.SmallPx);
+            if (Carries(forces, groups.Select(g => (g.Group!, g.Count))) is { Length: > 0 } carries)
+                Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
             if (number > most)
                 Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
         }
@@ -258,6 +274,8 @@ internal sealed class GroundFormationBuilder
                 Kit.Wrapped("It flies: it is raised at an airfield, needs nothing but aircraft in it, and marches with no army.", Kit.Text, Kit.SmallPx);
             else if (people + vehicles > 0)
                 Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);
+            if (Carries(forces, _parts.Select(p => new KeyValuePair<string, long>(p.Key, p.Value))) is { Length: > 0 } carries)
+                Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         }
         if (problem.Length == 0 && _name.Trim().Length == 0)
             problem = "Give it a name to save it.";

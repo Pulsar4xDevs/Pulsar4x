@@ -199,7 +199,10 @@ public sealed record SaveGroundFormationCommand(int TargetEntityId, GroundFormat
 /// <param name="Id">Of a <see cref="GroundGroupDesignView"/> or a <see cref="GroundFormationView"/>.</param>
 public sealed record DeleteGroundFormationCommand(int TargetEntityId, string Id) : GameCommand(TargetEntityId);
 
-/// <summary>Send an army over land to a colony on its body, one's own or another's. Targets the army.</summary>
+/// <summary>
+/// Send an army to a colony on its body, one's own or another's. Where only the sea leads there, a free flotilla of its faction with room for it
+/// fetches it and takes it across. Targets the army.
+/// </summary>
 public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);
 
 /// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
@@ -220,6 +223,13 @@ public sealed record BoardShipCommand(int TargetEntityId, int ShipId) : GameComm
 
 /// <summary>"Embark": an army goes aboard a ship of its faction that orbits the body it stands on. Targets the ship.</summary>
 public sealed record EmbarkArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes aboard a flotilla of its faction on the same body, at once or where the two meet at a shore, and stays there until it has orders. Targets the army.</summary>
+/// <param name="FlotillaId">Of <see cref="GroundArmyView.Flotillas"/>.</param>
+public sealed record BoardFlotillaCommand(int TargetEntityId, int FlotillaId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes ashore from its flotilla, or waits for it no longer, which frees the flotilla. Targets the army.</summary>
+public sealed record LeaveFlotillaCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
 /// <summary>"Land": landers bring all troops of a ship down to a quiet place on the body it orbits. Targets the ship.</summary>
 public sealed record LandTroopsCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
