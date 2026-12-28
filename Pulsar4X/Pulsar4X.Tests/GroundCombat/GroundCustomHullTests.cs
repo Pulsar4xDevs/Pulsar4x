@@ -134,6 +134,28 @@ public class GroundCustomHullTests
         Assert.That(Centre(carrier, "troop-bench").X, Is.LessThan(Centre(carrier, "carrier-engine").X), "they get out at the back");
     }
 
+    /// <summary>The slow way, which looks at every corner of every face for every cell, is what the figures of all designs were made with.</summary>
+    [Test]
+    public void WhatAHullShows_IsTheSame_AsWithEveryCellLookedAtFromAllCorners([Values("tank", "supply-truck", "fighter-jet", "attack-rotorcraft")] string vehicle)
+    {
+        var skin = GroundFlight.IsAircraft(_data.GroundDesigns[vehicle], _data) ? new GroundCustomHullSpec { Material = "steel", FrontMm = 1.2, SidesMm = 1.2, RearMm = 1.2, RoofMm = 1.2, BellyMm = 1.2 } : new();
+        var faces = GroundSceneBuilder.Build(Draft(skin, PartsOf(vehicle)), _data).Scene.Hull!.Faces!;
+        Vec3d x = new(1, 0, 0), y = new(0, 1, 0), z = new(0, 0, 1);
+        foreach (var (across, up) in new[] { (y, z), (x, z), (x, y), (new Vec3d(0.6, 0.8, 0), z) })
+        {
+            const int cells = 80;
+            var seen = faces.Select(f => f.CornersM.Select(p => new Vec2d(p.Dot(across), p.Dot(up))).ToArray()).ToList();
+            double minX = seen.Min(f => f.Min(p => p.X)), maxX = seen.Max(f => f.Max(p => p.X)), minY = seen.Min(f => f.Min(p => p.Y)), maxY = seen.Max(f => f.Max(p => p.Y));
+            int shown = Enumerable.Range(0, cells * cells).Count(i => seen.Any(f =>
+            {
+                double atX = minX + (maxX - minX) * (i % cells + 0.5) / cells, atY = minY + (maxY - minY) * (i / cells + 0.5) / cells;
+                var angles = f.Select(q => Math.Atan2(q.Y - atY, q.X - atX)).Order().ToList();
+                return angles.Skip(1).Zip(angles, (a, b) => a - b).Append(angles[0] + 2 * Math.PI - angles[^1]).Max() <= Math.PI;
+            }));
+            Assert.That(GroundAim.ShownM2(faces, across, up), Is.EqualTo((maxX - minX) * (maxY - minY) * shown / (cells * cells)));
+        }
+    }
+
     [Test]
     public void AnAircraft_HasItsWingsAndStoresBelow_AndItsRotorOnTop()
     {

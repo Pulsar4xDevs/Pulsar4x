@@ -163,7 +163,7 @@ public static class GroundDesigner
             return wrong;
         try
         {
-            GroundSceneBuilder.Build(design, data);
+            GroundSceneBuilder.Unhashed(design, data);
         }
         catch (ArgumentException e)
         {
@@ -319,7 +319,7 @@ public static class GroundDesigner
         GroundTarget? shape = null;
         try
         {
-            shape = GroundSceneBuilder.Build(design, data);
+            shape = GroundSceneBuilder.Unhashed(design, data);
         }
         catch (ArgumentException)
         {

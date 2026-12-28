@@ -53,6 +53,14 @@ public static class GroundSceneBuilder
     /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
     public static GroundTarget Build(GroundDesignBlueprint design, ModDataStore data)
     {
+        var target = Unhashed(design, data);
+        return target with { Scene = target.Scene with { SceneHash = Hash(target.Scene) }, SimpleScene = target.SimpleScene with { SceneHash = Hash(target.SimpleScene) } };
+    }
+
+    /// <summary>As <see cref="Build"/>, but the scenes have no hash, which takes longer than all the rest: to see whether a design can be built, and its shape.</summary>
+    /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
+    internal static GroundTarget Unhashed(GroundDesignBlueprint design, ModDataStore data)
+    {
         try
         {
             return design.Species != "" ? Person(design, data) : Vehicle(design, data);
@@ -243,10 +251,8 @@ public static class GroundSceneBuilder
             Modules = modules,
             Hull = shape,
         };
-        scene = scene with { SceneHash = Hash(scene) };
         // Simple reads slices only; it is not told of a ground unit, which it cannot stand up in 3D.
         var simple = new ShipScene(design.UniqueID, 1, "", scene.Materials, scene.Slices, CellHintM);
-        simple = simple with { SceneHash = Hash(simple) };
         return new GroundTarget(design.UniqueID, scene, simple, parts.ToDictionary(p => p.SlotId, p => p.Role), isPerson);
     }
 
