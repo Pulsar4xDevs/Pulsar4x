@@ -141,6 +141,25 @@ public enum GroundDrive
     Rocket,
 }
 
+/// <summary>How a component moves a unit, or holds it up in the air.</summary>
+public enum GroundMover
+{
+    /// <summary>Not at all, or as wheels and tracks do.</summary>
+    None,
+    Legs,
+    Boat,
+    HoverSkirt,
+    ThrustFans,
+    SwimDrive,
+    Wings,
+    Rotors,
+    FanPods,
+    FlappingWings,
+    Thrusters,
+    Propeller,
+    JetExhaust,
+}
+
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
@@ -174,6 +193,11 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     public GroundDrive Drive { get; init; }
+    public GroundMover Mover { get; init; }
+    /// <summary>For a gun: a machine gun beside the main gun of a vehicle.</summary>
+    public bool Secondary { get; init; }
+    /// <summary>For a shell of power armour: the ids of the areas of the body that it is on, each of which has one shell.</summary>
+    public IReadOnlyList<string> Covers { get; init; } = Array.Empty<string>();
     /// <summary>It moves a unit on water.</summary>
     public bool ForWater { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>

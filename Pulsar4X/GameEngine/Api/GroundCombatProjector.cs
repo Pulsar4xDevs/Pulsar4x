@@ -173,7 +173,7 @@ internal sealed partial class GroundCombatProjector
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { ForPowerArmour = GroundPowerArmour.Takes(c), Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
                     Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", OutOfSight = outOfSight.Contains(c.UniqueID), Obsolete = c.Obsolete, Drive = GroundPropulsion.DriveOf(c), ForWater = c.WaterPace > 0 || c.Propulsion == Blueprints.GroundPropulsionKind.ThrustFan, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
+                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", OutOfSight = outOfSight.Contains(c.UniqueID), Obsolete = c.Obsolete, Drive = GroundPropulsion.DriveOf(c), Mover = MoverOf(c), Secondary = c.Secondary, Covers = c.Kind == Blueprints.GroundComponentKind.PoweredShell ? c.Layers.Select(l => l.Area).Distinct().ToList() : Array.Empty<string>(), ForWater = c.WaterPace > 0 || c.Propulsion == Blueprints.GroundPropulsionKind.ThrustFan, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
@@ -498,4 +498,22 @@ internal sealed partial class GroundCombatProjector
             record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "")
             { BeamJ = (shot.Shot as BeamHit)?.EnergyJ ?? 0, FromAir = flight != null, FromOrbit = shooter == null };
     }
+
+    static GroundMover MoverOf(Blueprints.GroundComponentBlueprint c) => c.Lift switch
+    {
+        Blueprints.GroundLiftKind.Wings => GroundMover.Wings,
+        Blueprints.GroundLiftKind.Rotors => GroundMover.Rotors,
+        Blueprints.GroundLiftKind.FanPods => GroundMover.FanPods,
+        Blueprints.GroundLiftKind.FlappingWings => GroundMover.FlappingWings,
+        Blueprints.GroundLiftKind.Thrusters => GroundMover.Thrusters,
+        _ => c.Propulsion switch
+        {
+            Blueprints.GroundPropulsionKind.Propeller => GroundMover.Propeller,
+            Blueprints.GroundPropulsionKind.JetExhaust => GroundMover.JetExhaust,
+            Blueprints.GroundPropulsionKind.ThrustFan => GroundMover.ThrustFans,
+            Blueprints.GroundPropulsionKind.SwimDrive => GroundMover.SwimDrive,
+            _ => c.Kind != Blueprints.GroundComponentKind.RunningGear ? GroundMover.None : c.Legs > 0 ? GroundMover.Legs
+                : GroundFloating.IsBoat(new[] { c }) ? GroundMover.Boat : GroundFloating.Hovers(new[] { c }) ? GroundMover.HoverSkirt : GroundMover.None,
+        },
+    };
 }

@@ -43,11 +43,11 @@ public partial class ArmyTests
 
         screen.Click("create-new");
         screen.Click("new-Vehicle");
-        Assert.That((Field<string>(units, "_species"), Field<bool>(units, "_flies"), Parts().Count, Field<GroundHullEditor>(units, "_hull").On), Is.EqualTo(("", false, 0, true)));
-        Assert.That(Stats().Problem, Does.StartWith("Pick its components"));
+        Assert.That((Field<string>(units, "_species"), Field<bool>(units, "_flies"), string.Join(",", Parts()), Field<GroundHullEditor>(units, "_hull").On), Is.EqualTo(("", false, "crewman", true)), "there is only one kind of crew");
+        Assert.That(Stats().Problem, Does.StartWith("It needs a gun"));
         foreach (var (category, parts) in new[]
         {
-            ("Crew", new[] { "crewman", "crewman" }), ("Ground Engines", new[] { "combustion-engine" }), ("Running Gear", new[] { "tank-track", "tank-track" }), ("Guns", new[] { "autocannon-30mm" }), ("Ammunition", new[] { "shell-box-30mm-ap" }),
+            ("Crew", new[] { "crewman" }), ("Ground Engines", new[] { "combustion-engine" }), ("Running Gear", new[] { "tank-track", "tank-track" }), ("Guns", new[] { "autocannon-30mm" }), ("Ammunition", new[] { "shell-box-30mm-ap" }),
         })
         {
             PickCategory(screen, category);
@@ -108,7 +108,7 @@ public partial class ArmyTests
         Assert.That(screen.Items.Keys, Does.Contain("add-swept-wing").And.Not.Contain("add-tank-track"));
         foreach (string part in new[] { "swept-wing", "swept-wing" })
             screen.Click("add-" + part);
-        foreach (var (category, part) in new[] { ("Crew", "crewman"), ("Air Engines", "jet-engine"), ("Propellers & Exhausts", "jet-exhaust"), ("Equipment", "recon-camera-suite") })
+        foreach (var (category, part) in new[] { ("Air Engines", "jet-engine"), ("Propellers & Exhausts", "jet-exhaust"), ("Equipment", "recon-camera-suite") })
         {
             PickCategory(screen, category);
             screen.Click("add-" + part);

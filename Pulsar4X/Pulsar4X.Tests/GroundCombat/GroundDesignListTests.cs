@@ -367,4 +367,147 @@ public class GroundDesignListTests
             panel.SetActive(false);
         }
     }
+
+    /// <summary>The unit designer on the screen, with what is on its table.</summary>
+    sealed class Table : IDisposable
+    {
+        public readonly HeadlessClient Screen;
+        static GroundUnitDesigner Designer => GroundUnitDesignWindow.GetInstance().DesignerForTest;
+
+        public Table(Player player, string design)
+        {
+            Screen = new HeadlessClient(player.Game, player.Id);
+            FunctionBar.GetInstance().SetActive();
+            Open(design);
+        }
+
+        T Field<T>(string name) => (T)typeof(GroundUnitDesigner).GetField(name, HeadlessClient.Any)!.GetValue(Designer)!;
+        public List<string> Parts => Field<List<string>>("_parts");
+        public GroundDesignStats Stats => Field<GroundDesignStats>("_stats");
+        public string[] Listed => Screen.Items.Keys.Where(k => k.StartsWith("part-") && k != "part-search").Select(k => k["part-".Length..]).ToArray();
+
+        public void Open(string design)
+        {
+            GroundForcesSource.Refresh();
+            DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, design);
+            Screen.Frame(3);
+        }
+
+        public void New(string kind)
+        {
+            GroundForcesSource.Refresh();
+            Screen.Frame(3);
+            Screen.Click("create-new");
+            Screen.Click("new-" + kind);
+        }
+
+        public void Category(string title)
+        {
+            Screen.Click("category");
+            Screen.Click("category-" + title);
+        }
+
+        public void Add(string category, string part)
+        {
+            Category(category);
+            Screen.Click("add-" + part);
+        }
+
+        public void Dispose()
+        {
+            DesignPanel.GetInstance().CloseDesigner();
+            DesignPanel.GetInstance().SetActive(false);
+            Screen.Dispose();
+        }
+    }
+
+    [Test]
+    public void TheOnlyPartOfAKindThatAClassNeeds_IsAddedByItself_AlsoBeforeItsResearch()
+    {
+        using var player = Start(EarlyTech);
+        // Now the exoskeleton can be researched, and nothing else of power armour is in sight.
+        player.Knows.IncrementTechLevel("tech-industry-basics");
+        using var table = new Table(player, "rifle-soldier");
+        table.New("Power Armour");
+        Assert.That(table.Parts, Is.EquivalentTo(new[] { "exoskeleton-frame", "suit-battery", "light-servos" }));
+        Assert.That(table.Stats.NeedsResearch, Does.Contain("Requires Powered Exoskeletons"));
+        // The gun of a vehicle needs a mount, of which there is one.
+        table.Add("Weapons", "coaxial-machine-gun");
+        Assert.That(table.Parts, Does.Contain("light-weapon-mount"));
+        Assert.That((table.Stats.Problem, table.Stats.NeedsResearch != ""), Is.EqualTo(("", true)), "it can be saved, and waits for research");
+        // What is taken off stays off, until it is needed anew.
+        table.Screen.Click("remove-light-weapon-mount");
+        table.Screen.Click("remove-exoskeleton-frame");
+        Assert.That(table.Parts, Does.Not.Contain("light-weapon-mount").And.Not.Contain("exoskeleton-frame"));
+        table.Screen.Click("remove-coaxial-machine-gun");
+        table.Add("Weapons", "coaxial-machine-gun");
+        Assert.That(table.Parts, Does.Contain("light-weapon-mount").And.Not.Contain("exoskeleton-frame"));
+
+        // With power armour in sight there are two of each, and the player chooses.
+        player.Knows.IncrementTechLevel("tech-powered-exoskeleton");
+        table.New("Power Armour");
+        Assert.That(table.Parts, Is.Empty);
+        // The class changes, and there is only one kind of crew. Two or more weapons: none is added.
+        table.New("Vehicle");
+        Assert.That(table.Parts, Is.EqualTo(new[] { "crewman" }));
+        table.New("Soldier");
+        Assert.That(table.Parts, Is.Empty);
+        // A design that is opened stays as it was saved.
+        table.Open("supply-truck");
+        Assert.That(table.Parts, Is.EquivalentTo(player.Game.StartingGameData.GroundDesigns["supply-truck"].Components));
+    }
+
+    [Test]
+    public void APartThatNeedsAnother_BringsItAlong_WhenThereIsOnlyOne()
+    {
+        using var player = Start(WarpTech);
+        using var table = new Table(player, "rifle-soldier");
+        table.New("Aircraft");
+        Assert.That(table.Parts, Is.EqualTo(new[] { "crewman" }));
+        table.Add("Lift", "main-rotor");
+        Assert.That(table.Parts, Is.EquivalentTo(new[] { "crewman", "main-rotor", "turboshaft-engine" }));
+        table.New("Vehicle");
+        table.Add("Running Gear", "hover-skirt");
+        Assert.That(table.Parts, Is.EquivalentTo(new[] { "crewman", "hover-skirt", "thrust-fans" }), "there are several engines for it");
+    }
+
+    [Test]
+    public void WhatThereCanBeOnlyOneOf_HidesTheOthers_UntilItIsTakenOff()
+    {
+        using var player = Start(WarpTech);
+        using var table = new Table(player, "rifle-soldier");
+        table.Category("Weapons");
+        Assert.That(table.Listed, Is.EqualTo(new[] { "rifle" }));
+        table.Screen.Click("add-rifle");
+        Assert.That(table.Parts, Does.Not.Contain("rifle"), "the button takes it off");
+        Assert.That(table.Listed, Is.SupersetOf(new[] { "rifle", "light-machine-gun" }));
+        table.Screen.Click("add-light-machine-gun");
+        Assert.That(table.Listed, Is.EqualTo(new[] { "light-machine-gun" }));
+        // Armour is worn in layers, so all of it stays.
+        table.Category("Worn Armour");
+        Assert.That(table.Listed, Is.SupersetOf(new[] { "helmet", "heavy-helmet", "chest-plates", "rifle-plates" }));
+
+        // A main gun, and a machine gun beside it.
+        table.Open("tank");
+        table.Category("Guns");
+        Assert.That(table.Listed, Is.EquivalentTo(new[] { "tank-gun-75mm", "coaxial-machine-gun" }));
+        table.Screen.Click("remove-tank-gun-75mm");
+        Assert.That(table.Listed, Is.SupersetOf(new[] { "tank-gun-75mm", "autocannon-30mm", "coaxial-machine-gun" }));
+
+        // Each kind of part of power armour, and shells by where they are.
+        table.Open("light-exoskeleton");
+        foreach (string category in new[] { "Frame", "Power Pack", "Actuators" })
+        {
+            table.Category(category);
+            Assert.That(table.Listed, Has.Length.EqualTo(1), category);
+        }
+        Assert.That(table.Parts, Does.Contain("exoskeleton-plates"));
+        table.Category("Shell");
+        Assert.That(table.Listed, Does.Contain("exoskeleton-plates").And.Contain("steel-limbs-shell").And.Not.Contain("steel-torso-shell").And.Not.Contain("steel-helmet-shell"));
+
+        // An aircraft has several guns.
+        table.Open("attack-jet");
+        table.Category("Guns");
+        Assert.That(table.Listed, Is.SupersetOf(new[] { "aircraft-cannon-30mm", "rocket-pod", "bomb-rack" }));
+    }
 }
