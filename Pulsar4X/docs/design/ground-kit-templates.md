@@ -177,9 +177,9 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 
 | Fitting | Parts | Settings |
 |---|---|---|
-| `fitting-track` | heavy tracks, light track | count, width, road wheel size |
+| `fitting-track` | heavy tracks, light track | 2 to 12 road wheels, width, road wheel size |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
-| `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; blade length; thrust |
+| `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; blade length and 2 to 6 blades; thrust |
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
@@ -187,14 +187,22 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
 | `fitting-armour` | helmets, vests, plates and guards | thickness |
 
-**Pairs.** A track is always on both sides. One has 5 road wheels a side, and each further one adds a wheel to both, up to 8 with 12 wheels: longer, heavier, and with less pressure on the ground.
-The two of the stock vehicles are one pair with 6 wheels, just as heavy as their two tracks were. A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
+**Pairs.** A track is always on both sides, and there is one of it among the components for each road wheel on a side, from 2 (`Pair.Least`) to 12 (`Most`): longer, heavier, and with less pressure on the ground.
+It comes with the 6 of the stock vehicles (`OldPair`), just as heavy as their two tracks were. With axles too, as on a half-track, these are in front and the tracks behind them. A gun wheel is a pair as well, and a second one a second pair. An axle goes across the vehicle and has two wheels.
 
 **Ground pressure** (`GroundGoing.PressureOf`) is weight over what tracks and tyres stand on, against the usual for its kind (`Clash.Mobility.*.PressureKPa`: that of the stock tank and supply truck, which go as they did). On ground that
 gives way (`Clash.SoftGround`, and `SoftWoods`) more of it is slower and less is faster, between `LeastPressureShare` and `MostPressureShare`, in clashes and on the march. A gun without an engine takes no notice of it.
 
 **Designs from before.** Where `Fittings` is null, in an older save or profile, each component counts by itself, and the unit is and fights as it was. When such a design is opened in the designer, or comes from
 the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): 1 or 2 become the pair of 6 wheels, 3 or 4 the one of 8, and two gun wheels one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
+For a time the shortest track had 5 road wheels and was among the components once. Saves from then get 4 more of it (`GroundFittings.Recounted`), and so do designs in a profile that do not say `CountsRoadWheels`: every design keeps its length.
+
+**Blades.** Against the usual 4, a rotor with `n` of them lifts `(n/4)^0.4` as much, weighs `0.6 + 0.4 n/4`, has `0.8 + 0.2 n/4` of the hit points, and is `(n/4)^0.1` slower. The damage engine has one plate for all the blades.
+
+**The picture.** `GroundDesignPreview.Parts` has the parts as they are adjusted, and `GroundDesignViewer` draws each with the figure that `GroundModel3D.Fittings.cs` makes from its measures: every road wheel, blade, seat
+and shell, so that a slider shows at once. Tracks, wheels, what looks out of the roof and smoke dischargers are outside the hull and nothing hits them there: the damage engine has them where the layout puts them. Belts show fewer
+rounds than there are, and crates one for each 100 supply points, 8 at the most. A wing has its real shape in the cutaway; from outside it is the block that is shot at. Worn armour is the plates of the damage engine: thicker is
+another colour and a thicker section. A thermal channel is a second, red lens. A radar goes by its name (`IsRadar`).
 
 ## Technology for the rest
 
@@ -221,7 +229,7 @@ factions: they do not see them, and `GroundDesigner.Problem` refuses a unit with
 it can go back on the sliders.
 
 When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
-from when there were only weapons. Those it has stay as they were saved. Its stock weapons and engines get the template and values that the mods have for them
+from when there were only weapons. Those it has stay as they were saved, but for a fitting that has more settings now or a shorter track. Its stock weapons and engines get the template and values that the mods have for them
 now, and keep every figure they were saved with.
 
 ## The Design screen
@@ -256,5 +264,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

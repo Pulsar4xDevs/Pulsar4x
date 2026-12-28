@@ -44,8 +44,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 
     Game? _game;
     string _engine = "";
-    string _species = "";
-    List<string> _parts = new(), _ammoPicked = new();
+    /// <summary>The design that is shown.</summary>
+    GroundDesignSpec? _spec;
     GroundCustomHullSpec? _customHull;
     /// <summary>The middle of the custom hull that is shown, from where its places are counted: the picture stays where it is when that moves.</summary>
     Vector3 _middle;
@@ -70,6 +70,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     // The model that is drawn, with its gear or without, and the colours of its places and materials.
     ReplayModel3D? _bare;
     bool _bareGear;
+    /// <summary>Of the gear on the outside of the hull, by its slots, what is on the side that is cut away: it goes with its armour.</summary>
+    string _gone = "";
     DamageReplay? _drawn;
     List<string> _places = new(), _materials = new();
 
@@ -96,13 +98,13 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             return;
         _forces = forces;
         string engine = game.Settings.DamageEngineId ?? "";
-        if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor)
-            || !GroundCustomHullSpec.Same(_customHull, spec.CustomHull))
+        // It looks the same on every world.
+        if (_game != game || _engine != engine || _spec == null || !GroundUnitDesigner.Same(_spec with { World = spec.World }, spec))
         {
             // The parts of a vehicle are what is to be seen.
             if (_customHull == null && spec.CustomHull != null && Looks == Look.Outside)
                 Looks = Look.Cutaway;
-            (_game, _engine, _species, _parts, _ammoPicked, _customHull) = (game, engine, spec.Species, spec.Components.ToList(), spec.AmmoPickedFor.ToList(), spec.CustomHull);
+            (_game, _engine, _spec, _customHull) = (game, engine, spec, spec.CustomHull);
             var design = game.GroundCombat.Draft(spec);
             _preview = game.GroundCombat.Preview(design, out _problem);
             var middle = design.CustomHull is { MiddleM: var m } ? new Vector3((float)m[0], (float)m[1], (float)m[2]) : Vector3.Zero;
@@ -194,9 +196,10 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         var replay = _shot?.Shot.Result.Replay;
         var model = replay?.Model ?? shown.Model;
-        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear)
+        var gone = Looks == Look.Cutaway && CutPlane(shown) is var cut ? shown.Gear.Where(g => OnTheOutside(shown, g) != null && Plane.DotCoordinate(cut, V((g.Min + g.Max) * 0.5)) > 0).Select(g => g.SlotId).ToHashSet() : new();
+        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _gone != string.Join(' ', gone))
         {
-            (_bare, _bareGear) = (model, _gear);
+            (_bare, _bareGear, _gone) = (model, _gear, string.Join(' ', gone));
             _figures.Clear();
             // Colours by what a part is for: an engine calls crew, limbs and tracks all structure.
             var parts = model.Modules.Select(m => m.Category != "Structure" || !shown.Target.Roles.TryGetValue(m.SlotId, out var role) ? m : m with
@@ -207,7 +210,10 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                     GroundPartRole.Mobility => shown.Target.IsPerson ? "FuelTank" : "Other", _ => "Cargo",
                 },
             });
-            var withGear = model with { Modules = (_gear ? parts.Concat(WithFigures(shown, model)) : parts).ToList() };
+            var withGear = model with { Modules = (_gear ? parts.Concat(WithFigures(shown, model, gone)) : parts).ToList() };
+            // A rotor has its real blades then, and not the bar that the damage engine has for them. Nothing is drawn of a bulkhead here.
+            if (_gear && shown.Parts.Values.Any(p => p.Blades > 0))
+                withGear = withGear with { Plates = model.Plates.Select(p => p.Name.Contains("rotor blade ") ? p with { Bulkhead = true } : p).ToList() };
             _drawn = replay?.Model != null ? replay with { Model = withGear } : DesignModel3D.ReplayOf(withGear);
             _places = shown.Plates.Where((_, i) => !model.Plates[i].Bulkhead).Select(p => p.Place).Distinct().ToList();
             _materials = model.Plates.Where(p => !p.Bulkhead).Select(p => p.MaterialKey).Distinct().ToList();
@@ -216,17 +222,19 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     }
 
     /// <summary>The figure of a weapon or engine, from the one maker that the kit designer has too, or null for a part with no template.</summary>
-    GroundModel3D? FigureOf(string component)
-        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.FirstOrDefault(t => t.Id == part.Template) is { } template
-            && GroundPartShape.Of(template, part.TemplateValues, part.SizeM) is { } shape ? GroundModel3D.MakePart(shape) : null;
+    GroundModel3D? FigureOf(string component) => ShapeOf(component) is { } shape ? GroundModel3D.MakePart(shape) : null;
+
+    GroundPartShape? ShapeOf(string component)
+        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.FirstOrDefault(t => t.Id == part.Template) is { } template ? GroundPartShape.Of(template, part.TemplateValues, part.SizeM) : null;
 
     /// <summary>
     /// Finds the figure of each weapon and engine, and puts it where that is. The gear of the preview, in which a guessed barrel gives way to the
     /// figure of its gun: only the room that it takes is left of that, so that all of it comes into the picture.
     /// </summary>
-    List<ReplayModule3D> WithFigures(GroundDesignPreview shown, ReplayModel3D model)
+    /// <param name="gone">What is not to be seen.</param>
+    List<ReplayModule3D> WithFigures(GroundDesignPreview shown, ReplayModel3D model, HashSet<string> gone)
     {
-        var gear = shown.Gear.ToList();
+        var gear = shown.Gear.Where(g => !gone.Contains(g.SlotId)).ToList();
         void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at)
         {
             Vector3 low = new(float.MaxValue), high = new(float.MinValue);
@@ -252,7 +260,44 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         foreach (var slot in shown.Target.Scene.Modules!)
             if (model.Modules.FirstOrDefault(m => m.SlotId == slot.SlotId) is { } part && FigureOf(slot.DesignId) is { } figure)
                 Put(slot.SlotId, "gear." + slot.SlotId, figure, v => v, V((part.Min + part.Max) * 0.5));
+        foreach (var (slot, part) in shown.Parts)
+            if (model.Modules.FirstOrDefault(m => m.SlotId == slot) is { } module && FittedFigureOf(shown, part, module, gear.FirstOrDefault(g => g.SlotId == "gear." + slot)) is var (fitted, at))
+                Put(slot, "gear." + slot, fitted, v => v, at);
+        foreach (var room in gear.ToList())
+            if (OnTheOutside(shown, room) is { } part)
+                Put(room.SlotId, room.SlotId, GroundModel3D.MakeDischargers(V(room.Max - room.Min), part.SelfSmokeCharges, room.Min.Y + room.Max.Y < 0 ? -1 : 1), v => v, V((room.Min + room.Max) * 0.5));
         return gear;
+    }
+
+    /// <summary>The part on the outside of the hull that gear is of, or null.</summary>
+    static GroundComponentBlueprint? OnTheOutside(GroundDesignPreview shown, ReplayModule3D gear)
+        => shown.Parts.Values.FirstOrDefault(p => p.Outside && gear.SlotId.StartsWith($"gear.{p.UniqueID}."));
+
+    /// <summary>The figure of a part that is adjusted on the unit, as it is on this one, and where its middle goes. Null for any other part, which is drawn as its plain block.</summary>
+    /// <param name="room">What the preview has for it outside the hull, or null.</param>
+    (GroundModel3D Figure, Vector3 At)? FittedFigureOf(GroundDesignPreview shown, GroundComponentBlueprint part, ReplayModule3D module, ReplayModule3D? room)
+    {
+        Vector3 at = V((module.Min + module.Max) * 0.5), size = V(module.Max - module.Min), outside = room == null ? default : V((room.Min + room.Max) * 0.5), across = room == null ? default : V(room.Max - room.Min);
+        int left = at.Y < 0 ? -1 : 1;
+        (float, float)? roof = room == null ? null : ((float)room.Min.Z - at.Z, (float)room.Max.Z - at.Z);
+        // Of a weapon that drops or launches it, ammunition has the look.
+        GroundPartShape? Launcher() => shown.Parts.Values.Where(p => p.Kind == GroundComponentKind.Gun && p.AlsoFires.Prepend(p.Round).Contains(part.Round)).Select(p => ShapeOf(p.UniqueID)).FirstOrDefault(s => s?.Kind is GroundPartForm.Launcher or GroundPartForm.Rack or GroundPartForm.Pod);
+        return part switch
+        {
+            { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left), outside),
+            { Kind: GroundComponentKind.RunningGear, Wheels: 1, WheelWideM: > 0 } when room != null => (GroundModel3D.MakeAxle(across.Y, (float)part.WheelM, (float)part.WheelWideM), outside),
+            { Kind: GroundComponentKind.RunningGear, Wheels: 1 } when room != null => (GroundModel3D.MakeWheel((float)part.WheelM, across.Y, left), outside),
+            { Lift: GroundLiftKind.Wings } => (GroundModel3D.MakeWing(size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),
+            { Lift: GroundLiftKind.Rotors } when room != null => (GroundModel3D.MakeRotor(size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 4, outside.Z - at.Z), at),
+            { Lift: GroundLiftKind.Thrusters } => (GroundModel3D.MakeThruster(size), at),
+            { Seats: > 0 } => (GroundModel3D.MakeBench(size, part.Seats, left), at),
+            { Kind: GroundComponentKind.Ammunition, Rounds: > 0 } => Launcher() is { } weapon ? (GroundModel3D.MakeStores(size, weapon, Math.Min(part.Rounds, 40)), at)
+                : part.Rounds > 40 ? (GroundModel3D.MakeBelts(size, Math.Clamp((int)MathF.Round(6 * MathF.Sqrt(part.Rounds / 100f)), 4, 24)), at) : (GroundModel3D.MakeShells(size, part.Rounds), at),
+            { SupplyPoints: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.SupplyPoints / 100), 1, 8)), at),
+            { RepairSkill: > 0 } => (GroundModel3D.MakeRecoveryRig(size, roof), at),
+            { SpotsShare: > 1 } => (GroundModel3D.MakeOptics(size, roof, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
+            _ => null,
+        };
     }
 
     /// <summary>The thickness, mm of steel, from which the armour is drawn in the last colour. Always the same, so that two designs can be compared.</summary>
@@ -297,10 +342,10 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         var model = replay.Model!;
         bool person = shown.Target.IsPerson;
         // A change of a part leaves the view as it is; another body or hull is looked at afresh.
-        // A custom hull grows and shrinks all the time, so only when it no longer suits the picture. So is a picture of another shape, as while the window is laid out.
+        // A custom hull and what a soldier carries grow and shrink all the time, so only when they no longer suit the picture. So is a picture of another shape, as while the window is laid out.
         var (min, max) = XRayRenderer.Bounds(model);
         float across = (max - min).Length(), shape = size.X / size.Y;
-        if (_framed is not { } framed || (framed.Person, framed.CustomHull) != (person, _customHull != null) || shape / framed.Shape is < 0.97f or > 1.15f || (_customHull == null ? framed.SizeM != across : _drag == null && across / framed.SizeM is < 0.7f or > 1.4f))
+        if (_framed is not { } framed || (framed.Person, framed.CustomHull) != (person, _customHull != null) || shape / framed.Shape is < 0.97f or > 1.15f || (_customHull == null && !person ? framed.SizeM != across : _drag == null && across / framed.SizeM is < 0.7f or > 1.4f))
         {
             _framed = (person, _customHull != null, across, shape);
             Frame(model, person, size);
@@ -444,8 +489,26 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             float into = MathF.Max(low.X, MathF.Max(low.Y, low.Z)), outOf = MathF.Min(high.X, MathF.Min(high.Y, high.Z));
             if (into <= outOf && outOf > 0 && into < nearest)
                 (found, nearest) = (part.SlotId, into);
+            // Also where its figure reaches out of its place in the hull: a track, a barrel, the blades of a rotor.
+            foreach (var t in _figures.GetValueOrDefault(part.SlotId) ?? Array.Empty<XRayRenderer.ModuleTri>())
+                if (Meets(eye, ray, t) is { } far && far < nearest)
+                    (found, nearest) = (part.SlotId, far);
         }
         return found;
+    }
+
+    /// <summary>How far along a ray a triangle is, or null where it misses it.</summary>
+    static float? Meets(Vector3 eye, Vector3 ray, XRayRenderer.ModuleTri t)
+    {
+        Vector3 ab = t.B - t.A, ac = t.C - t.A, p = Vector3.Cross(ray, ac);
+        float det = Vector3.Dot(ab, p);
+        if (MathF.Abs(det) < 1e-9f)
+            return null;
+        var from = eye - t.A;
+        float u = Vector3.Dot(from, p) / det;
+        var q = Vector3.Cross(from, ab);
+        float v = Vector3.Dot(ray, q) / det, far = Vector3.Dot(ac, q) / det;
+        return u >= 0 && v >= 0 && u + v <= 1 && far > 0 ? far : null;
     }
 
     void DrawArrows(List<(Vector3 Axis, string Name, Vector2 From, Vector2 To, Vector2 PerMetre)> arrows, GroundHullEditor hull)
@@ -599,7 +662,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         if (_game == null || !_game.StartingGameData.GroundDesigns.TryGetValue(_against, out var other))
             return null;
-        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1) { AmmoPickedFor = _ammoPicked, CustomHull = _customHull });
+        var mine = _game.GroundCombat.Draft(_spec! with { Name = "", Members = 1 });
         var (shooter, target) = _way == 0 ? (other, mine) : (mine, other);
         return (target, _game.GroundCombat.RoundsOf(shooter));
     }

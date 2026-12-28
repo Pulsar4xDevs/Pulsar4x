@@ -232,6 +232,11 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCombatTestStartTests.AClashIsThereToPlayBack...` stop at "the second armies have come". Half an hour after the start of Ground Combat Test, `NpcGroundCombatAi` (since f2f7afaf9) gives the Dune Reserve on its way to the battle a new order, and it never joins the battle. The AI looks only at colonies and at armies that are in no battle, so how a clash goes has no part in it. Not run on an older commit.
 
 
+### A half-track drives by its heaviest running gear
+
+2026-12-28, job ground-combat-tweakable-3d-parts. A track can have 2 road wheels a side now, and with an axle too the wheels are in front of the tracks. `GroundGoing.MobilityOf` takes the kind of the heaviest running gear, tracks or wheels, and never `GroundMobility.HalfTrack`, which only a component can name. To give such a unit that kind is a rule for battles, which that job was not to change.
+
+
 ### The Ground Unit Designer has no fixed hulls: what that left
 
 2026-12-28, job ground-combat-unit-designer-overhaul. Every vehicle and aircraft gets a hull wrapped round its parts, and the game data have eight basic designs, eight groups and six formations ([ground-combat-tables.md](design/ground-combat-tables.md#hulls)). The twelve Hull components and the designs, groups and formations that are gone were taken out of `groundCombat.json`; `RetiredRoster` in the tests has the like of them for the rules that the basic ones do not touch (lasers, medics, towed guns, rotors, thrusters).

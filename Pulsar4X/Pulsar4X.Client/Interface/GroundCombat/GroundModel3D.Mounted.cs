@@ -50,9 +50,8 @@ internal sealed partial class GroundModel3D
     };
 
     /// <summary>A round body, closed at both ends, that may be narrower at one of them.</summary>
-    GroundModel3D Round(Vector3 from, Vector3 to, float radius, float radiusTo, GroundPaint paint, GroundPaint? ends = null)
+    GroundModel3D Round(Vector3 from, Vector3 to, float radius, float radiusTo, GroundPaint paint, GroundPaint? ends = null, int sides = 12)
     {
-        const int sides = 12;
         var way = Vector3.Normalize(to - from);
         var across = Vector3.Normalize(Vector3.Cross(MathF.Abs(way.Z) > 0.9f ? Vector3.UnitX : Vector3.UnitZ, way));
         var up = Vector3.Cross(way, across);
@@ -162,9 +161,9 @@ internal sealed partial class GroundModel3D
     }
 
     /// <summary>A missile, bomb or rocket with its tail at a point.</summary>
-    void Munition(GroundPartShape shape, Vector3 tail)
+    void Munition(float length, float thick, float fins, Vector3 tail)
     {
-        float length = shape.BarrelM, half = shape.BarrelThickM / 2, fin = 0.7071f * shape.FinsM / 2;
+        float half = thick / 2, fin = 0.7071f * fins / 2;
         Vector3 At(float x) => tail + new Vector3(x, 0, 0);
         Round(At(0.04f * length), At(length - 4 * half), half, GroundPaint.Side).Round(At(length - 4 * half), At(length - 1.6f * half), half, 0.7f * half, GroundPaint.SideDark)
             .Round(At(length - 1.6f * half), At(length), 0.7f * half, 0.2f * half, GroundPaint.Metal).Round(At(0), At(0.04f * length), 0.7f * half, GroundPaint.Dark);
@@ -211,7 +210,7 @@ internal sealed partial class GroundModel3D
         {
             int row = i / across, inRow = Math.Min(across, shape.Number - row * across);
             float y = (i % across - (inRow - 1) / 2f) * apart, z = -MathF.Max(shape.BarrelThickM / 2, 0.36f * shape.FinsM) - 0.015f - row * apart;
-            Munition(shape, new(-half.X, y, z));
+            Munition(shape.BarrelM, shape.BarrelThickM, shape.FinsM, new(-half.X, y, z));
             // What holds it, from the rack or from the one above.
             Box(new(-half.X + 0.25f * shape.BarrelM, y - 0.03f, z + 0.4f * shape.BarrelThickM), new(beam, y + 0.03f, row == 0 ? 0.6f * half.Z : z + apart - 0.4f * shape.BarrelThickM), GroundPaint.Dark);
         }

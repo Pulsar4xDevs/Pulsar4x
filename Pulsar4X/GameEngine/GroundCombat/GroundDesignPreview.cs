@@ -65,12 +65,31 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         var model = exact ?? DesignModel3D.From(target.Scene);
         return new GroundDesignPreview(target, model, PlatesOf(model, target, design, data, exact != null), GearOf(design, target, data), exact != null, problem)
         {
+            Parts = target.IsPerson ? new Dictionary<string, GroundComponentBlueprint>() : FittedIn(design, target, data),
             Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
         };
     }
 
     /// <summary>The weapon that a soldier holds, by its id; empty for none, and for a vehicle, whose weapons are among the parts of its scene.</summary>
     public string Weapon { get; private init; } = "";
+
+    /// <summary>The parts of a vehicle as they are adjusted for it, by the slot of each in its scene, and by their own ids those on the outside of its hull.</summary>
+    public IReadOnlyDictionary<string, GroundComponentBlueprint> Parts { get; private init; } = new Dictionary<string, GroundComponentBlueprint>();
+
+    static Dictionary<string, GroundComponentBlueprint> FittedIn(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
+    {
+        var parts = design.GearIn(data).DistinctBy(p => p.UniqueID).ToDictionary(p => p.UniqueID);
+        var fitted = target.Scene.Modules!.ToDictionary(m => m.SlotId, m => parts[m.DesignId]);
+        foreach (var part in parts.Values.Where(p => p.Outside))
+            fitted[part.UniqueID] = part;
+        return fitted;
+    }
+
+    /// <summary>It is seen as an antenna. No figure of it says that, only its name.</summary>
+    public static bool IsRadar(GroundComponentBlueprint part) => part.Name.Contains("radar", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Between the hull and the wheels or tracks beside it.</summary>
+    internal const double BesideM = 0.05;
 
     /// <summary>What each plate is. The layers behind an outer plate are those that a line straight in from its middle goes through.</summary>
     static List<GroundPlateInfo> PlatesOf(ReplayModel3D model, GroundTarget target, GroundDesignBlueprint design, ModDataStore data, bool exact)
@@ -122,8 +141,8 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     public static string MaterialName(string key) => MaterialKeys.Parse(key).Id.Replace('-', ' ');
 
     /// <summary>
-    /// The barrels of a vehicle's guns, forward from where each gun was placed, its wheels and tracks where they show, and what a soldier holds: the weapon at the right shoulder and
-    /// the ammunition at the belt, and equipment on the chest or the back. Their sizes are guesses from calibre and weight.
+    /// The barrels of a vehicle's guns, forward from where each gun was placed, the room of its wheels and tracks beside the hull and of all else that shows outside, and what a soldier
+    /// holds: the weapon at the right shoulder and the ammunition at the belt, and equipment on the chest or the back. Their sizes are guesses from calibre and weight.
     /// </summary>
     static List<ReplayModule3D> GearOf(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
     {
@@ -144,14 +163,16 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         if (!target.IsPerson)
         {
             Vec3d forward = new(1, 0, 0), across = new(0, 1, 0);
-            double floor = target.Scene.Hull!.Faces is { } faces ? faces.SelectMany(f => f.CornersM).Min(c => c.Z) : -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
+            var corners = target.Scene.Hull!.Faces?.SelectMany(f => f.CornersM).ToList();
+            double floor = corners?.Min(c => c.Z) ?? -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
+            var blocks = design.PartsIn(data).Select(p => p.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).ToList();
+            bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             foreach (var slot in target.Scene.Modules!)
             {
                 var part = parts.First(p => p.UniqueID == slot.DesignId);
                 var volume = target.Scene.Geometry3D!.Modules.First(m => m.SlotId == slot.SlotId);
                 if (part.Kind == GroundComponentKind.RunningGear)
                 {
-                    // Wheels a little out of the sides, down to the ground: a row under a long track with its belt round them, two on an axle.
                     var (at, half) = (volume.CenterM, volume.HalfExtentsM);
                     if (part.Wheels > 0)
                     {
@@ -175,6 +196,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                     }
                     continue;
                 }
+                OverTheRoof(slot.SlotId, part, volume.CenterM, volume.HalfExtentsM);
                 if (part is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
                     continue;
                 // Bombs and missiles hang under an aircraft: there is no barrel.
@@ -185,31 +207,55 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 double length = Math.Max((gun.Indirect ? 25 : 40) * calibre, target.Scene.Hull!.Stations[^1].XM + 15 * calibre - breech);
                 Add(slot.SlotId, gun.Name + ", barrel", "Other",Solid(SolidForm.Cylinder, new Vec3d(breech + length / 2, volume.CenterM.Y, volume.CenterM.Z), forward, length, 1.7 * calibre, 1.7 * calibre));
             }
+            foreach (var part in parts.Where(p => p.Outside && p.SelfSmokeCharges > 0).DistinctBy(p => p.UniqueID))
+                OnTheSides(part);
             return gear;
 
-            // As many as the part says. A track has them on the ground, a sprocket in front and an idler behind them higher up, and its belt over and under them.
+            // Beside the hull, down to the ground: a wheel at each end of an axle, or a track, which goes as high as its part does in the hull, but in proportion to its wheels.
             void Wheels(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
             {
-                double ground = floor - 0.15, body = target.Scene.Hull!.Stations.Max(s => s.HalfWidthM), radius = part.WheelM / 2;
+                double ground = floor - 0.15, wheel = part.WheelM;
                 bool axle = GroundHullLayout.IsAxle(part), track = part.Wheels > 1;
-                double wide = axle ? part.WheelWideM : 2 * half.Y;
-                foreach (int left in axle ? new[] { 1, -1 } : new[] { Math.Sign(at.Y) })
+                double wide = axle ? part.WheelWideM : 2 * half.Y, top = ground + (track ? Math.Clamp(at.Z + half.Z - ground, 1.27 * wheel, 1.9 * wheel) : wheel), middle = (ground + top) / 2;
+                Add(slot, track ? $"{part.Name}: {part.Wheels} road wheels" : part.Name, "Other", (axle ? new[] { 1, -1 } : new[] { at.Y < 0 ? -1 : 1 }).Select(left =>
                 {
-                    // Out of the side far enough to be seen.
-                    double y = left * (Math.Max(body, axle ? 0 : Math.Abs(at.Y) + half.Y) + (track ? 0.05 : 0.6 * wide) - wide / 2);
-                    if (!track)
-                    {
-                        Add($"{slot}.{left}", part.Name, "Other", Solid(SolidForm.Cylinder, new Vec3d(at.X, y, ground + radius), across, wide, 2 * radius, 2 * radius));
-                        continue;
-                    }
-                    double end = 0.8 * radius, top = Math.Max(at.Z + half.Z, ground + 2 * radius + 0.1), reach = half.X - 2 * end - 0.05;
-                    var solids = Enumerable.Range(0, part.Wheels).Select(i => Solid(SolidForm.Cylinder, new Vec3d(at.X + reach * (1 - 2.0 * i / (part.Wheels - 1)), y, ground + radius), across, wide, 2 * radius, 2 * radius)).ToList();
-                    foreach (double x in new[] { half.X - end, end - half.X })
-                        solids.Add(Solid(SolidForm.Cylinder, new Vec3d(at.X + x, y, top - end), across, wide, 2 * end, 2 * end));
-                    solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, ground), forward, 2 * reach, wide, 0.06));
-                    solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, top), forward, 2 * (half.X - end), wide, 0.06));
-                    Add($"{slot}.{left}", $"{part.Name}: {part.Wheels} road wheels", "Other", solids.ToArray());
+                    double y = left * (SideOf(left, top) + BesideM + wide / 2);
+                    return track ? Solid(SolidForm.Column, new Vec3d(at.X, y, middle), forward, 2 * half.X, wide, top - ground) : Solid(SolidForm.Cylinder, new Vec3d(at.X, y, middle), across, wide, wheel, wheel);
+                }).ToArray());
+            }
+
+            // How far the hull goes out to one side, where it is no higher than this.
+            double SideOf(int left, double top) => corners?.Where(c => c.Z <= top).Max(c => left * c.Y) ?? target.Scene.Hull!.Stations.Max(s => s.HalfWidthM);
+
+            // The top of the hull over a place in it.
+            double? RoofOver(Vec3d at) => blocks.Where(b => at.X > b.Levels[^1].RearM && at.X < b.Levels[^1].FrontM && Math.Abs(at.Y - b.CentreYM) < b.Levels[^1].HalfWidthM).Select(b => (double?)b.Levels[^1].ZM).Max();
+
+            // What looks or reaches out of the roof, and a rotor turning over it.
+            void OverTheRoof(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
+            {
+                if (part.Lift == GroundLiftKind.Rotors && part.BladeM > 0)
+                {
+                    // Its housing ends where the plate over it does.
+                    double hub = at.Z + half.Z + (design.CustomHull is { Spec: var s } ? s.ClearanceM + s.RoofMm / 1000 : 0) + 0.06 + 0.05 * part.BladeM;
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, hub - 0.05), forward, 2 * part.BladeM, 2 * part.BladeM, 0.1));
                 }
+                else if (!flies && part.Lift == GroundLiftKind.None && (part.RepairSkill > 0 || part.SpotsShare > 1) && RoofOver(at) is { } roof)
+                {
+                    double high = (part.RepairSkill > 0 ? 1.1 : IsRadar(part) ? 1.8 : 0.9) * part.SizeM[2];
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(at.X, at.Y, roof + high / 2), forward, part.SizeM[0], part.SizeM[1], high));
+                }
+            }
+
+            // On both sides of the turret, or of the hull, near the front of its top.
+            void OnTheSides(GroundComponentBlueprint part)
+            {
+                if ((blocks.FirstOrDefault(b => b.Name == "turret") ?? blocks.FirstOrDefault()) is not { } block)
+                    return;
+                var (under, over) = (block.Levels[^2], block.Levels[^1]);
+                double z = Math.Max(over.ZM - 0.22, (under.ZM + over.ZM) / 2), t = (z - under.ZM) / (over.ZM - under.ZM), halfWidth = under.HalfWidthM + t * (over.HalfWidthM - under.HalfWidthM), front = under.FrontM + t * (over.FrontM - under.FrontM);
+                double length = Math.Min(part.SizeM[0] * Math.Max(1, part.SelfSmokeCharges), front - under.RearM);
+                foreach (int left in new[] { 1, -1 })
+                    Add($"{part.UniqueID}.{left}", part.Name, "Other", Solid(SolidForm.Column, new Vec3d(front - 0.1 - length / 2, block.CentreYM + left * (halfWidth + part.SizeM[1] / 2), z), forward, length, part.SizeM[1], part.SizeM[2]));
             }
         }
 
