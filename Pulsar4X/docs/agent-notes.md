@@ -251,6 +251,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### The ground-attack missile misses from many colony sites
+
+2026-12-29, job coastal-colonies. The last predicted miss of the QA ground-attack missile (`MissileGuidanceDB.GroundMissM`, limit 6 m in `GroundAttackMissileTests`) depends on where on Earth the target stands. With `OrbitalStrikeQaStart`'s target placed at other sites, all else equal: 1.8 m at 11.40 S 54.69 W, 1.2 m at 18.39 N 105.86 E, 1.0 m at 19.67 N 73.62 E, 15.5 m at 2.96 S 79.79 W, 124 m at 8.35 N 50.26 E, 136 m at 13.49 S 24.89 E, 306 m at 16.50 S 39.86 E (a shore), 215 km at 18.39 N 53.45 E. In every miss `BrakeDone` was still false on the last tick seen, so the terminal reserve may never have corrected; but it was false in the 1.0 m hit too. Cause not found. Moving the target about 10 m from the first site (both angles rounded to four decimals) already gives 11 m. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` passed because its seed put the colony at the first site; since colonies are placed on ocean shores it stands at the 306 m one, and the test fails. Either mend the guidance, or keep the QA colony at exactly -11.404576686097364, -54.693446726881604 (a `ColonySites.Place` at the start of `OrbitalStrikeQaStart.Apply`; 1.8 m when probed so).
+
 ### DestructionPercentIsAFraction fails on the sphere hull
 
 Seen 2026-12-29, job ground-tech-tree. `ComponentShapeTests.DestructionPercentIsAFraction`: the hit points to kill of the `hull-sphere` template are `Max(1, Floor([Mass] / 1000))`, which gives 4, and the test wants a share from 0 to 1. That job did not touch the template or the test; not run on the commit before.
