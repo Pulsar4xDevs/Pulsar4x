@@ -30,7 +30,14 @@ public enum GameEventType
     SmLog,              // SM action log lines (the backlog on connect, then singles); payload carries SmLog
     SmFactionOverviews, // SM snapshots ONLY (never a live session): every faction's funds, research and designs; payload carries FactionOverviews
     CommsChanged,    // the faction's officer comms or tutorial state changed; payload carries Comms
+    CaughtUp,        // persistent clock: what happened to the faction while nobody played it, once after joining; payload carries CatchUp
 }
+
+/// <summary>
+/// What a faction missed while nobody played it: the game time that passed and how many of its own log events of each type
+/// (engine names) there were. The events themselves are in the log backlog, from <see cref="From"/> on.
+/// </summary>
+public sealed record CatchUpSummary(DateTime From, DateTime To, IReadOnlyDictionary<string, int> EventCounts);
 
 /// <summary>
 /// One entry of the faction's game log (the engine's <c>EventManager</c> stream, faction-filtered).
@@ -86,4 +93,5 @@ public sealed record GameEventEnvelope(
     SmVoteStatus? SmVote = null,
     IReadOnlyList<SmLogEntry>? SmLog = null,
     IReadOnlyList<FactionOverview>? FactionOverviews = null,
-    CommsSnapshot? Comms = null);
+    CommsSnapshot? Comms = null,
+    CatchUpSummary? CatchUp = null);

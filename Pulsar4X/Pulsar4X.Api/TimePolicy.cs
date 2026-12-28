@@ -151,6 +151,15 @@ public sealed record TimePolicy
     /// <summary>Null = the clock runs freely (the default). Set = simultaneous turns: the clock is held between chunks.</summary>
     public ChunkSchedule? Chunks { get; init; }
 
+    /// <summary>
+    /// Set = the persistent clock: game seconds that pass each real second, day and night, whoever is connected. No player starts,
+    /// stops, steps or changes it, the host's own faction included; that and this setting belong to the server's operator (the admin
+    /// channel). Event halts are only logged. Game time does not pass while the server is down. Null (the default) = off.
+    /// </summary>
+    public double? RealtimeRate { get; init; }
+
+    public const double MinRealtimeRate = 1, MaxRealtimeRate = 7 * 24 * 60 * 60;
+
     /// <summary>Whether non-host players may pause the shared clock.</summary>
     public bool GuestsMayPause { get; init; } = true;
 
@@ -173,6 +182,12 @@ public sealed record TimePolicy
             if (Chunks.Validate() is { } chunkWhy) return chunkWhy;
             if (Chunks.OnEvent == ChunkEventBehaviour.PauseUntilReadyOrTimeout && MaxPauseRealMinutes == null)
                 return "Pausing on events during a chunk needs a max pause time, so an absent player cannot hold it forever.";
+        }
+        if (RealtimeRate is { } rate)
+        {
+            if (!(rate >= MinRealtimeRate && rate <= MaxRealtimeRate))
+                return $"The persistent clock runs {MinRealtimeRate} to {MaxRealtimeRate} game seconds each real second.";
+            if (Chunks != null) return "The persistent clock and scheduled chunks cannot be combined.";
         }
         if (!System.Enum.IsDefined(Trigger)) return "Unknown halt trigger.";
         if (Version != CurrentVersion) return $"Unsupported time policy version {Version}.";

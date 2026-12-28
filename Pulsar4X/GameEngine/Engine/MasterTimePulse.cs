@@ -134,8 +134,56 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         public DateTime? RunUntil { get; set; }
 
+        /// <summary>
+        /// The persistent clock: game seconds per real second, or 0 for the ordinary clock, which advances one
+        /// <see cref="Ticklength"/> per tick however long that took. Set by the server from the time policy. Not saved.
+        /// </summary>
+        [JsonIgnore]
+        public double RealtimeRate
+        {
+            get => _realtimeRate;
+            internal set { _realtimeMark = RealtimeSource.GetTimestamp(); _realtimeRate = value; }
+        }
+        private double _realtimeRate;
+        private long _realtimeMark;   // the real time up to which game time has been given
+
+        [JsonIgnore]
+        internal TimeProvider RealtimeSource { get; set; } = TimeProvider.System;
+
+        /// <summary>The persistent clock steps at most this often: every step refreshes every connected client.</summary>
+        internal static readonly TimeSpan RealtimeStep = TimeSpan.FromSeconds(1);
+
+        /// <summary>After a longer hold-up (a slow step, the machine asleep) only this much is made up in one step.</summary>
+        internal static readonly TimeSpan MaxRealtimeStep = TimeSpan.FromSeconds(10);
+
+        // Whole game seconds only; what is left over stays owed, so the rate is kept over time.
+        private DateTime NextRealtimeTarget()
+        {
+            long now = RealtimeSource.GetTimestamp();
+            var owed = RealtimeSource.GetElapsedTime(_realtimeMark, now);
+            if (owed < RealtimeStep) return GameGlobalDateTime;
+            if (owed > MaxRealtimeStep)
+            {
+                _realtimeMark = now;
+                return GameGlobalDateTime.AddSeconds(Math.Floor(MaxRealtimeStep.TotalSeconds * _realtimeRate));
+            }
+            double gameSeconds = Math.Floor(owed.TotalSeconds * _realtimeRate);
+            _realtimeMark += (long)(gameSeconds / _realtimeRate * RealtimeSource.TimestampFrequency);
+            return GameGlobalDateTime.AddSeconds(gameSeconds);
+        }
+
+        // Held for each step, and by whatever else must not meet one half done.
+        private readonly object _stepGate = new();
+
+        /// <summary>Runs <paramref name="work"/> on this thread while no step is in progress, whether the clock runs or not.</summary>
+        internal void BetweenSteps(Action work)
+        {
+            lock (_stepGate) work();
+        }
+
         private DateTime NextTarget()
         {
+            if (_realtimeRate > 0) return NextRealtimeTarget();
             var next = GameGlobalDateTime + EffectiveTicklength;
             return RunUntil is { } until && next > until ? until : next;
         }
@@ -327,6 +375,7 @@ namespace Pulsar4X.Engine
             _timeSimulationCts = new CancellationTokenSource();
             LastFault = null;
             ClearPauseReasons();
+            _realtimeMark = RealtimeSource.GetTimestamp();   // the time the clock stood still is not made up
             _timeSimulationTask = Task.Run(() => SimulateTimeAsync(_timeSimulationCts.Token), _timeSimulationCts.Token);
             NotifyWhenStopped(_timeSimulationTask);
         }
@@ -456,9 +505,12 @@ namespace Pulsar4X.Engine
             {
                 _subpulseStopwatch.Start();
                 var stepStart = GameGlobalDateTime;
-                if (!AdvanceOneStep(targetDateTime))
-                    break;
-                _game?.Autosaver.OnStepCompleted(stepStart);   // between steps: the rotating autosave (cheap unless one is due)
+                lock (_stepGate)
+                {
+                    if (!AdvanceOneStep(targetDateTime))
+                        break;
+                    _game?.Autosaver.OnStepCompleted(stepStart);   // between steps: the rotating autosave (cheap unless one is due)
+                }
 
                 LastSubtickTime = _subpulseStopwatch.Elapsed;
                 _subpulseStopwatch.Reset();

@@ -18,6 +18,8 @@ namespace Pulsar4X.Tests
         private DateTimeOffset _now = new(2050, 6, 1, 12, 0, 0, TimeSpan.Zero);
         private readonly List<ManualTimer> _timers = new();
         public override DateTimeOffset GetUtcNow() => _now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _now.Ticks;
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             var t = new ManualTimer(callback, state, _now + dueTime);

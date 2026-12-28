@@ -188,6 +188,11 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public DateTime? NextChunkUtc { get; set; }
 
+        /// <summary>Persistent clock: the game date up to which each human faction was last played, to tell a returning player what they
+        /// missed. Kept up to date while they are connected, so a crash loses nothing the save does not.</summary>
+        [JsonProperty]
+        public System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> LastPlayed { get; set; } = new();
+
         /// <summary>How many connected players must agree before the host may enter Space Master on a hosted game. Saved with
         /// the game like <see cref="TimePolicy"/>; the default (no vote) is the behaviour from before it existed.</summary>
         [JsonProperty]
@@ -236,6 +241,7 @@ namespace Pulsar4X.Engine
         /// </summary>
         internal bool PolicyAllowsHalt(int factionId, Pulsar4X.Events.EventType type)
         {
+            if (TimePulse.RealtimeRate > 0) return false;   // the persistent clock stops for nobody's events
             switch (TimePolicy.Trigger)
             {
                 case Pulsar4X.Api.HaltTrigger.Host:

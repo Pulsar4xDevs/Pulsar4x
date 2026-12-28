@@ -125,6 +125,7 @@ namespace Pulsar4X.Engine.Api
             _game.TimePulse.HaltHandler = null;
             lock (_chunkLock) { _chunkTimer?.Dispose(); _chunkTimer = null; }
             _game.TimePulse.RunUntil = null;
+            _game.TimePulse.RealtimeRate = 0;
             _game.Events.Unsubscribe(EventType.ResearchCompleted, _onResearchCompleted);
             _game.Events.Unsubscribe(EventType.ObsoleteDesignRemoved, _onResearchCompleted);
             lock (_sinkLock)
@@ -184,7 +185,7 @@ namespace Pulsar4X.Engine.Api
             {
                 StrictNewtonian = _game.Settings.StrictNewtonion,
                 UseRelativeVelocity = _game.Settings.UseRelativeVelocity,
-            }) with { ControlsClock = IsHost(session) };
+            }) with { ControlsClock = IsHost(session) && !RealtimeRefuses(session) };
         }
 
         /// <summary>True only for a session this server issued, bound to the faction it was issued for.</summary>
@@ -385,6 +386,8 @@ namespace Pulsar4X.Engine.Api
             if (command.Policy is null) return CommandResult.Reject("No policy given.");
             if (command.Policy.Validate() is { } why) return CommandResult.Reject(why);
             var previous = _game.TimePolicy;
+            if (command.Policy.RealtimeRate != previous.RealtimeRate && !IsOperator(session))
+                return CommandResult.Reject("Only the server's operator can change the persistent clock.");
             _game.TimePolicy = command.Policy;
             OnTimePolicyChanged(previous, command.Policy);
             var evt = new GameEventEnvelope(GameEventType.TimePolicyChanged, Policy: command.Policy);
@@ -398,6 +401,8 @@ namespace Pulsar4X.Engine.Api
         {
             if (!Equals(previous.Chunks, current.Chunks))
                 ApplyChunkPolicy(current.Chunks);
+            if (previous.RealtimeRate != current.RealtimeRate)
+                ApplyRealtimeRate(current.RealtimeRate);
             if (_slowed)
             {
                 if (current.Response != HaltResponse.Slowdown) EndSlowdown(clearReasons: true);
@@ -432,11 +437,12 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>
         /// Starts the chunk scheduler for a game whose policy has chunks: holds the clock, sets the next start if there is none,
-        /// and catches up on chunks missed while the host was down (per the policy). Call once after the policy is set.
-        /// Safe to call when the policy has no chunks.
+        /// and catches up on chunks missed while the host was down (per the policy). A policy with the persistent clock starts that.
+        /// Call once after the policy is set. Safe to call when the policy has neither.
         /// </summary>
         public void StartScheduler()
         {
+            if (_game.TimePolicy.RealtimeRate is { } rate) ApplyRealtimeRate(rate);
             if (_game.TimePolicy.Chunks == null) return;
             HoldClockForChunks();
             ProcessDueChunks();
@@ -870,7 +876,7 @@ namespace Pulsar4X.Engine.Api
 
         public void SetTimeControl(PlayerSession session, TimeControlRequest request)
         {
-            if (request is null || !IsValidSession(session)) return;
+            if (request is null || !IsValidSession(session) || RealtimeRefuses(session)) return;
             bool host = IsHost(session);
             if (request.Action == TimeControlAction.ReadyToResume)
             {
@@ -956,6 +962,7 @@ namespace Pulsar4X.Engine.Api
         private void OnGlobalDateChanged()
         {
             ServiceSmSnapshotWaiters();   // an Observe snapshot waits for this step boundary
+            NoteWhoPlays();
             var time = new GameEventEnvelope(GameEventType.TimeChanged, Time: _projector.ProjectTime());
             // A ship whose damage engine state goes on with game time (a fire aboard, a hull venting) is brought up to now
             // before its faction's ships are pushed (DamageService.BringUpToDate).
@@ -1632,11 +1639,13 @@ namespace Pulsar4X.Engine.Api
                     _handlers.Add((msg, handler));
                 }
 
+                var missed = server.BuildCatchUp(session.FactionId);   // before we count as playing
                 lock (server._sinkLock) server._subscriptions.Add(this);
 
                 // Prime the new subscriber with its starting state (time + faction + known systems +
                 // fleets + the game-log backlog).
                 server.PushInitialState(session, _sink);
+                if (missed != null) _sink(new GameEventEnvelope(GameEventType.CaughtUp, CatchUp: missed));
 
                 // Bridge the game-log stream (EventManager) after the backlog push, so an event
                 // can't land in both. The sync-state bridges above are upserts, so their
