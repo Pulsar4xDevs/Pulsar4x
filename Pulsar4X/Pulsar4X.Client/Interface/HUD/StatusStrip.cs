@@ -507,7 +507,8 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Only conditions the player can act on: jobs short of an input, empty posts, colonies or ships short of power,
-        /// colonies short of food or water, idle labs, ships without a captain, funds below zero.
+        /// colonies short of food or water, idle labs, ships without a captain, funds below zero, and officers' messages
+        /// marked NeedsYou that are not yet acknowledged.
         /// </summary>
         private static List<Alert> Alerts(IClientGalaxy galaxy)
         {
@@ -560,6 +561,14 @@ namespace Pulsar4X.Client
                 alerts.Add(new Alert(Kit.Glyph.Rocket, Kit.Warning, Count(noCaptain, "ship", "ships") + " without a captain", "Fleets", () => FleetWindow.GetInstance().OrderShip(captainFirst!.Value)));
             if (idleLabs > 0)
                 alerts.Add(new Alert(Kit.Glyph.Flask, Kit.Warning, Count(idleLabs, "lab", "labs") + " with nothing queued", "Research", () => ResearchWindow.GetInstance().SetActive(true)));
+            // An officer's message that needs the player (a storage warning) stays here until it is acknowledged.
+            foreach (var message in galaxy.Comms.Messages)
+            {
+                if (!message.NeedsYou || message.Dismissed)
+                    continue;
+                int id = message.Id;
+                alerts.Add(new Alert(Kit.Glyph.Warning, Kit.Warning, message.Title, "Officer Comms", () => OfficerCommsWindow.GetInstance().OpenMessage(id)));
+            }
             return alerts;
 
             static string Count(int n, string one, string many) => n == 1 ? "1 " + one : $"{n} {many}";

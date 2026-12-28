@@ -65,6 +65,11 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public double MonthPeopleDays { get; internal set; }
         /// <summary>Last month's average water per person a day, kg; satisfaction and leaving read it.</summary>
         [JsonProperty] public double WaterPerPersonMonth { get; internal set; } = ColonyNeeds.WaterPerPersonPerDay;
+        /// <summary>
+        /// The player paused the colony's farms (SetFarmsPausedCommand): they grow no food, take no water or power and spread
+        /// no fertiliser until resumed. One switch for the colony, as the food cap and the farms' output are the colony's.
+        /// </summary>
+        [JsonProperty] public bool FarmsPaused { get; internal set; }
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -80,6 +85,7 @@ namespace Pulsar4X.Colonies
             SpiceMet = db.SpiceMet;
             WaterPerPerson = db.WaterPerPerson; MonthWaterKg = db.MonthWaterKg; MonthPeopleDays = db.MonthPeopleDays;
             WaterPerPersonMonth = db.WaterPerPersonMonth;
+            FarmsPaused = db.FarmsPaused;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -346,28 +352,37 @@ namespace Pulsar4X.Colonies
                 return;
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
-            // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
-            // and treatment plants recover it, all inside the day like the farms.
-            WaterSector.SourceDays(colony, days, out double spare);
-            // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
-            AirSeparation.RunDays(colony, days);
-            FarmDays(colony, days);
-
             long people = NavalAcademyCourse.PopulationOf(info);
             double needFood = people * FoodPerPersonPerDay * days;
             double comfort = people * WaterPerPersonPerDay * days;
-            double gotFood = Draw(colony, FoodId, needFood);
-            double gotWater = Draw(colony, WaterId, comfort);
-            // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
-            if (gotWater + 0.5 >= comfort)
-                gotWater += Math.Min(spare, people * (WaterMostPerPerson - WaterPerPersonPerDay) * days);
+            double gotFood = 0;
+            double gotWater = 0;
+            // Day by day, also when the hotloop runs for several (a Background system runs it every 10 days): a colony's
+            // store need only hold a day or two of water when its pumps and treatment plants work every day.
+            for (int day = 0; day < days; day++)
+            {
+                // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
+                // and treatment plants recover it, all inside the day like the farms.
+                WaterSector.SourceDays(colony, 1, out double spare);
+                // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
+                AirSeparation.RunDays(colony, 1);
+                FarmDays(colony, 1);
+
+                gotFood += Draw(colony, FoodId, people * FoodPerPersonPerDay);
+                double dayComfort = people * WaterPerPersonPerDay;
+                double dayWater = Draw(colony, WaterId, dayComfort);
+                // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
+                if (dayWater + 0.5 >= dayComfort)
+                    dayWater += Math.Min(spare, people * (WaterMostPerPerson - WaterPerPersonPerDay));
+                gotWater += dayWater;
+                // Most of the water people use comes back as waste water, on every world.
+                WaterSector.AddWaste(colony, dayWater * WaterSector.DrinkingWasteShare);
+                WaterSector.TreatDays(colony, 1);
+            }
             double perPerson = people > 0 ? gotWater / (people * (double)days) : WaterPerPersonPerDay;
             db.WaterPerPerson = perPerson;
             db.MonthWaterKg += gotWater;
             db.MonthPeopleDays += people * (double)days;
-            // Most of the water people use comes back as waste water, on every world.
-            WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
-            WaterSector.TreatDays(colony, days);
             // Scrap and residue above their warehouse cap go to the colony's dumps (industry progression plan §4.2).
             Pulsar4X.Industry.Dumps.RunDay(colony);
             Pulsar4X.GroundCombat.GroundTraining.RunDays(colony, days);
@@ -636,6 +651,8 @@ namespace Pulsar4X.Colonies
                 if (line.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(agriculture))
                     line.Jobs.RemoveAll(j => j.ItemGuid == foodId);
             }
+            if (FarmsPaused(colony))
+                return 0;
             double rate = FarmRate(colony, days, out double fertilised);
             if (rate <= 0)
                 return 0;
@@ -696,10 +713,12 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Water the farms draw a day, kg (<see cref="FarmDays"/>: 1 kg water for each 1 kg of food grown). They grow at their full
         /// rate while the food stock is below its cap (<see cref="FoodCap"/>), and once it is there only replace what is eaten, so this is
-        /// the full rate capped at the larger of the room left and a day's food.
+        /// the full rate capped at the larger of the room left and a day's food. 0 while the farms are paused.
         /// </summary>
         public static double FarmWaterPerDay(Entity colony)
         {
+            if (FarmsPaused(colony))
+                return 0;
             double rate = FarmRate(colony, 1, out _);
             if (rate <= 0)
                 return 0;
@@ -709,6 +728,43 @@ namespace Pulsar4X.Colonies
 
         /// <summary>All the water drawn a day: the people's (<see cref="WaterPerDay"/>) and the farms' (<see cref="FarmWaterPerDay"/>).</summary>
         public static double WaterUsePerDay(Entity colony) => WaterPerDay(colony) + FarmWaterPerDay(colony);
+
+        /// <summary>True while the player has paused the colony's farms (<see cref="ColonyNeedsDB.FarmsPaused"/>).</summary>
+        public static bool FarmsPaused(Entity colony)
+            => colony.TryGetDataBlob<ColonyNeedsDB>(out var db) && db.FarmsPaused;
+
+        /// <summary>
+        /// Food the farms grow on the next day, kg, as <see cref="FarmDays"/> grows it: their rate (<see cref="FarmRate"/>), capped
+        /// by the room below <see cref="FoodCap"/> and by the water in stock. 0 while paused.
+        /// </summary>
+        public static double FarmGrowPerDay(Entity colony)
+        {
+            if (FarmsPaused(colony))
+                return 0;
+            double rate = FarmRate(colony, 1, out _);
+            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            return Math.Min(rate, Math.Min(room, Stock(colony, WaterId)));
+        }
+
+        /// <summary>
+        /// The farms' state for the Industry window (a <see cref="Pulsar4X.Api.PassiveFarmStatus"/> value), first that applies:
+        /// paused; no life-support power; water in stock short of the day's growth; stock within a day's eating of
+        /// <see cref="FoodCap"/> (the needs pass grows before the people eat, so a full store sits one day's food below the cap); else growing.
+        /// </summary>
+        public static string FarmStatus(Entity colony)
+        {
+            if (FarmsPaused(colony))
+                return PassiveFarmStatus.Paused;
+            if (Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport) <= 0)
+                return PassiveFarmStatus.NoPower;
+            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            double want = Math.Min(FarmRate(colony, 1, out _), room);
+            if (want >= 1 && Stock(colony, WaterId) < want)
+                return PassiveFarmStatus.WaitingOnWater;
+            if (room <= Math.Ceiling(FoodPerDay(colony)))
+                return PassiveFarmStatus.AtCap;
+            return PassiveFarmStatus.Growing;
+        }
 
         /// <summary>
         /// True when the colony sits on open water (hydrosphere extent 30 or more) and its people need no life support:

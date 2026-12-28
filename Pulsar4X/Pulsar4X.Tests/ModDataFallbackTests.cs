@@ -13,6 +13,7 @@ namespace Pulsar4X.Tests;
 /// generation settings, the default armour, or a template's Description no longer throws KeyNotFoundException.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ModDataFallbackTests
 {
     static ModDataStore Basemod()

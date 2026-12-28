@@ -126,6 +126,9 @@ public sealed record CommsMessageSnapshot(
     /// <summary>A short "what to do" line, shown under the body. Null when there is none.</summary>
     public string? ActionHint { get; init; }
 
+    /// <summary>Listed under NEEDS YOU until acknowledged; clicking it there opens this message.</summary>
+    public bool NeedsYou { get; init; }
+
     public bool Read { get; init; }
 
     public bool Dismissed { get; init; }

@@ -38,7 +38,10 @@ namespace Pulsar4X.Client
                 {
                     if (_waitingOnly && !line.Jobs.Any(Waiting))
                         continue;
-                    Lane(place, line);
+                    if (line.Farm is { } farm)
+                        FarmRow(place, line, farm);
+                    else
+                        Lane(place, line);
                 }
             }
 
@@ -154,6 +157,61 @@ namespace Pulsar4X.Client
                 Belt(place, line, colour);
             Kit.EndCard();
         }
+
+        const string FarmCapHelp = "Farms grow food on their own, up to the Food stock rule's Make target plus 30 days of eating.\n"
+            + "With no Make set they stop at the food row's Max, else at 180 days of use (at least 30 t).";
+
+        /// <summary>
+        /// A farm line: one slim row, as farms grow food on their own and take no jobs. Pause or resume (the colony's farms),
+        /// the state, today's output against the line's capacity, and the food stock against the cap.
+        /// </summary>
+        private void FarmRow(Place place, ProductionLineView line, PassiveFarmView farm)
+        {
+            if (!Kit.BeginCard("farm-" + line.Id, Kit.Success, padding: 8f))
+            {
+                Kit.EndCard();
+                return;
+            }
+            float rowY = ImGui.GetCursorPosY();
+            bool resume = farm.Paused;
+            if (Kit.Button((resume ? "Resume" : "Pause") + "##farm-" + line.Id, resume ? Kit.Tone.Primary : Kit.Tone.Ghost,
+                    resume ? Kit.Glyph.Play : Kit.Glyph.Pause, height: 26, px: Kit.SmallPx))
+                JobQueueRefusal.Submit(_uiState, new SetFarmsPausedCommand(place.Entity.Id, !resume), ref _fixRefusal);
+            Kit.Tip(resume ? $"Start the farms at {place.Name} growing food again."
+                : $"Stop the farms at {place.Name}: no food grown, no water or power used. Pauses every farm of the colony.");
+
+            ImGui.SameLine(0, 10);
+            ImGui.SetCursorPosY(rowY + 4);
+            Kit.Label(line.Name, Kit.Text, Kit.SmallPx);
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(rowY + 2);
+            Kit.Pill(farm.Status, FarmStatusColour(farm.Status));
+
+            ImGui.SameLine(0, 10);
+            ImGui.SetCursorPosY(rowY + 4);
+            Kit.Small($"{Mass(farm.CurrentPerDay)} / {Mass(farm.MaxPerDay)} a day");
+            Kit.Tip($"{farm.FoodName} grown on the next day against this line's capacity at full power, staff and room.");
+
+            ImGui.SameLine(0, 12);
+            ImGui.SetCursorPosY(rowY + 10);
+            float width = MathF.Max(60, MathF.Min(180, ImGui.GetContentRegionAvail().X - 140));
+            Kit.Bar(farm.FoodCap > 0 ? (float)((double)farm.FoodStock / farm.FoodCap) : 0, Kit.Success, width, 5f);
+            Kit.Tip(FarmCapHelp);
+            ImGui.SameLine(0, 8);
+            ImGui.SetCursorPosY(rowY + 4);
+            Kit.Small($"{Mass(farm.FoodStock)} of {Mass(farm.FoodCap)}", Kit.Faint);
+            Kit.Tip(FarmCapHelp);
+            Kit.EndCard();
+        }
+
+        static Vector4 FarmStatusColour(string status) => status switch
+        {
+            PassiveFarmStatus.Growing => Kit.Success,
+            PassiveFarmStatus.AtCap => Kit.Accent,
+            PassiveFarmStatus.WaitingOnWater => Kit.Warning,
+            PassiveFarmStatus.NoPower => Kit.Danger,
+            _ => Kit.Muted,
+        };
 
         /// <summary>The line's jobs left to right in the order they get points, joined by arrows like a conveyor.</summary>
         private void Belt(Place place, ProductionLineView line, Vector4 colour)
@@ -415,10 +473,10 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-pads", "Launch pads", industry.Pads.Count == 0 ? "none" : $"{freePads} of {industry.Pads.Count} free",
                     inOrbit ? "hulls go straight into orbit" : industry.Pads.Count == 0 ? "hulls cannot leave the yard" : lifts + (industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready"),
-                    !inOrbit && (industry.Pads.Count == 0 || padsCap || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true,
+                    !inOrbit && (industry.Pads.Count == 0 || padsCap || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Launch, width, clickable: LaunchPanel.Launches(industry),
                     valueColour: padsCap ? Kit.Warning : null))
-                Go(Page.Facilities);
-            Kit.Tip(limitTip);
+                LaunchPanel.GetInstance().Open(place.Entity.Id);
+            Kit.Tip("Click to open Launch: the pads, the hulls waiting for them and the launch fuel." + (limitTip.Length > 0 ? "\n\n" + limitTip : ""));
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-recycle", "Recycling", recyclable == 0 ? "nothing" : $"{recyclable} to take apart",
                     $"returns {RecycleUi.ReturnFractionText()} of build cost", Kit.Success, Kit.Glyph.Recycle, width, clickable: true))

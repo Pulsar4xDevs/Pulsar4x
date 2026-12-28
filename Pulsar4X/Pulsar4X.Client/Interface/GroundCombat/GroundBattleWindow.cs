@@ -744,7 +744,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
 
         float at = (float)player.At;
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.SliderFloat("##ground-time", ref at, 0, Math.Max(1, clash.Beats), $"{player.Clock} of {player.TimeText(clash.Beats)}", ImGuiSliderFlags.NoInput))
+        if (DotSlider.SliderFloat("##ground-time", ref at, 0, Math.Max(1, clash.Beats), $"{player.Clock} of {player.TimeText(clash.Beats)}", ImGuiSliderFlags.NoInput))
             // It stops at whole beats, where what it shows is what was saved.
             player.Seek(Math.Round(at));
 

@@ -789,7 +789,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Colony ground patch 1223: with the camera pinned to a colony on a body we draw, puts the camera's point where the colony's
         /// site is drawn this frame (<see cref="ColonyPin"/>), after the view's tilt has moved on and before anything is placed on
-        /// screen, and makes the view orthographic (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
+        /// screen, and makes the map plane orthographic and the ground seen in perspective (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
         /// drawn time (<see cref="MapDisplayClock"/>), the same time the body and the patch are drawn at, so it holds still on screen.
         /// On the way to what is pinned, colony or not, moves the camera on (<see cref="Camera.StepTransition"/>).
         /// </summary>

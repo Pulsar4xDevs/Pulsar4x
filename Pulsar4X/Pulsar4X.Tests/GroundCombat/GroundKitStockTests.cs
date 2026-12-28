@@ -56,11 +56,13 @@ public class GroundKitStockTests
     GroundKitDesigner.Kit Rebuilt(GroundComponentBlueprint stock) => GroundKitDesigner.Make(_data.GroundKitTemplates[stock.Template], new GroundKitSpec("", stock.Template, stock.TemplateValues), "test", null);
 
     [Test]
+    [Category("FastCheck")]
     public void EveryGunAndEngine_HasATemplate_AndNothingElseHas()
         => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock).And.EquivalentTo(
             _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine).Select(c => c.UniqueID)));
 
     [TestCaseSource(nameof(Stock))]
+    [Category("FastCheck")]
     public void ItsValues_AreInRange_CanBeBuilt_AndComeNearToIt(string id)
     {
         var stock = _data.GroundComponents[id];
@@ -175,6 +177,7 @@ public class GroundKitStockTests
     [TestCase("truck-engine", "supply-truck", "anti-air-vehicle")]
     [TestCase("carrier-engine", "troop-carrier")]
     [TestCase("tank-engine", "tank", "self-propelled-howitzer")]
+    [Category("FastCheck")]
     public void ACopyOfAStockEngine_FitsWhereTheStockOneDoes(string engine, params string[] designs)
     {
         var made = Rebuilt(_data.GroundComponents[engine]).Part;

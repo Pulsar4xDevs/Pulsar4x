@@ -129,6 +129,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
                 [typeof(SetShipPowerPriorityCommand)] = TranslateSetShipPowerPriority,
                 [typeof(SetSurfaceLinkCommand)] = TranslateSetSurfaceLink,
+                [typeof(SetFarmsPausedCommand)] = TranslateSetFarmsPaused,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -2991,6 +2992,18 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        // A direct write: the switch only says whether the next needs pass grows food. The grid drops the farms' load now.
+        private CommandResult TranslateSetFarmsPaused(Entity faction, Entity commanded, GameCommand command)
+        {
+            ColonyNeeds.Ensure(commanded);
+            if (!commanded.TryGetDataBlob<ColonyNeedsDB>(out var needs) || ColonyNeeds.FarmPoints(commanded) <= 0)
+                return CommandResult.Reject("This colony has no farms.");
+            needs.FarmsPaused = ((SetFarmsPausedCommand)command).Paused;
+            Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(commanded);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         private CommandResult TranslateClearStockRule(Entity faction, Entity commanded, GameCommand command)
         {
             var clear = (ClearStockRuleCommand)command;
@@ -3945,6 +3958,12 @@ namespace Pulsar4X.Engine.Api
 
             if (!IndustryTools.LineAccepts(line!, design))
                 return CommandResult.Reject(IndustryTools.RejectionReason(line!, design));
+
+            // Farms grow food on their own (ColonyNeeds.FarmDays), which deletes a food job on a farm line the next day.
+            if (commanded.HasDataBlob<ColonyInfoDB>()
+                && design.UniqueID == ColonyNeeds.Good(commanded, ColonyNeeds.FoodId)
+                && line!.IndustryTypeRates.ContainsKey(ColonyNeeds.Agriculture(commanded)))
+                return CommandResult.Reject("Farms grow food on their own; no job is needed. The Food stock rule's Make target sets how much they keep in stock.");
 
             if (design is ShipDesign ship && SurfaceLimits.OverSlip(commanded, line!, ship.MassPerUnit))
                 return CommandResult.Reject("That design is over this slip. " + SurfaceLimits.SlipReason(commanded, line!, ship.MassPerUnit));

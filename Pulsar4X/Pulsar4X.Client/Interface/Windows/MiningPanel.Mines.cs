@@ -68,6 +68,7 @@ namespace Pulsar4X.Client
         {
             var m = site.Mining!;
             var byProducts = ByProducts(m);
+            var dugAndByProducts = DugAndByProducts(m);
             var (state, stateColour) = ColonyState(m, byProducts);
             int colonyId = site.Colony!.Id;
             if (!Kit.BeginCard("mine-card-" + colonyId, site.HasMines ? stateColour == Kit.Success ? Kit.Accent : stateColour : null))
@@ -118,16 +119,23 @@ namespace Pulsar4X.Client
 
             ImGui.Dummy(new Vector2(0, 2));
             FactorCallout(site, m);
-            MineralTable(site, m, byProducts, showAll: onBodyPage || _showUndug.Contains(colonyId));
+            MineralTable(site, m, byProducts, dugAndByProducts, showAll: onBodyPage || _showUndug.Contains(colonyId));
             MineChips(m);
             Kit.EndCard();
         }
 
-        static HashSet<string> ByProducts(ColonyMiningView m)
+        internal static HashSet<string> ByProducts(ColonyMiningView m)
         {
             // A mineral is a by-product here only when no installed mine digs it as a main product.
             var main = m.Mines.SelectMany(d => d.MainMinerals).ToHashSet();
             return m.Mines.SelectMany(d => d.ByProducts).Where(b => !main.Contains(b)).ToHashSet();
+        }
+
+        /// <summary>The minerals a mine here digs as a main product that another mine here also brings up as a by-product.</summary>
+        internal static HashSet<string> DugAndByProducts(ColonyMiningView m)
+        {
+            var main = m.Mines.SelectMany(d => d.MainMinerals).ToHashSet();
+            return m.Mines.SelectMany(d => d.ByProducts).Where(b => main.Contains(b)).ToHashSet();
         }
 
         /// <summary>Build mines: straight to Production's Add a job with the mine picked, or a menu when there are several.</summary>
@@ -256,7 +264,7 @@ namespace Pulsar4X.Client
         /// is left in the ground with a bar of the years left, and how easy it is. Dug minerals first. One table per layer, so a
         /// layer's heading and note span the card. Unless <paramref name="showAll"/>, minerals no mine digs fold into one line.
         /// </summary>
-        private void MineralTable(Site site, ColonyMiningView m, HashSet<string> byProducts, bool showAll)
+        private void MineralTable(Site site, ColonyMiningView m, HashSet<string> byProducts, HashSet<string> dugAndByProducts, bool showAll)
         {
             var groups = GeoSurveyUi.GroupMining(m.Minerals, site.Survey).Where(g => g.Exists).ToList();
             if (groups.All(g => g.Rows.Count == 0))
@@ -306,7 +314,7 @@ namespace Pulsar4X.Client
                         first = false;
                     }
                     foreach (var row in rows)
-                        MineralRow(row, m, byProducts);
+                        MineralRow(row, m, byProducts, dugAndByProducts);
                     ImGui.EndTable();
                 }
                 ImGui.PopStyleVar();
@@ -350,9 +358,9 @@ namespace Pulsar4X.Client
             Kit.Tip(tip);
         }
 
-        private static void MineralRow(MineralMiningRow row, ColonyMiningView m, HashSet<string> byProducts)
+        private static void MineralRow(MineralMiningRow row, ColonyMiningView m, HashSet<string> byProducts, HashSet<string> dugAndByProducts)
         {
-            var (word, colour, why) = RowState(row, byProducts, m.NumberOfMines > 0);
+            var (word, colour, why) = RowState(row, byProducts, dugAndByProducts, m.NumberOfMines > 0);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             Kit.Dot(colour, 3.5f);
@@ -419,21 +427,38 @@ namespace Pulsar4X.Client
             Kit.Tip(AccessHelp);
         }
 
-        /// <summary>The mines installed, one pill per design, with what each digs on hover.</summary>
+        /// <summary>
+        /// The mines installed, one line per design: how many, its name, and what it digs with its by-products. Names and
+        /// minerals are cut with "..." to the card's width; the whole of it is on hover.
+        /// </summary>
         private static void MineChips(ColonyMiningView m)
         {
             if (m.Mines.Count == 0)
                 return;
             Kit.Rule(6);
             Kit.Small("MINES HERE", Kit.Faint);
-            ImGui.SameLine(0, 12);
+            float width = ImGui.GetContentRegionAvail().X;
+            float countW = m.Mines.Max(d => Kit.Measure($"{d.Count:N0} ×", Kit.BodyPx).X);
+            float line = Kit.Measure("Mg", Kit.BodyPx).Y;
+            float smallDrop = (line - Kit.Measure("Mg", Kit.SmallPx).Y) * 0.5f;
             foreach (var mine in m.Mines)
             {
-                Kit.Pill($"{mine.Count:N0} × {mine.Name}", Kit.Accent, glyph: Kit.Glyph.Pick);
+                var p = ImGui.GetCursorScreenPos();
+                Kit.DrawGlyph(ImGui.GetWindowDrawList(), Kit.Glyph.Pick, p + new Vector2(6, line * 0.5f), 12, Kit.U32(Kit.Accent));
+                float x = 18;
+                Kit.TextAt(p + new Vector2(x, 0), $"{mine.Count:N0} ×", Kit.Accent);
+                x += countW + 6;
+                float nameW = MathF.Max(0, MathF.Min(Kit.Measure(mine.Name, Kit.BodyPx).X, (width - x) * 0.5f));
+                Kit.TextFit(p + new Vector2(x, 0), mine.Name, nameW, Kit.Text);
+                x += nameW + 10;
+                string digs = "digs " + string.Join(", ", mine.MainMinerals);
+                if (mine.ByProducts.Count > 0)
+                    digs += " · by-products " + string.Join(", ", mine.ByProducts);
+                if (width - x > 0)
+                    Kit.TextFit(p + new Vector2(x, smallDrop), digs, width - x, Kit.Muted, Kit.SmallPx);
+                ImGui.Dummy(new Vector2(width, line + 2));
                 Kit.Tip($"{mine.Name}: {MineText(mine)}.");
-                ImGui.SameLine(0, 8);
             }
-            ImGui.NewLine();
         }
     }
 }

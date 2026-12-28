@@ -38,7 +38,8 @@ namespace Pulsar4X.Client.Rendering
                 var at = frame.ToScreen(view);
                 return new System.Numerics.Vector2((float)at.X, (float)at.Y);
             }
-            bool Seen(Vector3 view) => SurfaceLines.OnNearSide(view) && hidden?.Invoke(frame.ToScreen(view)) != true;
+            // Over the horizon: the near half, or on a colony's ground in perspective, from the eye there (PlanetFrame.InSight).
+            bool Seen(Vector3 view) => frame.InSight(view) && hidden?.Invoke(frame.ToScreen(view)) != true;
 
             _marks.Clear();
             for (int i = 0; i < armies.Count; i++)

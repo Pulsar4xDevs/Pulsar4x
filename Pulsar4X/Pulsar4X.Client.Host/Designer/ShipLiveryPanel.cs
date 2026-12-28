@@ -135,7 +135,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             float specPct = (chosenSpec ?? inheritedSpec) * 100f;
             ImGui.SetNextItemWidth(76f);
-            if (ImGui.SliderFloat("##spec-" + label, ref specPct, 0f, 100f, "%.0f%%"))
+            if (DotSlider.SliderFloat("##spec-" + label, ref specPct, 0f, 100f, "%.0f%%"))
                 chosenSpec = MathF.Round(Math.Clamp(specPct, 0f, 100f)) / 100f;
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Specular reflectivity (0% matte to 100% glossy).");

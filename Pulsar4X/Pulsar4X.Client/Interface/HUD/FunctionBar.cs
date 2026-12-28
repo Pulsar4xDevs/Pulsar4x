@@ -12,22 +12,29 @@ namespace Pulsar4X.Client
     /// </summary>
     public class FunctionBar : UniquePulsarGuiWindow<FunctionBar>
     {
-        internal enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance, Ground }
+        internal enum Function { Production, Mining, Stock, Power, People, Market, Finance, Launch, Fleets, Defence, Ground, Research, Design }
 
-        static readonly (Function Function, Kit.Glyph Glyph, string Label, string Tip, string? TutorialId)[] _buttons =
+        /// <summary>What a button is about. The bar draws a line between one group and the next.</summary>
+        internal enum Group { Colonies, Money, Forces, Knowledge }
+
+        static readonly (Group Group, Function Function, Kit.Glyph Glyph, string Label, string Tip, string? TutorialId)[] _buttons =
         {
-            (Function.Production, Kit.Glyph.Factory, "Production", "Every production line, job and construction queue, with the job form beside them", null),
-            (Function.Mining, Kit.Glyph.Pick, "Mining & Survey", "Every body you mine or know deposits on, and how far each is surveyed", null),
-            (Function.Stock, Kit.Glyph.Box, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
-            (Function.Market, Kit.Glyph.Chart, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
-            (Function.People, Kit.Glyph.Person, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
-            (Function.Power, Kit.Glyph.Bolt, "Power", "Generation against demand for every colony and ship, short ones first", null),
-            (Function.Defence, Kit.Glyph.Shield, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
-            (Function.Fleets, Kit.Glyph.Rocket, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
-            (Function.Research, Kit.Glyph.Flask, "Research", "Labs, scientists and the tech queue", null),
-            (Function.Design, Kit.Glyph.Ruler, "Design", "Every design of ships, their kit, facilities, ground units and their kit; a tile opens its designer", null),
-            (Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),
-            (Function.Ground, Kit.Glyph.Army, GroundForcesWindow.Title, "Armies and ground battles, raising an army, and its groups and formations", null),
+            (Group.Colonies, Function.Production, Kit.Glyph.Factory, "Production", "Every production line, job and construction queue, with the job form beside them", null),
+            (Group.Colonies, Function.Mining, Kit.Glyph.Pick, "Mining & Survey", "Every body you mine or know deposits on, and how far each is surveyed", null),
+            (Group.Colonies, Function.Stock, Kit.Glyph.Box, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
+            (Group.Colonies, Function.Power, Kit.Glyph.Bolt, "Power", "Generation against demand for every colony and ship, short ones first", null),
+            (Group.Colonies, Function.People, Kit.Glyph.Person, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
+
+            (Group.Money, Function.Market, Kit.Glyph.Chart, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
+            (Group.Money, Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),
+
+            (Group.Forces, Function.Launch, Kit.Glyph.Launch, LaunchPanel.Title, "Launch pads and what is on them, finished hulls waiting to leave the yards, and the Spaceport's launch fuel", null),
+            (Group.Forces, Function.Fleets, Kit.Glyph.Rocket, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
+            (Group.Forces, Function.Defence, Kit.Glyph.Shield, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
+            (Group.Forces, Function.Ground, Kit.Glyph.Army, GroundForcesWindow.Title, "Armies and ground battles, raising an army, and its groups and formations", null),
+
+            (Group.Knowledge, Function.Research, Kit.Glyph.Flask, "Research", "Labs, scientists and the tech queue", null),
+            (Group.Knowledge, Function.Design, Kit.Glyph.Ruler, "Design", "Every design of ships, their kit, facilities, ground units and their kit; a tile opens its designer", null),
         };
 
         // Row geometry. Slid in, a row is just its icon column; slid out it also holds the label and the key.
@@ -40,8 +47,8 @@ namespace Pulsar4X.Client
         /// <summary>How far the bar is slid out: 0 icons only, 1 icons and labels. Eased toward the setting each frame.</summary>
         float _slide = -1f;
 
-        /// <summary>The key for each function, in bar order: 1 to 9, 0, - then =.</summary>
-        internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=" };
+        /// <summary>The key for each function, in bar order: 1 to 9, 0, -, = then [ (<see cref="Pulsar4X.Input.SystemMapHotKeys"/>).</summary>
+        internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "[" };
 
         // The docked windows that were open last frame; one that has just opened pushes the others out of the panel.
         readonly HashSet<string> _openLastFrame = new();
@@ -101,7 +108,9 @@ namespace Pulsar4X.Client
 
                 for (int index = 0; index < _buttons.Length; index++)
                 {
-                    var (function, glyph, label, tip, tutorialId) = _buttons[index];
+                    var (group, function, glyph, label, tip, tutorialId) = _buttons[index];
+                    if (index > 0 && group != _buttons[index - 1].Group)
+                        Divider(rowWidth);
                     // Lit by what is open, not by what this bar opened: the status strip, its alerts and other windows open
                     // these too. The panel holds one window at a time (KeepOneInPanel), so at most one row lights.
                     bool lit = IsOpen(function);
@@ -183,7 +192,7 @@ namespace Pulsar4X.Client
             return clicked;
         }
 
-        /// <summary>A hairline between the functions and the bar's own controls.</summary>
+        /// <summary>A hairline between two groups of functions, and between the functions and the bar's own controls.</summary>
         private static void Divider(float width)
         {
             ImGui.Dummy(new Vector2(width, 6));
@@ -206,6 +215,7 @@ namespace Pulsar4X.Client
             var list = new List<(string, Func<bool>, Action)>
             {
                 ("production", () => ProductionPanel.GetInstance().GetActive(), () => ProductionPanel.GetInstance().SetActive(false)),
+                ("launch", () => LaunchPanel.GetInstance().GetActive(), () => LaunchPanel.GetInstance().SetActive(false)),
                 ("mining", () => MiningPanel.GetInstance().GetActive(), () => MiningPanel.GetInstance().SetActive(false)),
                 ("power", () => PowerPanel.GetInstance().GetActive(), () => PowerPanel.GetInstance().SetActive(false)),
                 ("defence", () => DefencePanel.GetInstance().GetActive(), () => DefencePanel.GetInstance().SetActive(false)),
@@ -272,8 +282,15 @@ namespace Pulsar4X.Client
         /// <summary>The functions in bar order with their labels, for the command palette.</summary>
         internal static IEnumerable<(Function Function, string Label, string Tip)> Functions()
         {
-            foreach (var (function, _, label, tip, _) in _buttons)
+            foreach (var (_, function, _, label, tip, _) in _buttons)
                 yield return (function, label, tip);
+        }
+
+        /// <summary>The group of each button, in bar order.</summary>
+        internal static IEnumerable<Group> Groups()
+        {
+            foreach (var button in _buttons)
+                yield return button.Group;
         }
 
         private static void Open(Function function)
@@ -284,6 +301,7 @@ namespace Pulsar4X.Client
                     var colony = Navigation.SelectedColony();
                     ProductionPanel.GetInstance().Open(colony?.ColonyId, colony?.SystemId);
                     break;
+                case Function.Launch: LaunchPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId); break;
                 case Function.Mining: MiningPanel.GetInstance().Open(_uiState.LastClickedEntity?.Id); break;
                 case Function.Stock: StockPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId ?? Navigation.SelectedOwnShip()); break;
                 case Function.Market: MarketPanel.GetInstance().Open(Navigation.SelectedColony()?.ColonyId); break;
@@ -308,6 +326,7 @@ namespace Pulsar4X.Client
         private static bool IsOpen(Function function) => function switch
         {
             Function.Production => ProductionPanel.GetInstance().GetActive(),
+            Function.Launch => LaunchPanel.GetInstance().GetActive(),
             Function.Stock => StockPanel.GetInstance().GetActive(),
             Function.Market => MarketPanel.GetInstance().GetActive(),
             Function.Mining => MiningPanel.GetInstance().GetActive(),
@@ -335,6 +354,7 @@ namespace Pulsar4X.Client
             switch (function)
             {
                 case Function.Production: ProductionPanel.GetInstance().SetActive(false); break;
+                case Function.Launch: LaunchPanel.GetInstance().SetActive(false); break;
                 case Function.Stock: StockPanel.GetInstance().SetActive(false); break;
                 case Function.Market: MarketPanel.GetInstance().SetActive(false); break;
                 case Function.Mining: MiningPanel.GetInstance().SetActive(false); break;

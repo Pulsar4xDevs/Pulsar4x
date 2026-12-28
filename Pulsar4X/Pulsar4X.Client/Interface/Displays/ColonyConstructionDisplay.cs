@@ -180,7 +180,7 @@ namespace Pulsar4X.Client
                     ImGui.TextUnformatted($"(working: {construction.EffectivePointsPerDay.ToString(Styles.IntFormat)})");
                     ImGui.PopStyleColor();
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip(construction.IsStation ? "What the crew builds today: fewer aboard than needed build less." : "What the offices build today: their points times the colony's Industry staffing and power shares.");
+                        PlainText.Tooltip(construction.IsStation ? "What the crew builds today: fewer aboard than needed build less." : "What the offices build today: their points times the colony's Industry staffing and power shares.");
                 }
 
                 ImGui.SameLine(ImGui.GetWindowWidth() - 200);

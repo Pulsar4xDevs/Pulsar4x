@@ -145,17 +145,25 @@ public class CombatSaveLoadTests
         // A loaded fight with missiles under thrust must save again.
         Assert.That(Game.Load(Game.Save(loaded)), Is.Not.Null, "the loaded fight can be saved and loaded again");
 
+        // The last second a ship was still firing in the loaded fight.
+        int lastFiring = 0;
         for (int s = saveAt + 1; s <= endAt; s++)
+        {
             Step(loaded, start.AddSeconds(s));
+            if (loadedSystem.GetAllDataBlobsOfType<GenericFiringWeaponsDB>().Count > 0)
+                lastFiring = s;
+        }
         var loadedEnd = Snapshot(loadedSystem, loadedSink);
 
         TestContext.Out.WriteLine($"saved at {saveAt} s: {beforeSave}");
-        TestContext.Out.WriteLine($"end ({endAt} s): loaded {loadedEnd}; missiles fired after load {afterLoad.MissileStock - loadedEnd.MissileStock}; detonations after load {loadedEnd.Detonations - beforeSave.Detonations}");
+        TestContext.Out.WriteLine($"end ({endAt} s): loaded {loadedEnd}; missiles fired after load {afterLoad.MissileStock - loadedEnd.MissileStock}; detonations after load {loadedEnd.Detonations - beforeSave.Detonations}; last firing at {lastFiring} s");
 
         if (launchersStillFiring)
             Assert.That(loadedEnd.MissileStock, Is.LessThan(afterLoad.MissileStock), "launchers keep firing missiles after the load");
         Assert.That(loadedEnd.Detonations, Is.GreaterThan(beforeSave.Detonations), "missiles in flight carry on and detonate after the load");
-        Assert.That(loadedEnd.FiringShips, Is.GreaterThan(0), "ships are still firing after the load");
+        // Not "still firing at the end": since the strict list order layout (e584cd857) the fight is shorter, and by 10 s every
+        // magazine is empty (all 70 missiles left at 2 s are fired after the load).
+        Assert.That(lastFiring, Is.GreaterThan(saveAt), "ships are still firing after the load");
     }
 
     /// <summary>Saved at 2 s, while launchers are still launching and missiles are in flight.</summary>

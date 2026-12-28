@@ -27,7 +27,7 @@
       "Focus": "HomeColony",
       "Trigger": "CameraPinned",
       "ActionHint": "Press Zoom to this or Pin on {planet}'s details.",
-      "Targets": "selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"
+      "Targets": "selector-section:Celestial Bodies > selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"
     },
     {
       "Id": "colony",
@@ -37,7 +37,7 @@
       "Focus": "HomeColony",
       "Trigger": "ColonyWindowOpened",
       "ActionHint": "Click {colony} in the Navigator, or under Colonies in {planet}'s details.",
-      "Targets": "selector-colony:{colony} | card-colony:{colony}"
+      "Targets": "selector-section:Celestial Bodies > selector-colony:{colony} | card-colony:{colony}"
     },
     {
       "Id": "colony-tour",
@@ -128,7 +128,7 @@
       "Focus": "TutorialShip",
       "Trigger": "SurveyOrdered",
       "ActionHint": "Plot a geo survey of {moon} for the {ship}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey > geosurvey-button-node:{planet} > geosurvey-button:{moon}"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey > geosurvey-button-node:{planet} > geosurvey-button:{moon}"
     },
     {
       "Id": "time",
@@ -147,7 +147,7 @@
       "Focus": "TutorialShip",
       "Trigger": "CaptainSeated",
       "ActionHint": "Seat a captain on the {ship}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"
     },
     {
       "Id": "design",
@@ -216,7 +216,7 @@
       "Focus": "TutorialShip",
       "Trigger": "RefuelOrdered",
       "ActionHint": "Order the {ship} to refuel at {colony}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship > refuelAt-button-node:{planet} > refuelAt-button:{colony}"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship > refuelAt-button-node:{planet} > refuelAt-button:{colony}"
     },
     {
       "Id": "cargo-drop-pods",

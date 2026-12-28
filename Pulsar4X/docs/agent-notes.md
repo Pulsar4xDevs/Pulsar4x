@@ -251,6 +251,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 Seen 2026-12-29, job ground-tech-tree. `ComponentShapeTests.DestructionPercentIsAFraction`: the hit points to kill of the `hull-sphere` template are `Max(1, Floor([Mass] / 1000))`, which gives 4, and the test wants a share from 0 to 1. That job did not touch the template or the test; not run on the commit before.
 
+### A colony's ground is in perspective, the planet under it is not
+
+2026-12-28, job ada-colony-surface-perspective. Close in on a pinned colony, the patch, its buildings, the planet's traffic and armies are seen from a true perspective eye over the ground in the middle of the window (`Camera.SurfaceEyeFrom`, `SurfaceEye`; full within a 4 km window, none from 40 km). The planet itself (`SpherePatch`, its detail tiles, clouds and air) and the map plane stay orthographic. So at a low elevation the patch narrows toward the horizon while the planet's ground round it does not, there is no sky over a horizon, and a colony far off on the same body is left out by the eye's horizon (`SurfaceEye.Faces`), not drawn small at it. Making `SpherePatch` cast its rays from the same eye would close this; not started. Also left as they were: the patch's texture level and the "under a pixel" trim cull go by the zoom, not by each piece's distance, and the ground pick takes the site's tangent plane, not the patch's bend to the sphere (2 cm 500 m out on Earth, 12 m on a 10 km moon). Tests: `ColonySurfacePerspectiveTests`.
+
 
 ### The Dune Reserve leaves for an attack before it reaches the test battle
 
@@ -277,17 +281,21 @@ Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCom
 
 2026-12-28, job ground-combat-unit-designer-overhaul. In the Ground Combat Test start the "Dune Reserve" never reaches the battle: `NpcGroundCombatAi.RunBody` (step 3) sees the player's relief march at the enemy's camp, finds no defender there, and sends the first free army home, although that one is 10 km from the battle and would be in it 20 minutes later. So `GroundCombatTestStartTests.AClashIsThereToPlayBack_...` fails at "the second armies have come", with both seeds. Nothing in that rule reads the designs, and that job did not touch it; not run on the commit before. An army that is about to join a battle could count as committed.
 
-### PlainTextTests finds six raw ImGui format calls after the ground combat merge
+### PlainTextTests finds six raw ImGui format calls after the ground combat merge (fixed)
 
-Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job did not touch. `ClientInterface_PassesOnlyPlainLiteralsToImGuiFormatCalls` lists `ColonyConstructionDisplay.cs:183`, `ColonyStaffingDisplay.cs:116`, `121` and `126`, `SalvageDisplay.cs:187` and `FleetWindow.cs:3936`. Each has to go through `PlainText` or `ImGui.TextUnformatted`.
+Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job did not touch. `ClientInterface_PassesOnlyPlainLiteralsToImGuiFormatCalls` lists `ColonyConstructionDisplay.cs:183`, `ColonyStaffingDisplay.cs:116`, `121` and `126`, `SalvageDisplay.cs:187` and `FleetWindow.cs:3936`. Each has to go through `PlainText` or `ImGui.TextUnformatted`. Fixed 2026-12-28 (job ada-devbranch-full-tests): `PlainText.Tooltip`.
+
+### A round tank's widening steps down half a metre on when the next part is close
+
+2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
 
 ### Three ArmyTests fail at d132bcd71
 
-Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way. `TheWindows_...` passes since 2026-12-29: ImGui kept the places of windows in `imgui.ini` beside the tests, so a click missed after a test with a larger screen, and `HeadlessClient` now deletes that file. `D6_...` is still open.
+Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. (Fixed 2026-12-28, job ada-devbranch-full-tests: a surveyor in warp, no orbit and no parent, with a stale SOI exit interrupt from before it warped; the processor now drops it as stale before it looks at the parent.) `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way. `TheWindows_...` passes since 2026-12-29: ImGui kept the places of windows in `imgui.ini` beside the tests, so a click missed after a test with a larger screen, and `HeadlessClient` now deletes that file.
 
 ### Five more ground combat tests fail at 80dde3fd5
 
-Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into. The `ShellTests` one passes since the high-explosive and fragmentation rework (0.31); the other four are still open.
+Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 and with that job's change: `ArtilleryTests.InAnAttack_ArtilleryStaysInTheRear...` and `WhatAnObserverSees_IsShelledAndStruckFirst...`, `MissileProfileTests.AMissileFromOrbit_OnTheRoof...` and `AMissileTeam_ComesDownOnTheRoof...`, `ShellTests.AgainstInfantry_ShellsDoFarMoreThanSolidShot...` (0.24, more than 0.25 expected). Not looked into. The `ShellTests` one passes since the high-explosive and fragmentation rework (0.31); the other four are still open. (The two `ArtilleryTests` fixed 2026-12-28, job ada-devbranch-full-tests: since the stock infantry carry smoke grenades, b295851f7, sections pinned in the open hide in smoke and the observer cannot see through it; the tests work out sight by the ground alone, so they now set `Smoke.BlocksSightAt = 0`, as `SmokeSpottingTests` does. The two `MissileProfileTests` pass in the run of that job.)
 
 ### A second ground battle keeps other duel tables after a load
 
@@ -335,15 +343,15 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 
 ### A ground-attack missile misses its colony by 26 m
 
-2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found.
+2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found. (Fixed 2026-12-28, job ada-devbranch-full-tests. Bisected to 360022a55, the Colony Admin change: it seats fewer starting civilians, so the start geometry changes. The terminal reserve had the miss at 0.45 m, then the fall sped the missile 55 m/s past its brake-to speed. It braked again on the last tick before the air, and a brake tick accepts up to `CorrectAboveM` (150 m). Once its brake is done (`MissileGuidanceDB.BrakeDone`) it no longer brakes again; 2 m now.)
 
-### The reference hauler's dry mass is 37 kg off the starting Miner
+### The reference hauler's dry mass is 37 kg off the starting Miner (fixed)
 
-2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little.
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little. Fixed 2026-12-28 (job ada-devbranch-full-tests): at c8bdbcdbf the Miner was 57,079 kg and its life support 12 kW; the constant follows it, as every earlier change did, and depot delivery drops from 0.002882 to 0.002877 kWh/kg.
 
-### 'fusion-fuel' has no physics profile
+### 'fusion-fuel' has no physics profile (fixed)
 
-2026-12-25, job ada-ship-designer-cones-1224. `ComponentShapeTests.EveryTemplateResourceHasAPhysicsProfile` fails: the mod data names the resource 'fusion-fuel', which has no PartMat.
+2026-12-25, job ada-ship-designer-cones-1224. `ComponentShapeTests.EveryTemplateResourceHasAPhysicsProfile` fails: the mod data names the resource 'fusion-fuel', which has no PartMat. Fixed 2026-12-28 (job ada-devbranch-full-tests): fusion-fuel takes the lithium PartMat, casimir-lattice and zero-g-optics (also template resources with none) silicon.
 
 ### The drawn nose of a coasting ship is not the one a hit is worked out for
 
@@ -702,7 +710,7 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 
 - `ApiMovementOrderTests.GoToBody_emptyChair_queuesPlannerActions_withoutAGoal`: the planner queues a `Transfer` (`SoiTransferAction`), a name the test does not list.
 - `DoomCoreSalvageTests.OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch`: the bubble needs 2,500 MJ and 44.5 kW; the refit has 2,000 MJ and 36.9 kW. Likely the same retune. If so, the salvaged doom core no longer lets a Starship warp with one plant and one more battery, which was the point of it.
-- `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found.
+- `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found. (Fixed 2026-12-28, job devbranch-full-tests: the strict list order layout, e584cd857, moved Xerxes's reactor forward. Xerxes now loses its last power at 8 s, the OPA ships have no target left, and the launchers empty their magazines by 10 s. The test now asks that ships fire after the load; `CombatOrbitTickTests` runs ten minutes, and `InterceptAccuracyTests` counts replays against close detonations.)
 
 ### The stock ship crew table in CrewBerthTests is out of date (fixed)
 
@@ -721,6 +729,8 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
 
 2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.
+
+2026-12-28, job ada-devbranch-full-tests, read further. The four noses are measured on different layouts. With Cut45 or Blunt 0.5 the CIWS (straddle, 33.0 to 39.2 m) and the sensor (36 to 37 m) stand forward of the bridge well (inside, to 32.48 m). With Rounded 0.5 or 2.0 both move back beside the bridge (CIWS 28.4 to 31.5, sensor 29.5 to 30.4), likely the firing cone clearance of e584cd857, so the hull ends just past the bridge. The rounded cap then reaches only 0.51 m past the bridge at fineness 0.5, but 22.6 m at 2.0; `HullContour.Cap.Fit` clips it ("no hull in front of a held slot"). So the test needs a decision. Should a rounded nose push the fore gun aft? Or should the test measure the cap's own length (`Cap.A`) on one layout? Not changed.
 
 ### Two UI tests only pass if an earlier test made a game on their thread
 

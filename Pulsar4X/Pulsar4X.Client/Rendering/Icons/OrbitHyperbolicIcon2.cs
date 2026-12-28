@@ -99,7 +99,7 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
 
         _drawPoints[0] = new SDL.Point(){ X = (int)spos.X, Y = (int)spos.Y};
 
-        bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+        bool perspective = camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0;
         var origin = WorldPosition_m;
         int i2 = 1;
         if (IsRetrogradeOrbit)
@@ -151,7 +151,7 @@ public class OrbitHyperbolicIcon2 : OrbitIconBase
         if (_drawPoints.Length <= _numberOfDrawSegments - 1)
             return;
         float alpha = _userSettings.MaxAlpha;
-        if (camera.TiltRad > 0 && camera.PerspectiveBlend > 0 && _points != null && _points.Length > 1)
+        if (camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0 && _points != null && _points.Length > 1)
         {
             var origin = WorldPosition_m;
             var prev = _bodyAbsolutePos;

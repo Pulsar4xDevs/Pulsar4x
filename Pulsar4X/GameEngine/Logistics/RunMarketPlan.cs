@@ -75,7 +75,7 @@ public class RunMarketPlan : IGoalPlanner
             string cargoId = string.IsNullOrEmpty(row.CargoId) ? key : row.CargoId;
             if (string.IsNullOrEmpty(cargoId) || row.Bid <= 0)
                 continue;
-            long wantHold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed));
+            long wantHold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), BuyNeeded(managedEntity, cargoId, Needed(managedEntity, cargoId), managed)), StockRules.BuyHold(managedEntity, cargoId, managed));
             // A row with use reorders below its reorder point, back up to the hold in a minimum lot (BlocDemand).
             long short_ = BlocDemand.ReorderUnits(row, wantHold, StockOf(managedEntity, info, cargoId), row.Bid);
             if (short_ > 0)
@@ -105,15 +105,17 @@ public class RunMarketPlan : IGoalPlanner
             long hold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), needed), StockRules.BuyHold(managedEntity, cargoId, managed));
             // Warehouse rules: Max is sold above when the market is managed. Min (Make) is the industry's and is not held back.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
+            // The bid stops at the player's MarketMin, not the food and water runway (the sale still keeps the runway back).
+            long buyHold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), BuyNeeded(managedEntity, cargoId, needed, managed)), StockRules.BuyHold(managedEntity, cargoId, managed));
             ranked.Add(new RowWork
             {
                 Row = row,
                 CargoId = cargoId,
                 Stock = stock,
                 Queued = queued,
-                Hold = hold,
+                Hold = buyHold,
                 SellHold = sellHold,
-                Deficit = hold - stock,
+                Deficit = buyHold - stock,
                 Surplus = Math.Max(0, stock - sellHold),
                 Tier = SlotTier(managedEntity, row, cargoId),
                 Holder = MarketBook.TryGet(managedEntity, cargoId, out var standing) && !standing.Relocation,
@@ -345,6 +347,16 @@ public class RunMarketPlan : IGoalPlanner
         }
         return sum;
     }
+
+    /// <summary>
+    /// The part of <see cref="Needed"/> the market bids for. A managed market with the player's own warehouse MarketMin
+    /// for the item leaves out the food and water runway (<see cref="Pulsar4X.Colonies.ColonyNeeds.HoldUnits"/>): the
+    /// MarketMin is the player's buy limit, as a demand row's Min governs the runway (ADA-494).
+    /// </summary>
+    static long BuyNeeded(Entity colony, string cargoId, long needed, bool managed)
+        => managed && StockRules.Get(colony, cargoId) is { AdminSet: false, MarketMin: not null }
+            ? needed - Pulsar4X.Colonies.ColonyNeeds.HoldUnits(colony, cargoId)
+            : needed;
 
     static long AlreadyQueued(Entity colony, string cargoId)
     {

@@ -246,7 +246,7 @@ namespace Pulsar4X.Client
             _soiViewRadius = camera.ViewDistanceAt(_soiWorldRadius_AU, WorldPosition_m);
             _targetViewRadius = camera.ViewDistanceAt(_targetWorldRadius_AU, WorldPosition_m);
             int index = _index;
-            bool perspective = camera.TiltRad > 0 && camera.PerspectiveBlend > 0;
+            bool perspective = camera.TiltRad > 0 && camera.MapPerspectiveBlend > 0;
             var origin = WorldPosition_m;
 
             Vector2 translated;

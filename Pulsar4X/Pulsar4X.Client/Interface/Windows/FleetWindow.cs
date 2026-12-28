@@ -3933,7 +3933,7 @@ namespace Pulsar4X.Client
             if (ImGui.SmallButton(officer + "###flag-officer-" + holderId))
                 flagChooserHolderId = holderId;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(FlagOfficerTip);
+                PlainText.Tooltip(FlagOfficerTip);
             bool autofill = command.AutofillCaptains;
             if (ImGui.Checkbox("Flag Officer fills captains###flag-autofill-" + holderId, ref autofill))
                 SubmitFleetCommand(new SetFlagAutofillCommand(holderId, autofill));

@@ -19,6 +19,7 @@ namespace Pulsar4X.Tests;
 /// daily energy cap (about 12 times for a factory).
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ProcessCapacityTemplateTests
 {
     [Test]

@@ -38,6 +38,11 @@ public class CommsMessage
     /// <summary>A message posted with a key already on the faction is not posted again.</summary>
     [JsonProperty] public string? DedupeKey { get; internal set; }
 
+    /// <summary>
+    /// The client lists the message under NEEDS YOU until it is acknowledged (a colony administrator's storage warning).
+    /// </summary>
+    [JsonProperty] public bool NeedsYou { get; internal set; }
+
     [JsonProperty] public bool Read { get; internal set; }
     [JsonProperty] public bool Dismissed { get; internal set; }
 
@@ -61,6 +66,7 @@ public class CommsMessage
         TutorialStepId = other.TutorialStepId;
         ActionHint = other.ActionHint;
         DedupeKey = other.DedupeKey;
+        NeedsYou = other.NeedsYou;
         Read = other.Read;
         Dismissed = other.Dismissed;
     }

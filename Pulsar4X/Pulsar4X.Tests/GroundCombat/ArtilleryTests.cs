@@ -138,6 +138,9 @@ public class ArtilleryTests
     public void InAnAttack_ArtilleryStaysInTheRear_ObserversStopWhenTheySeeTheEnemy_AndNoShellIsAimedNearFriends()
     {
         var field = new ClashTestField(coarse: true);
+        // Sight by the ground alone, as the test works it out: since the stock infantry carry smoke grenades (b295851f7), sections pinned
+        // in the open hide in smoke, and an observer that cannot see through it goes on (SmokeSpottingTests covers smoke and sight).
+        field.Rules.Smoke.BlocksSightAt = 0;
         int directed = 0, undirected = 0, watched = 0;
         for (int seed = 1; seed <= 12; seed++)
             foreach (var plan in new[] { ClashPlan.Frontal, ClashPlan.PinAndFlank })
@@ -359,6 +362,8 @@ public class ArtilleryTests
     public void WhatAnObserverSees_IsShelledAndStruckFirst_AndOnlyWhileTheObserverCanSeeIt()
     {
         var field = new ClashTestField(coarse: true);
+        // Sight by the ground and the wall alone: smoke the sections throw would hide the enemy from its watchers (see above).
+        field.Rules.Smoke.BlocksSightAt = 0;
         // Another enemy, twice as many, watched by a section without the gear.
         field.Data.GroundGroups["crowd"] = new Pulsar4X.Blueprints.GroundGroupBlueprint { UniqueID = "crowd", Name = "crowd", Members = { ["rifle-soldier"] = 12 } };
         field.Data.GroundGroups["few"] = new Pulsar4X.Blueprints.GroundGroupBlueprint { UniqueID = "few", Name = "few", Members = { ["rifle-soldier"] = 6 } };

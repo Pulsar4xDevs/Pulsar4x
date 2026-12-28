@@ -327,8 +327,10 @@ namespace Pulsar4X.Weapons
             }
             else
             {
-                // Its brake: down to the speed it brakes to (casing-safe or none), of all it has but the terminal reserve.
-                double brakeDv = GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
+                // Its brake: down to the speed it brakes to (casing-safe or none), of all it has but the terminal reserve. Once done it
+                // does not start again when its fall speeds it up a little: a brake on the last tick before the air would undo the
+                // terminal reserve's aim.
+                double brakeDv = db.BrakeDone ? 0 : GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
                 bool brakes = brakeDv > ThrustToTargetCmd.MinDeltaV_ms;
                 if (!db.Braking && hasDv && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakes ? brakeDv : 0))
                 {
@@ -351,6 +353,7 @@ namespace Pulsar4X.Weapons
                     else if (hasDv)
                     {
                         // The brake is done: the terminal reserve corrects, every second.
+                        db.BrakeDone = true;
                         burn = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, terminal: true);
                         if (fall.ComesDown)
                             db.GroundMissM = fall.MissM;

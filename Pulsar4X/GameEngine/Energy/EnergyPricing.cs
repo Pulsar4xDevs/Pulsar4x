@@ -78,7 +78,7 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static MoveCostShip ReferenceHauler => new()
         {
-            DryMass_kg = 57568, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg; two-tier warp (24 Dec 2026): four 330 kg drives (was 500 kg), 10 t reactor (was 4 t)
+            DryMass_kg = 57079, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg; two-tier warp (24 Dec 2026): four 330 kg drives (was 500 kg), 10 t reactor (was 4 t); 25-28 Dec structural supports and hull sections: - 489 kg
             FuelMass_kg = 1639000, // 2,000 m³ of tanks at methalox 819.5 kg/m³ (2,393,601 at the old 1196.8)
             FuelType = CoreIds.Methalox,
             ExhaustVelocity = 3615,
@@ -97,8 +97,9 @@ namespace Pulsar4X.Energy
             EnergyStored = 0,
             EnergyStoreMax = 3 * 2000 * 700 + ReferenceReactor_kW,
             EnergyOutputMax = ReferenceReactor_kW,
-            // Crew plan phase 4: aboard at 1 kW each, must-run: 12 crew (the crew sanity pass cut the parts' crew from 16) + the captain.
-            LifeSupport_kW = 13,
+            // Crew plan phase 4: aboard at 1 kW each, must-run: 11 crew (the crew sanity pass cut the parts' crew from 16, the Command
+            // Room's bridge 1 more) + the captain.
+            LifeSupport_kW = 12,
             // Energy phase 6: the steam turbine makes electricity at 30% of its core heat and
             // burns heat / 40e9 kg/s of fissile fuel, so 1 / (0.3 × 40e9) kg per kJ at any size.
             ReactorOutputMax = ReferenceReactor_kW,

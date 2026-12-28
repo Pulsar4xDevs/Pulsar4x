@@ -10,6 +10,7 @@ using Pulsar4X.Modding;
 namespace Pulsar4X.Tests;
 
 [TestFixture]
+[Category("FastCheck")]
 public class ScenarioManifestTests
 {
     [Test]

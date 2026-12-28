@@ -115,7 +115,8 @@ public class IndustryProgressionV3Tests
         }
         Assert.That(checkedIds, Has.Count.GreaterThan(30));
         foreach (var armour in _game.StartingGameData.Armor.Values)
-            Assert.That(Parts, Does.Not.Contain(armour.ResourceID), "armour stays raw");
+            // The war armours (27 Dec 2026) include a carbon-fibre one: carbon fibre is a part that is also a core material.
+            Assert.That(Parts.Except(CoreMaterials), Does.Not.Contain(armour.ResourceID), "armour stays raw, or a core material");
     }
 
     [Test]

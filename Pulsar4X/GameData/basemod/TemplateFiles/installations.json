@@ -150,6 +150,7 @@
             "Graphite": "'graphite'",
             "Tungsten": "'tungsten'",
             "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
             "Water ice": "'water'",
             "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
           },
@@ -1570,7 +1571,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -7426,7 +7427,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8064,7 +8065,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8302,7 +8303,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8521,7 +8522,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8740,7 +8741,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },

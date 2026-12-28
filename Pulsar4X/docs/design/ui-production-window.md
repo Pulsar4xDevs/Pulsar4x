@@ -86,7 +86,7 @@ when), Industry head (the name or "Nobody" in yellow; click: Facilities).
   bottleneck: the shortage, and making, spare stock and buying side by side.
 - **Installation queue** card: rate, state pill, **Open**, and the first four installations with bars and times.
 - **Facilities** tiles: Shipyards (slip, hulls waiting), Launch pads (free of total), Recycling (what could be taken apart).
-  Each opens Facilities.
+  Launch pads opens the Launch window ([ui-launch-window.md](ui-launch-window.md)); the others open Facilities.
 
 **Schedule**: a Gantt chart, one row per line, a day axis with round ticks from "now". A running job is a solid bar in its
 line's colour (a thin white strip for the current item's progress), a waiting one a striped red bar to the edge, a repeating
@@ -124,8 +124,8 @@ top, Up, Down, and Cancel job (asks first).
 - **Industry head** card: portrait (click: their card) or a dashed empty avatar, the name or "Nobody", **Appoint a head** /
   **Replace** and **Dismiss**, then the three duties with a tick each, or crosses in grey and "Nobody is seated, so none of
   this happens" in yellow with the way round it.
-- **Shipyards and launch pads** as tiles: the slip or pad mass large, what it means small, a yard's **Refit** button, a pad's
-  status light and what is on it. No pad: a yellow callout. Finished hulls waiting are listed under them.
+- **Shipyards** as tiles: the slip mass large, what it means small, a yard's **Refit** button. With finished hulls waiting,
+  a callout with **Open Launch**. The pads, the waiting hulls and the launch fuel are in the Launch window since 2026-12-28.
 - **Recycling** tiles: what comes back as chips (two rows, then "+N more"), a stepper for warehouse items, the work, and
   **Recycle**.
 
