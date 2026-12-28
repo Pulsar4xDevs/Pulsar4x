@@ -151,6 +151,47 @@ public sealed class GroundBattle
         return army;
     }
 
+    static bool IsBoat(GroupState g, ClashRunner runner) => g.Members.Any(m => runner.PieceOf(m.DesignId).Mobility == GroundMobility.Boat);
+
+    /// <summary>
+    /// The place nearest to a point where a group can stand. A vessel gets one on water that it can float on: on its army's side of the objective when
+    /// there is any, clear of the enemy and of the vessels that have theirs, and rather on water from which its guns reach the objective. Where there is
+    /// none it is ashore, and cannot move.
+    /// </summary>
+    Vec2d PlaceFor(GroupState g, Vec2d at, Vec2d home, BattleArmy army, ClashRunner runner)
+    {
+        var pieces = Living(g).Select(m => runner.PieceOf(m.DesignId)).ToList();
+        if (GroundGoing.OpenTo(pieces, Terrain, runner.Clash) is not { } open || !open.Contains(true))
+            return Terrain.NearestOpen(at, runner.Clash);
+        if (pieces.All(p => p.Mobility != GroundMobility.Boat))
+            return Terrain.NearestOpen(at, open);
+
+        const double fromEnemyM = 1000, apartM = 100;
+        double reach = pieces.SelectMany(p => p.Weapons).Select(w => w.Gun.RangeM).DefaultIfEmpty(0).Max();
+        var enemies = Present(1 - army.Side).SelectMany(a => a.Groups).Select(o => o.PositionM).ToList();
+        var others = army.Groups.Where(o => o.Id < g.Id && IsBoat(o, runner)).Select(o => o.PositionM).ToList();
+        var (best, least) = (at, double.PositiveInfinity);
+        var left = (bool[])open.Clone();
+        for (int cell = 0; cell < left.Length; cell++)
+        {
+            if (!left[cell])
+                continue;
+            var water = Terrain.JoinedTo(cell, left);
+            foreach (int c in water)
+                left[c] = false;
+            double useless = water.Any(c => (Terrain.MiddleOf(c) - ObjectiveM).Length < reach) ? 0 : 2000;
+            foreach (var place in water.Select(Terrain.MiddleOf))
+            {
+                var off = place - ObjectiveM;
+                double cost = (place - at).Length + useless + 2 * Math.Max(0, -(off.X * home.X + off.Y * home.Y))
+                    + 3 * Math.Max(0, fromEnemyM - enemies.Select(e => (e - place).Length).DefaultIfEmpty(fromEnemyM).Min()) + 10 * Math.Max(0, apartM - others.Select(o => (o - place).Length).DefaultIfEmpty(apartM).Min());
+                if (cost < least)
+                    (best, least) = (place, cost);
+            }
+        }
+        return best;
+    }
+
     /// <summary>
     /// Puts some of an army's groups in line across its way to the objective: guns and people in front, vehicles 100 m behind them, trucks
     /// and artillery at the back. A defender stands in front of the objective, towards the enemy.
@@ -180,7 +221,8 @@ public sealed class GroundBattle
                 int inRank = Math.Min(most, row.Count() - i / most * most);
                 double behind = row.Key switch { 0 => 0, 1 => 100, 2 => 600, _ => runner.Clash.IndirectFire.BehindLineM } + i / most * 200;
                 var at = line + home * Math.Min(behind, Math.Max(0, room)) + aside * ((i % most - (inRank - 1) / 2.0) * rules.GroupSpacingM * (row.Key == 1 ? 1.8 : 1));
-                army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = Terrain.NearestOpen(at, runner.Clash), FacingDeg = towardsHome + 180 };
+                var place = PlaceFor(g, at, home, army, runner);
+                army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = place, FacingDeg = towardsHome + 180, DugIn = Terrain.Afloat(place, IsBoat(g, runner)) ? 0 : g.DugIn };
             }
     }
 
@@ -245,7 +287,7 @@ public sealed class GroundBattle
                     var aside = new Vec2d(-ahead.Y, ahead.X) * (1 / Math.Max(1, ahead.Length));
                     for (int i = 0; i < fit.Count; i++)
                     {
-                        fit[i] = fit[i] with { PositionM = Terrain.NearestOpen(home + aside * ((i - (fit.Count - 1) / 2.0) * 100), runner.Clash) };
+                        fit[i] = fit[i] with { PositionM = PlaceFor(fit[i], home + aside * ((i - (fit.Count - 1) / 2.0) * 100), ahead * (-1 / Math.Max(1, ahead.Length)), army, runner) };
                         enters[fit[i].Id] = beat;
                     }
                 }
@@ -354,7 +396,9 @@ public sealed class GroundBattle
     void MarkTheGround(ClashReport report, ClashRunner runner)
     {
         var rules = RulesOf(runner);
-        void Hide(int cell, double cover) => Terrain.Cover[cell] = (float)Math.Max(Terrain.Cover[cell], Math.Min(rules.MostMadeCover, Terrain.Cover[cell] + cover));
+        // What sinks is gone, and leaves nothing to hide behind.
+        bool Sinks(int cell) => Terrain.Afloat(Terrain.MiddleOf(cell));
+        void Hide(int cell, double cover) => Terrain.Cover[cell] = Sinks(cell) ? 0 : (float)Math.Max(Terrain.Cover[cell], Math.Min(rules.MostMadeCover, Terrain.Cover[cell] + cover));
         var at = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => g.PositionM);
         foreach (var e in report.Events)
             switch (e)
@@ -369,6 +413,8 @@ public sealed class GroundBattle
                     break;
                 case MemberHit x when GroundConditions.IsLost(x.After) && !GroundConditions.IsLost(x.Before) && !runner.PieceOf(x.DesignId).IsPerson:
                     int wreck = Terrain.CellAt(at[x.GroupId]);
+                    if (Terrain.Afloat(at[x.GroupId], runner.PieceOf(x.DesignId).Mobility == GroundMobility.Boat))
+                        break;
                     Terrain.Wrecks[wreck]++;
                     Hide(wreck, rules.WreckCover);
                     break;
@@ -543,9 +589,11 @@ public sealed class GroundBattle
             if (wasThere && fought && g.DugIn < 1 && enemies.Any(e => (e - at).Length < runner.Clash.ContactM))
             {
                 var home = HomeOf(army, runner.Clash) - at;
-                at = Terrain.NearestOpen(at + home * Math.Min(1, rules.PullBackM / Math.Max(1, home.Length)), runner.Clash);
+                at = PlaceFor(g, at + home * Math.Min(1, rules.PullBackM / Math.Max(1, home.Length)), home * (1 / Math.Max(1, home.Length)), army, runner);
             }
-            if (wasThere)
+            if (wasThere && Terrain.Afloat(at, IsBoat(g, runner)))
+                dugIn = 0;
+            else if (wasThere)
             {
                 int cell = Terrain.CellAt(at);
                 dugIn = Math.Max(dugIn, Terrain.RegolithM[cell] < runner.Clash.DigDepthM ? rules.DugInByMorning / 2 : rules.DugInByMorning);

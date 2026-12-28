@@ -6,7 +6,7 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>What a face of a model is made of. Only the first two take the colour of the side.</summary>
-internal enum GroundPaint : byte { Side, SideDark, Dark, Metal, Canvas, Skin, Glass, Lens, Burnt, Glow, Flame, Lamp }
+internal enum GroundPaint : byte { Side, SideDark, Dark, Metal, Canvas, Skin, Glass, Lens, Burnt, Glow, Flame, Lamp, Keel, Brass, Rubber }
 
 /// <summary>
 /// A simple figure of a soldier, vehicle or gun, made of boxes: X is ahead, Y left and Z up, in metres, with its feet at 0. What is
@@ -27,7 +27,8 @@ internal sealed partial class GroundModel3D
 
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
         Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
-        MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam(), AntiAirGun = MakeAntiAir(false), AntiAirMissiles = MakeAntiAir(true), Jet = MakeJet(), Fighter = MakeFighter(false), ScoutJet = MakeFighter(true), Rotorcraft = MakeRotorcraft(), Gunship = MakeGunship();
+        MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam(), AntiAirGun = MakeAntiAir(false), AntiAirMissiles = MakeAntiAir(true), Jet = MakeJet(), Fighter = MakeFighter(false), ScoutJet = MakeFighter(true), Rotorcraft = MakeRotorcraft(), Gunship = MakeGunship(),
+        PatrolBoat = MakePatrolBoat(), Gunboat = MakeGunboat(), Hovercraft = MakeHovercraft();
 
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, GroundPaint paint, bool turns)
     {
@@ -251,6 +252,9 @@ internal sealed partial class GroundModel3D
         GroundPaint.Glow => new(1f, 0.42f, 0.08f),
         GroundPaint.Flame => new(1f, 0.80f, 0.42f),
         GroundPaint.Lamp => new(0.94f, 0.92f, 0.80f),
+        GroundPaint.Keel => new(0.36f, 0.14f, 0.12f),
+        GroundPaint.Brass => new(0.66f, 0.50f, 0.24f),
+        GroundPaint.Rubber => new(0.19f, 0.19f, 0.20f),
         _ => new(0.11f, 0.095f, 0.09f),
     };
 

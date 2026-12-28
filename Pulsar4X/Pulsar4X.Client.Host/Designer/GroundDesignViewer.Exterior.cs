@@ -80,7 +80,10 @@ public sealed partial class GroundDesignViewer
         }
         if (!_dressed)
             yield break;
-        yield return ("skin", Skin(shown, model, ribs != null));
+        bool vessel = shown.Blocks.Any(b => b.Name.StartsWith("bow "));
+        yield return ("skin", Skin(shown, model, ribs != null, vessel));
+        if (vessel)
+            yield return ("vessel", HullFigure(shown));
         if (ribs != null)
             foreach (var part in Fuselage(shown, ribs))
                 yield return part;
@@ -88,8 +91,8 @@ public sealed partial class GroundDesignViewer
             yield return ("fittings", OnTheArmour(shown));
     }
 
-    /// <summary>The outermost plates, for the paint that goes over them: without those that a round body or a figure is there for.</summary>
-    static GroundModel3D Skin(GroundDesignPreview shown, ReplayModel3D model, bool round)
+    /// <summary>The outermost plates, for the paint that goes over them: without those that a round body, the hull of a vessel or a figure is there for.</summary>
+    static GroundModel3D Skin(GroundDesignPreview shown, ReplayModel3D model, bool round, bool vessel)
     {
         var skin = GroundModel3D.Exterior();
         var blocks = BlocksOf(shown, model);
@@ -99,7 +102,7 @@ public sealed partial class GroundDesignViewer
             if (p.Bulkhead || p.Layer != 0 || shown.Plates[i].Open)
                 continue;
             string block = blocks[i];
-            if (IsWrapper(block) || block.StartsWith("rotor blade ") || block.StartsWith("fan pod ") || block.StartsWith("fan duct ") || block.StartsWith("wing blade ") || round && IsRounded(block))
+            if (IsWrapper(block) || block.StartsWith("rotor blade ") || block.StartsWith("fan pod ") || block.StartsWith("fan duct ") || block.StartsWith("wing blade ") || round && IsRounded(block) || vessel && IsUnderTheHull(block))
                 continue;
             skin.Faces.Add(new(V(model.Vertices[p.A]), V(model.Vertices[p.B]), V(model.Vertices[p.C]), V(p.Normal), block.StartsWith("frame ") ? GroundPaint.SideDark : GroundPaint.Side, false));
         }
@@ -303,10 +306,14 @@ public sealed partial class GroundDesignViewer
     {
         var on = GroundModel3D.Exterior();
         var hull = shown.Blocks[0];
-        var turret = shown.Blocks.FirstOrDefault(b => b.Name == "turret");
+        // A vessel may have two, and other things on its deck.
+        var turrets = shown.Blocks.Where(b => b.Name == "turret").ToList();
+        var turret = turrets.FirstOrDefault();
+        bool naval = IsNaval(shown);
         static (float Rear, float Front, float Half) At(GroundBlockBlueprint block, float z)
         {
-            int k = Math.Clamp(block.Levels.FindIndex(l => l.ZM > z), 1, block.Levels.Count - 1);
+            // At its top there is no level above.
+            int above = block.Levels.FindIndex(l => l.ZM > z), k = above < 0 ? block.Levels.Count - 1 : Math.Max(1, above);
             var (a, b) = (block.Levels[k - 1], block.Levels[k]);
             float t = Math.Clamp((z - F(a.ZM)) / F(b.ZM - a.ZM), 0, 1);
             return (F(a.RearM + t * (b.RearM - a.RearM)), F(a.FrontM + t * (b.FrontM - a.FrontM)), F(a.HalfWidthM + t * (b.HalfWidthM - a.HalfWidthM)));
@@ -314,7 +321,8 @@ public sealed partial class GroundDesignViewer
         float y = F(hull.CentreYM), low = F(hull.Levels[0].ZM), nose = F(hull.Levels[^2].ZM), deck = F(hull.Levels[^1].ZM), tall = deck - low;
         var roof = At(hull, deck);
         // Things that stand on a roof already, which a hatch has to be clear of. A barrel is no hindrance: it is not over a roof of its own.
-        var taken = shown.Gear.Where(g => shown.Parts.TryGetValue(g.SlotId["gear.".Length..], out var p) && p.Kind is not (GroundComponentKind.Gun or GroundComponentKind.RunningGear)).Select(g => (Low: V(g.Min), High: V(g.Max))).ToList();
+        var taken = shown.Gear.Where(g => shown.Parts.TryGetValue(g.SlotId["gear.".Length..], out var p) && p.Kind is not (GroundComponentKind.Gun or GroundComponentKind.RunningGear)).Select(g => (Low: V(g.Min), High: V(g.Max)))
+            .Concat(naval ? shown.Blocks.Skip(1).Where(b => !IsUnderTheHull(b.Name)).Select(b => (Low: new Vector3(F(b.Levels[0].RearM), F(b.CentreYM - b.Levels[0].HalfWidthM), F(b.Levels[0].ZM)), High: new Vector3(F(b.Levels[0].FrontM), F(b.CentreYM + b.Levels[0].HalfWidthM), F(b.Levels[^1].ZM) - 0.01f))) : Array.Empty<(Vector3 Low, Vector3 High)>()).ToList();
         bool Clear(Vector3 from, Vector3 to) => !taken.Any(t => t.High.Z > from.Z && t.Low.X < to.X && t.High.X > from.X && t.Low.Y < to.Y && t.High.Y > from.Y);
 
         // Weapons with a barrel, and where that comes out.
@@ -325,7 +333,7 @@ public sealed partial class GroundDesignViewer
             if (shown.Gear.FirstOrDefault(g => g.SlotId == "gear." + slot.SlotId) is not { } barrel || ShapeOf(slot.DesignId, shown.Parts.GetValueOrDefault(slot.SlotId)) is not { Kind: GroundPartForm.Gun or GroundPartForm.Laser or GroundPartForm.Railgun } shape)
                 continue;
             var middle = V((barrel.Min + barrel.Max) * 0.5);
-            var block = InTurret(middle) ? turret! : hull;
+            var block = InTurret(middle) ? turrets.MinBy(t => MathF.Abs(F(t.Levels[0].RearM + t.Levels[0].FrontM) / 2 - (F(barrel.Min.X))))! : hull;
             float thick = shape.RingM + shape.BarrelThickM / 2, plate = At(block, middle.Z).Front, room = At(block, middle.Z).Half - MathF.Abs(middle.Y - F(block.CentreYM));
             float round = MathF.Min(Math.Clamp(3.6f * thick, 0.1f, 0.34f), 0.9f * MathF.Min(middle.Z - F(block.Levels[0].ZM), F(block.Levels[^1].ZM) - middle.Z));
             if (round > 0.05f)
@@ -356,6 +364,12 @@ public sealed partial class GroundDesignViewer
                         on.Antenna(new(rear + 0.12f, middle - 0.72f * half, z), 1.5f);
                     break;
                 }
+        }
+
+        if (naval)
+        {
+            OnTheDeck(on, shown, Clear);
+            return on;
         }
 
         // The driver's hatch on the sloped front, on the side where there is no gun.
@@ -464,7 +478,7 @@ public sealed partial class GroundDesignViewer
     {
         if (shown.Plates.Any(p => p.Open))
             return;
-        var body = shown.Blocks.Where(b => b.Name is "hull" or "turret").ToList();
+        var body = shown.Blocks.Where(b => b.Name is "hull" or "turret" or "deckhouse").ToList();
         bool Inside(Vector3 at) => body.Any(b =>
         {
             const float slack = 0.03f;

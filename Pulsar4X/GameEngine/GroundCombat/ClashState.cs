@@ -47,6 +47,12 @@ internal sealed partial class ClashState
         public bool Entered;
         /// <summary>The army it came with, and where that leaves the map.</summary>
         public required ClashForce Force;
+        /// <summary>By cell, where all in it can go: the land that everybody shares, or what a vessel, a hovercraft or a swimming vehicle has of its own.</summary>
+        public required bool[] Open;
+        /// <summary>Where it leaves the map: where its army does, or for one with ways of its own as near to that as it gets.</summary>
+        public required Vec2d HomeM;
+        /// <summary>There is a vessel in it, so it stays on the water.</summary>
+        public required bool IsBoat;
         /// <summary>The circle its members are spread over.</summary>
         public double FootprintM;
 
@@ -118,9 +124,8 @@ internal sealed partial class ClashState
     readonly GroundClashRulesBlueprint _rules;
     readonly ClashSetup _setup;
     readonly BattleTerrain _terrain;
-    /// <summary>The cells that one can cross, and whether there are others: then the straight way may not do.</summary>
+    /// <summary>The cells that those on land can cross.</summary>
     readonly bool[] _open;
-    readonly bool _barred;
     readonly Group[] _groups;
     /// <summary>[i, j]: how much of group j's height group i can see, 0..1. Kept from beat to beat for pairs that stay where they are.</summary>
     readonly float[,] _shown;
@@ -172,7 +177,6 @@ internal sealed partial class ClashState
         _setup = setup;
         _terrain = setup.Terrain;
         _open = _terrain.OpenCells(_rules);
-        _barred = _open.Contains(false);
         _beatS = _rules.BeatMinutes * 60;
         _bandSlowing = runner.Rules.SpeedBands.Select(b => -Math.Log(b.FromShare)).ToArray();
         _cosDugIn = Math.Cos(_rules.DugInArcDeg / 2 * Math.PI / 180);
@@ -182,12 +186,16 @@ internal sealed partial class ClashState
         _groups = setup.Sides.SelectMany((side, i) => side.Groups.Select(g => (Side: i, State: g))).OrderBy(g => g.State.Id).Select((g, index) =>
         {
             var pieces = g.State.Members.SelectMany(m => Enumerable.Repeat((Piece: runner.PieceOf(m.DesignId, g.State.Techs), m.Condition), m.Count)).ToList();
+            var force = setup.Sides[g.Side].Forces.FirstOrDefault(f => f.GroupIds.Contains(g.State.Id)) ?? whole[g.Side];
+            bool boat = pieces.Any(p => p.Piece.Mobility == GroundMobility.Boat);
+            var (open, home) = WaysOf(pieces.Select(p => p.Piece), boat, g.State.PositionM, force.HomeM);
             var group = new Group
             {
+                Open = open, HomeM = home, IsBoat = boat,
                 Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
                 Pieces = pieces.Select(p => p.Piece).ToArray(), Conditions = pieces.Select(p => p.Condition).ToArray(),
                 EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id), FootprintM = _rules.Strike.FootprintM,
-                Force = setup.Sides[g.Side].Forces.FirstOrDefault(f => f.GroupIds.Contains(g.State.Id)) ?? whole[g.Side],
+                Force = force,
                 At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
                 Mood = g.State.Mood, DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
             };
@@ -217,6 +225,24 @@ internal sealed partial class ClashState
         for (int side = 0; side < 2; side++)
             foreach (var (force, i) in setup.Sides[side].Forces.Append(whole[side]).Select((f, i) => (f, i)))
                 Plan(side, i, force);
+    }
+
+    /// <summary>Where those can go who are in a group, from where they are, and where they leave the map. A vessel does so where its water does, if that reaches the edge.</summary>
+    (bool[] Open, Vec2d HomeM) WaysOf(IEnumerable<ClashRunner.Piece> pieces, bool boat, Vec2d at, Vec2d home)
+    {
+        if (GroundGoing.OpenTo(pieces, _terrain, _rules) is not { } open)
+            return (_open, home);
+        if (boat)
+        {
+            var water = _terrain.JoinedTo(_terrain.CellAt(at), open);
+            open = new bool[open.Length];
+            foreach (int cell in water)
+                open[cell] = true;
+            var edge = water.Where(c => c % _terrain.Columns is var column && c / _terrain.Columns is var row && (column == 0 || row == 0 || column == _terrain.Columns - 1 || row == _terrain.Rows - 1)).ToList();
+            if (edge.Count > 0)
+                return (open, _terrain.MiddleOf(edge.MinBy(c => ((_terrain.MiddleOf(c) - home).Length, c))));
+        }
+        return (open, _terrain.NearestOpen(home, open));
     }
 
     /// <summary>The groups in the order this run goes through them.</summary>
@@ -275,6 +301,16 @@ internal sealed partial class ClashState
         if (plan is ClashPlan.Hold or ClashPlan.Withdraw || armed.Count == 0)
             return;
 
+        // Vessels support the others from the water, and have no place in their line.
+        foreach (var g in armed.Where(g => g.IsBoat).ToList())
+        {
+            g.Task = Task.Pin;
+            g.Route = new[] { FirePost(g) };
+            armed.Remove(g);
+        }
+        if (armed.Count == 0)
+            return;
+
         var middle = armed.Aggregate(Vec2d.Zero, (sum, g) => sum + g.At) * (1.0 / armed.Count);
         var objective = _setup.ObjectiveM;
         var ahead = Towards(middle, objective);
@@ -293,15 +329,15 @@ internal sealed partial class ClashState
                 g.Task = flankers.Contains(g) ? Task.Flank : Task.Pin;
                 if (g.Task == Task.Pin)
                 {
-                    g.Route = new[] { OnMap(objective - ahead * PinFrom(g) + left * Aside(g)) };
+                    g.Route = new[] { OnMap(g, objective - ahead * PinFrom(g) + left * Aside(g)) };
                     continue;
                 }
                 // Out to the side, past the objective, and back at it from behind; a hundred metres from one group to the next.
                 double place = 100 * (marching++ - (flankers.Count - 1) / 2.0);
                 g.Route = new[]
                 {
-                    OnMap(middle + ahead * (300 + place) + outside), OnMap(objective - ahead * (300 - place) + outside),
-                    OnMap(objective + ahead * 600 + outside * 0.5 + left * place), OnMap(objective + left * (place * 0.5)),
+                    OnMap(g, middle + ahead * (300 + place) + outside), OnMap(g, objective - ahead * (300 - place) + outside),
+                    OnMap(g, objective + ahead * 600 + outside * 0.5 + left * place), OnMap(g, objective + left * (place * 0.5)),
                 };
             }
             return;
@@ -312,12 +348,12 @@ internal sealed partial class ClashState
             {
                 // They cover the attack from behind it.
                 g.Task = Task.Pin;
-                g.Route = new[] { OnMap(objective - ahead * PinFrom(g) + left * Aside(g)) };
+                g.Route = new[] { OnMap(g, objective - ahead * PinFrom(g) + left * Aside(g)) };
                 continue;
             }
             // Observers watch, from the first place where they see something.
             g.Task = g.Looks.Observer ? Task.Pin : Task.Assault;
-            g.Route = new[] { OnMap(objective + left * (g.Looks.Observer ? Aside(g) : 0.3 * Aside(g))) };
+            g.Route = new[] { OnMap(g, objective + left * (g.Looks.Observer ? Aside(g) : 0.3 * Aside(g))) };
         }
     }
 
@@ -345,11 +381,31 @@ internal sealed partial class ClashState
         var aside = new Vec2d(-home.Y, home.X);
         double from = (g.At - objective).Length, reach = g.Guns.SelectMany(p => p.Weapons).Where(w => w.Gun.Indirect).Min(w => w.Gun.RangeM);
         double wanted = Math.Min(Math.Max(_rules.IndirectFire.StandOffM, Math.Min(from, 0.9 * reach)), (g.Force.HomeM - objective).Length);
-        return wanted == from ? g.At : OnMap(objective + home * wanted + aside * Dot(g.At - objective, aside));
+        return wanted == from ? g.At : OnMap(g, objective + home * wanted + aside * Dot(g.At - objective, aside));
+    }
+
+    /// <summary>
+    /// Where a vessel fires on the objective from: a place on its water that is as far off as other vehicles stop, within the reach of its guns, and from
+    /// which it sees the objective; rather on its own side, and not where another vessel goes.
+    /// </summary>
+    Vec2d FirePost(Group g)
+    {
+        const double unseenM = 500, apartM = 100;
+        double reach = 0.9 * g.Guns.SelectMany(p => p.Weapons).Max(w => w.Gun.RangeM), wanted = Math.Min(PinFrom(g), 0.8 * reach);
+        var home = Towards(_setup.ObjectiveM, g.Force.HomeM);
+        var taken = _groups.Where(o => o != g && o.Side == g.Side && o.IsBoat && o.Route.Length > 0).Select(o => o.Route[^1]).ToList();
+        double Cost(Vec2d at)
+        {
+            double distance = (at - _setup.ObjectiveM).Length;
+            return Math.Abs(distance - wanted) + 4 * Math.Max(0, distance - reach) + 0.3 * Math.Max(0, -Dot(at - _setup.ObjectiveM, home))
+                + (distance <= reach && _terrain.Shown(at, g.Looks.TallM, _setup.ObjectiveM, g.Looks.TallM).OfB <= 0 ? unseenM : 0)
+                + 5 * Math.Max(0, apartM - taken.Select(t => (t - at).Length).DefaultIfEmpty(apartM).Min());
+        }
+        return Enumerable.Range(0, g.Open.Length).Where(c => g.Open[c]).Select(c => _terrain.MiddleOf(c)).MinBy(Cost);
     }
 
     /// <summary>The place on the map nearest to a point where a group can stand.</summary>
-    Vec2d OnMap(Vec2d p) => _terrain.NearestOpen(p, _open);
+    Vec2d OnMap(Group g, Vec2d p) => _terrain.NearestOpen(p, g.Open);
 
     ulong ClashSeed => SeedTree.Derive(_setup.BattleSeed, "clash", _setup.ClashIndex);
 
@@ -435,7 +491,7 @@ internal sealed partial class ClashState
                     continue;
                 g.Moved = true;
                 if (g.EntersAt < _beat)
-                    g.At = g.Force.HomeM;
+                    g.At = g.HomeM;
                 g.ToldPlace = (g.At, g.Facing);
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
@@ -471,6 +527,9 @@ internal sealed partial class ClashState
                     (by.Task, by.Route, by.Leg) = (by.Task == Task.Supply ? Task.Supply : g.Task, g.Route, g.Leg);
                 else if (g.Task != by.Brought[0].Task)
                     (g.Task, g.Route) = (by.Brought[0].Task, by.Brought[0].Route);
+                // The same way, as far as it can go.
+                if (by.Open != _open)
+                    by.Route = by.Route.Select(p => OnMap(by, p)).ToArray();
                 (g.At, g.Facing) = (by.At, by.Facing);
                 _events.Add(new GroupMounted(_beat, g.Start.Id, by.Start.Id));
             }
@@ -486,6 +545,9 @@ internal sealed partial class ClashState
         var rules = _rules.Transport;
         if (Stuck(by) || g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.MobilityOut) != 0))
             return "the transport cannot go on";
+        // On the water nobody gets out of it, but at the end of a vessel's way.
+        if (_terrain.Afloat(by.At, by.IsBoat))
+            return by.IsBoat && !by.Withdrawn && Remaining(by) < _terrain.CellM ? "the shore is near" : "";
         // On the way home they stay in it.
         if (g.Withdrawn && by.Withdrawn)
             return "";
@@ -527,7 +589,7 @@ internal sealed partial class ClashState
         var by = g.Transport!;
         int place = by.Brought.IndexOf(g);
         var at = _terrain.OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
-        g.At = _open[_terrain.CellAt(at)] ? at : by.At;
+        g.At = g.Open[_terrain.CellAt(at)] ? at : OnMap(g, by.At);
         g.ToldPlace.At = g.At;
         g.Facing = by.Facing;
         (g.Transport, g.OnMap, g.Moved) = (null, true, true);
@@ -535,7 +597,7 @@ internal sealed partial class ClashState
             return;
         // Its own way is over: from now on it follows them, or goes back.
         if (by.Guns.Count == 0)
-            by.Route = new[] { by.Force.HomeM };
+            by.Route = new[] { by.HomeM };
         by.Leg = by.Route.Length - 1;
     }
 
@@ -909,7 +971,7 @@ internal sealed partial class ClashState
         if (g.Mood == GroupMood.Routing)
         {
             // Once it is out of the fire it stops, and may pull itself together.
-            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : g.Force.HomeM);
+            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : g.HomeM);
             return;
         }
         if (Pinned(g))
@@ -939,7 +1001,7 @@ internal sealed partial class ClashState
             if (!there || g.Action is not (GroupAction.FetchSupplies or GroupAction.GoToSupplies))
                 g.Action = behind ? GroupAction.FetchSupplies : GroupAction.GoToSupplies;
             var place = truck.At + Towards(truck.At, g.At) * beside;
-            Act(g, g.Action, there ? null : _open[_terrain.CellAt(place)] ? place : truck.At);
+            Act(g, g.Action, there ? null : g.Open[_terrain.CellAt(place)] ? place : truck.At);
             return;
         }
 
@@ -965,7 +1027,7 @@ internal sealed partial class ClashState
         if (g.Brought.FirstOrDefault(b => b.Holds) is { } brought)
         {
             // It gives fire support from behind those it brought.
-            var post = OnMap(brought.At + Towards(threat ?? _setup.ObjectiveM, brought.At) * _rules.Transport.SupportBehindM);
+            var post = OnMap(g, brought.At + Towards(threat ?? _setup.ObjectiveM, brought.At) * _rules.Transport.SupportBehindM);
             if ((post - g.At).Length > 2 * _terrain.CellM && !Suppressed(g) && g.Mood == GroupMood.Steady)
                 (action, goTo) = (GroupAction.Advance, post);
         }
@@ -1051,7 +1113,7 @@ internal sealed partial class ClashState
             int room = Math.Max(1, (int)(fighting.Count * _rules.Supply.MostAwayShare)) - fighting.Count(g => g.FetchesFrom != null);
             if (room <= 0)
                 continue;
-            foreach (var g in fighting.Where(g => g.FetchesFrom == null && !Pinned(g) && !Loaded(g) && !Stuck(g)).Select(g => (Group: g, Left: AmmoLeft(g)))
+            foreach (var g in fighting.Where(g => g.FetchesFrom == null && !g.IsBoat && !Pinned(g) && !Loaded(g) && !Stuck(g)).Select(g => (Group: g, Left: AmmoLeft(g)))
                 .Where(g => g.Left < _rules.ResupplyBelow && !CanGive(g.Group, g.Group)).OrderBy(g => g.Left).ThenBy(g => g.Group.Index).Select(g => g.Group))
                 if (room > 0 && TruckFor(g) is { } truck)
                 {
@@ -1186,7 +1248,7 @@ internal sealed partial class ClashState
             {
                 var at = _terrain.OnMap(_setup.ObjectiveM + back * depth + aside * (own + step * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1)));
                 // At the edge of the map, a place to the side can be one further forward.
-                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || !_open[_terrain.CellAt(at)])
+                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || !g.Open[_terrain.CellAt(at)])
                     continue;
                 double clear = Clearance(g, at);
                 if (clear > 0)
@@ -1225,7 +1287,8 @@ internal sealed partial class ClashState
     void Act(Group g, GroupAction action, Vec2d? goTo)
     {
         g.GoTo = goTo;
-        g.Action = action;
+        // Nobody digs in on the water.
+        g.Action = action == GroupAction.DigIn && _terrain.Afloat(g.At, g.IsBoat) ? GroupAction.Hold : action;
     }
 
     static double Remaining(Group g)
@@ -1245,7 +1308,7 @@ internal sealed partial class ClashState
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.FetchesFrom == null && o.LeftAt == null && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
+            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.IsBoat == g.IsBoat && o.InFight && o.FetchesFrom == null && o.LeftAt == null && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
             {
                 sum += Remaining(o);
                 count++;
@@ -1374,21 +1437,19 @@ internal sealed partial class ClashState
     /// </summary>
     Vec2d Next(Group g, Vec2d goal)
     {
-        if (!_barred)
-            return goal;
-        if (_terrain.Clear(g.At, goal, _open))
+        if (_terrain.Clear(g.At, goal, g.Open))
         {
             g.Around.Clear();
             return goal;
         }
         while (g.Around.Count > 0 && (g.Around.Peek() - g.At).Length < 1)
             g.Around.Dequeue();
-        if (g.Around.Count == 0 || (goal - g.AroundTo).Length > 2 * _terrain.CellM || !_terrain.Clear(g.At, g.Around.Peek(), _open))
+        if (g.Around.Count == 0 || (goal - g.AroundTo).Length > 2 * _terrain.CellM || !_terrain.Clear(g.At, g.Around.Peek(), g.Open))
         {
             g.Around.Clear();
             g.AroundTo = goal;
-            double Slow(int cell) => 1 / Math.Max(0.05, g.Kinds.Min(k => GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], 0, _rules, k.Piece.Pressure, _terrain.WayAt(cell))));
-            foreach (var point in GroundPaths.Around(_terrain, g.At, goal, _open, Slow))
+            double Slow(int cell) => 1 / Math.Max(0.05, g.Kinds.Min(k => GroundGoing.ShareAt(k.Piece, _terrain, cell, 0, _rules)));
+            foreach (var point in GroundPaths.Around(_terrain, g.At, goal, g.Open, Slow))
                 g.Around.Enqueue(point);
         }
         // Without a way it stays where it is.
@@ -1407,7 +1468,7 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules, k.Piece.Pressure, _terrain.WayAt(cell)));
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.ShareAt(k.Piece, _terrain, cell, climb, _rules));
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
 
@@ -1440,7 +1501,7 @@ internal sealed partial class ClashState
         var goal = Next(g, g.GoTo!.Value);
         double left = (goal - g.At).Length, step = Math.Min(Math.Min(g.ToGoM, _terrain.CellM), left);
         var to = _terrain.OnMap(g.At + Towards(g.At, goal) * step);
-        if (step <= 0 || !_open[_terrain.CellAt(to)])
+        if (step <= 0 || !g.Open[_terrain.CellAt(to)])
         {
             g.ToGoM = 0;
             return;
@@ -1942,7 +2003,7 @@ internal sealed partial class ClashState
             }
             else if (g.Mood == GroupMood.Broken)
                 GiveUp(g, "it is broken");
-            else if (g.Mood == GroupMood.Routing && (g.At - g.Force.HomeM).Length < _terrain.CellM)
+            else if (g.Mood == GroupMood.Routing && (g.At - g.HomeM).Length < _terrain.CellM)
             {
                 GiveUp(g, "it has run from the field");
                 Leave(g);
@@ -1968,7 +2029,7 @@ internal sealed partial class ClashState
         {
             if (_objectiveBeat[side] != null || _setup.Sides[side].Plan == ClashPlan.Hold)
                 continue;
-            bool CanHold(Group g) => g.Holds && !Pinned(g) && g.Task != Task.Supply && (g.At - _setup.ObjectiveM).Length <= _rules.ObjectiveRadiusM;
+            bool CanHold(Group g) => g.Holds && !g.IsBoat && !Pinned(g) && g.Task != Task.Supply && (g.At - _setup.ObjectiveM).Length <= _rules.ObjectiveRadiusM;
             var taker = _groups.FirstOrDefault(g => g.Side == side && CanHold(g));
             if (taker == null || _groups.Any(g => g.Side != side && CanHold(g)))
                 continue;
@@ -2039,7 +2100,7 @@ internal sealed partial class ClashState
                 back.Add(point);
                 reached = Dot(point, outwards);
             }
-        g.Route = back.Append(g.Force.HomeM).ToArray();
+        g.Route = back.Append(g.HomeM).ToArray();
         g.Leg = 0;
         _events.Add(new GroupWithdrew(_beat, g.Start.Id, reason));
     }

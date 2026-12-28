@@ -37,6 +37,9 @@ The body's surface has nothing smaller than some 100 km. It says what climate th
 
 `BattleTerrain.Ways` has the roads, bridges and fords by cell. A battle saved before there were any has none.
 
+`BattleTerrain.WaterDepthM` has the depth of the water by cell (`FordDepthM`, `RiverDepthM`, `LakeDepthM`, `LakeBedSlope`): 0.4 to 0.9 m in a ford, 2 to 5 m in a river, deepest in the middle, and
+3 to 18 m in a lake or the sea, deeper away from the shore. Lava, ice and the water of an older save have 0. The depths have a random stream of their own, so the rest of a map is as it was before there were any.
+
 ## A beat
 
 1. **Arrivals and strikes.** Groups enter in their beat. `ClashSetup.Strikes` is asked for landings, and told where each side's spotters
@@ -70,7 +73,7 @@ A group is as visible as the most visible of its members still in the fight, and
 ## Going over the ground
 
 Running gear says what kind it is (`Mobility` on the component): `Wheels`, `HalfTrack`, `Tracks`, `Legs` or `Hover`. Soldiers go on `Feet`, and so does a gun or
-vehicle without running gear. In the game data tanks and troop carriers have tracks, trucks and guns have wheels, and nothing has the other three yet.
+vehicle without running gear. `Boat` is for [vessels](#on-water). In the game data tanks and troop carriers have tracks, and trucks and guns have wheels.
 `Clash.Mobility` has the share of its full speed that each keeps, by kind of ground (`GroundGoing.Share`):
 
 | Ground | Feet | Wheels | HalfTrack | Tracks | Legs | Hover |
@@ -91,10 +94,28 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 - **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
   running gear is lost keeps its kind and slows the group down as before.
 - **Round water** a group finds its way over bridges and fords (`GroundPaths`), by the time it takes. It does so only when it cannot go straight; it does not look for a road otherwise.
-- **Sea, lava and cloud** nobody crosses but by a bridge or ford: `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
+- **Sea, lava and cloud** nobody on land crosses but by a bridge or ford (for the sea see [on water](#on-water)): `Clash.GroundSpeed` 0. The other values there, and `Clash.ClimbSlowdown`, are for running gear that does not say its
   kind and for data without the table, such as saves from before there was one.
 
 The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
+
+### On water
+
+Code: `GroundFloating` (draft, speed, what is missing) and `GroundGoing`. Tests: `NavalUnitTests`.
+
+| | Goes on | Parts |
+|---|---|---|
+| Vessel (`Boat`) | water at least as deep as its draft, under bridges too | marine propeller or waterjet |
+| Hovercraft (`Hover`) | water of any depth, and land that is not steeper than `HoverMostClimb` (0.2) and has cover of no more than `HoverMostCover` (0.5) | hover skirt with lift fan, and thrust fans |
+| Swimmer | land as its wheels or tracks go, and water | those and a swim drive |
+
+- **Draft** is weight / (1000 kg/m³ x length x width x fill), with a fill of 0.55 for a vessel and 0.85 for a vehicle, from 0.3 to 6 m. Gravity pulls at the vessel and at the water alike, so it is the same on every world.
+  The patrol boat lies 0.8 m deep and the gunboat 1.9 m. What is too heavy for its hull cannot be saved as a design.
+- **Lava** stops all three.
+- **Speed on water** is `VehicleSpeedMs` times the `WaterPace` of the slowest drive, less where the engine is weak for the weight or gives more than the drives take (`ShaftKw`).
+- **Vessels form up** on navigable water near the edge of their side. They never take or hold the objective: when it is inland they go to where they reach it with their guns, and fire from there. Without water that is
+  deep enough they stand ashore where they are, and the battle goes on without their moving.
+- Nobody digs in on water, and soldiers do not get out of a carrier there. What sinks leaves no wreck on the ground.
 
 ## Artillery and forward observers
 

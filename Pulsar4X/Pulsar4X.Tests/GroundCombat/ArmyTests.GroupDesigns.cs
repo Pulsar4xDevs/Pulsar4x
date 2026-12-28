@@ -33,7 +33,8 @@ public partial class ArmyTests
 
         // As the unit designer has it, for every design there is that goes over the ground. One with a chassis from an old game gets another hull there.
         foreach (var design in forces.Designs.Where(d => !d.Flies && (d.Species != "" || d.CustomHull != null)))
-            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0) { CustomHull = design.CustomHull }).Stats.Single(s => s.Name == "Speed in a fight").Value,
+            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0) { CustomHull = design.CustomHull }).Stats
+                .Single(s => s.Name == design.Id switch { "patrol-boat" or "gunboat" => "Speed on water", "hovercraft" or "amphibious-carrier" => "Speed on land", _ => "Speed in a fight" }).Value,
                 Does.StartWith($"{design.SpeedMs * 3.6:0.0} km/h"), design.Id);
 
         // And how they fare over the ground: by whoever is slowest there.

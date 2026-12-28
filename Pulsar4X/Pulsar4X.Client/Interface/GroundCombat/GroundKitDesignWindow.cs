@@ -21,7 +21,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         // Only in games from before every hull was wrapped round its parts.
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
-        [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
+        [GroundPartKind.RunningGear] = "Running gear", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
         [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts",
     };

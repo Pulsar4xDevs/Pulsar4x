@@ -19,12 +19,16 @@ namespace Pulsar4X.Blueprints
         FlappingWings,
     }
 
-    /// <summary>What an engine pushes a winged aircraft with.</summary>
+    /// <summary>What an engine pushes a winged aircraft with, or a vehicle that floats or hovers.</summary>
     public enum GroundPropulsionKind
     {
         None,
         Propeller,
         JetExhaust,
+        /// <summary>Fans in ducts at the stern of a hovercraft.</summary>
+        ThrustFan,
+        /// <summary>Waterjets, floats and a trim vane: with them a vehicle on wheels or tracks swims.</summary>
+        SwimDrive,
     }
 
     /// <summary>

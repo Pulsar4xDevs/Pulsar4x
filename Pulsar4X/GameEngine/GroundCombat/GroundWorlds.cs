@@ -86,7 +86,7 @@ internal static class GroundWorlds
                 yield return Row("Power to weight there", $"{kw / (kg / 1000):0.0} kW a tonne, which pull like {kw / (kg / 1000) / gravity:0.0} on Earth");
             yield return Row("Engine there", needs <= 0 ? "runs: it needs no air" : breathes ? "runs" : $"DOES NOT RUN. It needs {needs:0.#} kPa of oxygen, and the air has {on.OxygenKPa:0.#}: it cannot move in a fight.");
         }
-        yield return Row("Speed there", $"{(driven && !breathes ? 0 : ClashRunner.SpeedOf(parts, false, rules.Clash!) * 3.6):0.0} km/h in a fight");
+        yield return Row(GroundFloating.IsBoat(parts) ? "Speed there on water" : "Speed there", $"{(driven && !breathes ? 0 : ClashRunner.SpeedOf(parts, false, rules.Clash!) * 3.6):0.0} km/h in a fight");
         var clash = rules.Clash!;
         if (parts.Sum(GroundGoing.ContactM2) is > 0 and var contact)
             yield return Row("Ground pressure there", $"{kg * on.GravityMs2 / 1000 / contact:0} kPa on about {contact:0.0#} m²" + (GroundGoing.PressureKPa(parts) is > 0 and var under ? $", {under * gravity:0} kPa under its wheels" : ""),

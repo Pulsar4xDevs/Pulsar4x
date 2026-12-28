@@ -213,6 +213,9 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-legs` | walker legs | 1 to 4 pairs, leg height, joint strength |
 | `fitting-fan-pods` | ducted-fan pods | 1 or 2 pairs, fan diameter, 3 to 9 blades |
 | `fitting-ornithopter-wings` | ornithopter wings | 1 to 3 pairs, wing span |
+| `fitting-marine-propeller`, `-marine-waterjet` | marine propeller; marine waterjet | diameter and pitch; pump size |
+| `fitting-hover-skirt`, `-thrust-fans` | hover skirt and lift fan; thrust fans | size of the lift fan; fan diameter |
+| `fitting-swim-drive` | swim drive | floats, size of the waterjets |
 | `fitting-crew` | crew member | posture: reclining, sitting or standing |
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
@@ -271,6 +274,11 @@ blocks that are shot at.
 **The outside** (`GroundModel3D.Exterior.cs` and `GroundDesignViewer.Exterior.cs`) is for the looks only, and drawn over plates that stay as they are. With *Part models* on, the blocks round wings, fin, tailplane, tail boom and pylons give way to
 figures in every look, but the pointer still meets them and names their armour. A wing is seen as swept if its name says so (`IsSwept`). From outside, in its paint, an aircraft also has a round body with a canopy, jet intakes and housings, and a
 vehicle has hatches, a mantlet, fenders or mudguards, lights, exhaust pipes and the like, where its blocks and parts leave room. Optics of an aircraft are in a ball under its chin.
+
+**On the water** (`GroundModel3D.Vessels.cs` and `GroundDesignViewer.Vessels.cs`). From outside, in its paint, a vessel has a hull with a pointed, raked bow, sides that lean out, a flat stern and red below the water line, with a deckhouse,
+mast, rails and bollards on it; a hovercraft has a round rubber skirt, a cab and two ducted fans. Both are blue-grey and have no camouflage. A swimming vehicle keeps its own paint and gets a trim vane and two jets. What is hit are the blocks round the parts,
+as on any vehicle: the cutaway shows those, with the bow in steps. How they float and move is in [on water](ground-combat-clash.md#on-water).
+
 
 ### What needs research
 

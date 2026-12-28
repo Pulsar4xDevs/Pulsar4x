@@ -14,12 +14,16 @@ namespace Pulsar4X.Client;
 /// </summary>
 internal sealed class GroundMapPaint
 {
+    const float DarkestM = 16;
+    static readonly Vector3 _shallow = new(0.31f, 0.56f, 0.62f), _deep = new(0.05f, 0.15f, 0.29f);
     static readonly Vector3 _wood = new(0.10f, 0.20f, 0.09f), _road = new(0.74f, 0.64f, 0.47f), _roadEdge = new(0.20f, 0.17f, 0.13f), _deck = new(0.83f, 0.81f, 0.77f), _deckEdge = new(0.08f, 0.08f, 0.09f);
 
     readonly GroundMapView _map;
     readonly float _cellM;
     /// <summary>1 for water and lava, 0 for land; and 1 for fords.</summary>
     readonly float[] _wet, _ford;
+    /// <summary>By cell, how dark its water is: 0 for shallows, 1 for the deepest. Null when the map tells of no depths.</summary>
+    readonly float[]? _dark;
     readonly Vector3 _sand;
     /// <summary>By cell, the line of the road through it, as points one after another in several strands.</summary>
     readonly Vector2[][][] _strands;
@@ -31,6 +35,9 @@ internal sealed class GroundMapPaint
         _cellM = (float)map.CellM;
         _wet = map.Ground.Select(g => g is SurfaceKind.Ocean or SurfaceKind.Lava ? 1f : 0f).ToArray();
         _ford = Enumerable.Range(0, map.Ground.Length).Select(c => map.WayAt(c) == GroundWay.Ford ? 1f : 0f).ToArray();
+        // The first metres tell most: a vessel cares for those.
+        if (map.WaterDepthM.Length == map.Ground.Length)
+            _dark = map.WaterDepthM.Select(d => MathF.Sqrt(Math.Clamp(d / DarkestM, 0, 1))).ToArray();
         // Yellow in a desert, mud and shingle on green ground, and dark dust or ash where there is nothing but rock.
         var most = map.Ground.GroupBy(g => g).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault();
         _sand = most == SurfaceKind.Sand ? GroundMapRaster.Colour(SurfaceKind.Sand) : most == SurfaceKind.Lowland ? new(0.60f, 0.53f, 0.37f) : new(0.43f, 0.39f, 0.33f);
@@ -178,7 +185,7 @@ internal sealed class GroundMapPaint
             return Vector3.Lerp(new(1.0f, 0.62f, 0.16f), new(0.62f, 0.16f, 0.04f), Math.Clamp(torn * 4.5f, 0, 1)) * (wet < 0.56f ? 0.6f : 1);
         }
         float deep = Math.Clamp((wet - 0.45f) / 0.5f, 0, 1);
-        var water = Vector3.Lerp(new(0.24f, 0.46f, 0.56f), GroundMapRaster.Colour(SurfaceKind.Ocean), deep) * (0.95f + 0.1f * GroundRelief.Noise(east / 40, north / 12, 12));
+        var water = (_dark != null ? Vector3.Lerp(_shallow, _deep, Rounded(_dark, east, north)) : Vector3.Lerp(new(0.24f, 0.46f, 0.56f), GroundMapRaster.Colour(SurfaceKind.Ocean), deep)) * (0.95f + 0.1f * GroundRelief.Noise(east / 40, north / 12, 12));
         if (wet < 0.52f)
             water = Vector3.Lerp(water, new(0.66f, 0.76f, 0.76f), 0.55f);
         // Shallow, with stones and gravel banks that show.

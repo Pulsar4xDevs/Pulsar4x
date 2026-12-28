@@ -1870,5 +1870,166 @@
         "BladeM": "=Round(SpanM, 2)"
       }
     }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-marine-propeller",
+      "Name": "Marine propeller",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A propeller under the stern with its shaft and gearbox in the hull. It drives a boat and moves heavy ones well; each one more takes more power.",
+      "Properties": [
+        {"Id": "DiameterM", "Name": "Diameter", "Unit": "m", "Description": "A larger propeller takes more power. It is heavier.", "Min": 0.5, "Max": 1.6, "Step": 0.05, "Default": 0.9},
+        {"Id": "PitchPercent", "Name": "Pitch", "Unit": "%", "Description": "A steeper pitch is faster, and moves less weight at full speed.", "Min": 80, "Max": 130, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "DiameterM / (2 * BaseBladeM)",
+        "Pitch": "PitchPercent / 100",
+        "ShaftKw": "BaseShaftKw * Size * Size",
+        "MassKg": "BaseMassKg * (0.3 + 0.7 * Size * Size)",
+        "Pace": "BaseWaterPace * Sqrt(Pitch)",
+        "Pull": "BasePullShare / Pitch",
+        "SpeedPercent": "100 * Sqrt(Pitch)"
+      },
+      "Stats": [
+        {"Name": "Propeller", "Text": "{DiameterM:0.00} m across"},
+        {"Name": "Takes", "Text": "up to {ShaftKw:#,0} kW"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of that of a plain one"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "BladeM": "=Round(DiameterM / 2, 3)",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "PullShare": "=Round(Pull, 3)",
+        "WaterPace": "=Round(Pace, 3)",
+        "SizeM": ["=Round(BaseLengthM * (0.5 + 0.5 * Size), 2)", "=Round(BaseWidthM * (0.5 + 0.5 * Size), 2)", "=Round(BaseHeightM * (0.5 + 0.5 * Size), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-marine-waterjet",
+      "Name": "Marine waterjet",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A pump in the stern that blows water out behind. It is faster than a propeller and nothing of it hangs under the hull, but it moves less weight.",
+      "Properties": [
+        {"Id": "SizePercent", "Name": "Pump size", "Unit": "%", "Description": "A larger pump takes more power. It is heavier.", "Min": 60, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "SizePercent / 100",
+        "ShaftKw": "BaseShaftKw * Size",
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Size)",
+        "NozzleMm": "2000 * BaseBladeM * Sqrt(Size)"
+      },
+      "Stats": [
+        {"Name": "Nozzle", "Text": "{NozzleMm:0} mm across"},
+        {"Name": "Takes", "Text": "up to {ShaftKw:#,0} kW"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "BladeM": "=Round(BaseBladeM * Sqrt(Size), 3)",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "SizeM": ["=Round(BaseLengthM * Pow(Size, 0.33), 2)", "=Round(BaseWidthM * Pow(Size, 0.33), 2)", "=Round(BaseHeightM * Pow(Size, 0.33), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-hover-skirt",
+      "Name": "Hover skirt and lift fan",
+      "Kind": "Fitting",
+      "Description": "A rubber skirt round the hull, and a fan in it that blows air under it. The craft glides over water of any depth and over level land. Thrust fans push it.",
+      "Properties": [
+        {"Id": "FanPercent", "Name": "Lift fan size", "Unit": "%", "Description": "A larger fan holds up more weight. It is heavier.", "Min": 60, "Max": 250, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "FanPercent / 100",
+        "CarriesKg": "BaseCarriesKg * Size",
+        "CarriesT": "CarriesKg / 1000",
+        "MassKg": "BaseMassKg * (0.35 + 0.65 * Size)"
+      },
+      "Stats": [
+        {"Name": "Holds up", "Text": "{CarriesT:0.0} t"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "CarriesKg": "=Round(CarriesKg, 0)",
+        "BladeM": "=Round(BaseBladeM * Pow(Size, 0.33), 3)",
+        "SizeM": ["=Round(BaseLengthM * Pow(Size, 0.33), 2)", "=Round(BaseWidthM * Pow(Size, 0.33), 2)", "=Round(BaseHeightM * Pow(Size, 0.33), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-thrust-fans",
+      "Name": "Thrust fans",
+      "Kind": "Fitting",
+      "Description": "Two fans in ducts at the stern of a hovercraft that push it along and steer it.",
+      "Properties": [
+        {"Id": "FanM", "Name": "Fan diameter", "Unit": "m", "Description": "Larger fans push it faster. They are heavier.", "Min": 0.8, "Max": 2.2, "Step": 0.1, "Default": 1.3}
+      ],
+      "Formulas": {
+        "Size": "FanM / (2 * BaseBladeM)",
+        "SpeedShare": "Pow(Size, 0.35)",
+        "SpeedPercent": "100 * SpeedShare",
+        "MassKg": "BaseMassKg * (0.3 + 0.7 * Size * Size)"
+      },
+      "Stats": [
+        {"Name": "Fans", "Text": "two, {FanM:0.0} m across"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of that of plain ones"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "BladeM": "=Round(FanM / 2, 3)",
+        "SpeedShare": "=Round(SpeedShare, 3)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=Round(BaseWidthM * Size, 2)", "=Round(BaseHeightM * Size, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-swim-drive",
+      "Name": "Swim drive",
+      "Kind": "Fitting",
+      "Description": "Two waterjets at the stern, a trim vane on the front and floats along the sides. A vehicle on wheels or tracks swims over rivers and lakes with it.",
+      "Properties": [
+        {"Id": "FloatPercent", "Name": "Floats", "Unit": "%", "Description": "Larger floats hold up a heavier vehicle. They weigh a little themselves.", "Min": 50, "Max": 400, "Step": 10, "Default": 100},
+        {"Id": "JetPercent", "Name": "Waterjet size", "Unit": "%", "Description": "Larger waterjets are faster in the water, and heavier.", "Min": 60, "Max": 180, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Floats": "FloatPercent / 100",
+        "Jets": "JetPercent / 100",
+        "FloatsKg": "BaseFloatsKg * Floats",
+        "FloatsT": "FloatsKg / 1000",
+        "Pace": "BaseWaterPace * Pow(Jets, 0.5)",
+        "SpeedPercent": "100 * Pow(Jets, 0.5)",
+        "MassKg": "BaseMassKg * (0.2 + 0.45 * Floats + 0.35 * Jets)"
+      },
+      "Stats": [
+        {"Name": "Floats", "Text": "hold up {FloatsT:0.0} t on top of what the hull does"},
+        {"Name": "Speed in the water", "Text": "{SpeedPercent:0} % of that of a plain one"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "FloatsKg": "=Round(FloatsKg, 0)",
+        "WaterPace": "=Round(Pace, 3)",
+        "BladeM": "=Round(BaseBladeM * Pow(Jets, 0.5), 3)"
+      }
+    }
   }
 ]

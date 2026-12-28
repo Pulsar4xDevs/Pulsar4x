@@ -13,6 +13,8 @@ namespace Pulsar4X.GroundCombat;
 /// <list type="number">
 /// <item>The outside of a plate is as far from a part as the clearance and the plate's own thickness. So thicker armour makes a larger hull.</item>
 /// <item>The body is a hull with a sloped front, and a turret on it round the parts that stand higher, where that takes less plate than one tall box.</item>
+/// <item>A vessel and a hovercraft have an upright hull with the deck over all but guns and crew, and as many turrets and deckhouses on it as stand apart.
+/// A vessel has a bow in front of it, in steps that get narrower.</item>
 /// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
 /// One that is not is wrapped in with the rest.</item>
 /// <item>Blocks touch and never go into one another.</item>
@@ -27,6 +29,9 @@ internal sealed class GroundHullWrap
     /// <summary>A turret, with its ring and drive, is worth so much plate.</summary>
     const double TurretWorthM2 = 1;
     const double LeastM = 0.2;
+    /// <summary>The bow of a vessel: how long it is against the width of the hull, and the width of each step against that of the hull.</summary>
+    const double BowLong = 0.9;
+    static readonly double[] _bowSteps = { 0.8, 0.55, 0.25 };
     /// <summary>The shortest stub wing worth drawing, well over what rounding to the tenth of a millimetre could take away.</summary>
     const double LeastStubM = 0.002;
 
@@ -54,7 +59,7 @@ internal sealed class GroundHullWrap
             apart.Clear();
         while (true)
         {
-            var body = wrap.Body(Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList());
+            var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : wrap.Body(Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList());
             var pods = wrap.Pods(apart, hung, parts, body, out var stuck);
             // What the body or another block is in the way of goes into the body, until nothing is.
             if (stuck.Count == 0)
@@ -97,6 +102,47 @@ internal sealed class GroundHullWrap
         return tops.Select(deck => Body(parts, deck, top)).OfType<List<GroundBlockBlueprint>>().MinBy(b => GroundHullShape.Faces(b).Sum(GroundCustomHull.AreaM2) + (b.Count > 1 ? TurretWorthM2 : 0))!;
     }
 
+    /// <summary>A hull with a flat deck, what stands on the deck, and in front of a boat its bow.</summary>
+    List<GroundBlockBlueprint> Vessel(IReadOnlyList<GroundComponentBlueprint> parts, HashSet<int> apart)
+    {
+        var inside = Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList();
+        bool OnDeck(int i) => parts[i].Kind is GroundComponentKind.Gun or GroundComponentKind.Crew;
+        var least = GroundHullLayout.LeastVessel(parts);
+        double deck = inside.Where(i => !OnDeck(i)).Select(i => _boxes[i].High.Z).Append(inside.Min(i => _boxes[i].Low.Z) + least.HighM).Max(), roof = Up(deck + _roof);
+        // What hardly looks out over the deck is under it.
+        double low = roof + 0.1 - _roof;
+        while (inside.Select(i => _boxes[i].High.Z).Where(z => z > deck && z <= low).DefaultIfEmpty(0).Max() is > 0 and var hidden)
+            (deck, roof, low) = (hidden, Up(hidden + _roof), Up(hidden + _roof) + 0.1 - _roof);
+
+        var (rear, front, right, left) = Padded(inside.Where(i => _boxes[i].Low.Z < roof).ToList());
+        double belly = Down(inside.Min(i => _boxes[i].Low.Z) - _belly), more = Math.Max(0, least.WideM + 2 * _sides - (left - right)) / 2;
+        (right, left) = (Down(right - more), Up(left + more));
+        var hull = Upright("hull", belly, roof, rear, front, right, left);
+        var blocks = new List<GroundBlockBlueprint> { hull };
+
+        // Those whose walls would go into one another stand in one.
+        var groups = Clusters(inside.Where(i => _boxes[i].High.Z > deck).ToList(), together: false);
+        List<GroundBlockBlueprint> raised;
+        while (true)
+        {
+            raised = groups.Select(g => Raised(g.Any(i => parts[i].Kind == GroundComponentKind.Gun) ? "turret" : "deckhouse", g.Select(i => _boxes[i]).ToList(), roof)).ToList();
+            var meet = Enumerable.Range(0, raised.Count).SelectMany(a => Enumerable.Range(a + 1, raised.Count - a - 1).Select(b => (a, b))).Where(m => Meet(raised[m.a], raised[m.b])).ToList();
+            if (meet.Count == 0)
+                break;
+            groups[meet[0].a].AddRange(groups[meet[0].b]);
+            groups.RemoveAt(meet[0].b);
+        }
+        blocks.AddRange(raised);
+
+        if (GroundFloating.IsBoat(parts))
+        {
+            double half = hull.Levels[0].HalfWidthM, step = Math.Round(2 * half * BowLong / _bowSteps.Length, 3), rake = 0.45 * (roof - belly) / _bowSteps.Length;
+            for (int n = 0; n < _bowSteps.Length; n++)
+                blocks.Add(Upright($"bow {n + 1}", belly + n * rake, roof, front + n * step, front + (n + 1) * step, hull.CentreYM - half * _bowSteps[n], hull.CentreYM + half * _bowSteps[n]));
+        }
+        return blocks;
+    }
+
     /// <summary>With the deck over the parts that reach up to <paramref name="deck"/>; null when that leaves too little of a turret.</summary>
     List<GroundBlockBlueprint>? Body(List<int> parts, double deck, double top)
     {
@@ -128,7 +174,13 @@ internal sealed class GroundHullWrap
         if (upper.Count == 0)
             return new() { hull };
 
-        double height = turretTop - roof;
+        return new() { hull, Raised("turret", upper, roof) };
+    }
+
+    /// <summary>What stands on the deck round some parts, its sides leaning in.</summary>
+    GroundBlockBlueprint Raised(string name, List<Box> upper, double roof)
+    {
+        double turretTop = Up(upper.Max(b => b.High.Z) + _roof), height = turretTop - roof;
         // The outermost at the turret's top that a leaning side allows, over all the upper edges of the parts.
         double AtTop(Func<Box, double> of, double outside, double degrees) => upper.Max(b => of(b) + outside / Cos(degrees) - (turretTop - b.High.Z) * Tan(degrees));
         double topFront = AtTop(b => b.High.X, _front, TurretFrontDeg), topRear = -AtTop(b => -b.Low.X, _rear, TurretSidesDeg);
@@ -138,14 +190,10 @@ internal sealed class GroundHullWrap
         if (topLeft - topRight < LeastM)
             (topLeft, topRight) = ((topLeft + topRight + LeastM) / 2, (topLeft + topRight - LeastM) / 2);
         double out1 = height * Tan(TurretFrontDeg), out2 = height * Tan(TurretSidesDeg), halfTop = Up((topLeft - topRight) / 2);
-        return new()
+        return new GroundBlockBlueprint
         {
-            hull,
-            new GroundBlockBlueprint
-            {
-                Name = "turret", CentreYM = Math.Round((topLeft + topRight) / 2, 4),
-                Levels = { Level(roof, Down(topRear) - out2, Up(topFront) + out1, halfTop + out2), Level(turretTop, Down(topRear), Up(topFront), halfTop) },
-            },
+            Name = name, CentreYM = Math.Round((topLeft + topRight) / 2, 4),
+            Levels = { Level(roof, Down(topRear) - out2, Up(topFront) + out1, halfTop + out2), Level(turretTop, Down(topRear), Up(topFront), halfTop) },
         };
     }
 

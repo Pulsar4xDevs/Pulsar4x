@@ -66,6 +66,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         return new GroundDesignPreview(target, model, PlatesOf(model, target, design, data, exact != null), GearOf(design, target, data), exact != null, problem)
         {
             Parts = target.IsPerson ? new Dictionary<string, GroundComponentBlueprint>() : FittedIn(design, target, data),
+            DraftM = target.IsPerson ? 0 : GroundFloating.DraftM(design.PartsIn(data).ToList()),
             Blocks = target.IsPerson ? new List<GroundBlockBlueprint>() : BlocksOf(design, data),
             Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
         };
@@ -79,6 +80,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     /// <summary>The flat-sided blocks that the hull of a vehicle is made of, the body first; none for a person. The names of the plates begin with theirs.</summary>
     public IReadOnlyList<GroundBlockBlueprint> Blocks { get; private init; } = new List<GroundBlockBlueprint>();
+
+    /// <summary>How deep it lies in the water; 0 for what does not float.</summary>
+    public double DraftM { get; private init; }
 
     static List<GroundBlockBlueprint> BlocksOf(GroundDesignBlueprint design, ModDataStore data) => design.PartsIn(data).Select(p => p.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).ToList();
 
@@ -206,6 +210,11 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                         Wheels(slot.SlotId, part, at, half);
                         continue;
                     }
+                    if (part.Mobility is GroundMobility.Boat or GroundMobility.Hover)
+                    {
+                        OnWater(slot.SlotId, part, at);
+                        continue;
+                    }
                     double ground = floor - 0.15, radius = Math.Min(half.X, (at.Z + half.Z - ground) / 2), axle = ground + radius;
                     bool axleOnly = Math.Abs(at.Y) < 1e-6;
                     double side = axleOnly ? target.Scene.Hull.Stations.Max(s => s.HalfWidthM) : Math.Abs(at.Y) + half.Y, outside = axleOnly ? side : target.Scene.Hull.Stations.Max(s => s.HalfWidthM) + 0.05;
@@ -236,6 +245,8 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             }
             foreach (var part in parts.Where(p => p.Outside && p.SelfSmokeCharges > 0).DistinctBy(p => p.UniqueID))
                 OnTheSides(part);
+            foreach (var part in parts.Where(p => p.Propulsion is GroundPropulsionKind.ThrustFan or GroundPropulsionKind.SwimDrive).DistinctBy(p => p.UniqueID))
+                AtTheStern(part);
             TailRotor();
             Exhausts(parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList());
             Propellers(parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList());
@@ -252,6 +263,38 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                     double y = left * (SideOf(left, top) + BesideM + wide / 2);
                     return track ? Solid(SolidForm.Column, new Vec3d(at.X, y, middle), forward, 2 * half.X, wide, top - ground) : Solid(SolidForm.Cylinder, new Vec3d(at.X, y, middle), across, wide, wheel, wheel);
                 }).ToArray());
+            }
+
+            // The propeller or the nozzle of a vessel behind its stern, and the skirt all round the lower half of a hovercraft, down to the ground.
+            void OnWater(string slot, GroundComponentBlueprint part, Vec3d at)
+            {
+                if (blocks.Count == 0)
+                    return;
+                double belly = blocks[0].Levels[0].ZM, deck = blocks[0].Levels[^1].ZM, rear = blocks[0].Levels.Min(l => l.RearM), front = blocks[0].Levels.Max(l => l.FrontM), wide = 2 * blocks[0].Levels.Max(l => l.HalfWidthM), round = 2 * part.BladeM;
+                if (part.Mobility == GroundMobility.Hover)
+                {
+                    double ground = belly - 0.4, top = belly + 0.5 * (deck - belly);
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d((rear + front) / 2, blocks[0].CentreYM, (ground + top) / 2), forward, front - rear + 1.9, wide + 0.9, top - ground));
+                }
+                else
+                    Add(slot, part.Name, "Other", Solid(SolidForm.Cylinder, new Vec3d(rear - 0.25, at.Y, part.Blades > 0 ? belly - 0.1 * round : belly + 0.5 * round + 0.05), forward, 0.45, round, round));
+            }
+
+            // The two fans of a hovercraft on the rear end of its deck; and the two nozzles of a swim drive low on the stern, with the board that keeps the bow wave off the front.
+            void AtTheStern(GroundComponentBlueprint part)
+            {
+                if (blocks.Count == 0)
+                    return;
+                var body = blocks[0];
+                double belly = body.Levels[0].ZM, deck = body.Levels[^1].ZM, rear = body.Levels.Min(l => l.RearM), half = body.Levels.Max(l => l.HalfWidthM);
+                bool fans = part.Propulsion == GroundPropulsionKind.ThrustFan;
+                double round = fans ? 2.24 * part.BladeM : 2 * part.BladeM, y = fans ? round / 2 + 0.03 : 0.55 * half;
+                foreach (int left in new[] { 1, -1 })
+                    Add($"{part.UniqueID}.{left}", part.Name, "Other", Solid(SolidForm.Cylinder, fans ? new Vec3d(rear + 0.1, body.CentreYM + left * y, deck + round / 2 + 0.05) : new Vec3d(rear - 0.12, body.CentreYM + left * y, belly + round / 2 + 0.05), forward, fans ? part.SizeM[0] : 0.35, round, round));
+                if (fans)
+                    return;
+                var nose = body.Levels.MaxBy(l => l.FrontM)!;
+                Add($"{part.UniqueID}.vane", part.Name + ", trim vane", "Other", Solid(SolidForm.Column, new Vec3d(nose.FrontM + 0.28, body.CentreYM, nose.ZM + 0.2), forward, 0.5, 1.8 * half, 0.5));
             }
 
             // Along the side of the body from hips in it down to the ground, which is as far under the belly as the legs are high.

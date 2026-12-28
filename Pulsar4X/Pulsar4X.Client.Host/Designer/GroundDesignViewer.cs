@@ -265,7 +265,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         var gear = shown.Gear.Where(g => !gone.Contains(g.SlotId)).ToList();
         bool flies = Flies(shown);
-        var side = _dressed && flies ? _airColour : GroundPartPicture.PartColour;
+        bool naval = IsNaval(shown);
+        var side = _dressed && flies ? _airColour : _dressed && naval ? _navalColour : GroundPartPicture.PartColour;
         void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at, bool camouflaged = false)
         {
             Vector3 low = new(float.MaxValue), high = new(float.MinValue);
@@ -312,12 +313,14 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Put(room.SlotId, room.SlotId, part.Propulsion switch
                 {
                     GroundPropulsionKind.Propeller => GroundModel3D.MakePropeller(size, part.Blades, size.X - (float)part.SizeM[0] is > 0.01f and var nacelle ? nacelle : 0),
+                    GroundPropulsionKind.ThrustFan => GroundModel3D.MakeThrustFan(size, part.Blades, room.Min.Y + room.Max.Y < 0 ? -1 : 1),
+                    GroundPropulsionKind.SwimDrive => room.SlotId.EndsWith(".vane") ? GroundModel3D.MakeTrimVane(size) : GroundModel3D.MakeWaterjet(size),
                     GroundPropulsionKind.JetExhaust => GroundModel3D.MakeExhaust(size, part.Afterburner),
                     _ => GroundModel3D.MakeDischargers(size, part.SelfSmokeCharges, room.Min.Y + room.Max.Y < 0 ? -1 : 1),
                 }, v => v, V((room.Min + room.Max) * 0.5));
             }
         foreach (var (name, figure) in ExteriorOf(shown, model))
-            Put("gear.exterior." + name, "gear.exterior." + name, figure, v => v, Vector3.Zero, _dressed);
+            Put("gear.exterior." + name, "gear.exterior." + name, figure, v => v, Vector3.Zero, _dressed && !naval);
         if (_dressed)
             LeaveOutWhatIsInside(shown, model);
         return gear;
@@ -355,6 +358,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         return part switch
         {
             { Legs: > 0 } when room != null => (GroundModel3D.MakeLegs(across, part.Legs, part.Legs < 2 ? 0 : (across.X - 1.2f * (float)GroundGoing.FootLongM(part.LegM)) / (part.Legs - 1), at.Z - (float)room.Min.Z, (float)GroundGoing.FootLongM(part.LegM), left), outside),
+            { Mobility: GroundMobility.Boat } when room != null => (part.Blades > 0 ? GroundModel3D.MakeMarinePropeller(across, part.Blades) : GroundModel3D.MakeWaterjet(across), outside),
+            { Mobility: GroundMobility.Hover } when room != null => (GroundModel3D.MakeSkirt(across), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1, WheelWideM: > 0 } when room != null => (GroundModel3D.MakeAxle(across.Y, (float)part.WheelM, (float)part.WheelWideM), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1 } when room != null => (GroundModel3D.MakeWheel((float)part.WheelM, across.Y, left), outside),
@@ -384,7 +389,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         if (!shown.Exact)
             return new Vector3(0.55f, 0.65f, 0.78f);
         if (InPaint(shown))
-            return Flies(shown) ? _airColour : GroundPartPicture.PartColour;
+            return Flies(shown) ? _airColour : IsNaval(shown) ? _navalColour : GroundPartPicture.PartColour;
         if (Paints == Paint.Places)
             return _palette[_places.IndexOf(info.Place) % _palette.Length];
         double steel = info.SteelMm;

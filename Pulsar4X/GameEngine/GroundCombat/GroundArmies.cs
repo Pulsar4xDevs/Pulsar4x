@@ -91,7 +91,7 @@ public static class GroundArmies
 
     /// <summary>
     /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle or an assault, or when no land
-    /// leads there.
+    /// leads there, or no water for vessels.
     /// </summary>
     public static bool March(Entity entity, RoutePoint to) => March(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
 
@@ -100,7 +100,7 @@ public static class GroundArmies
         var army = entity.Need<ArmyDB>();
         var game = entity.Manager.Game;
         var body = BodyOf(entity);
-        if (army.BattleId >= 0 || army.AssaultId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules) is not { } route)
+        if (army.BattleId >= 0 || army.AssaultId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game))) is not { } route)
             return false;
         if (army.ReadyAt != null)
         {
@@ -404,7 +404,7 @@ public static class GroundArmies
         double radius = RadiusM(body);
 
         army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
-            ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules) : null;
+            ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, rules)) : null;
         double fromDeg;
         double marchedKm = army.MarchedKm(at, rules);
         if (army.Marching && marchedKm > rules.ContactKm)

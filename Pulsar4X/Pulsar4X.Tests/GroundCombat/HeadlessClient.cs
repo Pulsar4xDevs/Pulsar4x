@@ -53,6 +53,8 @@ sealed class HeadlessClient : IDisposable
         SDL.SetHint("SDL_RENDER_DRIVER", "software");
         Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
         Assert.That(SDL.CreateWindowAndRenderer("ground", width, height, 0, out _window, out _renderer), Is.True, SDL.GetError());
+        // Nor do the places of the windows, which ImGui keeps there.
+        File.Delete("imgui.ini");
         _context = ImGui.CreateContext();
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();

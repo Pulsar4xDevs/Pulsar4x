@@ -18,6 +18,12 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Vessels, hovercraft and swimming vehicles (built, not played)
+
+2026-12-29, branch `feat/naval-units`. Depth of water on battle maps, marine propeller and waterjet, hover skirt and thrust fans, swim drive, four basic designs with a group each and the River Flotilla: [on water](design/ground-combat-clash.md#on-water), checked by `NavalUnitTests`. Its `Pictures` test writes pictures when it is run by name, into the folder in `NAVAL_UNIT_PICTURES`. Left out: ports and shipyards of their own, torpedoes and mines, submarines, waves and currents.
+
+Found on the way: `GroundDesignViewer.Exterior.At` took the wrong level at the very top of a hull, so engine slats floated over the front plate of land vehicles and the driver's hatch was missing (fixed).
+
 ### The designer's camera went far too far from an aircraft Outside (fixed)
 
 2026-12-28, job fix-aircraft-camera-zoom. Going from Cutaway to Outside with Paint and Part models on moved the camera from 17 to 168 m from the fighter jet, and from 31 to 213 m from the attack helicopter; the tank stayed at 14.5 m. The round body takes the place of all the plates, so `GroundDesignViewer.ExteriorOf` gives a figure `gear.exterior.skin` without a face. `Put` gave it a box from `float.MaxValue` to `float.MinValue`, and `Frame` never found all its corners in the picture. `Put` now gives no box to a figure with no face, and the figure is still there for the paint. `ComeNear` in `ArmyTests.DesignerTiming.cs` is gone. `FromTheCutawayToTheOutside_TheCameraStaysNearAnAircraft` checks it.
@@ -277,7 +283,7 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 ### Three ArmyTests fail at d132bcd71
 
-Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way; the other two are still open.
+Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way. `TheWindows_...` passes since 2026-12-29: ImGui kept the places of windows in `imgui.ini` beside the tests, so a click missed after a test with a larger screen, and `HeadlessClient` now deletes that file. `D6_...` is still open.
 
 ### Five more ground combat tests fail at 80dde3fd5
 
@@ -719,3 +725,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### Two UI tests only pass if an earlier test made a game on their thread
 
 2026-12-26, job ada-industry-tiers-1226. `OrdnanceSelectionListTests.EveryMissileDesign_GetsItsOwnRow_InOrder_WithNoNulls` and `ObsoleteDesignUiTests.ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt` make a design with no game current, so `Game.RequireCurrent` throws. Run alone they always fail; in a full run they pass or fail by test order. They need a game made in their setup.
+
+### PrefabFacilitiesTests.OutpostsStartOnCrates does not know the fluid tank farms
+
+Seen 2026-12-29, branch `feat/naval-units`, which touches no colonies. The test lists the crates of an outpost and does not expect `default-design-fluid-tank-farm` and `-5000`, which b1fbebb36 (water in fluid storage) put into the scenarios. The list in the test probably only needs the two; not run on an older commit.

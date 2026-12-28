@@ -74,6 +74,8 @@
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
         "FordSpeed": 0.4,
+        "HoverMostClimb": 0.2,
+        "HoverMostCover": 0.5,
         "SoftGround": { "Sand": 1, "Regolith": 0.6 },
         "SoftWoods": 0.4,
         "LeastPressureShare": 0.6,
@@ -231,6 +233,10 @@
           "OpenGroundM": 700,
           "HillM": [ 35, 95 ],
           "RiverHalfWidthM": [ 45, 75 ],
+          "FordDepthM": [ 0.4, 0.9 ],
+          "RiverDepthM": [ 2, 5 ],
+          "LakeDepthM": [ 3, 18 ],
+          "LakeBedSlope": 0.06,
           "WaterChance": [ 0.4, 0.85 ],
           "LavaChance": 0.75,
           "CrossroadsChance": 0.7
@@ -2010,6 +2016,90 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "marine-propeller",
+      "Name": "Marine propeller",
+      "Fitting": "fitting-marine-propeller", "BladeM": 0.45, "Blades": 4,
+      "Kind": "RunningGear",
+      "Mobility": "Boat",
+      "MassKg": 450,
+      "HitPoints": 55,
+      "SizeM": [0.9, 0.4, 0.45],
+      "Material": "steel",
+      "ShaftKw": 260,
+      "PullShare": 2.2,
+      "WaterPace": 2.6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "marine-waterjet",
+      "Name": "Marine waterjet",
+      "Fitting": "fitting-marine-waterjet", "BladeM": 0.25,
+      "Kind": "RunningGear",
+      "Mobility": "Boat",
+      "MassKg": 320,
+      "HitPoints": 40,
+      "SizeM": [1.0, 0.55, 0.55],
+      "Material": "steel",
+      "ShaftKw": 300,
+      "PullShare": 1.1,
+      "WaterPace": 4
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "hover-skirt",
+      "Name": "Hover skirt and lift fan",
+      "Fitting": "fitting-hover-skirt", "BladeM": 0.45,
+      "Kind": "RunningGear",
+      "Mobility": "Hover",
+      "MassKg": 700,
+      "HitPoints": 35,
+      "SizeM": [1.0, 1.0, 0.6],
+      "Material": "steel",
+      "CarriesKg": 14000,
+      "PullShare": 0.8,
+      "PaceShare": 2.6,
+      "WaterPace": 3.6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "thrust-fans",
+      "Name": "Thrust fans",
+      "Fitting": "fitting-thrust-fans", "BladeM": 0.65, "Blades": 5,
+      "Kind": "Propulsion",
+      "Propulsion": "ThrustFan",
+      "MassKg": 360,
+      "HitPoints": 25,
+      "SizeM": [0.7, 2.7, 1.5],
+      "Material": "steel",
+      "Outside": true
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "swim-drive",
+      "Name": "Swim drive",
+      "Fitting": "fitting-swim-drive", "BladeM": 0.2,
+      "Kind": "Propulsion",
+      "Propulsion": "SwimDrive",
+      "MassKg": 420,
+      "HitPoints": 25,
+      "SizeM": [0.6, 2, 0.4],
+      "Material": "steel",
+      "Outside": true,
+      "WaterPace": 0.7,
+      "FloatsKg": 2500
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "aircraft-cannon-30mm",
       "Name": "30 mm aircraft cannon",
       "Template": "rapid-cannon",
@@ -2418,6 +2508,62 @@
     }
   },
   {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "patrol-boat",
+      "Name": "Basic Patrol Boat",
+      "Components": [
+        "autocannon-30mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "marine-waterjet", "shell-box-30mm-ap", "shell-box-30mm-he", "shell-box-30mm-he",
+        "machine-gun-belts", "commander-periscope", "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "FrontMm": 12, "SidesMm": 8, "RearMm": 6, "RoofMm": 6, "BellyMm": 6 }
+      }
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "gunboat",
+      "Name": "Basic Gunboat",
+      "Components": [
+        "tank-gun-75mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "crewman", "crewman", "tank-engine", "marine-propeller", "marine-propeller", "shell-rack-75mm-sabot",
+        "shell-rack-75mm-he", "shell-rack-75mm-he", "shell-rack-75mm-frag", "machine-gun-belts", "commander-periscope", "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "FrontMm": 60, "SidesMm": 40, "RearMm": 30, "RoofMm": 18, "BellyMm": 16 }
+      }
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "hovercraft",
+      "Name": "Basic Hovercraft",
+      "Components": [
+        "autocannon-30mm", "crewman", "crewman", "combustion-engine", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "scout-optics", "troop-bench",
+        "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "FrontMm": 8, "SidesMm": 6, "RearMm": 5, "RoofMm": 4, "BellyMm": 4 }
+      }
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "amphibious-carrier",
+      "Name": "Basic Amphibious Infantry Fighting Vehicle",
+      "Components": [
+        "autocannon-30mm", "crewman", "crewman", "crewman", "carrier-engine", "truck-axle", "truck-axle", "truck-axle", "swim-drive", "shell-box-30mm-ap", "shell-box-30mm-he",
+        "troop-bench", "troop-bench", "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "FrontMm": 20, "SidesMm": 10, "RearMm": 8, "RoofMm": 8, "BellyMm": 8, "FrontSlopeDeg": 55 }
+      }
+    }
+  },
+  {
     "Type": "GroundGroup",
     "Payload": {
       "UniqueID": "rifle-section",
@@ -2554,6 +2700,38 @@
     }
   },
   {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "patrol-boat-squad",
+      "Name": "patrol boat squad",
+      "Members": { "patrol-boat": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "gunboat-squad",
+      "Name": "gunboat squad",
+      "Members": { "gunboat": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "hovercraft-squad",
+      "Name": "hovercraft squad",
+      "Members": { "hovercraft": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "amphibious-squad",
+      "Name": "amphibious squad",
+      "Members": { "amphibious-carrier": 2 }
+    }
+  },
+  {
     "Type": "GroundFormation",
     "Payload": {
       "UniqueID": "rifle-company",
@@ -2591,6 +2769,14 @@
       "UniqueID": "air-defence-battery",
       "Name": "Air defence battery",
       "Groups": { "anti-air-section": 3, "supply-column": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "river-flotilla",
+      "Name": "River flotilla",
+      "Groups": { "patrol-boat-squad": 2, "gunboat-squad": 1 }
     }
   },
   {

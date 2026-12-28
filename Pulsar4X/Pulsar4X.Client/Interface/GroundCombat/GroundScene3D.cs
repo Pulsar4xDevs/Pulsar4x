@@ -179,6 +179,11 @@ internal sealed class GroundScene3D : GroundPainter3D
     GroundModel3D ModelOf(int group)
     {
         var view = _clash.Groups[group];
+        if (view.Afloat == GroundAfloat.Vessel)
+            // Large ones lie deeper.
+            return view.DraftM < 1.5 ? GroundModel3D.PatrolBoat : GroundModel3D.Gunboat;
+        if (view.Afloat == GroundAfloat.Hovercraft)
+            return GroundModel3D.Hovercraft;
         return view.Kind switch
         {
             GroundUnitKind.Armour => GroundModel3D.Tank,
@@ -221,7 +226,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             double heading = now ? GroundClashPlayer.Turn(Heading(g.Index, frame - 1, g.Frame.FacingDeg), Heading(g.Index, frame, g.FacingDeg), blend) : g.FacingDeg;
             double aim = now ? GroundClashPlayer.Turn(Aim(g.Index, frame - 1) ?? heading, Aim(g.Index, frame) ?? heading, blend) : heading;
             // Only a vehicle's gun turns by itself.
-            bool turret = view.Kind is GroundUnitKind.Armour or GroundUnitKind.Carrier or GroundUnitKind.AntiAir;
+            bool turret = view.Afloat != GroundAfloat.No || view.Kind is GroundUnitKind.Armour or GroundUnitKind.Carrier or GroundUnitKind.AntiAir;
             float gun = turret ? (float)((aim - heading) * Math.PI / 180) : 0;
             if (!turret && view.Kind is not (GroundUnitKind.Supply or GroundUnitKind.TroopTruck))
                 heading = aim;
@@ -242,7 +247,11 @@ internal sealed class GroundScene3D : GroundPainter3D
                 var stands = _relief.On(at.X + off.X, at.Y + off.Y);
                 if (moves && soldiers && _player.Playing)
                     stands.Z += MathF.Abs(MathF.Sin(seconds * 8 + i * 2)) * 0.14f * size;
-                var up = soldiers ? Vector3.UnitZ : Vector3.Normalize(_relief.Normal(stands.X, stands.Y, 3 * size) + 1.2f * Vector3.UnitZ);
+                // On water it lies level, and what swims goes in up to its deck.
+                bool afloat = view.Afloat != GroundAfloat.No && _relief.OnWater(stands.X, stands.Y);
+                if (afloat && view.Afloat == GroundAfloat.Swims)
+                    stands.Z -= 0.9f * size;
+                var up = afloat ? Vector3.UnitZ : soldiers ? Vector3.UnitZ : Vector3.Normalize(_relief.Normal(stands.X, stands.Y, 3 * size) + 1.2f * Vector3.UnitZ);
                 var left = Vector3.Normalize(Vector3.Cross(up, new Vector3(ahead, 0)));
                 var forward = Vector3.Cross(left, up);
                 // Pinned, they lie with their heads towards the enemy.
@@ -397,6 +406,13 @@ internal sealed class GroundScene3D : GroundPainter3D
             var apart = Vector2.Lerp(Apart(wreck.Beat)[wreck.Group], Apart(wreck.Beat + 1)[wreck.Group], 0.55f);
             var at = Vector2.Lerp(new Vector2((float)a.XM, (float)a.YM), new Vector2((float)b.XM, (float)b.YM), 0.55f) + apart + Off(wreck.Group, wreck.Figure % 4, Figures(view.Kind, view.Members, view.Members), ahead);
             var foot = _relief.On(at.X, at.Y);
+            if (view.Afloat != GroundAfloat.No && _relief.OnWater(at.X, at.Y))
+            {
+                // It goes down, and nothing is left to be seen.
+                if (age > 4)
+                    continue;
+                foot.Z -= age / 4 * 1.3f * ModelOf(wreck.Group).HeightM * _size;
+            }
             var up = Vector3.Normalize(_relief.Normal(at.X, at.Y, 3 * _size) + 1.2f * Vector3.UnitZ);
             var left = Vector3.Normalize(Vector3.Cross(up, new Vector3(ahead, 0)));
             var model = view.Kind == GroundUnitKind.Armour ? GroundModel3D.Wreck : ModelOf(wreck.Group);

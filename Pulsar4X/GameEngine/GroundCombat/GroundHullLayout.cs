@@ -18,6 +18,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors and beating wings on top with the stores under the belly, thrusters under both sides with the stores inside, and pods with fans beside it.</item>
+/// <item>A vessel or a hovercraft has its gun on the deck in front with the ammunition under it, then the deckhouse with the crew, cargo, engine, and the drive at the stern.</item>
 /// <item>A part that the player put somewhere stays there. One that arranged itself into its way goes to the nearest free place.</item>
 /// </list>
 /// Lengths are metres: to the front, to the left and up.
@@ -27,6 +28,10 @@ internal sealed class GroundHullLayout
     const double Gap = 0.04;
     /// <summary>The least room across and up inside a ground vehicle, and inside an aircraft.</summary>
     const double WidthM = 1.6, HeightM = 1.0, FuselageM = 0.9;
+    /// <summary>The least length of the room under the gun of a vessel, and how much longer than its crew a deckhouse is, with room to walk round it.</summary>
+    const double DeckRoomM = 1.9, RoundTheHouseM = 1.1;
+    /// <summary>A gun on a deck that is at least so wide has a turret with two of the crew in it.</summary>
+    const double MannedGunM = 0.35;
     /// <summary>How deep the crew of a turret sits in the hull, at least.</summary>
     const double SunkM = 0.25;
     /// <summary>A crew that would reach further than this over the deck, on top of the ammunition, stands on the floor of the hull with the ammunition behind it.</summary>
@@ -96,6 +101,8 @@ internal sealed class GroundHullLayout
         var layout = new GroundHullLayout(parts, spec);
         if (parts.Any(p => p.Lift != GroundLiftKind.None))
             layout.Aircraft();
+        else if (GroundFloating.HasDeck(parts))
+            layout.Vessel();
         else
             layout.Vehicle();
         var at = layout._at.Select((p, i) => put[i] ?? new Vec3d(Math.Round(p.X, 3), Math.Round(p.Y, 3), Math.Round(p.Z, 3))).ToList();
@@ -256,6 +263,51 @@ internal sealed class GroundHullLayout
         double ahead = sides.Max(i => _at[i].X + Long(i) / 2), reach = ahead - sides.Min(i => _at[i].X - Long(i) / 2), back = Math.Min(rear, reach - length / 2) - ahead;
         foreach (int i in sides)
             _at[i] += new Vec3d(back, 0, 0);
+    }
+
+    /// <summary>Whether the main gun of a vessel has a turret with two of the crew in it.</summary>
+    static bool HasGunners(IReadOnlyList<GroundComponentBlueprint> parts)
+        => parts.Where(p => p.Kind == GroundComponentKind.Gun).OrderBy(p => p.Secondary).FirstOrDefault()?.SizeM[1] is >= MannedGunM and <= WideGunM && parts.Count(p => p.Kind == GroundComponentKind.Crew) > 2;
+
+    /// <summary>The least room across and up in the hull of a vessel or a hovercraft. One with a manned turret is broader, and so deeper.</summary>
+    public static (double WideM, double HighM) LeastVessel(IReadOnlyList<GroundComponentBlueprint> parts)
+        => !GroundFloating.IsBoat(parts) ? (2.6, HeightM) : HasGunners(parts) ? (3.1, 1.7) : (2.2, 1.1);
+
+    void Vessel()
+    {
+        var least = LeastVessel(_parts);
+        var drives = Those(p => p.Kind == GroundComponentKind.RunningGear);
+        var guns = Those(p => p.Kind == GroundComponentKind.Gun).OrderBy(i => _parts[i].Secondary).ToList();
+        var crew = Those(p => p.Kind == GroundComponentKind.Crew);
+        var engines = Those(p => p.Kind == GroundComponentKind.Engine);
+        var cargo = Those(p => p.Kind == GroundComponentKind.Cargo || p.Kind != GroundComponentKind.Ammunition && ClashRunner.SuppliesOf(p) > 0 || p.Kind == GroundComponentKind.Ammunition && p.Rounds == 0);
+        var under = Enumerable.Range(0, _parts.Count).Except(drives).Except(guns).Except(crew).Except(engines).Except(cargo).ToList();
+        var below = Enumerable.Range(0, _parts.Count).Except(guns).Except(crew).ToList();
+        _width = below.Select(Wide).Append(least.WideM).Max();
+        _height = below.Select(High).Append(least.HighM).Max();
+
+        // Under the deck in front, and on it the guns with whoever serves them.
+        var gunners = HasGunners(_parts) ? crew.Skip(1).Take(2).ToList() : new();
+        double floor = Math.Max(_height - SunkM, under.Select(High).Append(0).Max() + Gap), on = 0;
+        if (guns.Count > 0)
+        {
+            var (from, to) = RoundTheGun(guns, gunners, _height + Gap, floor);
+            (from, to) = (Math.Min(from, 0), Math.Max(to, Long(guns[0])));
+            // The turret is larger than what is in it.
+            on = to - from + 0.8;
+            foreach (int i in guns.Concat(gunners))
+                _at[i] += new Vec3d(0.4 - from, 0, 0);
+        }
+        double forwardM = Pack(under, _height, guns.Count > 0 ? Math.Max(DeckRoomM, on) : 0);
+        foreach (int i in guns.Concat(gunners))
+            _at[i] += new Vec3d((forwardM - Math.Max(DeckRoomM, on)) / 2, 0, 0);
+
+        var house = crew.Except(gunners).ToList();
+        double houseM = Pack(house, 0);
+        foreach (int i in house)
+            _at[i] += new Vec3d(RoundTheHouseM * 0.35, 0, _height - SunkM);
+        houseM += house.Count > 0 ? RoundTheHouseM : 0;
+        InARow(new List<(List<int>, double)> { (under.Concat(guns).Concat(gunners).ToList(), forwardM), (house, houseM), (cargo, Pack(cargo, _height)), (engines, Pack(engines, _height)), (drives, Pack(drives, _height)) });
     }
 
     /// <summary>

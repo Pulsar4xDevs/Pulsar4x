@@ -136,6 +136,8 @@ public static class GroundDesigner
                 return "It has room for tracks and wheels, or for wings, rotors and thrusters, and not for both.";
             if (GroundPropulsion.Problem(parts) is { } unpaired)
                 return unpaired;
+            if (GroundFloating.Problem(parts) is { } sinks)
+                return sinks;
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && !flies && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks, wheels or legs.";
             if (legs != null && LegProblem(legs, parts) is { } lame)
@@ -154,7 +156,7 @@ public static class GroundDesigner
                 return $"{airborne.Name} is for an aircraft.";
             if (!flies && (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1))
                 return "It has room for one main gun and one machine gun.";
-            if (parts.Where(p => p.Outside && p.Propulsion == GroundPropulsionKind.None).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
+            if (parts.Where(p => p.Outside && p.Propulsion is not (GroundPropulsionKind.Propeller or GroundPropulsionKind.JetExhaust)).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
                 return $"There is place on the outside for one set of {twice.First().Name.ToLowerInvariant()}.";
         }
         var fires = guns.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
@@ -361,9 +363,20 @@ public static class GroundDesigner
                     GroundAirBand.Low => "low: in reach of guns and missiles", GroundAirBand.Medium => "medium: hard to reach for guns, and best for missiles", _ => "high: out of reach of guns",
                 } + (role == GroundAirRole.Strike ? "; it attacks from low" : ""));
             }
-            else
-                Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
+            else if (!GroundFloating.IsBoat(parts))
+                Add("Unit", GroundFloating.SpeedOf(parts, clash) > 0 ? "Speed on land" : "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
                 : speed < ClashRunner.FullSpeedOf(parts, clash) ? $", too heavy for its engine: at up to {Weight(ClashRunner.HauledKg(parts))} it would do {ClashRunner.FullSpeedOf(parts, clash) * 3.6:0.0} km/h" : ""));
+            if (GroundFloating.SpeedOf(parts, clash) is > 0 and var afloat)
+            {
+                double full = GroundFloating.FullSpeedOf(parts, clash);
+                Add("Unit", "Speed on water", $"{afloat * 3.6:0.0} km/h in a fight" + (afloat < full - 1e-6 ? $"; with more power for its weight it would do {full * 3.6:0.0} km/h" : ""));
+                double draft = GroundFloating.DraftM(parts);
+                Add("Unit", "Draft", GroundFloating.IsBoat(parts) ? $"{draft:0.0} m: it goes only where the water is at least so deep"
+                    : draft > 0 ? $"{draft:0.0} m when it swims" : "none: it is above the water");
+                Add("Unit", "Goes on", GroundFloating.IsBoat(parts) ? "water only: rivers, lakes and the sea"
+                    : GroundFloating.Swims(parts) ? "land, and it swims over rivers and lakes; not over lava"
+                    : "water of any depth and level land; not up steep slopes, through thick woods or over lava");
+            }
             if (parts.FirstOrDefault(p => p.Legs > 0) is { } legs)
                 stats.Add(new GroundStatView("Unit", "Stands", $"on {2 * legs.Legs} legs, its belly {legs.LegM:0.0} m over the ground; they carry {Weight(legs.CarriesKg)}")
                     { Tip = "From higher up it sees and fires over more of the ground before it, and more of it is seen and hit over that. Legs are at their best on rock, in woods and between ruins, and uphill." });
@@ -647,6 +660,8 @@ public static class GroundDesigner
             GroundComponentKind.Lift => (c.Lift == GroundLiftKind.FanPods ? "a pair of tilting pods; each " : c.Lift == GroundLiftKind.FlappingWings ? "a pair of beating wings; each " : "") + $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
                 + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
             GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.Propeller => $"{2 * c.BladeM:0.0} m across with {c.Blades} blades, for some {c.ShaftKw:#,0} kW; up to {c.AirSpeedMs * 3.6:0} km/h",
+            GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.ThrustFan => $"two fans in ducts at the stern that push a hovercraft, at {100 * c.SpeedShare:0} % of the speed of plain ones",
+            GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.SwimDrive => $"waterjets, a trim vane and floats for {c.FloatsKg / 1000:0.0} t: a vehicle on wheels or tracks swims with it, at {100 * c.WaterPace:0} % of the speed that it has on land with a good engine",
             GroundComponentKind.Propulsion => "what a jet engine or a gas turbine blows out of; it can have an afterburner",
             GroundComponentKind.Gun when c.AirToAirRangeM > 0 => $"for an aircraft, at other aircraft to {c.AirToAirRangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Gun when c.AirRangeM > 0 => $"at aircraft to {c.AirRangeM:0} m" + (c.RangeM > 0 ? $", at the ground to {c.RangeM:0} m" : "") + "; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
@@ -655,6 +670,8 @@ public static class GroundDesigner
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Boat => $"drives a boat on water, and nowhere else; takes up to {c.ShaftKw:#,0} kW",
+            GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Hover => $"an air cushion that holds up {c.CarriesKg / 1000:0.0} t over water and level land; it needs Thrust fans to push it",
             GroundComponentKind.RunningGear => (c.Legs > 0 ? "Hips, knees and feet on both sides of the hull. " : "") + GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",
             _ => "",
         };

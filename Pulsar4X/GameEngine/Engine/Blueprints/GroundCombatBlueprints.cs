@@ -59,7 +59,10 @@ namespace Pulsar4X.Blueprints
         HalfTrack,
         Tracks,
         Legs,
+        /// <summary>On a cushion of air: over water of any depth as over level ground, but not up what is steep nor through thick woods.</summary>
         Hover,
+        /// <summary>A vessel. It goes nowhere but where the water is as deep as its draft (<see cref="Pulsar4X.GroundCombat.GroundFloating"/>).</summary>
+        Boat,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -369,9 +372,16 @@ namespace Pulsar4X.Blueprints
         public double AirSpeedMs { get; set; }
         /// <summary>Propulsion only: how it turns the power of the engines into thrust (<see cref="Pulsar4X.GroundCombat.GroundPropulsion"/>). It is on the outside of the hull, and takes no room in it.</summary>
         public GroundPropulsionKind Propulsion { get; set; }
-        /// <summary>Propeller only: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little.</summary>
+        /// <summary>
+        /// Drive of a vessel, hover skirt and swim drive: how fast it goes on water in a fight, against wheels and tracks at full speed on good ground. 0: it is
+        /// of no use on water.
+        /// </summary>
+        public double WaterPace { get; set; }
+        /// <summary>Swim drive only: the weight that its floats hold up, on top of what the hull does.</summary>
+        public double FloatsKg { get; set; }
+        /// <summary>Propeller: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little. Drive of a vessel: the most power that it can take.</summary>
         public double ShaftKw { get; set; }
-        /// <summary>Jet exhaust only: the thrust, the speed and the fuel burnt, against those of a plain one.</summary>
+        /// <summary>Jet exhaust: the thrust, the speed and the fuel burnt, against those of a plain one. A thrust fan has only the speed.</summary>
         public double ThrustShare { get; set; } = 1;
         public double SpeedShare { get; set; } = 1;
         public double FuelShare { get; set; } = 1;
@@ -808,6 +818,9 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>The share of its speed that anything keeps in a ford. A save from before there were any gets this number.</summary>
         public double FordSpeed { get; set; } = 0.4;
+        /// <summary>A hovercraft gets up no slope that rises more metres for each one ahead, and through no more cover than this.</summary>
+        public double HoverMostClimb { get; set; } = 0.2;
+        public double HoverMostCover { get; set; } = 0.5;
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
@@ -1494,6 +1507,12 @@ namespace Pulsar4X.Blueprints
         public double[] HillM { get; set; } = { 35, 95 };
         /// <summary>From the middle of a river to its bank.</summary>
         public double[] RiverHalfWidthM { get; set; } = { 45, 75 };
+        /// <summary>How deep the water is in a ford, least and most. Then of a river: by its banks, and the most that the middle of one can have.</summary>
+        public double[] FordDepthM { get; set; } = { 0.4, 0.9 };
+        public double[] RiverDepthM { get; set; } = { 2, 5 };
+        /// <summary>Of a lake or the sea: by the shore and at the most, and how far the bed falls for each metre from the shore.</summary>
+        public double[] LakeDepthM { get; set; } = { 3, 18 };
+        public double LakeBedSlope { get; set; } = 0.06;
         /// <summary>The share of green sites with a river or a lake, on a world nearly without water and on one that is all sea. Dry sites have a third of it.</summary>
         public double[] WaterChance { get; set; } = { 0.4, 0.85 };
         /// <summary>The share of volcanic sites with a stream or a lake of lava.</summary>

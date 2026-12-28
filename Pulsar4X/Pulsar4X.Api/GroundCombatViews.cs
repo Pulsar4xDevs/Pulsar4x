@@ -159,6 +159,8 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     public GroundDrive Drive { get; init; }
+    /// <summary>It moves a unit on water.</summary>
+    public bool ForWater { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
     public bool Superseded { get; init; }
     /// <summary>Why the faction cannot put it on a new design yet: the research that it lacks. Empty when it can.</summary>
@@ -659,10 +661,15 @@ public sealed record GroundMapView(int Columns, int Rows, double CellM, float[] 
 {
     /// <summary>Roads and crossings by cell; empty when there are none.</summary>
     public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
+    /// <summary>How deep the water is by cell, 0 on land; empty in battles from before it was known.</summary>
+    public float[] WaterDepthM { get; init; } = Array.Empty<float>();
 
     public double LengthM => Columns * CellM;
     public double WidthM => Rows * CellM;
     public GroundWay WayAt(int cell) => cell < Ways.Length ? Ways[cell] : GroundWay.None;
+    /// <summary>How deep the water is at a place on the map, metres; 0 on land.</summary>
+    public double DepthAt(double xM, double yM)
+        => WaterDepthM.Length == 0 ? 0 : WaterDepthM[Math.Clamp((int)(yM / CellM), 0, Rows - 1) * Columns + Math.Clamp((int)(xM / CellM), 0, Columns - 1)];
 }
 
 /// <summary>What a group's symbol on the map shows.</summary>
@@ -681,6 +688,18 @@ public enum GroundUnitKind
     AntiAir,
 }
 
+/// <summary>How a group goes on water.</summary>
+public enum GroundAfloat
+{
+    /// <summary>Not at all.</summary>
+    No,
+    /// <summary>In vessels, which go nowhere else.</summary>
+    Vessel,
+    Hovercraft,
+    /// <summary>In vehicles that swim.</summary>
+    Swims,
+}
+
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
 {
     /// <summary>Its army's place in <see cref="GroundClashView.Homes"/>, or -1.</summary>
@@ -689,6 +708,9 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
     public bool Observer { get; init; }
     /// <summary>Soldiers its vehicles have room for.</summary>
     public int Seats { get; init; }
+    public GroundAfloat Afloat { get; init; }
+    /// <summary>How deep its deepest vessel or vehicle lies in the water; 0 for what does not float.</summary>
+    public double DraftM { get; init; }
 }
 
 /// <summary>A group at one moment.</summary>

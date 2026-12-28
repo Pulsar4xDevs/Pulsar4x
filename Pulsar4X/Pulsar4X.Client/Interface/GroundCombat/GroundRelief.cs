@@ -69,6 +69,8 @@ public sealed class GroundRelief
 
     public Vector3 On(float x, float y, float above = 0) => new(x, y, HeightAt(x, y) + above);
 
+    public bool OnWater(float x, float y) => _map.DepthAt(x, y) > 0;
+
     /// <summary>Which way the ground faces, over a stretch of this many metres.</summary>
     public Vector3 Normal(float x, float y, float over)
         => Vector3.Normalize(new Vector3(HeightAt(x - over, y) - HeightAt(x + over, y), HeightAt(x, y - over) - HeightAt(x, y + over), 2 * over));

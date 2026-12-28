@@ -156,7 +156,7 @@ internal sealed partial class GroundCombatProjector
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
                     Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", Drive = GroundPropulsion.DriveOf(c), Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
+                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", Drive = GroundPropulsion.DriveOf(c), ForWater = c.WaterPace > 0 || c.Propulsion == Blueprints.GroundPropulsionKind.ThrustFan, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
@@ -326,6 +326,13 @@ internal sealed partial class GroundCombatProjector
         return null;
     }
 
+    /// <summary>By what most of its members are.</summary>
+    static GroundAfloat AfloatOf(IEnumerable<GroupMembers> members, ClashRunner runner)
+    {
+        var most = runner.PieceOf(members.MaxBy(m => m.Count)!.DesignId);
+        return !most.OnWater ? GroundAfloat.No : most.Mobility switch { Blueprints.GroundMobility.Boat => GroundAfloat.Vessel, Blueprints.GroundMobility.Hover => GroundAfloat.Hovercraft, _ => GroundAfloat.Swims };
+    }
+
     static GroundUnitKind KindOf(IEnumerable<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
@@ -370,10 +377,11 @@ internal sealed partial class GroundCombatProjector
         var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
-                (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()) { Ways = (GroundWay[])ground.Ways.Clone() },
+                (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()) { Ways = (GroundWay[])ground.Ways.Clone(), WaterDepthM = (float[])ground.WaterDepthM.Clone() },
             report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
             frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
-                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data) }).ToList(),
+                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data),
+                    Afloat = AfloatOf(g.State.Members, runner), DraftM = g.State.Members.Max(m => runner.PieceOf(m.DesignId).DraftM) }).ToList(),
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)

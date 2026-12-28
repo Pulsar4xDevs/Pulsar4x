@@ -379,7 +379,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             var colour = GroundSymbols.Side(group.Side, battle.YourSide);
             float alpha = g.Alpha * (g.Frame.Withdrawn ? 0.55f : 1);
             GroundSymbols.DrawFacing(dl, c, g.FacingDeg, g.Frame.DugIn, clash.DugInArcDeg, colour, alpha);
-            GroundSymbols.Draw(dl, c, group.Kind, colour, alpha);
+            GroundSymbols.Draw(dl, c, group.Kind, colour, alpha, afloat: group.Afloat);
             if (group.Observer)
                 GroundSymbols.DrawObserver(dl, c, colour, alpha);
             if (player.Passengers(g.Index) > 0)
@@ -424,6 +424,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             {
                 int cell = row * map.Columns + column;
                 PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{(map.WayAt(cell) is var way && way != GroundWay.None ? way.ToString() : map.Ground[cell] == Pulsar4X.Api.Surfaces.SurfaceKind.Ocean ? "Water" : map.Ground[cell].ToString())}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
+                    + (cell < map.WaterDepthM.Length && map.WaterDepthM[cell] > 0 ? $"\nwater {map.WaterDepthM[cell]:0.0} m deep" : "")
                     + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : "")
                     + (smoke != null && smoke.Cells.ToList().IndexOf(cell) is >= 0 and var there ? $"\nsmoke {smoke.Levels[there]} %: it hides who is in it or behind it, and lasers lose power in it"
                         + (smoke.BlocksThermal is { } heat && heat[there] > 0 ? $"\n{heat[there]} % hides from thermal sights too" : "") : ""));
@@ -466,7 +467,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         var clash = player.Clash;
         var group = clash.Groups[shown.Index];
         var frame = shown.Frame;
-        return $"{group.Name} ({GroundSymbols.KindName(group.Kind)}{(group.Observer ? ", forward observer" : "")}){(shown.LastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, shown.Index)}"
+        return $"{group.Name} ({GroundSymbols.KindName(group)}{(group.Observer ? ", forward observer" : "")}){(shown.LastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, shown.Index)}"
+            + (group.Afloat switch { GroundAfloat.Vessel => $"\nafloat: it needs {group.DraftM:0.0} m of water", GroundAfloat.Hovercraft => "\na hovercraft: it goes over water and flat land", GroundAfloat.Swims => "\nit can swim", _ => "" })
             + (player.Passengers(shown.Index) is > 0 and var aboard ? $"\n{aboard} soldiers sit in it" : "") + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means));
     }
 
@@ -795,6 +797,14 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                     ImGui.SameLine();
                     Kit.Small(GroundSymbols.KindName(kind));
                 }
+                foreach (var (afloat, means) in new[] { (GroundAfloat.Vessel, "vessels"), (GroundAfloat.Swims, "waves under a symbol: goes over water too") })
+                {
+                    var p = ImGui.GetCursorScreenPos();
+                    GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(20, 11), GroundUnitKind.Armour, GroundSymbols.Side(0, 0), 1, 0.9f, afloat);
+                    ImGui.Dummy(new Vector2(42, 26));
+                    ImGui.SameLine();
+                    Kit.Small(means);
+                }
                 var eye = ImGui.GetCursorScreenPos();
                 GroundSymbols.DrawObserver(ImGui.GetWindowDrawList(), eye + new Vector2(20, 9 + GroundSymbols.Half.Y + 6), GroundSymbols.Side(0, 0), 1);
                 ImGui.Dummy(new Vector2(42, 18));
@@ -839,11 +849,11 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             {
                 var group = clash.Groups[_group];
                 var p = ImGui.GetCursorScreenPos();
-                GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(18, 12), group.Kind, GroundSymbols.Side(group.Side, battle.YourSide), 1);
+                GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(18, 12), group.Kind, GroundSymbols.Side(group.Side, battle.YourSide), 1, afloat: group.Afloat);
                 ImGui.Dummy(new Vector2(38, 24));
                 ImGui.SameLine();
                 Kit.Label(group.Name);
-                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}{(group.Observer ? " with a forward observer" : "")}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
+                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group)}{(group.Observer ? " with a forward observer" : "")}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
                 var motion = player.Motion(_group);
                 string doing = frame.OnMap ? MotionText(player, _group) : frame.RidesIn >= 0 ? frame.Action : "not on the map";
                 Kit.Wrapped($"At {player.TimeText(Math.Floor(player.At))}: {doing}.", motion == GroundMotion.None ? Kit.Muted : GroundSymbols.MotionColour(motion, Kit.Text), Kit.SmallPx);

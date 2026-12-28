@@ -44,6 +44,8 @@ Defaults of slice 2 of terrain and mobility:
 - **At least 5 % of the pace** is left anywhere, so every march ends.
 - **One pace all the way**, as before, when the data have no table of mobility, the body has no surface, or the army was on the road already in an older save. Its next march has a profile.
 - **The route is still the shortest**, not the quickest.
+- **Over water** (`RouteOver`) go armies of which everybody floats: only vessels by sea, up to where the water ends near the goal, and only hovercraft and swimmers over land and water. In any other army everybody goes over land, and
+  vessels in it neither slow it down nor need a way: they are taken to have come by river.
 - **The search for meetings** steps by the fastest that each of the two goes anywhere on its route, which can be more than its pace (`Hover`). As before a step is a minute at the least.
 - **The client** gets the points ahead (`GroundArmyView.Progress`), so the maps draw an army where it is, and a sentence (`Going`) with the average of the whole route and what costs the
   most time, when the average is 1 % or more off the pace over open ground.

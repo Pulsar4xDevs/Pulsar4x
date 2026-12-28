@@ -33,6 +33,8 @@ public sealed class BattleTerrain
     public int[] Craters { get; init; } = Array.Empty<int>();
     /// <summary>Roads, bridges and fords. Empty in battles from before there were any.</summary>
     public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
+    /// <summary>How deep the water is, 0 on land and for ice and lava, which nothing floats on. Under a bridge it is as deep as beside it. Empty in battles from before it was known.</summary>
+    public float[] WaterDepthM { get; init; } = Array.Empty<float>();
     /// <summary>The top of the high ground in the middle.</summary>
     public Vec2d CrestM { get; init; }
 
@@ -40,6 +42,7 @@ public sealed class BattleTerrain
     public double WidthM => Rows * CellM;
 
     public GroundWay WayAt(int cell) => cell < Ways.Length ? Ways[cell] : GroundWay.None;
+    public double DepthAt(int cell) => cell < WaterDepthM.Length ? WaterDepthM[cell] : 0;
 
     /// <summary>
     /// The ground at a site. It hangs on the body and the place alone (to 0.01 degrees, about 1 km on Earth), not on when somebody fights there:
@@ -76,6 +79,55 @@ public sealed class BattleTerrain
     }
 
     public Vec2d NearestOpen(Vec2d p, GroundClashRulesBlueprint rules) => NearestOpen(p, OpenCells(rules));
+
+    /// <summary>Whether somebody there is on open water, and not in a ford or on a bridge. A vessel is on the water under it.</summary>
+    public bool Afloat(Vec2d at, bool vessel = false) => CellAt(at) is var cell && DepthAt(cell) > 0 && (vessel || WayAt(cell) == GroundWay.None);
+
+    /// <summary>By cell, whether a vessel with this draft floats there. Ponds too small to go anywhere in are left out.</summary>
+    public bool[] NavigableCells(double draftM)
+    {
+        const int smallestPond = 12;
+        var open = new bool[Ground.Length];
+        for (int cell = 0; cell < open.Length; cell++)
+            open[cell] = DepthAt(cell) > 0 && DepthAt(cell) >= draftM;
+        var seen = new bool[open.Length];
+        for (int cell = 0; cell < open.Length; cell++)
+        {
+            if (!open[cell] || seen[cell])
+                continue;
+            var water = JoinedTo(cell, open);
+            foreach (int wet in water)
+                (seen[wet], open[wet]) = (true, water.Count >= smallestPond);
+        }
+        return open;
+    }
+
+    /// <summary>A cell, and all those that one can get to from it over the sides of open ones.</summary>
+    public List<int> JoinedTo(int from, bool[] open)
+    {
+        var joined = new List<int> { from };
+        var seen = new bool[open.Length];
+        seen[from] = true;
+        for (int i = 0; i < joined.Count; i++)
+        {
+            int cell = joined[i], column = cell % Columns, row = cell / Columns;
+            foreach (var (c, r) in new[] { (column - 1, row), (column + 1, row), (column, row - 1), (column, row + 1) })
+                if (c >= 0 && r >= 0 && c < Columns && r < Rows && !seen[r * Columns + c] && open[r * Columns + c])
+                {
+                    seen[r * Columns + c] = true;
+                    joined.Add(r * Columns + c);
+                }
+        }
+        return joined;
+    }
+
+    /// <summary>How many metres the ground rises for each one ahead, at the steepest.</summary>
+    public double SteepnessAt(int cell)
+    {
+        int c = cell % Columns, r = cell / Columns;
+        double Height(int column, int row) => HeightM[Math.Clamp(row, 0, Rows - 1) * Columns + Math.Clamp(column, 0, Columns - 1)];
+        return new Vec2d(Height(c + 1, r) - Height(c - 1, r), Height(c, r + 1) - Height(c, r - 1)).Length / (2 * CellM);
+    }
 
     /// <summary>A point as far as it is on the map and open, else the middle of the nearest cell that is.</summary>
     public Vec2d NearestOpen(Vec2d p, bool[] open)

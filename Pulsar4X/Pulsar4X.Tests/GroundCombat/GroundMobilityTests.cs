@@ -57,7 +57,7 @@ public class GroundMobilityTests
     public void TheStockData_HaveEveryKindOfMobility_AndSayWhatAllRunningGearIs()
     {
         Assert.That(Field.Data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.Mobility), Is.Not.Empty.And.None.Null);
-        Assert.That(Field.Rules.Mobility.Keys, Is.EquivalentTo(Enum.GetValues<GroundMobility>()));
+        Assert.That(Field.Rules.Mobility.Keys, Is.EquivalentTo(Enum.GetValues<GroundMobility>().Except(new[] { GroundMobility.Boat })), "a boat goes on no ground at all");
         var land = new[] { SurfaceKind.Lowland, SurfaceKind.Regolith, SurfaceKind.Sand, SurfaceKind.Rock, SurfaceKind.Ice, SurfaceKind.SeaIce };
         foreach (var (kind, its) in Field.Rules.Mobility)
         {

@@ -76,9 +76,25 @@ public static class GroundTransports
                         movers.Add(onFoot);
                     continue;
                 }
+                var piece = data.GroundDesigns[m.DesignId].PartsIn(data).ToList();
+                var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
                 bool drives = towed || Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine);
-                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(Parts(m, data), false), mounted, GroundGoing.PressureOf(data.GroundDesigns[m.DesignId].PartsIn(data).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)) : onFoot);
+                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(piece, false), mounted, GroundGoing.PressureOf(piece, clash)) { OnWater = OnWater(piece, clash) } : onFoot);
             }
+        // The vessels of an army that marches over land keep up with it on the rivers, or on trailers.
+        if (movers.Any(m => m.Mobility != GroundMobility.Boat))
+            movers.RemoveAll(m => m.Mobility == GroundMobility.Boat);
         return movers.Distinct().ToList();
+    }
+
+    /// <summary>How fast something is on water, against its pace on land; a hovercraft and a vessel are no faster on a long way than others on a road.</summary>
+    static double OnWater(List<GroundComponentBlueprint> parts, GroundClashRulesBlueprint clash)
+        => GroundFloating.HasDeck(parts) ? 1 : Math.Round(GroundFloating.SpeedOf(parts, clash) / ClashRunner.SpeedOf(parts, false, clash), 2);
+
+    /// <summary>What an army can go over as a whole. Vessels alone go by water, and what floats or hovers goes over both; one with anybody who cannot goes over land.</summary>
+    internal static RouteOver GoesOver(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
+    {
+        var movers = MoversOf(groups, data, rules);
+        return movers.Count == 0 || movers.Any(m => m.OnWater <= 0) ? RouteOver.Land : movers.All(m => m.Mobility == GroundMobility.Boat) ? RouteOver.Water : RouteOver.LandAndWater;
     }
 }

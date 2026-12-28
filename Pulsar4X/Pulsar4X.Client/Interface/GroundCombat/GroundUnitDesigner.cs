@@ -44,9 +44,9 @@ internal sealed class GroundUnitDesigner
         (SpeciesPart, _ => false), ("Weapons", Are(GroundPartKind.Gun)), (AmmunitionPart, Are(GroundPartKind.Ammunition)),
         ("Worn Armour", Are(GroundPartKind.WornArmour)), ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor)),
     };
-    static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Running Gear", Are(GroundPartKind.RunningGear))),
+    static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Running Gear", c => Are(GroundPartKind.RunningGear)(c) || Are(GroundPartKind.Propulsion)(c) && c.ForWater)),
         _aircraftParts = InVehicles(("Air Engines", c => Are(GroundPartKind.Engine)(c) && (ForTheAir(c) || c.Drive == GroundDrive.None)), ("Propeller Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c) && c.Drive != GroundDrive.None),
-            ("Propellers & Exhausts", Are(GroundPartKind.Propulsion)), ("Lift", Are(GroundPartKind.Lift)));
+            ("Propellers & Exhausts", c => Are(GroundPartKind.Propulsion)(c) && !c.ForWater), ("Lift", Are(GroundPartKind.Lift)));
 
     static (string, Predicate<GroundComponentView>)[] InVehicles(params (string, Predicate<GroundComponentView>)[] movedBy) => movedBy.Prepend(("Crew", Are(GroundPartKind.Crew))).Concat(new[]
     {

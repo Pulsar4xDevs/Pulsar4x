@@ -11,9 +11,20 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>A place on a body's turning surface, as a colony's site is given (<see cref="ColonySites"/>).</summary>
 public readonly record struct RoutePoint(double LatitudeDeg, double LongitudeDeg);
 
+/// <summary>What an army can go over on a body's surface (<see cref="GroundTransports.GoesOver"/>).</summary>
+public enum RouteOver
+{
+    Land,
+    /// <summary>Vessels: over the sea, and up the rivers to a place near it.</summary>
+    Water,
+    /// <summary>Hovercraft and vehicles that swim.</summary>
+    LandAndWater,
+}
+
 /// <summary>
 /// Ways over land on a body's surface, as points joined by great circles: straight there when nothing is in the way, else round the seas and
-/// lava that nobody can cross (<see cref="GroundClashRulesBlueprint.GroundSpeed"/> 0). The same surface and ends give the same route.
+/// lava that nobody can cross (<see cref="GroundClashRulesBlueprint.GroundSpeed"/> 0). Armies that float go over the sea in the same way.
+/// The same surface and ends give the same route.
 /// </summary>
 public static class LandRoutes
 {
@@ -76,11 +87,11 @@ public static class LandRoutes
         return rest;
     }
 
-    /// <summary>The route between two places, both of them on it, or null when no land joins them.</summary>
-    public static List<RoutePoint>? Find(BodySurface surface, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules)
+    /// <summary>The route between two places, both of them on it, or null when no land joins them, or no water for an army that needs that.</summary>
+    public static List<RoutePoint>? Find(BodySurface surface, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules, RouteOver over = RouteOver.Land)
     {
         double radius = surface.Params.RadiusM;
-        bool Land(RoutePoint p) => rules.Clash!.GroundSpeed.GetValueOrDefault(surface.Sample(p.LatitudeDeg, p.LongitudeDeg).Kind, 1) > 0;
+        bool Land(RoutePoint p) => surface.Sample(p.LatitudeDeg, p.LongitudeDeg).Kind is var kind && kind == SurfaceKind.Ocean ? over != RouteOver.Land : over != RouteOver.Water && rules.Clash!.GroundSpeed.GetValueOrDefault(kind, 1) > 0;
         // The ends themselves are where they are: a colony may stand on the shore.
         bool Straight(RoutePoint a, RoutePoint b)
         {

@@ -52,6 +52,11 @@ public sealed class ClashRunner
         public bool Driven { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
         public GroundMobility? Mobility { get; init; }
+        /// <summary>How fast it goes on water, 0 for what does not; for a vessel that is its <see cref="SpeedMs"/>. And how deep it lies there.</summary>
+        public double WaterSpeedMs { get; init; }
+        public double DraftM { get; init; }
+        /// <summary>It floats or hovers, and does not go by the ways of those on land.</summary>
+        public bool OnWater => WaterSpeedMs > 0;
         /// <summary>How hard it presses on the ground (<see cref="GroundGoing.PressureOf"/>).</summary>
         public double Pressure { get; init; } = 1;
         /// <summary>The oxygen that its engines need.</summary>
@@ -196,12 +201,14 @@ public sealed class ClashRunner
     {
         if (person || parts.All(c => c.Kind != GroundComponentKind.Engine))
             return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
+        if (GroundFloating.IsBoat(parts))
+            return Math.Max(rules.PushedSpeedMs, GroundFloating.SpeedOf(parts, rules));
         return Math.Max(rules.PushedSpeedMs, FullSpeedOf(parts, rules) * Math.Min(1, HauledKg(parts) / parts.Sum(c => c.MassKg)));
     }
 
     /// <summary>How fast a vehicle of these components goes with an engine that is strong enough.</summary>
     internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
-        => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min();
+        => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min() * GroundFloating.FanShare(parts);
 
     /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit.</summary>
     internal static double HauledKg(IReadOnlyCollection<GroundComponentBlueprint> parts)
@@ -270,10 +277,16 @@ public sealed class ClashRunner
             var (tall, front, side, top) = SizeOf(target);
             // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.
             tall += parts.Max(c => c.LegM);
-            return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
+            // Of a vessel only what is over the water.
+            double draft = GroundFloating.DraftM(parts);
+            if (GroundFloating.IsBoat(parts))
+                tall = Math.Max(0.5 * tall, tall - draft);
+            double speed = SpeedOf(parts, target.IsPerson, Clash);
+            return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
                 Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
