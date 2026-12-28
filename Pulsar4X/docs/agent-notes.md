@@ -710,3 +710,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### Two UI tests only pass if an earlier test made a game on their thread
 
 2026-12-26, job ada-industry-tiers-1226. `OrdnanceSelectionListTests.EveryMissileDesign_GetsItsOwnRow_InOrder_WithNoNulls` and `ObsoleteDesignUiTests.ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt` make a design with no game current, so `Game.RequireCurrent` throws. Run alone they always fail; in a full run they pass or fail by test order. They need a game made in their setup.
+
+### An added player who starts on Mars starves
+
+2026-12-29, seen while building the newcomer spawner. `Server.Host --player "Mars Corp:mars"` (`GameSetup.AddHumanFaction`) puts the Earth start colony on Mars: its infrastructure's gravity window is 8.8 to 10.8 m/s², so it gives no capacity, the water works and farms stand still, the power plant covers 46 % of life support, and people starve from day 50 (8,000 down to 6,794 after 180 days). On Earth the same colony grows. Newcomers avoid it because `SystemBodyFactory.MakeHomeworld` changes their planet. `--player` needs a colony blueprint that suits the body, or should refuse a body the colony cannot live on.

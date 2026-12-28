@@ -195,6 +195,7 @@ Chunks are therefore **simultaneous turns**: between chunks everyone queues orde
 - *Step 5 judgement calls:* (1) schedule is daily at a time; cron strings are not supported. (2) `PauseUntilReadyOrTimeout` requires a max pause in the policy (validated), so an absent player can never hold a chunk forever. (3) During a chunk, `OnEvent` replaces the `Response` setting; outside chunk mode `Response` applies as before. (4) Lock-in is not saved: after a server restart players lock in again (orders themselves are the game's and are kept). (5) A chunk that is due while another runs starts when it finishes, under the catch-up rule. (6) Changing the schedule recomputes the next start from now and does not run anything. (7) `RunChunkNow` is an addition beyond the brief (the host needs a way to test and to push a turn). (8) Event halts under `Ignore` leave no pause reason on the faction. (9) Locked-in lists refresh on lock changes, chunk start/end and disconnects, not on a new connection.
 - *Step 5 deferred:* cron or weekday schedules and every-N-days; persisting lock-in; a per-faction "orders pending" hint; a visible per-chunk summary/report of what happened while players were away; instant (non-queued) orders mutating the world between chunks (they act at once as in paused play; a stricter turn model would queue them); live refresh of the locked list when a player connects; a client-side schedule editor with a time-zone picker; multi-chunk catch-up progress display beyond the "N more" count; the new-game setup choice.
 - **Review fixes after steps 1-5:** catch-up counts missed slots only up to `MaxCatchUpChunks` and sets `NextChunkUtc` straight to the first slot after now (no walk, so the cap applies once per downtime); a save with `"TimePolicy": null` (or a policy this build cannot run) loads with the default policy; an ambiguous fall-back local time uses its first occurrence; a further event halt while the clock is already stopped restarts the max-pause countdown ("resets on each new stop"); changing `SlowdownRealSeconds` mid-slowdown restarts the window from the change (still capped by max pause); event halts between chunks are only logged (they cannot start a max-pause timer). Majority with no human factions is treated as Any (decided, tested).
+
 ### Build order and rough effort
 1. **`TimePolicy` record + save + `SetTimePolicyCommand` + `TimePolicyChanged`, with `Pause`/`Any`/ready as defaults, and the host UI** (S, ~3 days). Moves `GuestsMayPause` into it.
 2. **Max pause time** (S, ~2 days): server timer plus the countdown in the HUD.
@@ -202,6 +203,45 @@ Chunks are therefore **simultaneous turns**: between chunks everyone queues orde
 4. **Slowdown response** (M, ~1 week): previous-speed memory, window/ready end, interplay with ticks.
 5. **Scheduled chunks** (L, ~2-3 weeks): scheduler, persistence of next chunk, catch-up, order queueing UX, unattended-event behaviours, tests with a fake clock.
 Total about 5-6 weeks; items 1-2 deliver a useful option fast.
+
+## The persistent galaxy (29 Dec 2026)
+
+Built on `browser-multiplayer-ui`: tests pass, tried in a headless browser, not played. The aim is a galaxy that is always running, which new
+players join a fair distance from those already there.
+
+### The persistent clock
+
+- `TimePolicy.RealtimeRate` (null = off) is game seconds per real second, 1 to 604,800. `Server.Host --realtime-rate N` sets it, 0 turns it
+  off, and it is saved with the game. It cannot be combined with chunks.
+- While it runs, no player can pause, step, or change its speed or its rate, the host's faction included, and no event halts the
+  clock. Only the operator (the server's flags and the space master's admin channel) can.
+- The rate holds on average (`MasterTimePulse.NextRealtimeTarget`): a step covers the real time since the last one, at most 10 real seconds
+  of it, so a slow step or a sleeping computer is not followed by one enormous step.
+- Game time stands still while the server is down. A persistent save opened anywhere else is an ordinary game.
+- **Coming back:** `Game.LastPlayed` (saved) holds when each faction was last played. A player who has missed more than one real minute
+  gets a `CaughtUp` event with the span and the number of their own events of each kind. The span begins one real minute early, because a
+  connection that died silently still counted as playing.
+
+### Newcomers
+
+`NewcomerSpawner` founds a faction in a running game, between two steps of the clock (`MasterTimePulse.BetweenSteps`). It is reached by
+`Server.Host --newcomer "Name"`, `admin.addNewcomer` on the admin channel, and the join page with `--web-newcomers`.
+
+- **Distance:** each human faction keeps newcomers off by `min + score / points per jump` jumps, up to a maximum: 3, 25 and 10 by default
+  (`--newcomer-jumps 3-10`, `--newcomer-points-per-jump 25`).
+- **Score:** one for each tech level and each ship, five for each colony, and one for each digit of a colony's population above ten
+  thousand. A fresh Early Start scores 6.
+- **Which system:** one that keeps every player's distance and as little more as possible; where the galaxy is too small, the one that comes
+  closest. Systems with anything of any faction in them, or that a player has already found, are passed over. Equals go by the game's seed.
+- **Which planet:** the rocky planet with the gravity nearest to what the species likes. It is made a homeworld with Earth's air, water, ores
+  and surface gravity (`SystemBodyFactory.MakeHomeworld`). Without that the start colony starved within 60 days: its infrastructure
+  works only near Earth's gravity, and without it the water works stand still.
+- Nobody is told of a newcomer, and the newcomer knows only its own system. At most 16 human factions (`--max-players`).
+
+### Not there yet
+
+Abandoned factions are never removed, so they hold their place and their distance. Nothing protects a newcomer once it is found. The desktop
+client's host console has no newcomer button. The summary counts events and does not list them.
 
 ## Risks
 
