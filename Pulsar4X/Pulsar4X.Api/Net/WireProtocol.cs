@@ -29,6 +29,7 @@ public static class WireOp
     public const string GroundClash = "groundClash";
     public const string GroundInterior = "groundInterior";
     public const string ReplayGroundHit = "replayGroundHit";
+    public const string PreviewComponentDesign = "previewComponentDesign";
 
     // server -> client
     public const string Event = "event";
@@ -60,6 +61,7 @@ public sealed record GroundKitBody(GroundKitSpec Kit);
 public sealed record GroundClashBody(int BattleId, int Clash);
 public sealed record GroundInteriorBody(int ColonyId);
 public sealed record ReplayGroundHitBody(int BattleId, int Clash, int HitEvent);
+public sealed record ComponentDesignPreviewBody(string TemplateId, IReadOnlyList<DesignerInput>? Inputs);
 
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>
 /// <param name="PlayerName">The connected player's own display name (ConnectRequest.PlayerName, trimmed, at most 32 characters), null when free.</param>

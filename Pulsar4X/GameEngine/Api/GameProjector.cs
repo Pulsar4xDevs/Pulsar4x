@@ -4785,6 +4785,8 @@ namespace Pulsar4X.Engine.Api
                     CreditCost = d.CreditCost,
                     IndustryPoints = d.IndustryPointCosts,
                     ComponentCount = d.Components.Sum(c => c.count),
+                    // What it is made of, for the browser's ship designer to open it with (the desktop reads the design data).
+                    Parts = ToRefitTarget(d).Parts,
                 })
                 .ToList();
 

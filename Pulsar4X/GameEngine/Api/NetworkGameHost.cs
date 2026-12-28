@@ -381,6 +381,10 @@ namespace Pulsar4X.Engine.Api
                         if (Body<ReplayGroundHitBody>(f) is { } rh)
                             Respond(f.Id, server.ReplayGroundHit(_session, rh.BattleId, rh.Clash, rh.HitEvent));
                         break;
+                    case WireOp.PreviewComponentDesign:
+                        if (server is IComponentDesignPreviewer previewer && Body<ComponentDesignPreviewBody>(f) is { } cp)
+                            Respond(f.Id, previewer.PreviewComponentDesign(_session, cp.TemplateId, cp.Inputs ?? Array.Empty<DesignerInput>()));
+                        break;
                     case WireOp.Disconnect:
                         Close();
                         break;
