@@ -303,7 +303,17 @@
         "BoardingSoldiersPerVesselHour": 15,
         "BoardingTonnesPerVesselHour": 4,
         "MostBoardingHours": 24,
-        "DaysLogIsKept": 30
+        "DaysLogIsKept": 30,
+
+        "Crew": {
+          "LoneMovingArcDeg": 100,
+          "MovingArcDeg": 200,
+          "CommanderSightShare": 1.15,
+          "LightGunMm": 40,
+          "BigGunMm": 105,
+          "BigGunFireShare": 0.6,
+          "LeastFireShare": 0.3
+        }
       },
       "Raising": {
         "GoodsPerKg": {

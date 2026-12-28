@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The size of a vehicle's crew counts in a clash (built, not played)
+
+2026-12-29, branch `feat/vehicle-crew-workload`. One person drives or shoots, a big gun loaded by hand is slow without a loader, and only a commander sees all round on the move: [crew](design/ground-combat-clash.md#crew), with the defaults that were chosen, checked by `GroundCrewWorkTests`. `ClashTests.C1` gets 0.295 with it (open note below).
+
 ### Power armour, a class of ground units between soldiers and vehicles (built, not played)
 
 2026-12-29, branch `feat/power-armour-class`. One person in a powered frame, with a power pack, actuators, shells, a weapon mount and life support; the Basic Light Exoskeleton and the Basic Sealed Power Armour, each with a squad, behind the techs Powered Exoskeletons and Power Armour (3 levels): [power armour](design/ground-combat-tables.md#power-armour), checked by `PowerArmourTests`. A game saved before this has its own mod data and so no power armour. Left out: battle scenes draw a trooper for it, no scenario starts with its techs, and a gun over 25 kg for the heavy mount is the player's own from the Ground Parts designer.

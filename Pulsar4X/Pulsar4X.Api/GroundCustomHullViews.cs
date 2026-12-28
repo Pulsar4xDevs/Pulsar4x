@@ -59,7 +59,11 @@ public sealed record GroundCustomHullSpec
 /// <param name="SizeM">Along, across and up.</param>
 /// <param name="Moved">It was put there, and not arranged by itself.</param>
 /// <param name="Overlaps">Another part is in the same place.</param>
-public sealed record GroundPlacedPartView(string SlotId, string Name, GroundPartPlace Place, IReadOnlyList<double> SizeM, bool Moved, bool Overlaps);
+public sealed record GroundPlacedPartView(string SlotId, string Name, GroundPartPlace Place, IReadOnlyList<double> SizeM, bool Moved, bool Overlaps)
+{
+    /// <summary>Of a crew member, what they do: Driver, Gunner, Loader or Commander. Empty for all else, and for those with no job of their own.</summary>
+    public string Job { get; init; } = "";
+}
 
 /// <summary>A custom hull as it was wrapped round its parts.</summary>
 public sealed record GroundCustomHullView(IReadOnlyList<GroundPlacedPartView> Parts, double LengthM, double WidthM, double HeightM, double MassKg);

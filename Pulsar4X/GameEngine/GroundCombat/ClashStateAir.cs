@@ -376,7 +376,7 @@ internal sealed partial class ClashState
                     double seen = rules.SpotRangeM * flying.Max(m => f.Pieces[m].Visibility) * g.Sight * (1 - haze);
                     if (range > Math.Min(gun.AirRangeM, seen))
                         continue;
-                    int guns = g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m]));
+                    double guns = Crewed(g, piece, weapon);
                     double share = fireShare * (Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1) * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
                     double ahead = Dot(Towards(at, g.At), heading);
                     int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;

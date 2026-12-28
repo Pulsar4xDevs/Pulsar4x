@@ -149,7 +149,7 @@ internal sealed class GroundHullEditor
         ImGui.Spacing();
     }
 
-    public string NameOf(GroundPlacedPartView part) => Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
+    public string NameOf(GroundPlacedPartView part) => part.Job != "" ? part.Job : Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
 
     public void ArmourSliders(GroundForcesView forces)
     {

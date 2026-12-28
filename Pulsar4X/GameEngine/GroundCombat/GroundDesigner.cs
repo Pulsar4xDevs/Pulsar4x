@@ -324,6 +324,7 @@ public static class GroundDesigner
         var parts = design.PartsIn(data).Select(p => p.With(levels)).ToList();
         bool person = design.Species != "", powered = person && GroundPowerArmour.FrameOf(parts) != null;
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+        var crewRules = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle?.Crew ?? new();
 
         // A vehicle without wheels or tracks yet is not on foot for that.
         void CrossCountry(double speedMs)
@@ -345,6 +346,9 @@ public static class GroundDesigner
         if (!person)
         {
             Add("Unit", "Crew", parts.Count(p => p.Kind == GroundComponentKind.Crew).ToString());
+            if (GroundCrewWork.Summary(parts, person, crewRules) is { Length: > 0 } jobs)
+                stats.Add(new GroundStatView("Unit", "Crew jobs", jobs)
+                    { Tip = $"The crew take the jobs in this order by themselves. One who drives alone cannot fire on the move, and spots only {crewRules.LoneMovingArcDeg:0}° ahead then; without a commander a crew on the move spots {crewRules.MovingArcDeg:0}° ahead. A commander sees all round and {100 * (crewRules.CommanderSightShare - 1):0}% further. When one of the crew is wounded, the last job on the list is left undone." });
             if (parts.Sum(p => p.Seats) is > 0 and var seats)
                 Add("Unit", "Passengers", $"{seats} soldiers");
             if (parts.Sum(p => p.DeckKg) is > 0 and var deckKg)
@@ -424,7 +428,7 @@ public static class GroundDesigner
         }
         // Measured once: it takes a while.
         var size = shape == null ? default : ClashRunner.SizeOf(shape);
-        var made = design.CustomHull is { } own ? GroundCustomHull.ViewOf(own, spec.CustomHull ?? new(), parts) : null;
+        var made = design.CustomHull is { } own ? GroundCrewWork.WithJobs(GroundCustomHull.ViewOf(own, spec.CustomHull ?? new(), parts), own.Spec.Style, parts, crewRules) : null;
         if (made != null)
         {
             var hull = design.CustomHull!;
@@ -488,6 +492,8 @@ public static class GroundDesigner
             }
             else
                 Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
+            if (GroundCrewWork.Of(parts, person, crewRules) is { Crew: > 0 } work && !work.HasLoader(0) && GroundCrewWork.ShareWithoutLoader(gun, crewRules) is < 1 and var byHand)
+                Add("Weapons", "   Without a loader", $"{100 * byHand:0} % of that rate, since the gunner loads it too");
             if (gun.AirRangeM > 0)
                 Add("Weapons", "   At aircraft", $"to {gun.AirRangeM:0} m, {gun.AirRounds:0} at each attack" + (gun.AirHitChance > 0 ? $", {100 * gun.AirHitChance:0} % of them hit" : "")
                     + (gun.AirBandShare.Count == 0 ? "" : "; accuracy by altitude: " + string.Join(", ", gun.AirBandShare.Select((s, band) => $"{((GroundAirBand)band).ToString().ToLowerInvariant()} {(s <= 0 ? "does not fire" : $"{100 * s:0} %")}"))));
