@@ -93,7 +93,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
 - **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5, and can be set to 2 to 10. A vehicle needs a gun,
-  supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
+  supplies, seats, a vehicle deck or the gear of a medic or a mechanic, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, in the

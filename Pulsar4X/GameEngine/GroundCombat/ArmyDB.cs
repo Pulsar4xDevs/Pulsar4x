@@ -49,6 +49,15 @@ public class ArmyDB : BaseDataBlob
     /// <summary>Where it was going when it came to the battle, or will go when it is ready.</summary>
     [JsonProperty] public RoutePoint? GoesOnTo { get; internal set; }
 
+    /// <summary>How it gets across the sea with a flotilla, from the order on until it is ashore (<see cref="SeaTransports"/>); null for one that needs none.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public SeaCrossing? Crossing { get; internal set; }
+
+    /// <summary>The army that this flotilla fetches or carries, or -1: the other end of its <see cref="Crossing"/>.</summary>
+    [JsonProperty] public int ServesId { get; internal set; } = -1;
+
+    /// <summary>It is aboard a flotilla. It is wherever that is, on the same route, and meets nobody.</summary>
+    [JsonIgnore] public bool Aboard => Crossing is { Aboard: true };
+
     /// <summary>It has got away from a battle, and meets nobody before this.</summary>
     [JsonProperty] public DateTime NoContactBefore { get; internal set; }
 
@@ -90,7 +99,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId,
     };
 }
 

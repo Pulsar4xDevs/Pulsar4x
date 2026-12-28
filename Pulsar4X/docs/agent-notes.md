@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Sea transports that fetch an army and take it across (built, not played)
+
+2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Left out: computer factions do not order crossings, a flotilla takes one army at a time, going aboard and ashore takes no time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
+
 ### Vessels, hovercraft and swimming vehicles (built, not played)
 
 2026-12-29, branch `feat/naval-units`. Depth of water on battle maps, marine propeller and waterjet, hover skirt and thrust fans, swim drive, four basic designs with a group each and the River Flotilla: [on water](design/ground-combat-clash.md#on-water), checked by `NavalUnitTests`. Its `Pictures` test writes pictures when it is run by name, into the folder in `NAVAL_UNIT_PICTURES`. Left out: ports and shipyards of their own, torpedoes and mines, submarines, waves and currents.

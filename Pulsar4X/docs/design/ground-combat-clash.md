@@ -109,6 +109,8 @@ Code: `GroundFloating` (draft, speed, what is missing) and `GroundGoing`. Tests:
 | Hovercraft (`Hover`) | water of any depth, and land that is not steeper than `HoverMostClimb` (0.2) and has cover of no more than `HoverMostCover` (0.5) | hover skirt with lift fan, and thrust fans |
 | Swimmer | land as its wheels or tracks go, and water | those and a swim drive |
 
+A vessel or hovercraft can have a **vehicle deck** (`DeckKg`), which takes vehicles and guns [across the sea](ground-combat-battle.md#across-the-sea). Its draft, its speed on water and what it floats with are those with the deck full.
+
 - **Draft** is weight / (1000 kg/m³ x length x width x fill), with a fill of 0.55 for a vessel and 0.85 for a vehicle, from 0.3 to 6 m. Gravity pulls at the vessel and at the water alike, so it is the same on every world.
   The patrol boat lies 0.8 m deep, the gunboat 1.9 m and the landing ship, with its vehicle deck full, 1.5 m. What is too heavy for its hull cannot be saved as a design.
 - **Lava** stops all three.

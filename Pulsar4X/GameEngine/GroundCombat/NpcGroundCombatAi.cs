@@ -191,7 +191,9 @@ public static class NpcGroundCombatAi
             .ToList();
 
         var freeArmies = GroundArmies.FreeArmies(body).ToList();
-        var myFree = freeArmies.Where(a => a.Entity.FactionOwnerID == faction.Id).ToList();
+        // One that is on its way over the sea, and the flotilla that takes it, are left to finish that.
+        static bool Crosses(ArmyDB army) => army.Crossing != null || army.ServesId >= 0;
+        var myFree = freeArmies.Where(a => a.Entity.FactionOwnerID == faction.Id && !Crosses(a.Army)).ToList();
         var hostileFree = freeArmies.Where(a => GroundArmies.Hostile(game, faction.Id, a.Entity.FactionOwnerID)).ToList();
 
         bool atWar = hostileFree.Count > 0 || hostileColonies.Count > 0;
@@ -228,7 +230,7 @@ public static class NpcGroundCombatAi
         }
 
         // Refresh our free armies list after any raises (note: newly raised armies with muster > 0 won't be free yet).
-        myFree = GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == faction.Id).ToList();
+        myFree = GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == faction.Id && !Crosses(a.Army)).ToList();
         if (myFree.Count == 0 || !atWar)
             return atWar;
 

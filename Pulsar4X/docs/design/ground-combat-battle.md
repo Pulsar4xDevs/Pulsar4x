@@ -15,6 +15,7 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 | `ArmyDB` | On an army's entity: home colony, groups, posture, route and when it set out. Its place is worked out, not stored |
 | `GroundBattleDB` | On a battle's entity: the battle, its site and the two factions |
 | `LandRoutes` | Routes over land on a body's surface |
+| `SeaTransports`, `SeaRoutes` | [Armies that cross the sea](#across-the-sea) aboard a flotilla |
 | `MarchProfile` | How long an army takes along its route, by the ground |
 | `GroundArmies` | Marching, meeting, supply and what follows a battle |
 | `BattleStrikes` | Ships that support a battle |
@@ -24,7 +25,7 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 Over open, level ground an army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
 [transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. It keeps together, so with one section too many for
 the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
-1°. With no way over land there is no route. Sea ice counts as land.
+1°. With no way over land there is no route, and the army needs a [flotilla](#across-the-sea). Sea ice counts as land.
 
 ### The ground on the march
 
@@ -58,6 +59,33 @@ of another time is out of date and does nothing. Any change of an army books aga
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
 enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
+
+### Across the sea
+
+Code: `SeaTransports` (what fits, orders, going aboard and ashore, losses) and `SeaRoutes` (the way). Tests: `SeaTransportTests`.
+
+A **flotilla** is an army of its own whose vehicles are all vessels or hovercraft, such as the stock *Transport flotilla* of four landing ships (120 seats, 160 t). An army ordered to a place that no land leads to
+gets the nearest free flotilla of its faction on the body that has room for it and can reach a shore where they meet. Both go there, the army goes aboard, is put ashore on the other side and marches on. The flotilla is
+free again there. Going aboard and ashore takes no time. The shores are those that get the army there soonest, with the time that the flotilla takes to come for it.
+
+**What fits.** The army crosses as a whole.
+
+- What of it floats, hovers or swims goes alongside by itself.
+- Each soldier who finds no seat in one of those needs a seat of the flotilla, also when they ride in trucks on land.
+- Each other vehicle or gun, and each that can no longer move, needs its whole weight on a vehicle deck. Its crew stay in it.
+- The weights are added up; how they share out over the decks is not looked at.
+- The flotilla's own soldiers keep their seats, and a vessel that cannot move takes nobody.
+
+**Orders.** With no flotilla free or none large enough the order is refused, and says what the army needs. Another order, *Cancel the crossing* or a disbanding frees the flotilla, which stops where it is. A flotilla that is
+sent elsewhere, beaten or lost before the army is aboard is replaced by another when there is one; otherwise the army stops and the log says so. By hand an army goes aboard a certain flotilla (*Embark on flotilla*), waits
+there for orders, and goes ashore where the flotilla lies within `ContactKm` of dry land (*Disembark*). An army that is still mustering looks for its flotilla when it is ready.
+
+**Battles.** An army that is aboard meets nobody: its flotilla does. After the battle it has lost the share of its soldiers that went down with the seats, and of its vehicles and guns that went down with the decks; with the last
+vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, the army goes ashore and fights there
+as in any battle, and the flotilla draws off.
+
+What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `ServesId`). An army aboard is still an army of its own, so wages and supplies count it once. Computer factions leave an army that crosses, and its
+flotilla, to finish that, and do not order crossings themselves.
 
 ### What an army costs
 
