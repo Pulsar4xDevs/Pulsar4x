@@ -7,9 +7,15 @@
 import { h, facts, table } from '../dom.js';
 import { count } from '../format.js';
 
-/** A template for missiles: it mounts in one, or its kind says so. */
+const MISSILE_MOUNT = 1 << 5;   // ComponentMountFlags.Missile
+
+/** A template for missiles: it mounts in one (warheads, missile engines and boosters, guidance suites). Its mounts say so, as the
+ * desktop's design filter reads them, not its ComponentType: the warheads are of type "Weapon", as the ship guns are. MountFlags
+ * comes as the flag names ("ShipComponent, Missile") or, from an older server, as the number. */
 export function isOrdnance(template) {
-  return String(template?.MountFlags ?? '').includes('Missile') || /ordnance|warhead|missile|seeker|guidance/i.test(template?.ComponentType ?? '');
+  const flags = template?.MountFlags;
+  if (typeof flags === 'number') return (flags & MISSILE_MOUNT) !== 0;
+  return String(flags ?? '').split(',').some(f => f.trim() === 'Missile');
 }
 
 const KINDS = ['Hull', 'WornArmour', 'Engine', 'RunningGear', 'Gun', 'Ammunition', 'Crew', 'Cargo', 'Sensor', 'Equipment', 'Lift', 'Propulsion'];

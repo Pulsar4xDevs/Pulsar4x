@@ -39,3 +39,10 @@ button.danger { color: #ff8080; }
 .ce-chart { display: block; width: 100%; max-width: 320px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
 .ce-chartbox { margin: 6px 0; }
 .ce-colony { margin-top: 8px; }
+
+/* The Finance ledger: a date stays on one line, and a narrow panel scrolls the table sideways instead of breaking the columns. */
+details[data-key=fin-ledger] { overflow-x: auto; }
+details[data-key=fin-ledger] table { min-width: 30em; }
+details[data-key=fin-ledger] :is(th, td):first-child { white-space: nowrap; min-width: 9.5em; }
+details[data-key=fin-ledger] :is(th, td):nth-child(2) { min-width: 6em; }
+details[data-key=fin-ledger] :is(th, td):last-child { white-space: nowrap; }

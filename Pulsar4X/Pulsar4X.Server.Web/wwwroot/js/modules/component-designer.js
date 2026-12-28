@@ -79,14 +79,17 @@ export class ComponentDesigner {
     const needle = this.templateFilter.toLowerCase();
     const templates = this.templates().filter(t => !needle || `${t.Name} ${t.ComponentType}`.toLowerCase().includes(needle));
     const template = this.templates().find(t => t.Id === this.templateId);
-    this.element.replaceChildren(
+    // replaceChildren writes a null as the text "null": the parts left out are dropped first.
+    this.element.replaceChildren(...[
       h('div', { class: 'dz-pick' },
         h('input', { type: 'search', placeholder: 'Find a template', 'aria-label': 'Find a template', value: this.templateFilter, 'data-key': 'filter',
           oninput: e => { this.templateFilter = e.target.value; this.draw(); } }),
         h('ul', { class: 'dz-list' }, templates.length ? templates.map(t => h('li', null, h('button', { 'aria-pressed': String(t.Id === this.templateId),
-          title: t.Description, onclick: () => this.choose(t.Id) }, t.Name, h('span', { class: 'dim' }, ` ${t.ComponentType}`)))) : h('li', { class: 'empty' }, 'No template.'))),
+          title: t.Description, onclick: () => this.choose(t.Id) }, t.Name, h('span', { class: 'dim' }, ` ${t.ComponentType}`))))
+          : h('li', { class: 'empty' }, this.templates().length ? 'No template matches.' : 'The faction has no template of this kind yet: research unlocks them.'))),
       template ? this.form(template) : h('p', { class: 'empty' }, 'Choose a template to design from.'),
-      template && this.preview ? this.stats() : null);
+      template && this.preview ? this.stats() : null,
+    ].filter(c => c != null && c !== false));
     if (focused) this.element.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   }
 

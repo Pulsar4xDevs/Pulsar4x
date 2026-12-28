@@ -59,9 +59,25 @@ export function shipList(galaxy, selected, actions) {
   const ships = ownShips(galaxy).map(s => ({ ...s, power: powerState(s.entity, s.row?.unit) }))
     .sort((a, b) => RANK[a.power.state] - RANK[b.power.state] || a.entity.name.localeCompare(b.entity.name, 'en', { numeric: true }));
   if (!ships.length) return h('p', { class: 'empty' }, 'We have no ships yet.');
-  const shortOnes = ships.filter(s => s.power.state === 'Short' || s.power.state === 'None').length;
+  // Only ships that are fully powered with plants that keep up count as having what they need: one on batteries, one whose
+  // loads wait for the batteries, or one using more than its plants make is named in the summary.
+  const of = test => ships.filter(s => test(s.power)).length;
+  const shortOnes = of(p => p.state === 'Short' || p.state === 'None');
+  const covered = of(p => p.state === 'Covered');
+  const charging = of(p => p.state === 'Charging');
+  const deficit = of(p => p.state === 'Full' && p.balance < 0);
+  const unknown = of(p => p.state === 'Unknown');
+  const parts = [
+    shortOnes && `${shortOnes} short of power`,
+    covered && `${covered} on batteries`,
+    charging && `${charging} charging: loads wait for the batteries`,
+    deficit && `${deficit} using more than ${deficit === 1 ? 'its plants make' : 'their plants make'}`,
+    unknown && `${unknown} not reporting power`,
+  ].filter(Boolean);
+  const summary = parts.length ? `Of ${ships.length} ships: ${parts.join(', ')}.` : `All ${ships.length} ships have the power they need.`;
+  const tone = shortOnes ? 'bad' : covered || deficit ? 'warn' : 'dim';
   return [
-    h('p', { class: `sf-summary ${shortOnes ? 'bad' : 'dim'}` }, shortOnes ? `${shortOnes} of ${ships.length} ships short of power` : `All ${ships.length} ships have the power they need`),
+    h('p', { class: `sf-summary ${tone}` }, summary),
     h('ul', { class: 'units' }, ships.map(({ system, entity, power }) => {
       const p = entity.views.ShipPowerView, v = entity.views.ShipView;
       return h('li', { class: `unit${entity.id === selected ? ' selected' : ''}` },
