@@ -5,7 +5,7 @@
 import { h } from '../dom.js';
 import { shipsOf } from '../galaxy.js';
 import { destinations } from '../panels.js';
-import { captainPicker } from '../modules/commanders.js';
+import { captainPicker, select } from '../modules/commanders.js';
 
 const form = {};
 const field = (key, fallback = '') => form[key] ?? fallback;
@@ -46,24 +46,24 @@ function organise(galaxy, row, ctx) {
         onchange: e => ctx.send([{ $type: 'SetCaptainsInitiativeCommand', TargetEntityId: unit.Id, Enabled: e.target.checked }], e.target.checked ? 'The captain will find work when idle.' : 'The captain waits for orders.') }),
         'Captain’s initiative: find work when idle'),
       h('div', { class: 'pair' }, h('span', null, 'Fleet'),
-        h('select', { 'data-key': 'tofleet', 'aria-label': 'Move to fleet', value: String(row.fleet?.Id ?? ''), onchange: e => e.target.value === ''
+        select({ 'data-key': 'tofleet', 'aria-label': 'Move to fleet', value: String(row.fleet?.Id ?? ''), onchange: e => e.target.value === ''
           ? ctx.send([{ $type: 'DetachShipCommand', TargetEntityId: unit.Id }], `${unit.Name} leaves its fleet.`)
           : ctx.send([{ $type: 'ReassignShipCommand', TargetEntityId: unit.Id, ToFleetId: +e.target.value }], `${unit.Name} joins the fleet.`) },
           h('option', { value: '' }, 'No fleet'), fleets.map(([id, name]) => h('option', { value: id }, name)))),
       h('p', { class: 'buttons' }, h('button', { 'data-key': 'details', onclick: () => ctx.openShip(unit.Id) }, 'Ship details, power and cargo'))],
     type === 'fleet' && [
       ships.length > 0 && h('div', { class: 'pair' }, h('span', null, 'Flagship'),
-        h('select', { 'data-key': 'flagship', 'aria-label': 'Flagship', value: String(unit.FlagshipId ?? ''), onchange: e => e.target.value && ctx.send([{ $type: 'SetFlagshipCommand', TargetEntityId: unit.Id, ShipId: +e.target.value }], 'The flagship is changed.') },
+        select({ 'data-key': 'flagship', 'aria-label': 'Flagship', value: String(unit.FlagshipId ?? ''), onchange: e => e.target.value && ctx.send([{ $type: 'SetFlagshipCommand', TargetEntityId: unit.Id, ShipId: +e.target.value }], 'The flagship is changed.') },
           unit.FlagshipId == null && h('option', { value: '' }, 'None'), ships.map(s => h('option', { value: s.Id }, s.Name)))),
       unit.FlagshipId != null && h('div', { class: 'pair' }, h('span', null, 'Commander'), captainPicker(galaxy, unit.FlagshipId, unit.CommanderId, ctx)),
       unit.Command?.FlagHolderId != null && h('div', { class: 'pair' }, h('span', null, 'Flag officer'),
-        h('select', { 'data-key': 'flagofficer', 'aria-label': 'Flag officer', value: String(unit.Command.FlagOfficerId ?? ''), onchange: e => ctx.send([{ $type: 'AssignFlagOfficerCommand', TargetEntityId: unit.Command.FlagHolderId, CommanderId: e.target.value === '' ? -1 : +e.target.value }], 'The flag seat is set.') },
+        select({ 'data-key': 'flagofficer', 'aria-label': 'Flag officer', value: String(unit.Command.FlagOfficerId ?? ''), onchange: e => ctx.send([{ $type: 'AssignFlagOfficerCommand', TargetEntityId: unit.Command.FlagHolderId, CommanderId: e.target.value === '' ? -1 : +e.target.value }], 'The flag seat is set.') },
           h('option', { value: '' }, 'Nobody'), galaxy.commanders.filter(c => c.Kind === 'Navy').map(c => h('option', { value: c.Id }, `${c.Name}${c.RankName ? `, ${c.RankName}` : ''}`)))),
       unit.Command?.FlagHolderId != null && h('label', { class: 'check' }, h('input', { type: 'checkbox', 'data-key': 'autofill', checked: !!unit.Command.AutofillCaptains,
         onchange: e => ctx.send([{ $type: 'SetFlagAutofillCommand', TargetEntityId: unit.Command.FlagHolderId, Autofill: e.target.checked }], 'Done.') }), 'Flag officer fills empty captain chairs'),
       unit.Command?.Line && h('p', { class: 'dim' }, unit.Command.Line, unit.Command.Limit && ` ${unit.Command.Limit}`),
       h('div', { class: 'pair' }, h('span', null, 'Part of'),
-        h('select', { 'data-key': 'parent', 'aria-label': 'Parent fleet', value: String(parentOf(galaxy, unit.Id) ?? ''), onchange: e => ctx.send([{ $type: 'ChangeFleetParentCommand', TargetEntityId: unit.Id, NewParentId: e.target.value === '' ? ctx.factionId() : +e.target.value }], 'The fleet is moved.') },
+        select({ 'data-key': 'parent', 'aria-label': 'Parent fleet', value: String(parentOf(galaxy, unit.Id) ?? ''), onchange: e => ctx.send([{ $type: 'ChangeFleetParentCommand', TargetEntityId: unit.Id, NewParentId: e.target.value === '' ? ctx.factionId() : +e.target.value }], 'The fleet is moved.') },
           h('option', { value: '' }, 'No other fleet'), fleets.filter(([id]) => id !== unit.Id).map(([id, name]) => h('option', { value: id }, name)))),
       h('p', { class: 'buttons' },
         h('button', { 'data-key': 'disband', onclick: () => { if (confirm(`Disband ${unit.Name}? Its ships stay, without a fleet.`)) ctx.send([{ $type: 'DisbandFleetCommand', TargetEntityId: unit.Id }], `${unit.Name} is disbanded.`); } }, 'Disband'))],
@@ -94,7 +94,7 @@ function queue(row, ctx) {
 /** A select of the bodies in the unit's system. */
 function bodySelect(system, key, label) {
   const groups = destinations(system);
-  return h('select', { 'data-key': key, 'aria-label': label, value: field(key), onchange: keep(key) },
+  return select({ 'data-key': key, 'aria-label': label, value: field(key), onchange: keep(key) },
     h('option', { value: '' }, 'Choose a body…'),
     Object.entries(groups).filter(([, list]) => list.length).map(([name, list]) => h('optgroup', { label: name }, list.map(e => h('option', { value: e.id }, e.name)))));
 }
@@ -130,7 +130,7 @@ function shipOrders(galaxy, row, ctx) {
     h('div', { class: 'pair' }, h('input', { 'data-key': 'wait', type: 'number', min: 0, step: 'any', placeholder: 'Hours', 'aria-label': 'Hours to wait', value: field('wait'), oninput: keep('wait') }),
       h('button', { 'data-key': 'waitgo', onclick: () => { const hours = +field('wait'); if (hours > 0) order('WaitForDurationCommand', { DurationSeconds: hours * 3600 }, `${me} will wait ${hours} h.`); } }, 'Wait')),
     others.length > 0 && [h('h5', null, 'Tow'),
-      h('div', { class: 'pair' }, h('select', { 'data-key': 'tow', 'aria-label': 'Ship to tow', value: field('tow'), onchange: keep('tow') }, h('option', { value: '' }, 'Choose a ship…'), others.map(e => h('option', { value: e.id }, e.name))),
+      h('div', { class: 'pair' }, select({ 'data-key': 'tow', 'aria-label': 'Ship to tow', value: field('tow'), onchange: keep('tow') }, h('option', { value: '' }, 'Choose a ship…'), others.map(e => h('option', { value: e.id }, e.name))),
         h('button', { 'data-key': 'towgo', onclick: () => field('tow') && order('TowShipCommand', { ObjectId: +field('tow') }, `${me} goes to take it in tow.`) }, 'Take in tow'),
         h('button', { 'data-key': 'release', onclick: () => order('ReleaseTowCommand', {}, 'The tow is let go.') }, 'Let go'))],
     ownColonies.length > 1 && [h('h5', null, 'Haul between colonies'),

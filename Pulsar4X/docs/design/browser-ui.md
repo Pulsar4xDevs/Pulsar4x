@@ -48,6 +48,9 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `orbits.js` | Positions from orbits, the same sums as `SnapshotOrbits.cs` (rule 2: positions are not streamed) |
 | `map.js` | The canvas |
 | `orders.js`, `panels.js` | The order form; fleets, colonies, inspector, event log |
+| `modules/ships-detail.js` | The Ships tab: every ship's power, short ones first, why it is short, the power order; the ship inspector (drive, crew and officer seats, parts, cargo and fluid tanks, sensors and weapons, towing, refit, log) |
+| `modules/commanders.js` | The People tab: the roster, open seats with a picker, free agents, academies, officers' messages |
+| `modules/fleets-manage.js` | Under the chosen fleet or ship: rename, flagship, commander, flag officer, moving ships and fleets, new fleet, disband; the order queue; more orders (warp, orbit changes, a burn, waits, towing, mining, standing refuel) |
 | `dom.js`, `format.js` | Page elements; reading and writing values |
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
@@ -76,5 +79,10 @@ A new view or event type reaches the page only after it is added to `BrowserView
 
 ## Not there yet
 
-Research, designs, production orders, trade, cargo, fleet organising, seating captains, combat orders and ground forces are read from the
-desktop client only. There is no galaxy map; systems are chosen from a list.
+Research, designs, production orders, trade and ground forces are read from the desktop client only. There is no galaxy map; systems
+are chosen from a list.
+
+The Ships, People and fleet panels (29 Dec 2026) leave out: switching one part on or off (no command for it; the power order decides
+who goes short), a heat balance (the server reports none), reordering queued orders (no command; cancel and order again), aiming fire
+controls, a porkchop or Δv map, wrecks as tow or salvage targets (`WreckView` is not sent), load and unload orders for a trip (cargo moves
+between a ship and what is in range), and seating scientists in labs (`ResearcherView` is not sent).

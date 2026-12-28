@@ -4,7 +4,7 @@
 
 import { bar, facts, h, table } from '../dom.js';
 import { count, date, duration, mass, num, percent, short, speed, time, words } from '../format.js';
-import { seatRows } from '../modules/commanders.js';
+import { seatRows, select } from '../modules/commanders.js';
 
 /** Every ship of ours on a map, with the fleet hierarchy's row for it. */
 export function ownShips(galaxy) {
@@ -193,7 +193,7 @@ function crewSection(galaxy, entity, unit, ctx) {
       : !s.Automated && unit?.HasCaptainSeat !== false && h('p', { class: 'dim' }, 'Seat a captain from the People tab or the fleet’s Organise section.'),
     !s.Automated && colonies.length > 0 && [h('h5', null, 'Crew from a colony in range'),
       h('div', { class: 'pair' },
-        h('select', { 'data-key': colonyKey, 'aria-label': 'Colony', value: String(colonyId), onchange: keep(colonyKey) }, colonies.map(c => h('option', { value: c.id }, c.name))),
+        select({ 'data-key': colonyKey, 'aria-label': 'Colony', value: String(colonyId), onchange: keep(colonyKey) }, colonies.map(c => h('option', { value: c.id }, c.name))),
         h('button', { 'data-key': 'topup', onclick: () => ctx.send([{ $type: 'TopUpCrewCommand', TargetEntityId: entity.id, ColonyId: +field(colonyKey, colonies[0].id), Count: -1 }], 'Crew are coming aboard.') }, 'Fill up crew'),
         h('button', { 'data-key': 'topool', onclick: () => ctx.send([{ $type: 'CrewToPoolCommand', TargetEntityId: entity.id, ColonyId: +field(colonyKey, colonies[0].id), Count: -1 }], 'The crew go ashore.') }, 'Crew ashore'))]);
 }
@@ -243,15 +243,15 @@ function cargoSection(galaxy, system, entity, unit, ctx) {
       goods(s).length ? table(['Item', 'Units', 'Mass'], goods(s).map(i => [i.Name, count(i.Units), mass(i.MassStoredKg)])) : h('p', { class: 'dim' }, 'Empty.'),
       (s.FluidTanks ?? []).map(t => h('div', { class: 'pair' },
         h('span', null, `${t.Name}, ${short(num(t.VolumeM3))} m³${t.Working ? '' : ' (not working)'}`),
-        h('select', { 'data-key': `tank${t.InstanceId}`, 'aria-label': `What ${t.Name} holds`, value: t.GoodId ?? '',
+        select({ 'data-key': `tank${t.InstanceId}`, 'aria-label': `What ${t.Name} holds`, value: t.GoodId ?? '',
           onchange: e => ctx.send([{ $type: 'SetFluidTankGoodCommand', TargetEntityId: entity.id, InstanceId: t.InstanceId, GoodId: e.target.value || null }], `${t.Name} is set.`) },
           h('option', { value: '' }, 'Any fluid'), (s.FluidChoices ?? []).map(f => h('option', { value: f.GoodId }, f.Name))))))),
     partners.length > 0 ? [h('h5', null, 'Move cargo'),
       h('div', { class: 'sf-grid' },
-        h('label', null, 'Direction', h('select', { 'data-key': dk, value: inward ? 'in' : 'out', onchange: e => { keep(dk)(e); delete form[ik]; ctx.refresh(); } },
+        h('label', null, 'Direction', select({ 'data-key': dk, value: inward ? 'in' : 'out', onchange: e => { keep(dk)(e); delete form[ik]; ctx.refresh(); } },
           h('option', { value: 'out' }, 'From this ship to'), h('option', { value: 'in' }, 'Into this ship from'))),
-        h('label', null, 'Partner', h('select', { 'data-key': pk, value: String(partner?.id ?? ''), onchange: e => { keep(pk)(e); delete form[ik]; ctx.refresh(); } }, partners.map(p => h('option', { value: p.id }, p.name)))),
-        h('label', null, 'Item', choices.length ? h('select', { 'data-key': ik, value: String(item?.Id ?? ''), onchange: e => { keep(ik)(e); delete form[uk]; ctx.refresh(); } }, choices.map(i => h('option', { value: i.Id }, `${i.Name} (${count(i.Units)})`))) : h('span', { class: 'dim' }, 'Nothing to move')),
+        h('label', null, 'Partner', select({ 'data-key': pk, value: String(partner?.id ?? ''), onchange: e => { keep(pk)(e); delete form[ik]; ctx.refresh(); } }, partners.map(p => h('option', { value: p.id }, p.name)))),
+        h('label', null, 'Item', choices.length ? select({ 'data-key': ik, value: String(item?.Id ?? ''), onchange: e => { keep(ik)(e); delete form[uk]; ctx.refresh(); } }, choices.map(i => h('option', { value: i.Id }, `${i.Name} (${count(i.Units)})`))) : h('span', { class: 'dim' }, 'Nothing to move')),
         h('label', null, 'Units', h('input', { 'data-key': uk, type: 'number', min: 1, step: 1, value: field(uk, item ? String(item.Units) : ''), oninput: keep(uk) }))),
       h('p', { class: 'buttons' }, h('button', { class: 'primary', 'data-key': 'transfer', disabled: !item, onclick: transfer }, 'Move'))]
       : h('p', { class: 'dim' }, 'No colony or ship of ours is in transfer range. Load and unload orders for a trip are in the fleet’s Organise section.'));
@@ -263,7 +263,7 @@ function combatSection(entity, ctx) {
   const weapons = fc?.Weapons ?? [];
   return section('combat', 'Sensors and weapons', `${weapons.length} weapons`, false,
     em && [h('div', { class: 'pair' }, h('span', null, 'Emissions'),
-      h('select', { 'data-key': 'emcon', value: em.Level, onchange: e => ctx.send([{ $type: 'SetEmconCommand', TargetEntityId: entity.id, Level: e.target.value }], 'Emission control is set.') },
+      select({ 'data-key': 'emcon', value: em.Level, onchange: e => ctx.send([{ $type: 'SetEmconCommand', TargetEntityId: entity.id, Level: e.target.value }], 'Emission control is set.') },
         [['Active', 'Active: sensors may light up'], ['PassiveOnly', 'Passive: sensors listen only'], ['Silent', 'Silent: no emissions at all']].map(([value, label]) => h('option', { value }, label)))),
       em.LastPaintedAt && h('p', { class: 'warn' }, `Painted by ${em.LastPaintedBy || 'something'} on ${date(time(em.LastPaintedAt))}.`),
       (em.ActiveSensors ?? []).length > 0 && table(['Active sensor', 'Power', 'Pointing'], em.ActiveSensors.map(s => [s.Name, `${short(num(s.TorchPower_W))} W${s.TorchOn ? '' : ' (off)'}`, s.LockTargetName ? `${words(s.Pointing)}: ${s.LockTargetName}` : words(s.Pointing)]))],

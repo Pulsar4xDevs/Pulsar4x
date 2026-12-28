@@ -10,13 +10,21 @@ const KIND_NAMES = { Navy: 'Naval officers', Civilian: 'Administrators', Scienti
 
 const ui = { kind: 'All', open: null };
 
+/** A select showing `value`: set after its options are in, which h() cannot do. Used by the other two modules too. */
+export function select(attributes, ...options) {
+  const { value, ...rest } = attributes;
+  const element = h('select', rest, ...options);
+  if (value != null) element.value = value;
+  return element;
+}
+
 function person(galaxy, id) { return galaxy.commanders.find(c => c.Id === id); }
 
 /** A select of people of one kind, the free ones first. Choosing one sends the command made by `make`. */
 function picker(galaxy, key, kind, current, label, make, ctx) {
   const people = galaxy.commanders.filter(c => c.Kind === kind)
     .sort((a, b) => Number(a.IsAssigned) - Number(b.IsAssigned) || b.Rank - a.Rank || a.Name.localeCompare(b.Name));
-  return h('select', {
+  return select({
     'data-key': key, 'aria-label': label, value: current != null ? String(current) : '',
     onchange: e => { const id = e.target.value === '' ? -1 : +e.target.value; const [command, done] = make(id); ctx.send([command], done); },
   },
@@ -79,7 +87,7 @@ function postsFor(galaxy, c, seats, ctx) {
   if (!fit.length || (c.Kind !== 'Navy' && c.Kind !== 'Civilian')) return null;
   const key = `post${c.Id}`;
   return h('div', { class: 'pair' },
-    h('select', { 'data-key': key, 'aria-label': `Post for ${c.Name}`, onchange: e => {
+    select({ 'data-key': key, 'aria-label': `Post for ${c.Name}`, onchange: e => {
       const row = fit.find(s => s.key === e.target.value);
       if (!row) return;
       const command = row.ship ? { $type: 'AssignCaptainCommand', TargetEntityId: row.ship.Id, CommanderId: c.Id }
@@ -129,7 +137,7 @@ export function peoplePanel(galaxy, ctx) {
 
     h('details', { 'data-key': 'roster', open: true }, h('summary', null, 'Roster', h('span', { class: 'dim' }, `${shown.length}`)),
       h('div', { class: 'pair' }, h('label', { for: 'people-kind' }, 'Show'),
-        h('select', { id: 'people-kind', 'data-key': 'kind', value: ui.kind, onchange: e => { ui.kind = e.target.value; ctx.refresh(); } },
+        select({ id: 'people-kind', 'data-key': 'kind', value: ui.kind, onchange: e => { ui.kind = e.target.value; ctx.refresh(); } },
           h('option', { value: 'All' }, 'Everyone'), KINDS.map(k => h('option', { value: k }, KIND_NAMES[k])))),
       shown.length ? shown.map(c => card(galaxy, c, seats, ctx)) : h('p', { class: 'empty' }, 'Nobody of this kind is in our service.')),
 
@@ -168,6 +176,6 @@ function academies(galaxy, ctx) {
       h('p', { class: 'buttons' },
         h('button', { 'data-key': `class${a.ComponentId}`, onclick: () => ctx.send([{ $type: 'TrainAcademyClassCommand', TargetEntityId: colony.id, ComponentId: a.ComponentId, Count: Math.max(1, a.ClassSize - a.SeatsInUse) }], 'A class of recruits starts.') }, 'Train recruits'),
         a.CrewSeats > a.CrewSeatsInUse && h('button', { 'data-key': `crew${a.ComponentId}`, title: a.CrewCourseReason || null, onclick: () => ctx.send([{ $type: 'TrainAcademyCrewCommand', TargetEntityId: colony.id, ComponentId: a.ComponentId, Count: a.CrewSeats - a.CrewSeatsInUse }], 'A crew course starts.') }, 'Train crew')),
-      freeNavy.length > 0 && h('select', { 'data-key': `course${a.ComponentId}`, 'aria-label': 'Command course', onchange: e => e.target.value && ctx.send([{ $type: 'AcademyCommandCourseCommand', TargetEntityId: colony.id, ComponentId: a.ComponentId, CommanderId: +e.target.value }], 'The officer starts the command course.') },
+      freeNavy.length > 0 && select({ 'data-key': `course${a.ComponentId}`, 'aria-label': 'Command course', onchange: e => e.target.value && ctx.send([{ $type: 'AcademyCommandCourseCommand', TargetEntityId: colony.id, ComponentId: a.ComponentId, CommanderId: +e.target.value }], 'The officer starts the command course.') },
         h('option', { value: '' }, 'Command course for…'), freeNavy.map(c => h('option', { value: c.Id }, c.Name))))));
 }
