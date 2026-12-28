@@ -41,9 +41,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     string _inspected = "";
     /// <summary>What the sliders make; null when one has moved since.</summary>
     GroundKitStats? _stats;
-    /// <summary>What that looks like; null for an engine.</summary>
-    GroundWeaponShape? _shape;
-    readonly GroundWeaponPicture _picture = new();
+    /// <summary>What that looks like; null for a template of a mod that is no known weapon or engine.</summary>
+    GroundPartShape? _shape;
+    readonly GroundPartPicture _picture = new();
     /// <summary>When the engine was last asked, in milliseconds.</summary>
     long _lookedAt;
     /// <summary>What each round did when that was last known, by <see cref="GroundRoundDamageView.Id"/>.</summary>
@@ -68,8 +68,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     internal string InspectedForTest => _inspected;
     internal string ComparedForTest => _compared;
     internal GroundKitStats? StatsForTest => _stats;
-    internal GroundWeaponShape? ShapeForTest => _shape;
-    internal GroundWeaponPicture PictureForTest => _picture;
+    internal GroundPartShape? ShapeForTest => _shape;
+    internal GroundPartPicture PictureForTest => _picture;
 
     /// <summary>Puts a saved weapon or engine on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
     internal void Open(string? id)
@@ -232,7 +232,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.NewLine();
             Table("GroundKitInspectTable", "Attribute", "Value", new (string, string)[]
             {
-                ("Type", _kindNames[kit.Kind]), ("For", kit.ForSoldiers ? "a soldier" : "a vehicle or gun carriage"), ("Mass", Stringify.Mass(kit.MassKg)),
+                ("Type", _kindNames[kit.Kind]), ("For", kit.ForSoldiers ? "a soldier" : "a vehicle"), ("Mass", Stringify.Mass(kit.MassKg)),
                 ("Worn on", kit.WornOn), ("Size", kit.SizeM.Count == 3 && kit.SizeM.Any(s => s > 0) ? $"{kit.SizeM[0]:0.##} x {kit.SizeM[1]:0.##} x {kit.SizeM[2]:0.##} m" : ""),
                 ("Made of", kit.Material.Replace('-', ' ')), ("Hit points", kit.HitPoints > 0 ? $"{kit.HitPoints:0.#}" : ""), ("Supplies for others", kit.SupplyPoints > 0 ? $"{kit.SupplyPoints:0.#}" : ""),
                 ("Medical care", kit.MedicalCare > 0 ? $"for {kit.MedicalCare:0.#} people" : ""), ("Repair skill", kit.RepairSkill > 0 ? $"for {kit.RepairSkill:0.#} vehicles" : ""),
@@ -257,11 +257,11 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             _stats = client.PreviewGroundKit(new GroundKitSpec("", _template, _values));
             _lookedAt = Environment.TickCount64;
             // Without any stats the template itself is at fault, and nobody knows who could carry it.
-            _shape = _stats.Stats.Count == 0 ? null : GroundWeaponShape.Of(template, _values, _stats.ForSoldiers);
+            _shape = _stats.Stats.Count == 0 ? null : GroundPartShape.Of(template, _values, SizeOf(forces, _stats));
         }
         var stats = _stats;
         var room = ImGui.GetContentRegionAvail();
-        // The picture of a weapon under the sliders, where there is height for both.
+        // The picture under the sliders, where there is height for both.
         float picture = _shape != null && room.Y >= 360 ? room.Y * 0.36f : 0;
         ImGui.BeginGroup();
         if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y - (picture > 0 ? picture + ImGui.GetStyle().ItemSpacing.Y : 0)), ImGuiChildFlags.Borders))
@@ -352,12 +352,17 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.EndChild();
     }
 
-    void Picture(GroundWeaponShape shape, Vector2 size)
+    /// <summary>The size of what is on the sliders. A stock part is not quite as large as its template would make it: it has its own until a slider moves.</summary>
+    IReadOnlyList<double> SizeOf(GroundForcesView forces, GroundKitStats stats)
+        => forces.Components.FirstOrDefault(c => c.Id == _from) is { } from && _values.Count == from.TemplateValues.Count && _values.All(v => from.TemplateValues.TryGetValue(v.Key, out double value) && value == v.Value)
+            ? from.SizeM : stats.SizeM;
+
+    void Picture(GroundPartShape shape, Vector2 size)
     {
         if (ImGui.BeginChild("GroundKitPicture", size, ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
             DisplayHelpers.Header("Preview",
-                "What the weapon looks like, by its sliders.\n\n" +
+                "What it looks like, by its sliders. On a unit it looks the same.\n\n" +
                 "Right-drag to turn it, drag to move it, wheel to zoom,\n" +
                 "double-click to see all of it again.");
             var room = ImGui.GetContentRegionAvail();

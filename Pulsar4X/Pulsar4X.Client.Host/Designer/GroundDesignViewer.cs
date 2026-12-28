@@ -63,6 +63,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     bool _gear = true;
     /// <summary>How strong the lines are that show what the cutaway takes off: as in the see-through view.</summary>
     internal float CutAwayAlpha = 0.35f;
+    GroundForcesView _forces = GroundForcesView.None("");
+    /// <summary>What the weapons and engines are drawn as, by their slot: the same figures as in the kit designer.</summary>
+    readonly Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _figures = new();
 
     // The model that is drawn, with its gear or without, and the colours of its places and materials.
     ReplayModel3D? _bare;
@@ -87,10 +90,11 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     /// <summary>Draws it, over all the room there is.</summary>
     /// <param name="against">The other design of the test fire.</param>
     /// <param name="hull">Of a vehicle, whose parts can be picked and moved here.</param>
-    void GroundUnitDesigner.IPicture.Draw(GroundDesignSpec spec, string against, GroundHullEditor hull)
+    void GroundUnitDesigner.IPicture.Draw(GroundDesignSpec spec, string against, GroundHullEditor hull, GroundForcesView forces)
     {
         if (GameLifecycle.Instance?.Game is not { } game)
             return;
+        _forces = forces;
         string engine = game.Settings.DamageEngineId ?? "";
         if (_game != game || _engine != engine || _species != spec.Species || !_parts.SequenceEqual(spec.Components) || !_ammoPicked.SequenceEqual(spec.AmmoPickedFor)
             || !GroundCustomHullSpec.Same(_customHull, spec.CustomHull))
@@ -163,12 +167,12 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Paints = (Paint)paint;
             Kit.Tip("Thickness: all layers together, square on. As seen from here: what a shot from where you look has to go through, which is more where the armour slopes away from you.");
         }
-        if (shown.Gear.Count > 0)
+        if (shown.Gear.Count > 0 || !shown.Target.IsPerson)
         {
             if (shown.Exact)
                 Kit.SameLineIfFits(120, 12);
-            Kit.Toggle("preview-gear", "Weapons", ref _gear);
-            Kit.Tip("Barrels, and what a soldier holds. For the looks only: the damage engine is not told of them, and nothing hits them.");
+            Kit.Toggle("preview-gear", "Part models", ref _gear);
+            Kit.Tip("Weapons and engines as in the Ground Kit Designer, running gear, and what a soldier has on him. Without them: the plain blocks that the damage engine shoots at. It is not told of barrels, wheels and what a soldier holds, and nothing hits them.");
         }
         if (!shown.Exact || Looks != Look.Cutaway)
             return;
@@ -193,6 +197,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear)
         {
             (_bare, _bareGear) = (model, _gear);
+            _figures.Clear();
             // Colours by what a part is for: an engine calls crew, limbs and tracks all structure.
             var parts = model.Modules.Select(m => m.Category != "Structure" || !shown.Target.Roles.TryGetValue(m.SlotId, out var role) ? m : m with
             {
@@ -202,12 +207,52 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                     GroundPartRole.Mobility => shown.Target.IsPerson ? "FuelTank" : "Other", _ => "Cargo",
                 },
             });
-            var withGear = model with { Modules = (_gear ? parts.Concat(shown.Gear) : parts).ToList() };
+            var withGear = model with { Modules = (_gear ? parts.Concat(WithFigures(shown, model)) : parts).ToList() };
             _drawn = replay?.Model != null ? replay with { Model = withGear } : DesignModel3D.ReplayOf(withGear);
             _places = shown.Plates.Where((_, i) => !model.Plates[i].Bulkhead).Select(p => p.Place).Distinct().ToList();
             _materials = model.Plates.Where(p => !p.Bulkhead).Select(p => p.MaterialKey).Distinct().ToList();
         }
         return _drawn;
+    }
+
+    /// <summary>The figure of a weapon or engine, from the one maker that the kit designer has too, or null for a part with no template.</summary>
+    GroundModel3D? FigureOf(string component)
+        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.FirstOrDefault(t => t.Id == part.Template) is { } template
+            && GroundPartShape.Of(template, part.TemplateValues, part.SizeM) is { } shape ? GroundModel3D.MakePart(shape) : null;
+
+    /// <summary>
+    /// Finds the figure of each weapon and engine, and puts it where that is. The gear of the preview, in which a guessed barrel gives way to the
+    /// figure of its gun: only the room that it takes is left of that, so that all of it comes into the picture.
+    /// </summary>
+    List<ReplayModule3D> WithFigures(GroundDesignPreview shown, ReplayModel3D model)
+    {
+        var gear = shown.Gear.ToList();
+        void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at)
+        {
+            Vector3 low = new(float.MaxValue), high = new(float.MinValue);
+            var faces = new List<XRayRenderer.ModuleTri>(figure.Faces.Count);
+            foreach (var f in figure.Faces)
+            {
+                Vector3 a = turn(f.A) + at, b = turn(f.B) + at, c = turn(f.C) + at;
+                faces.Add(new(a, b, c, turn(f.Normal), GroundModel3D.Colour(f.Paint, GroundPartPicture.PartColour)));
+                (low, high) = (Vector3.Min(low, Vector3.Min(a, Vector3.Min(b, c))), Vector3.Max(high, Vector3.Max(a, Vector3.Max(b, c))));
+            }
+            gear.RemoveAll(g => g.SlotId == gearSlot);
+            _figures[gearSlot] = Array.Empty<XRayRenderer.ModuleTri>();
+            _figures[slot] = faces;
+            gear.Add(new ReplayModule3D(gearSlot, slot, "Other", new Vec3d(low.X, low.Y, low.Z), new Vec3d(high.X, high.Y, high.Z), 1));
+        }
+        if (shown.Target.IsPerson)
+        {
+            // He lies along X, looking up along Z. The butt of the weapon is where the preview has the middle of it.
+            if (gear.FirstOrDefault(g => g.SlotId == "gear.weapon") is { } held && FigureOf(shown.Weapon) is { } weapon)
+                Put("gear.weapon", "gear.weapon", weapon, v => new Vector3(v.Z, v.Y, v.X), new Vector3((float)(held.Min.X + held.Max.X) / 2 - weapon.Muzzle.Z, (float)(held.Min.Y + held.Max.Y) / 2, (float)held.Min.Z + 0.28f));
+            return gear;
+        }
+        foreach (var slot in shown.Target.Scene.Modules!)
+            if (model.Modules.FirstOrDefault(m => m.SlotId == slot.SlotId) is { } part && FigureOf(slot.DesignId) is { } figure)
+                Put(slot.SlotId, "gear." + slot.SlotId, figure, v => v, V((part.Min + part.Max) * 0.5));
+        return gear;
     }
 
     /// <summary>The thickness, mm of steel, from which the armour is drawn in the last colour. Always the same, so that two designs can be compared.</summary>
@@ -242,6 +287,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         double x = (hull.Stations[0].XM + hull.Stations[^1].XM) / 2, half = Across ? hull.LengthM / 2 : normal.Y != 0 ? hull.Stations.Max(s => s.HalfWidthM) : hull.Stations.Max(s => s.HalfHeightM);
         return new Plane(normal, -(normal.X * (float)x + _slide * (float)half));
     }
+
+    /// <summary>Test hook: what the weapons and engines are drawn as, by their slot.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> FiguresForTest => _figures;
 
     void Canvas(GroundDesignPreview shown, GroundHullEditor hull, Vector2 size)
     {
@@ -297,6 +345,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             _camera.Update(origin, size);
             _options.Cut = cut;
             _options.CutAwayAlpha = CutAwayAlpha;
+            _options.ModuleMesh = _figures.GetValueOrDefault;
             _options.HullAlpha = Looks == Look.SeeThrough ? 0.10f : 1;
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
             _options.PlateHidden = Looks == Look.SeeThrough ? null : i => shown.Plates[i].Open;

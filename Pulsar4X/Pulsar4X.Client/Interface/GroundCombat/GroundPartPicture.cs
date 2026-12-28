@@ -6,17 +6,17 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The weapon of the kit designer in 3D, with the mouse on it. The model is made again only for another shape, and painted only when that or
+/// The weapon or engine of the kit designer in 3D, with the mouse on it. The model is made again only for another shape, and painted only when that or
 /// the camera has changed.
 /// </summary>
-internal sealed class GroundWeaponPicture : IDisposable
+internal sealed class GroundPartPicture : IDisposable
 {
-    static readonly Vector3 _colour = new(0.47f, 0.52f, 0.40f);
+    internal static readonly Vector3 PartColour = new(0.47f, 0.52f, 0.40f);
 
     readonly GroundRaster3D _raster = new();
-    readonly GroundRasterTexture _texture = new("GroundWeaponPicture");
+    readonly GroundRasterTexture _texture = new("GroundPartPicture");
     readonly GroundModelCamera _camera = new();
-    GroundWeaponShape? _shape;
+    GroundPartShape? _shape;
     GroundModel3D _model = null!;
     (int, int, int) _painted;
 
@@ -25,16 +25,16 @@ internal sealed class GroundWeaponPicture : IDisposable
     internal int MadeForTest { get; private set; }
     internal int PaintedForTest { get; private set; }
 
-    public void Display(GroundWeaponShape shape, Vector2 size)
+    public void Display(GroundPartShape shape, Vector2 size)
     {
         int wide = Math.Max(1, (int)size.X), high = Math.Max(1, (int)size.Y);
         size = new Vector2(wide, high);
         if (shape != _shape)
         {
-            // A slider leaves the view as it is; another sort of weapon is looked at afresh.
-            bool afresh = _shape == null || (_shape.Kind, _shape.Carried, _shape.OnStand) != (shape.Kind, shape.Carried, shape.OnStand);
+            // A slider leaves the view as it is; another sort of part is looked at afresh.
+            bool afresh = _shape == null || (_shape.Kind, _shape.Carried) != (shape.Kind, shape.Carried);
             _shape = shape;
-            _model = GroundModel3D.MakeWeapon(shape);
+            _model = GroundModel3D.MakePart(shape);
             MadeForTest++;
             if (afresh)
                 Open(_camera, shape);
@@ -42,7 +42,7 @@ internal sealed class GroundWeaponPicture : IDisposable
         _camera.Look(_model, size);
 
         var origin = OriginForTest = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("##ground-weapon-picture", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
+        ImGui.InvisibleButton("##ground-part-picture", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
         bool hovered = ImGui.IsItemHovered();
         var io = ImGui.GetIO();
         if (ImGui.IsItemActive() && io.MouseDelta != Vector2.Zero)
@@ -73,8 +73,8 @@ internal sealed class GroundWeaponPicture : IDisposable
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line), 4);
     }
 
-    /// <summary>With the muzzle to the right: a little from ahead for the lens and the optics, but a gun on a carriage from behind its shield.</summary>
-    internal static void Open(GroundModelCamera camera, GroundWeaponShape shape) => camera.Open(shape.Carried ? -70 : shape.OnStand || shape.Kind == GroundWeaponKind.Laser ? -55 : -118, 18);
+    /// <summary>With the muzzle to the right and a little from ahead. What hangs under an aircraft is seen from its side, or the rack would hide it.</summary>
+    internal static void Open(GroundModelCamera camera, GroundPartShape shape) => camera.Open(shape.Carried ? -70 : -55, shape.Carried ? 18 : shape.Kind is GroundPartForm.Rack or GroundPartForm.Pod ? 3 : 24);
 
     internal static void Paint(GroundRaster3D raster, GroundModelCamera camera, GroundModel3D model, int wide, int high)
     {
@@ -82,7 +82,7 @@ internal sealed class GroundWeaponPicture : IDisposable
         {
             foreach (var face in model.Faces)
             {
-                var colour = GroundModel3D.Colour(face.Paint, _colour);
+                var colour = GroundModel3D.Colour(face.Paint, PartColour);
                 // As in a battle, but with the sun on the side that is looked at first.
                 raster.Solid(face.A, face.B, face.C, face.Paint == GroundPaint.Lens ? colour : colour * (GroundRelief.Light(face.Normal * new Vector3(-1, -1, 1)) * 1.15f));
             }

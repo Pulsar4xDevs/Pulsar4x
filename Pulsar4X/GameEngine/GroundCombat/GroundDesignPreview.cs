@@ -63,8 +63,14 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         }
         var exact = sampler.ModelOf(target);
         var model = exact ?? DesignModel3D.From(target.Scene);
-        return new GroundDesignPreview(target, model, PlatesOf(model, target, design, data, exact != null), GearOf(design, target, data), exact != null, problem);
+        return new GroundDesignPreview(target, model, PlatesOf(model, target, design, data, exact != null), GearOf(design, target, data), exact != null, problem)
+        {
+            Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
+        };
     }
+
+    /// <summary>The weapon that a soldier holds, by its id; empty for none, and for a vehicle, whose weapons are among the parts of its scene.</summary>
+    public string Weapon { get; private init; } = "";
 
     /// <summary>What each plate is. The layers behind an outer plate are those that a line straight in from its middle goes through.</summary>
     static List<GroundPlateInfo> PlatesOf(ReplayModel3D model, GroundTarget target, GroundDesignBlueprint design, ModDataStore data, bool exact)

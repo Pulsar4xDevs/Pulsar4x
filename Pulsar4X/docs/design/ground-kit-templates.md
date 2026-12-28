@@ -26,15 +26,22 @@ preview with the template's id and the formula in the message.
 `GroundKitDesigner.Make` turns a template and values into the weapon, its rounds and their ammunition, or into the engine. All sizes 0 means that a
 soldier carries it, as for the weapons of the game data.
 
-## The picture of a weapon
+## The picture of a weapon or engine
 
-Under the sliders of a weapon is a 3D picture of it, of the same boxes and poles as the figures in the 3D battle. `GroundWeaponShape.Of` decides
-from the template's properties, the values and `ForSoldiers` what it looks like, `GroundModel3D.MakeWeapon` makes the model, and
-`GroundWeaponPicture` shows it. It goes by the names of the properties, not by the template's id: `CalibreMm` with `BarrelCalibres` is a gun,
-`ApertureMm` a laser, `BoreMm` with `RailM` a railgun, `DiameterMm` or `MissileKg` a missile, `BombKg` a bomb, and `CalibreMm` with `PerAttack` a rocket.
-What an aircraft has is on a stand, and missiles, bombs and rockets are shown by themselves, up to six. A weapon template of a mod with none of these has no picture, and nor has an engine.
-Barrels and rails have their real length, up to 2 m in the hand and 9 m on a carriage. The figures in battles do not take the shape of the
-weapon they carry: `GroundGroupView` does not say which one that is.
+Under the sliders of a weapon or engine is a 3D picture of it, and the unit designer shows the very same model where that part is on the unit.
+`GroundPartShape.Of` decides from the template's properties, the values and the size of the part what it looks like, and `GroundModel3D.MakePart`
+makes the model, in metres, with the middle of the part at 0. `GroundPartPicture` shows it in the kit designer, `GroundDesignViewer` on the unit.
+
+- **What it is** goes by the names of the properties, not by the template's id. `CalibreMm` with `BarrelCalibres` is a gun, `ApertureMm` a laser,
+  `BoreMm` with `RailM` a railgun, `DiameterMm` or `MissileKg` a missile, `BombKg` a bomb, and `CalibreMm` with `PerAttack` a rocket. An engine with
+  `PowerKw` is for the ground (a turbine with `ExchangerPercent`, electric with `Source`, else with pistons), `BypassPercent` is a jet, `ShaftKw` a turboshaft
+  and `ThrustKn` alone rocket pumps. A template of a mod with none of these has no picture, and stays a block on the unit.
+- **Bare or not** goes by the size of the part (`SizeM`). A part without a size is carried by a soldier: it has a stock, a grip, and the bipod or tripod that is
+  chosen. A part with a size goes into a vehicle or aircraft, and is bare: no wheels, trail, shield or stand. What holds it is the hull.
+- **Sizes.** Barrels and rails have their real length, up to 2 m in the hand and 9 m in a vehicle. A barrel or tube too short to come out of the armour in front of it
+  is drawn longer. A rack shows up to six missiles or bombs.
+
+The figures in battles do not take the shape of the weapon they carry: `GroundGroupView` does not say which one that is.
 
 ## The weapon templates
 

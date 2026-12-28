@@ -174,7 +174,8 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
   Under the pointer it lists the layers.
-- **Weapons** (`GroundDesignPreview.Gear`) are for the looks only: barrels, and what a soldier holds. Their sizes are guesses, and nothing hits them.
+- **Part models.** Weapons and engines look as they do [in the kit designer](ground-kit-templates.md#the-picture-of-a-weapon-or-engine), for the looks only: shots hit the block of the part, which
+  shows when "Part models" is off. What has no template is still a block, or a guess from `GroundDesignPreview.Gear`.
 - **One shot in the picture** fires a shot of the test fire's own table again (`GroundCombatService.TestShot`), slowed down to three
   seconds, with what it did in words. The first shot of a new round takes up to a quarter of a second, off the frame; a new part some milliseconds.
 

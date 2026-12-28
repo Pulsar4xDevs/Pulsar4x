@@ -22,7 +22,8 @@ internal sealed class GroundUnitDesigner
     {
         /// <param name="against">The other design of the test fire.</param>
         /// <param name="hull">For a click on a part of a custom hull, and to move it.</param>
-        void Draw(GroundDesignSpec spec, string against, GroundHullEditor hull);
+        /// <param name="forces">Has the weapons and engines with their templates, which say what they look like.</param>
+        void Draw(GroundDesignSpec spec, string against, GroundHullEditor hull, GroundForcesView forces);
         /// <summary>Fires a shot of the test fire, and shows it in the picture.</summary>
         void Fire();
         /// <summary>Who fires what from where in the picture, and what the shot did.</summary>
@@ -133,7 +134,7 @@ internal sealed class GroundUnitDesigner
         if (middle)
         {
             if (ImGui.BeginChild("ground-unit-middle", new Vector2(room.X - left - right - 2 * gap, room.Y)))
-                Picture?.Draw(_shown!, _against, _hull);
+                Picture?.Draw(_shown!, _against, _hull, forces);
             ImGui.EndChild();
             ImGui.SameLine();
         }
@@ -145,7 +146,7 @@ internal sealed class GroundUnitDesigner
                 Tab("Units", () => AllUnits(client, forces, order));
             }
             if (!middle)
-                Tab("View", () => Picture?.Draw(_shown!, _against, _hull));
+                Tab("View", () => Picture?.Draw(_shown!, _against, _hull, forces));
             Tab("Design", () => Design(forces));
             Tab("Stats", () => Statistics(forces, worlds: wide < ThreePanels));
             Tab("Test Fire", () =>
@@ -153,7 +154,7 @@ internal sealed class GroundUnitDesigner
                 if (!middle)
                 {
                     if (ImGui.BeginChild("ground-unit-shot", new Vector2(0, ImGui.GetContentRegionAvail().Y * 0.5f)))
-                        Picture?.Draw(_shown!, _against, _hull);
+                        Picture?.Draw(_shown!, _against, _hull, forces);
                     ImGui.EndChild();
                 }
                 TestFire(client, forces);
