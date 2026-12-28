@@ -320,7 +320,8 @@ namespace Pulsar4X.Client.Rendering
                     return null;
                 var style = colony!.GetView<ColonyView>()?.SpaceportStyle ?? default;
                 var layout = colony.GetView<ColonyLayoutView>();
-                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style);
+                var siteGround = colony.GetView<ColonyGroundView>();
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style, siteGround);
                 // How the ship goes round the body now, from its orbit a second either side.
                 var orbit = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(shipId)?.ResolveOrbit();
                 var velocity = Orbital.Vector3.Zero;
@@ -332,7 +333,7 @@ namespace Pulsar4X.Client.Rendering
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
                 var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
                 // Its colony's runway, where the patch lays it.
-                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
+                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style, siteGround).Strip is { } strip)
                     ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
                 if (velocity != Orbital.Vector3.Zero && _entityIcons.TryGetValue(shipId, out var ship))
                 {

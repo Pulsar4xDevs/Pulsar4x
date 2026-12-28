@@ -4,13 +4,17 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Client.Rendering;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Galaxy;
+using Pulsar4X.GroundCombat;
 using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Tests;
@@ -423,6 +427,243 @@ public class ColonyGroundPatchTests
             last = at;
         }
         Assert.That(seen, Is.GreaterThan(0), "the site faces the viewer part of the day");
+    }
+
+    // ----- On the ground of its site -----
+
+    static readonly Lazy<GroundClashRulesBlueprint> ClashRules = new(() =>
+    {
+        var data = new Pulsar4X.Modding.ModDataStore();
+        new Pulsar4X.Modding.ModLoader().LoadModManifest("Data/basemod/modInfo.json", data);
+        return data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+    });
+
+    // Seed, style, radius, albedo, temperature, pressure, hydrosphere, tectonics, dust, iron: as BattleTerrainTests' Earth.
+    static readonly BodySurface Earth = BodySurfaces.SurfaceFor(new BodySurfaceParams(42, SurfaceStyle.Rocky, 6.371e6, 0.306, 15, 1, 71, 0.66, 0, 0.05));
+
+    // The ground as the projector sends it (GameProjector.ToColonyGroundView).
+    static ColonyGroundView ViewOf(BattleTerrain t, string key) => new(new GroundMapView(t.Columns, t.Rows, t.CellM, t.HeightM, t.Cover, t.Ground, t.Trench, t.Wrecks, t.Craters)
+        { Ways = t.Ways, WaterDepthM = t.WaterDepthM }, t.CrestM.X, t.CrestM.Y, key);
+
+    // A green site on Earth with a road and water near enough to the colony to be on its patch.
+    static readonly Lazy<(BattleTerrain Terrain, ColonyGroundView View)> GreenSite = new(() =>
+    {
+        foreach (int i in Enumerable.Range(0, 4000))
+        {
+            var p = BodySurface.FibonacciPoint(i * 1597 % 4000, 4000);
+            double lat = Math.Round(Math.Asin(p.z) * 180 / Math.PI, 2), lon = Math.Round(Math.Atan2(p.y, p.x) * 180 / Math.PI, 2);
+            if (Earth.Sample(lat, lon).Kind != SurfaceKind.Lowland)
+                continue;
+            var t = BattleTerrain.Generate(Earth, lat, lon, ClashRules.Value);
+            bool Near(int cell) => Math.Max(Math.Abs(t.MiddleOf(cell).X - t.CrestM.X), Math.Abs(t.MiddleOf(cell).Y - t.CrestM.Y)) < 1200;
+            var cells = Enumerable.Range(0, t.Ground.Length).Where(Near).ToList();
+            if (cells.Count(c => t.WaterDepthM[c] > 0) > 20 && cells.Any(c => t.Ways[c] == GroundWay.Road))
+                return (t, ViewOf(t, $"earth {lat} {lon}"));
+        }
+        throw new InvalidOperationException("no green site with water and a road on Earth");
+    });
+
+    // A plain slope up to the east, 1 m in 10, of grass: the site in its middle.
+    static ColonyGroundView Slope(string key = "slope")
+    {
+        const int columns = 120, rows = 80;
+        const double cell = 50;
+        var heights = Enumerable.Range(0, columns * rows).Select(c => (float)(0.1 * (c % columns + 0.5) * cell)).ToArray();
+        var map = new GroundMapView(columns, rows, cell, heights, new float[columns * rows], Enumerable.Repeat(SurfaceKind.Lowland, columns * rows).ToArray(),
+            new float[columns * rows], new int[columns * rows], new int[columns * rows]);
+        return new ColonyGroundView(map, 60.5 * cell, 40.5 * cell, key);
+    }
+
+    // The height of the patch's ground (its first GroundTriangles) under a place, from the triangle it is over.
+    static double GroundAt(ColonyGroundPatch patch, double x, double y)
+    {
+        var m = patch.Mesh;
+        for (int k = 0; k < patch.GroundTriangles; k++)
+        {
+            int a = 3 * m.Triangles[3 * k], b = 3 * m.Triangles[3 * k + 1], c = 3 * m.Triangles[3 * k + 2];
+            double ax = m.Points[a], ay = m.Points[a + 1], bx = m.Points[b], by = m.Points[b + 1], cx = m.Points[c], cy = m.Points[c + 1];
+            double d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+            double u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+            if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9)
+                return u * m.Points[a + 2] + v * m.Points[b + 2] + (1 - u - v) * m.Points[c + 2];
+        }
+        throw new InvalidOperationException($"({x}, {y}) is off the ground");
+    }
+
+    /// <summary>
+    /// On the ground of its site the patch has the battle map's ground (a battle at the colony is fought on <see cref="BattleTerrain.Generate"/>
+    /// at its site, the colony on the objective): its heights over the site's, its water darker where deeper, its roads; and its rise and fall
+    /// and its colour fade smoothly into the planet's at its edge, which lies on the sphere.
+    /// </summary>
+    [Test]
+    public void OnTheGroundOfItsSite_ThePatchHasTheBattleMapsGround_FadingIntoThePlanetAtItsEdge()
+    {
+        var (terrain, ground) = GreenSite.Value;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var patch = ColonyGroundPatchBuilder.Build(TwoLots(), SpaceportStyle.Runway, ground);
+        double buildMs = watch.Elapsed.TotalMilliseconds;
+        watch.Restart();
+        ColonyGroundPatchBuilder.Build(TwoLots(), SpaceportStyle.Runway, ground);
+        double againMs = watch.Elapsed.TotalMilliseconds;
+        var flat = ColonyGroundPatchBuilder.Build(TwoLots(), SpaceportStyle.Runway);
+        watch.Restart();
+        ColonyGroundPatchBuilder.Build(TwoLots(), SpaceportStyle.Runway);
+        double flatMs = watch.Elapsed.TotalMilliseconds;
+        var renderer = new ColonyPatchRenderer();
+        var frame = new ColonySurfaceFrame(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0), 6.371e6);
+        renderer.Build(patch, frame, 400, 300, 0.2, (0.3, 0.3, 0.9), (120, 110, 100), 1f);
+        watch.Restart();
+        for (int i = 0; i < 10; i++)
+            renderer.Build(patch, frame, 400, 300, 0.2, (0.3, 0.3, 0.9), (120, 110, 100), 1f);
+        double frameMs = watch.Elapsed.TotalMilliseconds / 10;
+        var flatRenderer = new ColonyPatchRenderer();
+        flatRenderer.Build(flat, frame, 400, 300, 0.2, (0.3, 0.3, 0.9), (120, 110, 100), 1f);
+        watch.Restart();
+        for (int i = 0; i < 10; i++)
+            flatRenderer.Build(flat, frame, 400, 300, 0.2, (0.3, 0.3, 0.9), (120, 110, 100), 1f);
+        TestContext.Out.WriteLine($"patch built in {buildMs:0} ms the first time, {againMs:0.0} ms after (the flat one {flatMs:0.00} ms): {patch.Mesh.TriangleCount} triangles "
+            + $"({patch.GroundTriangles} of ground, {patch.WayTriangles} of roads), {flat.Mesh.TriangleCount} on the flat patch; its frame worked out in {frameMs:0.0} ms (the flat one's {watch.Elapsed.TotalMilliseconds / 10:0.00} ms)");
+
+        Assert.That(patch.GroundKey, Is.EqualTo(ground.Key));
+        Assert.That(patch.GroundHalfM, Is.EqualTo(ColonyGroundPatchBuilder.MinGroundHalfM).Within(terrain.CellM));
+        int steps = (int)Math.Round(patch.GroundHalfM / terrain.CellM);
+        Assert.That(patch.GroundTriangles, Is.EqualTo(2 * 4 * steps * steps), "two triangles to a cell's square");
+        Assert.That(patch.WayTriangles, Is.GreaterThan(0), "its roads");
+        Assert.That(patch.Mesh.TriangleCount, Is.LessThan(20000), "light enough to draw each frame");
+        Assert.That((patch.HalfLengthM, patch.HalfWidthM), Is.EqualTo((flat.HalfLengthM, flat.HalfWidthM)), "the colony's own patch, as the map zooms to it");
+        Assert.That(patch.ReachM, Is.GreaterThanOrEqualTo(Math.Sqrt(2) * patch.GroundHalfM));
+
+        // The battle map's heights, over the site's, out where nothing is levelled and nothing faded.
+        double site = terrain.HeightM[terrain.CellAt(terrain.CrestM)];
+        var m = patch.Mesh;
+        int compared = 0;
+        for (int k = 0; k < patch.GroundTriangles; k++)
+            for (int v = 0; v < 3; v++)
+            {
+                int i = 3 * m.Triangles[3 * k + v];
+                double x = m.Points[i], y = m.Points[i + 1], z = m.Points[i + 2];
+                double reach = Math.Max(Math.Abs(x), Math.Abs(y));
+                // Clear of the colony's and its runway's pads.
+                if (reach < 450 || Math.Sqrt(Math.Sqrt(Math.Pow(x, 4) + Math.Pow(y, 4))) > ColonyGroundPatchBuilder.FadeFromShare * patch.GroundHalfM - 1)
+                    continue;
+                var at = new Vec2d(terrain.CrestM.X + x, terrain.CrestM.Y + y);
+                Assert.That(z, Is.EqualTo(terrain.HeightM[terrain.CellAt(at)] - site).Within(0.01), $"at ({x}, {y})");
+                compared++;
+            }
+        Assert.That(compared, Is.GreaterThan(1000));
+
+        // Its edge on the sphere, and no step on the way out to it.
+        var ground3 = Enumerable.Range(0, patch.GroundTriangles * 3).Select(n => 3 * m.Triangles[n]).Distinct()
+            .Select(i => (X: (double)m.Points[i], Y: (double)m.Points[i + 1], Z: (double)m.Points[i + 2])).ToList();
+        var edge = ground3.Where(p => Math.Max(Math.Abs(p.X), Math.Abs(p.Y)) > patch.GroundHalfM - 1).ToList();
+        Assert.That(edge.Count, Is.EqualTo(8 * steps));
+        Assert.That(edge.Max(p => Math.Abs(p.Z)), Is.LessThan(1e-6), "the edge at 0 m");
+        double relief = ground3.Max(p => p.Z) - ground3.Min(p => p.Z), steepest = 0, outer = 0;
+        var byPlace = ground3.ToDictionary(p => ((int)Math.Round(p.X / terrain.CellM), (int)Math.Round(p.Y / terrain.CellM)));
+        foreach (var p in ground3)
+            foreach (var (di, dj) in new[] { (1, 0), (0, 1) })
+            {
+                if (!byPlace.TryGetValue(((int)Math.Round(p.X / terrain.CellM) + di, (int)Math.Round(p.Y / terrain.CellM) + dj), out var q))
+                    continue;
+                double step = Math.Abs(q.Z - p.Z);
+                if (Math.Max(Math.Max(Math.Abs(p.X), Math.Abs(p.Y)), Math.Max(Math.Abs(q.X), Math.Abs(q.Y))) > 0.9 * patch.GroundHalfM)
+                    outer = Math.Max(outer, step);
+                else
+                    steepest = Math.Max(steepest, step);
+            }
+        Assert.That(relief, Is.GreaterThan(10), "hills");
+        Assert.That(outer, Is.LessThanOrEqualTo(steepest), "it fades down to the edge no more steeply than its own slopes");
+        Assert.That(m.Parts.Contains(ColonyGroundPatch.BorderPart), Is.False, "no frame round it");
+
+        // Its colour fades into the planet's: none of it by the colony, all of it at the edge.
+        var middles = Enumerable.Range(0, patch.GroundTriangles).Select(k => (k, Reach: Enumerable.Range(0, 3).Max(v => Math.Max(Math.Abs(m.Points[3 * m.Triangles[3 * k + v]]), Math.Abs(m.Points[3 * m.Triangles[3 * k + v] + 1]))))).ToList();
+        Assert.That(middles.Where(t => t.Reach < 500).Max(t => patch.PlanetShare[t.k]), Is.EqualTo(0));
+        Assert.That(middles.Where(t => t.Reach > patch.GroundHalfM - 1).Min(t => patch.PlanetShare[t.k]), Is.GreaterThan(240));
+
+        // Water: blue, and darker where deeper.
+        double Bright(int k) => patch.Palette[m.Parts[k]].r + patch.Palette[m.Parts[k]].g + patch.Palette[m.Parts[k]].b;
+        var water = Enumerable.Range(0, patch.GroundTriangles).Select(k =>
+        {
+            double x = Enumerable.Range(0, 3).Average(v => m.Points[3 * m.Triangles[3 * k + v]]), y = Enumerable.Range(0, 3).Average(v => m.Points[3 * m.Triangles[3 * k + v] + 1]);
+            double Depth(double dx, double dy) => terrain.DepthAt(terrain.CellAt(new Vec2d(terrain.CrestM.X + x + dx, terrain.CrestM.Y + y + dy)));
+            // Open water, away from its banks and from fords.
+            bool open = new[] { (0.0, 0.0), (50.0, 0.0), (-50.0, 0.0), (0.0, 50.0), (0.0, -50.0) }.All(d => Depth(d.Item1, d.Item2) > 1);
+            return (k, Depth: open ? Depth(0, 0) : 0, Reach: Math.Max(Math.Abs(x), Math.Abs(y)));
+        }).Where(t => t.Depth > 0 && t.Reach < ColonyGroundPatchBuilder.FadeFromShare * patch.GroundHalfM).ToList();
+        Assert.That(water, Is.Not.Empty);
+        Assert.That(water.All(t => patch.Palette[m.Parts[t.k]].b > patch.Palette[m.Parts[t.k]].r), Is.True, "blue");
+        var shallow = water.Where(t => t.Depth < 3).Select(t => Bright(t.k)).DefaultIfEmpty(double.NaN).Average();
+        var deep = water.Where(t => t.Depth > 6).Select(t => Bright(t.k)).DefaultIfEmpty(double.NaN).Average();
+        if (!double.IsNaN(shallow) && !double.IsNaN(deep))
+            Assert.That(deep, Is.LessThan(shallow), "darker where deeper");
+
+        // The same ground every time.
+        var again = ColonyGroundPatchBuilder.Build(TwoLots(), SpaceportStyle.Runway, GreenSite.Value.View);
+        Assert.That(again.Mesh.Points, Is.EqualTo(patch.Mesh.Points));
+        Assert.That(again.Mesh.Parts, Is.EqualTo(patch.Mesh.Parts));
+        Assert.That(renderer.TriangleCount, Is.GreaterThan(patch.GroundTriangles / 2), "drawn");
+    }
+
+    /// <summary>On a slope each facility stands on its own pad levelled into the ground: no ground above it, walls down to the ground
+    /// where it falls away, the facility's foot on the pad; the Spaceport's pad and the runway at the heights they are drawn at.</summary>
+    [Test]
+    public void OnASlope_EachFacilityStandsOnALevelPad_NeitherFloatingNorSunk()
+    {
+        var view = TwoLots();
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, Slope());
+        var points = Points(patch.Mesh).ToList();
+        double margin = ColonyGroundPatchBuilder.PadMarginM;
+        foreach (var lot in view.Lots)
+            for (int c = 0; c < lot.Cells.Count; c++)
+            {
+                var cell = lot.Cells[c];
+                double rx = lot.CellLengthM / 2 + margin, ry = lot.CellWidthM / 2 + margin, up = 0.1 * cell.CentreX;
+                string what = $"{lot.Name} at ({cell.CentreX}, {cell.CentreY})";
+                // The pad's top, flat, at the ground's height at the facility's middle.
+                Assert.That(Has(patch.Mesh, cell.CentreX - rx, cell.CentreY - ry, up + Apron) && Has(patch.Mesh, cell.CentreX + rx, cell.CentreY + ry, up + Apron), Is.True, what + ": its pad");
+                double lowest = double.PositiveInfinity;
+                for (int i = 0; i <= 6; i++)
+                    for (int j = 0; j <= 6; j++)
+                    {
+                        double g = GroundAt(patch, cell.CentreX - rx + i * rx / 3, cell.CentreY - ry + j * ry / 3);
+                        Assert.That(g, Is.LessThanOrEqualTo(up + 1e-4), what + ": no ground over its pad");
+                        lowest = Math.Min(lowest, g);
+                    }
+                // Where the ground is lower, walls down into it.
+                if (lowest < up - 0.02)
+                    Assert.That(points.Any(p => Math.Abs(Math.Abs(p.X - cell.CentreX) - rx) < 1e-3 && Math.Abs(Math.Abs(p.Y - cell.CentreY) - ry) < 1e-3 && p.Z < lowest), Is.True, what + ": its walls reach the ground");
+                // What stands on it stands on its top: the foot of its first zone (a disc, from the ground) there.
+                var zone = lot.Zones[0];
+                Assert.That(Has(patch.Mesh, cell.CentreX + zone.MaxX, cell.CentreY + (zone.MinY + zone.MaxY) / 2, up + Apron), Is.True, what + ": standing on its pad");
+            }
+        // The ground round the colony is levelled to its pads, and is the slope again further out.
+        Assert.That(GroundAt(patch, 0, -400), Is.EqualTo(0).Within(1e-3));
+        Assert.That(GroundAt(patch, 400, -400), Is.EqualTo(40).Within(1e-3));
+
+        var port = view.Lots[0].Cells[0];
+        var flat = ColonyGroundPatchBuilder.PadOf(view);
+        Assert.That(patch.Pad.UpM, Is.EqualTo(flat.UpM + 0.1 * port.CentreX).Within(1e-6), "the Spaceport's pad on its pad");
+        Assert.That(patch.Strip, Is.Not.Null);
+        Assert.That(patch.Strip!.Value.UpM, Is.EqualTo(0).Within(0.5), "the runway at the ground's height on the whole, 0 m along its middle");
+        Assert.That(Has(patch.Mesh, -ColonyGroundPatchBuilder.StripLengthM / 2, patch.Strip.Value.NorthM - ColonyGroundPatchBuilder.StripWidthM / 2, patch.Strip.Value.UpM), Is.True, "its runway there");
+        Assert.That(patch.TopM, Is.GreaterThanOrEqualTo(points.Max(p => p.Z) - 1e-4), "its top, in the mesh's single precision");
+    }
+
+    /// <summary>The patch on the ground of its site is built once, and again only when that ground is another (by its key), as for its layout.</summary>
+    [Test]
+    public void TheCache_BuildsThePatchOnItsGroundOnce_AndAgainOnlyForOtherGround()
+    {
+        var cache = new ColonyGroundPatchCache();
+        var view = TwoLots();
+        var slope = Slope();
+        var first = cache.Get(1, view, null, slope);
+        Assert.That(cache.Get(1, view, null, slope), Is.SameAs(first));
+        Assert.That(cache.Get(1, view, null, Slope()), Is.SameAs(first), "the same ground sent again");
+        Assert.That(cache.PadOf(1, view, null, slope), Is.EqualTo(first.Pad));
+        Assert.That(cache.Builds, Is.EqualTo(1));
+        Assert.That(cache.Get(1, view, null, Slope("another")).GroundKey, Is.EqualTo("another"));
+        Assert.That(cache.Get(1, view).GroundHalfM, Is.EqualTo(0), "no ground: the flat patch");
+        Assert.That(cache.Builds, Is.EqualTo(3));
     }
 }
 

@@ -629,7 +629,7 @@ namespace Pulsar4X.Client
                 double patchAlpha = 0;
                 if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
                 {
-                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle, entity.GetView<ColonyGroundView>());
                     // How far from the site's drawn place the patch can be drawn: its reach at the largest scale it can be seen at, and
                     // what the scale's spread over its depth moves it by, at its distance across from what the eye looks at.
                     double reachM = patch.ReachM + patch.TopM, most = eye.Scale(site.Z + reachM), least = eye.Scale(site.Z - reachM);
