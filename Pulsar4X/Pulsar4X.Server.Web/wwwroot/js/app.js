@@ -21,6 +21,7 @@ import * as galaxyMap from './modules/galaxy-map.js';
 import * as ground from './modules/ground.js';
 import * as astrogation from './modules/astrogation.js';
 import * as uxTools from './modules/ux-tools.js';
+import * as logistics from './modules/logistics-refit.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -195,6 +196,7 @@ let dirty = new Set(ALL), version = 0;
 
 function onEvent(event) {
   designers.onEvent(event);
+  logistics.onEvent(event);
   const part = galaxy.apply(event);
   if (!part) return;
   dirty.add(part);
@@ -326,6 +328,8 @@ const designers = new Designers($('designers'), {
 // Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
 const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
 for (const module of [combat, ground, diplomacy, galaxyMap, astrogation]) module.install(windowContext);
+// Mineral forecasts, freight routes and the shipyard refit estimate (logistics-refit.js).
+logistics.install(windowContext);
 // The command palette (Ctrl+K), theme and text size, officer comms and the map ruler.
 uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open() });
 

@@ -1,0 +1,24 @@
+/* The Logistics & Refit window (js/modules/logistics-refit.js). */
+#lr-window { width: min(760px, 94vw); max-height: 80vh; }
+.lr-body { display: flex; flex-direction: column; gap: 12px; }
+.lr-part { border-top: 1px solid #2c3a4a; padding-top: 6px; }
+.lr-part:first-child { border-top: none; padding-top: 0; }
+.lr-part h3 { margin: 4px 0 6px; font-size: 0.95rem; }
+.lr-colony h4 { margin: 8px 0 4px; font-size: 0.9rem; display: flex; gap: 8px; align-items: center; }
+.lr-part table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.lr-part th, .lr-part td { padding: 2px 6px; text-align: right; }
+.lr-part th:first-child, .lr-part td:first-child { text-align: left; }
+.lr-badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; line-height: 1.5; }
+.lr-critical { background: #6b1d1d; color: #ffd5d5; }
+.lr-low { background: #6b5214; color: #ffefc2; }
+.lr-healthy { background: #1d5232; color: #d2f7df; }
+.lr-idle, .lr-unknown { background: #33404f; color: #c9d4df; }
+.lr-legend { font-size: 0.8rem; }
+.lr-net-bad { color: #ff8f8f; }
+.lr-net-good { color: #8fe0a8; }
+.lr-paused td { opacity: 0.55; }
+.lr-actions { white-space: nowrap; }
+.lr-actions button { margin-left: 4px; }
+.lr-form { flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+.lr-form input[type=number] { width: 7em; }
+.lr-summary { margin: 6px 0 0; padding-left: 18px; font-size: 0.85rem; }
