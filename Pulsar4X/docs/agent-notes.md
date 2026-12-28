@@ -626,7 +626,7 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 
 - `ApiMovementOrderTests.GoToBody_emptyChair_queuesPlannerActions_withoutAGoal`: the planner queues a `Transfer` (`SoiTransferAction`), a name the test does not list.
 - `DoomCoreSalvageTests.OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch`: the bubble needs 2,500 MJ and 44.5 kW; the refit has 2,000 MJ and 36.9 kW. Likely the same retune. If so, the salvaged doom core no longer lets a Starship warp with one plant and one more battery, which was the point of it.
-- `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found.
+- `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found. (Fixed 2026-12-28, job devbranch-full-tests: the strict list order layout, e584cd857, moved Xerxes's reactor forward. Xerxes now loses its last power at 8 s, the OPA ships have no target left, and the launchers empty their magazines by 10 s. The test now asks that ships fire after the load; `CombatOrbitTickTests` runs ten minutes, and `InterceptAccuracyTests` counts replays against close detonations.)
 
 ### The stock ship crew table in CrewBerthTests is out of date (fixed)
 

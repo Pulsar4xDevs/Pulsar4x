@@ -79,7 +79,9 @@ public class CombatOrbitTickTests
 
         int samples = 0;
         double largestStep = 0;
-        for (int s = 2; s <= 400; s++)
+        // Ten minutes: since the strict list order layout (e584cd857) Xerxes loses its last power at 8 s, the OPA ships have no
+        // target left by 12 s, and only Tachi and Pella fight on (about 840 samples in the first 400 s).
+        for (int s = 2; s <= 600; s++)
         {
             var now = start.AddSeconds(s);
             Step(game, now);
