@@ -4412,6 +4412,9 @@ namespace Pulsar4X.Engine.Api
                 SaveGroundFormationCommand save => _game.StartingGameData.GroundFormations.GetValueOrDefault(save.Formation.Id)?.Name,
                 _ => null,
             };
+            // The ammunition of the weapon that is replaced.
+            var ammunition = command is SaveGroundKitCommand { Kit: var kit } && GroundKitDesigner.Named(kit.Name, faction.Id, _game.StartingGameData) is { } old
+                ? GroundKitDesigner.AmmunitionNames(old.UniqueID, _game.StartingGameData) : new();
             string problem;
             string? id = command switch
             {
@@ -4425,7 +4428,7 @@ namespace Pulsar4X.Engine.Api
                 switch (command)
                 {
                     case SaveGroundKitCommand saveKit:
-                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundKit(faction, saveKit.Kit);
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundKit(_game, faction, saveKit.Kit, id, ammunition);
                         break;
                     case SaveGroundGroupCommand saveGroup:
                         Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundGroup(_game, faction, saveGroup.Group, before);
@@ -4434,7 +4437,7 @@ namespace Pulsar4X.Engine.Api
                         Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundFormation(_game, faction, saveForm.Formation, before);
                         break;
                     case SaveGroundDesignCommand saveDesign:
-                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundDesign(_game, faction, saveDesign.Design);
+                        Pulsar4X.Factions.FactionProfileLibrary.AutoSaveGroundDesign(_game, faction, saveDesign.Design, id);
                         break;
                 }
                 return CommandResult.Ok(id);
