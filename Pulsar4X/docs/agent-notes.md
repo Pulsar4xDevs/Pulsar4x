@@ -18,6 +18,17 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The Ground Unit Designer was slow while a part was dragged (faster)
+
+2026-12-28, job designer-perf, measured in Release with `ArmyTests.TheUnitDesigner_Timing` (explicit). Mean milliseconds a frame while a part is dragged, before and after:
+
+| | fighter jet | attack helicopter | tank | walker |
+|---|---|---|---|---|
+| Outside | 324, 14.6 | 253, 12.3 | 67, 17.9 | 55, 11.5 |
+| Cutaway | 326, 7.4 | 245, 8.8 | 60, 11.2 | 57, 7.0 |
+
+Nearly all of it was `GroundDesigner.Stats`: `GroundAim.ShownM2` looked at every cell from every corner of the hull, and the scene was hashed though nobody asked for the hash. The cells are counted by the edges of the hull now, `GroundSceneBuilder.Unhashed` leaves the hashes out, and the figures and the painter use their lists again. Turning the camera was 2 to 5 ms and is little faster. The explicit pictures test in `ArmyTests.DesignerTiming.cs` writes pictures and digests to compare two builds; stats, plates, scenes and every pixel of eight units were the same. What is left in a drag Outside is mostly making the figures and painting them.
+
 ### The 3D playback of a large ground battle was slow while the camera moved (faster)
 
 2026-12-28, job ground-combat-3d-replay-opt, measured in Release on Jon's save of the attack on the Americas (40 groups, 48 beats, 120 x 80 cells) with `GroundReplayTiming` (explicit; `PULSAR_REPLAY_SAVE` names a save, which is only read). Mean milliseconds a picture, before and after:
@@ -225,6 +236,11 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+
+### The designer's camera goes far too far from an aircraft Outside
+
+2026-12-28, job designer-perf. Going from Cutaway to Outside with Paint and Part models on moves the camera from 17 to 168 m from the fighter jet, and from 31 to 213 m from the attack helicopter; the tank stays at 14.5 m. The round body takes the place of all the plates, so `GroundDesignViewer.ExteriorOf` gives a figure `gear.exterior.skin` without a face. Its box then runs from `float.MaxValue` to `float.MinValue`, and `Frame` never finds all its corners in the picture. Giving the skin only when it has a face should do. Left alone because that job was not to change the picture; when it is fixed, `ComeNear` in `ArmyTests.DesignerTiming.cs` can go.
 
 
 ### The Dune Reserve leaves for an attack before it reaches the test battle
