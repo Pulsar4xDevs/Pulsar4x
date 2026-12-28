@@ -127,7 +127,7 @@ public class GroundCustomHullTests
         var front = Draft(spec with { Engine = GroundEnginePlace.Front }, PartsOf("tank"));
         Assert.That(Centre(front, "tank-engine").X, Is.GreaterThan(Centre(front, "crewman").X));
         var casemate = Draft(spec with { Style = GroundHullStyle.Casemate }, PartsOf("tank"));
-        Assert.That(casemate.CustomHull!.Hull.Hull!.Blocks.Select(b => b.Name), Is.EqualTo(new[] { "hull" }), "the gun is in it");
+        Assert.That(Centre(casemate, "tank-gun-75mm").Z, Is.LessThan(gun.Z - 0.4), "the gun is down among the crew");
         Assert.That(ClashRunner.SizeOf(GroundSceneBuilder.Build(casemate, _data)).TallM, Is.LessThan(ClashRunner.SizeOf(GroundSceneBuilder.Build(tank, _data)).TallM));
 
         var carrier = Draft(new GroundCustomHullSpec(), PartsOf("troop-carrier"));
@@ -279,7 +279,7 @@ public class GroundCustomHullTests
         Assert.That(Of(Draft(spec, PartsOf("tank"))), Is.SameAs(plain), "made once");
         var thick = Of(Draft(spec with { SidesMm = 250 }, PartsOf("tank")));
         TestContext.Out.WriteLine($"out from the side: {Share(plain, GroundCondition.Out):P1}, with 250 mm {Share(thick, GroundCondition.Out):P1}");
-        Assert.That(Share(plain, GroundCondition.Out), Is.GreaterThan(0.1));
+        Assert.That(Share(plain, GroundCondition.Out), Is.GreaterThan(0.08));
         Assert.That(Share(thick, GroundCondition.Out), Is.LessThan(Share(plain, GroundCondition.Out) / 2));
 
         // All the shells up in the turret's sides and back, a metre over where they lay.

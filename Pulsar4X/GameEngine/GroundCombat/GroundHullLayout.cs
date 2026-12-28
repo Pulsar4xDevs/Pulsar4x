@@ -14,7 +14,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>The hull is a row of compartments on a floor at height 0: with the engine at the back, driver, fighting compartment, cargo and engine from
 /// front to back; with it in front, engine, driver, fighting compartment and cargo. Each is as short as its parts allow.</item>
 /// <item>In a turret the gun stands on the deck in the middle, with the machine gun and up to three of the crew beside it, sunk a little into the
-/// hull. The ammunition lies under them on the floor. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
+/// hull. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
 /// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors on top with the stores under the belly, thrusters under both sides with the stores inside.</item>
@@ -27,8 +27,10 @@ internal sealed class GroundHullLayout
     const double Gap = 0.04;
     /// <summary>The least room across and up inside a ground vehicle, and inside an aircraft.</summary>
     const double WidthM = 1.6, HeightM = 1.0, FuselageM = 0.9;
-    /// <summary>How deep the crew of a turret sits in the hull.</summary>
+    /// <summary>How deep the crew of a turret sits in the hull, at least.</summary>
     const double SunkM = 0.25;
+    /// <summary>A crew that would reach further than this over the deck, on top of the ammunition, stands on the floor of the hull with the ammunition behind it.</summary>
+    const double MostOverDeckM = 1;
     /// <summary>Equipment that takes more room than this goes with the cargo.</summary>
     const double LargeM3 = 0.3;
     /// <summary>A gun that is wider than this has a turret of its own, with nobody beside it.</summary>
@@ -168,14 +170,17 @@ internal sealed class GroundHullLayout
         _width = inside.Select(Wide).Append(WidthM).Max();
         _height = inside.Except(crew).Except(guns).Select(High).Append(HeightM).Max();
 
-        List<int> forward, fighting;
+        List<int> forward, fighting, behindThem = new();
         double fightingM;
         if (turret)
         {
             // The driver stays in the hull.
             var up = Wide(guns[0]) > WideGunM ? new() : crew.Skip(1).Take(3).ToList();
-            var (from, to) = RoundTheGun(guns, up, _height + Gap, _height - SunkM);
-            fightingM = Pack(ammunition, up.Count > 0 ? _height - SunkM - Gap : _height, up.Count > 0 ? to - from + 2 * Gap : 0);
+            double floor = Math.Min(_height - SunkM, ammunition.Select(High).Append(-Gap).Max() + Gap);
+            if (up.Count > 0 && floor + up.Max(High) > _height + MostOverDeckM)
+                (floor, behindThem, ammunition) = (0, ammunition, new());
+            var (from, to) = RoundTheGun(guns, up, _height + Gap, floor);
+            fightingM = Pack(ammunition, up.Count > 0 ? floor - Gap : _height, up.Count > 0 ? to - from + 2 * Gap : 0);
             // The gun may stand out over the compartments before and behind.
             double shift = up.Count > 0 ? (fightingM - from - to) / 2 : (fightingM - Long(guns[0])) / 2;
             foreach (int i in guns.Concat(up))
@@ -202,9 +207,13 @@ internal sealed class GroundHullLayout
             (forward, fighting, fightingM) = (crew.Concat(small).ToList(), new(), 0);
 
         var engineRoom = (engines, Pack(engines, _height));
-        var row = new List<(List<int>, double)> { (forward, Pack(forward, _height)), (fighting, fightingM), (cargo, Pack(cargo, _height)) };
+        var row = new List<(List<int>, double)> { (forward, Pack(forward, _height)), (fighting, fightingM), (behindThem, Pack(behindThem, _height)), (cargo, Pack(cargo, _height)) };
         row.Insert(front ? 0 : row.Count, engineRoom);
         double length = InARow(row);
+        // Who reaches up to the gun is beside its barrel, not under it.
+        if (turret)
+            foreach (int i in forward.Where(i => _parts[i].Kind == GroundComponentKind.Crew && High(i) > _height))
+                _at[i] = new Vec3d(_at[i].X, (_at[i].Y < 0 ? -1 : 1) * (_width - Wide(i)) / 2, _at[i].Z);
 
         for (int i = 0; i < sides.Count; i++)
             _at[sides[i]] = new Vec3d(Along(i / 2, (sides.Count + 1) / 2, sides.Max(Long), length), (i % 2 == 0 ? 1 : -1) * (_width / 2 + Gap + Wide(sides[i]) / 2), High(sides[i]) / 2);

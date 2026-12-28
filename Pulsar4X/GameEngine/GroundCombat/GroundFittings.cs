@@ -39,13 +39,14 @@ internal static class GroundFittings
     public static IEnumerable<GroundComponentBlueprint> GearIn(this GroundDesignBlueprint design, ModDataStore data)
     {
         if (design.Fittings is not { } fittings)
-            return design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]);
+            return design.Components.Where(data.GroundComponents.ContainsKey).Select(c => AsBefore(data.GroundComponents[c], design));
         var parts = new List<GroundComponentBlueprint>();
         var paired = new HashSet<string>();
         foreach (string id in design.Components)
         {
             if (!data.GroundComponents.TryGetValue(id, out var part))
                 continue;
+            part = AsBefore(part, design);
             if (TemplateOf(part, data) is not { } template)
             {
                 parts.Add(part);
@@ -64,6 +65,23 @@ internal static class GroundFittings
 
     /// <summary>The components of a design, its own hull with them.</summary>
     public static IEnumerable<GroundComponentBlueprint> PartsIn(this GroundDesignBlueprint design, ModDataStore data) => design.GearIn(data).WithHullOf(design);
+
+    /// <summary>With the size that it had when the design was made (<see cref="GroundDesignBlueprint.SizesBefore"/>).</summary>
+    static GroundComponentBlueprint AsBefore(GroundComponentBlueprint part, GroundDesignBlueprint design)
+    {
+        if (design.SizesBefore?.GetValueOrDefault(part.UniqueID) is not { } size)
+            return part;
+        string key = "size;" + string.Join(';', size.Select(m => m.ToString("R", CultureInfo.InvariantCulture)));
+        var made = _made.GetOrCreateValue(part);
+        lock (made)
+        {
+            if (made.TryGetValue(key, out var known))
+                return known;
+            var before = part.Copy();
+            before.SizeM = size;
+            return made[key] = before;
+        }
+    }
 
     static int Within(GroundKitPairBlueprint pair, int count) => Math.Clamp(count, pair.Least, pair.Most);
 

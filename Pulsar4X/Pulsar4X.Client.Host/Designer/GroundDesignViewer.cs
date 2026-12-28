@@ -64,6 +64,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     /// <summary>How strong the lines are that show what the cutaway takes off: as in the see-through view.</summary>
     internal float CutAwayAlpha = 0.35f;
     GroundForcesView _forces = GroundForcesView.None("");
+    /// <summary>How tall the crew and the soldiers on the benches are.</summary>
+    float _personM = 1.8f;
     /// <summary>What the weapons and engines are drawn as, by their slot: the same figures as in the kit designer.</summary>
     readonly Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _figures = new();
     /// <summary>The components that are on the outside of the hull, by the slots of their figures.</summary>
@@ -107,6 +109,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             if (_customHull == null && spec.CustomHull != null && Looks == Look.Outside)
                 Looks = Look.Cutaway;
             (_game, _engine, _spec, _customHull) = (game, engine, spec, spec.CustomHull);
+            _personM = (float)game.GroundCombat.CrewHeightM(GameLifecycle.Instance.PlayerFaction);
             var design = game.GroundCombat.Draft(spec);
             _preview = game.GroundCombat.Preview(design, out _problem);
             var middle = design.CustomHull is { MiddleM: var m } ? new Vector3((float)m[0], (float)m[1], (float)m[2]) : Vector3.Zero;
@@ -176,7 +179,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             if (shown.Exact)
                 Kit.SameLineIfFits(120, 12);
             Kit.Toggle("preview-gear", "Part models", ref _gear);
-            Kit.Tip("Weapons and engines as in the Ground Kit Designer, running gear, and what a soldier has on him. Without them: the plain blocks that the damage engine shoots at. It is not told of barrels, wheels and what a soldier holds, and nothing hits them.");
+            Kit.Tip("Weapons and engines as in the Ground Kit Designer, running gear, the crew and the soldiers on the benches, and what a soldier has on him. Without them: the plain blocks that the damage engine shoots at. It is not told of barrels, wheels and what a soldier holds, and nothing hits them.");
         }
         if (!shown.Exact || Looks != Look.Cutaway)
             return;
@@ -296,6 +299,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         (float, float)? roof = room == null ? null : ((float)room.Min.Z - at.Z, (float)room.Max.Z - at.Z);
         // Of a weapon that drops or launches it, ammunition has the look.
         GroundPartShape? Launcher() => shown.Parts.Values.Where(p => p.Kind == GroundComponentKind.Gun && p.AlsoFires.Prepend(p.Round).Contains(part.Round)).Select(p => ShapeOf(p.UniqueID)).FirstOrDefault(s => s?.Kind is GroundPartForm.Launcher or GroundPartForm.Rack or GroundPartForm.Pod);
+        // How far a post of the crew is over what is under it, or over the floor of the hull, where the lowest of them are.
+        float Over() => (float)(module.Min.Z - shown.Model.Modules.Where(m => m.Max.Z < module.Min.Z + 0.01 && m.Min.X < at.X && m.Max.X > at.X && m.Min.Y < at.Y && m.Max.Y > at.Y).Select(m => m.Max.Z)
+            .Append(shown.Model.Modules.Where(m => shown.Parts.GetValueOrDefault(m.SlotId)?.Kind == GroundComponentKind.Crew).Min(m => m.Min.Z)).Max());
         return part switch
         {
             { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left), outside),
@@ -304,7 +310,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             { Lift: GroundLiftKind.Wings } => (GroundModel3D.MakeWing(size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),
             { Lift: GroundLiftKind.Rotors } when room != null => (GroundModel3D.MakeRotor(size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 4, outside.Z - at.Z), at),
             { Lift: GroundLiftKind.Thrusters } => (GroundModel3D.MakeThruster(size), at),
-            { Seats: > 0 } => (GroundModel3D.MakeBench(size, part.Seats, left), at),
+            { Seats: > 0 } => (GroundModel3D.MakeBench(size, part.Seats, left, _personM), at),
+            { Kind: GroundComponentKind.Crew } => (GroundModel3D.MakeCrew(size, part.Posture, _personM, Over()), at),
             { Kind: GroundComponentKind.Ammunition, Rounds: > 0 } => Launcher() is { } weapon ? (GroundModel3D.MakeStores(size, weapon, Math.Min(part.Rounds, 40)), at)
                 : part.Rounds > 40 ? (GroundModel3D.MakeBelts(size, Math.Clamp((int)MathF.Round(6 * MathF.Sqrt(part.Rounds / 100f)), 4, 24)), at) : (GroundModel3D.MakeShells(size, part.Rounds), at),
             { SupplyPoints: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.SupplyPoints / 100), 1, 8)), at),

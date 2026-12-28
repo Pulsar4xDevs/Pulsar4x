@@ -335,6 +335,15 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
 
+/// <summary>How the crew of a vehicle or aircraft are at their posts.</summary>
+public enum CrewPosture
+{
+    /// <summary>Leant back with the legs ahead, as the driver of a tank or the pilot of a jet.</summary>
+    Reclining,
+    Sitting,
+    Standing,
+}
+
 /// <summary>A component as a design has it, with what is set on it (<see cref="GroundDesignSpec.Fittings"/>).</summary>
 /// <param name="Id">Of the component.</param>
 /// <param name="Text">For one that comes as a pair, what there is of it: "6 road wheels a side". Empty for any other.</param>

@@ -7,6 +7,8 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.GroundCombat;
@@ -61,6 +63,19 @@ public sealed class GroundCombatService
 
     /// <summary>A design as something to look at. Null, with the reason, when there is nothing to show yet. It takes a few milliseconds.</summary>
     public GroundDesignPreview? Preview(GroundDesignBlueprint design, out string problem) => GroundDesignPreview.Of(design, _game.StartingGameData, Runner.Sampler, out problem);
+
+    /// <summary>For game data without any body plan.</summary>
+    const double PersonM = 1.8;
+
+    /// <summary>How tall the people of a faction are who crew its vehicles, by the body plan of its first species that has one; without any, by the first body plan there is.</summary>
+    public double CrewHeightM(Entity? faction)
+    {
+        var data = _game.StartingGameData;
+        var names = faction != null && faction.TryGetDataBlob<FactionInfoDB>(out var info) ? info.Species.Where(s => s.IsValid).Select(s => s.GetDefaultName()).ToList() : new();
+        var body = names.Select(n => data.Species.Values.FirstOrDefault(s => s.Name == n)).OfType<SpeciesBlueprint>().Select(s => GroundSceneBuilder.BodyPlanOf(s.UniqueID, data)).FirstOrDefault(b => b != null)
+            ?? data.BodyPlans.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value).FirstOrDefault();
+        return body == null ? PersonM : body.Stations[^1].XM - body.Stations[0].XM;
+    }
 
     /// <summary>The rounds that a design's guns fire and that it carries.</summary>
     public List<GroundRoundBlueprint> RoundsOf(GroundDesignBlueprint design)

@@ -231,6 +231,7 @@ public static class GroundKitDesigner
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
     /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// It also gets the stock engines, propellers and exhausts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
@@ -258,6 +259,12 @@ public static class GroundKitDesigner
                 data.GroundComponents.TryAdd(id, now);
             if (now.Superseded && data.GroundComponents.TryGetValue(id, out var older) && older.OwnerFactionId == null)
                 older.Superseded = true;
+            if ((now.Kind == GroundComponentKind.Crew || now.Seats > 0) && data.GroundComponents.TryGetValue(id, out var people) && people.OwnerFactionId == null && people.Kind == now.Kind && !people.SizeM.SequenceEqual(now.SizeM))
+            {
+                foreach (var design in data.GroundDesigns.Values.Where(d => d.Components.Contains(id)))
+                    (design.SizesBefore ??= new()).TryAdd(id, people.SizeM);
+                people.SizeM = now.SizeM;
+            }
             // Its designs from before there were fittings go on as they were (GroundDesignBlueprint.Fittings).
             if (now.Fitting != "" && data.GroundKitTemplates.ContainsKey(now.Fitting) && data.GroundComponents.TryGetValue(id, out var old)
                 && old is { OwnerFactionId: null, Fitting: "" } && old.Kind == now.Kind)

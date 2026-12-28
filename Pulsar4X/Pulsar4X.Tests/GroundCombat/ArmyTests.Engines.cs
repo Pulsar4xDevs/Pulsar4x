@@ -22,7 +22,7 @@ public partial class ArmyTests
         parts.RemoveAll(p => p is "jet-engine" or "jet-exhaust" or "combustion-engine" or "propeller");
         parts.Add("combustion-engine");
         parts.AddRange(Enumerable.Repeat("propeller", propellers));
-        Slide(screen, units, "combustion-engine", "PowerKw", 1200);
+        Slide(screen, units, "combustion-engine", "PowerKw", 1300);
         Slide(screen, units, "combustion-engine", "FuelKg", 600);
         return units;
     }

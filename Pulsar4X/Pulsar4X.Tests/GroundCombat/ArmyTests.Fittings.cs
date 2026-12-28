@@ -26,7 +26,7 @@ public partial class ArmyTests
         ("anti-tank-gun", "gun-wheel", "WheelPercent", 70, 160, true), ("anti-tank-gun", "gun-wheel", "TyrePercent", 70, 200, true),
         ("attack-jet", "aircraft-wing", "SpanPercent", 60, 150, true), ("attack-jet", "aircraft-wing", "ChordPercent", 70, 140, true), ("fighter-jet", "swept-wing", "SpanPercent", 60, 150, true),
         ("attack-rotorcraft", "main-rotor", "BladePercent", 60, 150, true), ("attack-rotorcraft", "main-rotor", "Blades", 2, 6, false), ("lift-gunship", "lift-thruster", "ThrustPercent", 50, 200, true),
-        ("troop-carrier", "troop-bench", "Seats", 2, 10, true), ("supply-truck", "ammunition-crate", "FillPercent", 25, 200, true), ("recovery-truck", "supply-rack", "FillPercent", 25, 200, true),
+        ("troop-carrier", "troop-bench", "Seats", 2, 10, true), ("tank", "crewman", "Posture", 0, 2, true), ("fighter-jet", "crewman", "Posture", 0, 2, true), ("supply-truck", "ammunition-crate", "FillPercent", 25, 200, true), ("recovery-truck", "supply-rack", "FillPercent", 25, 200, true),
         ("tank", "shell-rack-75mm-he", "FillPercent", 50, 200, true), ("troop-carrier", "shell-box-30mm-ap", "FillPercent", 50, 200, true), ("attack-jet", "bomb-pair", "FillPercent", 50, 200, true),
         ("attack-rotorcraft", "rocket-load-70mm", "FillPercent", 50, 200, true), ("light-scout-tank", "scout-optics", "AperturePercent", 50, 200, true), ("light-scout-tank", "scout-optics", "Thermal", 0, 1, false), ("anti-air-vehicle", "air-search-radar", "AperturePercent", 50, 200, true),
         ("recon-jet", "recon-camera-suite", "AperturePercent", 50, 200, true), ("tank", "smoke-dischargers", "Salvos", 1, 4, false), ("recovery-truck", "recovery-rig", "SizePercent", 50, 200, true),
@@ -98,7 +98,7 @@ public partial class ArmyTests
                     var (little, much) = (At(low), At(high));
                     TestContext.Out.WriteLine($"{what}: {little.Size} with {little.Faces} faces to {much.Size} with {much.Faces}");
                     Assert.That(little.Faces != much.Faces || Vector3.Distance(little.Size, much.Size) > 0.03f, Is.True, what + ": its model");
-                    if (property is not ("Blades" or "Thermal"))
+                    if (property is not ("Blades" or "Thermal" or "Posture"))
                         Assert.That(much.Size.Length(), Is.GreaterThan(little.Size.Length()), what);
                     if (room)
                         Assert.That(much.Layout, Is.Not.EqualTo(little.Layout), what + ": the layout");

@@ -464,6 +464,8 @@ namespace Pulsar4X.Blueprints
         public double LayerShare { get; set; } = 1;
         /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>
         public double CrewSkill { get; set; } = 1;
+        /// <summary>Crew only: how they are at their posts. Its <see cref="SizeM"/> is the room for it.</summary>
+        public CrewPosture Posture { get; set; } = CrewPosture.Sitting;
         /// <summary>Equipment only: how thick the smoke is that <see cref="SelfSmokeRound"/> lays, against what the round says.</summary>
         public double SelfSmokeShare { get; set; } = 1;
 
@@ -507,6 +509,11 @@ namespace Pulsar4X.Blueprints
         /// are listed: two tracks were a left and a right one then, and are one pair with more road wheels now.
         /// </summary>
         public Dictionary<string, Dictionary<string, double>>? Fittings { get; set; }
+        /// <summary>
+        /// The <see cref="GroundComponentBlueprint.SizeM"/> of components that were smaller when its hull was wrapped round them, by component id: it keeps them
+        /// so, and fights as it did. Null: all are as the game data have them.
+        /// </summary>
+        public Dictionary<string, double[]>? SizesBefore { get; set; }
         /// <summary>The faction that designed it in the game (<see cref="Pulsar4X.GroundCombat.GroundDesigner"/>); null for one of the mod data, which all can raise.</summary>
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>

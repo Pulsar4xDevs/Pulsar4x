@@ -206,6 +206,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-track` | heavy tracks, light track | 2 to 12 road wheels, width, road wheel size |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
 | `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; blade length and 2 to 6 blades; thrust |
+| `fitting-crew` | crew member | posture: reclining, sitting or standing |
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
@@ -225,12 +226,21 @@ gives way (`Clash.SoftGround`, and `SoftWoods`) more of it is slower and less is
 the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): 1 or 2 become the pair of 6 wheels, 3 or 4 the one of 8, and two gun wheels one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
 For a time the shortest track had 5 road wheels and was among the components once. Saves from then get 4 more of it (`GroundFittings.Recounted`), and so do designs in a profile that do not say `CountsRoadWheels`: every design keeps its length.
 
+**Posture.** Of all the crew of a unit. It changes the room that each takes and nothing else, no weight, hit points or skill: 1.70 m long and 0.95 m high reclining, 0.85 and 1.20 sitting, 0.55 and 1.85 standing,
+all 0.50 m wide. The hull follows, and with it what it weighs and how well it is seen. Sitting is what they come with (`CrewPosture`), and what a design without a posture has. The stations and the benches were smaller before
+people were drawn on them. A design in a save from then keeps the old sizes (`GroundDesignBlueprint.SizesBefore`) and fights as it did; opened in the designer it gets the new ones. One in a profile gets them in the next
+game, and is arranged anew if its parts have become too near together.
+
 **Blades.** Against the usual 4, a rotor with `n` of them lifts `(n/4)^0.4` as much, weighs `0.6 + 0.4 n/4`, has `0.8 + 0.2 n/4` of the hit points, and is `(n/4)^0.1` slower. The damage engine has one plate for all the blades.
 
 **The picture.** `GroundDesignPreview.Parts` has the parts as they are adjusted, and `GroundDesignViewer` draws each with the figure that `GroundModel3D.Fittings.cs` makes from its measures: every road wheel, blade, seat
 and shell, so that a slider shows at once. Tracks, wheels, what looks out of the roof and smoke dischargers are outside the hull and nothing hits them there: the damage engine has them where the layout puts them. Belts show fewer
 rounds than there are, and crates one for each 100 supply points, 8 at the most. A wing has its real shape in the cutaway; from outside it is the block that is shot at. Worn armour is the plates of the damage engine: thicker is
 another colour and a thicker section. A thermal channel is a second, red lens. A radar goes by its name (`IsRadar`).
+
+**The people** (`GroundModel3D.Crew.cs`) are the soldier of the battles with joints, in its lengths and paint: one at each post of the crew in the posture that is set, looking ahead, and one on each seat of a bench, always
+sitting and looking inwards. They are as tall as the body plan of the faction's species says (`GroundCombatService.CrewHeightM`). The room is made for humans, and does not grow with a taller species. Without *Part models* there are only the
+blocks that are shot at.
 
 ## Technology for the rest
 

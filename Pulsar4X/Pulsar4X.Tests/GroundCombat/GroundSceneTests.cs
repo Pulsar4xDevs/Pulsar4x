@@ -125,7 +125,7 @@ public class GroundSceneTests
         ClashRunner.Piece Of(string design) => runner.PieceOf(design);
         TestContext.Out.WriteLine(string.Join("\n", _data.GroundDesigns.Keys.Select(d => $"{d}: seen {Of(d).Visibility:0.00}, sees {Of(d).Sight:0.00}, {Of(d).FrontM2:0.0} and {Of(d).SideM2:0.0} m2")));
         Assert.That(Of("rifle-soldier").Visibility, Is.EqualTo(1).Within(0.05));
-        Assert.That(Of("tank").Visibility, Is.EqualTo(2.3).Within(0.2));
+        Assert.That(Of("tank").Visibility, Is.EqualTo(2.6).Within(0.2));
         Assert.That(new[] { "rifle-soldier", "anti-tank-gun", "light-scout-tank", "heavy-tank" }.Select(d => Of(d).Visibility), Is.Ordered.Ascending);
         Assert.That((Of("tank").Sight, Of("light-scout-tank").Sight), Is.EqualTo((1.0, 1.7)));
         // With a part whose data say that it is spotted from nearer.

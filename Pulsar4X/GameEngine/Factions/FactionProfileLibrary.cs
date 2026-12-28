@@ -662,7 +662,9 @@ namespace Pulsar4X.Factions
                     Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
                     CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
                 };
-                if (GroundDesigner.Save(game, faction.Id, spec, out _) != null)
+                // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
+                if (GroundDesigner.Save(game, faction.Id, spec, out _) != null
+                    || spec.CustomHull is { Places.Count: > 0 } moved && GroundDesigner.Save(game, faction.Id, spec with { CustomHull = moved with { Places = Array.Empty<GroundPartPlace>() } }, out _) != null)
                 {
                     state.PendingGroundDesigns.RemoveAt(i);
                     unlocked++;

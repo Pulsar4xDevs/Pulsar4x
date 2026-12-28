@@ -64,7 +64,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   they all go in (`GroundDesigner.Draft`). A design that lists ammunition for a gun keeps just that, so what the sliders say is saved as
   components like any other. While one is on the table, `GroundDesignSpec.AmmoPickedFor` names the guns whose sliders were moved: one of those with
   nothing in it stays empty, and cannot be saved. The designer shows rounds, weight, space and beats of steady fire (`GroundAmmoView`).
-- **Parts are adjusted on the unit**: tracks, wheels, wings, benches, supplies, ammunition, optics and worn armour have [settings of their own](ground-kit-templates.md#parts-adjusted-on-the-unit), and [technology](ground-kit-templates.md#technology-for-the-rest) improves the gear that has none.
+- **Parts are adjusted on the unit**: tracks, wheels, wings, the posture of the crew, benches, supplies, ammunition, optics and worn armour have [settings of their own](ground-kit-templates.md#parts-adjusted-on-the-unit), and [technology](ground-kit-templates.md#technology-for-the-rest) improves the gear that has none.
 - A vehicle's hull grows round its ammunition, of which the sliders offer up to 40 packs of a kind. What a soldier has on top of the standard load counts towards the 25 kg of equipment below, by
   weight only. A soldier is no slower for it, since all on foot go at one speed.
 - **Equipment** is one list of items that any unit can take along. What an item does is in its data, and one can do several:
@@ -130,7 +130,7 @@ Every vehicle and aircraft has a hull of its own. The player picks parts and how
 they like, and `GroundHullWrap` puts the armour round it. In code and data it is called a custom hull. A new vehicle begins with medium armour, a new aircraft with a skin of 1.2 mm of steel.
 
 - **Arranging.** Tracks and wheels low at the flanks, driver in front, ammunition low in the middle, engine at the rear, or in front when it carries people or cargo.
-  With *Turret* the main gun and its crew are on top; with *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
+  With *Turret* the main gun and its crew are on top, over the ammunition, or on the floor with the ammunition behind them if they stand; a driver who reaches up to the gun is beside its barrel. With *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
   sides, bombs and missiles below. The same parts are always arranged in the same way.
 - **Moving.** A part is picked in the list or by a click in the picture, and moved in the tab *Inspect* with figures and step buttons, or with its arrows in the picture. X is to the
   front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the

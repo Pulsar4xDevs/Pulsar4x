@@ -500,7 +500,7 @@ internal sealed class GroundUnitDesigner
     }
 
     /// <summary>Its stats are in the Inspect tab, and the first of its kind is picked in the picture.</summary>
-    void InspectPart(string component)
+    internal void InspectPart(string component)
     {
         _inspect = component;
         _hull.PickFirst(component);

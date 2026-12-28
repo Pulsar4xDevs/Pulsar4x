@@ -364,7 +364,7 @@ public class GroundFittingTests
     public void ATech_MakesFixedGearBetter_AndSaysSo(string id)
     {
         var part = _data.GroundComponents[id];
-        Assert.That((part.Fitting, part.Template), Is.EqualTo(("", "")), "nobody designs it");
+        Assert.That((part.Fitting, part.Template), Is.EqualTo((id == "crewman" ? "fitting-crew" : "", "")), "nobody designs it: a crew has only its posture");
         Assert.That(part.Techs, Is.Not.Empty);
         Assert.That(part.With(null), Is.SameAs(part));
         foreach (var tech in part.Techs)

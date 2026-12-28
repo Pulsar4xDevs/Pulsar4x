@@ -376,28 +376,28 @@ internal sealed partial class GroundModel3D
 
     // ----- what goes inside -----
 
-    /// <summary>A bench along the side of the hull, whose sitters look inwards: a seat with a back and belts for each of them.</summary>
-    public static GroundModel3D MakeBench(Vector3 size, int seats, int left)
+    /// <summary>A bench along the side of the hull with a soldier on each of its seats, who looks inwards. Their legs are in the room of it.</summary>
+    /// <param name="personM">How tall they are.</param>
+    public static GroundModel3D MakeBench(Vector3 size, int seats, int left, float personM)
     {
         var half = size / 2;
-        float pan = -half.Z + 0.44f * size.Z, each = size.X / seats, wall = left * half.Y, front = -left * half.Y;
+        var pose = PoseOf(null);
+        float person = personM / SoldierM, each = size.X / seats, wall = left * half.Y, pan = -half.Z + (pose.HipM - ThighM) * person, front = wall - left * (0.07f + 0.55f * person), top = pan + 0.56f * person;
         var model = Fitting(half.Z);
         GroundModel3D Between(float x0, float x1, float y0, float y1, float z0, float z1, GroundPaint paint) => model.Box(new(x0, MathF.Min(y0, y1), z0), new(x1, MathF.Max(y0, y1), z1), paint);
-        Between(-half.X, half.X, wall, wall - left * 0.04f * size.Y, -half.Z, -half.Z + 0.94f * size.Z, GroundPaint.SideDark);
-        Between(-half.X, half.X, front, front + left * 0.08f * size.Y, pan - 0.08f, pan - 0.03f, GroundPaint.Metal);
+        Between(-half.X, half.X, wall, wall - left * 0.02f, -half.Z, top + 0.04f, GroundPaint.SideDark);
+        Between(-half.X, half.X, front, front + left * 0.04f, pan - 0.1f, pan - 0.05f, GroundPaint.Metal);
         for (int i = 0; i <= seats; i++)
         {
             float x = Math.Clamp(-half.X + i * each, -half.X + 0.02f, half.X - 0.02f);
-            Between(x - 0.02f, x + 0.02f, front + left * 0.02f, wall, -half.Z, pan - 0.03f, GroundPaint.Metal);
+            Between(x - 0.02f, x + 0.02f, front + left * 0.02f, wall, -half.Z, pan - 0.05f, GroundPaint.Metal);
         }
         for (int i = 0; i < seats; i++)
         {
-            float from = -half.X + (i + 0.06f) * each, to = -half.X + (i + 0.94f) * each, middle = (from + to) / 2, back = wall - left * 0.16f * size.Y;
-            Between(from, to, front, back, pan - 0.03f, pan + 0.05f, GroundPaint.Canvas);
-            Between(from, to, wall - left * 0.04f * size.Y, back, pan + 0.02f, half.Z - 0.22f * size.Z, GroundPaint.Canvas);
-            Between(middle - 0.28f * each, middle + 0.28f * each, wall - left * 0.04f * size.Y, back, half.Z - 0.19f * size.Z, half.Z, GroundPaint.Canvas);
-            foreach (int side in new[] { -1, 1 })
-                Between(middle + side * 0.2f * each - 0.02f, middle + side * 0.2f * each + 0.02f, back - left * 0.012f, back, pan + 0.05f, half.Z - 0.22f * size.Z, GroundPaint.Dark);
+            float from = -half.X + (i + 0.04f) * each, to = -half.X + (i + 0.96f) * each;
+            Between(from, to, front, wall - left * 0.07f, pan - 0.05f, pan, GroundPaint.Canvas);
+            Between(from, to, wall - left * 0.02f, wall - left * 0.07f, pan - 0.05f, top, GroundPaint.Canvas);
+            model.Person(new((from + to) / 2, wall - left * (0.07f + BackM * person), -half.Z + pose.HipM * person), -left * Vector3.UnitY, person, MathF.Min(1, 0.96f * each / (2 * ElbowM * person)), pose);
         }
         return model;
     }
