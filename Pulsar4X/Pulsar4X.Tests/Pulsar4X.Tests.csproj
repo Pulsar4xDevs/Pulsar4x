@@ -25,6 +25,9 @@
     <ProjectReference Include="..\Pulsar4X.Client.Host\Pulsar4X.Client.Host.csproj" />
     <!-- The headless playthrough script parser and runner. -->
     <ProjectReference Include="..\Pulsar4X.Playthrough\Pulsar4X.Playthrough.csproj" />
+    <!-- The browser bridge and the server program, driven over real HTTP and WebSockets. -->
+    <ProjectReference Include="..\Pulsar4X.Server.Web\Pulsar4X.Server.Web.csproj" />
+    <ProjectReference Include="..\Pulsar4X.Server.Host\Pulsar4X.Server.Host.csproj" />
     <!-- A tiny damage engine plugin (and the library it depends on) the plugin loader tests load for real. Built, not referenced; it is copied below. -->
     <ProjectReference Include="..\Pulsar4X.Tests.DamagePlugin\Pulsar4X.Tests.DamagePlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
