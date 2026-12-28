@@ -231,7 +231,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             // Wings, tails and what hangs under a wing are seen as what they are too, without the box that is shot at. That still has its tip.
             if (_gear && !shown.Target.IsPerson)
             {
-                _wrapped.UnionWith(Enumerable.Range(0, model.Plates.Count).Where(i => !model.Plates[i].Bulkhead && IsWrapper(BlockOf(shown, model.Plates[i]))));
+                var blocks = BlocksOf(shown, model);
+                _wrapped.UnionWith(Enumerable.Range(0, model.Plates.Count).Where(i => !model.Plates[i].Bulkhead && IsWrapper(blocks[i])));
                 if (_wrapped.Count > 0)
                     withGear = withGear with { Plates = withGear.Plates.Select((p, i) => _wrapped.Contains(i) ? p with { Bulkhead = true } : p).ToList() };
             }
@@ -258,7 +259,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
     List<ReplayModule3D> WithFigures(GroundDesignPreview shown, ReplayModel3D model, HashSet<string> gone)
     {
         var gear = shown.Gear.Where(g => !gone.Contains(g.SlotId)).ToList();
-        var side = _dressed && Flies(shown) ? _airColour : GroundPartPicture.PartColour;
+        bool flies = Flies(shown);
+        var side = _dressed && flies ? _airColour : GroundPartPicture.PartColour;
         void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at, bool camouflaged = false)
         {
             Vector3 low = new(float.MaxValue), high = new(float.MinValue);
@@ -268,7 +270,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Vector3 a = turn(f.A) + at, b = turn(f.B) + at, c = turn(f.C) + at;
                 var face = new XRayRenderer.ModuleTri(a, b, c, turn(f.Normal), GroundModel3D.Colour(f.Paint, side));
                 if (camouflaged && f.Paint == GroundPaint.Side)
-                    Camouflage(face, Flies(shown), faces);
+                    Camouflage(face, flies, faces);
                 else
                     faces.Add(face);
                 (low, high) = (Vector3.Min(low, Vector3.Min(a, Vector3.Min(b, c))), Vector3.Max(high, Vector3.Max(a, Vector3.Max(b, c))));

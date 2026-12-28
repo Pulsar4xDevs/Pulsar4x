@@ -37,8 +37,12 @@ public sealed partial class GroundDesignViewer
 
     static bool Flies(GroundDesignPreview shown) => shown.Parts.Values.Any(p => p.Lift != GroundLiftKind.None);
 
-    /// <summary>The block that a plate is of, by its name: the longest, for the name of a stub wing has that of a wing in it.</summary>
-    static string BlockOf(GroundDesignPreview shown, ReplayPlate3D plate) => shown.Blocks.Select(b => b.Name).Where(n => plate.Name.Contains(n + " ")).MaxBy(n => n.Length) ?? "";
+    /// <summary>The block that each plate of the model is of, by its name: the longest, for the name of a stub wing has that of a wing in it.</summary>
+    static List<string> BlocksOf(GroundDesignPreview shown, ReplayModel3D model)
+    {
+        var blocks = shown.Blocks.Select(b => (b.Name, InPlate: b.Name + " ")).OrderByDescending(b => b.Name.Length).ToList();
+        return model.Plates.Select(p => blocks.FirstOrDefault(b => p.Name.Contains(b.InPlate)).Name ?? "").ToList();
+    }
 
     /// <summary>A block that is only a box round a wing, a tail or what hangs from a pylon. The roots and blades of beating wings have names of their own.</summary>
     internal static bool IsWrapper(string block) => block is "fin" or "tailplane" or "tail boom" || block.StartsWith("pylon ") || block.StartsWith("wing ") && char.IsAsciiDigit(block[5]);
@@ -88,12 +92,13 @@ public sealed partial class GroundDesignViewer
     static GroundModel3D Skin(GroundDesignPreview shown, ReplayModel3D model, bool round)
     {
         var skin = GroundModel3D.Exterior();
+        var blocks = BlocksOf(shown, model);
         for (int i = 0; i < model.Plates.Count; i++)
         {
             var p = model.Plates[i];
             if (p.Bulkhead || p.Layer != 0 || shown.Plates[i].Open)
                 continue;
-            string block = BlockOf(shown, p);
+            string block = blocks[i];
             if (IsWrapper(block) || block.StartsWith("rotor blade ") || block.StartsWith("fan pod ") || block.StartsWith("fan duct ") || block.StartsWith("wing blade ") || round && IsRounded(block))
                 continue;
             skin.Faces.Add(new(V(model.Vertices[p.A]), V(model.Vertices[p.B]), V(model.Vertices[p.C]), V(p.Normal), block.StartsWith("frame ") ? GroundPaint.SideDark : GroundPaint.Side, false));
@@ -329,7 +334,7 @@ public sealed partial class GroundDesignViewer
 
         // The cab of a truck has windows, and what has a gun in it a cupola.
         var crew = Modules(shown, p => p.Kind == GroundComponentKind.Crew);
-        bool cab = turret != null && !guns.Any(g => InTurret(g.At)) && shown.Plates.Where((p, i) => BlockOf(shown, shown.Model.Plates[i]) == "turret").Select(p => p.SteelMm).DefaultIfEmpty(0).Max() < 12;
+        bool cab = turret != null && !guns.Any(g => InTurret(g.At)) && shown.Plates.Zip(BlocksOf(shown, shown.Model)).Where(p => p.Second == "turret").Select(p => p.First.SteelMm).DefaultIfEmpty(0).Max() < 12;
         if (cab)
             Windows(on, turret!);
         else
@@ -500,20 +505,22 @@ public sealed partial class GroundDesignViewer
             return;
         }
         var second = flies ? _airPatches : _patches;
-        Vector3[] corners = { face.A, face.B, face.C };
-        var height = corners.Select(Patches).ToArray();
-        foreach (bool patch in new[] { false, true })
+        // There are thousands of these: nothing here goes on the heap. A corner of a triangle taken off leaves four at most.
+        Span<Vector3> corners = stackalloc Vector3[] { face.A, face.B, face.C }, part = stackalloc Vector3[4];
+        Span<float> height = stackalloc float[] { Patches(face.A), Patches(face.B), Patches(face.C) };
+        for (int side = 0; side < 2; side++)
         {
-            var part = new List<Vector3>();
+            bool patch = side == 1;
+            int count = 0;
             for (int i = 0; i < 3; i++)
             {
                 int next = (i + 1) % 3;
                 if (height[i] > 0 == patch)
-                    part.Add(corners[i]);
+                    part[count++] = corners[i];
                 if (height[i] > 0 != height[next] > 0)
-                    part.Add(Vector3.Lerp(corners[i], corners[next], height[i] / (height[i] - height[next])));
+                    part[count++] = Vector3.Lerp(corners[i], corners[next], height[i] / (height[i] - height[next]));
             }
-            for (int i = 2; i < part.Count; i++)
+            for (int i = 2; i < count; i++)
                 into.Add(face with { A = part[0], B = part[i - 1], C = part[i], Colour = patch ? second : face.Colour });
         }
     }
