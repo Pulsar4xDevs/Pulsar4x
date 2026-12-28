@@ -22,7 +22,7 @@ internal static class BrowserView
             or GameEventType.SmFactionOverviews => null,
         GameEventType.FactionChanged when e.Faction is { } f => e with
         {
-            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null!, AssetsValuation = null },
+            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), AssetsValuation = null },   // the event-halt toggles are kept
         },
         _ => e with
         {
@@ -46,6 +46,8 @@ internal static class BrowserView
             or ColonyView or InfrastructureView or WorkforceView or ColonyNeedsView or ColonizableView
             or GeoSurveyView or GravSurveyView or JumpPointView or MineralDepositsView
             or KineticSalvoView or BeamView => view,
+        // Defence and the combat log: fire controls with their weapons and ordnance, and a ship's own log.
+        FireControlView or ShipLogView => view,
         StarView s => s with { TexturePath = null },
         ShipView s => s with
         {
@@ -54,7 +56,7 @@ internal static class BrowserView
             OfficerSlotsByComponent = Array.Empty<ShipBerthRow>(),
         },
         ProjectileView p => p with { BodyOutlineM = null, SectionSeamsM = null, ExternalParts = null },
-        ContactView c => c with { Spectrum = Array.Empty<SpectrumTriangle>(), BestSensor = null },
+        ContactView c => c,   // the contacts window shows its spectrum and the sensor that sees it best
         InstallationsView i => i with { Installations = i.Installations.Select(g => g with { Description = "" }).ToList() },
         ColonyPowerView p => p with
         {

@@ -7,6 +7,10 @@ import { SystemMap } from './map.js';
 import { OrderForm } from './orders.js';
 import * as panels from './panels.js';
 import { Wire } from './wire.js';
+import * as combat from './modules/combat.js';
+import * as diplomacy from './modules/diplomacy.js';
+import * as galaxyMap from './modules/galaxy-map.js';
+import * as ground from './modules/ground.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -286,6 +290,10 @@ const form = new OrderForm($('order-form'), galaxy, {
   send, startPick, stopPick, say,
   preview: (ship, body, options) => wire.request('previewMove', { ShipId: ship, BodyId: body, Options: options }),
 });
+
+// Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
+const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
+for (const module of [combat, ground, diplomacy, galaxyMap]) module.install(windowContext);
 
 // ---- The clock bar ----
 
