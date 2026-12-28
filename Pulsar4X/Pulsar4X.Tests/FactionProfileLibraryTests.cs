@@ -510,6 +510,7 @@ public class FactionProfileLibraryTests
     public void ACustomHullRoundPartsOfOnesOwn_IsInTheNextCampaignToo()
     {
         var kit = OrdnanceTestKit.Quickstart();
+        GroundCombat.RetiredRoster.TeachAll(kit.Game);
         string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Hulls", LibraryEnabled = true });
         FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder);
         using var server = new EngineGameServer(kit.Game);
@@ -528,6 +529,7 @@ public class FactionProfileLibraryTests
         }));
 
         var next = OrdnanceTestKit.Quickstart();
+        GroundCombat.RetiredRoster.TeachAll(next.Game);
         FactionProfileLibrary.AttachAndApply(next.Game, next.Faction, _tempDir, folder);
         var again = next.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Own Hull");
         var (was, now) = (data.GroundDesigns[tank].CustomHull!, again.CustomHull!);

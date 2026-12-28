@@ -255,7 +255,7 @@ internal sealed class GroundUnitDesigner
     void StartFrom(GroundDesignView design, GroundForcesView forces)
     {
         var chassis = forces.Components.Where(c => c.Kind == GroundPartKind.Hull).Select(c => c.Id).ToHashSet();
-        Start(design.Species, design.Flies, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull);
+        Start(design.Species, design.Flies, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull, forces);
         _fittings = design.Fittings.ToDictionary(f => f.Key, f => new Dictionary<string, double>(f.Value));
         _from = design.Id;
         // One's own is overwritten under its name. A stock one is the start of a new design.
@@ -263,9 +263,9 @@ internal sealed class GroundUnitDesigner
     }
 
     void StartNew(string kind, GroundForcesView forces)
-        => Start(kind != "Soldier" ? "" : Soldier ? _species! : forces.Species.FirstOrDefault().Id ?? "", kind == "Aircraft", Array.Empty<string>(), null);
+        => Start(kind != "Soldier" ? "" : Soldier ? _species! : forces.Species.FirstOrDefault().Id ?? "", kind == "Aircraft", Array.Empty<string>(), null, forces);
 
-    void Start(string species, bool flies, IEnumerable<string> parts, GroundCustomHullSpec? hull)
+    void Start(string species, bool flies, IEnumerable<string> parts, GroundCustomHullSpec? hull, GroundForcesView forces)
     {
         (_species, _flies, _parts, _name, _saved, _from, _inspect) = (species, flies, parts.ToList(), "", "", "", "");
         _ammoPicked.Clear();
@@ -273,7 +273,7 @@ internal sealed class GroundUnitDesigner
         if (Soldier)
             _hull.StartWithout();
         else
-            _hull.Start(hull, flies);
+            _hull.Start(hull, flies, forces);
         if (Categories.All(c => c.Title != _category))
             _category = AllParts;
     }
@@ -378,13 +378,13 @@ internal sealed class GroundUnitDesigner
             {
                 if (design.Yours)
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-                if (ImGui.Selectable($"{design.Name}###ground-unit-{design.Id}", design.Id == (_saved.Length > 0 ? _saved : _from)))
+                if (ImGui.Selectable($"{design.Name}{(design.Locked == "" ? "" : " (locked)")}###ground-unit-{design.Id}", design.Id == (_saved.Length > 0 ? _saved : _from)))
                     StartFrom(design, forces);
                 if (design.Yours)
                     ImGui.PopStyleColor();
                 ItemDrawn?.Invoke("unit-" + design.Id);
                 if (ImGui.IsItemHovered())
-                    PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\n{(design.Yours ? "Click to change it, or to start a new design from it under another name." : "Click to start a new design from a copy of it.")}");
+                    PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\n{(design.Locked == "" ? "" : design.Locked + "\n")}{(design.Yours ? "Click to change it, or to start a new design from it under another name." : "Click to start a new design from a copy of it.")}");
                 if (design.Yours && ImGui.BeginPopupContextItem())
                 {
                     if (ImGui.MenuItem("Delete##" + design.Id))
@@ -661,7 +661,7 @@ internal sealed class GroundUnitDesigner
             if (property.Toggle)
             {
                 bool on = value != 0;
-                if (ImGui.Checkbox($"{property.Name}##fitting-{property.Id}", ref on))
+                if (GroundLocks.Toggle($"{property.Name}##fitting-{property.Id}", property, ref on))
                     now = on ? 1 : 0;
                 ItemDrawn?.Invoke("fitting-" + property.Id);
                 Kit.Tip(property.Description);
@@ -672,7 +672,7 @@ internal sealed class GroundUnitDesigner
                 Kit.Tip(property.Description);
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
                 int chosen = (int)value;
-                if (ImGui.Combo("##fitting-" + property.Id, ref chosen, property.Options.ToArray(), property.Options.Count))
+                if (GroundLocks.Choice("##fitting-" + property.Id, property, ref chosen))
                     now = chosen;
                 ItemDrawn?.Invoke("fitting-" + property.Id);
             }
@@ -689,6 +689,7 @@ internal sealed class GroundUnitDesigner
                     now = Math.Clamp(Math.Round(property.Min + Math.Round((slides - property.Min) / property.Step) * property.Step, 6), property.Min, property.Max);
                 ItemDrawn?.Invoke("fitting-" + property.Id);
             }
+            GroundLocks.Note(property, now);
             if (now != value)
                 SetFitting(part.Id, property, now);
         }

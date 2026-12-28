@@ -241,6 +241,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### DestructionPercentIsAFraction fails on the sphere hull
+
+Seen 2026-12-29, job ground-tech-tree. `ComponentShapeTests.DestructionPercentIsAFraction`: the hit points to kill of the `hull-sphere` template are `Max(1, Floor([Mass] / 1000))`, which gives 4, and the test wants a share from 0 to 1. That job did not touch the template or the test; not run on the commit before.
+
 
 ### The Dune Reserve leaves for an attack before it reaches the test battle
 

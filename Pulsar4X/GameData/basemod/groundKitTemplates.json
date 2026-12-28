@@ -7,7 +7,7 @@
       "Kind": "Weapon",
       "Description": "A barrel and propellant: rifles and machine guns, autocannons, anti-tank guns, tank cannon and howitzers. What it weighs and how hard it kicks decide whether a soldier can carry it or a vehicle has to.",
       "Properties": [
-        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true },
+        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true, "Gates": [ { "Over": 20, "NeedsTech": "tech-heavy-ordnance" }, { "Over": 57, "NeedsTech": "tech-heavy-ordnance", "NeedsTechLevel": 2 } ] },
         { "Id": "BarrelCalibres", "Name": "Barrel length", "Unit": "calibres", "Description": "In widths of the bore. A longer barrel makes more of a large charge and shoots straighter, and weighs more.", "Min": 12, "Max": 100, "Step": 1, "Default": 85 },
         { "Id": "ChargeRatio", "Name": "Propellant charge", "Unit": "of the shot's weight", "Description": "Propellant against the weight of a full-calibre shot. More is faster, kicks harder and makes heavier cartridges.", "Min": 0.05, "Max": 0.8, "Step": 0.01, "Default": 0.4 },
         { "Id": "Loading", "Name": "Loading", "Description": "By hand is lightest. A self-loading or fully automatic gun has a mechanism that weighs more the heavier its cartridges and the faster it fires: for a large gun, an autoloader.", "Default": 1, "Options": [ "By hand", "Self-loading", "Fully automatic" ] },
@@ -223,6 +223,7 @@
       "Name": "Energy Weapon",
       "Kind": "Weapon",
       "Description": "A pulsed laser, from a rifle with a power pack to a cannon on a tank. It hits at once and has no recoil, but air takes something out of the beam and smoke takes a lot.",
+      "NeedsTech": "tech-early-directed-energy",
       "Properties": [
         { "Id": "PulseKJ", "Name": "Pulse energy", "Unit": "kJ", "Description": "What leaves the lens in one pulse. Capacitors, laser and cooling all grow with it.", "Min": 10, "Max": 20000, "Step": 10, "Default": 100, "Log": true },
         { "Id": "PulseMs", "Name": "Pulse length", "Unit": "ms", "Description": "A shorter pulse is more intense.", "Min": 1, "Max": 50, "Step": 1, "Default": 10 },
@@ -310,6 +311,7 @@
       "Name": "Railgun",
       "Kind": "Weapon",
       "Description": "Two rails, a large current and a dart: faster than any propellant can drive it, and so far through armour. Capacitors, cooling and rails that hold together make it heavy.",
+      "NeedsTech": "tech-rail-launchers",
       "Properties": [
         { "Id": "BoreMm", "Name": "Bore", "Unit": "mm", "Description": "Between the rails. The dart is half as thick.", "Min": 4, "Max": 90, "Step": 0.5, "Default": 40, "Log": true },
         { "Id": "DartBores", "Name": "Dart length", "Unit": "bores", "Description": "A longer dart is heavier and goes through more, and needs more force behind it.", "Min": 2, "Max": 12, "Step": 0.5, "Default": 5 },
@@ -478,6 +480,7 @@
       "Name": "Gas Turbine",
       "Kind": "Engine",
       "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs air, unless it carries oxygen of its own.",
+      "NeedsTech": "tech-precision-manufacturing",
       "Properties": [
         { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
         { "Id": "ExchangerPercent", "Name": "Heat exchanger", "Unit": "%", "Description": "Warms the air it takes in with its exhaust. A full one saves 30 % of the fuel, and is heavy and bulky.", "Min": 0, "Max": 100, "Step": 5, "Default": 0 },
@@ -546,8 +549,9 @@
       "Name": "Electric Drive",
       "Kind": "Engine",
       "Description": "Electric motors with a fuel cell, which goes further on the same fuel than anything that burns it, or with a micro-reactor, which needs neither fuel nor air and fills the engine room of a tank.",
+      "NeedsTech": "tech-fuel-cells",
       "Properties": [
-        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ] },
+        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ], "Gates": [ { "Option": 1, "NeedsTech": "tech-early-nuclear-power" } ] },
         { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
         { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks of a fuel cell hold when full. It counts in the weight and size of the engine. A micro-reactor has none.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
         { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "For a fuel cell: it runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
@@ -615,6 +619,7 @@
       "Name": "Aircraft and Anti-Aircraft Cannon",
       "Kind": "Weapon",
       "Description": "A fast cannon with one barrel or several: in the nose of an aircraft against the ground or against other aircraft, or on a high-angle mount that a vehicle carries.",
+      "NeedsTech": "tech-heavy-ordnance",
       "Properties": [
         {"Id": "Mount", "Name": "Mount", "Description": "What it is for. In an aircraft it shoots at the ground, or only at other aircraft. The anti-aircraft mount is for a vehicle: it is heavy, and shoots at aircraft and at the ground.", "Default": 0, "Options": ["Aircraft, at the ground", "Aircraft, at aircraft", "Anti-aircraft, on a vehicle"]},
         {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. Larger shells do more and reach further. Weight grows fast with it.", "Min": 20, "Max": 57, "Step": 1, "Default": 30},
@@ -736,11 +741,12 @@
       "Name": "Guided Missile",
       "Kind": "Weapon",
       "Description": "A missile with a shaped charge for tanks and bunkers. A light one is fired by a soldier; a heavier one, or one with several tubes, needs a vehicle.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 60, "Max": 200, "Step": 5, "Default": 100},
         {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 500, "Max": 6000, "Step": 100, "Default": 2500},
         {"Id": "PerMinute", "Name": "Rate of fire", "Unit": "a minute", "Description": "Aimed missiles in a minute of a fight, kept up for the whole of it.", "Min": 0.05, "Max": 1.5, "Step": 0.05, "Default": 0.2},
-        {"Id": "Guidance", "Name": "Guidance", "Description": "A homing seeker hits closer to where it was aimed. It adds a tenth to the weight of the missile.", "Default": 1, "Options": ["Command", "Homing"]},
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A homing seeker hits closer to where it was aimed. It adds a tenth to the weight of the missile.", "Default": 1, "Options": ["Command", "Homing"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance", "NeedsTechLevel": 2 } ]},
         {"Id": "OnVehicle", "Name": "For a vehicle", "Description": "A mount for a vehicle even when a soldier could carry it. It takes heavier missiles and fires faster.", "Default": 0, "Toggle": true},
         {"Id": "Tubes", "Name": "Tubes", "Unit": "", "Description": "For a vehicle: more of them fire faster, and weigh more.", "Min": 1, "Max": 6, "Step": 1, "Default": 1},
         {"Id": "InPack", "Name": "Missiles in a pack", "Unit": "", "Description": "How many go in one pack or box.", "Min": 1, "Max": 8, "Step": 1, "Default": 3}
@@ -822,6 +828,7 @@
       "Name": "Air-to-Ground Missile",
       "Kind": "Weapon",
       "Description": "Missiles under an aircraft that dive on the roofs of vehicles.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 90, "Max": 300, "Step": 5, "Default": 150},
         {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 1500, "Max": 12000, "Step": 250, "Default": 4000},
@@ -874,11 +881,12 @@
       "Name": "Anti-Aircraft Missile",
       "Kind": "Weapon",
       "Description": "A missile that homes on aircraft, from a launcher on a vehicle or from under the wings of a fighter.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "Mount", "Name": "Mount", "Description": "A launcher stands on a vehicle and guards the troops round it. A rack hangs under an aircraft and is for other aircraft only.", "Default": 0, "Options": ["Launcher on a vehicle", "Rack under an aircraft"]},
         {"Id": "MissileKg", "Name": "Missile weight", "Unit": "kg", "Description": "A heavier missile flies further.", "Min": 10, "Max": 400, "Step": 5, "Default": 95, "Log": true},
         {"Id": "WarheadPercent", "Name": "Warhead", "Unit": "%", "Description": "Of the weight of the missile. A larger one needs to come less close to hit, and leaves less for propellant.", "Min": 10, "Max": 45, "Step": 1, "Default": 25},
-        {"Id": "Seeker", "Name": "Seeker", "Description": "An advanced one hits a third more often. It costs precision parts.", "Default": 0, "Options": ["Plain", "Advanced"]},
+        {"Id": "Seeker", "Name": "Seeker", "Description": "An advanced one hits a third more often. It costs precision parts.", "Default": 0, "Options": ["Plain", "Advanced"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance", "NeedsTechLevel": 2 } ]},
         {"Id": "Salvo", "Name": "Missiles at a time", "Unit": "", "Description": "How many it fires at each aircraft in reach.", "Min": 1, "Max": 4, "Step": 1, "Default": 2}
       ],
       "Formulas": {
@@ -949,11 +957,12 @@
       "Name": "Bombs",
       "Kind": "Weapon",
       "Description": "Bombs under an aircraft, with the rack that holds them.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
-        {"Id": "BombKg", "Name": "Bomb weight", "Unit": "kg", "Description": "Of each. Its blast and its fragments reach further the heavier it is.", "Min": 25, "Max": 1000, "Step": 25, "Default": 125, "Log": true},
+        {"Id": "BombKg", "Name": "Bomb weight", "Unit": "kg", "Description": "Of each. Its blast and its fragments reach further the heavier it is.", "Min": 25, "Max": 1000, "Step": 25, "Default": 125, "Log": true, "Gates": [ { "Over": 250, "NeedsTech": "tech-high-explosives" } ]},
         {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight. More is blast, which gets at those who are dug in; less leaves a thick case that breaks into more fragments.", "Min": 20, "Max": 65, "Step": 5, "Default": 40},
         {"Id": "PerAttack", "Name": "Bombs in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. A larger rack weighs more.", "Min": 1, "Max": 12, "Step": 1, "Default": 4},
-        {"Id": "Guidance", "Name": "Guidance", "Description": "A guidance kit weighs a tenth of the bomb and lands it within a few metres. It costs precision parts.", "Default": 0, "Options": ["None", "Guided"]}
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A guidance kit weighs a tenth of the bomb and lands it within a few metres. It costs precision parts.", "Default": 0, "Options": ["None", "Guided"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance" } ]}
       ],
       "Formulas": {
         "Third": "Pow(BombKg / 125, 0.3333)",
@@ -1023,8 +1032,9 @@
       "Name": "Rocket Pod",
       "Kind": "Weapon",
       "Description": "Unguided rockets under an aircraft: many at once, spread over the target.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
-        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "Larger rockets burst harder, and fewer go in a pod.", "Min": 40, "Max": 130, "Step": 5, "Default": 70},
+        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "Larger rockets burst harder, and fewer go in a pod.", "Min": 40, "Max": 130, "Step": 5, "Default": 70, "Gates": [ { "Over": 80, "NeedsTech": "tech-high-explosives" } ]},
         {"Id": "PerAttack", "Name": "Rockets in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. More tubes weigh more.", "Min": 2, "Max": 120, "Step": 2, "Default": 38, "Log": true},
         {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight of the warhead. More is blast; less leaves a thicker case for fragments.", "Min": 20, "Max": 60, "Step": 5, "Default": 40}
       ],
@@ -1085,6 +1095,7 @@
       "Name": "Jet Engine",
       "Kind": "Engine",
       "Description": "A jet for aircraft with wings: fast and thirsty. It needs oxygen in the air.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
         {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "An aircraft with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 5, "Max": 200, "Step": 1, "Default": 40, "Log": true},
         {"Id": "BypassPercent", "Name": "Bypass", "Unit": "%", "Description": "Air led round the core. A wide fan burns up to a third less, and is heavier and larger.", "Min": 0, "Max": 100, "Step": 5, "Default": 0},
@@ -1140,6 +1151,7 @@
       "Name": "Turboshaft Engine",
       "Kind": "Engine",
       "Description": "A turbine that drives the rotors of a helicopter. It needs oxygen in the air.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
         {"Id": "ShaftKw", "Name": "Power", "Unit": "kW", "Description": "A helicopter with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 150, "Max": 8000, "Step": 50, "Default": 1200, "Log": true},
         {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 700, "Log": true},
@@ -1191,6 +1203,7 @@
       "Name": "Rocket Engine",
       "Kind": "Engine",
       "Description": "Propellant tanks and pumps for lift thrusters. It needs no air and flies anywhere, not far, and best where gravity is low.",
+      "NeedsTech": "tech-conventional-engine",
       "Properties": [
         {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "What it can feed to the thrusters. It has to hold up all of the aircraft; with too little it is slower, or does not get off the ground.", "Min": 15, "Max": 600, "Step": 5, "Default": 120, "Log": true},
         {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 5000, "Log": true},
@@ -1556,7 +1569,7 @@
       "Description": "What a unit looks through.",
       "Properties": [
         {"Id": "AperturePercent", "Name": "Aperture", "Unit": "%", "Description": "A larger lens or antenna sees further, and weighs more.", "Min": 50, "Max": 200, "Step": 5, "Default": 100},
-        {"Id": "Thermal", "Name": "Thermal channel", "Description": "Sees through more than half of ordinary smoke, though not through smoke that hides heat. It weighs a third more, and at least 2 kg.", "Toggle": true, "Default": 0}
+        {"Id": "Thermal", "Name": "Thermal channel", "Description": "Sees through more than half of ordinary smoke, though not through smoke that hides heat. It weighs a third more, and at least 2 kg.", "Toggle": true, "Default": 0, "Gates": [ { "NeedsTech": "tech-detector-insb" } ]}
       ],
       "Formulas": {
         "Size": "AperturePercent / 100",
@@ -1697,7 +1710,7 @@
       "Description": "What a jet engine blows out of at the rear of an aircraft with wings. A gas turbine can too, with less thrust than a propeller would make of it.",
       "Properties": [
         {"Id": "WidthPercent", "Name": "Nozzle width", "Unit": "%", "Description": "A wide nozzle gives more thrust and burns less, and the aircraft is slower. A narrow one is fast and thirsty.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
-        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true}
+        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true, "Gates": [ { "NeedsTech": "tech-atmospheric-flight", "NeedsTechLevel": 2 } ]}
       ],
       "Formulas": {
         "Wide": "WidthPercent / 100",

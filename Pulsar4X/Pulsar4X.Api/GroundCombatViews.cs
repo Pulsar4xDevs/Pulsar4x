@@ -33,8 +33,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     /// <summary>What can be set on a component once it is in a design (<see cref="GroundComponentView.Fitting"/>).</summary>
     public IReadOnlyList<GroundKitTemplateView> Fittings { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
-    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
-    public IReadOnlyList<(string Id, string Name)> HullMaterials { get; init; } = Array.Empty<(string, string)>();
+    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of, and why the faction cannot make it yet: the research that it lacks, empty when it can.</summary>
+    public IReadOnlyList<(string Id, string Name, string Locked)> HullMaterials { get; init; } = Array.Empty<(string, string, string)>();
     /// <summary>The planets and moons that a design can be looked at for: the faction's homeworld first, then its other worlds, the standard ones, and the rest that it knows.</summary>
     public IReadOnlyList<GroundWorldView> Worlds { get; init; } = Array.Empty<GroundWorldView>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
@@ -187,12 +187,26 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
     /// <summary>What the slider for the number of it is called, and what it says; empty for none.</summary>
     public string CountName { get; init; } = "";
     public string CountText { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.Locked"/>, for all that is made from it.</summary>
+    public string Locked { get; init; } = "";
 }
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
 /// <param name="Toggle">It is off (0) or on (1).</param>
 /// <param name="Log">Equal steps of the slider multiply the value.</param>
-public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options);
+public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options)
+{
+    /// <summary>The values that the faction cannot set yet, those that ask for most first.</summary>
+    public IReadOnlyList<GroundKitLockView> Locks { get; init; } = Array.Empty<GroundKitLockView>();
+
+    /// <summary>Why the faction cannot set this value yet; empty when it can.</summary>
+    public string LockedAt(double value) => Locks.FirstOrDefault(l => l.Option is { } option ? value == option : value > l.Over)?.Reason ?? "";
+}
+
+/// <param name="Over">The values above this are locked.</param>
+/// <param name="Option">For a choice: only this one is.</param>
+/// <param name="Reason">"Calibre over 57 mm: Requires Heavy Ordnance (level 2)".</param>
+public sealed record GroundKitLockView(double Over, int? Option, string Reason);
 
 public sealed record GroundKitPresetView(string Name, IReadOnlyDictionary<string, double> Values);
 
@@ -274,6 +288,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public int Seats { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
+    /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
+    public string Locked { get; init; } = "";
 }
 
 /// <summary>How one kind of mobility fares over the ground in a fight.</summary>
@@ -502,6 +518,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
     /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
     public bool Flies { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Locked"/>, for any unit in it.</summary>
+    public string Locked { get; init; } = "";
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>

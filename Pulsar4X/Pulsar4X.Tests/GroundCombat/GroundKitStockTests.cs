@@ -40,6 +40,7 @@ public class GroundKitStockTests
         RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
+        RetiredRoster.TeachAll(created.game);
         _start = Save(created.game);
     }
 

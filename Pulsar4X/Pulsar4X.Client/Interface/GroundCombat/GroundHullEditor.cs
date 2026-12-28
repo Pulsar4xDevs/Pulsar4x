@@ -48,13 +48,16 @@ internal sealed class GroundHullEditor
 
     /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
-    public void Start(GroundCustomHullSpec? hull, bool flies)
+    public void Start(GroundCustomHullSpec? hull, bool flies, GroundForcesView forces)
     {
         (On, Spec, _picked, Outside, Made) = (true, hull ?? new(), "", "", null);
-        if (hull != null || !flies)
+        if (hull != null)
             return;
-        Spec = Spec with { Material = "steel" };
-        Armour(0);
+        // Plain steel is open to everybody, and in games from before there was aluminium.
+        string best = flies ? "aluminium" : Spec.Material;
+        Spec = Spec with { Material = forces.HullMaterials.Any(m => m.Id == best && m.Locked == "") ? best : "steel" };
+        if (flies)
+            Armour(0);
     }
 
     /// <summary>What the engine made of it. The places of parts that were taken out go.</summary>
@@ -150,9 +153,19 @@ internal sealed class GroundHullEditor
 
     public void ArmourSliders(GroundForcesView forces)
     {
-        int material = Math.Max(0, forces.HullMaterials.ToList().FindIndex(m => m.Id == Spec.Material));
-        if (Kit.Segmented("hull-material", ref material, forces.HullMaterials.Select(m => char.ToUpperInvariant(m.Name[0]) + m.Name[1..]).ToArray()))
-            Spec = Spec with { Material = forces.HullMaterials[material].Id };
+        static string Named(string material) => char.ToUpperInvariant(material[0]) + material[1..];
+        foreach (var (id, name, locked) in forces.HullMaterials)
+        {
+            if (id != forces.HullMaterials[0].Id)
+                Kit.SameLineIfFits(120);
+            if (Kit.Chip(Named(name) + (locked == "" ? "" : " (locked)") + "##hull-material-" + id, id == Spec.Material, colour: locked == "" ? null : Kit.Warning) && locked == "")
+                Spec = Spec with { Material = id };
+            GroundUnitDesigner.ItemDrawn?.Invoke("material-" + id);
+            Kit.Tip(locked);
+        }
+        foreach (var lacks in forces.HullMaterials.Where(m => m.Locked != "").GroupBy(m => m.Locked))
+            Kit.Wrapped($"{string.Join(", ", lacks.Select(m => Named(m.Name)))}: {lacks.Key}", lacks.Any(m => m.Id == Spec.Material) ? Kit.Warning : Kit.Muted, Kit.SmallPx);
+        ImGui.Spacing();
         for (int i = 0; i < _armours.Length; i++)
         {
             if (i > 0)

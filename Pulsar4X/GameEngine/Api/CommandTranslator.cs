@@ -4339,6 +4339,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"{flies.Name} has aircraft: it is raised at an airfield, not with an army.");
             if (groups.Keys.Select(id => GroundDesigner.WhyNotRaise(data.GroundGroups[id], data)).FirstOrDefault(p => p != null) is { } unfit)
                 return CommandResult.Reject(unfit);
+            if (groups.Keys.Select(id => GroundDesigner.NotResearched(data.GroundGroups[id], _game, faction.Id)).FirstOrDefault(r => r != null) is { } locked)
+                return CommandResult.Reject(locked);
             if (groups.Count == 0)
                 return CommandResult.Reject("The army needs at least one group.");
             int most = rules.Clash!.MostGroupsPerSide;

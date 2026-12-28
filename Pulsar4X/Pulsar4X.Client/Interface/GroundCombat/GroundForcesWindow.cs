@@ -26,7 +26,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Globe, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Rocket };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
-    /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
+    /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have, and what waits for research, is left out.</summary>
     static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
@@ -556,8 +556,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             return;
         }
         if (_groups.Count == 0)
-            foreach (var (design, count) in _firstForce)
-                _groups[design] = count;
+            foreach (var design in forces.GroupDesigns.Where(d => d.Locked == ""))
+                _groups[design.Id] = _firstForce.GetValueOrDefault(design.Id);
         // One that was picked and then deleted is not in the list to be taken out again.
         foreach (var gone in forces.GroupDesigns.Where(d => d.Deleted))
             _groups[gone.Id] = 0;
@@ -579,11 +579,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Eyebrow("Its formations");
         foreach (var formation in forces.Formations)
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
-                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most);
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most,
+                forces.GroupDesigns.FirstOrDefault(d => d.Locked != "" && formation.AllGroups.GetValueOrDefault(d.Id) > 0)?.Locked ?? "");
         Kit.Eyebrow("Its other groups");
         foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted && !d.Flies))
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
-                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most);
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most, design.Locked);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
             _view = View.Formations;
 
@@ -618,15 +619,20 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     }
 
     /// <summary>One group or formation there is, and how many of it the army has.</summary>
-    static void Choose(Dictionary<string, int> counts, string id, string name, string text, int most)
+    /// <param name="locked">The research that it waits for: then the army has none of it. Empty for none.</param>
+    static void Choose(Dictionary<string, int> counts, string id, string name, string text, int most, string locked)
     {
-        int count = counts.GetValueOrDefault(id);
-        Kit.Stepper("raise-" + id, ref count, 0, most);
+        int count = locked == "" ? counts.GetValueOrDefault(id) : 0;
+        ImGui.BeginDisabled(locked != "");
+        Kit.Stepper("raise-" + id, ref count, 0, locked == "" ? most : 0);
+        ImGui.EndDisabled();
         counts[id] = count;
         ImGui.SameLine(0, 12);
         ImGui.BeginGroup();
         Kit.Label(name, count > 0 ? Kit.Text : Kit.Muted);
         Kit.Wrapped(text, Kit.Faint, Kit.SmallPx);
+        if (locked != "")
+            Kit.Wrapped(locked, Kit.Warning, Kit.SmallPx);
         ImGui.EndGroup();
     }
 

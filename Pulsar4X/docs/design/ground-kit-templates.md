@@ -182,7 +182,7 @@ Not built:
 - Thin air does not weaken an engine; it runs or it does not.
 - A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
 - Batteries: the trucks bring kilograms of fuel, and nothing recharges.
-- No template needs research, and the kit designer has no way to say so. A part of the unit designer has one: [`NeedsTech`](#a-part-that-needs-research).
+- Ammunition needs no research of its own: see [What needs research](#what-needs-research) for the rest.
 - Several engines and several propellers share the power evenly. Nothing says which engine turns which propeller.
 
 ## The stock weapons and engines
@@ -272,10 +272,40 @@ blocks that are shot at.
 figures in every look, but the pointer still meets them and names their armour. A wing is seen as swept if its name says so (`IsSwept`). From outside, in its paint, an aircraft also has a round body with a canopy, jet intakes and housings, and a
 vehicle has hatches, a mantlet, fenders or mudguards, lights, exhaust pipes and the like, where its blocks and parts leave room. Optics of an aircraft are in a ball under its chin.
 
-### A part that needs research
+### What needs research
 
-`NeedsTech` of a component names the tech without which a faction cannot save a design that has it (`GroundTech.Lacks`). The designer shows the part as locked, with the tech. A sandbox start has every tech, and the Space Master needs none.
-Only the ornithopter wings have one: **Flapping-wing Flight** (`tech-flapping-flight`), which comes with Ceramic Armour, after Composite Materials and Composite Armour.
+A tech, at a level (1 when nothing is said), can be asked for by four things in the mod data. `GroundTech` checks them all, and says "Requires Heavy Ordnance (level 2)".
+
+| Where | Field | For |
+|---|---|---|
+| component | `NeedsTech`, `NeedsTechLevel` | the part itself |
+| kit template or fitting | `NeedsTech`, `NeedsTechLevel` | everything made from it |
+| a property of either | `Gates`: `Over` or `Option`, `NeedsTech`, `NeedsTechLevel` | values above `Over`, or one option of a choice; a switch that is on is above 0 |
+| `CustomHull` of the rules | `MaterialTechs` | a hull of that material |
+
+A stock gun or engine is locked by its own `TemplateValues`, so it carries no mark of its own. What is set on a unit counts too, such as an afterburner.
+
+| Tech | Opens |
+|---|---|
+| none | guns up to 20 mm, combustion engines, wheels and axles, hulls of steel and aluminium |
+| Heavy Ordnance | 1: guns over 20 mm, rapid cannon, tracks. 2: guns over 57 mm |
+| Atmospheric Flight | 1: wings, rotors, propellers, turboshaft, jet engine and exhaust, bomb rack, rocket pod. 2: afterburner |
+| Vectored Lift, Flapping-wing Flight (after Atmospheric Flight) | ducted-fan pods; ornithopter wings |
+| Precision Manufacturing | gas turbine; leads to Legged Locomotion, which opens walker legs |
+| Guidance Tech | 1: guided, air-to-ground and anti-air missiles, guided bombs. 2: homing guidance and the advanced seeker |
+| High Explosives | bombs over 250 kg, rockets over 80 mm |
+| Directed Energy, Rail Launchers | energy weapon (also the stock laser rifle); railgun |
+| Coherent Processing | air search radar |
+| InSb Detectors | thermal channel |
+| Chemical Rocketry | rocket turbopump, lift thruster |
+| Fuel Cells, Nuclear Power | electric drive; its micro-reactor |
+| Armour Steel, Composite Armour, Ceramic Armour | hulls of armour steel and hard steel; carbon fibre; ceramic |
+
+- **Who is stopped.** A faction cannot save such a kit or unit, nor raise a group that has one, even when armies are free. The Space Master can do all of it, and a faction that starts with every tech has each at the level that ground kit asks for (`GroundTech.LearnAll`).
+- **Who knows what at the start.** The Early Tech player has riflemen and the steel supply truck. The Earth blocs of both starts and the Warp Tech player have Armour Steel, Heavy Ordnance 2, Atmospheric Flight 1 and Guidance Tech 1: tanks, carriers, howitzers and both jets, but not the anti-air vehicle, whose radar needs Coherent Processing.
+- **A wrong tech** is an error when the mods load (`ModDataReferences`): an unknown id, a level that the tech does not have, or a material that hulls cannot be made of.
+- **An old save** keeps the templates, stock parts and hull rules it was saved with, so nothing more is locked in it.
+- What a hull is made of does not change what an army costs.
 
 ## Technology for the rest
 
@@ -285,7 +315,8 @@ What nobody designs gets better with research: `Techs` of a component names a te
 |---|---|---|
 | Field Medicine | medical kit, field hospital | + 20 % people looked after |
 | Field Repair | field toolkit, recovery rig | + 20 % vehicles looked after |
-| Battlefield Optics | field glasses, and all of `fitting-optics` | + 10 % of what they add to plain eyes |
+| Battlefield Optics | field glasses, and all of `fitting-optics` but the radar | + 10 % of what they add to plain eyes |
+| Coherent Processing (there before) | air search radar | + 10 % of what it adds to plain eyes |
 | Battlefield Smoke | smoke grenades and dischargers | + 15 % smoke |
 | High Explosives (there before) | breaching kit | + 6 % charge |
 | Crew Drill | crew member | + 4 % aimed fire |

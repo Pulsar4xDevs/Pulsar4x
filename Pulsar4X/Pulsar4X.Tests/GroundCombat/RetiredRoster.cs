@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 
@@ -55,6 +57,19 @@ static class RetiredRoster
             .Concat(new[] { "fighter-cannon-30mm", "air-to-air-missile-rack", "rocket-turbopump", "shell-box-30mm-he", "shell-box-30mm-ap" })),
         ("lift-scout", "Lift scout", Skin, Times(2, "crewman").Concat(Times(4, "lift-thruster")).Concat(new[] { "rocket-turbopump", "recon-camera-suite" })),
     };
+
+    /// <summary>Every faction of a game can build all ground kit: for tests that are not about research.</summary>
+    public static void TeachAll(Game game)
+    {
+        foreach (var faction in game.Factions.Values)
+            if (faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                foreach (var need in GroundTech.AllNeeds(game.StartingGameData))
+                {
+                    info.Data.Unlock(need.Tech);
+                    while (info.Data.Techs[need.Tech].Level < need.Level)
+                        info.Data.IncrementTechLevel(need.Tech);
+                }
+    }
 
     public static IEnumerable<string> VehicleIds => Vehicles.Select(v => v.Id);
 

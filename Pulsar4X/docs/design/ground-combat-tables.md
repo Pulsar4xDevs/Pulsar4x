@@ -99,7 +99,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, in the
   tab *Test Fire*, also shows a shot in the picture.
 
-Every component is there for everyone; nothing needs research, though research makes some better. To add one, write a `GroundComponent` in the mod data. There are
+Some components need [research](ground-kit-templates.md#what-needs-research), and research makes others better. To add one, write a `GroundComponent` in the mod data. There are
 tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
 and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
 

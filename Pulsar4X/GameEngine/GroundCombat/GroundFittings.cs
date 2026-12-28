@@ -30,7 +30,7 @@ internal static class GroundFittings
         => data.GroundKitTemplates.GetValueOrDefault(part.Fitting != "" ? part.Fitting : part.Kind == GroundComponentKind.Engine ? part.Template : "");
 
     /// <summary>What is set for a property on the unit; when nothing is, what the component comes with: an engine has values of its own.</summary>
-    static double ValueOf(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
+    internal static double ValueOf(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
         => GroundKitDesigner.ValueOf(property, values?.ContainsKey(property.Id) == true ? values : part.TemplateValues);
 
     static bool AsItComes(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values) => ValueOf(part, property, values) == ValueOf(part, property, null);

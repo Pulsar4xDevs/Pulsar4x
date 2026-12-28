@@ -76,6 +76,7 @@ public partial class ArmyTests
             ColonySites.Place(colony, site.LatitudeDeg, site.LongitudeDeg);
             colony.Blob<NameDB>().SetName(blue.Id, name);
         }
+        RetiredRoster.TeachAll(game);
         return Save(game);
     }
 

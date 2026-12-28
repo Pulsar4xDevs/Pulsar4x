@@ -197,10 +197,19 @@ public static class GroundDesigner
     /// <summary>Legs that get less than this share of the pull that they need for a full pace do not get up at all.</summary>
     const double LeastLegPull = 0.5;
 
-    /// <summary>The first component that the faction has not learnt to make yet, in words, or null.</summary>
-    static string? NotResearched(GroundDesignBlueprint design, Game game, int factionId)
-        => design.PartsIn(game.StartingGameData).Select(p => (Part: p, Tech: GroundTech.Lacks(p, game, factionId))).FirstOrDefault(p => p.Tech != null) is { Tech: { } tech } locked
-            ? $"{locked.Part.Name} cannot be built yet: research {tech} first, or take them off." : null;
+    /// <summary>The first thing in a design that the faction has not learnt to make yet, in words, or null.</summary>
+    internal static string? NotResearched(GroundDesignBlueprint design, Game game, int factionId)
+    {
+        foreach (string id in design.Components.Distinct())
+            if (game.StartingGameData.GroundComponents.TryGetValue(id, out var part) && GroundTech.Lacks(part, design.Fittings?.GetValueOrDefault(id), game, factionId) is { } reason)
+                return $"{part.Name} cannot be built yet. {reason}.";
+        return design.CustomHull is { } hull && GroundTech.LacksForHull(hull.Spec.Material, game, factionId) is { } lacks
+            ? $"A hull of {GroundDesignPreview.MaterialName(hull.Spec.Material)} cannot be built yet. {lacks}." : null;
+    }
+
+    /// <summary>The same for a group: why none of it can be raised yet, or null.</summary>
+    internal static string? NotResearched(GroundGroupBlueprint group, Game game, int factionId)
+        => group.Members.Keys.Where(game.StartingGameData.GroundDesigns.ContainsKey).Select(m => NotResearched(game.StartingGameData.GroundDesigns[m], game, factionId)).FirstOrDefault(r => r != null);
 
     /// <summary>The group that was saved with a design, as long as it has nothing else in it; null when there is none.</summary>
     internal static GroundGroupBlueprint? GroupOf(GroundDesignBlueprint design, ModDataStore data)

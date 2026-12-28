@@ -152,7 +152,8 @@ public static class GroundKitDesigner
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
-            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
+            string problem = GroundTech.Lacks(template, p => ValueOf(p, spec.Values), game, factionId) is { } reason ? reason + "." : kit.Problem;
+            return new GroundKitStats(problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
@@ -213,7 +214,7 @@ public static class GroundKitDesigner
             // Ammunition of another weapon.
             : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template == "" && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) && (old == null || !IsOf(c.UniqueID, old.UniqueID)))
                 ? $"There is ground kit named {name} already. Give this one another name."
-                : kit.Problem;
+                : GroundTech.Lacks(template, p => ValueOf(p, spec.Values), game, factionId) is { } reason ? reason + "." : kit.Problem;
         if (problem != "")
             return null;
         // As they are while the old one is in the game data.
@@ -256,9 +257,10 @@ public static class GroundKitDesigner
         return null;
     }
 
-    internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
-        t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText };
+    internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t, Game game, int factionId) => new(t.UniqueID, t.Name, t.Kind, t.Description,
+        t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)
+            { Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Reason)).ToList() }).ToList(),
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.Lacks(t, game, factionId) ?? "" };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that

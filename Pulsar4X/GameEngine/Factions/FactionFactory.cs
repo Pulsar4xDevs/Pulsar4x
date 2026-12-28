@@ -283,6 +283,7 @@ namespace Pulsar4X.Factions
             UnlockAll(lockedTechs, info);
             foreach (var id in lockedTechs)
                 info.Data.IncrementTechLevel(id);
+            GroundCombat.GroundTech.LearnAll(info.Data, game.StartingGameData);
 
             ComponentDesigner.StartResearched = true;
             foreach (var id in blueprint.ComponentDesigns ?? new List<string>())

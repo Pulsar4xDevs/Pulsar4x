@@ -469,8 +469,12 @@ namespace Pulsar4X.Blueprints
         public double PullShare { get; set; } = 1;
         /// <summary>Running gear only: the full speed of its vehicle in a fight, against that of wheels and tracks.</summary>
         public double PaceShare { get; set; } = 1;
-        /// <summary>The faction needs this tech, at any level, to have it on a new design (<see cref="Pulsar4X.GroundCombat.GroundTech.Lacks"/>). Empty: everybody can.</summary>
+        /// <summary>
+        /// The faction needs this tech, at <see cref="NeedsTechLevel"/> or higher, to have it on a new design (<see cref="Pulsar4X.GroundCombat.GroundTech"/>). Empty: everybody can.
+        /// What its <see cref="Template"/> and <see cref="Fitting"/> need comes on top, so a stock gun is locked by its calibre and not marked here.
+        /// </summary>
         public string NeedsTech { get; set; } = "";
+        public int NeedsTechLevel { get; set; } = 1;
         /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
         public double LayerShare { get; set; } = 1;
         /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>
@@ -569,6 +573,8 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>Particle materials (PartMat ids) that the armour can be made of. An array, since a list would be added to by the data and not replaced.</summary>
         public string[] Materials { get; set; } = { "armour-steel", "hard-steel", "steel" };
+        /// <summary>By material, the tech that a faction needs for a hull of it, at any level. One that is not here is open to everybody.</summary>
+        public Dictionary<string, string> MaterialTechs { get; set; } = new();
         public double LeastPlateMm { get; set; } = 1;
         public double MostPlateMm { get; set; } = 400;
         public double MostSlopeDeg { get; set; } = 65;

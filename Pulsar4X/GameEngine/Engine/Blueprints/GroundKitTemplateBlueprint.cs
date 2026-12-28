@@ -27,6 +27,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>What the list of templates files it under.</summary>
         public string Kind { get; set; } = "";
         public string Description { get; set; } = "";
+        /// <summary>The tech that a faction needs for anything made from it, at <see cref="NeedsTechLevel"/> or higher. Empty: none. Single settings can need more (<see cref="GroundKitPropertyBlueprint.Gates"/>).</summary>
+        public string NeedsTech { get; set; } = "";
+        public int NeedsTechLevel { get; set; } = 1;
         public List<GroundKitPropertyBlueprint> Properties { get; set; } = new();
         /// <summary>By name, in any order.</summary>
         public Dictionary<string, string> Formulas { get; set; } = new();
@@ -82,6 +85,20 @@ namespace Pulsar4X.Blueprints
         public bool Toggle { get; set; }
         /// <summary>A choice: the value is the place in this list, from 0.</summary>
         public List<string> Options { get; set; } = new();
+        /// <summary>What has to be researched before some of its values can be set.</summary>
+        public List<GroundKitGateBlueprint> Gates { get; set; } = new();
+    }
+
+    /// <summary>A tech that a faction needs for some values of a property: those above <see cref="Over"/> (a switch that is on is above 0), or one <see cref="Option"/> of a choice.</summary>
+    public class GroundKitGateBlueprint
+    {
+        public double Over { get; set; }
+        /// <summary>For a choice: the place in its list, from 0. Then <see cref="Over"/> does not count.</summary>
+        public int? Option { get; set; }
+        public string NeedsTech { get; set; } = "";
+        public int NeedsTechLevel { get; set; } = 1;
+
+        public bool AppliesTo(double value) => Option is { } option ? value == option : value > Over;
     }
 
     /// <summary>Something that keeps it from being built.</summary>

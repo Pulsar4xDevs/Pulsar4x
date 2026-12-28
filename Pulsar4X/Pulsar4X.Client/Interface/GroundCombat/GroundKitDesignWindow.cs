@@ -192,9 +192,14 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
         foreach (var template in filtered)
         {
-            if (ImGui.Selectable(template.Name + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
+            // One that is locked can be looked at, and not saved.
+            if (template.Locked.Length > 0)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            if (ImGui.Selectable(template.Name + (template.Locked.Length > 0 ? " (locked)" : "") + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
                 SelectTemplate(template.Id);
-            DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, template.Description);
+            if (template.Locked.Length > 0)
+                ImGui.PopStyleColor();
+            DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, (template.Locked.Length > 0 ? template.Locked + "\n\n" : "") + template.Description);
         }
         if (forces.KitTemplates.Count == 0)
             PlainText.Wrapped("The game data have no templates for ground parts.");
@@ -217,7 +222,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
                 Show(kit.Id, forces);
             if (kit.Yours)
                 ImGui.PopStyleColor();
-            DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], kit.Text);
+            DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], (kit.Locked.Length > 0 ? kit.Locked + "\n\n" : "") + kit.Text);
         }
     }
 
@@ -231,6 +236,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         {
             DisplayHelpers.Header(kit.Name);
             PlainText.Wrapped(kit.Text);
+            if (kit.Locked.Length > 0)
+                PlainText.Colored(Styles.BadColor, kit.Locked);
             ImGui.NewLine();
             Table("GroundKitInspectTable", "Attribute", "Value", new (string, string)[]
             {
@@ -545,10 +552,11 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (property.Toggle)
         {
             bool on = value != 0;
-            if (ImGui.Checkbox(property.Name, ref on))
+            if (GroundLocks.Toggle(property.Name, property, ref on))
                 Set(property.Id, on ? 1 : 0);
-            if (ImGui.IsItemHovered())
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 PlainText.Tooltip(property.Description);
+            GroundLocks.Note(property, value);
             return;
         }
 
@@ -562,7 +570,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (property.Options.Count > 0)
         {
             int selection = (int)value;
-            if (ImGui.Combo("###Select", ref selection, property.Options.ToArray(), property.Options.Count))
+            if (GroundLocks.Choice("###Select", property, ref selection))
                 Set(property.Id, selection);
         }
         else
@@ -581,6 +589,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             if (ImGui.IsItemHovered())
                 PlainText.Tooltip(DesignerModifierStep.Tooltip);
         }
+        GroundLocks.Note(property, value);
         ImGui.NewLine();
     }
 

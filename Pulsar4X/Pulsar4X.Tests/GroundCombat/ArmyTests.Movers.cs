@@ -140,6 +140,8 @@ public partial class ArmyTests
     public void TheNumberOfRotors_IsASlider_AndLockedWingsCannotBeAdded()
     {
         var world = new World(_start);
+        // The world knows all that ground kit needs, and here not this.
+        world.Game.Factions[world.Colony("Red home").FactionOwnerID].Need<FactionInfoDB>().Data.Techs["tech-flapping-flight"].Level = 0;
         using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
         var units = OpenUnitDesigner(screen, "attack-rotorcraft");
         try

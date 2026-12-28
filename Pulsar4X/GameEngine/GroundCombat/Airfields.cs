@@ -49,6 +49,8 @@ public static class Airfields
             return "The game data have no rules for aircraft.";
         if (group.Members.Keys.Any(m => !GroundFlight.IsAircraft(data.GroundDesigns[m], data)))
             return "An air group has aircraft and nothing else.";
+        if (GroundDesigner.NotResearched(group, game, colony.FactionOwnerID) is { } locked)
+            return locked;
         if (GroundArmies.SiteOf(colony) == null || StandsOf(colony) == 0)
             return "Aircraft are raised at a colony that has an airfield.";
         if (Rate(colony, group.Members.Keys) is { Problem.Length: > 0 } rating)

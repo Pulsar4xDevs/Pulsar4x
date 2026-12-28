@@ -48,13 +48,81 @@ internal static class GroundTech
         return levels.Count > 0 ? levels : null;
     }
 
-    /// <summary>The name of the tech that a faction has to research before it can put a component on a design, or null when it can already. The Space Master can put on anything.</summary>
-    public static string? Lacks(GroundComponentBlueprint part, Game game, int factionId)
+    /// <summary>"Requires Heavy Ordnance (level 2)" when a faction does not know a tech that well yet, or null. The Space Master can build anything.</summary>
+    static string? Requires(string tech, int level, Game game, int factionId)
     {
-        if (part.NeedsTech == "" || !game.Factions.TryGetValue(factionId, out var faction) || factionId == game.GameMasterFaction.Id || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
-            || info.Data.Techs.TryGetValue(part.NeedsTech, out var known) && known.Level > 0)
+        if (tech == "" || !game.Factions.TryGetValue(factionId, out var faction) || factionId == game.GameMasterFaction.Id || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+            || info.Data.Techs.TryGetValue(tech, out var known) && known.Level >= level)
             return null;
-        return info.Data.GetName(part.NeedsTech) is { Length: > 0 } name ? name : part.NeedsTech;
+        string name = info.Data.GetName(tech) is { Length: > 0 } found ? found : tech;
+        return level > 1 ? $"Requires {name} (level {level})" : $"Requires {name}";
+    }
+
+    /// <summary>What a faction has to research before it can make anything from a template, or null.</summary>
+    public static string? Lacks(GroundKitTemplateBlueprint template, Game game, int factionId) => Requires(template.NeedsTech, template.NeedsTechLevel, game, factionId);
+
+    /// <summary>The values of a property that a faction cannot set yet, those that ask for most first, with the reason: "Calibre over 57 mm: Requires Heavy Ordnance (level 2)".</summary>
+    public static IEnumerable<(GroundKitGateBlueprint Gate, string Reason)> LocksOf(GroundKitPropertyBlueprint property, Game game, int factionId)
+    {
+        foreach (var gate in property.Gates.OrderByDescending(g => g.Over))
+        {
+            if (Requires(gate.NeedsTech, gate.NeedsTechLevel, game, factionId) is not { } reason)
+                continue;
+            string value = gate.Option is { } option ? $"{property.Name} {property.Options.ElementAtOrDefault(option)}"
+                : property.Toggle ? property.Name
+                : FormattableString.Invariant($"{property.Name} over {gate.Over:0.##} {property.Unit}").TrimEnd();
+            yield return (gate, $"{value}: {reason}");
+        }
+    }
+
+    /// <summary>What a faction has to research before it can make something from a template with these values, or null.</summary>
+    public static string? Lacks(GroundKitTemplateBlueprint template, Func<GroundKitPropertyBlueprint, double> valueOf, Game game, int factionId)
+        => Lacks(template, game, factionId)
+            ?? template.Properties.SelectMany(p => LocksOf(p, game, factionId).Where(l => l.Gate.AppliesTo(valueOf(p)))).Select(l => l.Reason).FirstOrDefault();
+
+    /// <summary>What a faction has to research before it can put a component on a design, adjusted like this, or null when it can already.</summary>
+    /// <param name="fitted">What is set on the unit (<see cref="GroundDesignBlueprint.Fittings"/>); null for as it comes.</param>
+    public static string? Lacks(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId)
+    {
+        if (Requires(part.NeedsTech, part.NeedsTechLevel, game, factionId) is { } reason)
+            return reason;
+        var data = game.StartingGameData;
+        var fitting = GroundFittings.TemplateOf(part, data);
+        // An engine is adjusted by the template that it was made from: then the values on the unit are what counts.
+        if (data.GroundKitTemplates.TryGetValue(part.Template, out var madeFrom) && madeFrom != fitting
+            && Lacks(madeFrom, p => GroundKitDesigner.ValueOf(p, part.TemplateValues), game, factionId) is { } making)
+            return making;
+        return fitting == null ? null : Lacks(fitting, p => GroundFittings.ValueOf(part, p, fitted), game, factionId);
+    }
+
+    /// <summary>What a faction has to research before it can make a hull of a material, or null.</summary>
+    public static string? LacksForHull(string material, Game game, int factionId)
+        => Requires(game.GroundCombat.Rules.CustomHull.MaterialTechs.GetValueOrDefault(material, ""), 1, game, factionId);
+
+    /// <summary>Every tech that the game data ask for before something can be built, with where they do.</summary>
+    internal static IEnumerable<(Blueprint In, string Field, string Tech, int Level)> AllNeeds(ModDataStore data)
+    {
+        foreach (var part in data.GroundComponents.Values.Where(p => p.NeedsTech != ""))
+            yield return (part, nameof(part.NeedsTech), part.NeedsTech, part.NeedsTechLevel);
+        foreach (var template in data.GroundKitTemplates.Values)
+        {
+            if (template.NeedsTech != "")
+                yield return (template, nameof(template.NeedsTech), template.NeedsTech, template.NeedsTechLevel);
+            foreach (var property in template.Properties)
+                foreach (var gate in property.Gates)
+                    yield return (template, $"{property.Id}.{nameof(gate.NeedsTech)}", gate.NeedsTech, gate.NeedsTechLevel);
+        }
+        foreach (var rules in data.GroundCombatRules.Values)
+            foreach (var (material, tech) in rules.CustomHull.MaterialTechs)
+                yield return (rules, $"{nameof(rules.CustomHull.MaterialTechs)}.{material}", tech, 1);
+    }
+
+    /// <summary>For a faction that starts with everything unlocked, each tech at its first level: those of which ground kit needs more are raised to that.</summary>
+    internal static void LearnAll(FactionDataStore known, ModDataStore data)
+    {
+        foreach (var need in AllNeeds(data))
+            while (known.Techs.TryGetValue(need.Tech, out var tech) && tech.Level < need.Level)
+                known.IncrementTechLevel(need.Tech);
     }
 
     /// <summary>A group of a faction that goes into a fight, with what its faction knows.</summary>

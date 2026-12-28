@@ -387,7 +387,7 @@ public static class NpcGroundCombatAi
         if (raising == null)
             return false;
         var data = game.StartingGameData;
-        if (!data.GroundGroups.ContainsKey("rifle-section"))
+        if (!data.GroundGroups.TryGetValue("rifle-section", out var riflemen) || GroundDesigner.NotResearched(riflemen, game, faction.Id) != null)
             return false;
 
         int trained = GroundTraining.TrainedSoldiers(colony);

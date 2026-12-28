@@ -316,10 +316,9 @@ public class GroundMoversTests
         using (var server = new EngineGameServer(game))
         {
             var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = _red }).Session!;
-            Assert.That(Wings(server, red).Locked, Is.EqualTo("Needs research: Flapping-wing Flight"));
-            Assert.That(server.GetGroundForces(red).Components.Where(c => c.Locked != "").Select(c => c.Id), Is.EqualTo(new[] { "ornithopter-wings" }), "nothing else is");
+            Assert.That(Wings(server, red).Locked, Is.EqualTo("Requires Flapping-wing Flight"));
             var refused = server.SubmitCommand(red, new SaveGroundDesignCommand(_red, spec));
-            Assert.That((refused.Accepted, refused.RejectionReason), Is.EqualTo((false, "Ornithopter wings cannot be built yet: research Flapping-wing Flight first, or take them off.")));
+            Assert.That((refused.Accepted, refused.RejectionReason), Is.EqualTo((false, "Ornithopter wings cannot be built yet. Requires Flapping-wing Flight.")));
             Assert.That(server.PreviewGroundDesign(red, spec).Problem, Is.EqualTo(refused.RejectionReason));
 
             var known = game.Factions[_red].Need<FactionInfoDB>().Data;
@@ -338,7 +337,7 @@ public class GroundMoversTests
             Assert.That(Wings(server, session).Locked, Is.Empty);
             Assert.That(server.PreviewGroundDesign(session, spec).Problem, Is.Empty);
         }
-        Assert.That(_data.Techs["tech-ceramic-armour"].Unlocks[1], Does.Contain("tech-flapping-flight"), "the way to it");
+        Assert.That(_data.Techs["tech-atmospheric-flight"].Unlocks[1], Does.Contain("tech-flapping-flight"), "the way to it");
     }
 
     /// <summary>A save from before there was any of this gets the new parts and can put on more rotors; its designs are what they were.</summary>

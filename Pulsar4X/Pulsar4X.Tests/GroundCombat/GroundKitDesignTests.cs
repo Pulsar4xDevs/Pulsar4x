@@ -40,6 +40,7 @@ public class GroundKitDesignTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _blue = FactionFactory.CreateBasicFaction(created.game, "Blue", "BLU", 0).Id;
+        RetiredRoster.TeachAll(created.game);
         _start = Save(created.game);
     }
 

@@ -475,7 +475,13 @@
         "BreakOffPerLoss": 0.6
       },
       "CustomHull": {
-        "Materials": ["armour-steel", "hard-steel", "steel"],
+        "Materials": ["armour-steel", "hard-steel", "steel", "aluminium", "carbon-fibre", "ceramic"],
+        "MaterialTechs": {
+          "armour-steel": "tech-armour-steel",
+          "hard-steel": "tech-armour-steel",
+          "carbon-fibre": "tech-composite-armour",
+          "ceramic": "tech-ceramic-armour"
+        },
         "LeastPlateMm": 1,
         "MostPlateMm": 400,
         "MostSlopeDeg": 65,
@@ -1152,6 +1158,7 @@
       "UniqueID": "tank-track",
       "Name": "Heavy tracks",
       "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.6,
+      "NeedsTech": "tech-heavy-ordnance",
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 2800,
@@ -1553,6 +1560,7 @@
       "UniqueID": "light-track",
       "Name": "Light track and road wheels",
       "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.54,
+      "NeedsTech": "tech-heavy-ordnance",
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 900,
@@ -1666,6 +1674,7 @@
       "UniqueID": "walker-legs",
       "Name": "Walker legs",
       "Fitting": "fitting-legs", "Legs": 2, "LegM": 1.5,
+      "NeedsTech": "tech-legged-locomotion",
       "Kind": "RunningGear",
       "Mobility": "Legs",
       "MassKg": 2200,
@@ -1824,6 +1833,7 @@
       "UniqueID": "aircraft-wing",
       "Name": "Aircraft wing",
       "Fitting": "fitting-wing",
+      "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Lift",
       "MassKg": 500,
       "HitPoints": 60,
@@ -1841,6 +1851,7 @@
       "UniqueID": "main-rotor",
       "Name": "Main rotor and gearbox",
       "Fitting": "fitting-rotor", "BladeM": 5, "Blades": 4,
+      "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 35,
@@ -1859,6 +1870,7 @@
       "UniqueID": "fan-pods",
       "Name": "Ducted-fan pods",
       "Fitting": "fitting-fan-pods", "BladeM": 0.9, "Blades": 5,
+      "NeedsTech": "tech-vectored-lift",
       "Kind": "Lift",
       "MassKg": 420,
       "HitPoints": 40,
@@ -1896,6 +1908,7 @@
       "UniqueID": "lift-thruster",
       "Name": "Lift thruster",
       "Fitting": "fitting-thruster",
+      "NeedsTech": "tech-conventional-engine",
       "Kind": "Lift",
       "MassKg": 250,
       "HitPoints": 40,
@@ -1966,6 +1979,7 @@
       "UniqueID": "propeller",
       "Name": "Propeller",
       "Fitting": "fitting-propeller", "BladeM": 1.5, "Blades": 3,
+      "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Propulsion",
       "Propulsion": "Propeller",
       "MassKg": 120,
@@ -1983,6 +1997,7 @@
       "UniqueID": "jet-exhaust",
       "Name": "Jet exhaust",
       "Fitting": "fitting-jet-exhaust",
+      "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Propulsion",
       "Propulsion": "JetExhaust",
       "MassKg": 0,
@@ -2129,6 +2144,7 @@
       "UniqueID": "swept-wing",
       "Name": "Swept aircraft wing",
       "Fitting": "fitting-wing",
+      "NeedsTech": "tech-atmospheric-flight",
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 50,
@@ -2280,8 +2296,9 @@
     "Payload": {
       "UniqueID": "air-search-radar",
       "Name": "Air search radar",
-      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Techs": [ { "Tech": "tech-coherent-processing", "Property": "SpotsShare", "PerLevel": 0.1 } ],
       "Fitting": "fitting-optics",
+      "NeedsTech": "tech-coherent-processing",
       "Kind": "Equipment",
       "MassKg": 180,
       "HitPoints": 8,
@@ -2382,7 +2399,7 @@
         "air-to-air-missiles", "air-to-air-missiles", "recon-camera-suite"
       ],
       "CustomHull": {
-        "Spec": { "Material": "steel", "FrontMm": 2, "SidesMm": 2, "RearMm": 2, "RoofMm": 2, "BellyMm": 2 }
+        "Spec": { "Material": "aluminium", "FrontMm": 5, "SidesMm": 5, "RearMm": 5, "RoofMm": 5, "BellyMm": 5 }
       }
     }
   },
@@ -2396,7 +2413,7 @@
         "shell-box-30mm-he", "bomb-pair", "bomb-pair", "air-to-ground-missiles", "air-to-ground-missiles"
       ],
       "CustomHull": {
-        "Spec": { "Material": "steel", "FrontMm": 2.3, "SidesMm": 2.3, "RearMm": 2.3, "RoofMm": 2.3, "BellyMm": 2.3 }
+        "Spec": { "Material": "aluminium", "FrontMm": 6, "SidesMm": 6, "RearMm": 6, "RoofMm": 6, "BellyMm": 6 }
       }
     }
   },
