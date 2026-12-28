@@ -119,8 +119,18 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             bool isOpen = open.Any(plate.Name.Contains);
             if (!exact || plate.Bulkhead)
                 return new GroundPlateInfo(place, Array.Empty<string>(), 0, isOpen);
-            var through = model.Plates.Select((p, k) => (Plate: p, Depth: k == i ? 0 : p.Bulkhead || p.Layer <= plate.Layer || p.Normal.Dot(plate.Normal) < 0.95 ? -1 : DepthAt(corners[k], p.Normal, middle, plate.Normal)))
-                .Where(p => p.Depth >= 0 && p.Depth <= deep).GroupBy(p => p.Plate.Layer).Select(g => g.MinBy(p => p.Depth)).OrderBy(p => p.Plate.Layer).Select(p => p.Plate).ToList();
+            // The nearest of each layer.
+            var nearest = new SortedList<int, (ReplayPlate3D Plate, double Depth)> { [plate.Layer] = (plate, 0) };
+            for (int k = 0; k < model.Plates.Count; k++)
+            {
+                var p = model.Plates[k];
+                if (p.Bulkhead || p.Layer <= plate.Layer || p.Normal.Dot(plate.Normal) < 0.95)
+                    continue;
+                double depth = DepthAt(corners[k], p.Normal, middle, plate.Normal);
+                if (depth >= 0 && depth <= deep && (!nearest.TryGetValue(p.Layer, out var known) || depth < known.Depth))
+                    nearest[p.Layer] = (p, depth);
+            }
+            var through = nearest.Values.Select(p => p.Plate).ToList();
             return new GroundPlateInfo(place, through.Select(p => $"{p.ThicknessMm:0.#} mm {MaterialName(p.MaterialKey)}").ToList(), through.Sum(p => p.RhaMm), isOpen);
         }).ToList();
     }

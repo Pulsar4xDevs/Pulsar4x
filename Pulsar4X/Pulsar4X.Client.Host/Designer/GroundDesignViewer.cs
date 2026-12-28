@@ -67,7 +67,9 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
     /// <summary>How tall the crew and the soldiers on the benches are.</summary>
     float _personM = 1.8f;
     /// <summary>What the weapons and engines are drawn as, by their slot: the same figures as in the kit designer.</summary>
-    readonly Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _figures = new();
+    Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _figures = new();
+    /// <summary>Those of the model before, whose lists are filled again: while a part is dragged there is a new model in every frame.</summary>
+    Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _oldFigures = new();
     /// <summary>The components that are on the outside of the hull, by the slots of their figures.</summary>
     readonly Dictionary<string, GroundComponentBlueprint> _outside = new();
 
@@ -211,6 +213,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _dressed != dressed || _gone != string.Join(' ', gone))
         {
             (_bare, _bareGear, _dressed, _gone) = (model, _gear, dressed, string.Join(' ', gone));
+            (_figures, _oldFigures) = (_oldFigures, _figures);
             _figures.Clear();
             _seen.Clear();
             _wrapped.Clear();
@@ -264,7 +267,9 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         void Put(string slot, string gearSlot, GroundModel3D figure, Func<Vector3, Vector3> turn, Vector3 at, bool camouflaged = false)
         {
             Vector3 low = new(float.MaxValue), high = new(float.MinValue);
-            var faces = new List<XRayRenderer.ModuleTri>(figure.Faces.Count);
+            var faces = _oldFigures.Remove(slot, out var old) && old is List<XRayRenderer.ModuleTri> list ? list : new();
+            faces.Clear();
+            faces.EnsureCapacity(figure.Faces.Count);
             foreach (var f in figure.Faces)
             {
                 Vector3 a = turn(f.A) + at, b = turn(f.B) + at, c = turn(f.C) + at;

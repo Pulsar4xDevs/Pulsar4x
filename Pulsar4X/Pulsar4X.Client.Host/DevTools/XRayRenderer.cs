@@ -230,6 +230,10 @@ namespace Pulsar4X.Client
 
         ReplayModel3D? _solidModel;
         readonly List<SolidMesh?> _solidMeshes = new();
+        // Scratch of EnsureSolids and Index, kept because a design that is dragged about is a new model in every frame.
+        readonly List<SolidMeshes.SolidTri> _figureTris = new();
+        readonly List<Vector3> _indexPoints = new();
+        readonly Dictionary<Vector3, int> _indexAt = new();
         /// <summary>The line along a cut (<see cref="XRayOptions.CutAwayAlpha"/>): that of the hull's wire, but strong.</summary>
         internal static readonly uint CutOutline = Rgba(0.75f, 0.85f, 1f, 0.85f);
         static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
@@ -415,8 +419,16 @@ namespace Pulsar4X.Client
             {
                 if (opt.ModuleMesh?.Invoke(m.SlotId) is { } figure)
                 {
-                    var own = Index(figure.Select(t => new SolidMeshes.SolidTri(t.A, t.B, t.C, t.Normal, 0)).ToList(), new());
-                    own.Colours = figure.Select(t => t.Colour).ToArray();
+                    var colours = new Vector3[figure.Count];
+                    _figureTris.Clear();
+                    for (int i = 0; i < figure.Count; i++)
+                    {
+                        var t = figure[i];
+                        _figureTris.Add(new SolidMeshes.SolidTri(t.A, t.B, t.C, t.Normal, 0));
+                        colours[i] = t.Colour;
+                    }
+                    var own = Index(_figureTris, new());
+                    own.Colours = colours;
                     _solidMeshes.Add(own);
                     continue;
                 }
@@ -443,10 +455,11 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>The triangles and rims of <see cref="SolidMeshes.Tessellate"/> as one indexed mesh: corners at the same place are one corner.</summary>
-        static SolidMesh Index(List<SolidMeshes.SolidTri> tris, List<(Vector3, Vector3)> rims)
+        SolidMesh Index(List<SolidMeshes.SolidTri> tris, List<(Vector3, Vector3)> rims)
         {
-            var points = new List<Vector3>();
-            var at = new Dictionary<Vector3, int>();
+            var (points, at) = (_indexPoints, _indexAt);
+            points.Clear();
+            at.Clear();
             int Corner(Vector3 p)
             {
                 if (!at.TryGetValue(p, out int i))
@@ -477,6 +490,9 @@ namespace Pulsar4X.Client
             for (int i = 0; i < rims.Count; i++)
                 mesh.Rims[i] = (Corner(rims[i].Item1), Corner(rims[i].Item2));
             mesh.Points = points.ToArray();
+            // A figure has none.
+            if (rims.Count == 0)
+                return mesh;
             // Which triangles each rim edge borders.
             var faces = new Dictionary<(int, int), (int A, int B)>();
             foreach (var (u, v) in mesh.Rims)
