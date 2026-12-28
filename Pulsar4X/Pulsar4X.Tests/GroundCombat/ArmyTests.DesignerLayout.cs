@@ -46,7 +46,7 @@ public partial class ArmyTests
         Assert.That(Stats().Problem, Does.StartWith("Pick its components"));
         foreach (var (category, parts) in new[]
         {
-            ("Crew", new[] { "crewman", "crewman" }), ("Engines", new[] { "truck-engine" }), ("Running Gear", new[] { "tank-track", "tank-track" }), ("Guns", new[] { "autocannon-30mm" }), ("Ammunition", new[] { "shell-box-30mm-ap" }),
+            ("Crew", new[] { "crewman", "crewman" }), ("Ground Engines", new[] { "combustion-engine" }), ("Running Gear", new[] { "tank-track", "tank-track" }), ("Guns", new[] { "autocannon-30mm" }), ("Ammunition", new[] { "shell-box-30mm-ap" }),
         })
         {
             PickCategory(screen, category);
@@ -107,7 +107,7 @@ public partial class ArmyTests
         Assert.That(screen.Items.Keys, Does.Contain("add-swept-wing").And.Not.Contain("add-tank-track"));
         foreach (string part in new[] { "swept-wing", "swept-wing" })
             screen.Click("add-" + part);
-        foreach (var (category, part) in new[] { ("Crew", "crewman"), ("Engines", "jet-engine"), ("Equipment", "recon-camera-suite") })
+        foreach (var (category, part) in new[] { ("Crew", "crewman"), ("Air Engines", "jet-engine"), ("Propellers & Exhausts", "jet-exhaust"), ("Equipment", "recon-camera-suite") })
         {
             PickCategory(screen, category);
             screen.Click("add-" + part);
@@ -121,7 +121,8 @@ public partial class ArmyTests
     public void APickedPart_IsInTheInspectTab_WhereItIsMovedAndTakenOut()
     {
         var world = new World(_start);
-        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        // High enough for the place of an engine to be in view under its sliders.
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
         var units = OpenUnitDesigner(screen, "tank");
         var hull = Field<GroundHullEditor>(units, "_hull");
         Assert.That(screen.Items.Keys, Does.Not.Contain("place-X"));
@@ -161,8 +162,12 @@ public partial class ArmyTests
         var world = new World(_start);
         using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1920, 1080);
         var units = OpenUnitDesigner(screen, "tank");
+        GroundFittedView Engine() => Field<GroundDesignStats>(units, "_stats").Fitted.Single(f => f.Id == "tank-engine");
         screen.Click("row-tank-engine");
-        Assert.That(screen.Items.Keys, Does.Not.Contain("fitting-count"), "an engine comes from the kit designer");
+        Assert.That(screen.Items.Keys, Does.Not.Contain("fitting-count"), "it is no pair");
+        double engine = Engine().MassKg;
+        screen.Click("fitting-Casing");
+        Assert.That(Engine().MassKg, Is.GreaterThan(engine), "its engine has sliders too");
         screen.Click("row-tank-track");
         GroundFittedView Track() => Field<GroundDesignStats>(units, "_stats").Fitted.Single(f => f.Id == "tank-track");
         Assert.That(Track().Text, Is.EqualTo("6 road wheels a side"));

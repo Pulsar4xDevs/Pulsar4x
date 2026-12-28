@@ -23,7 +23,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
         [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
-        [GroundPartKind.Lift] = "Wings, rotors and thrusters",
+        [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts",
     };
 
     readonly DesignFilterWidget _templateFilter = new(), _kitFilter = new();
@@ -185,7 +185,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     void Templates(GroundForcesView forces)
     {
         DisplayHelpers.Header("Select a Template",
-            "Ground part templates act as a framework for designing weapons and engines.\n\n" +
+            "Ground part templates act as a framework for designing weapons.\n" +
+            "Engines are set up on the unit itself, in the Ground Unit Designer.\n\n" +
             "Select a template and then design its attributes to your specification.\n" +
             "Once the design is saved it can be put in your ground units.");
         _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
@@ -203,9 +204,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         DisplayHelpers.Header("All Ground Parts",
             "What ground units are made of. Click on something to see what it is.\n" +
-            "A click on a design of your own, or on a stock weapon or engine,\n" +
+            "A click on a design of your own, or on a stock weapon,\n" +
             "puts it on the sliders, to make another from it.");
-        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => !c.Deleted).ToList(),
+        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => !c.Deleted && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion)).ToList(),
             c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
         foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenByDescending(c => c.Stock).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
         {
@@ -241,6 +242,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.NewLine();
             if (kit.ComesWithGun)
                 PlainText.Wrapped("A unit gets it with its weapon. How much is set in the Ground Unit Designer.");
+            if (kit.Kind is GroundPartKind.Engine or GroundPartKind.Propulsion)
+                PlainText.Wrapped("It is set up on the unit that it is in, in the Ground Unit Designer.");
             if (ImGui.Button("Open Ground Unit Designer"))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
         }
@@ -269,7 +272,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             DisplayHelpers.Header("Specifications",
                 "Configure the specifications below.\n\n" +
                 "Different settings will determine the statistics and capabilities\n" +
-                "of a weapon, and whether a soldier can carry it, or of an engine.");
+                "of a weapon, and whether a soldier can carry it.");
             Presets(template);
             foreach (var property in template.Properties)
             {

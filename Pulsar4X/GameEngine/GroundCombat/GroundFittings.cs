@@ -25,9 +25,15 @@ internal static class GroundFittings
 
     static readonly PropertyInfo[] _figures = typeof(GroundComponentBlueprint).GetProperties().Where(p => p.PropertyType == typeof(double) || p.PropertyType == typeof(int)).ToArray();
 
-    /// <summary>The template by which a component is adjusted, or null.</summary>
+    /// <summary>The template by which a component is adjusted, or null. An engine goes by the one that it was made from, also in a game from before engines were adjusted on the unit.</summary>
     public static GroundKitTemplateBlueprint? TemplateOf(GroundComponentBlueprint part, ModDataStore data)
-        => part.Fitting != "" && data.GroundKitTemplates.TryGetValue(part.Fitting, out var template) ? template : null;
+        => data.GroundKitTemplates.GetValueOrDefault(part.Fitting != "" ? part.Fitting : part.Kind == GroundComponentKind.Engine ? part.Template : "");
+
+    /// <summary>What is set for a property on the unit; when nothing is, what the component comes with: an engine has values of its own.</summary>
+    static double ValueOf(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
+        => GroundKitDesigner.ValueOf(property, values?.ContainsKey(property.Id) == true ? values : part.TemplateValues);
+
+    static bool AsItComes(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values) => ValueOf(part, property, values) == ValueOf(part, property, null);
 
     /// <summary>All components of a design as they are on it, without its own hull. What the data do not have is left out.</summary>
     public static IEnumerable<GroundComponentBlueprint> GearIn(this GroundDesignBlueprint design, ModDataStore data)
@@ -64,9 +70,9 @@ internal static class GroundFittings
     static GroundComponentBlueprint Fitted(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, int count, IReadOnlyDictionary<string, double>? values)
     {
         // As it comes.
-        if (template.Pair is null or { Each: true } && template.Properties.All(p => GroundKitDesigner.ValueOf(p, values) == p.Default))
+        if (template.Pair is null or { Each: true } && template.Properties.All(p => AsItComes(part, p, values)))
             return part;
-        string key = string.Join(';', template.Properties.Select(p => GroundKitDesigner.ValueOf(p, values).ToString("R", CultureInfo.InvariantCulture))
+        string key = string.Join(';', template.Properties.Select(p => ValueOf(part, p, values).ToString("R", CultureInfo.InvariantCulture))
             .Prepend(count.ToString(CultureInfo.InvariantCulture)).Prepend(template.UniqueID));
         var made = _made.GetOrCreateValue(part);
         lock (made)
@@ -76,16 +82,37 @@ internal static class GroundFittings
             var fitted = part.Copy();
             using (var figures = FormulasOf(part, template, count, values).Filled(template.Component).CreateReader())
                 _overlay.Populate(figures, fitted);
+            if (part.Kind == GroundComponentKind.Engine)
+                InProportion(part, template, fitted, values);
             if (fitted.LayerShare != part.LayerShare)
                 fitted.Layers = part.Layers.Select(l => new GroundLayerBlueprint { Zones = l.Zones, Area = l.Area, Material = l.Material, ThicknessMm = l.ThicknessMm * fitted.LayerShare, GapMm = l.GapMm }).ToList();
             return made[key] = fitted;
         }
     }
 
+    /// <summary>
+    /// An engine has just got the figures that its template gives for what is set. One of the game data has figures of its own, near to those of the template for its values:
+    /// it keeps the difference, so that a little more of something never makes it another engine. One that a player designed has the template's to begin with.
+    /// </summary>
+    static void InProportion(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, GroundComponentBlueprint fitted, IReadOnlyDictionary<string, double>? values)
+    {
+        var plain = part.Copy();
+        using (var figures = FormulasOf(part, template, 1, null).Filled(template.Component).CreateReader())
+            _overlay.Populate(figures, plain);
+        static double Of(double own, double before, double now, int digits) => Math.Round(before > 0 ? own * now / before : now, digits);
+        (fitted.MassKg, fitted.HitPoints) = (Of(part.MassKg, plain.MassKg, fitted.MassKg, 1), Of(part.HitPoints, plain.HitPoints, fitted.HitPoints, 0));
+        (fitted.FuelKg, fitted.FuelKgPerKm) = (Of(part.FuelKg, plain.FuelKg, fitted.FuelKg, 0), Of(part.FuelKgPerKm, plain.FuelKgPerKm, fitted.FuelKgPerKm, 3));
+        fitted.SizeM = part.SizeM.Select((m, i) => Of(m, plain.SizeM[i], fitted.SizeM[i], 2)).ToArray();
+        // One that sets no limit gets the template's, and one that needs no oxygen goes on without.
+        fitted.HaulsKg = Of(part.HaulsKg, part.HaulsKg > 0 ? plain.HaulsKg : 0, fitted.HaulsKg, 0);
+        fitted.NeedsOxygenKPa = Of(part.NeedsOxygenKPa, plain.NeedsOxygenKPa, fitted.NeedsOxygenKPa, 1);
+        fitted.TemplateValues = template.Properties.ToDictionary(p => p.Id, p => ValueOf(part, p, values));
+    }
+
     /// <summary>The formulas of a fitting, which know the figures of the component as it comes: BaseMassKg and so on, and BaseLengthM, BaseWidthM and BaseHeightM.</summary>
     static GroundKitDesigner.Formulas FormulasOf(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, int count, IReadOnlyDictionary<string, double>? values)
     {
-        var known = template.Properties.ToDictionary(p => p.Id, p => GroundKitDesigner.ValueOf(p, values));
+        var known = template.Properties.ToDictionary(p => p.Id, p => ValueOf(part, p, values));
         known["Count"] = count;
         foreach (var figure in _figures)
             known["Base" + figure.Name] = Convert.ToDouble(figure.GetValue(part), CultureInfo.InvariantCulture);
@@ -103,8 +130,8 @@ internal static class GroundFittings
             if (!data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data) is not { } template)
                 continue;
             int count = design.Components.Count(c => c == id);
-            if (template.Pair is { } pair && count > pair.Most)
-                return $"There can be at most {pair.Most} of {part.Name}.";
+            if ((template.Pair?.Most ?? template.Most) is { } most && count > most)
+                return $"There can be at most {most} of {part.Name}.";
             var formulas = FormulasOf(part, template, count, fittings.GetValueOrDefault(id));
             if (template.Checks.FirstOrDefault(c => formulas.Holds(c.When)) is { } wrong)
                 return formulas.Text(wrong.Text);
@@ -117,6 +144,12 @@ internal static class GroundFittings
     {
         if (TemplateOf(part, data) is not { } template)
             return ("", new());
+        // The figures that an engine really has, by the names that all engines have them under.
+        if (part.Kind == GroundComponentKind.Engine)
+        {
+            var power = FormulasOf(part, template, 1, values);
+            return ("", template.Stats.Take(1).Select(s => new GroundStatView("Fitting", s.Name, power.Text(s.Text))).Concat(GroundKitDesigner.Facts(Fitted(part, template, 1, values), data).Skip(1)).ToList());
+        }
         var formulas = FormulasOf(part, template, template.Pair is { } pair ? Within(pair, count) : count, values);
         return (template.Pair == null ? "" : formulas.Text(template.Pair.Text),
             template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Fitting", s.Name, formulas.Text(s.Text))).ToList());
@@ -130,7 +163,7 @@ internal static class GroundFittings
         {
             if (!asked.TryGetValue(id, out var values) || !data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data) is not { } template)
                 continue;
-            var set = template.Properties.Select(p => (Property: p, Value: GroundKitDesigner.ValueOf(p, values))).Where(p => p.Value != p.Property.Default).ToDictionary(p => p.Property.Id, p => p.Value);
+            var set = template.Properties.Where(p => !AsItComes(part, p, values)).ToDictionary(p => p.Id, p => ValueOf(part, p, values));
             if (set.Count > 0)
                 within[id] = set;
         }

@@ -50,7 +50,7 @@ public partial class ArmyTests
                 screen.Click("tab-Design");
                 screen.Click("tab-Parts");
             }
-            foreach (string kit in new[] { "surface-to-air-launcher", "bomb-rack", "guided-missile-launcher", "anti-air-gun-30mm", "rocket-pod", "jet-engine" })
+            foreach (string kit in new[] { "surface-to-air-launcher", "bomb-rack", "guided-missile-launcher", "anti-air-gun-30mm", "rocket-pod" })
             {
                 panel.OpenDesigner(DesignTabs.GroundKit, kit);
                 screen.Frame(4);

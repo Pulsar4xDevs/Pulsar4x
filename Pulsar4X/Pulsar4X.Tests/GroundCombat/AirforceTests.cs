@@ -97,7 +97,7 @@ public partial class AirforceTests
             => GroundDesigner.Problem(GroundDesigner.Draft(new GroundDesignSpec("Test", "", components.ToList(), 1) { CustomHull = _field.Data.GroundDesigns[Jet].CustomHull!.Asked }, _field.Data, "draft", 1), 1, _field.Data);
         Assert.That(Problem(parts), Is.Null);
         Assert.That(Problem(parts.Append("truck-axle")), Does.Contain("not for both"));
-        Assert.That(Problem(parts.Where(p => p != "aircraft-wing")), Does.Contain("no tracks or wheels"));
+        Assert.That(Problem(parts.Where(p => p != "aircraft-wing")), Does.Contain("Add a pair of wings"));
         Assert.That(Problem(parts.Where(p => _field.Data.GroundComponents[p].Kind != GroundComponentKind.Engine)), Does.Contain("no engine"));
         Assert.That(Problem(parts.Where(p => _field.Data.GroundComponents[p].Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition))), Does.Contain("needs a gun"));
     }

@@ -278,7 +278,8 @@ public class GroundFittingTests
                 {
                     var made = With(new() { [property.Id] = value }).GearIn(_data).First();
                     string what = $"{part.UniqueID}, {property.Id} {value}";
-                    Assert.That(made.MassKg, Is.GreaterThan(0), what);
+                    // A plain exhaust is in the weight of its engine.
+                    Assert.That(made.MassKg, part.MassKg > 0 ? Is.GreaterThan(0) : Is.GreaterThanOrEqualTo(0), what);
                     Assert.That(made.HitPoints > 0, Is.EqualTo(part.HitPoints > 0), what);
                     Assert.That(made.SizeM.Select(s => s > 0), Is.EqualTo(part.SizeM.Select(s => s > 0)), what);
                     Assert.That(GroundFittings.Told(part, 2, new Dictionary<string, double> { [property.Id] = value }, _data).Facts.Select(f => f.Name + f.Value), Has.None.Contains("{").And.None.Contains("NaN"), what);

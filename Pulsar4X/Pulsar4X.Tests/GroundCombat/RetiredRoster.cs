@@ -50,7 +50,7 @@ static class RetiredRoster
             .Concat(new[] { "aircraft-cannon-30mm", "rocket-pod", "turboshaft-engine", "main-rotor", "shell-box-30mm-ap", "shell-box-30mm-he" })),
         ("lift-gunship", "Lift gunship", Skin, Times(3, "crewman").Concat(Times(4, "lift-thruster")).Concat(Times(2, "rocket-load-70mm"))
             .Concat(new[] { "aircraft-cannon-30mm", "rocket-pod", "air-to-ground-missile-rack", "rocket-turbopump", "shell-box-30mm-ap", "shell-box-30mm-he", "air-to-ground-missiles" })),
-        ("recon-jet", "Reconnaissance jet", Skin, Times(2, "swept-wing").Concat(new[] { "crewman", "jet-engine", "recon-camera-suite" })),
+        ("recon-jet", "Reconnaissance jet", Skin, Times(2, "swept-wing").Concat(new[] { "crewman", "jet-engine", "jet-exhaust", "recon-camera-suite" })),
         ("lift-interceptor", "Lift interceptor", Skin, Times(2, "crewman").Concat(Times(4, "lift-thruster")).Concat(Times(2, "air-to-air-missiles"))
             .Concat(new[] { "fighter-cannon-30mm", "air-to-air-missile-rack", "rocket-turbopump", "shell-box-30mm-he", "shell-box-30mm-ap" })),
         ("lift-scout", "Lift scout", Skin, Times(2, "crewman").Concat(Times(4, "lift-thruster")).Concat(new[] { "rocket-turbopump", "recon-camera-suite" })),

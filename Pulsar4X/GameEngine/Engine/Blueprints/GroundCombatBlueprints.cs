@@ -46,6 +46,8 @@ namespace Pulsar4X.Blueprints
         Equipment,
         /// <summary>Wings, rotors or thrusters: what an aircraft has in place of tracks or wheels (<see cref="GroundComponentBlueprint.Lift"/>).</summary>
         Lift,
+        /// <summary>What an engine pushes a winged aircraft with (<see cref="GroundComponentBlueprint.Propulsion"/>).</summary>
+        Propulsion,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -363,8 +365,19 @@ namespace Pulsar4X.Blueprints
         public double LiftKg { get; set; }
         /// <summary>Lift only: in thinner air than this it holds nothing up. Air at the ground of Earth has 1.225 kg/m³. 0: it needs none.</summary>
         public double LeastAirKgM3 { get; set; }
-        /// <summary>Lift only: how fast the aircraft flies.</summary>
+        /// <summary>Lift: how fast the aircraft flies. Propeller: the fastest that it pulls one along.</summary>
         public double AirSpeedMs { get; set; }
+        /// <summary>Propulsion only: how it turns the power of the engines into thrust (<see cref="Pulsar4X.GroundCombat.GroundPropulsion"/>). It is on the outside of the hull, and takes no room in it.</summary>
+        public GroundPropulsionKind Propulsion { get; set; }
+        /// <summary>Propeller only: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little.</summary>
+        public double ShaftKw { get; set; }
+        /// <summary>Jet exhaust only: the thrust, the speed and the fuel burnt, against those of a plain one.</summary>
+        public double ThrustShare { get; set; } = 1;
+        public double SpeedShare { get; set; } = 1;
+        public double FuelShare { get; set; } = 1;
+        /// <summary>Jet exhaust only: how wide its nozzle is, against a plain one, and whether it has an afterburner.</summary>
+        public double NozzleShare { get; set; } = 1;
+        public bool Afterburner { get; set; }
         /// <summary>Lift only: the highest that the aircraft flies over a battlefield.</summary>
         public GroundAirBand Ceiling { get; set; } = GroundAirBand.High;
         /// <summary>
@@ -431,9 +444,11 @@ namespace Pulsar4X.Blueprints
         public Dictionary<string, double> TemplateValues { get; set; } = new();
         /// <summary>
         /// The <see cref="GroundKitTemplateBlueprint"/> of kind <see cref="GroundKitTemplateBlueprint.FittingKind"/> by which it is adjusted on the unit that has
-        /// it (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Empty: it is what it is.
+        /// it (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Empty: it is what it is, but for an engine, which goes by its <see cref="Template"/>.
         /// </summary>
         public string Fitting { get; set; } = "";
+        /// <summary>Another component does all that this one can, once it is adjusted: the unit designer offers that one. Designs that have this one keep it.</summary>
+        public bool Superseded { get; set; }
         /// <summary>What research does for it (<see cref="Pulsar4X.GroundCombat.GroundTech"/>).</summary>
         public List<GroundTechEffectBlueprint> Techs { get; set; } = new();
         /// <summary>Running gear only: the road wheels of a track, or the wheels one behind the other on one side, and how wide across they are. 0: not said, and ground pressure then has no part in how it goes.</summary>
@@ -441,9 +456,9 @@ namespace Pulsar4X.Blueprints
         public double WheelM { get; set; }
         /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
         public double WheelWideM { get; set; }
-        /// <summary>Rotors only: the length of a blade.</summary>
+        /// <summary>Rotors and propellers: the length of a blade.</summary>
         public double BladeM { get; set; }
-        /// <summary>Rotors only: how many blades it has. 0: not said.</summary>
+        /// <summary>Rotors and propellers: how many blades it has. 0: not said.</summary>
         public int Blades { get; set; }
         /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
         public double LayerShare { get; set; } = 1;

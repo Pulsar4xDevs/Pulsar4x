@@ -14,7 +14,7 @@ using Pulsar4X.Technology;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// The designer of ground weapons and vehicle engines: a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
+/// The designer of ground weapons, and of the engines that were designed before they were adjusted on the unit (<see cref="GroundFittings"/>): a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
 /// gun with its rounds and their ammunition, of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
 /// those are never changed again.
 /// </summary>
@@ -225,12 +225,13 @@ public static class GroundKitDesigner
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false } };
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
     /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// It also gets the stock engines, propellers and exhausts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -253,6 +254,10 @@ public static class GroundKitDesigner
             design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
+            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion } && GroundFittings.TemplateOf(now, data) != null)
+                data.GroundComponents.TryAdd(id, now);
+            if (now.Superseded && data.GroundComponents.TryGetValue(id, out var older) && older.OwnerFactionId == null)
+                older.Superseded = true;
             // Its designs from before there were fittings go on as they were (GroundDesignBlueprint.Fittings).
             if (now.Fitting != "" && data.GroundKitTemplates.ContainsKey(now.Fitting) && data.GroundComponents.TryGetValue(id, out var old)
                 && old is { OwnerFactionId: null, Fitting: "" } && old.Kind == now.Kind)
@@ -265,6 +270,8 @@ public static class GroundKitDesigner
                 && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
         }
+        foreach (var design in data.GroundDesigns.Values)
+            design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }
 
     /// <summary>The formulas of a template with what a player has set.</summary>

@@ -156,16 +156,16 @@ internal sealed partial class GroundCombatProjector
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
                     Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
-            KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind != Blueprints.GroundKitTemplateBlueprint.FittingKind).Select(GroundKitDesigner.ViewOf).ToList(),
-            Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind == Blueprints.GroundKitTemplateBlueprint.FittingKind).Select(GroundKitDesigner.ViewOf).ToList(),
+                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Drive = GroundPropulsion.DriveOf(c), Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
+            KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(GroundKitDesigner.ViewOf).ToList(),
+            Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(GroundKitDesigner.ViewOf).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             HullMaterials = _game.GroundCombat.Rules.CustomHull.Materials.Where(data.ParticleMaterials.ContainsKey).Select(m => (m, GroundDesignPreview.MaterialName(m))).ToList(),
             Worlds = GroundWorlds.For(_game, factionId).Select(w => w.View).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Fittings == null ? GroundFittings.Renewed(d.Components, data) : d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)
                 {
-                    Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? d.GearIn(data).Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs)
+                    Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? AirSpeedOf(d.PartsIn(data).ToList())
                         : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
                     Seats = d.GearIn(data).Sum(c => c.Seats), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
@@ -174,6 +174,10 @@ internal sealed partial class GroundCombatProjector
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
     }
+
+    /// <summary>How fast an aircraft flies on Earth; one that cannot fly there, as fast as what lifts it is made for.</summary>
+    double AirSpeedOf(List<Blueprints.GroundComponentBlueprint> parts)
+        => GroundFlight.Rate(parts, _game.GroundCombat.Rules.Air, FlightWorld.Earth) is { Problem: "" } rating ? rating.SpeedMs : parts.Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs);
 
     /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>
     static IReadOnlyList<GroundProgress> ProgressOf(ArmyDB army, DateTime now, Blueprints.GroundBattleRulesBlueprint rules)

@@ -69,7 +69,7 @@ public static class GroundDesigner
             GroundComponentKind.Gun => c.Secondary ? 6 : 1,
             GroundComponentKind.Crew => 2,
             GroundComponentKind.Engine => 3,
-            GroundComponentKind.RunningGear or GroundComponentKind.Lift => 4,
+            GroundComponentKind.RunningGear or GroundComponentKind.Lift or GroundComponentKind.Propulsion => 4,
             GroundComponentKind.Ammunition => c.Secondary ? 7 : 5,
             _ => 8,
         }).ToList();
@@ -125,6 +125,8 @@ public static class GroundDesigner
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             if (flies && parts.Any(p => p.Kind == GroundComponentKind.RunningGear))
                 return "It has room for tracks and wheels, or for wings, rotors and thrusters, and not for both.";
+            if (GroundPropulsion.Problem(parts) is { } unpaired)
+                return unpaired;
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && !flies && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks or wheels.";
             var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
@@ -141,7 +143,7 @@ public static class GroundDesigner
                 return $"{airborne.Name} is for an aircraft.";
             if (!flies && (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1))
                 return "It has room for one main gun and one machine gun.";
-            if (parts.Where(p => p.Outside).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
+            if (parts.Where(p => p.Outside && p.Propulsion == GroundPropulsionKind.None).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
                 return $"There is place on the outside for one set of {twice.First().Name.ToLowerInvariant()}.";
         }
         var fires = guns.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
@@ -232,9 +234,10 @@ public static class GroundDesigner
             if (parts.Sum(p => p.Seats) is > 0 and var seats)
                 Add("Unit", "Passengers", $"{seats} soldiers");
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
-            double fuel = parts.Sum(p => p.FuelKg), burns = parts.Sum(p => p.FuelKgPerKm);
-            double speed = ClashRunner.SpeedOf(parts, false, clash);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
+            var push = GroundPropulsion.Of(parts);
+            double fuel = parts.Sum(p => p.FuelKg), burns = flies ? push.FuelKgPerKm : parts.Sum(p => p.FuelKgPerKm);
+            double speed = ClashRunner.SpeedOf(parts, false, clash);
             if (flies)
             {
                 foreach (var (name, world) in new[] { ("On Earth", FlightWorld.Earth), ("On a moon without air", new FlightWorld(0, GroundWorlds.LowGravityMs2, 0)) })
@@ -243,6 +246,8 @@ public static class GroundDesigner
                 if (parts.Max(p => p.LeastAirKgM3) is > 0 and var thin)
                     Add("Flight", "Air", $"needs {thin:0.##} kg/m³; Earth's has {FlightWorld.Earth.AirKgM3:0.##}");
                 Add("Flight", "Lift", $"{Weight(parts.Sum(p => p.LiftKg))} on Earth");
+                if (driven && double.IsFinite(push.HaulsKg))
+                    Add("Flight", "Thrust", $"carries {Weight(push.HaulsKg)} at full speed on Earth; it has {Weight(kg + push.FuelKg)} with fuel and a full load");
                 var role = GroundFlight.RoleOf(parts);
                 Add("Flight", "Flies as", role switch
                 {
@@ -296,7 +301,7 @@ public static class GroundDesigner
             if (shape != null)
                 Add("Hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above");
             if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var kw)
-                Add("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (hull.Hull.HaulsKg > 0 ? $"; full speed up to {Weight(parts.Sum(p => p.HaulsKg))}" : ""));
+                Add("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed up to {Weight(parts.Sum(p => p.HaulsKg))}" : ""));
         }
         if (shape != null)
         {
@@ -537,6 +542,8 @@ public static class GroundDesigner
             GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
             GroundComponentKind.Lift => $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
                 + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
+            GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.Propeller => $"{2 * c.BladeM:0.0} m across with {c.Blades} blades, for some {c.ShaftKw:#,0} kW; up to {c.AirSpeedMs * 3.6:0} km/h",
+            GroundComponentKind.Propulsion => "what a jet engine or a gas turbine blows out of; it can have an afterburner",
             GroundComponentKind.Gun when c.AirToAirRangeM > 0 => $"for an aircraft, at other aircraft to {c.AirToAirRangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Gun when c.AirRangeM > 0 => $"at aircraft to {c.AirRangeM:0} m" + (c.RangeM > 0 ? $", at the ground to {c.RangeM:0} m" : "") + "; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),

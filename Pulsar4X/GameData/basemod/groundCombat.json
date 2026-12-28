@@ -1128,6 +1128,7 @@
     "Payload": {
       "UniqueID": "tank-engine",
       "Name": "Tank engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 500,
       "FuelKgPerKm": 3,
@@ -1527,6 +1528,7 @@
     "Payload": {
       "UniqueID": "carrier-engine",
       "Name": "Troop carrier engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 300,
       "FuelKgPerKm": 1.2,
@@ -1571,6 +1573,7 @@
     "Payload": {
       "UniqueID": "truck-engine",
       "Name": "Truck engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 150,
       "FuelKgPerKm": 0.5,
@@ -1580,6 +1583,60 @@
       "Material": "steel",
       "Template": "combustion-engine",
       "TemplateValues": { "PowerKw": 80, "Fuel": 0, "FuelKg": 150, "Casing": 1.2 }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "combustion-engine",
+      "Name": "Combustion engine",
+      "Template": "combustion-engine",
+      "TemplateValues": { "PowerKw": 200, "Fuel": 0, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 300,
+      "FuelKgPerKm": 1.314,
+      "HaulsKg": 20000,
+      "NeedsOxygenKPa": 8,
+      "MassKg": 835,
+      "HitPoints": 48,
+      "SizeM": [1.07, 0.97, 0.81],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gas-turbine",
+      "Name": "Gas turbine",
+      "Template": "gas-turbine",
+      "TemplateValues": { "PowerKw": 400, "ExchangerPercent": 0, "FuelKg": 500, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 500,
+      "FuelKgPerKm": 4.114,
+      "HaulsKg": 40000,
+      "NeedsOxygenKPa": 8,
+      "MassKg": 1035,
+      "HitPoints": 57,
+      "SizeM": [1.2, 1.09, 0.91],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "electric-drive",
+      "Name": "Electric drive",
+      "Template": "electric-drive",
+      "TemplateValues": { "Source": 0, "PowerKw": 200, "FuelKg": 200, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 200,
+      "FuelKgPerKm": 0.743,
+      "HaulsKg": 20000,
+      "NeedsOxygenKPa": 4,
+      "MassKg": 870,
+      "HitPoints": 34,
+      "SizeM": [1.05, 0.96, 0.8],
+      "Material": "steel"
     }
   },
   {
@@ -1797,6 +1854,7 @@
       "Kind": "Engine",
       "FuelKg": 2600,
       "FuelKgPerKm": 2.6,
+      "HaulsKg": 16320,
       "NeedsOxygenKPa": 12,
       "MassKg": 900,
       "HitPoints": 45,
@@ -1814,6 +1872,7 @@
       "Kind": "Engine",
       "FuelKg": 700,
       "FuelKgPerKm": 1.4,
+      "HaulsKg": 6000,
       "NeedsOxygenKPa": 12,
       "MassKg": 400,
       "HitPoints": 35,
@@ -1831,10 +1890,43 @@
       "Kind": "Engine",
       "FuelKg": 5000,
       "FuelKgPerKm": 16,
+      "HaulsKg": 12240,
       "MassKg": 700,
       "HitPoints": 45,
       "SizeM": [1.8, 1.6, 1.2],
       "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "propeller",
+      "Name": "Propeller",
+      "Fitting": "fitting-propeller", "BladeM": 1.5, "Blades": 3,
+      "Kind": "Propulsion",
+      "Propulsion": "Propeller",
+      "MassKg": 120,
+      "HitPoints": 20,
+      "SizeM": [0.6, 3, 3],
+      "Material": "steel",
+      "Outside": true,
+      "ShaftKw": 1080,
+      "AirSpeedMs": 180
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "jet-exhaust",
+      "Name": "Jet exhaust",
+      "Fitting": "fitting-jet-exhaust",
+      "Kind": "Propulsion",
+      "Propulsion": "JetExhaust",
+      "MassKg": 0,
+      "HitPoints": 20,
+      "SizeM": [0.9, 0.7, 0.7],
+      "Material": "steel",
+      "Outside": true
     }
   },
   {
@@ -2223,7 +2315,7 @@
       "UniqueID": "fighter-jet",
       "Name": "Basic Fighter Jet",
       "Components": [
-        "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "swept-wing", "swept-wing", "shell-box-30mm-he", "shell-box-30mm-ap",
+        "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "jet-exhaust", "swept-wing", "swept-wing", "shell-box-30mm-he", "shell-box-30mm-ap",
         "air-to-air-missiles", "air-to-air-missiles", "recon-camera-suite"
       ],
       "CustomHull": {
@@ -2237,7 +2329,7 @@
       "UniqueID": "attack-jet",
       "Name": "Basic Attack Aircraft",
       "Components": [
-        "aircraft-cannon-30mm", "bomb-rack", "air-to-ground-missile-rack", "crewman", "jet-engine", "aircraft-wing", "aircraft-wing", "shell-box-30mm-ap",
+        "aircraft-cannon-30mm", "bomb-rack", "air-to-ground-missile-rack", "crewman", "jet-engine", "jet-exhaust", "aircraft-wing", "aircraft-wing", "shell-box-30mm-ap",
         "shell-box-30mm-he", "bomb-pair", "bomb-pair", "air-to-ground-missiles", "air-to-ground-missiles"
       ],
       "CustomHull": {

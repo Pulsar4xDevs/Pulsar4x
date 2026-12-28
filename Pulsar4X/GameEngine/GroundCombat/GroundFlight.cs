@@ -81,23 +81,20 @@ public static class GroundFlight
         if (working.Count == 0)
             return FlightRating.No($"The air is too thin for its {(lifts[0].Lift == GroundLiftKind.Rotors ? "rotors" : "wings")}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
 
+        var push = GroundPropulsion.Of(parts);
         double lifted = LiftedKg(lifts, world);
-        double weapons = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg), empty = parts.Sum(p => p.MassKg + p.FuelKg) - weapons;
+        double weapons = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg), empty = parts.Sum(p => p.MassKg) + push.FuelKg - weapons;
         // Its racks are made for one load at the weight that it has on Earth.
         double load = weapons <= 0 ? lifted >= empty ? 1 : 0 : Math.Min((lifted - empty) / weapons, Math.Min(rules.MostLoads, Math.Max(1, 1 / gravity)));
         if (load < rules.LeastLoad)
             return FlightRating.No($"It is too heavy: with fuel and a full load it weighs {(empty + weapons) / 1000:0.0} t, and there it lifts {lifted / 1000:0.0} t.");
 
-        double perKm = parts.Sum(p => p.FuelKgPerKm) * gravity, speed = working.Min(l => l.AirSpeedMs);
-        // Engines of a player's own say how much they carry; those of the game data are made for whatever their aircraft weigh.
-        var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
-        if (engines.All(e => e.HaulsKg > 0))
-        {
-            double weighs = (empty + load * weapons) * gravity, share = engines.Sum(e => e.HaulsKg) / weighs;
-            if (share < 0.5)
-                return FlightRating.No($"Its engine is too weak: there the aircraft weighs as much as {weighs / 1000:0.0} t on Earth, and it is made for {engines.Sum(e => e.HaulsKg) / 1000:0.0} t.");
-            speed *= Math.Min(1, Math.Sqrt(share));
-        }
+        double perKm = push.FuelKgPerKm * gravity, speed = Math.Min(working.Min(l => l.AirSpeedMs) * push.SpeedShare, push.MostSpeedMs);
+        // Stock engines of an old game are made for whatever their aircraft weigh; all others say how much they carry.
+        double weighs = (empty + load * weapons) * gravity, share = push.HaulsKg / weighs;
+        if (share < 0.5)
+            return FlightRating.No($"Its engine is too weak: there the aircraft weighs as much as {weighs / 1000:0.0} t on Earth, and it is made for {push.HaulsKg / 1000:0.0} t.");
+        speed *= Math.Min(1, Math.Sqrt(share));
         double radius = perKm <= 0 ? double.PositiveInfinity : parts.Sum(p => p.FuelKg) * (1 - rules.ReserveShare) / perKm / 2;
         return new FlightRating("", load, radius, perKm, speed);
     }

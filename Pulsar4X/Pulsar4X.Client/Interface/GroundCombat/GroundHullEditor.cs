@@ -35,6 +35,8 @@ internal sealed class GroundHullEditor
     /// <summary>The part that is picked, by its slot.</summary>
     string _picked = "";
     public GroundPlacedPartView? Picked => On ? Made?.Parts.FirstOrDefault(p => p.SlotId == _picked) : null;
+    /// <summary>The component that is picked when that is on the outside of the hull, which has no place to move it to: a propeller or an exhaust. Empty for none.</summary>
+    public string Outside { get; private set; } = "";
     /// <summary>One was picked in the picture, and is to be shown in the sidebar.</summary>
     public bool JustPicked { get; set; }
 
@@ -42,13 +44,13 @@ internal sealed class GroundHullEditor
     public double StepM => _stepsM[_step];
 
     /// <summary>A soldier is on the table.</summary>
-    public void StartWithout() => (On, Spec, _picked, Made) = (false, new(), "", null);
+    public void StartWithout() => (On, Spec, _picked, Outside, Made) = (false, new(), "", "", null);
 
     /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
     public void Start(GroundCustomHullSpec? hull, bool flies)
     {
-        (On, Spec, _picked, Made) = (true, hull ?? new(), "", null);
+        (On, Spec, _picked, Outside, Made) = (true, hull ?? new(), "", "", null);
         if (hull != null || !flies)
             return;
         Spec = Spec with { Material = "steel" };
@@ -65,11 +67,14 @@ internal sealed class GroundHullEditor
         bool IsThere(GroundPartPlace place) => made != null && made.Parts.Any(p => p.Place.Component == place.Component && p.Place.Number == place.Number);
     }
 
-    public void Pick(string slot) => (_picked, JustPicked) = (slot, true);
+    public void Pick(string slot) => (_picked, Outside, JustPicked) = (slot, "", true);
+
+    public void PickOutside(string component) => (_picked, Outside, JustPicked) = ("", component, true);
 
     /// <summary>Picks the first part of a kind, or none when it is not in the hull. One of them that is picked already stays.</summary>
     public void PickFirst(string component)
     {
+        Outside = component;
         if (Picked?.Place.Component != component)
             _picked = Made?.Parts.FirstOrDefault(p => p.Place.Component == component)?.SlotId ?? "";
     }

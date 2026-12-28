@@ -62,7 +62,7 @@ internal static class GroundWorlds
         {
             var rating = GroundFlight.Rate(parts, rules.Air, on);
             yield return Row("Flies there", rating.Problem == "" ? "yes" : "NO. " + rating.Problem);
-            double weapons = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg), all = kg + parts.Sum(p => p.FuelKg), lifted = GroundFlight.LiftedKg(parts, on);
+            double weapons = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg), all = kg + GroundPropulsion.Of(parts).FuelKg, lifted = GroundFlight.LiftedKg(parts, on);
             yield return Row("Lifts there", $"{lifted / 1000:0.0} t, and it has {all / 1000:0.0} t with fuel and a full load: " + (lifted >= all ? $"{100 * (lifted / all - 1):0} % to spare" : $"{(all - lifted) / 1000:0.0} t too much"));
             if (rating.Problem == "")
             {

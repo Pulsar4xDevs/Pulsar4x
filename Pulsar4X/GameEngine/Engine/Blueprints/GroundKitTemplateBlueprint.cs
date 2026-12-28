@@ -17,6 +17,11 @@ namespace Pulsar4X.Blueprints
         /// those of the component as it comes by their names with Base in front, and Count.
         /// </summary>
         public const string FittingKind = "Fitting";
+        /// <summary>
+        /// The <see cref="Kind"/> of the engine templates. An engine is adjusted by the one it was made from on the unit that has it, and no designer makes engines any more; those that
+        /// were made, and those in faction profiles, go on.
+        /// </summary>
+        public const string EngineKind = "Engine";
 
         public string Name { get; set; } = "";
         /// <summary>What the list of templates files it under.</summary>
@@ -34,6 +39,8 @@ namespace Pulsar4X.Blueprints
         public List<GroundKitPresetBlueprint> Presets { get; set; } = new();
         /// <summary>For the fitting of a component that comes in pairs, one on each side of the hull. Null: one is one.</summary>
         public GroundKitPairBlueprint? Pair { get; set; }
+        /// <summary>For the fitting of one without a <see cref="Pair"/>: the most of it that a design can have. Null: any number.</summary>
+        public int? Most { get; set; }
     }
 
     /// <summary>

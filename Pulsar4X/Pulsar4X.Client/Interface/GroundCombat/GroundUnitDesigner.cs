@@ -39,22 +39,27 @@ internal sealed class GroundUnitDesigner
     /// <summary>From this width on there is room for the picture between the sidebar and the tabs.</summary>
     const float ThreePanels = 800;
     const string AllParts = "All", SpeciesPart = "Species", AmmunitionPart = "Ammunition";
-    static readonly (string Title, GroundPartKind[] Kinds)[] _soldierParts =
+    static readonly (string Title, Predicate<GroundComponentView> Has)[] _soldierParts =
     {
-        (SpeciesPart, Array.Empty<GroundPartKind>()), ("Weapons", new[] { GroundPartKind.Gun }), (AmmunitionPart, new[] { GroundPartKind.Ammunition }),
-        ("Worn Armour", new[] { GroundPartKind.WornArmour }), ("Equipment", new[] { GroundPartKind.Equipment, GroundPartKind.Sensor }),
+        (SpeciesPart, _ => false), ("Weapons", Are(GroundPartKind.Gun)), (AmmunitionPart, Are(GroundPartKind.Ammunition)),
+        ("Worn Armour", Are(GroundPartKind.WornArmour)), ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor)),
     };
-    static readonly (string Title, GroundPartKind[] Kinds)[] _vehicleParts = InVehicles("Running Gear", GroundPartKind.RunningGear), _aircraftParts = InVehicles("Lift", GroundPartKind.Lift);
+    static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Running Gear", Are(GroundPartKind.RunningGear))),
+        _aircraftParts = InVehicles(("Air Engines", c => Are(GroundPartKind.Engine)(c) && (ForTheAir(c) || c.Drive == GroundDrive.None)), ("Propeller Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c) && c.Drive != GroundDrive.None),
+            ("Propellers & Exhausts", Are(GroundPartKind.Propulsion)), ("Lift", Are(GroundPartKind.Lift)));
 
-    static (string, GroundPartKind[])[] InVehicles(string title, GroundPartKind movedBy) => new[]
+    static (string, Predicate<GroundComponentView>)[] InVehicles(params (string, Predicate<GroundComponentView>)[] movedBy) => movedBy.Prepend(("Crew", Are(GroundPartKind.Crew))).Concat(new[]
     {
-        ("Crew", new[] { GroundPartKind.Crew }), ("Engines", new[] { GroundPartKind.Engine }), (title, new[] { movedBy }), ("Guns", new[] { GroundPartKind.Gun }),
-        (AmmunitionPart, new[] { GroundPartKind.Ammunition }), ("Cargo & Seats", new[] { GroundPartKind.Cargo }), ("Equipment", new[] { GroundPartKind.Equipment, GroundPartKind.Sensor }),
-    };
+        ("Guns", Are(GroundPartKind.Gun)), (AmmunitionPart, Are(GroundPartKind.Ammunition)), ("Cargo & Seats", Are(GroundPartKind.Cargo)), ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor)),
+    }).ToArray();
+
+    static Predicate<GroundComponentView> Are(params GroundPartKind[] kinds) => c => kinds.Contains(c.ComesWithGun ? GroundPartKind.Ammunition : c.Kind);
+
+    static bool ForTheAir(GroundComponentView engine) => engine.Drive is GroundDrive.Jet or GroundDrive.Turboshaft or GroundDrive.Rocket;
 
     /// <summary>A soldier's; empty for a vehicle. Null until the first design is put on the table.</summary>
     string? _species;
-    /// <summary>An aircraft: it is offered wings, rotors and thrusters, and no tracks or wheels.</summary>
+    /// <summary>An aircraft: it is offered wings, rotors and thrusters with what pushes it, and no tracks or wheels.</summary>
     bool _flies;
     string _name = "";
     /// <summary>The design that was put on the table last, whose changes stay when it is opened again.</summary>
@@ -87,7 +92,7 @@ internal sealed class GroundUnitDesigner
     readonly DesignFilterWidget _filter = new();
 
     bool Soldier => _species != "";
-    (string Title, GroundPartKind[] Kinds)[] Categories => Soldier ? _soldierParts : _flies ? _aircraftParts : _vehicleParts;
+    (string Title, Predicate<GroundComponentView> Has)[] Categories => Soldier ? _soldierParts : _flies ? _aircraftParts : _vehicleParts;
 
     /// <summary>"Soldier", "Vehicle" or "Aircraft". A gun on a carriage is a vehicle too.</summary>
     internal static string KindOf(GroundDesignView design) => KindOf(design.Species, design.Flies);
@@ -109,8 +114,8 @@ internal sealed class GroundUnitDesigner
         Refresh(client, forces);
         float wide = ImGui.GetContentRegionAvail().X;
         DesignBar(client, forces, order, worlds: wide >= ThreePanels);
-        if (_hull.JustPicked && _hull.Picked is { } picked)
-            (_inspect, _showInspect) = (picked.Place.Component, true);
+        if (_hull.JustPicked && (_hull.Picked?.Place.Component ?? _hull.Outside) is { Length: > 0 } picked)
+            (_inspect, _showInspect) = (picked, true);
         _hull.JustPicked = false;
 
         var room = ImGui.GetContentRegionAvail();
@@ -378,7 +383,7 @@ internal sealed class GroundUnitDesigner
     {
         DisplayHelpers.Header("Available Components");
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-        bool combo = ImGui.BeginCombo("##ground-unit-category", _category);
+        bool combo = ImGui.BeginCombo("##ground-unit-category", _category, ImGuiComboFlags.HeightLarge);
         ItemDrawn?.Invoke("category");
         if (combo)
         {
@@ -399,7 +404,7 @@ internal sealed class GroundUnitDesigner
         ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("+ Add").X + 2 * ImGui.GetStyle().FramePadding.X);
         ImGui.TableHeadersRow();
         bool found = false;
-        foreach (var (title, kinds) in Categories.Where(c => _category == AllParts || c.Title == _category))
+        foreach (var (title, has) in Categories.Where(c => _category == AllParts || c.Title == _category))
         {
             if (title == SpeciesPart && (_category == SpeciesPart || forces.Species.Count > 1))
                 foreach (var (id, name) in forces.Species.Where(s => Matches(s.Name)))
@@ -411,7 +416,7 @@ internal sealed class GroundUnitDesigner
                     if (AddButton("species-" + id, id == _species ? "On" : "Pick", id != _species))
                         _species = id;
                 }
-            foreach (var component in OnOffer(kinds, forces).Where(c => Matches(c.Name)))
+            foreach (var component in OnOffer(has, forces).Where(c => Matches(c.Name)))
             {
                 found = true;
                 ImGui.TableNextColumn();
@@ -447,11 +452,11 @@ internal sealed class GroundUnitDesigner
 
     static string Mass(double kg) => kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.##} t";
 
-    /// <summary>What there is of some kinds for what is on the table; of ammunition, only what its guns fire.</summary>
-    IEnumerable<GroundComponentView> OnOffer(GroundPartKind[] kinds, GroundForcesView forces)
+    /// <summary>What there is in a category for what is on the table; of ammunition, only what its guns fire.</summary>
+    IEnumerable<GroundComponentView> OnOffer(Predicate<GroundComponentView> has, GroundForcesView forces)
     {
         var fired = _stats.Ammo.SelectMany(a => a.Packs).Select(p => p.Id).ToHashSet();
-        return forces.Components.Where(c => !c.Deleted && c.ForSoldiers == Soldier && (c.ComesWithGun ? kinds.Contains(GroundPartKind.Ammunition) && fired.Contains(c.Id) : kinds.Contains(c.Kind)))
+        return forces.Components.Where(c => !c.Deleted && !c.Superseded && c.ForSoldiers == Soldier && has(c) && (!c.ComesWithGun || fired.Contains(c.Id)))
             // Armour by where it is worn: one area first, then what covers several.
             .OrderBy(c => c.WornOn.Contains(' ')).ThenBy(c => c.WornOn, StringComparer.Ordinal).ThenBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg);
     }
@@ -461,7 +466,7 @@ internal sealed class GroundUnitDesigner
     {
         var ammo = _stats.Ammo.SelectMany(a => a.Packs).Where(p => p.Count > 0).GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Count);
         return forces.Components.Select(c => (c, c.ComesWithGun ? ammo.GetValueOrDefault(c.Id) : _parts.Count(p => p == c.Id))).Where(c => c.Item2 > 0)
-            .OrderBy(c => Array.FindIndex(Categories, k => k.Kinds.Contains(c.c.ComesWithGun ? GroundPartKind.Ammunition : c.c.Kind))).ThenByDescending(c => c.c.MassKg).ToList();
+            .OrderBy(c => Array.FindIndex(Categories, k => k.Has(c.c))).ThenByDescending(c => c.c.MassKg).ToList();
     }
 
     /// <summary>What is worn or held is there once: one pair of field glasses is enough, but supplies add up. Of ammunition there can be as much as finds room.</summary>
@@ -553,6 +558,8 @@ internal sealed class GroundUnitDesigner
             DisplayHelpers.Header("Place", "Where the middle of it is. The hull is wrapped round it wherever it stands. It can be dragged by its arrows in the picture too.");
             _hull.Place(placed);
         }
+        if (count > 0 && _stats.Fitted.FirstOrDefault(f => f.Id == part.Id) is { } fitted)
+            Section("As it is on this unit", fitted.Facts);
         if (count > 0 && _stats.Ammo.FirstOrDefault(a => a.GunId == part.Id || a.Packs.Any(p => p.Id == part.Id)) is { } ammo)
             Ammunition(ammo);
         Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, FittingOf(part, forces) is { PairOnly: true } ? Math.Min(count, 2) : count));
@@ -580,7 +587,26 @@ internal sealed class GroundUnitDesigner
             ItemDrawn?.Invoke("fitting-count");
         }
         var values = _fittings.GetValueOrDefault(part.Id);
-        foreach (var property in fitting.Properties)
+        // An engine comes with values of its own.
+        var properties = fitting.Properties.Select(p => p with { Default = part.TemplateValues.GetValueOrDefault(p.Id, p.Default) }).ToList();
+        if (fitting.Presets.Count > 0)
+        {
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            bool open = ImGui.BeginCombo("##fitting-preset", "Start from...");
+            ItemDrawn?.Invoke("fitting-preset");
+            if (open)
+            {
+                foreach (var preset in fitting.Presets)
+                {
+                    if (ImGui.Selectable(preset.Name))
+                        foreach (var (property, usual) in properties.Zip(fitting.Properties))
+                            SetFitting(part.Id, property, preset.Values.GetValueOrDefault(property.Id, usual.Default));
+                    ItemDrawn?.Invoke("fitting-preset-" + preset.Name);
+                }
+                ImGui.EndCombo();
+            }
+        }
+        foreach (var property in properties)
         {
             double value = values?.GetValueOrDefault(property.Id, property.Default) ?? property.Default, now = value;
             if (property.Toggle)
@@ -591,14 +617,27 @@ internal sealed class GroundUnitDesigner
                 ItemDrawn?.Invoke("fitting-" + property.Id);
                 Kit.Tip(property.Description);
             }
+            else if (property.Options.Count > 0)
+            {
+                Kit.Label(property.Name);
+                Kit.Tip(property.Description);
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+                int chosen = (int)value;
+                if (ImGui.Combo("##fitting-" + property.Id, ref chosen, property.Options.ToArray(), property.Options.Count))
+                    now = chosen;
+                ItemDrawn?.Invoke("fitting-" + property.Id);
+            }
             else
             {
                 Kit.Label(property.Name);
                 Kit.Tip(property.Description);
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-                float slides = (float)value;
-                if (DotSlider.SliderFloat("##fitting-" + property.Id, ref slides, (float)property.Min, (float)property.Max, property.Unit == "%" ? "%.0f %%" : "%.0f " + property.Unit, ImGuiSliderFlags.AlwaysClamp))
-                    now = Math.Clamp(property.Min + Math.Round((slides - property.Min) / property.Step) * property.Step, property.Min, property.Max);
+                double slides = value;
+                string format = (property.Step >= 1 ? "%.0f" : property.Step >= 0.1 ? "%.1f" : "%.2f") + (property.Unit == "%" ? " %%" : property.Unit == "" ? "" : " " + property.Unit);
+                if (property.Log ? DotSlider.SliderDoubleLog("##fitting-" + property.Id, ref slides, property.Min, property.Max, property.Step, format, ImGuiSliderFlags.AlwaysClamp)
+                    : DotSlider.SliderDouble("##fitting-" + property.Id, ref slides, property.Min, property.Max, format, ImGuiSliderFlags.AlwaysClamp))
+                    // To a step; the outer Round takes away the dust of the multiplication.
+                    now = Math.Clamp(Math.Round(property.Min + Math.Round((slides - property.Min) / property.Step) * property.Step, 6), property.Min, property.Max);
                 ItemDrawn?.Invoke("fitting-" + property.Id);
             }
             if (now != value)
@@ -609,8 +648,6 @@ internal sealed class GroundUnitDesigner
             _fittings.Remove(part.Id);
         ImGui.EndDisabled();
         ItemDrawn?.Invoke("fitting-reset");
-        if (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id) is { } fitted)
-            Table("GroundUnitFitting", "Attribute", "Value", fitted.Facts);
         ImGui.Spacing();
     }
 
@@ -623,6 +660,14 @@ internal sealed class GroundUnitDesigner
             values.Remove(property.Id);
         else
             values[property.Id] = value;
+    }
+
+    /// <summary>What a property is set to, in a word or two for the list of parts.</summary>
+    static string Setting(GroundKitPropertyView property, double value)
+    {
+        string name = property.Name.ToLowerInvariant();
+        return property.Toggle ? value != 0 ? name : "no " + name
+            : property.Options.Count > 0 ? $"{name} {property.Options[Math.Clamp((int)value, 0, property.Options.Count - 1)].ToLowerInvariant()}" : $"{name} {value:0.##} {property.Unit}".TrimEnd();
     }
 
     static IEnumerable<GroundStatView> ComponentStats(GroundComponentView part, int count)
@@ -739,7 +784,7 @@ internal sealed class GroundUnitDesigner
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip($"{component.Name}\n{component.Text}");
                 string has = string.Join(", ", new[] { _stats.Fitted.FirstOrDefault(f => f.Id == component.Id)?.Text ?? "" }.Concat(FittingOf(component, forces)?.Properties
-                    .Where(p => _fittings.GetValueOrDefault(component.Id)?.ContainsKey(p.Id) == true).Select(p => p.Toggle ? p.Name.ToLowerInvariant() : $"{p.Name.ToLowerInvariant()} {_fittings[component.Id][p.Id]:0.#} {p.Unit}".TrimEnd()) ?? Array.Empty<string>()).Where(t => t != ""));
+                    .Where(p => _fittings.GetValueOrDefault(component.Id)?.ContainsKey(p.Id) == true).Select(p => Setting(p, _fittings[component.Id][p.Id])) ?? Array.Empty<string>()).Where(t => t != ""));
                 if (has.Length > 0)
                     Kit.Wrapped(has, Kit.Muted, Kit.SmallPx);
                 ImGui.TableNextColumn();

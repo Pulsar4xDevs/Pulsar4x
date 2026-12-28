@@ -656,6 +656,7 @@ namespace Pulsar4X.Factions
                 if (!allReady)
                     continue;
 
+                resolvedParts = GroundPropulsion.WithExhausts(resolvedParts, data);
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
                 {
                     Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),

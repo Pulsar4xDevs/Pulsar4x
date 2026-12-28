@@ -47,7 +47,10 @@ public partial class ArmyTests
         var at = new Vector3((float)middle.X, (float)middle.Y, (float)middle.Z);
         DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundKit, component);
         screen.Frame(3);
-        var shape = GroundKitDesignWindow.GetInstance().ShapeForTest;
+        var forces = screen.Client.GetGroundForces();
+        // The kit designer has no engines: they are as their own values and size say.
+        var shape = forces.Components.Single(c => c.Id == component) is { Kind: GroundPartKind.Engine } engine ? GroundPartShape.Of(forces.Fittings.Single(t => t.Id == engine.Template), engine.TemplateValues, engine.SizeM)
+            : GroundKitDesignWindow.GetInstance().ShapeForTest;
         Assert.That(shape, Is.Not.Null, component);
         var model = GroundModel3D.MakePart(shape!);
         Assert.That(drawn, Has.Count.EqualTo(model.Faces.Count), component);
@@ -141,10 +144,10 @@ public partial class ArmyTests
             foreach (string part in new[]
             {
                 "tank-gun-75mm", "coaxial-machine-gun", "howitzer-105mm", "autocannon-30mm", "anti-air-gun-30mm", "aircraft-cannon-30mm", "surface-to-air-launcher", "bomb-rack", "air-to-ground-missile-rack", "rocket-pod",
-                "tank-engine", "jet-engine", "turboshaft-engine", "rocket-turbopump", "rifle", "guided-missile-launcher",
+                "rifle", "guided-missile-launcher",
             })
                 Kit(part, part);
-            foreach (var (template, preset) in new[] { ("ground-railgun", "Tank railgun"), ("energy-weapon", "Laser cannon"), ("rapid-cannon", "Rotary cannon"), ("electric-drive", "Heavy tank, fuel cell"), ("electric-drive", "Heavy tank, micro-reactor") })
+            foreach (var (template, preset) in new[] { ("ground-railgun", "Tank railgun"), ("energy-weapon", "Laser cannon"), ("rapid-cannon", "Rotary cannon") })
             {
                 var kit = GroundKitDesignWindow.GetInstance();
                 kit.SelectTemplate(template);

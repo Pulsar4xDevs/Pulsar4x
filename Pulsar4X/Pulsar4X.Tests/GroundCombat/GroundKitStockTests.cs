@@ -21,7 +21,7 @@ public class GroundKitStockTests
 {
     static readonly string[] _guns = { "rifle", "light-machine-gun", "coaxial-machine-gun", "autocannon-30mm", "gun-75mm", "tank-gun-75mm", "tank-gun-105mm", "howitzer-105mm", "laser-rifle",
         "guided-missile-launcher", "aircraft-cannon-30mm", "bomb-rack", "rocket-pod", "air-to-ground-missile-rack", "fighter-cannon-30mm", "air-to-air-missile-rack", "anti-air-gun-30mm", "surface-to-air-launcher" };
-    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine", "jet-engine", "turboshaft-engine", "rocket-turbopump" };
+    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine", "jet-engine", "turboshaft-engine", "rocket-turbopump", "combustion-engine", "gas-turbine", "electric-drive" };
     static IEnumerable<string> Stock => _guns.Concat(_engines);
 
     readonly ModDataStore _data = new();

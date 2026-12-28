@@ -31,6 +31,9 @@ public partial class ArmyTests
         ("attack-rotorcraft", "rocket-load-70mm", "FillPercent", 50, 200, true), ("light-scout-tank", "scout-optics", "AperturePercent", 50, 200, true), ("light-scout-tank", "scout-optics", "Thermal", 0, 1, false), ("anti-air-vehicle", "air-search-radar", "AperturePercent", 50, 200, true),
         ("recon-jet", "recon-camera-suite", "AperturePercent", 50, 200, true), ("tank", "smoke-dischargers", "Salvos", 1, 4, false), ("recovery-truck", "recovery-rig", "SizePercent", 50, 200, true),
         ("rifle-soldier", "rifle-magazines", "FillPercent", 50, 200, false),
+        ("tank", "tank-engine", "PowerKw", 100, 1200, true), ("tank", "tank-engine", "FuelKg", 100, 1500, true), ("troop-carrier", "carrier-engine", "PowerKw", 60, 800, true), ("supply-truck", "truck-engine", "PowerKw", 40, 500, true),
+        ("fighter-jet", "jet-engine", "ThrustKn", 20, 120, true), ("fighter-jet", "jet-engine", "BypassPercent", 0, 100, true), ("attack-rotorcraft", "turboshaft-engine", "ShaftKw", 600, 5000, true),
+        ("lift-gunship", "rocket-turbopump", "ThrustKn", 60, 400, true), ("fighter-jet", "jet-exhaust", "WidthPercent", 70, 140, false), ("fighter-jet", "jet-exhaust", "Afterburner", 0, 1, false),
     };
 
     /// <summary>As the sliders of the designer do it.</summary>
@@ -45,7 +48,9 @@ public partial class ArmyTests
         else
         {
             var forces = GroundForcesSource.Get(screen.Client);
-            units.SetFitting(part, forces.Fittings.Single(f => f.Id == forces.Components.Single(c => c.Id == part).Fitting).Properties.Single(p => p.Id == property), value);
+            var component = forces.Components.Single(c => c.Id == part);
+            var setting = forces.Fittings.Single(f => f.Id == component.Fitting).Properties.Single(p => p.Id == property);
+            units.SetFitting(part, setting with { Default = component.TemplateValues.GetValueOrDefault(property, setting.Default) }, value);
         }
         screen.Frame(2);
     }
@@ -82,7 +87,7 @@ public partial class ArmyTests
                             var carried = shown.Gear.Where(g => g.SlotId != "gear.weapon").Aggregate(Vector3.Zero, (s, g) => s + new Vector3((float)(g.Max.X - g.Min.X), (float)(g.Max.Y - g.Min.Y), (float)(g.Max.Z - g.Min.Z)));
                             return (carried, 0, "", shown);
                         }
-                        string slot = part == "smoke-dischargers" ? "gear.smoke-dischargers.1" : part + ".1";
+                        string slot = part is "smoke-dischargers" or "jet-exhaust" ? $"gear.{part}.1" : part + ".1";
                         Assert.That(viewer.FiguresForTest.Keys, Does.Contain(slot), what);
                         var faces = viewer.FiguresForTest[slot];
                         var (from, to) = Around(faces);

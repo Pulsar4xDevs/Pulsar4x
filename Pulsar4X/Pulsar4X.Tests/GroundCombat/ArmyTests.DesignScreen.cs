@@ -128,9 +128,9 @@ public partial class ArmyTests
         screen.Frame();
     }
 
-    /// <summary>An engine of one's own from its template to a tank with it, through the same windows.</summary>
+    /// <summary>An engine is set up on the unit and not in the designer of parts. One that was made there before still goes in a unit, with the same sliders.</summary>
     [Test]
-    public void TheDesignScreen_MakesAnEngine_AndAVehicleWithIt()
+    public void AnEngine_IsSetUpOnTheUnit_AndOneMadeBeforeStillGoesInIt()
     {
         var world = new World(_start);
         using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
@@ -142,18 +142,13 @@ public partial class ArmyTests
         }
         var panel = DesignPanel.GetInstance();
         var kit = GroundKitDesignWindow.GetInstance();
-        panel.OpenDesigner(DesignTabs.GroundKit, null);
-        kit.SelectTemplate("electric-drive");
-        kit.Set("PowerKw", 400);
-        screen.Frame(3);
-        kit.Rename("Quiet drive");
-        kit.Save(screen.Client);
-        screen.Frame(3);
+        Assert.That(Forces().KitTemplates.Select(t => t.Kind).Distinct(), Is.EqualTo(new[] { "Weapon" }));
+        OwnKit(screen, new GroundKitSpec("Quiet drive", "electric-drive", new Dictionary<string, double> { ["PowerKw"] = 400 }));
         var engine = Forces().Components.Single(c => c.Name == "Quiet drive");
         Assert.That((engine.Yours, engine.Kind, engine.ForSoldiers), Is.EqualTo((true, GroundPartKind.Engine, false)));
         panel.OpenDesigner(DesignTabs.GroundKit, engine.Id);
         screen.Frame(3);
-        Assert.That((kit.SpecForTest.Template, kit.SpecForTest.Values["PowerKw"]), Is.EqualTo(("electric-drive", 400.0)));
+        Assert.That((kit.SpecForTest.Template, kit.InspectedForTest), Is.EqualTo(("", engine.Id)), "it is shown, and sent on to the unit designer");
 
         panel.OpenDesigner(DesignTabs.GroundUnit, "tank");
         var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
@@ -164,6 +159,13 @@ public partial class ArmyTests
         var stats = Field<GroundDesignStats>(units, "_stats");
         Assert.That(stats.Problem, Is.Empty);
         Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("150 kg, "));
+        Slide(screen, units, engine.Id, "FuelKg", 400);
+        Slide(screen, units, engine.Id, "PowerKw", 300);
+        stats = Field<GroundDesignStats>(units, "_stats");
+        Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("400 kg, "));
+        screen.Click("save-bar");
+        var saved = Forces().Designs.Single(d => d.Name == "Quiet tank");
+        Assert.That(saved.Fittings[engine.Id], Is.EquivalentTo(new Dictionary<string, double> { ["FuelKg"] = 400, ["PowerKw"] = 300 }));
 
         // Its tile, in the list of ground kit.
         panel.CloseDesigner();
@@ -231,8 +233,9 @@ public partial class ArmyTests
         }
         var panel = DesignPanel.GetInstance();
         var kit = GroundKitDesignWindow.GetInstance();
-        var before = Forces().Components.Where(c => c.Stock).ToList();
-        Assert.That(before.Count, Is.EqualTo(24));
+        // Engines are set up on the unit.
+        var before = Forces().Components.Where(c => c.Stock && c.Kind != GroundPartKind.Engine).ToList();
+        Assert.That(before.Count, Is.EqualTo(18));
         foreach (var stock in before)
         {
             panel.OpenDesigner(DesignTabs.GroundKit, stock.Id);
@@ -255,7 +258,7 @@ public partial class ArmyTests
         Assert.That((own.Name, own.Id != "rifle", own.TemplateValues["BarrelCalibres"]), Is.EqualTo(("Short rifle", true, 70.0)));
         var rifle = Forces().Components.Single(c => c.Id == "rifle");
         Assert.That((rifle.Stock, rifle.MassKg, rifle.TemplateValues["BarrelCalibres"]), Is.EqualTo((true, 3.6, 92.0)));
-        Assert.That(Forces().Components.Count(c => c.Stock), Is.EqualTo(24));
+        Assert.That(Forces().Components.Count(c => c.Stock && c.Kind != GroundPartKind.Engine), Is.EqualTo(18));
 
         // The tiles, one's own and the stock ones.
         panel.CloseDesigner();

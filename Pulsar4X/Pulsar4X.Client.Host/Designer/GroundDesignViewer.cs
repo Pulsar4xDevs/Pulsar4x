@@ -66,6 +66,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     GroundForcesView _forces = GroundForcesView.None("");
     /// <summary>What the weapons and engines are drawn as, by their slot: the same figures as in the kit designer.</summary>
     readonly Dictionary<string, IReadOnlyList<XRayRenderer.ModuleTri>> _figures = new();
+    /// <summary>The components that are on the outside of the hull, by the slots of their figures.</summary>
+    readonly Dictionary<string, GroundComponentBlueprint> _outside = new();
 
     // The model that is drawn, with its gear or without, and the colours of its places and materials.
     ReplayModel3D? _bare;
@@ -196,11 +198,12 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     {
         var replay = _shot?.Shot.Result.Replay;
         var model = replay?.Model ?? shown.Model;
-        var gone = Looks == Look.Cutaway && CutPlane(shown) is var cut ? shown.Gear.Where(g => OnTheOutside(shown, g) != null && Plane.DotCoordinate(cut, V((g.Min + g.Max) * 0.5)) > 0).Select(g => g.SlotId).ToHashSet() : new();
+        var gone = Looks == Look.Cutaway && CutPlane(shown) is var cut ? shown.Gear.Where(g => OnTheOutside(shown, g) is { Propulsion: GroundPropulsionKind.None } && Plane.DotCoordinate(cut, V((g.Min + g.Max) * 0.5)) > 0).Select(g => g.SlotId).ToHashSet() : new();
         if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _gone != string.Join(' ', gone))
         {
             (_bare, _bareGear, _gone) = (model, _gear, string.Join(' ', gone));
             _figures.Clear();
+            _outside.Clear();
             // Colours by what a part is for: an engine calls crew, limbs and tracks all structure.
             var parts = model.Modules.Select(m => m.Category != "Structure" || !shown.Target.Roles.TryGetValue(m.SlotId, out var role) ? m : m with
             {
@@ -222,10 +225,12 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     }
 
     /// <summary>The figure of a weapon or engine, from the one maker that the kit designer has too, or null for a part with no template.</summary>
-    GroundModel3D? FigureOf(string component) => ShapeOf(component) is { } shape ? GroundModel3D.MakePart(shape) : null;
+    /// <param name="fitted">As it is set on this unit; null: as it comes.</param>
+    GroundModel3D? FigureOf(string component, GroundComponentBlueprint? fitted = null) => ShapeOf(component, fitted) is { } shape ? GroundModel3D.MakePart(shape) : null;
 
-    GroundPartShape? ShapeOf(string component)
-        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.FirstOrDefault(t => t.Id == part.Template) is { } template ? GroundPartShape.Of(template, part.TemplateValues, part.SizeM) : null;
+    GroundPartShape? ShapeOf(string component, GroundComponentBlueprint? fitted = null)
+        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.Concat(_forces.Fittings).FirstOrDefault(t => t.Id == part.Template) is { } template
+            ? GroundPartShape.Of(template, fitted?.TemplateValues ?? part.TemplateValues, fitted?.SizeM ?? part.SizeM) : null;
 
     /// <summary>
     /// Finds the figure of each weapon and engine, and puts it where that is. The gear of the preview, in which a guessed barrel gives way to the
@@ -258,14 +263,23 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             return gear;
         }
         foreach (var slot in shown.Target.Scene.Modules!)
-            if (model.Modules.FirstOrDefault(m => m.SlotId == slot.SlotId) is { } part && FigureOf(slot.DesignId) is { } figure)
+            if (model.Modules.FirstOrDefault(m => m.SlotId == slot.SlotId) is { } part && FigureOf(slot.DesignId, shown.Parts.GetValueOrDefault(slot.SlotId)) is { } figure)
                 Put(slot.SlotId, "gear." + slot.SlotId, figure, v => v, V((part.Min + part.Max) * 0.5));
         foreach (var (slot, part) in shown.Parts)
             if (model.Modules.FirstOrDefault(m => m.SlotId == slot) is { } module && FittedFigureOf(shown, part, module, gear.FirstOrDefault(g => g.SlotId == "gear." + slot)) is var (fitted, at))
                 Put(slot, "gear." + slot, fitted, v => v, at);
         foreach (var room in gear.ToList())
             if (OnTheOutside(shown, room) is { } part)
-                Put(room.SlotId, room.SlotId, GroundModel3D.MakeDischargers(V(room.Max - room.Min), part.SelfSmokeCharges, room.Min.Y + room.Max.Y < 0 ? -1 : 1), v => v, V((room.Min + room.Max) * 0.5));
+            {
+                var size = V(room.Max - room.Min);
+                _outside[room.SlotId] = part;
+                Put(room.SlotId, room.SlotId, part.Propulsion switch
+                {
+                    GroundPropulsionKind.Propeller => GroundModel3D.MakePropeller(size, part.Blades, size.X - (float)part.SizeM[0] is > 0.01f and var nacelle ? nacelle : 0),
+                    GroundPropulsionKind.JetExhaust => GroundModel3D.MakeExhaust(size, part.Afterburner),
+                    _ => GroundModel3D.MakeDischargers(size, part.SelfSmokeCharges, room.Min.Y + room.Max.Y < 0 ? -1 : 1),
+                }, v => v, V((room.Min + room.Max) * 0.5));
+            }
         return gear;
     }
 
@@ -474,7 +488,12 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             }
         }
         else if (hovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && Vector2.Distance(mouse, _pressedAt) < 4 && PartAt(model, hull, mouse) is { } slot)
-            hull.Pick(slot);
+        {
+            if (_outside.TryGetValue(slot, out var outside))
+                hull.PickOutside(outside.UniqueID);
+            else
+                hull.Pick(slot);
+        }
     }
 
     /// <summary>The nearest part under the pointer, by its slot, or null.</summary>
@@ -483,8 +502,16 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         var (eye, ray) = (_camera.Eye, _camera.RayThrough(mouse));
         string? found = null;
         float nearest = float.MaxValue;
-        foreach (var part in model.Modules.Where(m => hull.Made?.Parts.Any(p => p.SlotId == m.SlotId) == true))
+        foreach (var part in model.Modules.Where(m => _outside.ContainsKey(m.SlotId) || hull.Made?.Parts.Any(p => p.SlotId == m.SlotId) == true))
         {
+            // There is mostly air in the room of a propeller: only its figure counts.
+            if (_outside.ContainsKey(part.SlotId))
+            {
+                foreach (var t in _figures[part.SlotId])
+                    if (Meets(eye, ray, t) is { } far && far < nearest)
+                        (found, nearest) = (part.SlotId, far);
+                continue;
+            }
             Vector3 a = (V(part.Min) - eye) / ray, b = (V(part.Max) - eye) / ray, low = Vector3.Min(a, b), high = Vector3.Max(a, b);
             float into = MathF.Max(low.X, MathF.Max(low.Y, low.Z)), outOf = MathF.Min(high.X, MathF.Min(high.Y, high.Z));
             if (into <= outOf && outOf > 0 && into < nearest)
@@ -556,12 +583,12 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     void PartNames(ReplayModel3D model, string? only)
     {
         var names = new List<(string Name, Vector2 At, Vector2 Size)>();
-        foreach (var same in model.Modules.Where(m => only == null ? !m.SlotId.StartsWith("gear.") : m.SlotId == only).GroupBy(m => m.Name))
+        foreach (var same in model.Modules.Where(m => only == null ? !m.SlotId.StartsWith("gear.") || _outside.ContainsKey(m.SlotId) : m.SlotId == only).GroupBy(m => _outside.GetValueOrDefault(m.SlotId)?.Name ?? m.Name))
         {
             var part = same.MinBy(m => Vector3.Distance(V((m.Min + m.Max) * 0.5), _camera.Eye))!;
             if (!_camera.Project(V((part.Min + part.Max) * 0.5), out var at, out _))
                 continue;
-            string name = part.Name.Replace('-', ' ');
+            string name = same.Key.Replace('-', ' ');
             var size = Kit.Measure(name, Kit.SmallPx);
             names.Add((name, at - size / 2, size));
         }

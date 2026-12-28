@@ -1626,5 +1626,82 @@
         "MassKg": "=Round(MassKg, 2)"
       }
     }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-propeller",
+      "Name": "Propeller",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "Turned by a combustion engine, a gas turbine, an electric drive or a jet engine, it pulls an aircraft with wings along. One is on the nose, two are in front of the wings.",
+      "Properties": [
+        {"Id": "DiameterM", "Name": "Diameter", "Unit": "m", "Description": "A larger propeller makes more of a strong engine. It is heavier, and not made to go as fast.", "Min": 1, "Max": 5, "Step": 0.1, "Default": 3},
+        {"Id": "Blades", "Name": "Number of blades", "Unit": "", "Description": "More blades take up more power with the same diameter. They are heavier and a little slower.", "Min": 2, "Max": 6, "Step": 1, "Default": 3}
+      ],
+      "Formulas": {
+        "Size": "DiameterM / 3",
+        "More": "Blades / 3",
+        "ShaftKw": "BaseShaftKw * Pow(Size, 3) * Sqrt(More)",
+        "MassKg": "BaseMassKg * (0.35 + 0.65 * Pow(Size, 2.2) * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.25) * Pow(More, 0 - 0.05)",
+        "SpeedKmh": "3.6 * SpeedMs"
+      },
+      "Stats": [
+        {"Name": "Propeller", "Text": "{DiameterM:0.0} m across, {Blades:0} blades"},
+        {"Name": "Suits", "Text": "{ShaftKw:#,0} kW: it loses some of a stronger engine's pull, and adds a little to a weaker one's"},
+        {"Name": "Up to", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "SizeM": ["=Round(BaseLengthM * (0.4 + 0.6 * Size), 2)", "=DiameterM", "=DiameterM"],
+        "BladeM": "=DiameterM / 2",
+        "Blades": "=Blades",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-jet-exhaust",
+      "Name": "Jet exhaust",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "What a jet engine blows out of at the rear of an aircraft with wings. A gas turbine can too, with less thrust than a propeller would make of it.",
+      "Properties": [
+        {"Id": "WidthPercent", "Name": "Nozzle width", "Unit": "%", "Description": "A wide nozzle gives more thrust and burns less, and the aircraft is slower. A narrow one is fast and thirsty.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
+        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true}
+      ],
+      "Formulas": {
+        "Wide": "WidthPercent / 100",
+        "ThrustShare": "Pow(Wide, 0.3) * if(Afterburner != 0, 1.4, 1)",
+        "SpeedShare": "Pow(Wide, 0 - 0.2) * if(Afterburner != 0, 1.15, 1)",
+        "FuelShare": "Pow(Wide, 0 - 0.4) * if(Afterburner != 0, 1.8, 1)",
+        "ThrustPercent": "100 * ThrustShare",
+        "SpeedPercent": "100 * SpeedShare",
+        "FuelPercent": "100 * FuelShare",
+        "MassKg": "BaseMassKg + 200 * Max(0, Wide - 1) + if(Afterburner != 0, 150, 0)"
+      },
+      "Stats": [
+        {"Name": "Thrust", "Text": "{ThrustPercent:0} % of the engine's own"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of what its wings are made for"},
+        {"Name": "Burns", "Text": "{FuelPercent:0} % of what the engine does"},
+        {"Name": "Weight", "When": "MassKg > 0", "Text": "{MassKg:#,0.#} kg more than a plain one"},
+        {"Name": "Weight", "When": "MassKg = 0", "Text": "already in the weight of the engine"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "SizeM": ["=Round(BaseLengthM * if(Afterburner != 0, 2.1, 1), 2)", "=Round(BaseWidthM * Wide, 2)", "=Round(BaseHeightM * Wide, 2)"],
+        "ThrustShare": "=ThrustShare",
+        "SpeedShare": "=SpeedShare",
+        "FuelShare": "=FuelShare",
+        "NozzleShare": "=Wide",
+        "Afterburner": "=Afterburner != 0",
+        "SpottedShare": "=if(Afterburner != 0, 1.1, 1)"
+      }
+    }
   }
 ]

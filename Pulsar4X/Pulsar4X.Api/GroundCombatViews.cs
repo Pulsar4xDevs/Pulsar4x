@@ -110,6 +110,22 @@ public enum GroundPartKind
     Equipment,
     /// <summary>Wings, rotors or thrusters: with them it is an aircraft.</summary>
     Lift,
+    /// <summary>A propeller or a jet exhaust.</summary>
+    Propulsion,
+}
+
+/// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
+public enum GroundDrive
+{
+    /// <summary>No engine, or one of a mod that is none of these.</summary>
+    None,
+    Combustion,
+    GasTurbine,
+    Electric,
+    Jet,
+    Turboshaft,
+    /// <summary>It feeds lift thrusters.</summary>
+    Rocket,
 }
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle.</param>
@@ -142,6 +158,9 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
+    public GroundDrive Drive { get; init; }
+    /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
+    public bool Superseded { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
@@ -152,11 +171,11 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Stock => !Yours && Template.Length > 0;
 }
 
-/// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
+/// <summary>What a kind of ground weapon can be made of, or what can be set on an engine or another part of a unit (<see cref="GroundKitSpec"/>).</summary>
 /// <param name="Presets">Sets of values to start from.</param>
 public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets)
 {
-    /// <summary>For the fitting of a component that comes as a pair, one on each side: the most that a design takes of it. Null for any other.</summary>
+    /// <summary>For the fitting of a component: the most that a design takes of it. Null: any number.</summary>
     public int? Most { get; init; }
     /// <summary>With <see cref="PairOnly"/>: the fewest that there is, and how many of it are the pair as it comes.</summary>
     public int Least { get; init; } = 1;

@@ -170,7 +170,7 @@ namespace Pulsar4X.Client
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
             var units = forces.Designs.Where(d => d.Yours && !d.Deleted).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Template.Length > 0 && !c.Deleted).ToList();
+            var kit = forces.Components.Where(c => c.Template.Length > 0 && !c.Deleted && (c.Yours || c.Kind != GroundPartKind.Engine)).ToList();
             var groups = forces.GroupDesigns.Where(g => !g.Deleted).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
@@ -287,7 +287,7 @@ namespace Pulsar4X.Client
                 Kind.Parts => "Pick a template in the designer: an engine, a tank, a bridge.",
                 Kind.Facilities => "Pick a template in the designer: a mine, a warehouse, a power plant.",
                 Kind.GroundUnits => "Put a soldier's or a vehicle's kit together.",
-                Kind.GroundKit => "Pick a template in the designer: a slugthrower, a railgun, a vehicle engine.",
+                Kind.GroundKit => "Pick a template in the designer: a slugthrower, a railgun, a bomb rack.",
                 Kind.GroundGroups => "Put soldiers and vehicles together that stay together on the battlefield.",
                 _ => "",
             });
@@ -571,7 +571,7 @@ namespace Pulsar4X.Client
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground parts of your own yet" : "No ground part matches",
-                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer, and engines for their vehicles. The designer also shows all the kit there is.",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is. Engines are set up on the unit itself.",
                         all.Count == 0 && forces.Reason.Length == 0 ? "New ground part" : null))
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;

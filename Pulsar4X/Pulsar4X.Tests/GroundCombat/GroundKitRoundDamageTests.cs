@@ -154,7 +154,7 @@ public class GroundKitRoundDamageTests
         void Show(string template, string preset)
         {
             // By another one, which clears the sliders.
-            kit.SelectTemplate("electric-drive");
+            kit.SelectTemplate("bomb-rack");
             kit.SelectTemplate(template);
             foreach (var (id, value) in Preset(template, preset).Values)
                 kit.Set(id, value);

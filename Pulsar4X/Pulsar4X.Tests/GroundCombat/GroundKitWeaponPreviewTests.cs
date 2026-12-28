@@ -261,9 +261,9 @@ public class GroundKitWeaponPreviewTests
         foreach (string template in new[] { Slugthrower, Laser, Railgun })
             foreach (var preset in Template(template).Presets)
             {
-                kit.SelectTemplate("electric-drive");
+                kit.SelectTemplate("bomb-rack");
                 screen.Frame();
-                Assert.That(kit.ShapeForTest?.Kind, Is.EqualTo(GroundPartForm.FuelCell));
+                Assert.That(kit.ShapeForTest?.Kind, Is.EqualTo(GroundPartForm.Rack));
                 kit.SelectTemplate(template);
                 foreach (var (id, value) in preset.Values)
                     kit.Set(id, value);
@@ -273,7 +273,7 @@ public class GroundKitWeaponPreviewTests
                     screen.Save(Path.Combine(folder, $"weapon-{preset.Name.Replace(' ', '-')}.png"));
             }
 
-        kit.SelectTemplate("electric-drive");
+        kit.SelectTemplate("bomb-rack");
         kit.SelectTemplate(Slugthrower);
         screen.Frame(3);
         var (made, painted) = (picture.MadeForTest, picture.PaintedForTest);

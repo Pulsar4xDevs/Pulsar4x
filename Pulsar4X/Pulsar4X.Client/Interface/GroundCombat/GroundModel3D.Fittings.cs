@@ -273,6 +273,86 @@ internal sealed partial class GroundModel3D
         return model;
     }
 
+    // ----- what pushes an aircraft along -----
+
+    /// <summary>A propeller with its spinner ahead, and behind it the nacelle that holds it when it is on a wing.</summary>
+    /// <param name="size">Over all: from the tip of the spinner to the end of the nacelle, and as wide and high as its blades go round.</param>
+    /// <param name="nacelle">How much of the length that is.</param>
+    public static GroundModel3D MakePropeller(Vector3 size, int blades, float nacelle)
+    {
+        float reach = size.Y / 2, front = size.X / 2, own = size.X - nacelle, round = Math.Clamp(0.2f * reach, 0.12f, 0.34f), disc = front - 0.72f * own;
+        Vector3 At(float x) => new(x, 0, 0);
+        var model = Fitting(reach)
+            .Round(At(disc + 0.16f * own), At(front - 0.22f * own), round, 0.72f * round, GroundPaint.Side, sides: 20).Round(At(front - 0.22f * own), At(front), 0.72f * round, 0.12f * round, GroundPaint.Side, sides: 20)
+            .Round(At(disc - 0.16f * own), At(disc + 0.16f * own), round, round, GroundPaint.SideDark, sides: 20).Round(At(front - own), At(disc - 0.16f * own), 0.8f * round, 0.8f * round, GroundPaint.Metal, sides: 20);
+        if (nacelle > 0)
+        {
+            float back = -front, cowl = 1.35f * round;
+            model.Round(At(front - own - 0.12f * nacelle), At(front - own), cowl, 1.1f * round, GroundPaint.SideDark, GroundPaint.Dark, 20)
+                .Round(At(back + 0.45f * nacelle), At(front - own - 0.12f * nacelle), cowl, cowl, GroundPaint.Side, sides: 20).Round(At(back), At(back + 0.45f * nacelle), 0.45f * cowl, cowl, GroundPaint.Side, sides: 20)
+                .Box(new(back + 0.5f * nacelle, -0.45f * cowl, -1.3f * cowl), new(front - own - 0.05f * nacelle, 0.45f * cowl, -0.7f * cowl), GroundPaint.SideDark, front: -0.1f * nacelle);
+        }
+        const int stretches = 6;
+        float chord = 0.13f * reach + 0.05f, thick = 0.012f * reach + 0.006f;
+        for (int blade = 0; blade < blades; blade++)
+        {
+            // The first one is up.
+            var (sin, cos) = MathF.SinCos(blade * MathF.Tau / blades);
+            Vector3 way = new(0, sin, cos), across = new(0, cos, -sin);
+            model.Round(At(disc) + 0.8f * round * way, At(disc) + 1.25f * round * way, 0.28f * round, 0.22f * round, GroundPaint.Metal);
+            // Broad in the middle and twisted: the tip goes round faster, and lies flatter against its way.
+            (Vector3 Middle, Vector3 Edge, Vector3 Up) Section(int k)
+            {
+                float along = (float)k / stretches, out_ = 1.1f * round + along * (reach - 1.1f * round);
+                var (up, flat) = MathF.SinCos(0.95f - 0.65f * along);
+                float wide = chord * (0.55f + 0.45f * MathF.Sin(MathF.PI * (0.1f + 0.75f * along))) / 2, high = thick * (1 - 0.7f * along);
+                return (At(disc) + out_ * way, wide * (flat * across + up * Vector3.UnitX), high * (flat * Vector3.UnitX - up * across));
+            }
+            for (int k = 0; k < stretches; k++)
+            {
+                var (from, to) = (Section(k), Section(k + 1));
+                foreach (int edge in new[] { -1, 1 })
+                    foreach (int up in new[] { -1, 1 })
+                        model.Facing(from.Middle + edge * from.Edge, to.Middle + edge * to.Edge, to.Middle + up * to.Up, from.Middle + up * from.Up, 0.02f * edge * from.Edge + up * from.Up, k == stretches - 1 ? GroundPaint.Canvas : GroundPaint.Dark);
+            }
+            var (tip, tipEdge, tipUp) = Section(stretches);
+            model.Facing(tip - tipEdge, tip - tipUp, tip + tipEdge, tip + tipUp, way, GroundPaint.Canvas);
+        }
+        return model;
+    }
+
+    /// <summary>The nozzle of a jet with its petals, open to the rear. With an afterburner there is a long pipe before it with rings round it, and it glows and burns.</summary>
+    public static GroundModel3D MakeExhaust(Vector3 size, bool afterburner)
+    {
+        const int petals = 16;
+        float front = size.X / 2, back = -front, round = MathF.Min(size.Y, size.Z) / 2, throat = afterburner ? back + 0.32f * size.X : back + 0.6f * size.X, mouth = (afterburner ? 0.9f : 0.76f) * round;
+        Vector3 At(float x) => new(x, 0, 0);
+        var model = Fitting(round).Round(At(throat), At(front), 0.94f * round, 0.94f * round, afterburner ? GroundPaint.Metal : GroundPaint.SideDark, afterburner ? GroundPaint.Glow : GroundPaint.Dark, 20)
+            .Round(At(throat - 0.02f * size.X), At(throat + 0.05f * size.X), round, round, GroundPaint.SideDark, GroundPaint.Dark, 20);
+        if (afterburner)
+            foreach (float along in new[] { 0.3f, 0.55f, 0.8f })
+                model.Round(At(throat + along * (front - throat)), At(throat + along * (front - throat) + 0.035f * size.X), round, round, GroundPaint.SideDark, sides: 20);
+        // Each petal has an outside and an inside, and is dark along one edge.
+        for (int i = 0; i < petals; i++)
+        {
+            Vector3 P(float x, float radius, float turn) => new(x, radius * MathF.Cos(turn), radius * MathF.Sin(turn));
+            float from = i * MathF.Tau / petals, to = (i + 0.86f) * MathF.Tau / petals, next = (i + 1) * MathF.Tau / petals;
+            var outwards = P(0, 1, (from + to) / 2);
+            model.Facing(P(throat, 0.96f * round, from), P(throat, 0.96f * round, to), P(back, mouth, to), P(back, mouth, from), outwards, i % 2 == 0 ? GroundPaint.Metal : GroundPaint.SideDark);
+            model.Facing(P(throat, 0.94f * round, to), P(throat, 0.94f * round, next), P(back, 0.97f * mouth, next), P(back, 0.97f * mouth, to), outwards, GroundPaint.Dark);
+            model.Facing(P(throat, 0.86f * round, from), P(throat, 0.86f * round, next), P(back, 0.92f * mouth, next), P(back, 0.92f * mouth, from), -outwards, afterburner ? GroundPaint.Glow : GroundPaint.Burnt);
+            model.Facing(P(back, mouth, from), P(back, mouth, to), P(back, 0.92f * mouth, to), P(back, 0.92f * mouth, from), -Vector3.UnitX, GroundPaint.Dark);
+        }
+        if (!afterburner)
+            // The cone in the middle of the turbine.
+            return model.Round(At(throat - 0.03f * size.X), At(back + 0.12f * size.X), 0.42f * round, 0.06f * round, GroundPaint.Metal);
+        // The flame, brightest in its middle, with the knots that a fast one has.
+        model.Round(At(throat - 0.03f * size.X), At(back - 0.6f * round), 0.8f * mouth, 0.62f * mouth, GroundPaint.Glow, sides: 16).Round(At(back - 0.6f * round), At(back - 3.4f * round), 0.62f * mouth, 0.06f * mouth, GroundPaint.Glow, sides: 16);
+        foreach (float along in new[] { 0.7f, 1.6f, 2.4f })
+            model.Round(At(back - (along + 0.28f) * round), At(back - along * round), 0.1f * mouth, (0.8f - 0.17f * along) * mouth, GroundPaint.Flame).Round(At(back - along * round), At(back - (along - 0.28f) * round), (0.8f - 0.17f * along) * mouth, 0.1f * mouth, GroundPaint.Flame);
+        return model;
+    }
+
     /// <summary>A rocket chamber on its frame, with the nozzle down out of its housing.</summary>
     public static GroundModel3D MakeThruster(Vector3 size)
     {

@@ -209,6 +209,8 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             }
             foreach (var part in parts.Where(p => p.Outside && p.SelfSmokeCharges > 0).DistinctBy(p => p.UniqueID))
                 OnTheSides(part);
+            Exhausts(parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList());
+            Propellers(parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList());
             return gear;
 
             // Beside the hull, down to the ground: a wheel at each end of an axle, or a track, which goes as high as its part does in the hull, but in proportion to its wheels.
@@ -256,6 +258,60 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 double length = Math.Min(part.SizeM[0] * Math.Max(1, part.SelfSmokeCharges), front - under.RearM);
                 foreach (int left in new[] { 1, -1 })
                     Add($"{part.UniqueID}.{left}", part.Name, "Other", Solid(SolidForm.Column, new Vec3d(front - 0.1 - length / 2, block.CentreYM + left * (halfWidth + part.SizeM[1] / 2), z), forward, length, part.SizeM[1], part.SizeM[2]));
+            }
+
+            // Out of the rear of the body behind the engines, side by side: four are two over two. As wide as the engines they are for, but no wider than there is body for them.
+            void Exhausts(List<GroundComponentBlueprint> exhausts)
+            {
+                if (exhausts.Count == 0 || blocks.Count == 0)
+                    return;
+                var engines = target.Scene.Modules!.Where(m => parts.First(p => p.UniqueID == m.DesignId) is { Kind: GroundComponentKind.Engine } e && GroundPropulsion.DriveOf(e) is GroundDrive.Jet or GroundDrive.GasTurbine)
+                    .Select(m => target.Scene.Geometry3D!.Modules.First(g => g.SlotId == m.SlotId)).ToList();
+                // The first block is the body; wings, fin and tail are others.
+                var body = blocks[0];
+                double low = body.Levels[0].ZM, high = body.Levels[^1].ZM, rear = body.Levels.Min(l => l.RearM), engine = engines.Count == 0 ? 0.8 : engines.Average(e => 2 * Math.Min(e.HalfExtentsM.Y, e.HalfExtentsM.Z));
+                int rows = exhausts.Count > 3 ? 2 : 1, inRow = (exhausts.Count + rows - 1) / rows;
+                double wide = Math.Min(0.8 * engine, 0.9 * Math.Min(2 * body.Levels.Max(l => l.HalfWidthM) / inRow, (high - low) / rows)), middle = engines.Count == 0 || rows > 1 ? (low + high) / 2 : Math.Clamp(engines.Average(e => e.CenterM.Z), low + wide / 2, high - wide / 2);
+                for (int i = 0; i < exhausts.Count; i++)
+                {
+                    var part = exhausts[i];
+                    double share = Math.Clamp(wide, 0.25, 1.6) / (part.SizeM[1] / part.NozzleShare), length = part.SizeM[0] * share, across = part.SizeM[1] * share;
+                    var at = new Vec3d(rear + 0.08 - length / 2, body.CentreYM + (i % inRow - (inRow - 1) / 2.0) * 1.08 * across, middle + (rows - 1) * (0.5 - i / inRow) * 1.08 * across);
+                    Add($"{part.UniqueID}.{i + 1}", part.Name, "Other", Solid(SolidForm.Cylinder, at, forward, length, across, across));
+                }
+            }
+
+            // One on the nose, two in front of the wings, three on both, and four two on each wing. Those on the wings have a nacelle that reaches back to the middle of the wing.
+            void Propellers(List<GroundComponentBlueprint> propellers)
+            {
+                if (propellers.Count == 0 || blocks.Count == 0)
+                    return;
+                var body = blocks[0];
+                int next = 0;
+                if (propellers.Count % 2 == 1)
+                {
+                    var part = propellers[next++];
+                    var nose = body.Levels.MaxBy(l => l.FrontM)!;
+                    Put(part, nose.FrontM - 0.03, body.CentreYM, nose.ZM, 0);
+                }
+                int onEach = (propellers.Count - next) / 2;
+                foreach (int left in new[] { 1, -1 })
+                {
+                    var wing = target.Scene.Modules!.Where(m => parts.First(p => p.UniqueID == m.DesignId).Lift == GroundLiftKind.Wings).Select(m => target.Scene.Geometry3D!.Modules.First(g => g.SlotId == m.SlotId)).OrderByDescending(g => left * g.CenterM.Y).FirstOrDefault();
+                    if (wing == null)
+                        return;
+                    double side = body.Levels.Max(l => l.HalfWidthM) + left * body.CentreYM;
+                    for (int i = 0; i < onEach; i++)
+                    {
+                        var part = propellers[next++];
+                        double y = Math.Min(side + 0.1 + part.BladeM * (1 + 2.1 * i), left * wing.CenterM.Y + wing.HalfExtentsM.Y);
+                        Put(part, wing.CenterM.X + wing.HalfExtentsM.X + 0.12, left * y, wing.CenterM.Z, wing.HalfExtentsM.X + 0.12);
+                    }
+                }
+
+                // Its back is at x, and the nacelle goes on from there.
+                void Put(GroundComponentBlueprint part, double x, double y, double z, double nacelle)
+                    => Add($"{part.UniqueID}.{next}", part.Name, "Other", Solid(SolidForm.Cylinder, new Vec3d(x + (part.SizeM[0] - nacelle) / 2, y, z), forward, part.SizeM[0] + nacelle, 2 * part.BladeM, 2 * part.BladeM));
             }
         }
 

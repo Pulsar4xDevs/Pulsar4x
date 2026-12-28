@@ -282,8 +282,9 @@ public class GroundKitDesignTests
         }
 
         var before = server.GetGroundForces(red);
-        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun", "Combustion Engine", "Gas Turbine", "Electric Drive",
-            "Aircraft and Anti-Aircraft Cannon", "Guided Missile", "Air-to-Ground Missile", "Anti-Aircraft Missile", "Bombs", "Rocket Pod", "Jet Engine", "Turboshaft Engine", "Rocket Engine" }));
+        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun",
+            "Aircraft and Anti-Aircraft Cannon", "Guided Missile", "Air-to-Ground Missile", "Anti-Aircraft Missile", "Bombs", "Rocket Pod" }));
+        Assert.That(before.Fittings.Select(t => t.Name), Is.SupersetOf(new[] { "Combustion Engine", "Gas Turbine", "Electric Drive", "Jet Engine", "Turboshaft Engine", "Rocket Engine", "Propeller", "Jet exhaust" }), "set up on the unit");
         Assert.That(before.Components, Has.None.Matches<GroundComponentView>(c => c.Yours));
         var rifle = Preset(Slugthrower, "Infantry rifle", "Longshot", ("CalibreMm", 7));
         var look = server.PreviewGroundKit(red, rifle);
