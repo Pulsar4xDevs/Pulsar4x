@@ -86,7 +86,7 @@ export class ComponentDesigner {
           oninput: e => { this.templateFilter = e.target.value; this.draw(); } }),
         h('ul', { class: 'dz-list' }, templates.length ? templates.map(t => h('li', null, h('button', { 'aria-pressed': String(t.Id === this.templateId),
           title: t.Description, onclick: () => this.choose(t.Id) }, t.Name, h('span', { class: 'dim' }, ` ${t.ComponentType}`))))
-          : h('li', { class: 'empty' }, this.templates().length ? 'No template matches.' : 'The faction has no template of this kind yet: research unlocks them.'))),
+          : h('li', { class: 'empty' }, this.templates().length ? 'No template matches.' : 'The faction has not unlocked a template of this kind.'))),
       template ? this.form(template) : h('p', { class: 'empty' }, 'Choose a template to design from.'),
       template && this.preview ? this.stats() : null,
     ].filter(c => c != null && c !== false));
