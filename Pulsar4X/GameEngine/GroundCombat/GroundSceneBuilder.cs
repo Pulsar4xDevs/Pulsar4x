@@ -128,7 +128,7 @@ public static class GroundSceneBuilder
     }
 
     /// <summary>Whether something worn covers a side of the body at a height.</summary>
-    internal static bool Covers(BodyPlanBlueprint body, GroundLayerBlueprint worn, double heightM, HullZone zone) => worn.Area == "" ? worn.Zones.Contains(zone)
+    public static bool Covers(BodyPlanBlueprint body, GroundLayerBlueprint worn, double heightM, HullZone zone) => worn.Area == "" ? worn.Zones.Contains(zone)
         : (worn.Zones.Count == 0 || worn.Zones.Contains(zone))
             && body.Areas.Where(a => a.Id == worn.Area).SelectMany(a => a.Stretches).Any(s => heightM >= s.FromM && heightM <= s.ToM && s.Zones.Contains(zone));
 

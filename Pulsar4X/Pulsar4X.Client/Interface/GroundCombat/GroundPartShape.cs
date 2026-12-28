@@ -62,6 +62,9 @@ internal sealed record GroundPartShape
     public bool Cased { get; private init; }
     public string Caption { get; private init; } = "";
 
+    /// <summary>As a standing soldier has it: with nothing under the barrel to rest it on.</summary>
+    public GroundPartShape InHand() => this with { Support = GroundWeaponSupport.None };
+
     /// <summary>
     /// The shape of a design, or null for a template of a mod that is none of the known weapons and engines. It goes by the properties of the
     /// template, not by its id.
