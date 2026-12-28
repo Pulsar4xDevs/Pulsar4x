@@ -1,0 +1,61 @@
+/* The command palette, themes and text scale, officer comms, the distance ruler, and the extra defence and sensor parts. */
+
+/* ---- Themes: set by data-theme on <html>; "dark" is the stock look of style.css ---- */
+html[data-theme="midnight"] {
+  --space: #02030a; --panel: #070b1a; --raised: #0f1630; --line: #1b2448;
+  --text: #d6dcff; --dim: #8088b8; --accent: #8fa8ff;
+}
+html[data-theme="contrast"] {
+  --space: #000; --panel: #000; --raised: #111; --line: #fff;
+  --text: #fff; --dim: #e0e0e0; --accent: #ffff00; --warn: #ffb000; --bad: #ff4040; --good: #40ff40;
+}
+html[data-theme="contrast"] button { border-width: 2px; }
+html[data-theme="contrast"] .b4-window { background: #000; color: #fff; border-color: #fff; }
+html[data-theme="midnight"] .b4-window { background: #070b1a; border-color: #1b2448; }
+
+/* ---- Text scale: set by data-scale on <html> ---- */
+/* style.css sizes text in px, so the scale multiplies those sizes (canvas maps keep their own pixels). */
+html[data-scale="90"] { --ux-scale: 0.9; }
+html[data-scale="110"] { --ux-scale: 1.1; }
+html[data-scale="125"] { --ux-scale: 1.25; }
+html[data-scale] body { font-size: calc(13px * var(--ux-scale, 1)); }
+html[data-scale] h2, html[data-scale] h3 { font-size: calc(15px * var(--ux-scale, 1)); }
+html[data-scale] h4, html[data-scale] h5 { font-size: calc(13px * var(--ux-scale, 1)); }
+html[data-scale] #date { font-size: calc(16px * var(--ux-scale, 1)); }
+
+/* ---- Command palette ---- */
+#ux-palette { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+#ux-palette[hidden] { display: none; }
+.ux-palette-box { width: min(560px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+.ux-palette-box input { width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 1rem; border: none; border-bottom: 1px solid var(--line); background: var(--raised); color: var(--text); }
+.ux-results { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.ux-results li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; cursor: pointer; }
+.ux-results li[aria-selected="true"] { background: var(--raised); color: var(--accent); }
+.ux-results .ux-kind { color: var(--dim); font-size: 0.85em; }
+.ux-hint { margin: 0; padding: 4px 10px; color: var(--dim); font-size: 0.8em; border-top: 1px solid var(--line); }
+.ux-head-button { margin-right: 4px; }
+
+/* ---- Officer comms ---- */
+.ux-comms { list-style: none; margin: 0; padding: 0; }
+.ux-comms > li { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.ux-comms .ux-unread { color: var(--accent); }
+.ux-comms .ux-needs { color: var(--warn); font-weight: bold; }
+.ux-comms p { margin: 2px 0; }
+
+/* ---- Distance ruler ---- */
+button.ux-on { background: var(--accent); color: var(--space); }
+#ux-ruler-readout { position: absolute; left: 14px; bottom: 32px; padding: 4px 8px; background: rgba(6, 10, 17, 0.85); border: 1px solid var(--line); border-radius: 4px; font-size: 0.85rem; pointer-events: none; }
+#ux-ruler-readout[hidden] { display: none; }
+.ux-galaxy-ruler { margin: 4px 0; }
+
+/* ---- Defence extras: point defence, threats, sensor triangle ---- */
+.cx-pd { border-left: 2px solid var(--line); padding-left: 8px; margin: 6px 0; }
+.cx-pd select { max-width: 11em; }
+.cx-badge { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 0.8em; border: 1px solid currentColor; margin-left: 4px; }
+.cx-danger { color: var(--bad); }
+.cx-warn { color: var(--warn); }
+.cx-clear { color: var(--good); }
+.cx-threats { width: 100%; border-collapse: collapse; }
+.cx-threats td, .cx-threats th { text-align: left; padding: 3px 4px; vertical-align: top; }
+.cx-triangle { width: 100%; max-width: 420px; height: auto; display: block; margin: 6px 0; background: #0a0e14; }
+.cx-threshold { width: 6em; }

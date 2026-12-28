@@ -29,6 +29,7 @@ export class SystemMap {
     this.hits = [];
     this.pointers = new Map();
     this.hover = null;
+    this.overlay = null;         // a tool drawn over the map that may take the pointer first (js/modules/ux-tools.js)
     this.listen();
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -106,12 +107,14 @@ export class SystemMap {
     }, { passive: false });
     c.addEventListener('pointerdown', e => {
       c.setPointerCapture(e.pointerId);
+      if (this.overlay?.down(e.offsetX, e.offsetY)) return;   // a tool on top of the map (the ruler) took it
       this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
       if (this.pointers.size === 1) this.press = { x: e.offsetX, y: e.offsetY, moved: false };
       else if (this.press) this.press.moved = true;
     });
     c.addEventListener('pointermove', e => {
       this.hover = { x: e.offsetX, y: e.offsetY };
+      if (this.overlay?.move(e.offsetX, e.offsetY)) return;
       const was = this.pointers.get(e.pointerId);
       if (!was) return;
       const now = { x: e.offsetX, y: e.offsetY };
@@ -128,6 +131,7 @@ export class SystemMap {
       this.pointers.set(e.pointerId, now);
     });
     const release = e => {
+      if (e.type === 'pointerup' && this.overlay?.up(e.offsetX, e.offsetY)) { this.pointers.delete(e.pointerId); this.press = null; return; }
       this.pointers.delete(e.pointerId);
       if (this.pointers.size > 0) return;
       if (e.type === 'pointerup' && this.press && !this.press.moved) this.click(e.offsetX, e.offsetY);
@@ -187,6 +191,7 @@ export class SystemMap {
     this.drawLabels(labels);
     this.drawScaleBar();
     if (this.picking) this.drawPick();
+    this.overlay?.draw(ctx);
   }
 
   isMinorHidden(e) { return MINOR.has(e.kind) && !this.showMinor && e.id !== this.selected && e.id !== this.follow; }

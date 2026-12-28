@@ -20,6 +20,7 @@ import * as diplomacy from './modules/diplomacy.js';
 import * as galaxyMap from './modules/galaxy-map.js';
 import * as ground from './modules/ground.js';
 import * as astrogation from './modules/astrogation.js';
+import * as uxTools from './modules/ux-tools.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -325,6 +326,8 @@ const designers = new Designers($('designers'), {
 // Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
 const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
 for (const module of [combat, ground, diplomacy, galaxyMap, astrogation]) module.install(windowContext);
+// The command palette (Ctrl+K), theme and text size, officer comms and the map ruler.
+uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open() });
 
 // ---- The clock bar ----
 
