@@ -1,0 +1,85 @@
+/* The tech tree graph, colony layout, migration card, cashflow Sankey, good inspector and freight bars (ev- prefix). */
+
+.ev-toggle { display: flex; gap: 4px; margin: 4px 0; }
+
+/* Tech tree graph */
+.ev-graphbox { margin: 4px 0; }
+.ev-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.ev-chip { border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; padding: 1px 8px; background: var(--raised); color: var(--text); font-size: 0.85em; }
+.ev-chip.ev-off { opacity: 0.45; text-decoration: line-through; }
+.ev-graph { display: block; width: 100%; height: 480px; background: var(--space); border: 1px solid var(--line); border-radius: 4px; cursor: grab; touch-action: none; user-select: none; }
+.ev-graph:active { cursor: grabbing; }
+.ev-backdrop { fill: transparent; }
+.ev-edge { fill: none; stroke: #3a4d61; stroke-width: 1.4; }
+.ev-edge.ev-lit { stroke: var(--accent); stroke-width: 2.2; }
+.ev-arrowhead { fill: #5a7088; }
+.ev-node { cursor: pointer; }
+.ev-node:focus { outline: none; }
+.ev-node:focus .ev-box { stroke: var(--text); stroke-width: 2; }
+.ev-box { fill: var(--raised); stroke: var(--line); stroke-width: 1; }
+.ev-name { fill: var(--text); font-size: 11px; font-weight: 600; }
+.ev-sub { fill: var(--dim); font-size: 10px; }
+.ev-node.ev-done .ev-box { fill: #13301d; stroke: var(--good); }
+.ev-node.ev-progress .ev-box { fill: #10293a; stroke: var(--accent); }
+.ev-node.ev-queued .ev-box { fill: #10293a; stroke: var(--accent); stroke-dasharray: 4 2; }
+.ev-node.ev-open .ev-box { stroke: #6f8399; }
+.ev-node.ev-locked .ev-box { fill: #0f151d; stroke: #2a3644; }
+.ev-node.ev-locked .ev-name { fill: var(--dim); }
+.ev-node.ev-chosen .ev-box { stroke: #ffffff; stroke-width: 2.5; }
+.ev-node.ev-faded { opacity: 0.4; }
+.ev-track { fill: #22303f; }
+.ev-fill { fill: var(--accent); }
+.ev-legend { display: inline-flex; gap: 6px; margin-left: 8px; font-size: 0.8em; }
+.ev-key { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--dim); }
+.ev-key.ev-done { border-color: var(--good); color: var(--good); }
+.ev-key.ev-progress { border-color: var(--accent); color: var(--accent); }
+.ev-key.ev-queued { border-color: var(--accent); border-style: dashed; color: var(--accent); }
+.ev-key.ev-open { border-color: #6f8399; color: var(--text); }
+
+/* Category colours, shared by the node stripes (fill) and the chips (border) */
+.ev-cat-0 { fill: #5fd7ff; border-left-color: #5fd7ff; }
+.ev-cat-1 { fill: #7ee787; border-left-color: #7ee787; }
+.ev-cat-2 { fill: #ffb454; border-left-color: #ffb454; }
+.ev-cat-3 { fill: #d2a8ff; border-left-color: #d2a8ff; }
+.ev-cat-4 { fill: #ff8080; border-left-color: #ff8080; }
+.ev-cat-5 { fill: #79c0ff; border-left-color: #79c0ff; }
+.ev-cat-6 { fill: #e3b341; border-left-color: #e3b341; }
+.ev-cat-7 { fill: #56d4bc; border-left-color: #56d4bc; }
+
+/* Colony layout and migration */
+.ev-layout { display: block; width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; }
+.ev-tip { min-height: 1.3em; margin: 3px 0; font-size: 0.85em; }
+.ev-kinds { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.8em; margin: 2px 0; }
+.ev-kind { border-left: 8px solid var(--line); padding-left: 4px; color: var(--dim); }
+.ev-kc-0 { border-left-color: #5fd7ff; }
+.ev-kc-1 { border-left-color: #7ee787; }
+.ev-kc-2 { border-left-color: #ffb454; }
+.ev-kc-3 { border-left-color: #d2a8ff; }
+.ev-kc-4 { border-left-color: #ff8080; }
+.ev-kc-5 { border-left-color: #79c0ff; }
+.ev-kc-6 { border-left-color: #e3b341; }
+.ev-kc-7 { border-left-color: #56d4bc; }
+.ev-migration h5 { margin: 6px 0 2px; }
+
+/* Cashflow Sankey */
+.ev-sankey { margin: 4px 0; }
+.ev-sankey-svg { display: block; width: 100%; max-width: 720px; height: auto; }
+.ev-band { opacity: 0.35; }
+.ev-band:hover { opacity: 0.6; }
+.ev-band.ev-in { fill: var(--good); }
+.ev-band.ev-out { fill: var(--warn); }
+.ev-snode.ev-in { fill: var(--good); }
+.ev-snode.ev-out { fill: var(--warn); }
+.ev-snode.ev-treasury { fill: var(--accent); }
+.ev-slabel { fill: var(--text); font-size: 10px; }
+.ev-strong { font-weight: 600; }
+
+/* Market extras */
+.ev-inspect { margin-left: 4px; text-decoration: none; }
+.ev-dialog { max-width: 640px; width: 92vw; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+.ev-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.ev-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.ev-dialog-head h4 { margin: 0; }
+.ev-price { display: block; width: 100%; max-width: 320px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); }
+.ev-priceline { fill: none; stroke: #6cb4ff; stroke-width: 1.5; }
+.ev-flowbar { display: block; width: 100%; max-width: 320px; height: 14px; }

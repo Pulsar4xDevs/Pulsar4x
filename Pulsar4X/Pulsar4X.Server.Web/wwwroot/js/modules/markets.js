@@ -3,6 +3,7 @@
 
 import { facts, h, table } from '../dom.js';
 import { count, date, money, num, time } from '../format.js';
+import { openGoodInspector, profitPanel, sankey, shippingPanel } from './economy-visuals.js';
 
 const ui = { office: null, good: null, listing: { CargoId: '', SellQuantity: 0, Ask: 0, BuyQuantity: 0, Bid: 0, Reserve: 0 }, intel: new Map(), ledgerFilter: '' };
 
@@ -81,7 +82,7 @@ function listingForm(colonyId, market, ctx) {
     h('button', { class: 'primary', type: 'submit', 'data-key': 'listing-post' }, 'Post'));
 }
 
-function officeBlock({ system, entity }, ctx) {
+function officeBlock({ system, entity }, ctx, all) {
   const market = entity.views.MarketView, history = entity.views.MarketHistoryView?.Goods ?? [];
   const chosen = market.Goods.find(g => g.CargoId === ui.good) ?? market.Goods[0];
   const days = history.find(g => g.CargoId === chosen?.CargoId)?.Days ?? [];
@@ -91,7 +92,8 @@ function officeBlock({ system, entity }, ctx) {
       : h('table', { class: 'ce-book' },
         h('thead', null, h('tr', null, ['Good', 'Stock', 'Reserve', 'Buying', 'Bid', 'Selling', 'Ask', ''].map(t => h('th', null, t)))),
         h('tbody', null, market.Goods.map(g => h('tr', { class: g.CargoId === chosen?.CargoId ? 'ce-chosen' : null },
-          h('td', null, h('button', { class: 'link', onclick: () => { ui.good = g.CargoId; ui.office = entity.id; ctx.redraw(); } }, g.Name), g.BuyerCantPay ? h('span', { class: 'warn' }, ' (no funds)') : null),
+          h('td', null, h('button', { class: 'link', onclick: () => { ui.good = g.CargoId; ui.office = entity.id; ctx.redraw(); } }, g.Name), g.BuyerCantPay ? h('span', { class: 'warn' }, ' (no funds)') : null,
+            h('button', { class: 'link ev-inspect', title: `Inspect ${g.Name}`, 'data-key': `inspect-${entity.id}-${g.CargoId}`, onclick: () => openGoodInspector(all, g.CargoId) }, 'ⓘ')),
           h('td', null, count(g.Stock)), h('td', null, count(g.Reserve)), h('td', null, count(g.BuyQuantity)), h('td', null, money(g.Bid)),
           h('td', null, count(g.SellQuantity)), h('td', null, money(g.Ask)),
           h('td', null, market.CanEdit && h('button', { class: 'danger', title: 'Take the listing down',
@@ -105,7 +107,7 @@ function officeBlock({ system, entity }, ctx) {
 export function marketPanel(galaxy, ctx) {
   const all = offices(galaxy);
   if (!all.length) return h('p', { class: 'empty' }, 'None of our colonies has a market office.');
-  return all.map(o => officeBlock(o, ctx));
+  return [all.map(o => officeBlock(o, ctx, all)), profitPanel(all), shippingPanel(galaxy)];
 }
 
 const LINES = [['Bank', 'Bank'], ['Ships', 'Ships'], ['InstallationsAndComponents', 'Installations and parts'], ['Stockpiles', 'Stockpiles'],
@@ -129,6 +131,7 @@ export function financePanel(galaxy, ctx) {
   return [
     facts([['Balance', money(f.Funds)], ['Income (recent)', money(income)], ['Spending (recent)', money(expense)], ['Net', money(income + expense)],
       ['Crew on payroll', f.CrewOnPayroll ? count(f.CrewOnPayroll) : null]]),
+    h('details', { 'data-key': 'fin-sankey', class: 'ce-section', open: true }, h('summary', null, 'Cashflow'), sankey(rows)),
     h('details', { 'data-key': 'fin-cats', class: 'ce-section', open: true },
       h('summary', null, 'By category'),
       table(['Category', 'Income', 'Spending'], [...byCategory].sort((x, y) => (x[1].expense + x[1].income) - (y[1].expense + y[1].income)).map(([name, c]) => [name, money(c.income), money(c.expense)]))),

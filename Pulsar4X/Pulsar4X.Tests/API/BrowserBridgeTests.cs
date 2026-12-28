@@ -97,7 +97,7 @@ namespace Pulsar4X.Tests
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), path);
                 var text = await response.Content.ReadAsStringAsync();
                 foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?:src|href)=""(/[^""]+)""|from '\./([^']+)'"))
-                    todo.Enqueue(m.Groups[1].Success ? m.Groups[1].Value : "/js/" + m.Groups[2].Value);
+                    todo.Enqueue(m.Groups[1].Success ? m.Groups[1].Value : path[..(path.LastIndexOf('/') + 1)] + m.Groups[2].Value);
                 // The content policy refuses these, so they would silently do nothing.
                 if (path == "/") Assert.That(text, Does.Not.Match(@"<script>|<style|\sstyle=|\son\w+="));
             }

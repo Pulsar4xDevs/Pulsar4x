@@ -3,8 +3,9 @@
 
 import { bar, facts, h } from '../dom.js';
 import { count, money, num } from '../format.js';
+import { techGraph } from './tech-graph.js';
 
-const ui = { lab: null, category: '', tech: null, filter: '' };
+const ui = { lab: null, category: '', tech: null, filter: '', view: 'list' };
 
 /** Every lab of ours the faction knows of. */
 export function labs(galaxy) {
@@ -75,11 +76,15 @@ function treeView(research, allLabs, ctx) {
   for (const e of tree) counts[state(techs.get(e.Id), e, queued)]++;
   return [
     h('p', { class: 'dim' }, `${counts.done} done, ${counts.progress} in progress, ${counts.queued} queued, ${counts.open} available, ${counts.locked} locked.`),
-    h('div', { class: 'ce-buttons' },
+    h('div', { class: 'ev-toggle', role: 'group', 'aria-label': 'Tech view' }, [['list', 'List'], ['graph', 'Graph']].map(([key, label]) =>
+      h('button', { 'data-key': `tech-view-${key}`, class: ui.view === key ? 'primary' : null, 'aria-pressed': String(ui.view === key), onclick: () => { ui.view = key; ctx.redraw(); } }, label))),
+    ui.view === 'graph' && techGraph({ tree, techs, categories, stateOf: e => state(techs.get(e.Id), e, queued), chosen: ui.tech,
+      choose: id => { ui.tech = id; ctx.redraw(); }, redraw: ctx.redraw }),
+    ui.view === 'list' && h('div', { class: 'ce-buttons' },
       h('select', { 'data-key': 'tech-cat', 'aria-label': 'Category', onchange: e => { ui.category = e.target.value; ctx.redraw(); } },
         h('option', { value: '' }, 'All categories'), categories.map(c => h('option', { value: c.Id, selected: c.Id === ui.category }, c.Name))),
       h('input', { 'data-key': 'tech-filter', type: 'search', placeholder: 'Find a tech', value: ui.filter, oninput: e => { ui.filter = e.target.value; ctx.redraw(); } })),
-    h('ul', { class: 'ce-tree' }, shown.map(e => {
+    ui.view === 'list' && h('ul', { class: 'ce-tree' }, shown.map(e => {
       const s = state(techs.get(e.Id), e, queued);
       return h('li', { class: `ce-tech ce-${s}${e.Id === ui.tech ? ' ce-chosen' : ''}` },
         h('button', { 'data-key': `tech-${e.Id}`, onclick: () => { ui.tech = e.Id === ui.tech ? null : e.Id; ctx.redraw(); } },
