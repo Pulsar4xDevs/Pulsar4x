@@ -82,7 +82,7 @@ public class GroundKitEngineTests
         var data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", data);
         RetiredRoster.AddTo(data);
-        return data.GroundKitTemplates.Values.Where(t => t.Kind == "Engine").SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
+        return data.GroundKitTemplates.Values.Where(t => t.UniqueID is Combustion or Turbine or Electric).SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
     }
 
     /// <summary>Each beside the stock engine and in the stock vehicle that it is meant for.</summary>
@@ -276,8 +276,9 @@ public class GroundKitEngineTests
         var weakField = Field(Make(Combustion, "Tank", ("PowerKw", 150)));
         var weak = Drives(weakField, EarthOxygenKPa);
         TestContext.Out.WriteLine($"metres in the best beat: stock {stock.Max():0}, strong {strong.Max():0}, strongest {strongest.Max():0}, weak {weak.Max():0}");
-        Assert.That(strong, Is.EqualTo(stock));
-        Assert.That(strongest, Is.EqualTo(stock));
+        // But for what a lighter or heavier engine does to the pressure under the tracks.
+        Assert.That(strong, Is.EqualTo(stock).Within(1).Percent);
+        Assert.That(strongest, Is.EqualTo(stock).Within(1).Percent);
         double kg = weakField.Data.GroundDesigns["test"].PartsIn(weakField.Data).Sum(c => c.MassKg);
         Assert.That(weak.Max() / stock.Max(), Is.EqualTo(15_000 / kg).Within(0.02));
 

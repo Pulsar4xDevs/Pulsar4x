@@ -52,6 +52,8 @@ public sealed class ClashRunner
         public bool Driven { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
         public GroundMobility? Mobility { get; init; }
+        /// <summary>How hard it presses on the ground (<see cref="GroundGoing.PressureOf"/>).</summary>
+        public double Pressure { get; init; } = 1;
         /// <summary>The oxygen that its engines need.</summary>
         public double NeedsOxygenKPa { get; init; }
         /// <param name="oxygenKPa">Of the air there; null: enough.</param>
@@ -61,6 +63,8 @@ public sealed class ClashRunner
         /// <summary>How many people it can look after as a medic, and how many vehicles as a mechanic.</summary>
         public double MedicalCare { get; init; }
         public double RepairSkill { get; init; }
+        /// <summary>How thick that is that it hides itself with, against what its round says.</summary>
+        public double SelfSmokeShare { get; init; } = 1;
         /// <summary>The smoke it hides itself with: charges by round id. They are among its ammunition, but no gun fires them.</summary>
         public required IReadOnlyDictionary<string, int> SmokeCharges { get; init; }
     }
@@ -72,7 +76,9 @@ public sealed class ClashRunner
     readonly ModDataStore _data;
     readonly DuelTables _tables;
     readonly DuelTableSampler _sampler;
+    /// <summary>By design, and for a group with techs by those too. How many designs are among them.</summary>
     readonly Dictionary<string, Piece> _pieces = new();
+    int _designs;
     readonly Dictionary<string, Shell> _shells = new();
     readonly Dictionary<(string Round, string Design), Duel> _duels = new();
 
@@ -199,6 +205,43 @@ public sealed class ClashRunner
     /// <summary>The oxygen in the air that a unit of these components needs to drive: that of its engine that needs most.</summary>
     internal static double NeedsOxygenOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(c => c.NeedsOxygenKPa).Append(0).Max();
 
+    /// <summary>A design with what a group's techs do for it (<see cref="GroupState.Techs"/>). It looks the same, and is hit the same.</summary>
+    internal Piece PieceOf(string designId, IReadOnlyDictionary<string, int>? techs)
+    {
+        var plain = PieceOf(designId);
+        if (techs == null)
+            return plain;
+        lock (_pieces)
+        {
+            string key = designId + '\n' + string.Join('\n', techs.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => $"{t.Key} {t.Value}"));
+            if (_pieces.TryGetValue(key, out var known))
+                return known;
+            var before = _data.GroundDesigns[designId].PartsIn(_data).ToList();
+            var parts = before.Select(p => p.With(techs)).ToList();
+            double drilled = SkillOf(parts) / SkillOf(before);
+            // The same index, so the same duels.
+            return _pieces[key] = parts.SequenceEqual(before) ? plain : plain with
+            {
+                Sight = SightOf(parts), AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
+                Weapons = drilled == 1 ? plain.Weapons : plain.Weapons.Select(w => w with { Gun = Fired(w.Gun, drilled) }).ToList(),
+            };
+        }
+    }
+
+    /// <summary>The aimed fire of a crew, against an ordinary one; 1 for a soldier.</summary>
+    static double SkillOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Where(p => p.Kind == GroundComponentKind.Crew).Select(p => p.CrewSkill).DefaultIfEmpty(1).Average();
+
+    static double SmokeShareOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Where(p => p.SelfSmokeCharges > 0).Select(p => p.SelfSmokeShare).DefaultIfEmpty(1).Max();
+
+    static GroundComponentBlueprint Fired(GroundComponentBlueprint gun, double skill)
+    {
+        if (skill == 1)
+            return gun;
+        gun = gun.Copy();
+        gun.RoundsPerBeat *= skill;
+        return gun;
+    }
+
     internal Piece PieceOf(string designId)
     {
         lock (_pieces)
@@ -212,14 +255,14 @@ public sealed class ClashRunner
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
             var weapons = guns.DistinctBy(g => g.UniqueID)
-                .Select(g => new Weapon(g, g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
+                .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
+            return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
-                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson),
-                AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill),
+                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
         }

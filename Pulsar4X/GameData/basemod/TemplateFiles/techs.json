@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, and the Airfield.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, field repair, battlefield smoke and crew drill, and the Airfield.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -57,6 +57,9 @@
           "tech-hull-shapes",
           "tech-colony-automation",
           "tech-construction-yards",
+          "tech-field-repair",
+          "tech-ground-obscurants",
+          "tech-crew-drill",
           "airfield"
         ]
       }
@@ -67,7 +70,7 @@
     "Payload": {
       "UniqueID": "tech-life-sciences",
       "Name": "Life Sciences",
-      "Description": "Biology, medicine and habitat engineering. Opens the closed-loop life support and the nine habitat range and extension techs.",
+      "Description": "Biology, medicine and habitat engineering. Opens the closed-loop life support, the nine habitat range and extension techs, and field medicine.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -83,7 +86,8 @@
           "tech-infra-temperature-range",
           "tech-infra-temperature-min-extension",
           "tech-infra-temperature-max-extension",
-          "tech-agronomy"
+          "tech-agronomy",
+          "tech-field-medicine"
         ]
       }
     }
@@ -93,7 +97,7 @@
     "Payload": {
       "UniqueID": "tech-electromagnetic-sensors",
       "Name": "Electromagnetic Sensors",
-      "Description": "Detecting and measuring the electromagnetic spectrum. Silicon detectors: passive sensors can receive 300-1,100 nm (near ultraviolet, visible and near infrared). Opens the antenna techs, the detector techs and the Surface Surveyor.",
+      "Description": "Detecting and measuring the electromagnetic spectrum. Silicon detectors: passive sensors can receive 300-1,100 nm (near ultraviolet, visible and near infrared). Opens the antenna techs, the detector techs, battlefield optics and the Surface Surveyor.",
       "Category": "tech-category-sensors",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -107,7 +111,8 @@
           "tech-detector-uv",
           "tech-detector-ingaas",
           "tech-detector-radio",
-          "tech-coherent-processing"
+          "tech-coherent-processing",
+          "tech-ground-optics"
         ]
       }
     }
@@ -2041,6 +2046,71 @@
           "hull-disk"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-field-medicine",
+      "Name": "Field Medicine",
+      "Description": "Better dressings, blood and surgery near the front. A medical kit and a field hospital look after 20 % more people at each level.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 5,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-field-repair",
+      "Name": "Field Repair",
+      "Description": "Portable tools, spare parts and diagnosis. A field toolkit and a recovery rig look after 20 % more vehicles at each level.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 5,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ground-optics",
+      "Name": "Battlefield Optics",
+      "Description": "Better glass, coatings and image processing. What field glasses, periscopes, scout optics, cameras and search radars add to plain eyes grows by 10 % at each level.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 5,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ground-obscurants",
+      "Name": "Battlefield Smoke",
+      "Description": "Smoke that hangs thicker for its weight. Smoke grenades and dischargers lay 15 % more of it at each level.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 5,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-crew-drill",
+      "Name": "Crew Drill",
+      "Description": "Simulators and gunnery practice. The guns of a vehicle or aircraft fire 4 % more aimed rounds at each level of it.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 5,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
     }
   }
 ]

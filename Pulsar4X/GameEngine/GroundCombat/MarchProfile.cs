@@ -9,7 +9,8 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>Some of an army that goes over the ground by itself on the march (<see cref="GroundTransports.MoversOf"/>).</summary>
 /// <param name="KmPerDay">Its pace over open and level ground.</param>
-public readonly record struct MarchMover(GroundMobility? Mobility, double KmPerDay);
+/// <param name="Pressure">On the ground, against what is usual for what it goes on (<see cref="GroundGoing.PressureOf"/>).</param>
+public readonly record struct MarchMover(GroundMobility? Mobility, double KmPerDay, double Pressure = 1);
 
 /// <summary>How long an army takes, from where it set out, for so many km of its route.</summary>
 public readonly record struct MarchPoint(double Km, double Days);
@@ -99,7 +100,7 @@ public sealed record MarchProfile(IReadOnlyList<MarchPoint> Points, string Slowe
                 // The route goes over water only where it is narrow enough for a ford or a bridge, or at a colony on the shore.
                 if (rules.GroundSpeed.GetValueOrDefault(kind, 1) <= 0)
                     kind = SurfaceKind.Lowland;
-                double Pace(MarchMover m, double up) => m.KmPerDay * Math.Max(LeastShare, GroundGoing.Share(m.Mobility, kind, 0, up, rules));
+                double Pace(MarchMover m, double up) => m.KmPerDay * Math.Max(LeastShare, GroundGoing.Share(m.Mobility, kind, 0, up, rules, m.Pressure));
                 var slowest = movers.MinBy(m => Pace(m, climb));
                 double level = km / Pace(slowest, 0), days = km / Pace(slowest, climb);
                 Lose(kind == SurfaceKind.SeaIce ? "by sea ice" : "by " + kind.ToString().ToLowerInvariant(), level - km / kmPerDay);

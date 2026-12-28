@@ -98,7 +98,7 @@ public class GroundKitWeaponPreviewTests
                 if (shape == null)
                     continue;
                 Assert.That(shape.Carried, Is.EqualTo(carried), preset.Name);
-                Assert.That(shape.Caption, Does.StartWith(carried ? "Carried by a soldier" : "On a gun carriage"), preset.Name);
+                Assert.That(shape.Caption, carried ? Does.StartWith("Carried by a soldier") : Does.Match("^(On a gun carriage|On a vehicle|In an aircraft|Under an aircraft)"), preset.Name);
                 Sound(shape, preset.Name);
             }
     }

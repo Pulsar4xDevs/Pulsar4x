@@ -32,7 +32,7 @@ internal sealed class GroundWeaponPicture : IDisposable
         if (shape != _shape)
         {
             // A slider leaves the view as it is; another sort of weapon is looked at afresh.
-            bool afresh = _shape == null || (_shape.Kind, _shape.Carried) != (shape.Kind, shape.Carried);
+            bool afresh = _shape == null || (_shape.Kind, _shape.Carried, _shape.OnStand) != (shape.Kind, shape.Carried, shape.OnStand);
             _shape = shape;
             _model = GroundModel3D.MakeWeapon(shape);
             MadeForTest++;
@@ -74,7 +74,7 @@ internal sealed class GroundWeaponPicture : IDisposable
     }
 
     /// <summary>With the muzzle to the right: a little from ahead for the lens and the optics, but a gun on a carriage from behind its shield.</summary>
-    internal static void Open(GroundModelCamera camera, GroundWeaponShape shape) => camera.Open(shape.Carried ? -70 : shape.Kind == GroundWeaponKind.Laser ? -55 : -118, 18);
+    internal static void Open(GroundModelCamera camera, GroundWeaponShape shape) => camera.Open(shape.Carried ? -70 : shape.OnStand || shape.Kind == GroundWeaponKind.Laser ? -55 : -118, 18);
 
     internal static void Paint(GroundRaster3D raster, GroundModelCamera camera, GroundModel3D model, int wide, int high)
     {

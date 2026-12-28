@@ -173,7 +173,7 @@ internal sealed partial class ClashState
         var whole = setup.Sides.Select(side => new ClashForce(side.HomeM, side.Plan, Array.Empty<int>())).ToArray();
         _groups = setup.Sides.SelectMany((side, i) => side.Groups.Select(g => (Side: i, State: g))).OrderBy(g => g.State.Id).Select((g, index) =>
         {
-            var pieces = g.State.Members.SelectMany(m => Enumerable.Repeat((Piece: runner.PieceOf(m.DesignId), m.Condition), m.Count)).ToList();
+            var pieces = g.State.Members.SelectMany(m => Enumerable.Repeat((Piece: runner.PieceOf(m.DesignId, g.State.Techs), m.Condition), m.Count)).ToList();
             var group = new Group
             {
                 Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
@@ -787,20 +787,21 @@ internal sealed partial class ClashState
     {
         if (!_smokeHangs)
             return;
-        var smoked = new List<(Group Group, GroundRoundBlueprint Round, int Rounds, string Reason)>();
+        var smoked = new List<(Group Group, GroundRoundBlueprint Round, double Each, int Rounds, string Reason)>();
         foreach (var g in _groups)
         {
             if (!g.OnMap || !g.Spotted || g.QuietBeats > 0 || SmokeIn(_terrain.CellAt(g.At)) is var now && now > _rules.Smoke.EnoughSmoke || WhyHide(g) is not { } reason
                 || g.Kinds.SelectMany(k => k.Piece.SmokeCharges.Keys).FirstOrDefault(r => g.Ammo.GetValueOrDefault(r) > 0 && _runner.Data.GroundRounds[r].Smoke > 0) is not { } id)
                 continue;
             var round = _runner.Data.GroundRounds[id];
-            smoked.Add((g, round, Math.Min(g.Ammo[id], (int)Math.Ceiling((100 - now) / round.Smoke)), reason));
+            double each = round.Smoke * g.Kinds.Where(k => k.Piece.SmokeCharges.ContainsKey(id)).Max(k => k.Piece.SelfSmokeShare);
+            smoked.Add((g, round, each, Math.Min(g.Ammo[id], (int)Math.Ceiling((100 - now) / each)), reason));
         }
-        foreach (var (g, round, rounds, reason) in smoked)
+        foreach (var (g, round, each, rounds, reason) in smoked)
         {
             g.Ammo[round.UniqueID] -= rounds;
             _events.Add(new GroupSmoked(_beat, g.Start.Id, round.UniqueID, rounds, reason));
-            Smoke(g.At, rounds * round.Smoke, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
+            Smoke(g.At, rounds * each, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
         }
     }
 
@@ -1369,7 +1370,7 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules));
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules, k.Piece.Pressure));
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
 

@@ -6,7 +6,8 @@ using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
 
-internal enum GroundWeaponKind : byte { Gun, Laser, Railgun }
+/// <summary>Tube: a missile launcher on a shoulder. Munition: missiles, bombs or rockets by themselves, since what holds them is hardly seen.</summary>
+internal enum GroundWeaponKind : byte { Gun, Laser, Railgun, Tube, Munition }
 
 /// <summary>What feeds a weapon: a magazine, a box with a belt, a power pack, or capacitors.</summary>
 internal enum GroundWeaponFeed : byte { None, Magazine, BeltBox, PowerPack, Capacitors }
@@ -24,10 +25,18 @@ internal sealed record GroundWeaponShape
     public GroundWeaponKind Kind { get; private init; }
     /// <summary>A soldier carries it, so it has a stock and a grip; otherwise it is on a gun carriage.</summary>
     public bool Carried { get; private init; }
+    /// <summary>It is part of an aircraft, or hangs under one, so it lies on a stand.</summary>
+    public bool OnStand { get; private init; }
     /// <summary>It lobs its shells, so its barrel points up.</summary>
     public bool Indirect { get; private init; }
     /// <summary>What is in front of the body: the barrel, the rails or the tube with the lens. True to the design but for the extremes.</summary>
     public float BarrelM { get; private init; }
+    /// <summary>Barrels in a ring, or munitions side by side.</summary>
+    public int Number { get; private init; } = 1;
+    /// <summary>Across the fins of a munition.</summary>
+    public float FinsM { get; private init; }
+    /// <summary>From the middle of a ring of barrels to the middle of one; 0 for one alone.</summary>
+    public float RingM => Number > 1 && Kind == GroundWeaponKind.Gun ? 0.55f * BarrelThickM / MathF.Sin(MathF.PI / Number) : 0;
     /// <summary>Across the barrel or tube; of a railgun one rail.</summary>
     public float BarrelThickM { get; private init; }
     /// <summary>Between the rails of a railgun.</summary>
@@ -61,26 +70,62 @@ internal sealed record GroundWeaponShape
         var defaults = template.Properties.ToDictionary(p => p.Id, p => p.Default);
         float Value(string id) => (float)(values.TryGetValue(id, out double value) ? value : defaults.GetValueOrDefault(id));
         if (defaults.ContainsKey("CalibreMm") && defaults.ContainsKey("BarrelCalibres"))
-            return Gun(Value("CalibreMm") / 1000, Value("BarrelCalibres"), (int)Value("Loading"), (int)Value("Optics"), (int)Value("Support"), Value("Indirect") != 0, carried);
+            return Gun(Value("CalibreMm") / 1000, Value("BarrelCalibres"), (int)Value("Loading"), (int)Value("Optics"), (int)Value("Support"), Value("Indirect") != 0, carried,
+                Math.Max(1, (int)Value("Barrels")), defaults.ContainsKey("Mount") && (int)Value("Mount") < 2);
         if (defaults.ContainsKey("ApertureMm"))
             return Laser(Value("ApertureMm") / 1000, Value("PulseKJ"), Value("Reserve"), carried);
         if (defaults.ContainsKey("BoreMm") && defaults.ContainsKey("RailM"))
             return Railgun(Value("BoreMm") / 1000, Value("RailM"), (int)Value("Reserve"), carried);
+        // Of the size that such missiles, bombs and rockets have.
+        if (defaults.ContainsKey("DiameterMm"))
+        {
+            float across = Value("DiameterMm") / 1000, reach = 0.05f * Value("RangeM") / 1000;
+            if (carried)
+                return Tube(across, 8 * across + 0.2f + reach);
+            return defaults.ContainsKey("Tubes") ? Munition("On a vehicle. ", "missile", across, 9 * across + 0.1f + reach, 2.6f, Value("Tubes")) : Munition("Under an aircraft. ", "missile", across, 9 * across + reach, 2.8f, Value("PerAttack"));
+        }
+        if (defaults.ContainsKey("MissileKg"))
+        {
+            float third = MathF.Cbrt(Value("MissileKg") / 95);
+            return Munition((int)Value("Mount") == 1 ? "Under an aircraft. " : "On a vehicle. ", "missile", 0.16f * third, 2.8f * third, 3.2f, Value("Salvo"));
+        }
+        if (defaults.ContainsKey("BombKg"))
+        {
+            float third = MathF.Cbrt(Value("BombKg") / 125);
+            return Munition("Under an aircraft. ", "bomb", 0.23f * third, 1.5f * third, 1.7f, Value("PerAttack"));
+        }
+        if (defaults.ContainsKey("CalibreMm") && defaults.ContainsKey("PerAttack"))
+            return Munition("Under an aircraft. ", "rocket", Value("CalibreMm") / 1000, 0.02f * Value("CalibreMm"), 2.4f, Value("PerAttack"));
         return null;
     }
+
+    static GroundWeaponShape Tube(float across, float metres) => new()
+    {
+        Kind = GroundWeaponKind.Tube, Carried = true, BarrelM = metres, BarrelThickM = 1.25f * across, BodyM = new(0.3f, 0.06f, 0.09f), Optic = GroundWeaponOptic.Scope,
+        Caption = Say(true, $"The tube is {metres:0.00} m long."),
+    };
+
+    /// <param name="fins">How far the fins are across, in widths of the body.</param>
+    static GroundWeaponShape Munition(string where, string what, float across, float metres, float fins, float number) => new()
+    {
+        Kind = GroundWeaponKind.Munition, OnStand = true, BarrelM = metres, BarrelThickM = across, FinsM = fins * across,
+        // No more than are seen well.
+        Number = Math.Clamp((int)number, 1, 6),
+        Caption = where + $"Each {what} is {metres:0.00} m long.",
+    };
 
     static string Say(bool carried, string size) => (carried ? "Carried by a soldier. " : "On a gun carriage. ") + size;
 
     /// <summary>A length that stays in proportion to the rest of the weapon.</summary>
     static float Long(float metres, bool carried, float carriage) => carried ? Math.Clamp(metres, 0.12f, 2) : Math.Clamp(metres, 0.5f * carriage, 9);
 
-    static GroundWeaponShape Gun(float bore, float calibres, int loading, int optics, int support, bool indirect, bool carried)
+    static GroundWeaponShape Gun(float bore, float calibres, int loading, int optics, int support, bool indirect, bool carried, int barrels, bool inAircraft)
     {
         float carriage = Math.Clamp(0.55f + 6 * bore, 0.55f, 1.5f);
         var feed = loading switch { 1 => GroundWeaponFeed.Magazine, 2 => GroundWeaponFeed.BeltBox, _ => GroundWeaponFeed.None };
         return new GroundWeaponShape
         {
-            Kind = GroundWeaponKind.Gun, Carried = carried, Indirect = indirect, Carriage = carried ? 0 : carriage,
+            Kind = GroundWeaponKind.Gun, Carried = carried, OnStand = inAircraft && !carried, Number = barrels, Indirect = indirect, Carriage = carried ? 0 : carriage,
             BarrelM = Long(bore * calibres, carried, carriage), BarrelThickM = 0.008f + 1.7f * bore,
             BodyM = carried ? new(0.2f + 6 * bore, 0.03f + 1.3f * bore, 0.05f + 1.6f * bore) : new(0.8f * carriage + 4 * bore, 0.3f * carriage + 1.6f * bore, 0.3f * carriage + 1.6f * bore),
             Feed = feed,
@@ -94,7 +139,7 @@ internal sealed record GroundWeaponShape
             // A vehicle or carriage aims and steadies its gun already: there they do and weigh nothing.
             Optic = !carried ? GroundWeaponOptic.None : optics switch { 1 => GroundWeaponOptic.RedDot, 2 => GroundWeaponOptic.Scope, 3 => GroundWeaponOptic.Ballistic, _ => GroundWeaponOptic.IronSights },
             Support = !carried ? GroundWeaponSupport.None : support switch { 1 => GroundWeaponSupport.Bipod, 2 => GroundWeaponSupport.Tripod, _ => GroundWeaponSupport.None },
-            Caption = Say(carried, $"The barrel is {bore * calibres:0.00} m long."),
+            Caption = (inAircraft && !carried ? "In an aircraft. " : Say(carried, "")) + (barrels > 1 ? $"The {barrels} barrels are {bore * calibres:0.00} m long." : $"The barrel is {bore * calibres:0.00} m long."),
         };
     }
 

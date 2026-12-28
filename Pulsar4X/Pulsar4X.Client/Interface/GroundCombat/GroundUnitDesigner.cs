@@ -61,6 +61,8 @@ internal sealed class GroundUnitDesigner
     List<string> _parts = new();
     /// <summary>The guns whose ammunition the player has set: they have what is among the parts, even when that is none. Another gun without any gets its standard load.</summary>
     readonly SortedSet<string> _ammoPicked = new(StringComparer.Ordinal);
+    /// <summary>What is set on the parts, by part and property (<see cref="GroundDesignSpec.Fittings"/>). A part that is taken off and put on again has it still.</summary>
+    Dictionary<string, Dictionary<string, double>> _fittings = new();
     /// <summary>Wrapped round the parts of a vehicle or an aircraft.</summary>
     readonly GroundHullEditor _hull = new();
     /// <summary>The planet or moon that the figures are for; empty, the homeworld.</summary>
@@ -207,10 +209,12 @@ internal sealed class GroundUnitDesigner
     }
 
     static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components) && a.AmmoPickedFor.SequenceEqual(b.AmmoPickedFor)
-        && a.World == b.World && GroundCustomHullSpec.Same(a.CustomHull, b.CustomHull);
+        && a.World == b.World && GroundCustomHullSpec.Same(a.CustomHull, b.CustomHull) && a.Fittings.Count == b.Fittings.Count
+        && a.Fittings.All(f => b.Fittings.TryGetValue(f.Key, out var other) && f.Value.Count == other.Count && f.Value.All(v => other.TryGetValue(v.Key, out double value) && value == v.Value));
 
     /// <summary>What is on the table now.</summary>
-    GroundDesignSpec Spec(string name) => new(name, _species!, _parts.ToList(), 0) { AmmoPickedFor = _ammoPicked.ToList(), CustomHull = _hull.On ? _hull.Spec : null, World = _world };
+    GroundDesignSpec Spec(string name) => new(name, _species!, _parts.ToList(), 0) { AmmoPickedFor = _ammoPicked.ToList(), CustomHull = _hull.On ? _hull.Spec : null, World = _world,
+        Fittings = _fittings.Where(f => f.Value.Count > 0).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(f.Value)) };
 
     /// <summary>The ammunition of a gun goes with it when it is taken off.</summary>
     void DropAmmoWithoutGun(GroundForcesView forces)
@@ -225,6 +229,7 @@ internal sealed class GroundUnitDesigner
     {
         var chassis = forces.Components.Where(c => c.Kind == GroundPartKind.Hull).Select(c => c.Id).ToHashSet();
         Start(design.Species, design.Flies, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull);
+        _fittings = design.Fittings.ToDictionary(f => f.Key, f => new Dictionary<string, double>(f.Value));
         _from = design.Id;
     }
 
@@ -235,6 +240,7 @@ internal sealed class GroundUnitDesigner
     {
         (_species, _flies, _parts, _name, _saved, _from, _inspect) = (species, flies, parts.ToList(), "", "", "", "");
         _ammoPicked.Clear();
+        _fittings = new();
         if (Soldier)
             _hull.StartWithout();
         else
@@ -411,9 +417,9 @@ internal sealed class GroundUnitDesigner
                     InspectPart(component.Id);
                 ItemDrawn?.Invoke("part-" + component.Id);
                 if (ImGui.IsItemHovered())
-                    PlainText.Tooltip($"{component.Name}, {Mass(component.MassKg)}\n{component.Text}\nClick to see its stats in the Inspect tab.");
+                    PlainText.Tooltip($"{component.Name}, {Mass(component.MassKg)}\n{component.Text}\n{string.Concat(component.Techs.Select(t => $"{t.Name}: {t.Value}\n"))}Click to see its stats in the Inspect tab.");
                 ImGui.TableNextColumn();
-                bool more = CanAdd(component);
+                bool more = CanAdd(component, forces);
                 if (AddButton(component.Id, more || component.ComesWithGun ? "+ Add" : "On", more))
                     Add(component, forces);
             }
@@ -457,8 +463,10 @@ internal sealed class GroundUnitDesigner
     }
 
     /// <summary>What is worn or held is there once: one pair of field glasses is enough, but supplies add up. Of ammunition there can be as much as finds room.</summary>
-    bool CanAdd(GroundComponentView component)
+    bool CanAdd(GroundComponentView component, GroundForcesView forces)
     {
+        if (FittingOf(component, forces)?.Most is { } most && _parts.Count(p => p == component.Id) >= most)
+            return false;
         if (component.ComesWithGun)
             return _stats.Ammo.SelectMany(a => a.Packs).Any(p => p.Id == component.Id && p.Count < p.Most);
         return component.Kind is not (GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment) || component.SupplyPoints > 0 || !_parts.Contains(component.Id);
@@ -531,7 +539,7 @@ internal sealed class GroundUnitDesigner
         }
         else if (part.Kind != GroundPartKind.Hull && part.ForSoldiers == Soldier && !part.Deleted)
         {
-            if (Kit.Button("+ Add##inspect-add", enabled: CanAdd(part), px: Kit.SmallPx))
+            if (Kit.Button("+ Add##inspect-add", enabled: CanAdd(part, forces), px: Kit.SmallPx))
                 Add(part, forces);
         }
         if (count > 0 && placed != null)
@@ -541,7 +549,76 @@ internal sealed class GroundUnitDesigner
         }
         if (count > 0 && _stats.Ammo.FirstOrDefault(a => a.GunId == part.Id || a.Packs.Any(p => p.Id == part.Id)) is { } ammo)
             Ammunition(ammo);
-        Section("Component", ComponentStats(part, count));
+        if (count > 0 && FittingOf(part, forces) is { } fitting)
+            Fitting(part, fitting, count);
+        Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, count));
+        if (part.Techs.Count > 0)
+            Section("Technology", part.Techs);
+    }
+
+    static GroundKitTemplateView? FittingOf(GroundComponentView part, GroundForcesView forces) => part.Fitting == "" ? null : forces.Fittings.FirstOrDefault(f => f.Id == part.Fitting);
+
+    /// <summary>What can be set on a part of this design, and what it is like then: the picture and all the figures follow.</summary>
+    void Fitting(GroundComponentView part, GroundKitTemplateView fitting, int count)
+    {
+        DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for every " + part.Name + " of it.");
+        if (fitting.PairOnly)
+        {
+            Kit.Label("Length");
+            Kit.Tip("A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
+            int set = count;
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+            if (DotSlider.SliderInt("##fitting-count", ref set, 1, fitting.Most ?? 1, _stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
+            {
+                _parts.RemoveAll(p => p == part.Id);
+                _parts.InsertRange(0, Enumerable.Repeat(part.Id, set));
+            }
+            ItemDrawn?.Invoke("fitting-count");
+        }
+        var values = _fittings.GetValueOrDefault(part.Id);
+        foreach (var property in fitting.Properties)
+        {
+            double value = values?.GetValueOrDefault(property.Id, property.Default) ?? property.Default, now = value;
+            if (property.Toggle)
+            {
+                bool on = value != 0;
+                if (ImGui.Checkbox($"{property.Name}##fitting-{property.Id}", ref on))
+                    now = on ? 1 : 0;
+                ItemDrawn?.Invoke("fitting-" + property.Id);
+                Kit.Tip(property.Description);
+            }
+            else
+            {
+                Kit.Label(property.Name);
+                Kit.Tip(property.Description);
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+                float slides = (float)value;
+                if (DotSlider.SliderFloat("##fitting-" + property.Id, ref slides, (float)property.Min, (float)property.Max, property.Unit == "%" ? "%.0f %%" : "%.0f " + property.Unit, ImGuiSliderFlags.AlwaysClamp))
+                    now = Math.Clamp(property.Min + Math.Round((slides - property.Min) / property.Step) * property.Step, property.Min, property.Max);
+                ItemDrawn?.Invoke("fitting-" + property.Id);
+            }
+            if (now != value)
+                SetFitting(part.Id, property, now);
+        }
+        ImGui.BeginDisabled(values is not { Count: > 0 });
+        if (ImGui.Button("As it comes##fitting-reset"))
+            _fittings.Remove(part.Id);
+        ImGui.EndDisabled();
+        ItemDrawn?.Invoke("fitting-reset");
+        if (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id) is { } fitted)
+            Table("GroundUnitFitting", "Attribute", "Value", fitted.Facts);
+        ImGui.Spacing();
+    }
+
+    /// <summary>What is as it comes is not kept, so that a design with nothing set is the same as one that was never touched.</summary>
+    internal void SetFitting(string part, GroundKitPropertyView property, double value)
+    {
+        if (!_fittings.TryGetValue(part, out var values))
+            _fittings[part] = values = new();
+        if (value == property.Default)
+            values.Remove(property.Id);
+        else
+            values[property.Id] = value;
     }
 
     static IEnumerable<GroundStatView> ComponentStats(GroundComponentView part, int count)
@@ -657,10 +734,14 @@ internal sealed class GroundUnitDesigner
                 ItemDrawn?.Invoke("row-" + component.Id);
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip($"{component.Name}\n{component.Text}");
+                string has = string.Join(", ", new[] { _stats.Fitted.FirstOrDefault(f => f.Id == component.Id)?.Text ?? "" }.Concat(FittingOf(component, forces)?.Properties
+                    .Where(p => _fittings.GetValueOrDefault(component.Id)?.ContainsKey(p.Id) == true).Select(p => p.Toggle ? p.Name.ToLowerInvariant() : $"{p.Name.ToLowerInvariant()} {_fittings[component.Id][p.Id]:0.#} {p.Unit}".TrimEnd()) ?? Array.Empty<string>()).Where(t => t != ""));
+                if (has.Length > 0)
+                    Kit.Wrapped(has, Kit.Muted, Kit.SmallPx);
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(count.ToString());
                 ImGui.SameLine();
-                ImGui.BeginDisabled(!CanAdd(component) || component.Deleted);
+                ImGui.BeginDisabled(!CanAdd(component, forces) || component.Deleted);
                 if (ImGui.SmallButton("+"))
                     Add(component, forces);
                 ImGui.EndDisabled();
@@ -675,8 +756,9 @@ internal sealed class GroundUnitDesigner
                 }
                 ItemDrawn?.Invoke("less-" + component.Id);
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(Mass(count * component.MassKg));
-                Kit.Tip(Mass(component.MassKg) + " each");
+                var fitted = _stats.Fitted.FirstOrDefault(f => f.Id == component.Id);
+                ImGui.TextUnformatted(Mass(fitted?.MassKg ?? count * component.MassKg));
+                Kit.Tip(fitted == null ? Mass(component.MassKg) + " each" : string.Join("\n", fitted.Facts.Select(f => $"{f.Name}: {f.Value}")));
                 ImGui.TableNextColumn();
                 if (ImGui.SmallButton("x"))
                 {

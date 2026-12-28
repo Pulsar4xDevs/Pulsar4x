@@ -34,7 +34,7 @@ public sealed class InteriorClash
     public InteriorGroup Group(int side, int room, GroupState state)
         => new(side, room, state.Members.Sum(m => m.Count * PartsOf(m.DesignId).Sum(c => c.Charge?.Count ?? 0)), state);
 
-    IEnumerable<GroundComponentBlueprint> PartsOf(string design) => _runner.Data.GroundDesigns[design].Components.Select(c => _runner.Data.GroundComponents[c]);
+    IEnumerable<GroundComponentBlueprint> PartsOf(string design, IReadOnlyDictionary<string, int>? techs = null) => _runner.Data.GroundDesigns[design].GearIn(_runner.Data).Select(p => p.With(techs));
 
     /// <summary>A fight that has not begun. Only people fight inside.</summary>
     public InteriorFight Start(ulong seed, InteriorMap map, IEnumerable<InteriorGroup> groups)
@@ -157,9 +157,9 @@ public sealed class InteriorClash
                 {
                     Start = g, Index = i, Room = g.Room, Charges = g.Charges, QuietBeats = g.QuietBeats, Surrendered = g.Surrendered, Withdrawn = g.State.Withdrawn,
                     Suppression = g.State.Suppression, Morale = g.State.Morale, Mood = g.State.Mood,
-                    Pieces = members.Select(m => of._runner.PieceOf(m.DesignId)).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(),
+                    Pieces = members.Select(m => of._runner.PieceOf(m.DesignId, g.State.Techs)).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(),
                     Sealed = members.Select(m => g.Suited || of.PartsOf(m.DesignId).Any(c => c.Sealed)).ToArray(),
-                    Charge = g.State.Members.SelectMany(m => of.PartsOf(m.DesignId)).Select(c => c.Charge).OfType<GroundChargeBlueprint>().MaxBy(DamageOf)
+                    Charge = g.State.Members.SelectMany(m => of.PartsOf(m.DesignId, g.State.Techs)).Select(c => c.Charge).OfType<GroundChargeBlueprint>().MaxBy(DamageOf)
                         ?? of._runner.Rules.Assault?.FieldCharge,
                     Ammo = new(g.State.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal),
                     Random = new Pcg32Random(SeedTree.Derive(_seed, "group", g.State.Id)),

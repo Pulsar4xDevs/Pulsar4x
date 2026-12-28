@@ -178,12 +178,12 @@ internal sealed class GroundHullWrap
                 pods.Add(Around($"pylon {n + 1}", cluster, null, under));
         }
         if (stuck.Count == 0 && apart.Any(i => parts[i].Lift != GroundLiftKind.None))
-            pods.AddRange(Tail(body, roof, belly, apart.Where(i => parts[i].Lift != GroundLiftKind.None).Select(i => parts[i].Lift).ToHashSet(), pods));
+            pods.AddRange(Tail(body, roof, belly, apart.Where(i => parts[i].Lift != GroundLiftKind.None).Select(i => parts[i].Lift).ToHashSet(), pods, parts.Max(p => p.BladeM) is > 0 and var blade ? blade : 5));
         return pods;
     }
 
     /// <summary>Fin and tailplane, or tail boom and blades. They are light, but they are seen, and stop splinters.</summary>
-    static IEnumerable<Pod> Tail(List<GroundBlockBlueprint> body, double roof, double belly, HashSet<GroundLiftKind> lifts, List<Pod> pods)
+    static IEnumerable<Pod> Tail(List<GroundBlockBlueprint> body, double roof, double belly, HashSet<GroundLiftKind> lifts, List<Pod> pods, double bladeM)
     {
         Pod Bare(GroundBlockBlueprint block) => new(block, new());
         double rear = body[0].Levels.Min(l => l.RearM), top = body[0].Levels[^1].ZM, y = body[0].CentreYM;
@@ -196,10 +196,10 @@ internal sealed class GroundHullWrap
             yield break;
         // On the upper half of the rear, which is upright.
         double middle = body[0].Levels[0].ZM + 0.55 * (top - body[0].Levels[0].ZM);
-        yield return Bare(Upright("tail boom", Math.Round(middle, 3), Math.Round(top - 0.05, 3), rear - 3.6, rear, y - 0.2, y + 0.2));
+        yield return Bare(Upright("tail boom", Math.Round(middle, 3), Math.Round(top - 0.05, 3), rear - 0.72 * bladeM, rear, y - 0.2, y + 0.2));
         foreach (var (mast, n) in pods.Where(p => p.Block.Name.StartsWith("mast")).Select((p, n) => (p.Block, n)).ToList())
             if (mast.Levels[^1] is var hub && mast.Levels[0].ZM >= roof - 1e-6)
-                yield return Bare(Upright($"rotor blade {n + 1}", hub.ZM, hub.ZM + 0.08, (hub.RearM + hub.FrontM) / 2 - 5, (hub.RearM + hub.FrontM) / 2 + 5, mast.CentreYM - 0.25, mast.CentreYM + 0.25));
+                yield return Bare(Upright($"rotor blade {n + 1}", hub.ZM, hub.ZM + 0.08, (hub.RearM + hub.FrontM) / 2 - bladeM, (hub.RearM + hub.FrontM) / 2 + bladeM, mast.CentreYM - 0.25, mast.CentreYM + 0.25));
     }
 
     /// <summary>The outside of upright plates round some parts.</summary>

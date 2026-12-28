@@ -18,7 +18,7 @@ internal static class GroundCare
 
     /// <summary>The care for people, or for vehicles, that the members of some groups have who are able to give it.</summary>
     internal static double Of(IEnumerable<GroupState> groups, bool people, ClashRunner runner)
-        => groups.SelectMany(g => g.Members).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Condition, m.Count)).Where(m => Able(m.Piece, m.Condition))
+        => groups.SelectMany(g => g.Members.Select(m => (Piece: runner.PieceOf(m.DesignId, g.Techs), m.Condition, m.Count))).Where(m => Able(m.Piece, m.Condition))
             .Sum(m => m.Count * (people ? m.Piece.MedicalCare : m.Piece.RepairSkill));
 
     /// <summary>How well so much care covers so many who may need it, 0 to 1. The first medic does more than the second.</summary>

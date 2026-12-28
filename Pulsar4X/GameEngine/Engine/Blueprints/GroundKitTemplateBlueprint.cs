@@ -11,6 +11,13 @@ namespace Pulsar4X.Blueprints
     /// </summary>
     public class GroundKitTemplateBlueprint : Blueprint
     {
+        /// <summary>
+        /// The <see cref="Kind"/> of a template that the kit designer does not offer: it says how a stock component is adjusted on the unit that has it
+        /// (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Its <see cref="Component"/> has only the figures that change, and its formulas know
+        /// those of the component as it comes by their names with Base in front, and Count.
+        /// </summary>
+        public const string FittingKind = "Fitting";
+
         public string Name { get; set; } = "";
         /// <summary>What the list of templates files it under.</summary>
         public string Kind { get; set; } = "";
@@ -25,6 +32,22 @@ namespace Pulsar4X.Blueprints
         /// <summary>For a gun: the first that is there is the one it is made for.</summary>
         public List<GroundKitRoundBlueprint> Rounds { get; set; } = new();
         public List<GroundKitPresetBlueprint> Presets { get; set; } = new();
+        /// <summary>For the fitting of a component that comes in pairs, one on each side of the hull. Null: one is one.</summary>
+        public GroundKitPairBlueprint? Pair { get; set; }
+    }
+
+    /// <summary>
+    /// A component that always has its like on the other side. Any number of it is one pair, which more of it make longer: its formulas make one side,
+    /// and have the number as Count. With <see cref="Each"/> every one of it is a pair of its own.
+    /// </summary>
+    public class GroundKitPairBlueprint
+    {
+        /// <summary>The number that stands for what two single ones, a left and a right, were in a design from before there were pairs.</summary>
+        public int OldPair { get; set; } = 1;
+        public bool Each { get; set; }
+        public int Most { get; set; } = 20;
+        /// <summary>What there is of it, for the list of parts: "{Wheels:0} road wheels a side".</summary>
+        public string Text { get; set; } = "";
     }
 
     /// <summary>Something the player sets: a slider, a choice or a switch.</summary>

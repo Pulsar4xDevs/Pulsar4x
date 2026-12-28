@@ -33,11 +33,12 @@ public static class GroundDesigner
             components.AddRange(StandardLoadOf(gun, data).Select(c => c.UniqueID));
         }
         components = Ordered(spec.Species, components, data);
-        return new GroundDesignBlueprint
+        var design = new GroundDesignBlueprint
         {
-            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId, Components = components,
-            CustomHull = spec.Species != "" ? null : GroundCustomHull.Make(spec.CustomHull ?? new(), components.Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>(), data),
+            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId, Components = components, Fittings = GroundFittings.Within(spec.Fittings, components, data),
         };
+        design.CustomHull = spec.Species != "" ? null : GroundCustomHull.Make(spec.CustomHull ?? new(), design.GearIn(data), data);
+        return design;
     }
 
     /// <summary>The kinds of ammunition for a gun, by the rounds it fires, that for the main one first. A soldier's gun takes none that is made for a vehicle.</summary>
@@ -96,6 +97,8 @@ public static class GroundDesigner
     {
         if (design.Components.FirstOrDefault(c => !data.GroundComponents.ContainsKey(c)) is { } unknown)
             return $"There is no component '{unknown}' in the game data.";
+        if (GroundFittings.Problem(design, data) is { } unfit)
+            return unfit;
         var parts = design.PartsIn(data).ToList();
         if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
             return "It has a component that another faction designed.";
@@ -134,7 +137,7 @@ public static class GroundDesigner
                 return "It needs a gun, supplies or soldiers to carry, or the gear of a medic or a mechanic.";
             if (flies && guns.Count > air!.MostWeapons)
                 return $"An aircraft has room for {air.MostWeapons} guns and racks.";
-            if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0) is { } airborne)
+            if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0 || g.SizeM[2] < 0.3 * g.SizeM[1]) is { } airborne)
                 return $"{airborne.Name} is for an aircraft.";
             if (!flies && (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1))
                 return "It has room for one main gun and one machine gun.";
@@ -208,14 +211,15 @@ public static class GroundDesigner
         string problem = Problem(design, spec.Members, data, spec) ?? "";
         var stats = new List<GroundStatView>();
         void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
-        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).WithHullOf(design).ToList();
+        var levels = GroundTech.LevelsOf(game, factionId);
+        var parts = design.PartsIn(data).Select(p => p.With(levels)).ToList();
         bool person = design.Species != "";
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
 
         // A vehicle without wheels or tracks yet is not on foot for that.
         void CrossCountry(double speedMs)
         {
-            if ((person || parts.Any(p => p.Kind == GroundComponentKind.RunningGear)) && GroundGoing.ViewOf(GroundGoing.MobilityOf(parts, person), clash) is { } mobility)
+            if ((person || parts.Any(p => p.Kind == GroundComponentKind.RunningGear)) && GroundGoing.ViewOf(GroundGoing.MobilityOf(parts, person), clash, GroundGoing.PressureOf(parts, clash)) is { } mobility)
                 stats.Add(new GroundStatView("Unit", "Cross-country", mobility.Note)
                     { Tip = string.Join("\n", mobility.Going.Select(g => $"{g.Ground}: {100 * g.Share:0} %, {speedMs * g.Share * 3.6:0.0} km/h")) });
         }
@@ -394,7 +398,11 @@ public static class GroundDesigner
             Add("Supplies", "What they do", "refill the magazines and tanks of others: a round takes one point for each kilogram it weighs, and so does fuel");
         }
 
-        var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = design.Components.Where(data.GroundComponents.ContainsKey).ToList(), CustomHull = design.CustomHull }, data);
+        foreach (var part in design.GearIn(data).DistinctBy(p => p.UniqueID))
+            foreach (var known in GroundTech.Told(part, levels, data))
+                stats.Add(known with { Name = $"{part.Name}: {known.Name}" });
+
+        var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = design.Components, Fittings = design.Fittings, CustomHull = design.CustomHull }, data);
         if (problem == "" && spec.TestAgainst != "" && data.GroundDesigns.TryGetValue(spec.TestAgainst, out var other))
         {
             TestFire(design, other, $"Its hits on {other.Name}");
@@ -403,7 +411,15 @@ public static class GroundDesigner
         string ammoRoom = "";
         if (person && raising is { MostItemKgOnPerson: > 0 })
             ammoRoom = $"Equipment and ammunition beyond the standard load: {items.Sum(i => i.MassKg) + extraAmmo:0.#} of the {raising.MostItemKgOnPerson:0.#} kg a soldier can carry.";
-        return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) { Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made };
+        return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) 
+        {
+            Fitted = design.Components.Distinct().Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).Where(c => GroundFittings.TemplateOf(c, data) != null).Select(c =>
+            {
+                var (text, facts) = GroundFittings.Told(c, design.Components.Count(o => o == c.UniqueID), design.Fittings!.GetValueOrDefault(c.UniqueID), data);
+                return new GroundFittedView(c.UniqueID, text, parts.Where(p => p.UniqueID == c.UniqueID).Sum(p => p.MassKg), facts);
+            }).ToList(),
+            Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made,
+        };
 
         static string Weight(double kg) => kg < 1000 ? $"{kg:0.0} kg" : $"{kg / 1000:0.0} t";
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
@@ -429,7 +445,7 @@ public static class GroundDesigner
     /// <summary>The ammunition of each gun of a design: what there is for it, how much it has, and how much would find room.</summary>
     static List<GroundAmmoView> AmmoOf(GroundDesignBlueprint design, ModDataStore data)
     {
-        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
+        var parts = design.GearIn(data).ToList();
         var rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
         var views = new List<GroundAmmoView>();
         // What two guns can fire is shown with the first.
@@ -437,19 +453,22 @@ public static class GroundDesigner
         foreach (var gun in parts.Where(p => p.Kind == GroundComponentKind.Gun).DistinctBy(p => p.UniqueID).OrderBy(p => p.Secondary))
         {
             var standard = StandardLoadOf(gun, data);
-            var packs = AmmunitionOf(gun, data).Where(c => (!c.Deleted || parts.Contains(c)) && shown.Add(c.UniqueID)).Select(c => new GroundAmmoPackView(c.UniqueID, c.Name,
-                data.GroundRounds.TryGetValue(c.Round, out var round) ? round.Name : c.Round, c.Rounds, c.MassKg, SpaceOf(c), parts.Count(p => p == c), standard.Count(p => p == c), Most(c))).ToList();
+            var packs = AmmunitionOf(gun, data).Where(c => (!c.Deleted || parts.Any(p => p.UniqueID == c.UniqueID)) && shown.Add(c.UniqueID)).Select(c => new GroundAmmoPackView(c.UniqueID, c.Name,
+                data.GroundRounds.TryGetValue(c.Round, out var round) ? round.Name : c.Round, OnIt(c).Rounds, OnIt(c).MassKg, SpaceOf(OnIt(c)), parts.Count(p => p.UniqueID == c.UniqueID), standard.Count(p => p == c), Most(OnIt(c)))).ToList();
             if (packs.Count > 0)
                 views.Add(new GroundAmmoView(gun.UniqueID, gun.Name, gun.RoundsPerBeat, rules.Clash!.BeatMinutes, packs));
         }
         return views;
+
+        // With its rounds as the design has them.
+        GroundComponentBlueprint OnIt(GroundComponentBlueprint kind) => parts.FirstOrDefault(p => p.UniqueID == kind.UniqueID) ?? kind;
 
         // How many of a kind it could have beside all the rest that it has.
         int Most(GroundComponentBlueprint kind)
         {
             if (design.Species == "")
                 return MostInHull;
-            var with = parts.Where(p => p != kind).ToList();
+            var with = parts.Where(p => p.UniqueID != kind.UniqueID).ToList();
             double items = with.Where(IsEquipment).Sum(p => p.MassKg);
             for (int n = 0; ; n++)
             {
@@ -468,7 +487,7 @@ public static class GroundDesigner
     /// <summary>The rounds that a design's guns fire and that it carries.</summary>
     internal static List<GroundRoundBlueprint> RoundsOf(GroundDesignBlueprint design, ModDataStore data)
     {
-        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
+        var parts = design.GearIn(data).ToList();
         return parts.Where(p => p.Kind == GroundComponentKind.Gun).SelectMany(g => g.AlsoFires.Prepend(g.Round)).Distinct()
             .Where(r => Rounds(parts, r) > 0 && data.GroundRounds.ContainsKey(r)).Select(r => data.GroundRounds[r]).ToList();
     }

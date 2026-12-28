@@ -656,8 +656,9 @@ namespace Pulsar4X.Factions
                 if (!allReady)
                     continue;
 
-                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members)
+                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : resolvedParts, saved.Members)
                 {
+                    Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
                     CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
                 };
                 if (GroundDesigner.Save(game, faction.Id, spec, out _) != null)
@@ -961,6 +962,7 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 Members = spec.Members,
+                Fittings = spec.Fittings.ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
                 CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
             };
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));

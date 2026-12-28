@@ -172,7 +172,7 @@ public static class ColonyAssaults
             parties.Add(new AssaultParty(number, side, armyId, name));
             foreach (var g in fit)
             {
-                var group = clash.Group(side, side == 0 ? InteriorMap.Outside : posts[posted++ % posts.Count], g with { Id = number * 1000 + g.Id });
+                var group = clash.Group(side, side == 0 ? InteriorMap.Outside : posts[posted++ % posts.Count], (g with { Id = number * 1000 + g.Id }).Equipped(game, side == 0 ? attacker : defender));
                 groups.Add(group with
                 {
                     Suited = badAir && (side == 0 ? rules.AttackersHaveSuits : rules.GarrisonHasSuits),

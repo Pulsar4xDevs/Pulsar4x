@@ -19,8 +19,9 @@ namespace Pulsar4X.Tests.GroundCombat;
 [TestFixture]
 public class GroundKitStockTests
 {
-    static readonly string[] _guns = { "rifle", "light-machine-gun", "coaxial-machine-gun", "autocannon-30mm", "gun-75mm", "tank-gun-75mm", "tank-gun-105mm", "howitzer-105mm", "laser-rifle" };
-    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine" };
+    static readonly string[] _guns = { "rifle", "light-machine-gun", "coaxial-machine-gun", "autocannon-30mm", "gun-75mm", "tank-gun-75mm", "tank-gun-105mm", "howitzer-105mm", "laser-rifle",
+        "guided-missile-launcher", "aircraft-cannon-30mm", "bomb-rack", "rocket-pod", "air-to-ground-missile-rack", "fighter-cannon-30mm", "air-to-air-missile-rack", "anti-air-gun-30mm", "surface-to-air-launcher" };
+    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine", "jet-engine", "turboshaft-engine", "rocket-turbopump" };
     static IEnumerable<string> Stock => _guns.Concat(_engines);
 
     readonly ModDataStore _data = new();
@@ -54,8 +55,9 @@ public class GroundKitStockTests
     GroundKitDesigner.Kit Rebuilt(GroundComponentBlueprint stock) => GroundKitDesigner.Make(_data.GroundKitTemplates[stock.Template], new GroundKitSpec("", stock.Template, stock.TemplateValues), "test", null);
 
     [Test]
-    public void TheseTwelve_HaveATemplate_AndNothingElseHas()
-        => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock));
+    public void EveryGunAndEngine_HasATemplate_AndNothingElseHas()
+        => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock).And.EquivalentTo(
+            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine).Select(c => c.UniqueID)));
 
     [TestCaseSource(nameof(Stock))]
     public void ItsValues_AreInRange_CanBeBuilt_AndComeNearToIt(string id)
@@ -86,6 +88,12 @@ public class GroundKitStockTests
         }
         Near("rate", stock.RoundsPerBeat, made.RoundsPerBeat, 0.1);
         Near("range", stock.RangeM, made.RangeM, 20);
+        Near("range at aircraft", stock.AirRangeM, made.AirRangeM, 10);
+        Near("range from an aircraft", stock.AirToAirRangeM, made.AirToAirRangeM, 10);
+        Near("rounds at aircraft", stock.AirRounds, made.AirRounds, 0.1);
+        Near("hits aircraft", stock.AirHitChance, made.AirHitChance, 1);
+        Near("deterrence", stock.AirDeterrence, made.AirDeterrence, 5);
+        Assert.That(made.Profiles, Is.EqualTo(stock.Profiles));
         Near("spread", stock.SpreadMrad, made.SpreadMrad, 25);
         Near("suppression", stock.SuppressionPerRound, made.SuppressionPerRound, 45);
         Assert.That(made.Indirect, Is.EqualTo(stock.Indirect));

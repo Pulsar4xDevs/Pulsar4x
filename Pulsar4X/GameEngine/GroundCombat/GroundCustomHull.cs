@@ -107,14 +107,18 @@ internal static class GroundCustomHull
     {
         if (!data.GroundCombatRules.ContainsKey(CoreIds.GroundCombatRules))
             return;
-        foreach (var design in data.GroundDesigns.Values.Where(d => d.Species == "" && d.OwnerFactionId == null))
+        GroundFittings.Forget();
+        foreach (var design in data.GroundDesigns.Values.Where(d => d.OwnerFactionId == null))
         {
-            var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
-            if (parts.Any(p => p.Kind == GroundComponentKind.Hull))
+            if (design.Components.Any(c => data.GroundComponents.GetValueOrDefault(c)?.Kind == GroundComponentKind.Hull))
+                continue;
+            if (design.Fittings == null)
+                (design.Fittings, design.Components) = (new(), GroundFittings.Renewed(design.Components, data));
+            if (design.Species != "")
                 continue;
             // As the designer has them, so that a copy there is the same.
             design.Components = GroundDesigner.Ordered("", design.Components, data);
-            design.CustomHull = Make(design.CustomHull?.Asked ?? design.CustomHull?.Spec ?? new(), design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]), data);
+            design.CustomHull = Make(design.CustomHull?.Asked ?? design.CustomHull?.Spec ?? new(), design.GearIn(data), data);
         }
     }
 
@@ -220,9 +224,6 @@ internal static class GroundCustomHull
         double la = a.FrontM - a.RearM, lb = b.FrontM - b.RearM, wa = 2 * a.HalfWidthM, wb = 2 * b.HalfWidthM;
         return (b.ZM - a.ZM) * (la * wa + (la + lb) * (wa + wb) + lb * wb) / 6;
     });
-
-    /// <summary>The components of a design, its own hull with them.</summary>
-    internal static IEnumerable<GroundComponentBlueprint> PartsIn(this GroundDesignBlueprint design, ModDataStore data) => design.Components.Select(c => data.GroundComponents[c]).WithHullOf(design);
 
     internal static IEnumerable<GroundComponentBlueprint> WithHullOf(this IEnumerable<GroundComponentBlueprint> parts, GroundDesignBlueprint design)
         => design.CustomHull is { } own ? parts.Append(own.Hull) : parts;
