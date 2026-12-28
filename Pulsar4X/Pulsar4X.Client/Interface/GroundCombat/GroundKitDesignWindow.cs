@@ -55,6 +55,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     Task<CommandResult>? _saving;
     string _saveError = "";
     bool _created;
+    readonly GroundDesignButtons _buttons = new(GroundDesignKind.Part);
+    /// <summary>Why a design could not be marked or deleted.</summary>
+    readonly CommandRefusalNotice _refusal = new();
 
     GroundKitDesignWindow() { }
 
@@ -159,6 +162,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             return;
         }
         FinishSaving();
+        _refusal.Draw(0);
         var room = ImGui.GetContentRegionAvail();
         float left = MathF.Max(180, room.X * 0.15f), gap = ImGui.GetStyle().ItemSpacing.Y;
         ImGui.BeginGroup();
@@ -166,7 +170,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             Templates(forces);
         ImGui.EndChild();
         if (ImGui.BeginChild("GroundKitList", new Vector2(left, room.Y * 0.7f - gap), ImGuiChildFlags.Borders))
-            List(forces);
+            List(client, forces);
         ImGui.EndChild();
         ImGui.EndGroup();
         ImGui.SameLine();
@@ -191,13 +195,13 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             "Engines are set up on the unit itself, in the Ground Unit Designer.\n\n" +
             "Select a template and then design its attributes to your specification.\n" +
             "Once the design is saved it can be put in your ground units.");
-        _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
+        _templateFilter.Draw("##ground-template-filter", forces.KitTemplates.Where(t => !t.OutOfSight).ToList(), t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
         foreach (var template in filtered)
         {
-            // One that is locked can be looked at, and not saved.
+            // One that waits for research can be designed with, and what comes of it is built later.
             if (template.Locked.Length > 0)
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            if (ImGui.Selectable(template.Name + (template.Locked.Length > 0 ? " (locked)" : "") + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
+            if (ImGui.Selectable(template.Name + (template.Locked.Length > 0 ? GroundDesignUi.NeedsResearchTag : "") + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
                 SelectTemplate(template.Id);
             if (template.Locked.Length > 0)
                 ImGui.PopStyleColor();
@@ -207,25 +211,43 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             PlainText.Wrapped("The game data have no templates for ground parts.");
     }
 
-    void List(GroundForcesView forces)
+    void List(IGameClient client, GroundForcesView forces)
     {
         DisplayHelpers.Header("All Ground Parts",
             "What ground units are made of. Click on something to see what it is.\n" +
             "A click on a design of your own, or on a stock weapon,\n" +
             "puts it on the sliders. Your own can be overwritten; from a\n" +
-            "stock one, or under another name, you make a new design.");
-        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => !c.Deleted && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion)).ToList(),
-            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
+            "stock one, or under another name, you make a new design.\n" +
+            "Mark obsolete hides one of your own, and Delete removes it,\n" +
+            "also from the saved profile.");
+        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => GroundDesignUi.Shown(c) && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion)).ToList(),
+            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text) { IsObsolete = c.Obsolete }, out var filtered);
+        Kit.SameLineIfFits(95);
+        GroundDesignUi.HideStockBox("hide-stock-kit");
+        if (ImGui.BeginChild("GroundKitListRows", new Vector2(0, MathF.Max(1, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing()))))
         foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenByDescending(c => c.Stock).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
         {
-            if (kit.Yours)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-            if (ImGui.Selectable(Named(kit) + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
+            var colour = GroundDesignUi.Colour(kit.Yours, kit.Obsolete, kit.Locked);
+            if (colour != null)
+                ImGui.PushStyleColor(ImGuiCol.Text, colour.Value);
+            if (ImGui.Selectable(GroundDesignUi.Label(Named(kit), kit.Obsolete, kit.Locked) + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
                 Show(kit.Id, forces);
-            if (kit.Yours)
+            if (colour != null)
                 ImGui.PopStyleColor();
             DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], (kit.Locked.Length > 0 ? kit.Locked + "\n\n" : "") + kit.Text);
         }
+        ImGui.EndChild();
+        // Ammunition goes with its weapon.
+        var picked = forces.Components.FirstOrDefault(c => c.Id == (_inspected.Length > 0 ? _inspected : _from) && !c.Deleted && !(c.Yours && c.Template.Length == 0));
+        _buttons.Draw(client, picked?.Id ?? "", picked?.Yours, picked?.Obsolete == true, Watch);
+        _buttons.Question(client, forces, id => forces.Components.FirstOrDefault(c => c.Id == id)?.Name ?? "", Watch, _ => { });
+    }
+
+    void Watch(Task<CommandResult> order)
+    {
+        _refusal.Watch(0, order);
+        // A unit on the table of the unit designer may have it.
+        order.ContinueWith(_ => GroundForcesSource.KitSaved(), TaskContinuationOptions.ExecuteSynchronously);
     }
 
     static string Named(GroundComponentView kit) => kit.Name + (kit.Stock ? " (stock)" : "");
@@ -359,6 +381,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
                 PlainText.Wrapped(problem);
                 ImGui.PopStyleColor();
             }
+            else if (stats.NeedsResearch.Length > 0)
+                Kit.Wrapped(stats.NeedsResearch + " It can be saved and put on a unit now, and built once that is researched.", Kit.Warning, Kit.SmallPx);
             ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), bottom - ImGui.GetFrameHeight()));
             ImGui.BeginDisabled(stats.Problem.Length > 0 || stock || _name.Trim().Length == 0 || _saving != null);
             if (ImGui.Button((own ? "Overwrite" : "Save") + "###ground-kit-save", new Vector2(size.X, 0)))

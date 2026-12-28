@@ -465,6 +465,8 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for a weapon with its ammunition, or an engine.</summary>
         public bool Deleted { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Obsolete"/>, for the same.</summary>
+        public bool Obsolete { get; set; }
         /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else. A stock weapon or engine of
         /// the mod data may name one too, with the values that come nearest to it: its own figures count, and the values are what the designer starts from.</summary>
         public string Template { get; set; } = "";
@@ -571,6 +573,8 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>Its faction has marked it obsolete: lists can hide it, and no more of the group that was saved with it is raised. It can be taken back into use. Of this game only: the profile library does not know it.</summary>
+        public bool Obsolete { get; set; }
         /// <summary>
         /// A vehicle's hull, wrapped round its parts. The game data give only its <see cref="GroundCustomHullBlueprint.Spec"/>. Null for a
         /// soldier, and for a vehicle of an old game that has a Hull among its <see cref="Components"/>.
@@ -657,6 +661,8 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for the group that was saved with a design and went with it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Obsolete"/>: no more of it is raised, but as part of a formation that has it.</summary>
+        public bool Obsolete { get; set; }
     }
 
     /// <summary>The numbers of a clash (<see cref="Pulsar4X.GroundCombat.ClashRunner"/>). Changing one does not make new duel tables.</summary>

@@ -160,7 +160,7 @@ rules are in `GroundFormations`). Both show the same builder, with the same grou
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
   a sentence that says which way it goes round.
 - Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,
-  except what a formation holds and groups that an army or a battle still has. A changed one keeps its id, and in the faction profile it
+  except what a formation holds. An army or a battle that has a deleted group keeps it. A changed one keeps its id, and in the faction profile it
   takes the place of what it was, also under a new name. A group or formation of the game data begins a new one.
 
 ### The 3D view

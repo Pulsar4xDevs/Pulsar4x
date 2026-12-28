@@ -135,13 +135,14 @@ public partial class ArmyTests
         }
     }
 
-    /// <summary>With the mouse: rotors are added with the button and counted by the slider, and the wings that nobody has researched cannot be.</summary>
+    /// <summary>With the mouse: rotors are added with the button and counted by the slider, and wings before they are researched, but not before their tech can be seen.</summary>
     [Test]
-    public void TheNumberOfRotors_IsASlider_AndLockedWingsCannotBeAdded()
+    public void TheNumberOfRotors_IsASlider_AndWingsAreAddedOnceTheirTechIsInSight()
     {
         var world = new World(_start);
         // The world knows all that ground kit needs, and here not this.
-        world.Game.Factions[world.Colony("Red home").FactionOwnerID].Need<FactionInfoDB>().Data.Techs["tech-flapping-flight"].Level = 0;
+        var techs = world.Game.Factions[world.Colony("Red home").FactionOwnerID].Need<FactionInfoDB>().Data.Techs;
+        techs["tech-flapping-flight"].Level = 0;
         using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
         var units = OpenUnitDesigner(screen, "attack-rotorcraft");
         try
@@ -156,7 +157,12 @@ public partial class ArmyTests
             Assert.That(parts.Count(p => p == "main-rotor"), Is.EqualTo(2));
             Assert.That(screen.Items.Keys, Does.Contain("part-ornithopter-wings"), "it is there to be seen");
             screen.Click("add-ornithopter-wings");
-            Assert.That(parts, Does.Not.Contain("ornithopter-wings"));
+            Assert.That(parts, Does.Contain("ornithopter-wings"));
+            Assert.That(Field<GroundDesignStats>(units, "_stats").NeedsResearch, Does.Contain("Requires Flapping-wing Flight"));
+            techs.Remove("tech-flapping-flight");
+            GroundForcesSource.Refresh();
+            screen.Frame(3);
+            Assert.That(screen.Items.Keys, Does.Contain("part-main-rotor").And.Not.Contain("part-ornithopter-wings"));
         }
         finally { CloseUnitDesigner(screen); }
     }

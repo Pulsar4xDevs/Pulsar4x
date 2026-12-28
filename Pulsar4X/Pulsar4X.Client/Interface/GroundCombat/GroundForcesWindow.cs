@@ -601,8 +601,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (_groups.Count == 0)
             foreach (var design in forces.GroupDesigns.Where(d => d.Locked == ""))
                 _groups[design.Id] = _firstForce.GetValueOrDefault(design.Id);
-        // One that was picked and then deleted is not in the list to be taken out again.
-        foreach (var gone in forces.GroupDesigns.Where(d => d.Deleted))
+        // One that was picked and then deleted or marked obsolete is not in the list to be taken out again.
+        foreach (var gone in forces.GroupDesigns.Where(d => d.Deleted || d.Obsolete))
             _groups[gone.Id] = 0;
         if (_name.Length == 0)
             _name = Enumerable.Range(1, forces.Armies.Count + 1).Select(n => Ordinal(n) + " Army").First(n => forces.Armies.All(a => a.Name != n));
@@ -620,12 +620,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
         int most = forces.Raising.MostGroupsInArmy;
         Kit.Eyebrow("Its formations");
-        foreach (var formation in forces.Formations)
+        // What waits for a tech that cannot be seen yet is left out, but one's own.
+        foreach (var formation in forces.Formations.Where(f => f.Yours || !forces.GroupDesigns.Any(g => g.OutOfSight && f.AllGroups.ContainsKey(g.Id))))
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most,
                 forces.GroupDesigns.FirstOrDefault(d => d.Locked != "" && formation.AllGroups.GetValueOrDefault(d.Id) > 0)?.Locked ?? "");
         Kit.Eyebrow("Its other groups");
-        foreach (var design in forces.GroupDesigns.Where(d => !d.Deleted && !d.Flies))
+        foreach (var design in forces.GroupDesigns.Where(d => d is { Deleted: false, Obsolete: false, OutOfSight: false, Flies: false }))
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most, design.Locked);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))

@@ -30,6 +30,8 @@ internal sealed class GroundFormationBuilder
     volatile bool _deleted;
     /// <summary>Goes up when something else is put on the table, so that what an order for the last one came to is not taken for it.</summary>
     volatile int _table;
+    bool _hideObsolete = true;
+    readonly GroundDesignButtons _buttons = new(GroundDesignKind.Group);
 
     public void NewGroup(string design)
     {
@@ -96,20 +98,26 @@ internal sealed class GroundFormationBuilder
 
     void List(GroundForcesView forces)
     {
+        GroundDesignUi.HideStockBox("hide-stock-groups");
+        if (forces.GroupDesigns.Any(g => g.Obsolete && !g.Deleted))
+        {
+            Kit.SameLineIfFits(130);
+            ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-groups", ref _hideObsolete);
+        }
         Kit.Eyebrow("Formations");
         if (Kit.Button("New formation", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(true, "", "", new(), new());
         Kit.Tip("A company, a battalion, an army: groups and other formations under one name.");
         // One's own first: under all those of the game data they would be out of sight.
-        foreach (var formation in forces.Formations.OrderBy(f => !f.Yours))
+        foreach (var formation in forces.Formations.Where(f => GroundDesignUi.Shown(f, forces)).OrderBy(f => !f.Yours))
             if (Row("formation-" + formation.Id, formation.Name, formation.Yours, WithSpeed(SpeedsOf(forces, formation), Contents(forces, formation.Groups, formation.Formations)), _formation && _id == formation.Id))
                 Open(formation);
         Kit.Eyebrow("Groups");
         if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(false, "", "", new(), new());
         Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
-        foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted).OrderBy(g => !g.Yours))
-            if (Row("group-" + group.Id, group.Name, group.Yours, WithSpeed(SpeedsOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
+        foreach (var group in ObsoleteDesignUi.Visible(forces.GroupDesigns.Where(GroundDesignUi.Shown), g => g.Obsolete, _hideObsolete).OrderBy(g => !g.Yours))
+            if (Row("group-" + group.Id, GroundDesignUi.Label(group.Name, group.Obsolete, group.Locked), group.Yours, WithSpeed(SpeedsOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
                 Open(group);
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -291,13 +299,23 @@ internal sealed class GroundFormationBuilder
                 (_id, _from, _name, _changed) = ("", "", "", true);
             Kit.Tip("A new one with the same contents, under another name.");
             Kit.SameLineIfFits(120);
-            if (Kit.Button("Delete", Kit.Tone.Ghost))
-                Watch(client, new DeleteGroundFormationCommand(client.Session.FactionId, _id), order, _ => _deleted = true);
+            if (Kit.Button("Delete...", Kit.Tone.Ghost))
+                _buttons.Ask(_id);
+            Kit.Tip("Deletes it, also from the saved profile. You are asked first.");
+            if (!_formation)
+            {
+                bool obsolete = forces.GroupDesigns.First(g => g.Id == _id).Obsolete;
+                Kit.SameLineIfFits(130);
+                if (Kit.Button(ObsoleteDesignUi.ToggleLabel(obsolete), Kit.Tone.Ghost))
+                    Watch(client, GroundDesignUi.ToggleObsolete(GroundDesignKind.Group, client.Session.FactionId, _id, obsolete), order, _ => { });
+                Kit.Tip(GroundDesignUi.ObsoleteTip(GroundDesignKind.Group, obsolete));
+            }
             Kit.SameLineIfFits(190);
             if (Kit.Button("Raise an army with it", Kit.Tone.Secondary, Kit.Glyph.Army, enabled: !_changed))
                 raise(_id);
             Kit.Small(_changed ? "Not saved yet." : "Saved. Armies that stand already stay as they are.", _changed ? Kit.Warning : Kit.Success);
         }
+        _buttons.Question(client, forces, _ => _name, sent => Watch(sent, order, _ => _deleted = true), _ => { });
         Kit.EndCard();
 
         if (_formation)
@@ -310,23 +328,23 @@ internal sealed class GroundFormationBuilder
                 Kit.EndCard();
             }
             Kit.Eyebrow("Formations in it");
-            foreach (var formation in forces.Formations)
+            foreach (var formation in forces.Formations.Where(f => GroundDesignUi.Shown(f, forces) || _formations.ContainsKey(f.Id)))
             {
                 bool holds = _id.Length > 0 && Holds(forces, formation.Id, _id);
                 Part("formation", formation.Id, formation.Name, holds ? formation.Id == _id ? "This is the one on the table." : $"It holds {_name}, so it cannot be in it."
                     : Contents(forces, formation.Groups, formation.Formations), _formations, 60, !holds);
             }
             Kit.Eyebrow("Groups in it");
-            // A deleted one that is in it can still be taken out.
-            foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted && !g.Flies || _parts.ContainsKey(g.Id)))
+            // One that is hidden and in it can still be taken out.
+            foreach (var group in forces.GroupDesigns.Where(g => GroundDesignUi.Shown(g) && !g.Flies && !(g.Obsolete && _hideObsolete) || _parts.ContainsKey(g.Id)))
                 Part("group", group.Id, group.Name, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), _parts, 60, true);
         }
         else
             foreach (bool soldiers in new[] { true, false })
             {
                 Kit.Eyebrow(soldiers ? "Soldiers in it" : "Vehicles and guns in it");
-                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (!d.Deleted || _parts.ContainsKey(d.Id))))
-                    Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), soldiers ? "" : Speed(design.SpeedMs), _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
+                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (GroundDesignUi.Shown(d) && !(d.Obsolete && _hideObsolete) || _parts.ContainsKey(d.Id))))
+                    Part("unit", design.Id, GroundDesignUi.Label(design.Name, design.Obsolete, design.Locked) + (design.Yours ? " (yours)" : ""), soldiers ? "" : Speed(design.SpeedMs), _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
             }
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -335,10 +353,11 @@ internal sealed class GroundFormationBuilder
         ? new SaveGroundFormationCommand(client.Session.FactionId, new GroundFormationSpec(id, _name, new Dictionary<string, int>(_parts), new Dictionary<string, int>(_formations)))
         : new SaveGroundGroupCommand(client.Session.FactionId, new GroundGroupSpec(id, _name, new Dictionary<string, int>(_parts)));
 
-    void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done)
+    void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done) => Watch(client.SubmitCommandAsync(command), order, done);
+
+    void Watch(Task<CommandResult> sent, Action<Task<CommandResult>> order, Action<string> done)
     {
         int table = _table;
-        var sent = client.SubmitCommandAsync(command);
         order(sent);
         sent.ContinueWith(s =>
         {

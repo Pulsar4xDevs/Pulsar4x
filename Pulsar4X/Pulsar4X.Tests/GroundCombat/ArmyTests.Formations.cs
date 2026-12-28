@@ -158,7 +158,7 @@ public partial class ArmyTests
         screen.Frame(2);
         // Down the card, till the button is met.
         for (float y = 100; y < 400 && (string)Get("_id")! == ""; y += 8)
-            screen.Click(600, y);
+            screen.Click(700, y);
         string id = (string)Get("_id")!;
         Assert.That(world.Game.StartingGameData.GroundFormations[id].Name, Is.EqualTo("Red company"));
         GroundForcesSource.Refresh();

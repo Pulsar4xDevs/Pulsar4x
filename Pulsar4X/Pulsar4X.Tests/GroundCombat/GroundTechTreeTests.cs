@@ -62,6 +62,9 @@ public class GroundTechTreeTests
 
     static string Problem(Game game, int faction, GroundKitSpec spec) => GroundKitDesigner.Stats(game, faction, spec).Problem;
 
+    /// <summary>What it waits for, when that can be researched already.</summary>
+    static string Waits(Game game, int faction, GroundKitSpec spec) => GroundKitDesigner.Stats(game, faction, spec).NeedsResearch;
+
     static List<string> OpenGroups(Game game, int faction)
         => game.StartingGameData.GroundGroups.Values.Where(g => g.OwnerFactionId == null && GroundDesigner.NotResearched(g, game, faction) == null).Select(g => g.UniqueID).ToList();
 
@@ -183,7 +186,8 @@ public class GroundTechTreeTests
     public void Calibres_OpenWithHeavyOrdnance()
     {
         var (game, player) = Load(EarlyTech);
-        string At(double calibre) => Problem(game, player, Kit("chemical-slugthrower", ("CalibreMm", calibre), ("Loading", 0)));
+        GroundKitSpec Gun(double calibre) => Kit("chemical-slugthrower", ("CalibreMm", calibre), ("Loading", 0));
+        string At(double calibre) => Problem(game, player, Gun(calibre));
         const string Medium = "Calibre over 20 mm: Requires Heavy Ordnance.", Heavy = "Calibre over 57 mm: Requires Heavy Ordnance (level 2).";
         Assert.That(new[] { 5.5, 12.7, 20 }.Select(At), Has.None.Contain("Requires"));
         Assert.That(new[] { 20.5, 57, 57.5, 155 }.Select(At), Is.EqualTo(new[] { Medium, Medium, Heavy, Heavy }));
@@ -191,9 +195,11 @@ public class GroundTechTreeTests
         Assert.That(problem, Is.EqualTo(Medium));
         Learn(game, player, "tech-heavy-ordnance");
         Assert.That(new[] { 20.5, 57 }.Select(At), Has.None.Contain("Requires"));
-        Assert.That(new[] { 57.5, 155 }.Select(At), Is.All.EqualTo(Heavy));
-        Learn(game, player, "tech-heavy-ordnance");
+        // The second level can be researched now, so such a gun can be designed, and waits.
+        Assert.That(new[] { 57.5, 155 }.Select(c => Waits(game, player, Gun(c))), Is.All.EqualTo(Heavy));
         Assert.That(new[] { 5.5, 30, 57.5, 155 }.Select(At), Has.None.Contain("Requires"));
+        Learn(game, player, "tech-heavy-ordnance");
+        Assert.That(new[] { 57.5, 155 }.Select(c => Waits(game, player, Gun(c))), Is.All.Empty);
     }
 
     static readonly object[] _settings =
@@ -213,7 +219,7 @@ public class GroundTechTreeTests
         new object[] { "rocket-engine", "", 0.0, "Requires Chemical Rocketry", "tech-conventional-engine", 1 },
     };
 
-    /// <summary>A template or a setting of one: refused with the name of the tech and saved once it is known, and never refused to the Space Master.</summary>
+    /// <summary>A template or a setting of one: refused with the name of the tech, saved but marked with it once it can be researched, and never refused to the Space Master.</summary>
     [TestCaseSource(nameof(_settings))]
     public void TemplatesAndSettings_WaitForTheirTech(string template, string property, double value, string says, string tech, int level)
     {
@@ -227,9 +233,16 @@ public class GroundTechTreeTests
         if (blueprint.Properties.FirstOrDefault(p => p.Id == "Guidance") is { Default: 1 } && property == "")
             spec = Kit(template, ("Guidance", 0));
 
-        Assert.That(Problem(game, player, spec), Does.StartWith(says));
-        Assert.That(GroundKitDesigner.Save(game, player, spec, out string problem), Is.Null);
-        Assert.That(problem, Does.StartWith(says));
+        bool inSight = Knows(game, player).IsResearchable(tech);
+        if (!inSight)
+        {
+            Assert.That(Problem(game, player, spec), Does.StartWith(says));
+            Assert.That(GroundKitDesigner.Save(game, player, spec, out string problem), Is.Null);
+            Assert.That(problem, Does.StartWith(says));
+            Knows(game, player).Unlock(tech);
+        }
+        Assert.That(Problem(game, player, spec), Does.Not.Contain("Requires"));
+        Assert.That(Waits(game, player, spec), Does.StartWith(says));
         Assert.That(Problem(game, game.GameMasterFaction.Id, spec), Does.Not.Contain("Requires"), "the Space Master");
 
         var view = GroundKitDesigner.ViewOf(blueprint, game, player);
@@ -237,7 +250,7 @@ public class GroundTechTreeTests
         Assert.That(property == "" || view.Properties.Single(p => p.Id == property).LockedAt(0) == "", Is.True);
 
         Learn(game, player, tech, level - LevelOf(game, player, tech));
-        Assert.That(Problem(game, player, spec), Does.Not.Contain("Requires"));
+        Assert.That((Problem(game, player, spec).Contains("Requires"), Waits(game, player, spec)), Is.EqualTo((false, "")));
     }
 
     /// <summary>What is set on a part of a unit counts too: a thermal channel, and an afterburner.</summary>
@@ -257,10 +270,11 @@ public class GroundTechTreeTests
         var jet = data.GroundDesigns["fighter-jet"];
         var spec = new GroundDesignSpec("Hot jet", "", jet.Components.ToList(), 0)
             { CustomHull = jet.CustomHull!.Asked, Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["jet-exhaust"] = new Dictionary<string, double> { ["Afterburner"] = 1 } } };
-        Assert.That(GroundDesigner.Save(game, player, spec, out string problem), Is.Null);
-        Assert.That(problem, Is.EqualTo("Jet exhaust cannot be built yet. Afterburner: Requires Atmospheric Flight (level 2)."));
+        string? saved = GroundDesigner.Save(game, player, spec, out string problem);
+        Assert.That(saved, Is.Not.Null, problem);
+        Assert.That(GroundDesigner.NotResearched(data.GroundDesigns[saved!], game, player), Is.EqualTo("Jet exhaust cannot be built yet. Afterburner: Requires Atmospheric Flight (level 2)."));
         Learn(game, player, "tech-atmospheric-flight");
-        Assert.That(GroundDesigner.Save(game, player, spec, out problem), Is.Not.Null, problem);
+        Assert.That(GroundDesigner.NotResearched(data.GroundDesigns[saved!], game, player), Is.Null);
     }
 
     /// <summary>The supply truck, with a hull of each material.</summary>
@@ -279,11 +293,11 @@ public class GroundTechTreeTests
         foreach (var (material, tech) in techs)
         {
             string says = tech == "" ? "" : $"Requires {game.StartingGameData.Techs[tech].Name}";
-            Assert.That(GroundTech.LacksForHull(material, game, player) ?? "", Is.EqualTo(says), material);
-            Assert.That(GroundTech.LacksForHull(material, game, game.GameMasterFaction.Id), Is.Null);
+            Assert.That(GroundTech.LackForHull(material, game, player)?.Reason ?? "", Is.EqualTo(says), material);
+            Assert.That(GroundTech.LackForHull(material, game, game.GameMasterFaction.Id), Is.Null);
             Assert.That(GroundDesigner.Stats(game, game.GameMasterFaction.Id, Truck(game, material)).Problem, Does.Not.Contain("Requires"));
             string? saved = GroundDesigner.Save(game, player, Truck(game, material), out string problem);
-            if (tech == "")
+            if (tech == "" || Knows(game, player).IsResearchable(tech))
                 Assert.That(saved, Is.Not.Null, problem);
             else
                 Assert.That((saved, problem.EndsWith($"cannot be built yet. {says}.")), Is.EqualTo(((string?)null, true)), problem);
@@ -351,7 +365,7 @@ public class GroundTechTreeTests
         }
     }
 
-    /// <summary>The windows of a player who knows next to nothing: all that is locked is drawn, says why, and cannot be picked or saved.</summary>
+    /// <summary>The windows of a player who knows next to nothing: what waits for a tech in sight can be picked and says so, and what is further off cannot be.</summary>
     [Test]
     public void TheDesignScreens_ShowWhatIsLocked()
     {
@@ -366,7 +380,8 @@ public class GroundTechTreeTests
         {
             kit.SelectTemplate(template.Id);
             screen.Frame(3);
-            Assert.That(kit.StatsForTest!.Problem, template.Locked == "" ? Is.Empty : Is.EqualTo(template.Locked + "."), template.Id);
+            string waits = template.Locked == "" ? "" : template.Locked + ".";
+            Assert.That(template.OutOfSight ? kit.StatsForTest!.Problem : kit.StatsForTest!.NeedsResearch, Is.EqualTo(waits), template.Id);
         }
         kit.SelectTemplate("chemical-slugthrower");
         kit.Set("CalibreMm", 75);
@@ -386,11 +401,10 @@ public class GroundTechTreeTests
         Assert.That(hull.Spec.Material, Is.EqualTo("aluminium"));
         New(false);
         Assert.That(hull.Spec.Material, Is.EqualTo("steel"), "armour steel is locked");
-        screen.Click("material-armour-steel");
-        Assert.That(hull.Spec.Material, Is.EqualTo("steel"), "it cannot be picked");
+        Assert.That(screen.Items.Keys, Does.Not.Contain("material-armour-steel"), "its tech is not in sight");
         screen.Click("material-aluminium");
         Assert.That(hull.Spec.Material, Is.EqualTo("aluminium"));
-        Learn(game, player, "tech-armour-steel");
+        Knows(game, player).Unlock("tech-armour-steel");
         GroundForcesSource.Refresh();
         screen.Frame(3);
         screen.Click("material-armour-steel");

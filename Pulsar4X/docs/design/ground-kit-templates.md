@@ -317,7 +317,7 @@ A stock gun or engine is locked by its own `TemplateValues`, so it carries no ma
 | Fuel Cells, Nuclear Power | electric drive; its micro-reactor |
 | Armour Steel, Composite Armour, Ceramic Armour | hulls of armour steel and hard steel; carbon fibre; ceramic |
 
-- **Who is stopped.** A faction cannot save such a kit or unit, nor raise a group that has one, even when armies are free. The Space Master can do all of it, and a faction that starts with every tech has each at the level that ground kit asks for (`GroundTech.LearnAll`).
+- **Who is stopped.** A faction cannot raise a group that has such a kit or unit, even when armies are free, and can design with it only once the tech is in sight ([below](#obsolete-deleted-hidden-and-waiting-for-research)). The Space Master can do all of it, and a faction that starts with every tech has each at the level that ground kit asks for (`GroundTech.LearnAll`).
 - **Who knows what at the start.** The Early Tech player has riflemen and the steel supply truck. The Earth blocs of both starts and the Warp Tech player have Armour Steel, Heavy Ordnance 2, Atmospheric Flight 1 and Guidance Tech 1: tanks, carriers, howitzers and both jets, but not the anti-air vehicle, whose radar needs Coherent Processing.
 - **A wrong tech** is an error when the mods load (`ModDataReferences`): an unknown id, a level that the tech does not have, or a material that hulls cannot be made of.
 - **An old save** keeps the templates, stock parts and hull rules it was saved with, so nothing more is locked in it.
@@ -365,6 +365,50 @@ When a game is loaded it gets the templates of its mods that it does not have (`
 from when there were only weapons. Those it has stay as they were saved, but for a fitting that has more settings now or a shorter track. Its stock weapons and engines get the template and values that the mods have for them
 now, and keep every figure they were saved with. It also gets the stock engines, propeller, exhaust, running gear and lifts that it lacks.
 
+## Obsolete, deleted, hidden, and waiting for research
+
+What a list of ground units, parts and groups leaves out. `GroundDesignUi` has the filter, the labels and the texts for the designers, the group builder and the tiles; `GroundDesignListTests` checks it.
+
+- **Obsolete.** *Mark obsolete* under the list of a designer, in the group builder and on a tile. The design is off the lists while *Hide obsolete* is on, and no more of it is raised. `Obsolete` is on the
+  blueprint, so it is saved with the game. The profile does not know of it: a new game has the design, and in use. A unit takes the group along that was saved with it. A mixed group or a formation that has an obsolete one is still
+  raised, and a unit with an obsolete part too; the designer warns of the part. Saving over an obsolete design brings it back.
+- **Deleted.** *Delete...* in the same places, with a question first. The design leaves the lists of this game (`Deleted`) and its entry leaves the profile on disk (`FactionProfileLibrary.ForgetGround...`), so new games do not have it. Units, groups
+  and armies that have it keep it. A group that a formation holds has to be taken out of that first. Stock designs cannot be deleted.
+  - The entry goes even when another saved design was made with it. That one stays in the profile, and waits in a new game until there is something of the deleted name again. The question names those designs. Ship parts still keep their entry while a saved design has them.
+  - With the profile library switched off nothing on disk is touched, and the question says that the design comes back in new games.
+- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
+- **Waiting for research** (`GroundTech.Lack`), for parts, templates, their settings and hull materials:
+
+| The tech | Lists | Design | Raise |
+|---|---|---|---|
+| known, at the level | shown | yes | yes |
+| in sight: the faction can research it now (`FactionDataStore.IsResearchable`), also when only a higher level is missing | shown, with the name of the tech | yes; `NeedsResearch` says what is missing | refused, with the part and its tech |
+| further off | hidden; a setting is there and cannot be picked | refused | refused |
+
+  A stock unit, group or formation with a part that is further off is hidden (`OutOfSight`). One's own is always shown. A saved design of the profile is made in a new game as soon as all it needs is in sight. This is for ground designs only, not for the parts of ships.
+
+## Parts that a class needs
+
+`GroundPartRules` knows, for the unit designer, what a class of units cannot do without and of what it has only one. Whether a design is right is still up to `GroundDesigner.Problem`.
+
+- **The only option is added by itself**, when a new design is begun or its parts begin to need a kind, and exactly one part of that kind can be designed with. One that waits for research counts and is
+  added too, and the design says what it waits for. What is out of sight, obsolete, deleted or superseded does not count. With two or more the player chooses.
+
+| Class | Needs |
+|---|---|
+| Soldier | a weapon, or the gear of a medic or a mechanic |
+| Power armour | the same, and a frame, a power pack and actuators; a weapon mount once it has a gun of a vehicle |
+| Vehicle, also a gun on a carriage | crew; running gear once it has an engine; an engine for legs, on water and for a hovercraft, which also needs thrust fans |
+| Aircraft | crew; a lift; the engine that this takes; a propeller, exhaust or rotor for the engine of one with wings |
+
+- What the player takes off stays off, until the need goes away and comes up again. A saved design is opened as it is, and nothing is added to it.
+- What a vehicle is for (a gun, supplies, seats) is no single kind, so it is never added. Nor is ammunition, which comes with its gun as the standard load.
+- **Of what there is only one, the others are hidden** from *Available Components* while one is on the unit: the weapon of a soldier or in the hands of power armour, the gun on its mount, its frame, power pack, actuators,
+  life support and weapon mount, shells that cover the same area, and the main gun and the machine gun of a vehicle. Worn armour goes on in layers and an aircraft has several guns, so nothing of those is hidden.
+- *Swap* beside the part that is on takes it off, and the others are listed again; so does taking it off anywhere else. A search for a hidden one says what is in its place.
+
+Checked by `GroundDesignListTests`.
+
 ## The Design screen
 
 `DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units*,
@@ -374,7 +418,7 @@ now, and keep every figure they were saved with. It also gets the stock engines,
   the design can be saved, the planet it is for, and *Save*. The sidebar has the tabs *Parts* (a click on *+ Add* puts one in) and *Inspect* (the part that is picked: its place,
   ammunition and figures), and under them *All Ground Units* with *Create New Design* (soldier, vehicle or aircraft) and *Copy Design*. The picture is in the middle. On the right are the tabs *Design*
   (arrangement, components and armour), *Stats*, *Test Fire* and *Check* (what is wrong, with links to parts that overlap, saving, and *Put it in a group*). Under 800 pixels the right side
-  and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table, and a right click deletes one's own.
+  and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table. *Mark obsolete* and *Delete...* are under the list, and in the menu of a right click on one's own.
   One's own comes with its name, and *Save* says *Overwrite* while the name is that of one's own.
   *Open Ground Unit Designer* in the Ground Forces panel leads to it.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there

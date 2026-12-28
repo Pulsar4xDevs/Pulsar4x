@@ -305,7 +305,7 @@ public class GroundMoversTests
         Assert.That(Problem(Ornithopter(4)), Does.Contain("at most 3"));
     }
 
-    /// <summary>Not before its tech is known; then, and in a sandbox where everything is, it can be built.</summary>
+    /// <summary>Not before its tech is known, though it can be designed once that is in sight; then, and in a sandbox where everything is, it can be built.</summary>
     [Test]
     public void OrnithopterWings_AreBuiltOnlyWithTheirTech_AndInASandbox()
     {
@@ -317,9 +317,12 @@ public class GroundMoversTests
         {
             var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = _red }).Session!;
             Assert.That(Wings(server, red).Locked, Is.EqualTo("Requires Flapping-wing Flight"));
-            var refused = server.SubmitCommand(red, new SaveGroundDesignCommand(_red, spec));
-            Assert.That((refused.Accepted, refused.RejectionReason), Is.EqualTo((false, "Ornithopter wings cannot be built yet. Requires Flapping-wing Flight.")));
-            Assert.That(server.PreviewGroundDesign(red, spec).Problem, Is.EqualTo(refused.RejectionReason));
+            const string Waits = "Ornithopter wings cannot be built yet. Requires Flapping-wing Flight.";
+            var preview = server.PreviewGroundDesign(red, spec);
+            Assert.That((preview.Problem, preview.NeedsResearch), Is.EqualTo(("", Waits)));
+            var early = server.SubmitCommand(red, new SaveGroundDesignCommand(_red, spec));
+            Assert.That(early.Accepted, Is.True, early.RejectionReason);
+            Assert.That(server.GetGroundForces(red).Designs.Single(d => d.Id == early.CommandId).Locked, Is.EqualTo(Waits));
 
             var known = game.Factions[_red].Need<FactionInfoDB>().Data;
             known.Unlock("tech-flapping-flight");

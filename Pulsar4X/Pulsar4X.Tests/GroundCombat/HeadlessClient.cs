@@ -46,6 +46,7 @@ sealed class HeadlessClient : IDisposable
         typeof(DockLayout).GetField("_wideOnlyFrame", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, -10);
         typeof(DockLayout).GetField("_panelWidth", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, 0f);
         DockLayout.BarRight = 0;
+        GroundDesignUi.HideStock = false;
         Client = ClientFactory.CreateLocalClient(new EngineGameServer(game));
         Assert.That(Client.ConnectAsync(new ConnectRequest { PlayerName = "Tester", FactionId = factionId }).Result.Success, Is.True);
         Client.Update();

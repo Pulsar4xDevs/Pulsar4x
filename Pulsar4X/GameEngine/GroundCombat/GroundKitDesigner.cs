@@ -152,12 +152,14 @@ public static class GroundKitDesigner
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
-            string problem = GroundTech.Lacks(template, p => ValueOf(p, spec.Values), game, factionId) is { } reason ? reason + "." : kit.Problem;
+            var lacks = GroundTech.LacksOf(template, p => ValueOf(p, spec.Values), game, factionId).ToList();
+            string problem = lacks.FirstOrDefault(l => !l.InSight) is { } hidden ? hidden.Reason + "." : kit.Problem;
             return new GroundKitStats(problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
                 SizeM = kit.Part.SizeM,
+                NeedsResearch = lacks.Count > 0 ? lacks[0].Reason + "." : "",
                 Facts = Facts(kit.Part, kit.Rounds.ToDictionary(r => r.UniqueID), kit.Ammunition.ToDictionary(a => a.UniqueID), data),
             };
         }
@@ -214,7 +216,7 @@ public static class GroundKitDesigner
             // Ammunition of another weapon.
             : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template == "" && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) && (old == null || !IsOf(c.UniqueID, old.UniqueID)))
                 ? $"There is ground kit named {name} already. Give this one another name."
-                : GroundTech.Lacks(template, p => ValueOf(p, spec.Values), game, factionId) is { } reason ? reason + "." : kit.Problem;
+                : GroundTech.LacksOf(template, p => ValueOf(p, spec.Values), game, factionId).FirstOrDefault(l => !l.InSight) is { } hidden ? hidden.Reason + "." : kit.Problem;
         if (problem != "")
             return null;
         // As they are while the old one is in the game data.
@@ -241,6 +243,18 @@ public static class GroundKitDesigner
         return kit.Part.UniqueID;
     }
 
+    /// <summary>Marks a weapon, with its ammunition, or an engine of a faction's own obsolete, or takes it back into use. Unit designs that have it are raised as before. Null, or why it cannot be.</summary>
+    internal static string? SetObsolete(Game game, int factionId, string id, bool obsolete)
+    {
+        var data = game.StartingGameData;
+        if (!data.GroundComponents.TryGetValue(id, out var part) || part.OwnerFactionId != factionId || part.Template == "" || part.Deleted)
+            return "You have no such ground kit.";
+        part.Obsolete = obsolete;
+        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && IsOf(c.UniqueID, id)))
+            load.Obsolete = obsolete;
+        return null;
+    }
+
     /// <summary>
     /// Deletes a weapon, with its ammunition, or an engine of a faction's own. It is only taken off the lists: unit designs and battles go on
     /// naming it. Null, or why it cannot be.
@@ -259,8 +273,8 @@ public static class GroundKitDesigner
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t, Game game, int factionId) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)
-            { Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Reason)).ToList() }).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.Lacks(t, game, factionId) ?? "" };
+            { Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Lack.Reason) { InSight = l.Lack.InSight }).ToList() }).ToList(),
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.LackOf(t, game, factionId)?.Reason ?? "", OutOfSight = GroundTech.LackOf(t, game, factionId) is { InSight: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that

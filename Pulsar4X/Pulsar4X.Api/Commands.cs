@@ -189,6 +189,18 @@ public sealed record DeleteGroundDesignCommand(int TargetEntityId, string Design
 /// </summary>
 public sealed record DeleteGroundKitDesignCommand(int TargetEntityId, string KitId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Mark a unit design of the faction's own obsolete, with the group that was saved with it, or take it back into use: no more of the group is raised, and lists can
+/// hide it. Unlike a deleted one it stays in the profile library. Targets the faction.
+/// </summary>
+public sealed record SetGroundDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a weapon or an engine that the faction designed. Unit designs that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundKitDesignObsoleteCommand(int TargetEntityId, string KitId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a group of the faction's own. Formations that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundGroupObsoleteCommand(int TargetEntityId, string GroupId, bool Obsolete) : GameCommand(TargetEntityId);
+
 /// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
 public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
 

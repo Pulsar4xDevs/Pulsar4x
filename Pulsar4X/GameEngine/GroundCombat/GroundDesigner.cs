@@ -206,15 +206,22 @@ public static class GroundDesigner
     /// <summary>Legs that get less than this share of the pull that they need for a full pace do not get up at all.</summary>
     const double LeastLegPull = 0.5;
 
-    /// <summary>The first thing in a design that the faction has not learnt to make yet, in words, or null.</summary>
-    internal static string? NotResearched(GroundDesignBlueprint design, Game game, int factionId)
+    /// <summary>All in a design that the faction has not learnt to make yet, in words: which part, and what it needs.</summary>
+    static IEnumerable<GroundTech.Lack> LacksOf(GroundDesignBlueprint design, Game game, int factionId)
     {
         foreach (string id in design.Components.Distinct())
-            if (game.StartingGameData.GroundComponents.TryGetValue(id, out var part) && GroundTech.Lacks(part, design.Fittings?.GetValueOrDefault(id), game, factionId) is { } reason)
-                return $"{part.Name} cannot be built yet. {reason}.";
-        return design.CustomHull is { } hull && GroundTech.LacksForHull(hull.Spec.Material, game, factionId) is { } lacks
-            ? $"A hull of {GroundDesignPreview.MaterialName(hull.Spec.Material)} cannot be built yet. {lacks}." : null;
+            if (game.StartingGameData.GroundComponents.TryGetValue(id, out var part))
+                foreach (var lack in GroundTech.LacksOf(part, design.Fittings?.GetValueOrDefault(id), game, factionId))
+                    yield return lack with { Reason = $"{part.Name} cannot be built yet. {lack.Reason}." };
+        if (design.CustomHull is { } hull && GroundTech.LackForHull(hull.Spec.Material, game, factionId) is { } plates)
+            yield return plates with { Reason = $"A hull of {GroundDesignPreview.MaterialName(hull.Spec.Material)} cannot be built yet. {plates.Reason}." };
     }
+
+    /// <summary>The first thing in a design that the faction has not learnt to make yet, in words, or null. None of it is raised until then; it can be designed and saved.</summary>
+    internal static string? NotResearched(GroundDesignBlueprint design, Game game, int factionId) => LacksOf(design, game, factionId).FirstOrDefault()?.Reason;
+
+    /// <summary>The first thing in a design that waits for a tech which the faction cannot even see yet, in words, or null: such a design cannot be saved either.</summary>
+    internal static string? OutOfSight(GroundDesignBlueprint design, Game game, int factionId) => LacksOf(design, game, factionId).FirstOrDefault(l => !l.InSight)?.Reason;
 
     /// <summary>The same for a group: why none of it can be raised yet, or null.</summary>
     internal static string? NotResearched(GroundGroupBlueprint group, Game game, int factionId)
@@ -243,7 +250,7 @@ public static class GroundDesigner
         problem = design.Name.Length is 0 or > 60 ? "The design needs a name of up to 60 letters."
             : data.GroundDesigns.Values.Any(d => !d.Deleted && d.OwnerFactionId == null && string.Equals(d.Name, design.Name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is a stock design named {design.Name} already, and it cannot be changed. Give this one another name."
-                : NotResearched(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
+                : OutOfSight(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
         if (problem != "")
             return null;
         var group = old == null ? null : GroupOf(old, data);
@@ -297,6 +304,21 @@ public static class GroundDesigner
             ? $"{design.Name} cannot be raised since a part of it was changed. {design.Unfit} Open it in the unit designer and save it again." : null;
 
     /// <summary>
+    /// Marks a design of a faction's own obsolete, or takes it back into use, with the group that was saved with it: no more of that group is raised. Whatever has the
+    /// design keeps it, and so does the profile library. Null, or why it cannot be.
+    /// </summary>
+    internal static string? SetObsolete(Game game, int factionId, string id, bool obsolete)
+    {
+        var data = game.StartingGameData;
+        if (!data.GroundDesigns.TryGetValue(id, out var design) || design.OwnerFactionId != factionId || design.Deleted)
+            return "You have no such unit design.";
+        design.Obsolete = obsolete;
+        if (GroupOf(design, data) is { } group)
+            group.Obsolete = obsolete;
+        return null;
+    }
+
+    /// <summary>
     /// Deletes a design of a faction's own, with the group that was saved with it. Both are only taken off the lists: armies, groups, battles
     /// and reports go on naming them. Null, or why it cannot be.
     /// </summary>
@@ -317,7 +339,7 @@ public static class GroundDesigner
     {
         var data = game.StartingGameData;
         var design = Draft(spec, data, "draft", factionId);
-        string problem = NotResearched(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
+        string problem = OutOfSight(design, game, factionId) ?? Problem(design, spec.Members, data, spec) ?? "";
         var stats = new List<GroundStatView>();
         void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
         var levels = GroundTech.LevelsOf(game, factionId);
@@ -565,7 +587,7 @@ public static class GroundDesigner
                 var (text, facts) = GroundFittings.Told(c, design.Components.Count(o => o == c.UniqueID), design.Fittings!.GetValueOrDefault(c.UniqueID), data);
                 return new GroundFittedView(c.UniqueID, text, parts.Where(p => p.UniqueID == c.UniqueID).Sum(p => p.MassKg), facts);
             }).ToList(),
-            Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made,
+            Ammo = AmmoOf(design, data), AmmoRoom = ammoRoom, Hull = made, NeedsResearch = NotResearched(design, game, factionId) ?? "",
         };
 
         static string Weight(double kg) => kg < 1000 ? $"{kg:0.0} kg" : $"{kg / 1000:0.0} t";
