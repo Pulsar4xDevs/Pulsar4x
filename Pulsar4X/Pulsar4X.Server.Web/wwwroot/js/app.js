@@ -26,6 +26,7 @@ import * as combatTactical from './modules/combat-tactical.js';
 import * as logistics from './modules/logistics-refit.js';
 import * as multiplayerHud from './modules/multiplayer-hud.js';
 import * as adminDrawer from './modules/admin-drawer.js';
+import * as codexTour from './modules/codex-tour.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -347,6 +348,8 @@ uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open(
 systemMap3d.install({ map, galaxy });
 hud = multiplayerHud.install({ ...windowContext, setTab });
 admin = adminDrawer.install();
+// The Codex (F1) and its Quick Tour.
+codexTour.install();
 
 // ---- The clock bar ----
 

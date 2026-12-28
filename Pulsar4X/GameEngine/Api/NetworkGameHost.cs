@@ -74,6 +74,9 @@ namespace Pulsar4X.Engine.Api
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+        /// <summary>The game's mod reference data (minerals, techs, component templates), for the browser's read-only codex.</summary>
+        public Pulsar4X.Modding.ModDataStore StaticData => _game.StartingGameData;
+
         public NetworkGameHost(Game game, EngineGameServer server, FactionTokenStore tokens, IPAddress address, int port)
         {
             (_game, _server, _tokens) = (game, server, tokens);
