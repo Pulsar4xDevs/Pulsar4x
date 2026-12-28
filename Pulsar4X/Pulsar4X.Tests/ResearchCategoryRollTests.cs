@@ -36,6 +36,7 @@ public class ResearchCategoryRollTests
         ["tech-category-biology-genetics"] = 11, // + the infrastructure thermal techs, 20 Dec 2026
         ["tech-category-bureaucracy"] = 5,
         ["tech-category-defensive-systems"] = 3, // the war armours (steel, ceramic, composite), 27 Dec 2026
+        ["tech-category-ground-combat"] = 5, // field medicine, field repair, battlefield optics, battlefield smoke and crew drill, 28 Dec 2026
     };
 
     [Test]
@@ -44,7 +45,7 @@ public class ResearchCategoryRollTests
         var game = NewGame();
         var counts = game.StartingGameData.Techs.Values.GroupBy(t => t.Category).ToDictionary(g => g.Key, g => g.Count());
         Assert.That(counts.Keys, Is.SubsetOf(game.TechCategories.Keys), "no tech names an undefined category");
-        Assert.That(counts, Is.EquivalentTo(ExpectedCounts), "Designs has no static tech; the weapon and ground combat categories stay empty");
+        Assert.That(counts, Is.EquivalentTo(ExpectedCounts), "Designs has no static tech; the energy weapons category stays empty");
         Assert.That(game.TechCategories["tech-category-power-propulsion"].Name, Is.EqualTo("Propulsion"));
         Assert.That(game.TechCategories["tech-category-power"].Name, Is.EqualTo("Power & Energy"));
         Assert.That(game.TechCategories["tech-category-mining"].Name, Is.EqualTo("Mining"));
@@ -61,7 +62,7 @@ public class ResearchCategoryRollTests
             Assert.That(weights[id], Is.EqualTo(Math.Sqrt(count)).Within(1e-12), id);
         Assert.That(weights[CommanderFactory.DesignsTechCategory],
             Is.EqualTo(ExpectedCounts.Values.Average(c => Math.Sqrt(c))).Within(1e-12));
-        foreach (var empty in new[] { "tech-category-energy-weapons", "tech-category-ground-combat" })
+        foreach (var empty in new[] { "tech-category-energy-weapons" })
         {
             Assert.That(game.TechCategories.ContainsKey(empty), Is.True, empty + " stays defined");
             Assert.That(weights.ContainsKey(empty), Is.False, empty + " is not rolled");
