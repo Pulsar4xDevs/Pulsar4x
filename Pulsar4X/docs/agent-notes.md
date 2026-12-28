@@ -226,6 +226,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Browser economy visuals: what they leave to the desktop for now
+
+2026-12-29, branch web-parity-colony-economy-tech. The browser bridge now passes `MigrationView` and `ColonyLayoutView` (without its side cut). The browser's Layout canvas is top-down only (no side cut, no drop-pod animation), and its power tooltip matches a lot to the power view's plant and consumer rows by name. The Migration card shows the passenger ledger as it stands; there is no migration-rate history to chart. The market's cross-office profit hints compare our own books only (Bid at one office minus Ask at another); the per-office engine hints stay under each office. The Shipping panel lists our ships' holds and the passenger routes; the engine sends no freight-route view to the browser yet.
+
 ### DoomAsteroidSplitTests.ThePiecesAndTheCloud_ReachTheClient_WithTheirChance fails at DevBranch dc65bac50
 
 2026-12-22, job mp-sync-1222. The test projects with faction id -1; `GameProjector.ContactOf` (sensor rework) calls `EntityManager.GetSensorContacts(-1)`, which throws KeyNotFoundException. The code path is DevBranch's own, unchanged by the multiplayer merge. Either the test should pass a real faction, or `ContactOf` should return null for a faction with no contacts list. Not changed.
