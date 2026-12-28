@@ -1,0 +1,243 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+/// <summary>The panels of the unit designer, with the mouse: the parts on offer, the inspected part, the saved designs and the design's own tabs.</summary>
+public partial class ArmyTests
+{
+    static GroundUnitDesigner OpenUnitDesigner(HeadlessClient screen, string? design)
+    {
+        FunctionBar.GetInstance().SetActive();
+        GroundForcesSource.Refresh();
+        DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, design);
+        screen.Frame(3);
+        return GroundUnitDesignWindow.GetInstance().DesignerForTest;
+    }
+
+    static void CloseUnitDesigner(HeadlessClient screen)
+    {
+        DesignPanel.GetInstance().SetActive(false);
+        screen.Frame();
+    }
+
+    static void PickCategory(HeadlessClient screen, string category)
+    {
+        screen.Click("category");
+        screen.Click("category-" + category);
+    }
+
+    [Test]
+    public void ANewVehicle_IsPutTogetherFromThePartsList_AndSaved()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        var units = OpenUnitDesigner(screen, "rifle-soldier");
+        List<string> Parts() => Field<List<string>>(units, "_parts");
+        GroundDesignStats Stats() => Field<GroundDesignStats>(units, "_stats");
+        Assert.That(screen.Items.Keys, Is.SupersetOf(new[] { "tab-Parts", "tab-Inspect", "tab-Design", "tab-Stats", "tab-Test Fire", "tab-Check", "create-new", "copy-design", "save-bar", "part-rifle" }));
+
+        screen.Click("create-new");
+        screen.Click("new-Vehicle");
+        Assert.That((Field<string>(units, "_species"), Field<bool>(units, "_flies"), Parts().Count, Field<GroundHullEditor>(units, "_hull").On), Is.EqualTo(("", false, 0, true)));
+        Assert.That(Stats().Problem, Does.StartWith("Pick its components"));
+        foreach (var (category, parts) in new[]
+        {
+            ("Crew", new[] { "crewman", "crewman" }), ("Ground Engines", new[] { "combustion-engine" }), ("Running Gear", new[] { "tank-track", "tank-track" }), ("Guns", new[] { "autocannon-30mm" }), ("Ammunition", new[] { "shell-box-30mm-ap" }),
+        })
+        {
+            PickCategory(screen, category);
+            foreach (string part in parts)
+                screen.Click("add-" + part);
+        }
+        Assert.That(Stats().Problem, Is.Empty);
+        Assert.That(Parts().Count(p => p == "crewman"), Is.EqualTo(2));
+        var packs = Stats().Ammo.Single().Packs;
+        Assert.That(packs.Single(p => p.Id == "shell-box-30mm-ap").Count, Is.EqualTo(packs.Single(p => p.Id == "shell-box-30mm-ap").Standard + 1), "one more than its standard load");
+        Assert.That(screen.Items.Keys.Where(k => k.StartsWith("part-") && k != "part-search"), Has.All.StartsWith("part-shell-box-30mm").Or.All.StartsWith("part-shell"), "only what the gun fires");
+
+        // The design's own list changes the counts.
+        screen.Click("more-crewman");
+        Assert.That(Parts().Count(p => p == "crewman"), Is.EqualTo(3));
+        screen.Click("less-crewman");
+        screen.Click("remove-tank-track");
+        Assert.That((Parts().Count(p => p == "crewman"), Parts().Contains("tank-track"), Stats().Problem), Is.EqualTo((2, false, "It has an engine and no tracks or wheels.")));
+        PickCategory(screen, "Running Gear");
+        // A track comes with 6 road wheels, and there is none with fewer than 2.
+        screen.Click("add-tank-track");
+        Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(6));
+        for (int wheels = 5; wheels >= 2; wheels--)
+        {
+            screen.Click("less-tank-track");
+            Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(wheels));
+        }
+        screen.Click("less-tank-track");
+        Assert.That(Parts(), Does.Not.Contain("tank-track"));
+        screen.Click("add-tank-track");
+        screen.Click("add-tank-track");
+        Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(7));
+
+        // It is saved once, and under another name again; the way on to a group is under Check.
+        typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Half-track");
+        screen.Frame(3);
+        screen.Click("tab-Check");
+        screen.Click("save-check");
+        string saved = Field<string>(units, "_saved");
+        Assert.That(world.Game.StartingGameData.GroundDesigns[saved].Name, Is.EqualTo("Half-track"));
+        screen.Click("group");
+        Assert.That(GroundForcesWindow.GetInstance().DesignerShown, Is.True);
+        GroundForcesWindow.GetInstance().SetActive(false);
+        screen.Frame();
+    }
+
+    [Test]
+    public void ANewAircraft_IsOfferedLift_AndHasAThinSkin()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        var units = OpenUnitDesigner(screen, "tank");
+        PickCategory(screen, "Running Gear");
+        screen.Click("create-new");
+        screen.Click("new-Aircraft");
+        Assert.That((Field<bool>(units, "_flies"), Field<string>(units, "_category")), Is.EqualTo((true, "All")), "there are no wheels to list");
+        PickCategory(screen, "Lift");
+        Assert.That(screen.Items.Keys, Does.Contain("add-swept-wing").And.Not.Contain("add-tank-track"));
+        foreach (string part in new[] { "swept-wing", "swept-wing" })
+            screen.Click("add-" + part);
+        foreach (var (category, part) in new[] { ("Crew", "crewman"), ("Air Engines", "jet-engine"), ("Propellers & Exhausts", "jet-exhaust"), ("Equipment", "recon-camera-suite") })
+        {
+            PickCategory(screen, category);
+            screen.Click("add-" + part);
+        }
+        Assert.That(Field<GroundDesignStats>(units, "_stats").Problem, Is.Empty);
+        Assert.That(Field<GroundHullEditor>(units, "_hull").Spec.FrontMm, Is.EqualTo(1.2));
+        CloseUnitDesigner(screen);
+    }
+
+    [Test]
+    public void APickedPart_IsInTheInspectTab_WhereItIsMovedAndTakenOut()
+    {
+        var world = new World(_start);
+        // High enough for the place of an engine to be in view under its sliders.
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
+        var units = OpenUnitDesigner(screen, "tank");
+        var hull = Field<GroundHullEditor>(units, "_hull");
+        Assert.That(screen.Items.Keys, Does.Not.Contain("place-X"));
+        // From the design's list, and as the picture does it.
+        screen.Click("row-tank-engine");
+        Assert.That((hull.Picked?.SlotId, Field<string>(units, "_inspect")), Is.EqualTo(("tank-engine.1", "tank-engine")));
+        Assert.That(screen.Items.Keys, Does.Contain("place-X").And.Contain("place-Y").And.Contain("place-Z").And.Contain("inspect-remove"));
+        hull.Pick("crewman.2");
+        screen.Frame(3);
+        Assert.That(Field<string>(units, "_inspect"), Is.EqualTo("crewman"));
+
+        // The plus after the number is a step to the front.
+        var at = hull.Picked!.Place;
+        ClickStep(screen, "place-X");
+        Assert.That((hull.Picked.Place.XM, hull.Picked.Moved), Is.EqualTo((System.Math.Round(at.XM + 0.1, 3), true)));
+        screen.Click("re-auto-place");
+        Assert.That((hull.Picked!.Place, hull.Spec.Places.Count), Is.EqualTo((at, 0)));
+
+        // The second of the crew is taken out, and the fourth, put by hand, is the third and stays.
+        var fourth = hull.Made!.Parts.Single(p => p.SlotId == "crewman.4").Place;
+        hull.Put(fourth);
+        screen.Frame(3);
+        screen.Click("inspect-remove");
+        Assert.That(hull.Spec.Places, Is.EqualTo(new[] { fourth with { Number = 3 } }));
+        Assert.That(hull.Made!.Parts.Count(p => p.Place.Component == "crewman"), Is.EqualTo(3));
+
+        // What is outside has stats and no place.
+        screen.Click("row-smoke-dischargers");
+        Assert.That(screen.Items.Keys, Does.Contain("inspect-remove").And.Not.Contain("place-X"));
+        CloseUnitDesigner(screen);
+    }
+
+    /// <summary>The settings of a part on the unit, with the mouse, and into the design that is saved.</summary>
+    [Test]
+    public void APart_IsAdjustedInTheInspectTab_AndSavedWithTheDesign()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1920, 1080);
+        var units = OpenUnitDesigner(screen, "tank");
+        GroundFittedView Engine() => Field<GroundDesignStats>(units, "_stats").Fitted.Single(f => f.Id == "tank-engine");
+        screen.Click("row-tank-engine");
+        Assert.That(screen.Items.Keys, Does.Not.Contain("fitting-count"), "it is no pair");
+        double engine = Engine().MassKg;
+        screen.Click("fitting-Casing");
+        Assert.That(Engine().MassKg, Is.GreaterThan(engine), "its engine has sliders too");
+        screen.Click("row-tank-track");
+        GroundFittedView Track() => Field<GroundDesignStats>(units, "_stats").Fitted.Single(f => f.Id == "tank-track");
+        Assert.That(Track().Text, Is.EqualTo("6 road wheels a side"));
+        double kg = Track().MassKg;
+
+        // On the middle of the sliders.
+        screen.Click("fitting-count");
+        int count = Field<List<string>>(units, "_parts").Count(p => p == "tank-track");
+        Assert.That(count, Is.InRange(7, 8));
+        Assert.That(Track().Text, Is.EqualTo($"{count} road wheels a side"));
+        Assert.That(Track().MassKg, Is.GreaterThan(kg));
+        Assert.That(Field<GroundHullEditor>(units, "_hull").Made!.Parts.Count(p => p.Place.Component == "tank-track"), Is.EqualTo(2), "one on each side");
+        screen.Click("fitting-WidthPercent");
+        var fittings = Field<Dictionary<string, Dictionary<string, double>>>(units, "_fittings");
+        double width = fittings["tank-track"]["WidthPercent"];
+        Assert.That((width > 100, width <= 140, width % 5), Is.EqualTo((true, true, 0.0)), $"{width}: a step of the slider, right of the usual");
+
+        screen.Click("copy-design");
+        Assert.That(Field<Dictionary<string, Dictionary<string, double>>>(units, "_fittings"), Is.Empty, "afresh");
+        units.SetFitting("tank-track", GroundForcesSource.Get(screen.Client).Fittings.Single(f => f.Id == "fitting-track").Properties.Single(p => p.Id == "WidthPercent"), width);
+        screen.Frame(3);
+        screen.Click("save-bar");
+        Assert.That(world.Game.StartingGameData.GroundDesigns[Field<string>(units, "_saved")].Fittings!["tank-track"]["WidthPercent"], Is.EqualTo(width));
+        CloseUnitDesigner(screen);
+    }
+
+    /// <summary>On the plus at the end of a number: the middle of the whole is in its text.</summary>
+    static void ClickStep(HeadlessClient screen, string item)
+    {
+        var at = screen.ItemEnds[item];
+        screen.Click(at.X - 8, at.Y);
+        screen.Frame(3);
+    }
+
+    [Test]
+    public void ASavedDesign_IsCopiedFromTheSidebar_AndStaysAsItIs()
+    {
+        var world = new World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        using var screen = new HeadlessClient(world.Game, red);
+        string own = screen.Client.SubmitCommandAsync(new SaveGroundDesignCommand(red, new GroundDesignSpec("Own heavy tank", "", _heavyTank.ToList(), 0))).Result.CommandId!;
+        var saved = world.Game.StartingGameData.GroundDesigns[own].Components.ToList();
+        var units = OpenUnitDesigner(screen, "rifle-soldier");
+        screen.Click("unit-" + own);
+        Assert.That((Field<string>(units, "_from"), Field<string>(units, "_species"), Field<string>(units, "_name")), Is.EqualTo((own, "", "")));
+        Assert.That(Field<List<string>>(units, "_parts"), Is.EquivalentTo(saved));
+        screen.Click("less-crewman");
+        Assert.That(world.Game.StartingGameData.GroundDesigns[own].Components, Is.EqualTo(saved), "only the copy changes");
+        screen.Click("copy-design");
+        Assert.That(Field<List<string>>(units, "_parts"), Is.EquivalentTo(saved), "afresh");
+        screen.Click("save-bar");
+        Assert.That(world.Game.StartingGameData.GroundDesigns[Field<string>(units, "_saved")].Name, Is.EqualTo("Own heavy tank copy"));
+        // Nothing was changed since: nothing to save. A change makes it another design.
+        screen.Click("less-crewman");
+        Assert.That(Field<string>(units, "_saved"), Is.Empty);
+        CloseUnitDesigner(screen);
+    }
+
+    /// <summary>In any width everything can be reached, and the save button is always there.</summary>
+    [TestCase(700), TestCase(820), TestCase(1000), TestCase(1360)]
+    public void InANarrowWindow_ThePanelsBecomeTabs(int width)
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, width);
+        OpenUnitDesigner(screen, "tank");
+        var tabs = new[] { "tab-Parts", "tab-Inspect", "tab-Design", "tab-Stats", "tab-Test Fire", "tab-Check" };
+        TestContext.Out.WriteLine($"{width}: {string.Join(", ", screen.Items.Keys.Where(k => k.StartsWith("tab-")))}");
+        Assert.That(screen.Items.Keys, Does.Contain("save-bar").And.Contain("tab-Parts"));
+        if (width >= 1000)
+            Assert.That(screen.Items.Keys, Is.SupersetOf(tabs));
+        CloseUnitDesigner(screen);
+    }
+}

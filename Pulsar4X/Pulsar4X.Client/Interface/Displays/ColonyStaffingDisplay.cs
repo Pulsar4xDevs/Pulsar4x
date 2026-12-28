@@ -113,17 +113,17 @@ namespace Pulsar4X.Client
                 count = (int)Math.Min(colonyView.CrewPool, int.MaxValue);
             _dischargeCounts[colonyId] = count;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
             ImGui.SameLine();
             if (ImGui.Button("Discharge##crewPoolDischarge"))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, count));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
             ImGui.SameLine();
             if (ImGui.Button("Discharge all##crewPoolDischargeAll"))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, -1));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Discharge every idle crew in this colony's pool. " + tip);
+                PlainText.Tooltip("Discharge every idle crew in this colony's pool. " + tip);
         }
 
         private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)

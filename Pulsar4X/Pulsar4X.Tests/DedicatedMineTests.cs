@@ -27,6 +27,7 @@ namespace Pulsar4X.Tests;
 /// The mine depletes only the deposits in its rate dictionary.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class DedicatedMineTests
 {
     static readonly string[] Minerals =
@@ -72,7 +73,8 @@ public class DedicatedMineTests
 
             var type = store.ComponentTemplates["dedicated-mine"].Properties.Single(p => p.Name == "Mineral Type");
             Assert.That(type.GuiHint, Is.EqualTo(GuiHint.GuiTextSelectionFormula));
-            Assert.That(type.DataDict.Values, Is.EquivalentTo(Minerals.Select(m => $"'{m}'")), "every mineral a mine can dig; cobalt is by-product only");
+            Assert.That(type.DataDict.Values, Is.EquivalentTo(Minerals.Append("cobalt").Select(m => $"'{m}'")),
+                "every mineral a mine can dig; cobalt too, as the mantle and seabed mines (no baked cobalt mine)");
             Assert.That(type.DataDict.Keys, Does.Contain("Titanium (iron by-product)"));
             Assert.That(type.DataDict.Keys, Does.Contain("Nickel (copper, cobalt by-products)"));
             Assert.That(type.DataDict.Keys, Does.Contain("Rare Earth Elements (fissionables by-product)"));

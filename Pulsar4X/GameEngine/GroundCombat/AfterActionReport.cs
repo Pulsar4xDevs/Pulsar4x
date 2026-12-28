@@ -180,7 +180,16 @@ public static class AfterActionReport
             if (carriers.Contains(id))
                 notes.Add("carried soldiers");
             if (suppliers.Contains(id))
-                notes.Add("brought supplies");
+                notes.Add("handed out supplies");
+            var did = told[id].OfType<GroupActed>().Select(e => e.Action).ToHashSet();
+            if (did.Contains(GroupAction.FetchSupplies))
+                notes.Add("fell back to resupply");
+            else if (did.Contains(GroupAction.GoToSupplies))
+                notes.Add("went to a truck for ammunition");
+            if (did.Contains(GroupAction.FallBack))
+                notes.Add("fell back out of the enemy's reach");
+            else if (did.Contains(GroupAction.HoldBack))
+                notes.Add("held back behind the line");
             if (told[id].OfType<GroupBailedOut>().Any())
                 notes.Add("bailed out");
             if (was.All(c => c.Clash.OffMapAtStart.Contains(id)) && !told[id].Any(e => e is GroupEntered or GroupMounted))

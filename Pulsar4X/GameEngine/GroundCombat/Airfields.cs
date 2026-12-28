@@ -215,7 +215,7 @@ public static class Airfields
                     || Rate(colony, group.Group.Members.Select(m => m.DesignId)) is not { Problem: "" } rating || km > rating.RadiusKm)
                     continue;
                 double minutes = km * 1000 / rating.SpeedMs / 60, beat = game.GroundCombat.Rules.Clash!.BeatMinutes;
-                db.Battle.Air.Add(new ClashAir(db.Battle.AirNumber($"{colony.Id}:{group.Number}"), side, group.Name, group.Group, LandRoutes.DirectionDeg(db.Site, site))
+                db.Battle.Air.Add(new ClashAir(db.Battle.AirNumber($"{colony.Id}:{group.Number}"), side, group.Name, group.Group.Equipped(game, colony.FactionOwnerID), LandRoutes.DirectionDeg(db.Site, site))
                 {
                     ArrivesAtBeat = rules.ArrivesAtBeat, TurnaroundBeats = (int)Math.Ceiling((2 * minutes + rules.TurnaroundMinutes) / beat), MostSorties = rules.MostSortiesPerClash,
                     Load = rating.Load, FuelKgPerAircraft = 2 * km * rating.FuelKgPerKm, SpeedMs = rating.SpeedMs,

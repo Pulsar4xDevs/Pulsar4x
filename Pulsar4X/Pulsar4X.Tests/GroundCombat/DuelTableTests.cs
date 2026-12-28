@@ -30,6 +30,7 @@ public class DuelTableTests
     {
         _data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
         _registry = new DamageEngineRegistry();
         DamageEnginePluginLoader.Shared.RegisterInto(_registry);
     }
@@ -211,9 +212,9 @@ public class DuelTableTests
     {
         var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
         double Loss(DuelTable t, GroundAspect aspect) => t.Row(aspect, GroundExposure.Open, 1, rules).ShareWithAny(Disabled);
-        var doubled = Table("anti-tank-gun", "tank", SimpleDamageEngine.EngineId);
+        var doubled = Table("anti-tank-gun", "troop-carrier", SimpleDamageEngine.EngineId);
         rules.SimpleRoofMultiplier = 0.01;
-        var hardly = Table("anti-tank-gun", "tank", SimpleDamageEngine.EngineId);
+        var hardly = Table("anti-tank-gun", "troop-carrier", SimpleDamageEngine.EngineId);
         Print(doubled);
         Assert.That(hardly.Key, Is.Not.EqualTo(doubled.Key));
         Assert.That(Loss(doubled, GroundAspect.Roof), Is.GreaterThanOrEqualTo(Loss(doubled, GroundAspect.Side)).And.GreaterThan(0));

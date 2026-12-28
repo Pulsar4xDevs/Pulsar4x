@@ -86,7 +86,8 @@ public class EarthWaterTests
         Start(EarlyTech);
         var earth = PlayerEarth();
         long ceiling = WaterSector.Ceiling(earth);
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 3, null), Is.Null);
+        // Twice the ceiling: water is in the fluid store (Fluid Tank Farm) since 28 Dec 2026, and a rule that would overfill it is refused.
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 2, null), Is.Null);
         Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling));
     }
 

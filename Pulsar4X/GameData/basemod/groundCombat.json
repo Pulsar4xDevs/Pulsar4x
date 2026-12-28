@@ -73,11 +73,15 @@
         "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
+        "SoftGround": { "Sand": 1, "Regolith": 0.6 },
+        "SoftWoods": 0.4,
+        "LeastPressureShare": 0.6,
+        "MostPressureShare": 1.15,
         "Mobility": {
           "Feet": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 0.85, "Ice": 0.7, "SeaIce": 0.7 }, "WoodsSpeed": 0.8, "RoadSpeed": 1, "ClimbSlowdown": 3.5 },
-          "Wheels": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.7, "Sand": 0.45, "Rock": 0.5, "Ice": 0.5, "SeaIce": 0.5 }, "WoodsSpeed": 0.4, "RoadSpeed": 1.3, "ClimbSlowdown": 7 },
-          "HalfTrack": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.85, "Sand": 0.7, "Rock": 0.7, "Ice": 0.65, "SeaIce": 0.65 }, "WoodsSpeed": 0.6, "RoadSpeed": 1.15, "ClimbSlowdown": 5 },
-          "Tracks": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.95, "Sand": 0.85, "Rock": 0.85, "Ice": 0.8, "SeaIce": 0.8 }, "WoodsSpeed": 0.7, "RoadSpeed": 1, "ClimbSlowdown": 4 },
+          "Wheels": { "PressureKPa": 190, "GroundSpeed": { "Lowland": 1, "Regolith": 0.7, "Sand": 0.45, "Rock": 0.5, "Ice": 0.5, "SeaIce": 0.5 }, "WoodsSpeed": 0.4, "RoadSpeed": 1.3, "ClimbSlowdown": 7 },
+          "HalfTrack": { "PressureKPa": 150, "GroundSpeed": { "Lowland": 1, "Regolith": 0.85, "Sand": 0.7, "Rock": 0.7, "Ice": 0.65, "SeaIce": 0.65 }, "WoodsSpeed": 0.6, "RoadSpeed": 1.15, "ClimbSlowdown": 5 },
+          "Tracks": { "PressureKPa": 107, "GroundSpeed": { "Lowland": 1, "Regolith": 0.95, "Sand": 0.85, "Rock": 0.85, "Ice": 0.8, "SeaIce": 0.8 }, "WoodsSpeed": 0.7, "RoadSpeed": 1, "ClimbSlowdown": 4 },
           "Legs": { "GroundSpeed": { "Lowland": 1, "Regolith": 0.9, "Sand": 0.8, "Rock": 1, "Ice": 0.75, "SeaIce": 0.75 }, "WoodsSpeed": 0.85, "RoadSpeed": 0.9, "ClimbSlowdown": 2 },
           "Hover": { "GroundSpeed": { "Lowland": 1.1, "Regolith": 1, "Sand": 1, "Rock": 0.6, "Ice": 0.9, "SeaIce": 0.9 }, "WoodsSpeed": 0.3, "RoadSpeed": 1.2, "ClimbSlowdown": 6 }
         },
@@ -114,6 +118,14 @@
         "ReserveM": 400,
         "ResupplyBelow": 0.4,
         "ResupplyWithinM": 100,
+        "Supply": {
+          "BehindLineM": 600,
+          "ReachMarginM": 200,
+          "FallBackM": 500,
+          "MoveUpM": 400,
+          "MoveUpQuietBeats": 6,
+          "MostAwayShare": 0.33
+        },
 
         "Strike": {
           "SlugBlastShare": 0.1,
@@ -455,6 +467,17 @@
         "SpotRangeM": 2000,
         "TrackingMs": 120,
         "BreakOffPerLoss": 0.6
+      },
+      "CustomHull": {
+        "Materials": ["armour-steel", "hard-steel", "steel"],
+        "LeastPlateMm": 1,
+        "MostPlateMm": 400,
+        "MostSlopeDeg": 65,
+        "MostClearanceM": 0.5,
+        "MostReachM": 15,
+        "FrameKgPerM2": 35,
+        "AircraftFrameKgPerM2": 15,
+        "HaulsKgPerKw": 100
       }
     }
   },
@@ -813,6 +836,7 @@
     "Payload": {
       "UniqueID": "rifle-plates",
       "Name": "Rifle plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 9,
       "Layers": [
@@ -825,6 +849,7 @@
     "Payload": {
       "UniqueID": "fragment-vest",
       "Name": "Fragment vest",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 4,
       "Layers": [
@@ -837,6 +862,7 @@
     "Payload": {
       "UniqueID": "helmet",
       "Name": "Helmet",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 1.4,
       "Layers": [
@@ -866,6 +892,7 @@
     "Payload": {
       "UniqueID": "rifle-magazines",
       "Name": "Rifle magazines",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 4,
       "Round": "round-rifle",
@@ -877,6 +904,7 @@
     "Payload": {
       "UniqueID": "heavy-plates",
       "Name": "Heavy rifle plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 15,
       "Layers": [
@@ -890,6 +918,7 @@
     "Payload": {
       "UniqueID": "heavy-helmet",
       "Name": "Heavy helmet",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 5.7,
       "Layers": [
@@ -903,6 +932,7 @@
     "Payload": {
       "UniqueID": "chest-vest",
       "Name": "Chest vest",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 1.3,
       "Layers": [
@@ -915,6 +945,7 @@
     "Payload": {
       "UniqueID": "chest-plates",
       "Name": "Chest plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 4.1,
       "Layers": [
@@ -927,6 +958,7 @@
     "Payload": {
       "UniqueID": "heavy-chest-plates",
       "Name": "Heavy chest plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 6,
       "Layers": [
@@ -939,6 +971,7 @@
     "Payload": {
       "UniqueID": "limb-guards",
       "Name": "Limb guards",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 2.7,
       "Layers": [
@@ -951,6 +984,7 @@
     "Payload": {
       "UniqueID": "limb-plates",
       "Name": "Limb plates",
+      "Fitting": "fitting-armour",
       "Kind": "WornArmour",
       "MassKg": 5.5,
       "Layers": [
@@ -980,126 +1014,11 @@
     "Payload": {
       "UniqueID": "light-machine-gun-belts",
       "Name": "Light machine-gun belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 12,
       "Round": "round-machine-gun",
       "Rounds": 400
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "tank-hull",
-      "Name": "Tank hull and turret",
-      "Kind": "Hull",
-      "MassKg": 24000,
-      "Hull": {
-        "Blocks": [
-          { "Name": "hull", "Levels": [
-            { "ZM": -1.0, "RearM": -3.0, "FrontM": 2.5, "HalfWidthM": 1.5 },
-            { "ZM": -0.45, "RearM": -3.3, "FrontM": 3.2, "HalfWidthM": 1.6 },
-            { "ZM": 0.45, "RearM": -3.2, "FrontM": 2.35, "HalfWidthM": 1.5 }
-          ] },
-          { "Name": "turret", "Levels": [
-            { "ZM": 0.45, "RearM": -1.4, "FrontM": 1.65, "HalfWidthM": 1.2 },
-            { "ZM": 1.1, "RearM": -1.25, "FrontM": 1.35, "HalfWidthM": 0.92 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 100 },
-          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 50 },
-          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 45 },
-          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 20 }
-        ],
-        "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew", "Equipment" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
-          { "Id": "turret-left", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.05, 0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
-          { "Id": "turret-right", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.05, -0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
-          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.1, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
-          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo", "Equipment" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.4, 1.8, 1.1] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "light-tank-hull",
-      "Name": "Light tank hull and turret",
-      "Kind": "Hull",
-      "MassKg": 13000,
-      "SpottedShare": 0.75,
-      "Hull": {
-        "Blocks": [
-          { "Name": "hull", "Levels": [
-            { "ZM": -1.0, "RearM": -2.6, "FrontM": 2.4, "HalfWidthM": 1.42 },
-            { "ZM": -0.5, "RearM": -2.9, "FrontM": 2.9, "HalfWidthM": 1.45 },
-            { "ZM": 0.45, "RearM": -2.85, "FrontM": 2.3, "HalfWidthM": 1.4 }
-          ] },
-          { "Name": "turret", "Levels": [
-            { "ZM": 0.45, "RearM": -1.2, "FrontM": 1.55, "HalfWidthM": 1.05 },
-            { "ZM": 1.05, "RearM": -1.15, "FrontM": 1.32, "HalfWidthM": 0.88 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 40 },
-          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 25 },
-          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 20 },
-          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 12 }
-        ],
-        "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew", "Equipment" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
-          { "Id": "turret-left", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.05, 0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
-          { "Id": "turret-right", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.05, -0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
-          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-1.95, 0, -0.05], "SizeM": [1.6, 1.7, 0.95] },
-          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo", "Equipment" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.4, 1.8, 1.1] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "heavy-tank-hull",
-      "Name": "Heavy tank hull and turret",
-      "Kind": "Hull",
-      "MassKg": 38000,
-      "SpottedShare": 1.1,
-      "Hull": {
-        "Blocks": [
-          { "Name": "hull", "Levels": [
-            { "ZM": -1.05, "RearM": -3.2, "FrontM": 2.7, "HalfWidthM": 1.6 },
-            { "ZM": -0.5, "RearM": -3.6, "FrontM": 3.6, "HalfWidthM": 1.7 },
-            { "ZM": 0.45, "RearM": -3.5, "FrontM": 2.5, "HalfWidthM": 1.6 }
-          ] },
-          { "Name": "turret", "Levels": [
-            { "ZM": 0.45, "RearM": -1.7, "FrontM": 1.95, "HalfWidthM": 1.35 },
-            { "ZM": 1.2, "RearM": -1.5, "FrontM": 1.5, "HalfWidthM": 1.0 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 180 },
-          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 80 },
-          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 60 },
-          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 30 }
-        ],
-        "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew", "Equipment" ], "CentreM": [2.1, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.5, 0, 0.8], "SizeM": [1.9, 0.62, 0.5] },
-          { "Id": "turret-left", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.1, 0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
-          { "Id": "turret-right", "Accepts": [ "Crew", "Equipment" ], "CentreM": [0.1, -0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
-          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.2, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
-          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
-          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo", "Equipment" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.6, 1.9, 1.1] }
-        ]
-      }
     }
   },
   {
@@ -1149,6 +1068,7 @@
     "Payload": {
       "UniqueID": "shell-box-30mm-ap",
       "Name": "30 mm armour-piercing belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
@@ -1163,6 +1083,7 @@
     "Payload": {
       "UniqueID": "shell-box-30mm-he",
       "Name": "30 mm high-explosive belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 135,
       "HitPoints": 25,
@@ -1177,6 +1098,7 @@
     "Payload": {
       "UniqueID": "shell-rack-105mm-sabot",
       "Name": "105 mm sabot rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 200,
       "HitPoints": 35,
@@ -1191,6 +1113,7 @@
     "Payload": {
       "UniqueID": "shell-rack-105mm-he",
       "Name": "105 mm high-explosive rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 35,
@@ -1205,6 +1128,7 @@
     "Payload": {
       "UniqueID": "tank-engine",
       "Name": "Tank engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 500,
       "FuelKgPerKm": 3,
@@ -1220,7 +1144,8 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "tank-track",
-      "Name": "Track and road wheels",
+      "Name": "Heavy tracks",
+      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.6,
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 2800,
@@ -1296,6 +1221,7 @@
     "Payload": {
       "UniqueID": "machine-gun-belts",
       "Name": "Machine-gun belts",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 35,
       "HitPoints": 6,
@@ -1311,6 +1237,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-sabot",
       "Name": "75 mm sabot rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 145,
       "HitPoints": 30,
@@ -1325,6 +1252,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-he",
       "Name": "75 mm high-explosive rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1339,6 +1267,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm-frag",
       "Name": "75 mm fragmentation rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1353,6 +1282,7 @@
     "Payload": {
       "UniqueID": "shell-rack-75mm",
       "Name": "75 mm shell rack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 160,
       "HitPoints": 30,
@@ -1367,6 +1297,7 @@
     "Payload": {
       "UniqueID": "shell-box-75mm",
       "Name": "75 mm shell box",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 60,
       "HitPoints": 20,
@@ -1381,10 +1312,12 @@
     "Payload": {
       "UniqueID": "crewman",
       "Name": "Crew member",
+      "Fitting": "fitting-crew",
+      "Techs": [ { "Tech": "tech-crew-drill", "Property": "CrewSkill", "PerLevel": 0.04 } ],
       "Kind": "Crew",
       "MassKg": 85,
       "HitPoints": 3,
-      "SizeM": [0.5, 0.5, 0.8],
+      "SizeM": [0.85, 0.5, 1.2],
       "Material": "human-tissue"
     }
   },
@@ -1393,6 +1326,7 @@
     "Payload": {
       "UniqueID": "field-glasses",
       "Name": "Field glasses",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
       "Kind": "Equipment",
       "MassKg": 1,
       "SpotsShare": 1.3
@@ -1403,6 +1337,8 @@
     "Payload": {
       "UniqueID": "commander-periscope",
       "Name": "Commander's periscope",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 30,
       "HitPoints": 5,
@@ -1416,6 +1352,8 @@
     "Payload": {
       "UniqueID": "scout-optics",
       "Name": "Scout optics",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 120,
       "HitPoints": 5,
@@ -1429,6 +1367,8 @@
     "Payload": {
       "UniqueID": "forward-observer-kit",
       "Name": "Forward observer kit",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 9,
       "Observer": true,
@@ -1440,6 +1380,7 @@
     "Payload": {
       "UniqueID": "supply-pack",
       "Name": "Supply pack",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "MassKg": 20,
       "SupplyPoints": 20
@@ -1450,6 +1391,7 @@
     "Payload": {
       "UniqueID": "breaching-kit",
       "Name": "Breaching kit",
+      "Techs": [ { "Tech": "tech-high-explosives", "Property": "Charge", "PerLevel": 0.06 } ],
       "Kind": "Equipment",
       "MassKg": 6,
       "Charge": { "Count": 2, "TntKg": 0.5 }
@@ -1460,6 +1402,7 @@
     "Payload": {
       "UniqueID": "smoke-grenades",
       "Name": "Smoke grenades",
+      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
       "Kind": "Equipment",
       "MassKg": 0.6,
       "SelfSmokeRound": "round-smoke-grenade",
@@ -1471,6 +1414,8 @@
     "Payload": {
       "UniqueID": "smoke-dischargers",
       "Name": "Smoke dischargers",
+      "Techs": [ { "Tech": "tech-ground-obscurants", "Property": "SelfSmokeShare", "PerLevel": 0.15 } ],
+      "Fitting": "fitting-dischargers",
       "Kind": "Equipment",
       "MassKg": 40,
       "HitPoints": 5,
@@ -1499,6 +1444,8 @@
     "Payload": {
       "UniqueID": "fire-direction-suite",
       "Name": "Fire-direction suite",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 200,
       "HitPoints": 5,
@@ -1513,6 +1460,7 @@
     "Payload": {
       "UniqueID": "supply-rack",
       "Name": "Supply rack",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "MassKg": 150,
       "HitPoints": 12,
@@ -1552,6 +1500,7 @@
     "Payload": {
       "UniqueID": "shell-box-105mm-howitzer",
       "Name": "105 mm howitzer shells",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
@@ -1564,75 +1513,9 @@
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "howitzer-carriage",
-      "Name": "Howitzer carriage and shield",
-      "Kind": "Hull",
-      "MassKg": 900,
-      "SpottedShare": 0.8,
-      "Hull": {
-        "Blocks": [
-          { "Name": "shield", "Levels": [
-            { "ZM": -0.7, "RearM": 1.42, "FrontM": 1.54, "HalfWidthM": 1.1 },
-            { "ZM": 0.85, "RearM": 1.42, "FrontM": 1.44, "HalfWidthM": 1.1 }
-          ] },
-          { "Name": "crew", "Open": true, "Levels": [
-            { "ZM": -0.7, "RearM": -2.4, "FrontM": 1.42, "HalfWidthM": 1.0 },
-            { "ZM": 0.5, "RearM": -2.4, "FrontM": 1.42, "HalfWidthM": 1.0 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 6 },
-          { "Zones": [ "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "cloth", "ThicknessMm": 1 }
-        ],
-        "Bays": [
-          { "Id": "mount", "Accepts": [ "Gun" ], "CentreM": [0.65, 0, 0.17], "SizeM": [1.5, 0.45, 0.45] },
-          { "Id": "left-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, 0.85, -0.15], "SizeM": [0.7, 0.2, 0.6] },
-          { "Id": "right-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, -0.85, -0.15], "SizeM": [0.7, 0.2, 0.6] },
-          { "Id": "behind-the-shield", "Accepts": [ "Crew", "Equipment" ], "CentreM": [-0.75, 0, 0], "SizeM": [1.2, 1.7, 0.9] },
-          { "Id": "ready-shells", "Accepts": [ "Ammunition" ], "CentreM": [0.6, 0, -0.45], "SizeM": [0.8, 0.9, 0.4] },
-          { "Id": "between-the-trails", "Accepts": [ "Ammunition", "Equipment" ], "CentreM": [-1.87, 0, -0.25], "SizeM": [0.95, 1.8, 0.8] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "gun-carriage",
-      "Name": "Gun carriage and shield",
-      "Kind": "Hull",
-      "MassKg": 500,
-      "SpottedShare": 0.8,
-      "Hull": {
-        "Blocks": [
-          { "Name": "shield", "Levels": [
-            { "ZM": -0.7, "RearM": 1.42, "FrontM": 1.54, "HalfWidthM": 1.0 },
-            { "ZM": 0.8, "RearM": 1.42, "FrontM": 1.44, "HalfWidthM": 1.0 }
-          ] },
-          { "Name": "crew", "Open": true, "Levels": [
-            { "ZM": -0.7, "RearM": -1.45, "FrontM": 1.42, "HalfWidthM": 0.85 },
-            { "ZM": 0.5, "RearM": -1.45, "FrontM": 1.42, "HalfWidthM": 0.85 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 8 },
-          { "Zones": [ "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "cloth", "ThicknessMm": 1 }
-        ],
-        "Bays": [
-          { "Id": "mount", "Accepts": [ "Gun" ], "CentreM": [0.65, 0, 0.15], "SizeM": [1.5, 0.4, 0.4] },
-          { "Id": "left-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, 0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
-          { "Id": "right-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, -0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
-          { "Id": "behind-the-shield", "Accepts": [ "Crew", "Equipment" ], "CentreM": [-0.75, 0, 0], "SizeM": [1.2, 1.3, 0.9] },
-          { "Id": "ready-shells", "Accepts": [ "Ammunition" ], "CentreM": [0.6, 0, -0.45], "SizeM": [0.8, 0.9, 0.4] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
       "UniqueID": "gun-wheel",
       "Name": "Gun wheel",
+      "Fitting": "fitting-wheel", "Wheels": 1, "WheelM": 0.6,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 90,
@@ -1644,88 +1527,9 @@
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "truck-body",
-      "Name": "Truck body",
-      "Kind": "Hull",
-      "MassKg": 3000,
-      "Hull": {
-        "Blocks": [
-          { "Name": "frame", "Levels": [
-            { "ZM": -1.2, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 },
-            { "ZM": -0.72, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 }
-          ] },
-          { "Name": "bonnet", "Levels": [
-            { "ZM": -0.72, "RearM": 2.2, "FrontM": 3.5, "HalfWidthM": 0.8 },
-            { "ZM": 0.3, "RearM": 2.2, "FrontM": 3.4, "HalfWidthM": 0.8 }
-          ] },
-          { "Name": "cab", "Levels": [
-            { "ZM": -0.72, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
-            { "ZM": 0.3, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
-            { "ZM": 0.62, "RearM": 1.2, "FrontM": 2.16, "HalfWidthM": 1.08 },
-            { "ZM": 1.0, "RearM": 1.2, "FrontM": 1.95, "HalfWidthM": 1.0 }
-          ] },
-          { "Name": "bed", "Levels": [
-            { "ZM": -0.72, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 },
-            { "ZM": 0.6, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 },
-            { "ZM": 1.2, "RearM": -3.45, "FrontM": 1.02, "HalfWidthM": 0.6 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1.5 }
-        ],
-        "Bays": [
-          { "Id": "bonnet", "Accepts": [ "Engine" ], "CentreM": [2.8, 0, -0.15], "SizeM": [1.1, 1.0, 0.8] },
-          { "Id": "cab", "Accepts": [ "Crew", "Equipment" ], "CentreM": [1.75, 0, 0.15], "SizeM": [0.8, 1.6, 0.9] },
-          { "Id": "bed", "Accepts": [ "Ammunition", "Cargo", "Equipment" ], "CentreM": [-1.2, 0, 0.1], "SizeM": [4.4, 1.8, 1.6] },
-          { "Id": "front-axle", "Accepts": [ "RunningGear" ], "CentreM": [1.7, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] },
-          { "Id": "rear-axle", "Accepts": [ "RunningGear" ], "CentreM": [-2.4, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "troop-carrier-hull",
-      "Name": "Troop carrier hull and turret",
-      "Kind": "Hull",
-      "MassKg": 9500,
-      "Hull": {
-        "Blocks": [
-          { "Name": "hull", "Levels": [
-            { "ZM": -1.0, "RearM": -2.75, "FrontM": 2.35, "HalfWidthM": 1.42 },
-            { "ZM": -0.45, "RearM": -2.95, "FrontM": 2.95, "HalfWidthM": 1.45 },
-            { "ZM": 0.35, "RearM": -2.95, "FrontM": 2.2, "HalfWidthM": 1.42 },
-            { "ZM": 0.95, "RearM": -2.85, "FrontM": 1.5, "HalfWidthM": 1.25 }
-          ] },
-          { "Name": "turret", "Levels": [
-            { "ZM": 0.95, "RearM": -0.5, "FrontM": 1.1, "HalfWidthM": 0.62 },
-            { "ZM": 1.4, "RearM": -0.45, "FrontM": 0.95, "HalfWidthM": 0.5 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 25 },
-          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 16 },
-          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 14 },
-          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 10 }
-        ],
-        "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.45, 0.55, 0.1], "SizeM": [0.6, 0.6, 0.9] },
-          { "Id": "turret-mount", "Accepts": [ "Gun" ], "CentreM": [0.25, 0, 1.15], "SizeM": [1.3, 0.3, 0.28] },
-          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [1.55, -0.3, -0.35], "SizeM": [1.05, 1.0, 0.85] },
-          { "Id": "under-the-turret", "Accepts": [ "Crew", "Equipment", "Ammunition" ], "CentreM": [0.45, 0, 0], "SizeM": [1.0, 1.5, 1.6] },
-          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [-0.15, 1.17, -0.63], "SizeM": [4.6, 0.38, 0.62] },
-          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [-0.15, -1.17, -0.63], "SizeM": [4.6, 0.38, 0.62] },
-          { "Id": "troop-compartment", "Accepts": [ "Cargo", "Ammunition", "Equipment", "Crew" ], "CentreM": [-1.45, 0, -0.05], "SizeM": [2.6, 1.8, 1.6] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
       "UniqueID": "carrier-engine",
       "Name": "Troop carrier engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 300,
       "FuelKgPerKm": 1.2,
@@ -1742,6 +1546,7 @@
     "Payload": {
       "UniqueID": "light-track",
       "Name": "Light track and road wheels",
+      "Fitting": "fitting-track", "Wheels": 6, "WheelM": 0.54,
       "Kind": "RunningGear",
       "Mobility": "Tracks",
       "MassKg": 900,
@@ -1754,12 +1559,13 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "troop-bench",
-      "Name": "Bench for 5 soldiers",
+      "Name": "Troop bench",
+      "Fitting": "fitting-bench",
       "Kind": "Cargo",
       "Seats": 5,
       "MassKg": 60,
       "HitPoints": 10,
-      "SizeM": [2.4, 0.45, 0.9],
+      "SizeM": [2.4, 0.8, 1.3],
       "Material": "steel"
     }
   },
@@ -1768,6 +1574,7 @@
     "Payload": {
       "UniqueID": "truck-engine",
       "Name": "Truck engine",
+      "Superseded": true,
       "Kind": "Engine",
       "FuelKg": 150,
       "FuelKgPerKm": 0.5,
@@ -1782,8 +1589,63 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "combustion-engine",
+      "Name": "Combustion engine",
+      "Template": "combustion-engine",
+      "TemplateValues": { "PowerKw": 200, "Fuel": 0, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 300,
+      "FuelKgPerKm": 1.314,
+      "HaulsKg": 20000,
+      "NeedsOxygenKPa": 8,
+      "MassKg": 835,
+      "HitPoints": 48,
+      "SizeM": [1.07, 0.97, 0.81],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gas-turbine",
+      "Name": "Gas turbine",
+      "Template": "gas-turbine",
+      "TemplateValues": { "PowerKw": 400, "ExchangerPercent": 0, "FuelKg": 500, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 500,
+      "FuelKgPerKm": 4.114,
+      "HaulsKg": 40000,
+      "NeedsOxygenKPa": 8,
+      "MassKg": 1035,
+      "HitPoints": 57,
+      "SizeM": [1.2, 1.09, 0.91],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "electric-drive",
+      "Name": "Electric drive",
+      "Template": "electric-drive",
+      "TemplateValues": { "Source": 0, "PowerKw": 200, "FuelKg": 200, "OwnOxygen": 0, "Casing": 1 },
+      "Kind": "Engine",
+      "FuelKg": 200,
+      "FuelKgPerKm": 0.743,
+      "HaulsKg": 20000,
+      "NeedsOxygenKPa": 4,
+      "MassKg": 870,
+      "HitPoints": 34,
+      "SizeM": [1.05, 0.96, 0.8],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "truck-axle",
       "Name": "Axle and wheels",
+      "Fitting": "fitting-axle", "Wheels": 1, "WheelM": 0.9, "WheelWideM": 0.3,
       "Kind": "RunningGear",
       "Mobility": "Wheels",
       "MassKg": 400,
@@ -1797,6 +1659,7 @@
     "Payload": {
       "UniqueID": "ammunition-crate",
       "Name": "Supply crate",
+      "Fitting": "fitting-supplies",
       "Kind": "Equipment",
       "SupplyPoints": 400,
       "MassKg": 400,
@@ -1827,6 +1690,7 @@
     "Payload": {
       "UniqueID": "laser-power-pack",
       "Name": "Laser power pack",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 6,
       "Round": "round-laser-pulse",
@@ -1838,6 +1702,8 @@
     "Payload": {
       "UniqueID": "guided-missile-launcher",
       "Name": "Guided missile launcher",
+      "Template": "guided-missile",
+      "TemplateValues": { "DiameterMm": 100, "RangeM": 2500, "PerMinute": 0.2, "Guidance": 1, "InPack": 3 },
       "Kind": "Gun",
       "MassKg": 10,
       "Round": "round-guided-missile",
@@ -1854,6 +1720,7 @@
     "Payload": {
       "UniqueID": "guided-missiles",
       "Name": "Guided missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 30,
       "Round": "round-guided-missile",
@@ -1865,6 +1732,7 @@
     "Payload": {
       "UniqueID": "shell-box-105mm-smoke",
       "Name": "105 mm smoke shells",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 175,
       "HitPoints": 25,
@@ -1879,6 +1747,7 @@
     "Payload": {
       "UniqueID": "medical-kit",
       "Name": "Medical kit",
+      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 8,
       "MedicalCare": 5
@@ -1889,6 +1758,7 @@
     "Payload": {
       "UniqueID": "field-toolkit",
       "Name": "Field toolkit",
+      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 15,
       "RepairSkill": 1
@@ -1899,6 +1769,7 @@
     "Payload": {
       "UniqueID": "field-hospital",
       "Name": "Field hospital",
+      "Techs": [ { "Tech": "tech-field-medicine", "Property": "MedicalCare", "PerLevel": 0.2 } ],
       "Kind": "Equipment",
       "MassKg": 600,
       "HitPoints": 20,
@@ -1912,6 +1783,8 @@
     "Payload": {
       "UniqueID": "recovery-rig",
       "Name": "Recovery rig",
+      "Techs": [ { "Tech": "tech-field-repair", "Property": "RepairSkill", "PerLevel": 0.2 } ],
+      "Fitting": "fitting-recovery",
       "Kind": "Equipment",
       "MassKg": 1200,
       "HitPoints": 40,
@@ -1923,169 +1796,9 @@
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "attack-jet-airframe",
-      "Name": "Attack aircraft fuselage",
-      "Kind": "Hull",
-      "MassKg": 3600,
-      "Hull": {
-        "Blocks": [
-          { "Name": "pylon outer left", "CentreYM": 3.4, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "pylon inner left", "CentreYM": 2.0, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "pylon inner right", "CentreYM": -2.0, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "pylon outer right", "CentreYM": -3.4, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "wing", "Levels": [
-            { "ZM": -0.5, "RearM": -1.9, "FrontM": 1.0, "HalfWidthM": 5.6 },
-            { "ZM": -0.2, "RearM": -1.8, "FrontM": 0.8, "HalfWidthM": 5.5 }
-          ] },
-          { "Name": "tailplane", "Levels": [
-            { "ZM": -0.32, "RearM": -5.4, "FrontM": -4.0, "HalfWidthM": 2.2 },
-            { "ZM": -0.2, "RearM": -5.4, "FrontM": -4.1, "HalfWidthM": 2.2 }
-          ] },
-          { "Name": "fuselage", "Levels": [
-            { "ZM": -0.2, "RearM": -5.5, "FrontM": 5.0, "HalfWidthM": 0.7 },
-            { "ZM": 0.5, "RearM": -5.8, "FrontM": 6.0, "HalfWidthM": 0.75 },
-            { "ZM": 1.2, "RearM": -5.6, "FrontM": 3.4, "HalfWidthM": 0.45 }
-          ] },
-          { "Name": "canopy", "Levels": [
-            { "ZM": 1.2, "RearM": 0.6, "FrontM": 3.0, "HalfWidthM": 0.42 },
-            { "ZM": 1.75, "RearM": 1.0, "FrontM": 2.2, "HalfWidthM": 0.28 }
-          ] },
-          { "Name": "fin", "Levels": [
-            { "ZM": 1.2, "RearM": -5.5, "FrontM": -3.6, "HalfWidthM": 0.06 },
-            { "ZM": 3.0, "RearM": -5.6, "FrontM": -4.7, "HalfWidthM": 0.05 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1.2 }
-        ],
-        "Bays": [
-          { "Id": "nose", "Accepts": [ "Gun" ], "CentreM": [4.3, 0, 0.25], "SizeM": [1.6, 0.6, 0.5] },
-          { "Id": "cockpit", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, 0.6], "SizeM": [0.6, 0.6, 0.9] },
-          { "Id": "gun-bay", "Accepts": [ "Ammunition" ], "CentreM": [3.0, 0, 0.15], "SizeM": [0.9, 0.95, 0.5] },
-          { "Id": "engine", "Accepts": [ "Engine" ], "CentreM": [-3.4, 0, 0.4], "SizeM": [3.4, 0.95, 0.95] },
-          { "Id": "avionics", "Accepts": [ "Equipment" ], "CentreM": [0.2, 0, 0.3], "SizeM": [1.6, 0.8, 0.6] },
-          { "Id": "wing", "Accepts": [ "Lift" ], "CentreM": [-0.5, 0, -0.35], "SizeM": [2.0, 10.4, 0.24] },
-          { "Id": "pylon-inner-left", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, 2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] },
-          { "Id": "pylon-inner-right", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, -2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] },
-          { "Id": "pylon-outer-left", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, 3.4, -0.75], "SizeM": [2.3, 0.5, 0.42] },
-          { "Id": "pylon-outer-right", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, -3.4, -0.75], "SizeM": [2.3, 0.5, 0.42] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "attack-rotorcraft-airframe",
-      "Name": "Attack rotorcraft fuselage",
-      "Kind": "Hull",
-      "MassKg": 1900,
-      "Hull": {
-        "Blocks": [
-          { "Name": "stub wing", "Levels": [
-            { "ZM": -0.25, "RearM": -0.7, "FrontM": 0.9, "HalfWidthM": 2.3 },
-            { "ZM": 0.0, "RearM": -0.6, "FrontM": 0.8, "HalfWidthM": 2.3 }
-          ] },
-          { "Name": "pod left", "CentreYM": 1.6, "Levels": [
-            { "ZM": 0.0, "RearM": -1.1, "FrontM": 1.3, "HalfWidthM": 0.3 },
-            { "ZM": 0.5, "RearM": -1.1, "FrontM": 1.3, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "pod right", "CentreYM": -1.6, "Levels": [
-            { "ZM": 0.0, "RearM": -1.1, "FrontM": 1.3, "HalfWidthM": 0.3 },
-            { "ZM": 0.5, "RearM": -1.1, "FrontM": 1.3, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "fuselage", "Levels": [
-            { "ZM": 0.0, "RearM": -2.4, "FrontM": 3.6, "HalfWidthM": 0.6 },
-            { "ZM": 0.9, "RearM": -2.4, "FrontM": 4.1, "HalfWidthM": 0.65 },
-            { "ZM": 1.6, "RearM": -2.4, "FrontM": 2.0, "HalfWidthM": 0.5 }
-          ] },
-          { "Name": "tail boom", "Levels": [
-            { "ZM": 0.9, "RearM": -6.8, "FrontM": -2.4, "HalfWidthM": 0.22 },
-            { "ZM": 1.35, "RearM": -6.8, "FrontM": -2.4, "HalfWidthM": 0.2 }
-          ] },
-          { "Name": "tail fin", "Levels": [
-            { "ZM": 1.35, "RearM": -6.8, "FrontM": -6.0, "HalfWidthM": 0.06 },
-            { "ZM": 2.4, "RearM": -6.9, "FrontM": -6.4, "HalfWidthM": 0.05 }
-          ] },
-          { "Name": "mast", "Levels": [
-            { "ZM": 1.6, "RearM": -0.9, "FrontM": 0.9, "HalfWidthM": 0.42 },
-            { "ZM": 2.15, "RearM": -0.8, "FrontM": 0.8, "HalfWidthM": 0.4 }
-          ] },
-          { "Name": "rotor blade", "Levels": [
-            { "ZM": 2.15, "RearM": -5.8, "FrontM": 5.8, "HalfWidthM": 0.25 },
-            { "ZM": 2.23, "RearM": -5.8, "FrontM": 5.8, "HalfWidthM": 0.24 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1.2 }
-        ],
-        "Bays": [
-          { "Id": "nose", "Accepts": [ "Gun" ], "CentreM": [2.8, 0, 0.25], "SizeM": [1.4, 0.6, 0.35] },
-          { "Id": "cockpit", "Accepts": [ "Crew" ], "CentreM": [1.35, 0, 1.05], "SizeM": [1.1, 0.6, 0.85] },
-          { "Id": "gun-bay", "Accepts": [ "Ammunition" ], "CentreM": [1.3, 0, 0.3], "SizeM": [1.7, 0.95, 0.5] },
-          { "Id": "engine", "Accepts": [ "Engine" ], "CentreM": [-1.4, 0, 0.75], "SizeM": [1.6, 0.9, 0.9] },
-          { "Id": "avionics", "Accepts": [ "Equipment" ], "CentreM": [0.1, 0, 0.8], "SizeM": [1.0, 0.8, 0.5] },
-          { "Id": "mast", "Accepts": [ "Lift" ], "CentreM": [0, 0, 1.87], "SizeM": [1.4, 0.7, 0.45] },
-          { "Id": "pod-left", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [0.1, 1.6, 0.25], "SizeM": [2.3, 0.5, 0.42] },
-          { "Id": "pod-right", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [0.1, -1.6, 0.25], "SizeM": [2.3, 0.5, 0.42] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
-      "UniqueID": "lift-gunship-airframe",
-      "Name": "Lift gunship hull",
-      "Kind": "Hull",
-      "MassKg": 5200,
-      "Hull": {
-        "Blocks": [
-          { "Name": "thrusters left", "CentreYM": 0.85, "Levels": [
-            { "ZM": -1.3, "RearM": -2.8, "FrontM": 2.8, "HalfWidthM": 0.55 },
-            { "ZM": -0.4, "RearM": -2.8, "FrontM": 2.8, "HalfWidthM": 0.55 }
-          ] },
-          { "Name": "thrusters right", "CentreYM": -0.85, "Levels": [
-            { "ZM": -1.3, "RearM": -2.8, "FrontM": 2.8, "HalfWidthM": 0.55 },
-            { "ZM": -0.4, "RearM": -2.8, "FrontM": 2.8, "HalfWidthM": 0.55 }
-          ] },
-          { "Name": "hull", "Levels": [
-            { "ZM": -0.4, "RearM": -4.4, "FrontM": 3.6, "HalfWidthM": 1.45 },
-            { "ZM": 0.6, "RearM": -4.5, "FrontM": 4.6, "HalfWidthM": 1.5 },
-            { "ZM": 1.4, "RearM": -4.3, "FrontM": 2.6, "HalfWidthM": 1.1 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 6 }
-        ],
-        "Bays": [
-          { "Id": "nose", "Accepts": [ "Gun" ], "CentreM": [3.1, 0, 0.1], "SizeM": [1.4, 1.6, 0.5] },
-          { "Id": "cockpit", "Accepts": [ "Crew" ], "CentreM": [2.0, 0, 0.75], "SizeM": [0.6, 1.8, 0.9] },
-          { "Id": "engine", "Accepts": [ "Engine" ], "CentreM": [-3.2, 0, 0.4], "SizeM": [2.0, 1.8, 1.3] },
-          { "Id": "thrusters-left", "Accepts": [ "Lift" ], "CentreM": [0, 0.85, -0.85], "SizeM": [5.2, 0.95, 0.85] },
-          { "Id": "thrusters-right", "Accepts": [ "Lift" ], "CentreM": [0, -0.85, -0.85], "SizeM": [5.2, 0.95, 0.85] },
-          { "Id": "weapons", "Accepts": [ "Ammunition", "Equipment", "Cargo" ], "CentreM": [-0.4, 0, 0.35], "SizeM": [3.5, 2.0, 1.3] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
       "UniqueID": "aircraft-wing",
       "Name": "Aircraft wing",
+      "Fitting": "fitting-wing",
       "Kind": "Lift",
       "MassKg": 500,
       "HitPoints": 60,
@@ -2102,6 +1815,7 @@
     "Payload": {
       "UniqueID": "main-rotor",
       "Name": "Main rotor and gearbox",
+      "Fitting": "fitting-rotor", "BladeM": 5, "Blades": 4,
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 35,
@@ -2119,6 +1833,7 @@
     "Payload": {
       "UniqueID": "lift-thruster",
       "Name": "Lift thruster",
+      "Fitting": "fitting-thruster",
       "Kind": "Lift",
       "MassKg": 250,
       "HitPoints": 40,
@@ -2135,9 +1850,12 @@
     "Payload": {
       "UniqueID": "jet-engine",
       "Name": "Jet engine",
+      "Template": "jet-engine-kit",
+      "TemplateValues": { "ThrustKn": 40, "BypassPercent": 0, "FuelKg": 2600, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 2600,
       "FuelKgPerKm": 2.6,
+      "HaulsKg": 16320,
       "NeedsOxygenKPa": 12,
       "MassKg": 900,
       "HitPoints": 45,
@@ -2150,9 +1868,12 @@
     "Payload": {
       "UniqueID": "turboshaft-engine",
       "Name": "Turboshaft engine",
+      "Template": "turboshaft-kit",
+      "TemplateValues": { "ShaftKw": 1200, "FuelKg": 700, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 700,
       "FuelKgPerKm": 1.4,
+      "HaulsKg": 6000,
       "NeedsOxygenKPa": 12,
       "MassKg": 400,
       "HitPoints": 35,
@@ -2165,9 +1886,12 @@
     "Payload": {
       "UniqueID": "rocket-turbopump",
       "Name": "Rocket propellant pumps and tank",
+      "Template": "rocket-engine",
+      "TemplateValues": { "ThrustKn": 120, "FuelKg": 5000, "Casing": 1 },
       "Kind": "Engine",
       "FuelKg": 5000,
       "FuelKgPerKm": 16,
+      "HaulsKg": 12240,
       "MassKg": 700,
       "HitPoints": 45,
       "SizeM": [1.8, 1.6, 1.2],
@@ -2177,8 +1901,42 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "propeller",
+      "Name": "Propeller",
+      "Fitting": "fitting-propeller", "BladeM": 1.5, "Blades": 3,
+      "Kind": "Propulsion",
+      "Propulsion": "Propeller",
+      "MassKg": 120,
+      "HitPoints": 20,
+      "SizeM": [0.6, 3, 3],
+      "Material": "steel",
+      "Outside": true,
+      "ShaftKw": 1080,
+      "AirSpeedMs": 180
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "jet-exhaust",
+      "Name": "Jet exhaust",
+      "Fitting": "fitting-jet-exhaust",
+      "Kind": "Propulsion",
+      "Propulsion": "JetExhaust",
+      "MassKg": 0,
+      "HitPoints": 20,
+      "SizeM": [0.9, 0.7, 0.7],
+      "Material": "steel",
+      "Outside": true
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "aircraft-cannon-30mm",
       "Name": "30 mm aircraft cannon",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 0, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 280,
       "HitPoints": 25,
@@ -2198,6 +1956,8 @@
     "Payload": {
       "UniqueID": "bomb-rack",
       "Name": "Bomb rack",
+      "Template": "bomb-rack",
+      "TemplateValues": { "BombKg": 125, "FillPercent": 40, "PerAttack": 4, "Guidance": 0 },
       "Kind": "Gun",
       "MassKg": 60,
       "HitPoints": 15,
@@ -2218,6 +1978,8 @@
     "Payload": {
       "UniqueID": "rocket-pod",
       "Name": "70 mm rocket pod",
+      "Template": "rocket-pod",
+      "TemplateValues": { "CalibreMm": 70, "PerAttack": 38, "FillPercent": 40 },
       "Kind": "Gun",
       "MassKg": 40,
       "HitPoints": 12,
@@ -2238,6 +2000,8 @@
     "Payload": {
       "UniqueID": "air-to-ground-missile-rack",
       "Name": "Air-to-ground missile rack",
+      "Template": "air-to-ground-missile",
+      "TemplateValues": { "DiameterMm": 150, "RangeM": 4000, "PerAttack": 4 },
       "Kind": "Gun",
       "MassKg": 50,
       "HitPoints": 12,
@@ -2257,6 +2021,7 @@
     "Payload": {
       "UniqueID": "bomb-pair",
       "Name": "Two 125 kg bombs",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 250,
       "HitPoints": 30,
@@ -2271,6 +2036,7 @@
     "Payload": {
       "UniqueID": "rocket-load-70mm",
       "Name": "Nineteen 70 mm rockets",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 230,
       "HitPoints": 25,
@@ -2285,6 +2051,7 @@
     "Payload": {
       "UniqueID": "air-to-ground-missiles",
       "Name": "Two air-to-ground missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 100,
       "HitPoints": 20,
@@ -2297,63 +2064,9 @@
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "fighter-airframe",
-      "Name": "Fighter fuselage",
-      "Kind": "Hull",
-      "MassKg": 3000,
-      "Hull": {
-        "Blocks": [
-          { "Name": "pylon left", "CentreYM": 2.0, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "pylon right", "CentreYM": -2.0, "Levels": [
-            { "ZM": -1.0, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 },
-            { "ZM": -0.5, "RearM": -1.6, "FrontM": 0.8, "HalfWidthM": 0.3 }
-          ] },
-          { "Name": "wing", "Levels": [
-            { "ZM": -0.5, "RearM": -2.2, "FrontM": 1.0, "HalfWidthM": 4.2 },
-            { "ZM": -0.2, "RearM": -2.1, "FrontM": 0.8, "HalfWidthM": 4.1 }
-          ] },
-          { "Name": "tailplane", "Levels": [
-            { "ZM": -0.32, "RearM": -5.8, "FrontM": -4.2, "HalfWidthM": 2.0 },
-            { "ZM": -0.2, "RearM": -5.8, "FrontM": -4.3, "HalfWidthM": 2.0 }
-          ] },
-          { "Name": "fuselage", "Levels": [
-            { "ZM": -0.2, "RearM": -5.5, "FrontM": 5.2, "HalfWidthM": 0.65 },
-            { "ZM": 0.5, "RearM": -5.8, "FrontM": 6.8, "HalfWidthM": 0.7 },
-            { "ZM": 1.05, "RearM": -5.6, "FrontM": 3.6, "HalfWidthM": 0.5 }
-          ] },
-          { "Name": "canopy", "Levels": [
-            { "ZM": 1.05, "RearM": 0.8, "FrontM": 3.2, "HalfWidthM": 0.4 },
-            { "ZM": 1.55, "RearM": 1.2, "FrontM": 2.3, "HalfWidthM": 0.26 }
-          ] },
-          { "Name": "fin", "Levels": [
-            { "ZM": 1.05, "RearM": -5.6, "FrontM": -3.4, "HalfWidthM": 0.06 },
-            { "ZM": 2.8, "RearM": -5.9, "FrontM": -5.0, "HalfWidthM": 0.05 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1 }
-        ],
-        "Bays": [
-          { "Id": "nose", "Accepts": [ "Gun" ], "CentreM": [4.3, 0, 0.25], "SizeM": [1.6, 0.6, 0.5] },
-          { "Id": "cockpit", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, 0.5], "SizeM": [0.6, 0.6, 0.9] },
-          { "Id": "gun-bay", "Accepts": [ "Ammunition" ], "CentreM": [3.0, 0, 0.15], "SizeM": [0.9, 0.95, 0.5] },
-          { "Id": "engine", "Accepts": [ "Engine" ], "CentreM": [-3.4, 0, 0.35], "SizeM": [3.4, 0.95, 0.95] },
-          { "Id": "avionics", "Accepts": [ "Equipment" ], "CentreM": [0.2, 0, 0.3], "SizeM": [1.6, 0.8, 0.6] },
-          { "Id": "wing", "Accepts": [ "Lift" ], "CentreM": [-0.6, 0, -0.35], "SizeM": [2.4, 7.6, 0.24] },
-          { "Id": "pylon-left", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, 2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] },
-          { "Id": "pylon-right", "Accepts": [ "Gun", "Ammunition" ], "CentreM": [-0.4, -2.0, -0.75], "SizeM": [2.3, 0.5, 0.42] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
       "UniqueID": "swept-wing",
       "Name": "Swept aircraft wing",
+      "Fitting": "fitting-wing",
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 50,
@@ -2370,6 +2083,8 @@
     "Payload": {
       "UniqueID": "fighter-cannon-30mm",
       "Name": "30 mm air-to-air cannon",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 1, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 1, "Burst": 100, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 240,
       "HitPoints": 22,
@@ -2389,6 +2104,8 @@
     "Payload": {
       "UniqueID": "air-to-air-missile-rack",
       "Name": "Air-to-air missile rack",
+      "Template": "anti-air-missile",
+      "TemplateValues": { "Mount": 1, "MissileKg": 85, "WarheadPercent": 25, "Seeker": 0, "Salvo": 1 },
       "Kind": "Gun",
       "MassKg": 50,
       "HitPoints": 12,
@@ -2407,6 +2124,7 @@
     "Payload": {
       "UniqueID": "air-to-air-missiles",
       "Name": "Two air-to-air missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 170,
       "HitPoints": 20,
@@ -2421,6 +2139,8 @@
     "Payload": {
       "UniqueID": "recon-camera-suite",
       "Name": "Reconnaissance cameras",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 220,
       "HitPoints": 8,
@@ -2435,53 +2155,10 @@
   {
     "Type": "GroundComponent",
     "Payload": {
-      "UniqueID": "anti-air-truck-body",
-      "Name": "Anti-aircraft truck body",
-      "Kind": "Hull",
-      "MassKg": 3400,
-      "Hull": {
-        "Blocks": [
-          { "Name": "frame", "Levels": [
-            { "ZM": -1.2, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 },
-            { "ZM": -0.72, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 }
-          ] },
-          { "Name": "bonnet", "Levels": [
-            { "ZM": -0.72, "RearM": 2.2, "FrontM": 3.5, "HalfWidthM": 0.8 },
-            { "ZM": 0.3, "RearM": 2.2, "FrontM": 3.4, "HalfWidthM": 0.8 }
-          ] },
-          { "Name": "cab", "Levels": [
-            { "ZM": -0.72, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
-            { "ZM": 0.3, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
-            { "ZM": 1.0, "RearM": 1.2, "FrontM": 1.95, "HalfWidthM": 1.0 }
-          ] },
-          { "Name": "bed", "Levels": [
-            { "ZM": -0.72, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 },
-            { "ZM": 0.15, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 }
-          ] },
-          { "Name": "mount", "Levels": [
-            { "ZM": 0.15, "RearM": -2.4, "FrontM": 0.2, "HalfWidthM": 0.95 },
-            { "ZM": 1.15, "RearM": -2.2, "FrontM": 0.0, "HalfWidthM": 0.9 }
-          ] }
-        ],
-        "Layers": [
-          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 3 }
-        ],
-        "Bays": [
-          { "Id": "bonnet", "Accepts": [ "Engine" ], "CentreM": [2.8, 0, -0.15], "SizeM": [1.1, 1.0, 0.8] },
-          { "Id": "cab", "Accepts": [ "Crew", "Equipment" ], "CentreM": [1.7, 0, 0.15], "SizeM": [0.8, 1.6, 0.9] },
-          { "Id": "mount", "Accepts": [ "Gun" ], "CentreM": [-1.1, 0, 0.65], "SizeM": [2.0, 1.6, 0.9] },
-          { "Id": "bed", "Accepts": [ "Ammunition", "Equipment" ], "CentreM": [-1.2, 0, -0.3], "SizeM": [4.2, 2.1, 0.75] },
-          { "Id": "front-axle", "Accepts": [ "RunningGear" ], "CentreM": [1.7, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] },
-          { "Id": "rear-axle", "Accepts": [ "RunningGear" ], "CentreM": [-2.4, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] }
-        ]
-      }
-    }
-  },
-  {
-    "Type": "GroundComponent",
-    "Payload": {
       "UniqueID": "anti-air-gun-30mm",
       "Name": "30 mm twin anti-aircraft gun",
+      "Template": "rapid-cannon",
+      "TemplateValues": { "Mount": 2, "CalibreMm": 30, "BarrelCalibres": 80, "Barrels": 2, "Burst": 50, "Ap": 1, "He": 1 },
       "Kind": "Gun",
       "MassKg": 650,
       "HitPoints": 35,
@@ -2505,6 +2182,8 @@
     "Payload": {
       "UniqueID": "surface-to-air-launcher",
       "Name": "Surface-to-air missile launcher",
+      "Template": "anti-air-missile",
+      "TemplateValues": { "Mount": 0, "MissileKg": 95, "WarheadPercent": 25, "Seeker": 0, "Salvo": 2 },
       "Kind": "Gun",
       "MassKg": 700,
       "HitPoints": 35,
@@ -2524,6 +2203,7 @@
     "Payload": {
       "UniqueID": "surface-to-air-missiles",
       "Name": "Four surface-to-air missiles",
+      "Fitting": "fitting-ammunition",
       "Kind": "Ammunition",
       "MassKg": 400,
       "HitPoints": 35,
@@ -2538,6 +2218,8 @@
     "Payload": {
       "UniqueID": "air-search-radar",
       "Name": "Air search radar",
+      "Techs": [ { "Tech": "tech-ground-optics", "Property": "SpotsShare", "PerLevel": 0.1 } ],
+      "Fitting": "fitting-optics",
       "Kind": "Equipment",
       "MassKg": 180,
       "HitPoints": 8,
@@ -2551,69 +2233,10 @@
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "rifle-soldier",
-      "Name": "Rifle soldier",
+      "Name": "Basic Rifleman",
       "Species": "species-human",
-      "Components": [ "uniform", "rifle", "rifle-magazines", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "rifle-soldier-armoured",
-      "Name": "Rifle soldier in body armour",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "rifle", "rifle-magazines", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "machine-gunner",
-      "Name": "Machine gunner",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "light-machine-gun", "light-machine-gun-belts", "field-glasses", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "tank",
-      "Name": "Tank",
       "Components": [
-        "tank-hull", "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-rack-75mm-sabot", "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "light-scout-tank",
-      "Name": "Light scout tank",
-      "Components": [
-        "light-tank-hull", "autocannon-30mm", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics", "smoke-dischargers"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "heavy-tank",
-      "Name": "Heavy tank",
-      "Components": [
-        "heavy-tank-hull", "tank-gun-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "anti-tank-gun",
-      "Name": "Anti-tank gun",
-      "Components": [
-        "gun-carriage", "gun-75mm", "gun-wheel", "gun-wheel", "crewman", "crewman", "crewman", "crewman", "shell-box-75mm", "shell-box-75mm"
+        "uniform", "rifle", "rifle-magazines", "smoke-grenades"
       ]
     }
   },
@@ -2621,299 +2244,98 @@
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "supply-truck",
-      "Name": "Supply truck",
+      "Name": "Basic Supply Truck",
       "Components": [
-        "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman",
-        "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "forward-observer",
-      "Name": "Forward observer",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "rifle", "rifle-magazines", "forward-observer-kit" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "assault-trooper",
-      "Name": "Assault trooper",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "rifle", "rifle-magazines", "breaching-kit", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "field-howitzer",
-      "Name": "Field howitzer",
-      "Components": [
-        "howitzer-carriage", "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "gun-wheel", "gun-wheel",
-        "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "self-propelled-howitzer",
-      "Name": "Self-propelled howitzer",
-      "Components": [
-        "light-tank-hull", "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "laser-trooper",
-      "Name": "Laser trooper",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "laser-rifle", "laser-power-pack", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "missile-gunner",
-      "Name": "Missile gunner",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "guided-missile-launcher", "guided-missiles" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "field-howitzer-smoke",
-      "Name": "Field howitzer with smoke shells",
-      "Components": [ "howitzer-carriage", "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "gun-wheel", "gun-wheel", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-smoke", "shell-box-105mm-smoke" ]
+        "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate",
+        "ammunition-crate", "ammunition-crate"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "troop-carrier",
-      "Name": "Armoured troop carrier",
+      "Name": "Basic Armoured Personnel Carrier",
       "Components": [
-        "troop-carrier-hull", "autocannon-30mm", "crewman", "crewman", "carrier-engine", "light-track", "light-track",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench", "troop-bench", "smoke-dischargers"
-      ]
+        "autocannon-30mm", "crewman", "crewman", "carrier-engine", "light-track", "light-track", "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench",
+        "troop-bench", "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "FrontMm": 40, "SidesMm": 16, "RearMm": 14, "RoofMm": 14, "BellyMm": 24, "FrontSlopeDeg": 45 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
-      "UniqueID": "troop-truck",
-      "Name": "Troop truck",
-      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "troop-bench", "troop-bench" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "medic",
-      "Name": "Medic",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "medical-kit", "smoke-grenades" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "mechanic",
-      "Name": "Mechanic",
-      "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "field-toolkit" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "ambulance",
-      "Name": "Ambulance",
-      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "field-hospital" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "recovery-truck",
-      "Name": "Recovery truck",
-      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "recovery-rig", "supply-rack" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "attack-jet",
-      "Name": "Attack jet",
+      "UniqueID": "tank",
+      "Name": "Basic Tank",
       "Components": [
-        "attack-jet-airframe", "aircraft-cannon-30mm", "bomb-rack", "air-to-ground-missile-rack", "crewman", "jet-engine", "aircraft-wing", "aircraft-wing",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "bomb-pair", "bomb-pair", "air-to-ground-missiles", "air-to-ground-missiles"
-      ]
+        "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track", "shell-rack-75mm-sabot", "shell-rack-75mm-sabot",
+        "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Rear", "FrontMm": 100, "SidesMm": 45, "RearMm": 35, "RoofMm": 20, "BellyMm": 20, "FrontSlopeDeg": 50, "ClearanceM": 0.25 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
-      "UniqueID": "attack-rotorcraft",
-      "Name": "Attack rotorcraft",
+      "UniqueID": "self-propelled-howitzer",
+      "Name": "Basic Self-Propelled Artillery",
       "Components": [
-        "attack-rotorcraft-airframe", "aircraft-cannon-30mm", "rocket-pod", "crewman", "crewman", "turboshaft-engine", "main-rotor",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "rocket-load-70mm", "rocket-load-70mm"
-      ]
+        "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track", "shell-box-105mm-howitzer",
+        "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "FrontMm": 25, "SidesMm": 20, "RearMm": 16, "RoofMm": 14, "BellyMm": 16, "FrontSlopeDeg": 35, "ClearanceM": 0.2 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
-      "UniqueID": "lift-gunship",
-      "Name": "Lift gunship",
+      "UniqueID": "anti-air-vehicle",
+      "Name": "Basic Anti-Air Vehicle",
       "Components": [
-        "lift-gunship-airframe", "aircraft-cannon-30mm", "rocket-pod", "air-to-ground-missile-rack", "crewman", "crewman", "crewman", "rocket-turbopump",
-        "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "rocket-load-70mm", "rocket-load-70mm", "air-to-ground-missiles"
-      ]
+        "surface-to-air-launcher", "crewman", "crewman", "truck-engine", "truck-axle", "truck-axle", "surface-to-air-missiles", "surface-to-air-missiles",
+        "air-search-radar"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "fighter-jet",
-      "Name": "Fighter jet",
+      "Name": "Basic Fighter Jet",
       "Components": [
-        "fighter-airframe", "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "swept-wing", "swept-wing",
-        "shell-box-30mm-he", "shell-box-30mm-ap", "air-to-air-missiles", "air-to-air-missiles"
-      ]
+        "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "jet-engine", "jet-exhaust", "swept-wing", "swept-wing", "shell-box-30mm-he", "shell-box-30mm-ap",
+        "air-to-air-missiles", "air-to-air-missiles", "recon-camera-suite"
+      ],
+      "CustomHull": {
+        "Spec": { "Material": "steel", "FrontMm": 2, "SidesMm": 2, "RearMm": 2, "RoofMm": 2, "BellyMm": 2 }
+      }
     }
   },
   {
     "Type": "GroundDesign",
     "Payload": {
-      "UniqueID": "recon-jet",
-      "Name": "Reconnaissance jet",
-      "Components": [ "fighter-airframe", "crewman", "jet-engine", "swept-wing", "swept-wing", "recon-camera-suite" ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "lift-interceptor",
-      "Name": "Lift interceptor",
+      "UniqueID": "attack-jet",
+      "Name": "Basic Attack Aircraft",
       "Components": [
-        "lift-gunship-airframe", "fighter-cannon-30mm", "air-to-air-missile-rack", "crewman", "crewman", "rocket-turbopump",
-        "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster",
-        "shell-box-30mm-he", "shell-box-30mm-ap", "air-to-air-missiles", "air-to-air-missiles"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "lift-scout",
-      "Name": "Lift scout",
-      "Components": [
-        "lift-gunship-airframe", "crewman", "crewman", "rocket-turbopump", "lift-thruster", "lift-thruster", "lift-thruster", "lift-thruster", "recon-camera-suite"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "anti-air-gun-truck",
-      "Name": "Anti-aircraft gun truck",
-      "Components": [
-        "anti-air-truck-body", "anti-air-gun-30mm", "crewman", "crewman", "truck-engine", "truck-axle", "truck-axle",
-        "shell-box-30mm-he", "shell-box-30mm-he", "shell-box-30mm-he", "shell-box-30mm-ap", "air-search-radar"
-      ]
-    }
-  },
-  {
-    "Type": "GroundDesign",
-    "Payload": {
-      "UniqueID": "surface-to-air-truck",
-      "Name": "Surface-to-air missile truck",
-      "Components": [
-        "anti-air-truck-body", "surface-to-air-launcher", "crewman", "crewman", "truck-engine", "truck-axle", "truck-axle",
-        "surface-to-air-missiles", "surface-to-air-missiles", "air-search-radar"
-      ]
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "attack-jet-flight",
-      "Name": "attack jet flight",
-      "Members": { "attack-jet": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "attack-rotorcraft-flight",
-      "Name": "attack rotorcraft flight",
-      "Members": { "attack-rotorcraft": 3 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "lift-gunship-flight",
-      "Name": "lift gunship flight",
-      "Members": { "lift-gunship": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "fighter-jet-flight",
-      "Name": "fighter jet flight",
-      "Members": { "fighter-jet": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "recon-jet-flight",
-      "Name": "reconnaissance jet",
-      "Members": { "recon-jet": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "lift-interceptor-flight",
-      "Name": "lift interceptor flight",
-      "Members": { "lift-interceptor": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "lift-scout-flight",
-      "Name": "lift scout",
-      "Members": { "lift-scout": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "anti-air-gun-section",
-      "Name": "anti-aircraft gun section",
-      "Members": { "anti-air-gun-truck": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "surface-to-air-section",
-      "Name": "surface-to-air missile section",
-      "Members": { "surface-to-air-truck": 2 }
+        "aircraft-cannon-30mm", "bomb-rack", "air-to-ground-missile-rack", "crewman", "jet-engine", "jet-exhaust", "aircraft-wing", "aircraft-wing", "shell-box-30mm-ap",
+        "shell-box-30mm-he", "bomb-pair", "bomb-pair", "air-to-ground-missiles", "air-to-ground-missiles"
+      ],
+      "CustomHull": {
+        "Spec": { "Material": "steel", "FrontMm": 2.3, "SidesMm": 2.3, "RearMm": 2.3, "RoofMm": 2.3, "BellyMm": 2.3 }
+      }
     }
   },
   {
@@ -2927,9 +2349,9 @@
   {
     "Type": "GroundGroup",
     "Payload": {
-      "UniqueID": "rifle-section-armoured",
-      "Name": "armoured rifle section",
-      "Members": { "rifle-soldier-armoured": 10 }
+      "UniqueID": "troop-carrier-squad",
+      "Name": "troop carrier squad",
+      "Members": { "troop-carrier": 2 }
     }
   },
   {
@@ -2943,9 +2365,17 @@
   {
     "Type": "GroundGroup",
     "Payload": {
-      "UniqueID": "anti-tank-gun-team",
-      "Name": "anti-tank gun",
-      "Members": { "anti-tank-gun": 1 }
+      "UniqueID": "self-propelled-battery",
+      "Name": "self-propelled artillery battery",
+      "Members": { "self-propelled-howitzer": 3, "supply-truck": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "anti-air-section",
+      "Name": "anti-air section",
+      "Members": { "anti-air-vehicle": 2 }
     }
   },
   {
@@ -2959,121 +2389,17 @@
   {
     "Type": "GroundGroup",
     "Payload": {
-      "UniqueID": "heavy-tank-group",
-      "Name": "heavy tank group",
-      "Members": { "light-scout-tank": 1, "heavy-tank": 2 }
+      "UniqueID": "fighter-jet-flight",
+      "Name": "fighter jet flight",
+      "Members": { "fighter-jet": 2 }
     }
   },
   {
     "Type": "GroundGroup",
     "Payload": {
-      "UniqueID": "supported-rifle-section",
-      "Name": "supported rifle section",
-      "Members": { "rifle-soldier-armoured": 8, "machine-gunner": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "forward-observer-team",
-      "Name": "forward observer team",
-      "Members": { "forward-observer": 4 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "field-howitzer-battery",
-      "Name": "field howitzer battery",
-      "Members": { "field-howitzer": 3, "supply-truck": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "self-propelled-battery",
-      "Name": "self-propelled howitzer battery",
-      "Members": { "self-propelled-howitzer": 3, "supply-truck": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "assault-section",
-      "Name": "assault section",
-      "Members": { "assault-trooper": 10 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "laser-section",
-      "Name": "laser section",
-      "Members": { "laser-trooper": 10 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "guided-missile-team",
-      "Name": "guided missile team",
-      "Members": { "missile-gunner": 3, "rifle-soldier-armoured": 3 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "smoke-howitzer-battery",
-      "Name": "howitzer battery with smoke shells",
-      "Members": { "field-howitzer-smoke": 3, "supply-truck": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "troop-carrier-squad",
-      "Name": "troop carrier squad",
-      "Members": { "troop-carrier": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "troop-truck-group",
-      "Name": "troop truck group",
-      "Members": { "troop-truck": 2 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "rifle-section-medic",
-      "Name": "rifle section with a medic",
-      "Members": { "rifle-soldier-armoured": 9, "medic": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "tank-squad-recovery",
-      "Name": "tank squad with a recovery truck",
-      "Members": { "tank": 3, "recovery-truck": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "medical-team",
-      "Name": "medical team",
-      "Members": { "medic": 4, "ambulance": 1 }
-    }
-  },
-  {
-    "Type": "GroundGroup",
-    "Payload": {
-      "UniqueID": "repair-team",
-      "Name": "repair team",
-      "Members": { "mechanic": 4, "recovery-truck": 2 }
+      "UniqueID": "attack-jet-flight",
+      "Name": "attack aircraft flight",
+      "Members": { "attack-jet": 2 }
     }
   },
   {
@@ -3151,33 +2477,9 @@
   {
     "Type": "GroundFormation",
     "Payload": {
-      "UniqueID": "artillery-support",
-      "Name": "Artillery support",
-      "Groups": { "field-howitzer-battery": 2, "forward-observer-team": 2, "supply-column": 1 }
-    }
-  },
-  {
-    "Type": "GroundFormation",
-    "Payload": {
-      "UniqueID": "air-defence-battery",
-      "Name": "Air defence battery",
-      "Groups": { "anti-air-gun-section": 2, "surface-to-air-section": 1, "supply-column": 1 }
-    }
-  },
-  {
-    "Type": "GroundFormation",
-    "Payload": {
-      "UniqueID": "field-support",
-      "Name": "Medics and mechanics",
-      "Groups": { "medical-team": 1, "repair-team": 1, "supply-column": 1 }
-    }
-  },
-  {
-    "Type": "GroundFormation",
-    "Payload": {
       "UniqueID": "rifle-company",
       "Name": "Rifle company",
-      "Groups": { "rifle-section": 3, "supported-rifle-section": 1, "anti-tank-gun-team": 1 }
+      "Groups": { "rifle-section": 4 }
     }
   },
   {
@@ -3185,15 +2487,7 @@
     "Payload": {
       "UniqueID": "mechanised-company",
       "Name": "Mechanised company",
-      "Groups": { "rifle-section-armoured": 3, "supported-rifle-section": 1, "troop-carrier-squad": 2 }
-    }
-  },
-  {
-    "Type": "GroundFormation",
-    "Payload": {
-      "UniqueID": "motorised-company",
-      "Name": "Motorised company",
-      "Groups": { "rifle-section": 3, "supported-rifle-section": 1, "troop-truck-group": 2 }
+      "Groups": { "rifle-section": 4, "troop-carrier-squad": 2 }
     }
   },
   {
@@ -3201,7 +2495,23 @@
     "Payload": {
       "UniqueID": "tank-company",
       "Name": "Tank company",
-      "Groups": { "tank-squad": 3, "heavy-tank-group": 1 }
+      "Groups": { "tank-squad": 4 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "artillery-support",
+      "Name": "Artillery support",
+      "Groups": { "self-propelled-battery": 2, "supply-column": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "air-defence-battery",
+      "Name": "Air defence battery",
+      "Groups": { "anti-air-section": 3, "supply-column": 1 }
     }
   },
   {

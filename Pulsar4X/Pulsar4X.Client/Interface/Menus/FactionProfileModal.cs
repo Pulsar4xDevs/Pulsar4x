@@ -391,7 +391,7 @@ public sealed class FactionProfileModal : UniquePulsarGuiWindow<FactionProfileMo
         ImGui.SameLine(labelW + customW + swatchW + specLabelW + 8f);
         float pct = specular * 100f;
         ImGui.SetNextItemWidth(sliderW);
-        if (ImGui.SliderFloat("##livery-spec-" + key, ref pct, 0f, 100f, "%.0f%%"))
+        if (DotSlider.SliderFloat("##livery-spec-" + key, ref pct, 0f, 100f, "%.0f%%"))
             specular = MathF.Round(Math.Clamp(pct, 0f, 100f)) / 100f;
         if (ImGui.IsItemHovered())
             Kit.Tip("Paint reflectivity on 3D ship hulls (0% matte to 100% glossy metallic sheen).");
@@ -521,14 +521,14 @@ public sealed class FactionProfileModal : UniquePulsarGuiWindow<FactionProfileMo
                 ImGui.BeginGroup();
                 Kit.Small("Side Slope (deg)", Kit.Muted);
                 ImGui.SetNextItemWidth(halfW);
-                ImGui.SliderFloat("##profile-slope", ref _sideSlopeDeg, 10f, 80f, "%.0f°");
+                DotSlider.SliderFloat("##profile-slope", ref _sideSlopeDeg, 10f, 80f, "%.0f°");
                 ImGui.EndGroup();
 
                 ImGui.SameLine(0, 12f);
                 ImGui.BeginGroup();
                 Kit.Small("Target Aspect Ratio", Kit.Muted);
                 ImGui.SetNextItemWidth(halfW);
-                ImGui.SliderFloat("##profile-aspect", ref _targetAspect, 1.5f, 8.0f, "%.1f");
+                DotSlider.SliderFloat("##profile-aspect", ref _targetAspect, 1.5f, 8.0f, "%.1f");
                 ImGui.EndGroup();
 
                 ImGui.Dummy(new Vector2(0, 4));

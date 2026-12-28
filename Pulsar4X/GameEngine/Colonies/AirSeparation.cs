@@ -133,8 +133,11 @@ namespace Pulsar4X.Colonies
                 * ColonyNeeds.OutputFactor(colony);
             // The treatment plants' holding basins are fluid tanks; the gases leave that volume free for the waste water, or a
             // full oxygen store would take the basin the day it empties and the next day's waste water would be lost.
+            // A tank set to Waste Water (a basin's default) is already closed to the gases, so only the rest is left free here.
             var waste = info.Data.CargoGoods.GetAny(WaterSector.WasteWaterId);
             double basinM3 = waste == null ? 0 : WaterSector.Capacity(colony, WaterPlantKind.Treatment) * WaterSector.WasteBufferDays * waste.VolumePerUnit;
+            if (waste != null && storage.TypeStores.TryGetValue(waste.CargoTypeID, out var fluidStore) && fluidStore.Tanks != null)
+                basinM3 = Math.Max(0, basinM3 - fluidStore.Tanks.Where(t => t.ReservedGoodId == WaterSector.WasteWaterId).Sum(t => t.Volume));
             foreach (var (id, kg) in Yield(colony, cap * share * days))
             {
                 if (info.Data.CargoGoods.GetAny(id) is not { MassPerUnit: > 0 } good)

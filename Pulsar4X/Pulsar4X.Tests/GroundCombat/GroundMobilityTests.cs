@@ -76,7 +76,7 @@ public class GroundMobilityTests
     public void SoldiersTrucksAndTanks_GoAtTheirOwnPaceOverTheGround(SurfaceKind ground, double feet, double wheels, double tracks)
     {
         Assert.That(Drives(Field, ground, 0, 0, "rifle-soldier"), Is.EqualTo(Field.Rules.PersonSpeedMs * feet).Within(1e-6));
-        Assert.That(Drives(Field, ground, 0, 0, "troop-truck"), Is.EqualTo(Field.Rules.VehicleSpeedMs * wheels).Within(1e-6));
+        Assert.That(Drives(Field, ground, 0, 0, "supply-truck"), Is.EqualTo(Field.Rules.VehicleSpeedMs * wheels).Within(1e-6));
         Assert.That(Drives(Field, ground, 0, 0, "tank"), Is.EqualTo(Field.Rules.VehicleSpeedMs * tracks).Within(1e-6));
     }
 
@@ -84,17 +84,17 @@ public class GroundMobilityTests
     public void Uphill_WheelsLoseMost_AndDownhillNobodyLosesAnything()
     {
         double On(string design, double climb) => Drives(Field, SurfaceKind.Lowland, climb, 0, design) / Field.Runner.PieceOf(design).SpeedMs;
-        double feet = On("rifle-soldier", 0.2), wheels = On("troop-truck", 0.2), tracks = On("tank", 0.2);
+        double feet = On("rifle-soldier", 0.2), wheels = On("supply-truck", 0.2), tracks = On("tank", 0.2);
         Assert.That(wheels, Is.EqualTo(1 / 2.4).Within(1e-4));
         Assert.That(tracks, Is.EqualTo(1 / 1.8).Within(1e-4));
         Assert.That(feet, Is.EqualTo(1 / 1.7).Within(1e-4));
-        Assert.That(On("troop-truck", -0.2), Is.EqualTo(1).Within(1e-6));
+        Assert.That(On("supply-truck", -0.2), Is.EqualTo(1).Within(1e-6));
     }
 
     [Test]
     public void EnoughCoverIsWoods_WhichNeverMakeTheGroundFaster()
     {
-        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0.5, "troop-truck"), Is.EqualTo(Field.Rules.VehicleSpeedMs * 0.4).Within(1e-6));
+        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0.5, "supply-truck"), Is.EqualTo(Field.Rules.VehicleSpeedMs * 0.4).Within(1e-6));
         Assert.That(Share(GroundMobility.Tracks, SurfaceKind.Lowland, 0.5), Is.EqualTo(0.7));
         Assert.That(Share(GroundMobility.Tracks, SurfaceKind.Lowland, Field.Rules.WoodsAtCover - 0.01), Is.EqualTo(1));
         Assert.That(Share(GroundMobility.Feet, SurfaceKind.Ice, 0.5), Is.EqualTo(0.7), "not the 0.8 of woods");
@@ -105,11 +105,11 @@ public class GroundMobilityTests
     {
         double person = Field.Rules.PersonSpeedMs, vehicle = Field.Rules.VehicleSpeedMs;
         // As fast as each other on a plain; on sand the truck holds the tank back.
-        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0, "tank", "troop-truck"), Is.EqualTo(vehicle).Within(1e-6));
-        Assert.That(Drives(Field, SurfaceKind.Sand, 0, 0, "tank", "troop-truck"), Is.EqualTo(vehicle * 0.45).Within(1e-6));
+        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0, "tank", "supply-truck"), Is.EqualTo(vehicle).Within(1e-6));
+        Assert.That(Drives(Field, SurfaceKind.Sand, 0, 0, "tank", "supply-truck"), Is.EqualTo(vehicle * 0.45).Within(1e-6));
         // Soldiers are slower than a truck on a plain, and the truck than they on a steep slope of sand.
-        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0, "rifle-soldier", "troop-truck"), Is.EqualTo(person).Within(1e-6));
-        Assert.That(Drives(Field, SurfaceKind.Sand, 0.2, 0, "rifle-soldier", "troop-truck"), Is.EqualTo(vehicle * 0.45 / 2.4).Within(1e-4).And.LessThan(person * 0.8 / 1.7));
+        Assert.That(Drives(Field, SurfaceKind.Lowland, 0, 0, "rifle-soldier", "supply-truck"), Is.EqualTo(person).Within(1e-6));
+        Assert.That(Drives(Field, SurfaceKind.Sand, 0.2, 0, "rifle-soldier", "supply-truck"), Is.EqualTo(vehicle * 0.45 / 2.4).Within(1e-4).And.LessThan(person * 0.8 / 1.7));
     }
 
     [Test]
@@ -129,7 +129,7 @@ public class GroundMobilityTests
         var old = new ClashTestField(coarse: true);
         old.Rules.Mobility = JsonConvert.DeserializeObject<GroundClashRulesBlueprint>("""{ "GroundSpeed": { "Sand": 0.7 }, "ClimbSlowdown": 4 }""")!.Mobility;
         Assert.That(old.Rules.Mobility, Is.Empty);
-        foreach (string design in new[] { "tank", "troop-truck", "rifle-soldier" })
+        foreach (string design in new[] { "tank", "supply-truck", "rifle-soldier" })
         {
             double full = old.Runner.PieceOf(design).SpeedMs;
             Assert.That(Drives(old, SurfaceKind.Sand, 0, 0.5, design), Is.EqualTo(full * 0.7).Within(1e-6), design);

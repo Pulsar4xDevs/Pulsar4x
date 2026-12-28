@@ -16,6 +16,7 @@ namespace Pulsar4X.Tests;
 /// Size, 1000 at level 0, and their minimum was 1000 too, so the slider was pinned. The minimum is now 500.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class FactoryMinSizeTests
 {
     static readonly string[] Templates =

@@ -15,7 +15,7 @@ namespace Pulsar4X.Client.Host;
 internal static class TestGroundWar
 {
     const string EnemyName = "Test enemy";
-    static readonly Dictionary<string, int> _army = new() { ["rifle-section"] = 6, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 2, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _army = new() { ["rifle-section"] = 6, ["tank-squad"] = 4, ["supply-column"] = 1 };
 
     /// <summary>Sends an army against the largest of the player's colonies that can be reached; what came of it, in words.</summary>
     internal static string Start(Game game, Entity player)

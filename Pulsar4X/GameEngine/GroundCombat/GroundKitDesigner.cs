@@ -14,7 +14,7 @@ using Pulsar4X.Technology;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// The designer of ground weapons and vehicle engines: a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
+/// The designer of ground weapons, and of the engines that were designed before they were adjusted on the unit (<see cref="GroundFittings"/>): a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
 /// gun with its rounds and their ammunition, of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
 /// those are never changed again.
 /// </summary>
@@ -75,7 +75,7 @@ public static class GroundKitDesigner
     {
         var facts = new List<GroundStatView>();
         void Add(string name, string value) => facts.Add(new GroundStatView("Facts", name, value));
-        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle or gun carriage");
+        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
         Add("Weight", $"{part.MassKg:#,0.##} kg");
         if (part.Kind == GroundComponentKind.Engine)
         {
@@ -90,10 +90,19 @@ public static class GroundKitDesigner
         }
         else
         {
-            Add("Aimed rate of fire", $"{part.RoundsPerBeat / data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.BeatMinutes:0.##} a minute");
-            Add("Range", part.Indirect ? $"{part.MinRangeM:#,0} to {part.RangeM:#,0} m over hills, {part.DirectRangeM:#,0} m straight" : $"{part.RangeM:#,0} m");
-            Add("Spread", $"{part.SpreadMrad:0.0} mrad" + (part.MovingSpreadMrad > 0 ? $", {part.MovingSpreadMrad:0.0} on the move" : ""));
-            if (!part.Indirect && rounds.TryGetValue(part.Round, out var first))
+            if (part.AirToAirRangeM > 0 || part.AirRangeM > 0)
+            {
+                Add("At aircraft", part.AirToAirRangeM > 0 ? $"from an aircraft, to {part.AirToAirRangeM:#,0} m" : $"to {part.AirRangeM:#,0} m");
+                Add("Rounds at each aircraft", part.AirRounds.ToString() + (part.AirHitChance > 0 ? $", {100 * part.AirHitChance:0} % of them hit" : ""));
+                Add("Drives attackers off", $"{100 * part.AirDeterrence:0} % of the time");
+            }
+            if (part.RangeM > 0)
+                Add("Aimed rate of fire", $"{part.RoundsPerBeat / data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.BeatMinutes:0.##} a minute");
+            if (part.RangeM > 0)
+                Add("Range", part.Indirect && part.DirectRangeM <= 0 ? $"{part.RangeM:#,0} m, some {part.ScatterM:0} m off" : part.Indirect ? $"{part.MinRangeM:#,0} to {part.RangeM:#,0} m over hills, {part.DirectRangeM:#,0} m straight" : $"{part.RangeM:#,0} m");
+            if (part.SpreadMrad > 0)
+                Add("Spread", $"{part.SpreadMrad:0.0} mrad" + (part.MovingSpreadMrad > 0 ? $", {part.MovingSpreadMrad:0.0} on the move" : ""));
+            if (!part.Indirect && part.RangeM > 0 && rounds.TryGetValue(part.Round, out var first))
             {
                 // By the rule of battles, for a man of ordinary size who has gone to ground.
                 var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
@@ -101,7 +110,8 @@ public static class GroundKitDesigner
                 Add("Hits a still soldier", string.Join("\n", new[] { 100, 300, 600, part.RangeM }.Where(m => m <= part.RangeM).Distinct()
                     .Select(m => $"{100 * ClashState.HitChance(area, part, first, m, true, false, clash) * first.Pellets / ClashState.PelletsOn(first, area, m):0.0##} % of rounds at {m:0} m")));
             }
-            Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
+            if (part.RangeM > 0)
+                Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
             Add("Rounds", string.Join("\n", part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]).Select(r => r.Beam is { } beam
                 ? $"{r.Name}: {Energy(beam.EnergyJ)}, {beam.SpotRadiusM * 2000:0.#} mm spot" : $"{r.Name}: {Shot(r)} at {r.MuzzleSpeedMs:0} m/s")));
             var bursts = part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id])
@@ -123,52 +133,30 @@ public static class GroundKitDesigner
     internal static List<GroundStatView> Facts(GroundComponentBlueprint part, ModDataStore data) => part.Template == "" ? new() : Facts(part, data.GroundRounds, data.GroundComponents, data);
 
     /// <summary>What was set for a property, brought to what it can be.</summary>
-    static double ValueOf(GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double> values)
+    internal static double ValueOf(GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
     {
-        if (!values.TryGetValue(property.Id, out double value) || !double.IsFinite(value))
+        if (values == null || !values.TryGetValue(property.Id, out double value) || !double.IsFinite(value))
             value = property.Default;
         return property.Toggle ? value != 0 ? 1 : 0
             : property.Options.Count > 0 ? Math.Clamp(Math.Round(value), 0, property.Options.Count - 1)
             : Math.Clamp(value, property.Min, property.Max);
     }
 
-    /// <summary>Whether an engine finds room in each chassis that takes one.</summary>
-    static IEnumerable<GroundStatView> Chassis(GroundComponentBlueprint engine, ModDataStore data, int factionId)
-    {
-        foreach (var hull in data.GroundComponents.Values.Where(c => c.Hull != null && (c.OwnerFactionId ?? factionId) == factionId))
-        {
-            var bays = hull.Hull!.Bays.Where(b => b.Accepts.Contains(engine.Kind)).ToList();
-            if (bays.Count == 0)
-                continue;
-            string fits;
-            try
-            {
-                fits = "fits in the " + GroundPlacer.Place(hull.Hull, new[] { engine })[0].BayId.Replace('-', ' ');
-            }
-            catch (ArgumentException)
-            {
-                fits = "too big for the " + string.Join(" or ", bays.Select(b => FormattableString.Invariant($"{b.Id.Replace('-', ' ')} of {b.SizeM[0]:0.##} x {b.SizeM[1]:0.##} x {b.SizeM[2]:0.##} m")));
-            }
-            yield return new GroundStatView("Chassis", hull.Name, fits);
-        }
-    }
-
     /// <summary>What the player is told about a weapon or engine.</summary>
     internal static GroundKitStats Stats(Game game, int factionId, GroundKitSpec spec)
     {
         var data = game.StartingGameData;
-        if (!data.GroundKitTemplates.TryGetValue(spec.Template, out var template))
+        if (!data.GroundKitTemplates.TryGetValue(spec.Template, out var template) || template.Kind == GroundKitTemplateBlueprint.FittingKind)
             return GroundKitStats.None($"There is no template '{spec.Template}' in the game data.");
         try
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
-            if (kit.Part.Kind == GroundComponentKind.Engine)
-                kit.Stats.AddRange(Chassis(kit.Part, data, factionId));
             return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
+                SizeM = kit.Part.SizeM,
                 Facts = Facts(kit.Part, kit.Rounds.ToDictionary(r => r.UniqueID), kit.Ammunition.ToDictionary(a => a.UniqueID), data),
             };
         }
@@ -182,7 +170,7 @@ public static class GroundKitDesigner
     internal static string? Save(Game game, int factionId, GroundKitSpec spec, out string problem)
     {
         var data = game.StartingGameData;
-        if (!data.GroundKitTemplates.TryGetValue(spec.Template, out var template))
+        if (!data.GroundKitTemplates.TryGetValue(spec.Template, out var template) || template.Kind == GroundKitTemplateBlueprint.FittingKind)
         {
             problem = $"There is no template '{spec.Template}' in the game data.";
             return null;
@@ -237,11 +225,14 @@ public static class GroundKitDesigner
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList());
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
-    /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit.
+    /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
+    /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
+    /// It also gets the stock engines, propellers and exhausts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -249,16 +240,49 @@ public static class GroundKitDesigner
         var data = game.StartingGameData;
         if (data == null || current == null || data.GroundCombatRules.Count == 0)
             return;
+        var before = new Dictionary<string, int>();
         foreach (var (id, template) in current.Data.GroundKitTemplates)
-            data.GroundKitTemplates.TryAdd(id, template);
+        {
+            if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
+                continue;
+            if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
+                before[id] = old.OldPair;
+            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id)))
+                continue;
+            data.GroundKitTemplates[id] = template;
+        }
+        foreach (var design in data.GroundDesigns.Values.Where(d => d.Fittings != null))
+            design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
+        {
+            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion } && GroundFittings.TemplateOf(now, data) != null)
+                data.GroundComponents.TryAdd(id, now);
+            if (now.Superseded && data.GroundComponents.TryGetValue(id, out var older) && older.OwnerFactionId == null)
+                older.Superseded = true;
+            if ((now.Kind == GroundComponentKind.Crew || now.Seats > 0) && data.GroundComponents.TryGetValue(id, out var people) && people.OwnerFactionId == null && people.Kind == now.Kind && !people.SizeM.SequenceEqual(now.SizeM))
+            {
+                foreach (var design in data.GroundDesigns.Values.Where(d => d.Components.Contains(id)))
+                    (design.SizesBefore ??= new()).TryAdd(id, people.SizeM);
+                people.SizeM = now.SizeM;
+            }
+            // Its designs from before there were fittings go on as they were (GroundDesignBlueprint.Fittings).
+            if (now.Fitting != "" && data.GroundKitTemplates.ContainsKey(now.Fitting) && data.GroundComponents.TryGetValue(id, out var old)
+                && old is { OwnerFactionId: null, Fitting: "" } && old.Kind == now.Kind)
+                (old.Fitting, old.Wheels, old.WheelM, old.WheelWideM, old.BladeM) = (now.Fitting, now.Wheels, now.WheelM, now.WheelWideM, now.BladeM);
+            if (now.Blades > 0 && data.GroundComponents.TryGetValue(id, out var rotor) && rotor is { OwnerFactionId: null, Blades: 0 } && rotor.Kind == now.Kind)
+                rotor.Blades = now.Blades;
+            if (now.Techs.Count > 0 && data.GroundComponents.TryGetValue(id, out var known) && known is { OwnerFactionId: null, Techs.Count: 0 } && known.Kind == now.Kind)
+                known.Techs = now.Techs;
             if (now.Template != "" && data.GroundKitTemplates.ContainsKey(now.Template) && data.GroundComponents.TryGetValue(id, out var saved)
                 && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
+        }
+        foreach (var design in data.GroundDesigns.Values)
+            design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }
 
     /// <summary>The formulas of a template with what a player has set.</summary>
-    sealed class Formulas
+    internal sealed class Formulas
     {
         readonly GroundKitTemplateBlueprint _template;
         readonly Dictionary<string, double> _values;
@@ -317,6 +341,8 @@ public static class GroundKitDesigner
             m => m.Groups[1].Value == "Name" ? _name : Value(m.Groups[1].Value).ToString(m.Groups[2].Value, CultureInfo.InvariantCulture));
 
         public T Fill<T>(JObject payload) where T : Blueprint => Fill((JToken)payload).ToObject<T>()!;
+
+        public JToken Filled(JObject payload) => Fill((JToken)payload);
 
         JToken Fill(JToken token) => token switch
         {

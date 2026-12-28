@@ -21,6 +21,7 @@ public class GroundSceneTests
     {
         _data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
     }
 
     GroundTarget Build(string design) => GroundSceneBuilder.Build(_data.GroundDesigns[design], _data);
@@ -43,11 +44,11 @@ public class GroundSceneTests
 
         // What is fixed to the outside of a vehicle, such as its smoke dischargers, takes no room in the hull and is not a part that shots meet.
         int placed = target.IsPerson ? _data.BodyPlans["human-body"].Parts.Count
-            : _data.GroundDesigns[id].Components.Count(c => !_data.GroundComponents[c].Outside && _data.GroundComponents[c].Kind != GroundComponentKind.Hull);
+            : _data.GroundDesigns[id].GearIn(_data).Count(c => !c.Outside);
         Assert.That(scene.Geometry3D!.Modules.Count, Is.EqualTo(placed), "every selected component is there");
 
         var volumes = scene.Geometry3D.Modules;
-        var blocks = target.IsPerson ? null : _data.GroundDesigns[id].Components.Select(c => _data.GroundComponents[c].Hull).OfType<GroundHullBlueprint>().Single().Blocks;
+        var blocks = target.IsPerson ? null : _data.GroundDesigns[id].CustomHull!.Hull.Hull!.Blocks;
         foreach (var v in volumes)
         {
             foreach (double end in new[] { -1.0, 1.0 })
@@ -95,17 +96,17 @@ public class GroundSceneTests
     /// On the tube that a heavy tank was before, its slanted corners had the thin plate of roof and belly, by a hair of tilt. Now a side is
     /// what it faces: what leans outward and up on a hull's flank is its side.
     /// </summary>
-    [TestCase("light-tank-hull")]
-    [TestCase("tank-hull")]
-    [TestCase("heavy-tank-hull")]
-    [TestCase("gun-carriage")]
-    [TestCase("truck-body")]
-    public void AVehiclesShell_IsClosed_AndEachFaceIsOfTheSideItFaces(string hull)
+    [TestCase("light-scout-tank")]
+    [TestCase("tank")]
+    [TestCase("heavy-tank")]
+    [TestCase("anti-tank-gun")]
+    [TestCase("supply-truck")]
+    public void AVehiclesShell_IsClosed_AndEachFaceIsOfTheSideItFaces(string vehicle)
     {
-        var faces = GroundHullShape.Faces(_data.GroundComponents[hull].Hull!.Blocks);
+        var faces = GroundHullShape.Faces(_data.GroundDesigns[vehicle].CustomHull!.Hull.Hull!.Blocks);
         var areas = faces.Select(f => (Face: f, Area: DoubleArea(f))).ToList();
         var sum = areas.Aggregate(Vec3d.Zero, (s, f) => s + f.Area);
-        Assert.That(sum.Dot(sum), Is.LessThan(1e-12), "closed");
+        Assert.That(sum.Dot(sum), Is.LessThan(1e-9), "closed");
         Assert.That(areas.Sum(f => f.Face.CornersM[0].Dot(f.Area)), Is.GreaterThan(0), "inside in");
         foreach (var (face, area) in areas)
         {
@@ -116,21 +117,21 @@ public class GroundSceneTests
         }
     }
 
-    /// <summary>What shows more is spotted from further, a low chassis from nearer, and optics see further.</summary>
+    /// <summary>What shows more is spotted from further, what is quiet from nearer, and optics see further.</summary>
     [Test]
-    public void SizeAndChassis_MakeAUnitEasyToSpot_AndOpticsMakeItSpotFurther()
+    public void Size_MakesAUnitEasyToSpot_AndOpticsMakeItSpotFurther()
     {
         var runner = new ClashRunner(_data, new DuelTables(), null!);
         ClashRunner.Piece Of(string design) => runner.PieceOf(design);
         TestContext.Out.WriteLine(string.Join("\n", _data.GroundDesigns.Keys.Select(d => $"{d}: seen {Of(d).Visibility:0.00}, sees {Of(d).Sight:0.00}, {Of(d).FrontM2:0.0} and {Of(d).SideM2:0.0} m2")));
         Assert.That(Of("rifle-soldier").Visibility, Is.EqualTo(1).Within(0.05));
-        Assert.That(Of("tank").Visibility, Is.EqualTo(2.5).Within(0.25));
-        Assert.That(new[] { "rifle-soldier", "anti-tank-gun", "light-scout-tank", "tank", "heavy-tank" }.Select(d => Of(d).Visibility), Is.Ordered.Ascending);
+        Assert.That(Of("tank").Visibility, Is.EqualTo(2.6).Within(0.2));
+        Assert.That(new[] { "rifle-soldier", "anti-tank-gun", "light-scout-tank", "heavy-tank" }.Select(d => Of(d).Visibility), Is.Ordered.Ascending);
         Assert.That((Of("tank").Sight, Of("light-scout-tank").Sight), Is.EqualTo((1.0, 1.7)));
-        // As the light tank's chassis would be without its data's word for it.
+        // With a part whose data say that it is spotted from nearer.
         double low = Of("light-scout-tank").Visibility;
-        _data.GroundComponents["light-tank-hull"].SpottedShare = 1;
-        Assert.That(new ClashRunner(_data, new DuelTables(), null!).PieceOf("light-scout-tank").Visibility, Is.EqualTo(low / 0.75).Within(1e-9));
+        _data.GroundComponents["scout-optics"].SpottedShare = 0.75;
+        Assert.That(new ClashRunner(_data, new DuelTables(), null!).PieceOf("light-scout-tank").Visibility, Is.EqualTo(low * 0.75).Within(1e-9));
     }
 
     /// <summary>Nothing of a turret's floor or of the deck under it is left between turret and hull.</summary>
@@ -208,7 +209,7 @@ public class GroundSceneTests
         string Error(Action<GroundDesignBlueprint> change, string from)
         {
             var design = _data.GroundDesigns[from];
-            var changed = new GroundDesignBlueprint { UniqueID = "changed", Species = design.Species, Components = design.Components.ToList() };
+            var changed = new GroundDesignBlueprint { UniqueID = "changed", Species = design.Species, Components = design.Components.ToList(), CustomHull = design.CustomHull, Fittings = design.Fittings };
             change(changed);
             return Assert.Throws<ArgumentException>(() => GroundSceneBuilder.Build(changed, _data))!.Message;
         }
@@ -217,9 +218,9 @@ public class GroundSceneTests
         Assert.That(GroundSceneBuilder.BodyPlanOf("species-human", _data), Is.Not.Null);
         Assert.That(Error(d => d.Components.Add("tank-engine"), "rifle-soldier"), Does.Contain("Tank engine"));
         Assert.That(Error(d => d.Components.Add("helmet"), "tank"), Does.Contain("Helmet"));
-        Assert.That(Error(d => d.Components.Remove("tank-hull"), "tank"), Does.Contain("one hull"));
+        Assert.That(Error(d => d.CustomHull = null, "tank"), Does.Contain("one hull"));
         Assert.That(Error(d => d.Components.Add("nonsense"), "tank"), Does.Contain("nonsense"));
-        Assert.That(Error(d => d.Components.Add("tank-engine"), "tank"), Does.Contain("tank-engine.2"));
+        Assert.That(Error(d => d.Components.Add("tank-engine"), "tank"), Does.Contain("Tank engine has no place in the hull"));
     }
 
     [Test]

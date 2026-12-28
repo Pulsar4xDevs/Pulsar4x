@@ -12,6 +12,7 @@ namespace Pulsar4X.Tests;
 /// formats it must keep, plus a check that the client no longer draws the old block sliders.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class DotSliderMathTests
 {
     [TestCase("Master Volume", "Master Volume")]

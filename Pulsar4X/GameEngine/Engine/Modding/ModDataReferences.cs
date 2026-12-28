@@ -144,6 +144,17 @@ namespace Pulsar4X.Modding
                     nameof(ColonyBlueprint.StartingResearchable), data.Techs.ContainsKey);
             }
 
+            // What a ground component is adjusted by, and what research does for it. An unknown one would do nothing, without a word.
+            foreach (var part in data.GroundComponents.Values)
+            {
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Fitting,
+                    nameof(GroundComponentBlueprint.Fitting), data.GroundKitTemplates.ContainsKey);
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Techs.Select(t => t.Tech).ToList(),
+                    nameof(GroundComponentBlueprint.Techs), data.Techs.ContainsKey);
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Techs.Select(t => t.Property).ToList(),
+                    nameof(GroundTechEffectBlueprint.Property), Pulsar4X.GroundCombat.GroundTech.Figures.Contains);
+            }
+
             // An NPC company kit's installations are component designs; its cargo is goods.
             foreach (var kit in data.NpcCompanyKits.Values)
             {

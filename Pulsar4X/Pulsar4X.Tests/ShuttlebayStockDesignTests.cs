@@ -20,6 +20,7 @@ namespace Pulsar4X.Tests;
 /// rocket equation on full tanks, as the ship designer shows it).
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ShuttlebayStockDesignTests
 {
     const string BaseMod = "Pulsar4x";

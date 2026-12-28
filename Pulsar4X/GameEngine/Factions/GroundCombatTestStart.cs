@@ -24,8 +24,8 @@ namespace Pulsar4X.Factions;
 /// the other the day before, so one clash can be played back at once; the next begins <see cref="UntilNextClash"/> after the start, with a
 /// ship of the player's coming up on the battle in low orbit. On the Moon a company of the player's goes into a dome of the enemy's as soon
 /// as the clock runs, to be watched from room to room. The ship in orbit has troops aboard, and a ship of the enemy's flies near it, to be
-/// boarded (<see cref="ShipBoarding"/>). The ship has missiles too, that can be aimed at roofs or at trenches, and in the battle lasers and an artillery that lays
-/// smoke meet, and four sections of the player's ride up to the enemy in armoured carriers. The troops aboard can as well land or drop on Earth, and the guard of the player's colony can go up to the ship
+/// boarded (<see cref="ShipBoarding"/>). The ship has missiles too, that can be aimed at roofs or at trenches, and in the battle four sections of the player's
+/// ride up to the enemy in armoured carriers. The troops aboard can as well land or drop on Earth, and the guard of the player's colony can go up to the ship
 /// (<see cref="Planetfall"/>).
 /// </summary>
 public static class GroundCombatTestStart
@@ -47,20 +47,20 @@ public static class GroundCombatTestStart
     /// <summary>From the beginning of that clash until each side's second army reaches the battle.</summary>
     public static readonly TimeSpan UntilRelief = TimeSpan.FromMinutes(20);
 
-    /// <summary>How far west of the battle the ship starts, degrees of longitude: it comes over when the relief is in the fight and its forward observers see the enemy.</summary>
+    /// <summary>How far west of the battle the ship starts, degrees of longitude: it comes over when the relief is in the fight.</summary>
     public const double LeadDeg = 220;
 
     const double CalibreMm = 100, PlantMassKg = 500_000, SlugsKg = 20_000;
     const string MissileId = "ground-test-missile";
     public const int Missiles = 12;
 
-    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 1, ["guided-missile-team"] = 1, ["troop-carrier-squad"] = 2, ["laser-section"] = 2, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 3, ["smoke-howitzer-battery"] = 1, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _playerCompany = new() { ["assault-section"] = 4, ["rifle-section"] = 3 };
-    static readonly Dictionary<string, int> _playerBoarders = new() { ["assault-section"] = 5, ["rifle-section"] = 1 };
-    static readonly Dictionary<string, int> _playerGuard = new() { ["rifle-section"] = 3, ["anti-tank-gun-team"] = 1 };
+    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 10, ["tank-squad"] = 4, ["troop-carrier-squad"] = 2, ["self-propelled-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 8, ["tank-squad"] = 4, ["self-propelled-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 4, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 3, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerCompany = new() { ["rifle-section"] = 7 };
+    static readonly Dictionary<string, int> _playerBoarders = new() { ["rifle-section"] = 6 };
+    static readonly Dictionary<string, int> _playerGuard = new() { ["rifle-section"] = 4 };
     static readonly Dictionary<string, int> _enemyMarines = new() { ["rifle-section"] = 5 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>

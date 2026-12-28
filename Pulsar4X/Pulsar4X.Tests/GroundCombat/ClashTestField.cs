@@ -40,6 +40,7 @@ sealed class ClashTestField
     public ClashTestField(bool coarse = false)
     {
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", Data);
+        RetiredRoster.AddTo(Data);
         Rules = Data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
         DamageEnginePluginLoader.Shared.RegisterInto(_registry);
         bool full = !coarse && _registry.TryGet(DamageEngineRegistry.DamageSim3DEngineId, out var factory) && factory.Info.Has(DamageCaps.GroundTargets);

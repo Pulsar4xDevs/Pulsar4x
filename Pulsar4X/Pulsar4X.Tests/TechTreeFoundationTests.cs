@@ -12,6 +12,7 @@ namespace Pulsar4X.Tests;
 /// they are OR. Column 1 is a root; a tech's column is the longest chain of parents above it plus one.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class TechTreeFoundationTests
 {
     static readonly string[] Foundations =

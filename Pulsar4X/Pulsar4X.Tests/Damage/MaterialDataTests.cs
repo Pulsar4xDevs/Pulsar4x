@@ -16,6 +16,7 @@ namespace Pulsar4X.Tests.Damage;
 /// profiles, blends mix them by the documented rules, and stainless steel from the data is the default material.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class MaterialDataTests
 {
     static ModDataStore Basemod()

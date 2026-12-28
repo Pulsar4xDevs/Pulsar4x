@@ -46,7 +46,7 @@ internal sealed partial class ClashState
 
     Flight FlightOf(ClashAir air)
     {
-        var members = air.Group.Members.SelectMany(m => Enumerable.Repeat((Piece: _runner.PieceOf(m.DesignId), m.Condition), m.Count)).ToList();
+        var members = air.Group.Members.SelectMany(m => Enumerable.Repeat((Piece: _runner.PieceOf(m.DesignId, air.Group.Techs), m.Condition), m.Count)).ToList();
         var (role, band) = GroundFlight.TaskOf(air.Group.Members.Select(m => m.DesignId), _runner.Data);
         var flight = new Flight { Air = air, Role = role, Band = band, Pieces = members.Select(m => m.Piece).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(), NextBeat = air.ArrivesAtBeat };
         foreach (var (what, count) in air.Group.Ammo)

@@ -16,7 +16,7 @@ public static class GroundTransports
 {
     static IEnumerable<GroupMembers> Living(GroupState g) => g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0);
 
-    static IEnumerable<GroundComponentBlueprint> Parts(GroupMembers m, ModDataStore data) => data.GroundDesigns[m.DesignId].Components.Select(c => data.GroundComponents[c]);
+    static IEnumerable<GroundComponentBlueprint> Parts(GroupMembers m, ModDataStore data) => data.GroundDesigns[m.DesignId].GearIn(data);
 
     static bool IsPerson(GroupMembers m, ModDataStore data) => data.GroundDesigns[m.DesignId].Species != "";
 
@@ -77,7 +77,7 @@ public static class GroundTransports
                     continue;
                 }
                 bool drives = towed || Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine);
-                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(Parts(m, data), false), mounted) : onFoot);
+                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(Parts(m, data), false), mounted, GroundGoing.PressureOf(data.GroundDesigns[m.DesignId].PartsIn(data).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)) : onFoot);
             }
         return movers.Distinct().ToList();
     }

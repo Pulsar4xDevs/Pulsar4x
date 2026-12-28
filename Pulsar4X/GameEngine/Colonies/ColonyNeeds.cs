@@ -352,28 +352,37 @@ namespace Pulsar4X.Colonies
                 return;
             int days = (int)Math.Min(30, Math.Round(elapsed));
             db.LastDay = now;
-            // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
-            // and treatment plants recover it, all inside the day like the farms.
-            WaterSector.SourceDays(colony, days, out double spare);
-            // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
-            AirSeparation.RunDays(colony, days);
-            FarmDays(colony, days);
-
             long people = NavalAcademyCourse.PopulationOf(info);
             double needFood = people * FoodPerPersonPerDay * days;
             double comfort = people * WaterPerPersonPerDay * days;
-            double gotFood = Draw(colony, FoodId, needFood);
-            double gotWater = Draw(colony, WaterId, comfort);
-            // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
-            if (gotWater + 0.5 >= comfort)
-                gotWater += Math.Min(spare, people * (WaterMostPerPerson - WaterPerPersonPerDay) * days);
+            double gotFood = 0;
+            double gotWater = 0;
+            // Day by day, also when the hotloop runs for several (a Background system runs it every 10 days): a colony's
+            // store need only hold a day or two of water when its pumps and treatment plants work every day.
+            for (int day = 0; day < days; day++)
+            {
+                // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
+                // and treatment plants recover it, all inside the day like the farms.
+                WaterSector.SourceDays(colony, 1, out double spare);
+                // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
+                AirSeparation.RunDays(colony, 1);
+                FarmDays(colony, 1);
+
+                gotFood += Draw(colony, FoodId, people * FoodPerPersonPerDay);
+                double dayComfort = people * WaterPerPersonPerDay;
+                double dayWater = Draw(colony, WaterId, dayComfort);
+                // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
+                if (dayWater + 0.5 >= dayComfort)
+                    dayWater += Math.Min(spare, people * (WaterMostPerPerson - WaterPerPersonPerDay));
+                gotWater += dayWater;
+                // Most of the water people use comes back as waste water, on every world.
+                WaterSector.AddWaste(colony, dayWater * WaterSector.DrinkingWasteShare);
+                WaterSector.TreatDays(colony, 1);
+            }
             double perPerson = people > 0 ? gotWater / (people * (double)days) : WaterPerPersonPerDay;
             db.WaterPerPerson = perPerson;
             db.MonthWaterKg += gotWater;
             db.MonthPeopleDays += people * (double)days;
-            // Most of the water people use comes back as waste water, on every world.
-            WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
-            WaterSector.TreatDays(colony, days);
             // Scrap and residue above their warehouse cap go to the colony's dumps (industry progression plan §4.2).
             Pulsar4X.Industry.Dumps.RunDay(colony);
             Pulsar4X.GroundCombat.GroundTraining.RunDays(colony, days);

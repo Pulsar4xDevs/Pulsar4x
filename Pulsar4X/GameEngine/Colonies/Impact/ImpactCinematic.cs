@@ -32,7 +32,7 @@ public sealed record CinematicVeil(double OpticalDepth, double DustKg, double So
 /// <summary>
 /// One layout cell's installations as the cinematic draws them: where (surface distance and bearing from the impact point, footprint,
 /// height), what happened to them (DamageSim3D's fate, unchanged) and when, in real seconds after the impact: the first damaging front
-/// arrives at <see cref="DamagedAtS"/>, the front of the cause that destroyed them at <see cref="DestroyedAtS"/> (infinite: never).
+/// arrives at <see cref="DamagedAtS"/> (at the cell's nearest edge), the front of the cause that destroyed them at <see cref="DestroyedAtS"/> (infinite: never).
 /// </summary>
 public sealed record CinematicSite(string Colony, string Name, string Kind, double DistanceM, double BearingDeg, double HalfEastM, double HalfNorthM,
     double HeightM, int Count, int Destroyed, bool Damaged, string Cause, double DamagedAtS, double DestroyedAtS)
@@ -283,23 +283,30 @@ public sealed class ImpactCinematic
         {
             var f = c.Fate;
             double d = f.DistanceM;
+            // A front reaches the cell at its nearest edge, not its middle: a rod that lands on a big hall cuts into it at once.
+            double b = c.BearingDeg * Math.PI / 180;
+            double outEast = Math.Max(0, Math.Abs(d * Math.Sin(b)) - c.HalfEastM), outNorth = Math.Max(0, Math.Abs(d * Math.Cos(b)) - c.HalfNorthM);
+            double near = Math.Sqrt(outEast * outEast + outNorth * outNorth);
             double first = double.PositiveInfinity;
-            if (d <= RimZoneRadiusM)
-                first = Math.Min(first, CraterArrivalS(d));
+            if (near <= RimZoneRadiusM)
+                first = Math.Min(first, CraterArrivalS(near));
             if (f.EjectaM >= DamagingEjectaM)
-                first = Math.Min(first, EjectaArrivalS(d));
+                first = Math.Min(first, EjectaArrivalS(near));
             if (air && f.OverpressurePa >= DS.ImpactEffectConstants.WindowsShatterPa)
-                first = Math.Min(first, BlastArrivalS(d));
+                first = Math.Min(first, BlastArrivalS(near));
             if (f.ThermalJPerM2 >= firstBurn)
-                first = Math.Min(first, ThermalArrivalS(d));
+                first = Math.Min(first, ThermalArrivalS(near));
             if (f.Mercalli >= DamagingMercalli)
-                first = Math.Min(first, SeismicArrivalS(d));
+                first = Math.Min(first, SeismicArrivalS(near));
             double cause = string.IsNullOrEmpty(f.Cause) ? first : ArrivalS(f.Cause, d);
             if (!double.IsFinite(cause))
                 cause = first;
+            double causeReaches = string.IsNullOrEmpty(f.Cause) ? first : ArrivalS(f.Cause, near);
+            if (!double.IsFinite(causeReaches))
+                causeReaches = cause;
             bool damaged = f.Destroyed > 0 || f.HealthAfter < f.HealthBefore;
             double destroyedAt = f.Destroyed > 0 && double.IsFinite(cause) ? cause : double.PositiveInfinity;
-            double damagedAt = damaged ? Math.Min(first, cause) : double.PositiveInfinity;
+            double damagedAt = damaged ? Math.Min(first, causeReaches) : double.PositiveInfinity;
             if (damaged && !double.IsFinite(damagedAt))
                 damagedAt = 0;
             if (f.Destroyed > 0 && !double.IsFinite(destroyedAt))

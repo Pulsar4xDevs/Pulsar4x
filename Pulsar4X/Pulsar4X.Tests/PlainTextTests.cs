@@ -13,6 +13,7 @@ namespace Pulsar4X.Tests;
 /// <see cref="PlainText"/> or <c>ImGui.TextUnformatted</c>. No GUI.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class PlainTextTests
 {
     [Test]

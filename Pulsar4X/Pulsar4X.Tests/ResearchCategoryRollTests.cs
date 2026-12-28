@@ -14,6 +14,7 @@ namespace Pulsar4X.Tests;
 /// root of its tech count, Designs at the mean weight of the others.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ResearchCategoryRollTests
 {
     static Game NewGame()
@@ -26,14 +27,15 @@ public class ResearchCategoryRollTests
 
     static readonly Dictionary<string, int> ExpectedCounts = new()
     {
-        ["tech-category-power-propulsion"] = 27,
-        ["tech-category-power"] = 16,
+        ["tech-category-power-propulsion"] = 31, // + the four Superluminal (Tier 2 warp) techs, 24 Dec 2026
+        ["tech-category-power"] = 17, // + Fusion Power, 24 Dec 2026
         ["tech-category-mining"] = 9,
         ["tech-category-sensors"] = 16, // + six detector techs and Coherent Processing (sensor phases, active sensors), 14 Dec 2026
-        ["tech-category-construction-production"] = 19, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026; + the industry rework, 23 Dec 2026
+        ["tech-category-construction-production"] = 27, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026; + the industry rework, 23 Dec 2026; + Casimir Lattices, 24 Dec 2026; + seven hull section techs, 26 Dec 2026
         ["tech-category-missiles-kinetic-weapons"] = 12, // + launcher drive techs, 13 Dec 2026; + ejectable magazines, 16 Dec 2026
         ["tech-category-biology-genetics"] = 11, // + the infrastructure thermal techs, 20 Dec 2026
         ["tech-category-bureaucracy"] = 5,
+        ["tech-category-defensive-systems"] = 3, // the war armours (steel, ceramic, composite), 27 Dec 2026
     };
 
     [Test]
@@ -42,7 +44,7 @@ public class ResearchCategoryRollTests
         var game = NewGame();
         var counts = game.StartingGameData.Techs.Values.GroupBy(t => t.Category).ToDictionary(g => g.Key, g => g.Count());
         Assert.That(counts.Keys, Is.SubsetOf(game.TechCategories.Keys), "no tech names an undefined category");
-        Assert.That(counts, Is.EquivalentTo(ExpectedCounts), "Designs has no static tech; the weapon categories stay empty");
+        Assert.That(counts, Is.EquivalentTo(ExpectedCounts), "Designs has no static tech; the weapon and ground combat categories stay empty");
         Assert.That(game.TechCategories["tech-category-power-propulsion"].Name, Is.EqualTo("Propulsion"));
         Assert.That(game.TechCategories["tech-category-power"].Name, Is.EqualTo("Power & Energy"));
         Assert.That(game.TechCategories["tech-category-mining"].Name, Is.EqualTo("Mining"));
@@ -59,7 +61,7 @@ public class ResearchCategoryRollTests
             Assert.That(weights[id], Is.EqualTo(Math.Sqrt(count)).Within(1e-12), id);
         Assert.That(weights[CommanderFactory.DesignsTechCategory],
             Is.EqualTo(ExpectedCounts.Values.Average(c => Math.Sqrt(c))).Within(1e-12));
-        foreach (var empty in new[] { "tech-category-energy-weapons", "tech-category-ground-combat", "tech-category-defensive-systems" })
+        foreach (var empty in new[] { "tech-category-energy-weapons", "tech-category-ground-combat" })
         {
             Assert.That(game.TechCategories.ContainsKey(empty), Is.True, empty + " stays defined");
             Assert.That(weights.ContainsKey(empty), Is.False, empty + " is not rolled");

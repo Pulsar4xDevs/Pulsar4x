@@ -107,6 +107,8 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public Pulsar4X.Api.AttackProfile BattleProfile { get; internal set; }
         /// <summary>Its retro burn above the air has started.</summary>
         [JsonProperty] public bool Braking { get; internal set; }
+        /// <summary>Its brake is done: from then on only the terminal reserve corrects its aim, and it does not brake again.</summary>
+        [JsonProperty] public bool BrakeDone { get; internal set; }
         /// <summary>How far from the colony its path came down at the last check, m (where it strikes: the spread of its hits).</summary>
         [JsonProperty] public double GroundMissM { get; internal set; }
         /// <summary>The next time it checks its path and corrects it.</summary>
@@ -171,6 +173,7 @@ namespace Pulsar4X.Weapons
             AimSlotId = db.AimSlotId;
             BattleProfile = db.BattleProfile;
             Braking = db.Braking;
+            BrakeDone = db.BrakeDone;
             GroundMissM = db.GroundMissM;
             NextCourseCheck = db.NextCourseCheck;
             AirBrakeToMs = db.AirBrakeToMs;

@@ -1464,7 +1464,7 @@ namespace Pulsar4X.Client
 
         internal void DisplayComponents()
         {
-            DisplayHelpers.Header("Current Design");
+            DisplayHelpers.Header("Current Design", "Drag a part by its name to change the order; the line shows where it goes.");
 
             if(SelectedComponents.Count == 0)
             {
@@ -1563,19 +1563,19 @@ namespace Pulsar4X.Client
 
         internal void DisplayComponentsTable()
         {
-            if(ImGui.BeginTable("CurrentShipDesignTable", 6, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable))
+            // Not the id it had with the buttons last: ImGui keeps a player's column widths by id and column number.
+            if(ImGui.BeginTable("CurrentShipDesignParts", 6, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable))
             {
                 var style = ImGui.GetStyle();
-                float actionBtn = ImGui.CalcTextSize("^").X + style.FramePadding.X * 2f;
+                float button = ImGui.CalcTextSize("+").X + style.FramePadding.X * 2f;
                 ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.None, 0.30f);
-                // Wide enough for a three-digit count and its + and - buttons, so they are never cut off (phase 0 review).
+                // Wide enough for a three-digit count and its + and - buttons, so they are never cut off (phase 0 review). ImGui adds the cell padding itself.
                 ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed,
-                    ImGui.CalcTextSize("999").X + 2 * actionBtn + 2 * style.ItemSpacing.X + 2 * style.CellPadding.X);
+                    ImGui.CalcTextSize("999").X + 2 * button + 2 * style.ItemSpacing.X);
+                ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, button);
                 ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Volume", ImGuiTableColumnFlags.None, 0.14f);
                 ImGui.TableSetupColumn("Crew", ImGuiTableColumnFlags.None, 0.10f);
-                ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed,
-                    ShipDesignUi.ActionsColumnWidth(actionBtn, style.ItemSpacing.X, style.CellPadding.X));
                 ImGui.TableHeadersRow();
 
                 int selectedItem = -1;
@@ -1674,6 +1674,16 @@ namespace Pulsar4X.Client
                         ImGui.SetTooltip(DesignerModifierStep.Tooltip);
 
                     ImGui.TableNextColumn();
+                    if (ImGui.SmallButton("x##" + i)) //todo: imagebutton
+                    {
+                        SelectedComponents.RemoveAt(i);
+                        MarkEdited();
+                    }
+                    DesignerUiHooks.Item("row-remove:" + i);
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Takes all of them out");
+
+                    ImGui.TableNextColumn();
                     ImGui.Text(Stringify.Mass(design.MassPerUnit * (long)number));
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(Stringify.Mass(design.MassPerUnit) + " each");
@@ -1685,45 +1695,6 @@ namespace Pulsar4X.Client
                     ImGui.Text((design.CrewReq * number).ToString(Styles.IntFormat));
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip(design.CrewReq.ToString(Styles.IntFormat) + " each");
-
-                    ImGui.TableNextColumn();
-                    if (ImGui.SmallButton("x##" + i)) //todo: imagebutton
-                    {
-                        SelectedComponents.RemoveAt(i);
-                        MarkEdited();
-                    }
-
-                    if (i > 0)
-                    {
-                        ImGui.SameLine();
-                        if (ImGui.SmallButton("^##" + i)) //todo: imagebutton
-                        {
-                            // Shift jumps to the top; it is not the +/- 10x step used on the count buttons.
-                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: true, toEnd: io.KeyShift))
-                            {
-                                _listReordered = true;
-                                MarkEdited();
-                            }
-                        }
-                        DesignerUiHooks.Item("row-up:" + i);
-                        if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
-                    }
-                    if (i < SelectedComponents.Count - 1)
-                    {
-                        ImGui.SameLine();
-                        if (ImGui.SmallButton("v##" + i)) //todo: imagebutton
-                        {
-                            if (ShipDesignUi.MoveRow(SelectedComponents, i, up: false, toEnd: io.KeyShift))
-                            {
-                                _listReordered = true;
-                                MarkEdited();
-                            }
-                        }
-                        DesignerUiHooks.Item("row-down:" + i);
-                        if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip(ShipDesignUi.MoveRowTooltip);
-                    }
                 }
 
                 ImGui.EndTable();

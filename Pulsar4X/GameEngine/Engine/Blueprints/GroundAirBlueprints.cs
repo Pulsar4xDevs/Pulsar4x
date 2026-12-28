@@ -15,6 +15,14 @@ namespace Pulsar4X.Blueprints
         Thrusters,
     }
 
+    /// <summary>What an engine pushes a winged aircraft with.</summary>
+    public enum GroundPropulsionKind
+    {
+        None,
+        Propeller,
+        JetExhaust,
+    }
+
     /// <summary>
     /// Air groups (<see cref="Pulsar4X.GroundCombat.AirfieldDB"/>): when they fly, how they attack, and what guns and missiles on the ground
     /// do about it. How far and with what an aircraft flies is <see cref="Pulsar4X.GroundCombat.GroundFlight"/>.

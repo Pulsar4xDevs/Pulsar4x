@@ -69,6 +69,7 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 | `ClimbSlowdown` | 3.5 | 7 | 5 | 4 | 2 | 6 |
 
 - **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
+- **Soft ground** slows a vehicle that presses hard on it, and one with wide tracks less ([ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit)).
 - **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
 - **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
   running gear is lost keeps its kind and slows the group down as before.
@@ -208,8 +209,8 @@ sights, and the unit designer says what an item or a round does.
 It lays none where there is more than `EnoughSmoke` (60) already, and no screen with friends within `Strike.DangerCloseM` of the enemy. Nor does it hide an enemy whom its side outguns: one that loses `OutgunnedAt` (2)
 times the share of its group to the side's direct fire that it could take from those who advance. Then the guns want to see it. Otherwise it fires high explosive.
 
-**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The infantry of the game data has the grenades (riflemen, machine gunners,
-assault and laser troopers), and all three tanks and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
+**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The riflemen of the game data have the grenades,
+and the tank and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
 
 - is pulling back, in good order or not; the smoke stays between it and the enemy; or
 - is pinned or shaken in the open, with nothing dug and less than `OpenCover` of cover; or
@@ -226,11 +227,38 @@ charges it was 45 times: whoever was pinned hid until he could go on. Going roun
 A group of several designs moves as fast as its slowest [on that ground](#going-over-the-ground). An enemy aims at one of the designs in it, by what its round is worth against that
 one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
 people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
-`ResupplyWithinM`. It does not go to others: only groups without guns do.
+`ResupplyWithinM`. Nobody goes to others with supplies: those who are short [come for them](#supplies-in-a-clash).
+
+## Supplies in a clash
+
+Groups without guns (supply columns, medics, mechanics, emptied troop trucks) keep out of the fire, and those who are short of ammunition go back to the trucks. The code is
+`ClashState.KeepBack` and `PlanTrips`, the numbers are `Clash.Supply`.
+
+**Where trucks stay.** Behind means towards the edge of the map that their army came from.
+
+- `BehindLineM` (600 m) behind the rearmost group of their army's fighting line. Artillery, anti-aircraft guns, groups that are shaken, running or cannot move, and groups away for
+  ammunition are not part of the line.
+- `ReachMarginM` (200 m) beyond the range of every known enemy who could see them there. One behind a hill or a wood counts only up to `ContactM` (800 m). If the place straight behind
+  the line is not safe, they look further back and up to 400 m to each side.
+- Never nearer to the objective than 1000 m (`ContactM` and the margin) until an attack has taken it.
+- They go back when the line does, when an enemy comes into reach, and at least `FallBackM` (500 m) when they are fired on, but not off the map. If nowhere is safe, they take the place that is
+  least within the enemy's reach.
+- They follow a line that has gone on by `MoveUpM` (400 m), after `MoveUpQuietBeats` (6) beats without fire or falling back, and when nobody is on the way to them. Only those with supplies do.
+
+**Who goes back to them.** A group with less than `ResupplyBelow` (40 %) of all its ammunition, by weight, and no supplies of its own. A tank that is only out of one kind of shell stays.
+
+- It goes to the nearest truck with something for it, tops up within `ResupplyWithinM` (100 m), and returns: an attacker to its task, a defender to its post. A trip goes on until it has ammunition,
+  runs, or no truck has any left.
+- A gun in the rear may have the truck in front of it or beside it. It goes there, as that place is safe, and the log says so instead of "falls back".
+- No more than a third of a side's fighting groups (`MostAwayShare`) are away at once, those with least left first. One always may go.
+- Nobody sets out who is pinned, running, broken or leaving, or whose way leads past an enemy: within `ContactM` of him and to less than half the distance.
+- The others do not wait for those who are away.
+
+Trucks and groups with supplies still give to whoever is beside them and has less than 40 % of any one round.
 
 ## Transports
 
-A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and a troop truck, 10 seats each, in
+A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and 10 seats, in
 groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `Ride` and `BailOut` what comes of it, and the numbers are in `Clash.Transport`.
 
 - **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides.
@@ -253,7 +281,7 @@ A clash without transports has the same chances as before there were any.
 
 A gun has the round it is made for and others it `AlsoFires`. An ammunition component says which round it holds. A design can have several
 guns; one marked `Secondary` can be lost without the vehicle counting as disarmed. In each beat, each kind of gun of a group picks its
-target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and trucks bring what is short.
+target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and [trucks](#supplies-in-a-clash) have more of them.
 
 The tank carries, for its 75 mm gun, 30 sabot, 15 high-explosive and 15 fragmentation shells, and 1200 rounds for a machine gun beside it:
 
@@ -349,7 +377,7 @@ These are first values, set by trying them out. What was learnt on the way:
 - **A sabot that beats the front as easily as the side ends flanking.** At 1100 m/s it did, and C1's flanking fell to a third.
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
-  digging in then helps little. The test uses lines within each other's arc, and no trucks, which leave their holes to bring ammunition.
+  digging in then helps little. The test uses lines within each other's arc, and no trucks.
 
 ## Known limits
 

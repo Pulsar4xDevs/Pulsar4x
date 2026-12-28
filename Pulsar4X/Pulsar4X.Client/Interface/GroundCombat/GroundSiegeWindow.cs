@@ -540,7 +540,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         var view = player.View;
         float at = (float)player.At;
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.SliderFloat("##siege-time", ref at, 0, Math.Max(1, view.Beats), "", ImGuiSliderFlags.NoInput))
+        if (DotSlider.SliderFloat("##siege-time", ref at, 0, Math.Max(1, view.Beats), "", ImGuiSliderFlags.NoInput))
             player.Seek(Math.Round(at));
         if (Kit.IconButton("##siege-back", Kit.Glyph.ChevronLeft, "Back a beat", size: 30, enabled: player.At > 0))
             player.Step(-1);

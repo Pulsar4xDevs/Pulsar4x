@@ -9,6 +9,7 @@ namespace Pulsar4X.Tests;
 /// nickel ore that brings cobalt up as a by-product, while the mantle and seabed mines offered Cobalt itself.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class MineTemplateCobaltTests
 {
     static readonly string[] MinesWithMineralChoice = { "dedicated-mine", "mantle-mine", "seabed-mine" };
