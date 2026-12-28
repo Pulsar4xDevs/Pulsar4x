@@ -423,7 +423,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (column >= 0 && column < map.Columns && row >= 0 && row < map.Rows)
             {
                 int cell = row * map.Columns + column;
-                PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{map.Ground[cell]}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
+                PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{(map.WayAt(cell) is var way && way != GroundWay.None ? way.ToString() : map.Ground[cell] == Pulsar4X.Api.Surfaces.SurfaceKind.Ocean ? "Water" : map.Ground[cell].ToString())}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
                     + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : "")
                     + (smoke != null && smoke.Cells.ToList().IndexOf(cell) is >= 0 and var there ? $"\nsmoke {smoke.Levels[there]} %: it hides who is in it or behind it, and lasers lose power in it"
                         + (smoke.BlocksThermal is { } heat && heat[there] > 0 ? $"\n{heat[there]} % hides from thermal sights too" : "") : ""));
