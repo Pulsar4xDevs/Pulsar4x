@@ -13,7 +13,15 @@ namespace Pulsar4X.Api;
 /// <param name="Seats">Seats in its vehicles that can drive.</param>
 /// <param name="SoldiersAmongVehicles">It has soldiers and vehicles or guns together, so it walks.</param>
 /// <param name="Tow">Its vehicles with an engine, less its vehicles and guns without one.</param>
-public readonly record struct GroundMarchGroup(int Id, int OnFoot, int Seats, bool SoldiersAmongVehicles, int Tow);
+public readonly record struct GroundMarchGroup(int Id, int OnFoot, int Seats, bool SoldiersAmongVehicles, int Tow)
+{
+    /// <summary>The seats that those on foot need beyond one each: power armour takes several.</summary>
+    public int ExtraSeats { get; init; }
+    /// <summary>How much faster (above 0) or slower than soldiers its people go when they walk: 0.2 for a fifth faster.</summary>
+    public double ExtraPace { get; init; }
+    /// <summary>The seats that a transport must have for all of it.</summary>
+    public int SeatsNeeded => OnFoot + ExtraSeats;
+}
 
 /// <summary>
 /// Who rides in what on the march, and how fast an army goes along the map. The engine works it out for armies
@@ -31,13 +39,13 @@ public static class GroundMarch
         var left = groups.OrderBy(g => g.Id).Where(g => g.Seats > 0).ToList();
         if (left.Count == 0)
             return pairs;
-        foreach (var g in groups.Where(g => g.OnFoot > 0).OrderByDescending(g => g.OnFoot).ThenBy(g => g.Id))
+        foreach (var g in groups.Where(g => g.OnFoot > 0).OrderByDescending(g => g.SeatsNeeded).ThenBy(g => g.Id))
         {
-            int transport = left.FindIndex(t => t.Seats >= g.OnFoot && (can == null || can(g.Id, t.Id)));
+            int transport = left.FindIndex(t => t.Seats >= g.SeatsNeeded && (can == null || can(g.Id, t.Id)));
             if (transport < 0)
                 continue;
             pairs[g.Id] = left[transport].Id;
-            left[transport] = left[transport] with { Seats = left[transport].Seats - g.OnFoot };
+            left[transport] = left[transport] with { Seats = left[transport].Seats - g.SeatsNeeded };
         }
         return pairs;
     }
@@ -67,7 +75,16 @@ public static class GroundMarch
 
     /// <summary>How fast an army marches: it keeps together, so all ride or all go at the pace of those who walk.</summary>
     public static double KmPerDay(IReadOnlyCollection<GroundMarchGroup> groups, double marchKmPerDay, double mountedMarchKmPerDay)
-        => mountedMarchKmPerDay > 0 && AllRide(groups) ? mountedMarchKmPerDay : marchKmPerDay;
+    {
+        if (mountedMarchKmPerDay > 0 && AllRide(groups))
+            return mountedMarchKmPerDay;
+        var riding = Pairs(groups);
+        var walks = groups.Where(g => (g.OnFoot > 0 || g.SoldiersAmongVehicles) && !riding.ContainsKey(g.Id)).Select(g => g.ExtraPace).ToList();
+        // Guns that nobody tows are dragged at the pace of soldiers.
+        if (walks.Count == 0 || groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
+            walks.Add(0);
+        return marchKmPerDay * (1 + walks.Min());
+    }
 
     /// <summary>
     /// The groups of an army made of so many of each group design, by id, as they are when it is raised: each at full strength, numbered in the
@@ -90,6 +107,10 @@ public static class GroundMarch
         bool soldiers = members.Count > 0 && members.All(m => m.Design!.Species != ""), vehicles = members.Any(m => m.Design!.Species == "");
         return new GroundMarchGroup(id, soldiers ? members.Sum(m => m.Value) : 0, members.Sum(m => m.Value * m.Design!.Seats),
             !soldiers && vehicles && members.Any(m => m.Design!.Species != ""),
-            members.Where(m => m.Design!.Species == "").Sum(m => m.Design!.HasEngine ? m.Value : -m.Value));
+            members.Where(m => m.Design!.Species == "").Sum(m => m.Design!.HasEngine ? m.Value : -m.Value))
+        {
+            ExtraSeats = soldiers ? members.Sum(m => m.Value * (Math.Max(1, m.Design!.SeatsTaken) - 1)) : 0,
+            ExtraPace = members.Where(m => m.Design!.Species != "").Select(m => m.Design!.MarchShare).DefaultIfEmpty(1).Min() - 1,
+        };
     }
 }

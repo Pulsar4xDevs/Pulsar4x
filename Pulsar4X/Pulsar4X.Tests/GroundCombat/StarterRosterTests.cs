@@ -26,7 +26,7 @@ public class StarterRosterTests
     public void TheRoster_IsAHandful_ThatCoversEveryRole()
     {
         Assert.That(_data.GroundDesigns.Keys, Is.EquivalentTo(new[] { "rifle-soldier", "supply-truck", "troop-carrier", "tank", "self-propelled-howitzer", "anti-air-vehicle", "fighter-jet", "attack-jet",
-            "patrol-boat", "gunboat", "landing-ship", "hovercraft", "amphibious-carrier" }));
+            "patrol-boat", "gunboat", "landing-ship", "hovercraft", "amphibious-carrier", "light-exoskeleton", "sealed-power-armour" }));
         Assert.That(_data.GroundDesigns.Values.Select(d => d.Name), Is.All.StartsWith("Basic "));
         List<GroundComponentBlueprint> Of(string id) => _data.GroundDesigns[id].PartsIn(_data).ToList();
         Assert.That(Of("supply-truck").Sum(ClashRunner.SuppliesOf), Is.GreaterThan(0));

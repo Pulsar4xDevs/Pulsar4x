@@ -205,6 +205,9 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
 
     static Vector3 V(Vec3d v) => new((float)v.X, (float)v.Y, (float)v.Z);
 
+    /// <summary>The half of the pilot of power armour that the cutaway leaves: 1 for the left, -1 for the right, and 0 for none, when it is not cut from the side.</summary>
+    float PilotHalf(GroundDesignPreview shown) => shown.Powered && Looks == Look.Cutaway ? -CutPlane(shown).Normal.Y : 0;
+
     /// <summary>The replay that is drawn: the shot's, or one in which nothing happens.</summary>
     DamageReplay Drawn(GroundDesignPreview shown)
     {
@@ -212,9 +215,10 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         var model = replay?.Model ?? shown.Model;
         var gone = Looks == Look.Cutaway && CutPlane(shown) is var cut ? shown.Gear.Where(g => OnTheOutside(shown, g) is { Propulsion: GroundPropulsionKind.None } && Plane.DotCoordinate(cut, V((g.Min + g.Max) * 0.5)) > 0).Select(g => g.SlotId).ToHashSet() : new();
         bool dressed = Dressed(shown);
-        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _dressed != dressed || _gone != string.Join(' ', gone))
+        string seen = string.Join(' ', gone) + PilotHalf(shown);
+        if (_drawn == null || !ReferenceEquals(_bare, model) || _bareGear != _gear || _dressed != dressed || _gone != seen)
         {
-            (_bare, _bareGear, _dressed, _gone) = (model, _gear, dressed, string.Join(' ', gone));
+            (_bare, _bareGear, _dressed, _gone) = (model, _gear, dressed, seen);
             (_figures, _oldFigures) = (_oldFigures, _figures);
             _figures.Clear();
             _seen.Clear();
@@ -225,7 +229,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             {
                 Category = role switch
                 {
-                    GroundPartRole.Crew => "Bridge", GroundPartRole.Vital => "Weapon", GroundPartRole.WeaponArm => "Sensor",
+                    GroundPartRole.Crew => "Bridge", GroundPartRole.Power => "Other", GroundPartRole.Vital => "Weapon", GroundPartRole.WeaponArm => "Sensor",
                     GroundPartRole.Mobility => shown.Target.IsPerson ? "FuelTank" : "Other", _ => "Cargo",
                 },
             });
@@ -296,12 +300,20 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             static Vector3 Lying(Vector3 v) => new(v.Z, v.Y, v.X);
             if (_dressed)
             {
-                var (soldier, inHand) = GroundModel3D.MakeInfantry(LookOf(shown), ShapeOf(shown.Weapon) is { Carried: true } shape ? shape : null, _personM);
+                var inHands = ShapeOf(shown.Weapon) is { Carried: true } shape ? shape : null;
+                GroundModel3D soldier;
+                GroundModel3D? inHand, onMount = null;
+                if (shown.Powered)
+                    (soldier, inHand, onMount) = GroundModel3D.MakePowerArmour(LookOf(shown), PoweredLookOf(shown), inHands, ShapeOf(shown.Mounted), _personM);
+                else
+                    (soldier, inHand) = GroundModel3D.MakeInfantry(LookOf(shown), inHands, _personM);
                 // A weapon that has no figure stays the plain one.
-                gear.RemoveAll(g => g.SlotId != "gear.weapon");
+                gear.RemoveAll(g => g.SlotId is not ("gear.weapon" or "gear.mounted"));
                 Put("gear.exterior.soldier", "gear.exterior.soldier", soldier, Lying, Vector3.Zero, true);
                 if (inHand != null)
                     Put("gear.weapon", "gear.weapon", inHand, Lying, Vector3.Zero);
+                if (onMount != null)
+                    Put("gear.mounted", "gear.mounted", onMount, Lying, Vector3.Zero);
                 foreach (var part in model.Modules)
                     _seen[part.SlotId] = Array.Empty<XRayRenderer.ModuleTri>();
                 return gear;
@@ -309,6 +321,17 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             // The butt of the weapon is where the preview has the middle of it.
             if (gear.FirstOrDefault(g => g.SlotId == "gear.weapon") is { } held && FigureOf(shown.Weapon) is { } weapon)
                 Put("gear.weapon", "gear.weapon", weapon, Lying, new Vector3((float)(held.Min.X + held.Max.X) / 2 - weapon.Muzzle.Z, (float)(held.Min.Y + held.Max.Y) / 2, (float)held.Min.Z + 0.28f));
+            // The pilot stands on the soles in the shell, round the legs that are shot at. Of the figure there is the half that a cut from the side leaves.
+            if (PilotHalf(shown) is not 0 and var half && model.Modules.FirstOrDefault(m => shown.Target.Roles.GetValueOrDefault(m.SlotId) == GroundPartRole.Mobility) is { } leg)
+                Put("gear.pilot", "gear.pilot", GroundModel3D.MakePilot(_personM, half), Lying, new Vector3(0.05f + _personM / 2, 0, (float)(leg.Min.Z + leg.Max.Z) / 2));
+            // The machines of power armour are as large as the blocks that are shot at.
+            foreach (var machine in model.Modules.Where(m => shown.Target.Roles.GetValueOrDefault(m.SlotId) == GroundPartRole.Power))
+            {
+                var size = V(machine.Max - machine.Min);
+                Put(machine.SlotId, "gear." + machine.SlotId, machine.SlotId == GroundPowerArmour.PackSlot ? GroundModel3D.MakePowerPack(size) : GroundModel3D.MakeActuator(size.X, size.Y), Lying, V((machine.Min + machine.Max) * 0.5));
+            }
+            if (gear.FirstOrDefault(g => g.SlotId == "gear.mounted") is { } mount && FigureOf(shown.Mounted) is { } gun)
+                Put("gear.mounted", "gear.mounted", gun, Lying, V((mount.Min + mount.Max) * 0.5) - Lying(gun.Muzzle) / 2);
             return gear;
         }
         foreach (var slot in shown.Target.Scene.Modules!)

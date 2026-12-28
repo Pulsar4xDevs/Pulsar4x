@@ -476,7 +476,7 @@ public sealed partial class GroundDesignViewer
     /// <summary>What there is to be seen of what a soldier wears and carries. Armour is seen where it guards the body in the model that is shot at.</summary>
     SoldierLook LookOf(GroundDesignPreview shown)
     {
-        var worn = shown.Carried.Where(p => p.Kind == GroundComponentKind.WornArmour).SelectMany(p => p.Layers).ToList();
+        var worn = shown.Carried.Where(p => p.Kind is GroundComponentKind.WornArmour or GroundComponentKind.PoweredShell).SelectMany(p => p.Layers).ToList();
         // How high a place on the body is, by the height of a person: also a body plan without areas has it.
         List<GroundLayerBlueprint> Over(double share, HullZone zone) => worn.Where(l => GroundSceneBuilder.Covers(shown.Body!, l, share * shown.Body!.Stations[^1].XM, zone)).ToList();
         double Density(GroundLayerBlueprint l) => _game!.StartingGameData.ParticleMaterials.GetValueOrDefault(l.Material)?.Density ?? 0;
@@ -495,6 +495,17 @@ public sealed partial class GroundDesignViewer
                 { SupplyPoints: > 0 } => SoldierPack.Supplies, { Observer: true } => SoldierPack.Radio, { Charge.Count: > 0 } => SoldierPack.Charges,
                 { MedicalCare: > 0 } => SoldierPack.Medicine, { RepairSkill: > 0 } => SoldierPack.Tools, _ => (SoldierPack?)null,
             }, Kg: F(p.MassKg))).Where(p => p.Kind != null).Select(p => (p.Kind!.Value, p.Kg)).ToList(),
+        };
+    }
+
+    static PoweredLook PoweredLookOf(GroundDesignPreview shown)
+    {
+        var pack = shown.Carried.FirstOrDefault(p => p.Kind == GroundComponentKind.PowerPack);
+        return new PoweredLook
+        {
+            Closed = shown.Carried.Any(p => p.Closed), PackM = pack == null ? new Vector3(0.3f, 0.3f, 0.1f) : new Vector3(F(pack.SizeM[0]), F(pack.SizeM[1]), F(pack.SizeM[2])),
+            ShellMm = F(shown.Carried.Where(p => p.Kind == GroundComponentKind.PoweredShell).SelectMany(p => p.Layers).Select(l => l.ThicknessMm).DefaultIfEmpty(0).Max()),
+            CarriesKg = F(shown.Carried.Sum(p => p.Kind == GroundComponentKind.Actuators ? p.CarriesKg : 0)), Mount = shown.Carried.Any(p => p.Kind == GroundComponentKind.WeaponMount),
         };
     }
 

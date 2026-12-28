@@ -20,6 +20,8 @@ namespace Pulsar4X.Blueprints
         Mobility,
         /// <summary>Can go off and take the vehicle with it.</summary>
         Ammunition,
+        /// <summary>The power pack or the actuators of power armour: it stands still without them, and its pilot is not hurt.</summary>
+        Power,
     }
 
     /// <summary>What a selectable ground component is: which bay takes it and what its loss means.</summary>
@@ -48,6 +50,17 @@ namespace Pulsar4X.Blueprints
         Lift,
         /// <summary>What an engine pushes a winged aircraft with (<see cref="GroundComponentBlueprint.Propulsion"/>).</summary>
         Propulsion,
+        /// <summary>The frame round a person that makes power armour (<see cref="Pulsar4X.GroundCombat.GroundPowerArmour"/>). This and all that follow are for power armour only.</summary>
+        PoweredFrame,
+        PowerPack,
+        /// <summary>What moves the limbs of the frame: how much it carries, and its pace.</summary>
+        Actuators,
+        /// <summary>Armour on the frame, over areas of the body (<see cref="GroundLayerBlueprint.Area"/>).</summary>
+        PoweredShell,
+        /// <summary>Air, seals and cooling for a closed frame.</summary>
+        LifeSupport,
+        /// <summary>Holds a gun that is too large for the hands.</summary>
+        WeaponMount,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -478,11 +491,21 @@ namespace Pulsar4X.Blueprints
         /// <summary>Walker legs only: how many are on this side of the hull, and how high they hold its belly over the ground.</summary>
         public int Legs { get; set; }
         public double LegM { get; set; }
-        /// <summary>Walker legs only: the weight that those of both sides carry, the vehicle with it.</summary>
+        /// <summary>Walker legs: the weight that those of both sides carry, the vehicle with it. Actuators: the same for power armour, without its pilot. Weapon mount: that of its gun.</summary>
         public double CarriesKg { get; set; }
+        /// <summary>Power pack only: the power that it gives.</summary>
+        public double PowerKw { get; set; }
+        /// <summary>A part of power armour only: the power that it needs.</summary>
+        public double NeedsKw { get; set; }
+        /// <summary>Powered frame only: the room between the pilot and the shell.</summary>
+        public double StandoffM { get; set; }
+        /// <summary>Powered frame only: with a shell all round it can keep air in. False: an open exoskeleton.</summary>
+        public bool Closed { get; set; }
+        /// <summary>Powered frame only: the seats of soldiers that one of its unit takes in a transport or aboard a vessel.</summary>
+        public int SeatsTaken { get; set; }
         /// <summary>Running gear only: what it makes of the pull of the engines, against wheels and tracks. Legs lift a part of their load with each step.</summary>
         public double PullShare { get; set; } = 1;
-        /// <summary>Running gear only: the full speed of its vehicle in a fight, against that of wheels and tracks.</summary>
+        /// <summary>Running gear: the full speed of its vehicle in a fight, against that of wheels and tracks. Actuators: the pace in a fight and on the march, against that of soldiers on foot.</summary>
         public double PaceShare { get; set; } = 1;
         /// <summary>
         /// The faction needs this tech, at <see cref="NeedsTechLevel"/> or higher, to have it on a new design (<see cref="Pulsar4X.GroundCombat.GroundTech"/>). Empty: everybody can.

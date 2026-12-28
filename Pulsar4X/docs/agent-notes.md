@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Power armour, a class of ground units between soldiers and vehicles (built, not played)
+
+2026-12-29, branch `feat/power-armour-class`. One person in a powered frame, with a power pack, actuators, shells, a weapon mount and life support; the Basic Light Exoskeleton and the Basic Sealed Power Armour, each with a squad, behind the techs Powered Exoskeletons and Power Armour (3 levels): [power armour](design/ground-combat-tables.md#power-armour), checked by `PowerArmourTests`. A game saved before this has its own mod data and so no power armour. Left out: battle scenes draw a trooper for it, no scenario starts with its techs, and a gun over 25 kg for the heavy mount is the player's own from the Ground Parts designer.
+
 ### Landings under fire (built, not played)
 
 2026-12-29, branch `feat/contested-amphibious-landings`. An army that lands where an enemy holds the shore no longer walks ashore untouched: [landing under fire](design/ground-combat-battle.md#landing-under-fire), checked by `SeaTransportTests.Contested.cs` and `BattleTerrainTests.ACoast_...`. Left out: an army that has got ashore and is beaten there is not taken off again, and landing craft do not turn away from a beach with guns on it. For balance, look first at how easily tank guns sink the unarmoured landing ship.

@@ -91,7 +91,7 @@ public static class GroundDesigner
     }
 
     /// <summary>What a soldier wears or carries; everything else has a size, and a place in a vehicle.</summary>
-    internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && c.SizeM.All(m => m == 0);
+    internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && !GroundPowerArmour.IsPartOf(c) && c.SizeM.All(m => m == 0);
 
     /// <summary>What is wrong with a design, or null when it can be raised and fight.</summary>
     /// <param name="members">Of a group of it; 0 for none.</param>
@@ -108,17 +108,24 @@ public static class GroundDesigner
         if (parts.FirstOrDefault(p => p.Deleted) is { } deleted)
             return data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == deleted.OwnerFactionId && string.Equals(c.Name, deleted.Name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is a newer {deleted.Name}. Take this one off, and put the newer one on." : $"{deleted.Name} was deleted, so a new design cannot have it.";
-        bool person = design.Species != "";
+        bool person = design.Species != "", powered = person && GroundPowerArmour.FrameOf(parts) != null;
         var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
-        if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
+        if (powered)
+        {
+            if (GroundPowerArmour.Problem(parts, GroundSceneBuilder.BodyPlanOf(design.Species, data)) is { } wrongFrame)
+                return wrongFrame;
+        }
+        else if (parts.FirstOrDefault(GroundPowerArmour.IsPartOf) is { } frameless)
+            return person ? $"Power armour needs a powered frame to have {frameless.Name} on." : $"{frameless.Name} is for power armour, not for a vehicle.";
+        else if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)
             return person ? $"A soldier cannot carry {other.Name}." : $"{other.Name} is for a soldier, not for a vehicle.";
         bool cares = parts.Any(p => p.MedicalCare > 0 || p.RepairSkill > 0);
-        if (person && guns.Count == 0 && !cares)
+        if (person && !powered && guns.Count == 0 && !cares)
             return "A soldier needs a weapon, or the gear of a medic or a mechanic.";
-        if (person && guns.Count > 1)
+        if (person && !powered && guns.Count > 1)
             return "A soldier carries one weapon.";
         var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
-        if (person && TooMuch(parts.Where(IsEquipment).ToList(), ExtraAmmoKg(parts, data), raising) is { } tooMuch)
+        if (person && !powered && TooMuch(parts.Where(IsEquipment).ToList(), ExtraAmmoKg(parts, data), raising) is { } tooMuch)
             return tooMuch;
         if (!person)
         {
@@ -315,7 +322,7 @@ public static class GroundDesigner
         void Add(string section, string name, string value) => stats.Add(new GroundStatView(section, name, value));
         var levels = GroundTech.LevelsOf(game, factionId);
         var parts = design.PartsIn(data).Select(p => p.With(levels)).ToList();
-        bool person = design.Species != "";
+        bool person = design.Species != "", powered = person && GroundPowerArmour.FrameOf(parts) != null;
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
 
         // A vehicle without wheels or tracks yet is not on foot for that.
@@ -327,7 +334,14 @@ public static class GroundDesigner
         }
 
         double kg = parts.Sum(p => p.MassKg);
-        Add("Unit", person ? "Carries" : "Weight", Weight(kg));
+        Add("Unit", person && !powered ? "Carries" : "Weight", Weight(kg) + (powered ? ", without its pilot" : ""));
+        if (powered)
+        {
+            Add("Unit", "Actuators carry", $"{Weight(GroundPowerArmour.CarriesKg(parts))}; {Weight(Math.Max(0, GroundPowerArmour.CarriesKg(parts) - kg))} left");
+            Add("Unit", "Power", $"{parts.Sum(p => p.PowerKw):0.#} kW, of which it needs {parts.Sum(p => p.NeedsKw):0.#} kW");
+            Add("Unit", "Air", parts.Any(p => p.Sealed) ? "sealed: it keeps its own air, in a vacuum too" : "not sealed: its pilot breathes the air there is");
+            Add("Unit", "In a transport", $"takes {GroundPowerArmour.SeatsFor(design, data)} seats of soldiers");
+        }
         if (!person)
         {
             Add("Unit", "Crew", parts.Count(p => p.Kind == GroundComponentKind.Crew).ToString());
@@ -392,8 +406,9 @@ public static class GroundDesigner
         }
         else
         {
-            Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
-            CrossCountry(clash.PersonSpeedMs);
+            double pace = ClashRunner.SpeedOf(parts, true, clash);
+            Add("Unit", "Speed in a fight", $"{pace * 3.6:0.0} km/h" + (powered ? $"; it marches at {100 * GroundPowerArmour.PaceOf(parts):0} % of the pace of soldiers" : ""));
+            CrossCountry(pace);
         }
         var worlds = GroundWorlds.For(game, factionId);
         stats.AddRange(GroundWorlds.Stats(worlds.FirstOrDefault(w => w.Id == spec.World) ?? worlds[0], parts, person, data.GroundCombatRules[CoreIds.GroundCombatRules]));
@@ -435,7 +450,7 @@ public static class GroundDesigner
                 : "plain eyes: thin smoke shortens its sight and spoils its aim, thick smoke hides the enemy");
         }
 
-        var layers = parts.SelectMany(p => p.Kind == GroundComponentKind.Hull ? p.Hull!.Layers : p.Kind == GroundComponentKind.WornArmour ? p.Layers : new()).ToList();
+        var layers = parts.SelectMany(p => p.Kind == GroundComponentKind.Hull ? p.Hull!.Layers : p.Kind is GroundComponentKind.WornArmour or GroundComponentKind.PoweredShell or GroundComponentKind.PoweredFrame ? p.Layers : new()).OrderBy(l => l.Area == "" && powered).ToList();
         string Over(Func<GroundLayerBlueprint, bool> covers) => layers.Any(covers) ? string.Join(" + ", layers.Where(covers).Select(l => $"{l.ThicknessMm:0.#} mm {MaterialName(l.Material)}")) : "none";
         if (person && GroundSceneBuilder.BodyPlanOf(design.Species, data) is { Areas.Count: > 0 } body)
         {
@@ -488,8 +503,8 @@ public static class GroundDesigner
         var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
         string carried = items.Count == 0 ? "none" : string.Join(", ", items.GroupBy(i => i.Name).Select(i => i.Count() == 1 ? i.Key : $"{i.Count()} x {i.Key}"));
         Add("Equipment", "Items", carried + (items.Count == 0 ? "" : $"; {Weight(items.Sum(i => i.MassKg))}"));
-        double extraAmmo = person ? ExtraAmmoKg(parts, data) : 0;
-        if (person && raising is { MostItemsOnPerson: > 0 })
+        double extraAmmo = person && !powered ? ExtraAmmoKg(parts, data) : 0;
+        if (person && !powered && raising is { MostItemsOnPerson: > 0 })
             Add("Equipment", "A soldier can carry", $"{raising.MostItemsOnPerson} items and {raising.MostItemKgOnPerson:0.#} kg; {Math.Max(0, raising.MostItemsOnPerson - items.Count)} and {Math.Max(0, raising.MostItemKgOnPerson - items.Sum(i => i.MassKg) - extraAmmo):0.#} kg left"
                 + (extraAmmo > 0 ? $", with {extraAmmo:0.#} kg of extra ammunition" : ""));
         Add("Equipment", "Forward observer", parts.Any(p => p.Observer)
@@ -533,7 +548,9 @@ public static class GroundDesigner
             TestFire(other, design, $"Hits of {other.Name} on it");
         }
         string ammoRoom = "";
-        if (person && raising is { MostItemKgOnPerson: > 0 })
+        if (powered)
+            ammoRoom = $"Its actuators carry {GroundPowerArmour.CarriesKg(parts):0} kg, and it weighs {kg:0} kg.";
+        else if (person && raising is { MostItemKgOnPerson: > 0 })
             ammoRoom = $"Equipment and ammunition beyond the standard load: {items.Sum(i => i.MassKg) + extraAmmo:0.#} of the {raising.MostItemKgOnPerson:0.#} kg a soldier can carry.";
         return new GroundDesignStats(problem, stats, cost.People, cost.KitKg, cost.Goods) 
         {
@@ -593,6 +610,8 @@ public static class GroundDesigner
             if (design.Species == "")
                 return MostInHull;
             var with = parts.Where(p => p.UniqueID != kind.UniqueID).ToList();
+            if (GroundPowerArmour.FrameOf(parts) != null)
+                return Math.Clamp((int)((GroundPowerArmour.CarriesKg(parts) - with.Sum(p => p.MassKg)) / Math.Max(0.01, kind.MassKg)), 0, GroundAmmoPackView.MostShown);
             double items = with.Where(IsEquipment).Sum(p => p.MassKg);
             for (int n = 0; ; n++)
             {
@@ -630,7 +649,7 @@ public static class GroundDesigner
     /// <summary>Where worn armour goes, in words: "Head", "Chest, belly and arms". Empty for anything else, and on a body without areas.</summary>
     internal static string WornOn(GroundComponentBlueprint c, ModDataStore data)
     {
-        var areas = c.Kind == GroundComponentKind.WornArmour ? c.Layers.SelectMany(l => AreasOf(l, data)).Distinct().ToList() : new();
+        var areas = c.Kind is GroundComponentKind.WornArmour or GroundComponentKind.PoweredShell ? c.Layers.SelectMany(l => AreasOf(l, data)).Distinct().ToList() : new();
         if (areas.Count > 0 && data.BodyPlans.Values.Any(b => b.Areas.Count == areas.Count))
             return "Whole body";
         var names = areas.Select((a, i) => i == 0 ? a.Name : a.Name.ToLowerInvariant()).ToList();
@@ -661,7 +680,12 @@ public static class GroundDesigner
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),
-            GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.GroupBy(l => (l.ThicknessMm, l.Material)).Select(g => $"{g.Key.ThicknessMm:0.#} mm {g.Key.Material.Replace('-', ' ')}: "
+            GroundComponentKind.PoweredFrame => $"{(c.Closed ? "a closed frame, which a shell all round and life support seal" : "an open frame, which cannot be sealed")}; {c.StandoffM * 100:0} cm round the pilot; takes {c.SeatsTaken} seats of soldiers in a transport",
+            GroundComponentKind.PowerPack => $"gives {c.PowerKw:0.#} kW, on the back",
+            GroundComponentKind.Actuators => $"carry {c.CarriesKg:0} kg, the armour itself with it, at {100 * c.PaceShare:0} % of the pace of soldiers; need {c.NeedsKw:0.#} kW",
+            GroundComponentKind.LifeSupport => $"air, seals and cooling: it fights in a vacuum and in bad air; needs {c.NeedsKw:0.#} kW, a closed frame and a shell all round",
+            GroundComponentKind.WeaponMount => $"holds a gun of a vehicle of up to {c.CarriesKg:0} kg beside the weapon in the hands",
+            GroundComponentKind.WornArmour or GroundComponentKind.PoweredShell => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.GroupBy(l => (l.ThicknessMm, l.Material)).Select(g => $"{g.Key.ThicknessMm:0.#} mm {g.Key.Material.Replace('-', ' ')}: "
                 + string.Join(", ", g.SelectMany(l => l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area))))),
             GroundComponentKind.Lift => (c.Lift == GroundLiftKind.FanPods ? "a pair of tilting pods; each " : c.Lift == GroundLiftKind.FlappingWings ? "a pair of beating wings; each " : "") + $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
                 + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",

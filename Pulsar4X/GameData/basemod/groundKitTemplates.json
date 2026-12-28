@@ -1698,6 +1698,28 @@
   {
     "Type": "GroundKitTemplate",
     "Payload": {
+      "UniqueID": "fitting-powered-shell",
+      "Name": "Powered shell",
+      "Kind": "Fitting",
+      "Description": "Armour on the frame of power armour.",
+      "Properties": [
+        {"Id": "ThicknessPercent", "Name": "Thickness", "Unit": "%", "Description": "A thicker shell stops more and weighs more. The actuators have to carry it.", "Min": 50, "Max": 200, "Step": 5, "Default": 100,
+          "Gates": [{"Over": 120, "NeedsTech": "tech-power-armour", "NeedsTechLevel": 2}, {"Over": 160, "NeedsTech": "tech-power-armour", "NeedsTechLevel": 3}]}
+      ],
+      "Formulas": {
+        "Share": "ThicknessPercent / 100",
+        "MassKg": "BaseMassKg * Share"
+      },
+      "Stats": [{"Name": "Thickness", "Text": "{ThicknessPercent:0} % of the usual"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "LayerShare": "=Share",
+        "MassKg": "=Round(MassKg, 2)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
       "UniqueID": "fitting-propeller",
       "Name": "Propeller",
       "Kind": "Fitting",

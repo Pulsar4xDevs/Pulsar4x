@@ -68,14 +68,21 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             Parts = target.IsPerson ? new Dictionary<string, GroundComponentBlueprint>() : FittedIn(design, target, data),
             DraftM = target.IsPerson ? 0 : GroundFloating.DraftM(design.PartsIn(data).ToList()),
             Blocks = target.IsPerson ? new List<GroundBlockBlueprint>() : BlocksOf(design, data),
-            Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun)?.UniqueID ?? "" : "",
-            Body = target.IsPerson ? GroundSceneBuilder.BodyPlanOf(design.Species, data) : null,
+            Weapon = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun && GroundDesigner.ForSoldiers(p))?.UniqueID ?? "" : "",
+            Mounted = target.IsPerson ? design.GearIn(data).FirstOrDefault(p => p.Kind == GroundComponentKind.Gun && !GroundDesigner.ForSoldiers(p))?.UniqueID ?? "" : "",
+            Body = target.IsPerson ? GroundSceneBuilder.BodyOf(design, data) : null,
             Carried = target.IsPerson ? design.GearIn(data).ToList() : new List<GroundComponentBlueprint>(),
         };
     }
 
     /// <summary>The weapon that a soldier holds, by its id; empty for none, and for a vehicle, whose weapons are among the parts of its scene.</summary>
     public string Weapon { get; private init; } = "";
+
+    /// <summary>The gun on the mount of power armour, by its id; empty for none.</summary>
+    public string Mounted { get; private init; } = "";
+
+    /// <summary>It is power armour.</summary>
+    public bool Powered => Carried.Any(p => p.Kind == GroundComponentKind.PoweredFrame);
 
     /// <summary>The body plan of a person; null for a vehicle.</summary>
     public BodyPlanBlueprint? Body { get; private init; }
@@ -118,7 +125,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     /// <summary>What each plate is. The layers behind an outer plate are those that a line straight in from its middle goes through.</summary>
     static List<GroundPlateInfo> PlatesOf(ReplayModel3D model, GroundTarget target, GroundDesignBlueprint design, ModDataStore data, bool exact)
     {
-        var body = target.IsPerson ? GroundSceneBuilder.BodyPlanOf(design.Species, data) : null;
+        var body = target.IsPerson ? GroundSceneBuilder.BodyOf(design, data) : null;
         var corners = model.Plates.Select(p => (A: model.Vertices[p.A], B: model.Vertices[p.B], C: model.Vertices[p.C])).ToList();
         // An engine's name for a plate has that of its face in it.
         var open = design.PartsIn(data).Select(c => c.Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).Where(b => b.Open).Select(b => b.Name + " ").ToList();
@@ -445,12 +452,18 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             var near = stations.Where(s => Math.Abs(s.XM - x) < 0.15 * tall).ToList();
             return near.Count > 0 ? near.Max(half) : stations.MinBy(s => Math.Abs(s.XM - x)) is { } nearest ? half(nearest) : 0;
         }
-        if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Gun) is { } weapon)
+        if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Gun && GroundDesigner.ForSoldiers(p)) is { } weapon)
         {
             double length = 0.6 * Math.Cbrt(weapon.MassKg), thick = 0.045 * Math.Cbrt(weapon.MassKg);
             double x = 0.76 * tall, side = -0.5 * Out(x, s => s.HalfWidthM), front = Out(x, s => s.HalfHeightM);
             Add("weapon", weapon.Name, "Other",Solid(SolidForm.Column, new Vec3d(x, side, front + length * 0.3), ahead, length * 0.6, thick, thick * 1.8),
                 Solid(SolidForm.Cylinder, new Vec3d(x + thick * 0.4, side, front + length * 0.8), ahead, length * 0.4, thick * 0.5, thick * 0.5));
+        }
+        if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Gun && !GroundDesigner.ForSoldiers(p)) is { } mounted)
+        {
+            // Over the left shoulder.
+            double x = 0.93 * tall, side = Out(0.8 * tall, s => s.HalfWidthM);
+            Add("mounted", mounted.Name, "Other", Solid(SolidForm.Column, new Vec3d(x, side, mounted.SizeM[0] / 4), ahead, mounted.SizeM[0], mounted.SizeM[1], mounted.SizeM[2]));
         }
         double carried = parts.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg);
         if (carried > 0)

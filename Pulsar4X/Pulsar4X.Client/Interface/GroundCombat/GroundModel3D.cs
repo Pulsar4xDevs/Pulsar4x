@@ -26,7 +26,7 @@ internal sealed partial class GroundModel3D
     bool SeenFromBelow { get; init; }
 
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
-        Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
+        Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), PowerArmour = MakeTrooper(), Observer = MakeSoldier(GroundPaint.Glass),
         MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam(), AntiAirGun = MakeAntiAir(false), AntiAirMissiles = MakeAntiAir(true), Jet = MakeJet(), Fighter = MakeFighter(false), ScoutJet = MakeFighter(true), Rotorcraft = MakeRotorcraft(), Gunship = MakeGunship(),
         PatrolBoat = MakePatrolBoat(), Gunboat = MakeGunboat(), Hovercraft = MakeHovercraft();
 
@@ -220,6 +220,11 @@ internal sealed partial class GroundModel3D
             : soldier.Pole(new(-0.1f, -0.15f, 1.2f), new(0.9f, 0, 1.35f), 0.05f, GroundPaint.Dark);
     }
 
+    /// <summary>A soldier in power armour: larger, with plates, a pack and a gun over the shoulder.</summary>
+    static GroundModel3D MakeTrooper() => new GroundModel3D { Muzzle = new(0.9f, -0.35f, 1.85f), HeightM = 2.1f }.Soldier(Vector3.Zero, 1.12f)
+        .Box(new(-0.3f, -0.5f, 1.3f), new(0.28f, 0.5f, 1.66f), GroundPaint.Metal).Box(new(-0.55f, -0.27f, 0.95f), new(-0.24f, 0.27f, 1.75f), GroundPaint.Dark)
+        .Pole(new(-0.3f, -0.35f, 1.8f), new(0.9f, -0.35f, 1.85f), 0.06f, GroundPaint.Dark);
+
     static GroundModel3D MakeMissileTeam() => new GroundModel3D { Muzzle = new(0.9f, 0, 1.75f), HeightM = 2 }
         .Soldier(new(-0.2f, -0.35f, 0), 0.8f).Soldier(new(-0.9f, 0.5f, 0), 0.8f)
         .Pole(new(0, 0, 0.9f), new(0.6f, 0.5f, 0), 0.05f, GroundPaint.Dark).Pole(new(0, 0, 0.9f), new(0.6f, -0.5f, 0), 0.05f, GroundPaint.Dark).Pole(new(0, 0, 0.9f), new(-0.6f, 0, 0), 0.05f, GroundPaint.Dark)
@@ -263,7 +268,7 @@ internal sealed partial class GroundModel3D
     {
         if (kind is GroundUnitKind.Supply or GroundUnitKind.TroopTruck)
             return new Vector2((figures - 1) / 2f - figure, 0);
-        if (kind != GroundUnitKind.Infantry)
+        if (kind is not (GroundUnitKind.Infantry or GroundUnitKind.PowerArmour))
             return new Vector2(-0.6f * ((figure + 1) / 2) + 0.15f * (figures - 1), (figure % 2 == 0 ? -1 : 1) * ((figure + 1) / 2) * 0.85f);
         int abreast = (figures + 1) / 2, line = figure / abreast, inLine = line == 0 ? abreast : figures - abreast;
         return new Vector2(0.5f - line + 0.5f * GroundRelief.Chance(figure, 5) - 0.25f, figure % abreast - (inLine - 1) / 2f + 0.5f * GroundRelief.Chance(figure, 6) - 0.25f);

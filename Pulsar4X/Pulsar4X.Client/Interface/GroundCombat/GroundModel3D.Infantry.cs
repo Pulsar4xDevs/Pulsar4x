@@ -27,6 +27,10 @@ internal sealed record SoldierLook
     public float PlateMm { get; init; }
     /// <summary>In a suit with air of its own.</summary>
     public bool Sealed { get; init; }
+    /// <summary>In power armour: how much further out the arms, the legs and the weapon are.</summary>
+    public float BulkM { get; init; }
+    /// <summary>What there is on the back before the first pack.</summary>
+    public float PackDeepM { get; init; }
     public bool Glasses { get; init; }
     public int Grenades { get; init; }
     public float AmmunitionKg { get; init; }
@@ -42,6 +46,11 @@ internal sealed partial class GroundModel3D
     /// <summary>How tall the soldier is that the lengths here are for.</summary>
     const float InfantryM = 1.8f;
     const float UpperArmM = 0.29f, ForearmM = 0.27f, LongThighM = 0.43f, LongShinM = 0.42f;
+    /// <summary>The stance: a little turned to the right, with the left shoulder in front, and leaning ahead by a hair.</summary>
+    static readonly Vector3 Hips = new(0, 0, 0.92f), Spine = Vector3.Normalize(new Vector3(0.05f, 0, 1)), ChestLeft = Vector3.Normalize(new Vector3(0.24f, 1, 0)), ChestAhead = Vector3.Normalize(Vector3.Cross(ChestLeft, Spine));
+
+    /// <summary>The limbs of a soldier of the usual height, legs before arms and right before left: what goes on over them is put there.</summary>
+    readonly List<(Vector3 From, Vector3 Joint, Vector3 End, Vector3 Side)> _limbs = new();
 
     /// <summary>A slice through a round body: half as wide and as deep, and how square it is, 2 for an ellipse.</summary>
     readonly record struct Slice(Vector3 At, Vector3 Across, Vector3 Over, float Wide, float Deep, float Square = 2.3f);
@@ -102,9 +111,7 @@ internal sealed partial class GroundModel3D
         var soldier = new GroundModel3D { HeightM = personM, SeenFromBelow = true };
         Vector3 up = Vector3.UnitZ, ahead = Vector3.UnitX, left = Vector3.UnitY;
 
-        // A little turned to the right, with the left shoulder in front, and leaning ahead by a hair.
-        var hips = new Vector3(0, 0, 0.92f);
-        Vector3 spine = Vector3.Normalize(new Vector3(0.05f, 0, 1)), chestLeft = Vector3.Normalize(new Vector3(0.24f, 1, 0)), chestAhead = Vector3.Normalize(Vector3.Cross(chestLeft, spine));
+        Vector3 hips = Hips, spine = Spine, chestLeft = ChestLeft, chestAhead = ChestAhead;
         Vector3 T(float x, float y, float z) => hips + (z - hips.Z) * spine + x * chestAhead + y * chestLeft;
         Slice Ring(float z, float wide, float deep, float x = 0, float square = 2.5f) => new(T(x, 0, z), chestLeft, chestAhead, wide, deep, square);
         // A box on the torso, by its middle, that can be narrower at its top.
@@ -117,9 +124,10 @@ internal sealed partial class GroundModel3D
         // ----- legs -----
         foreach (int side in new[] { -1, 1 })
         {
-            Vector3 hip = T(0, 0.095f * side, 0.92f), ankle = new(side > 0 ? 0.13f : -0.13f, 0.14f * side, 0.1f);
+            Vector3 hip = T(0, (0.095f + 0.35f * look.BulkM) * side, 0.92f), ankle = new(side > 0 ? 0.13f : -0.13f, (0.14f + 0.6f * look.BulkM) * side, 0.1f);
             var toes = Vector3.Normalize(new Vector3(1, 0.22f * side - 0.08f, 0));
             var (knee, foot, square) = Bend(hip, ankle, LongThighM, LongShinM, toes);
+            soldier._limbs.Add((hip, knee, foot, square));
             soldier.Along(cloth, square, (hip + 0.02f * up, 0.093f), (Vector3.Lerp(hip, knee, 0.35f), 0.09f), (Vector3.Lerp(hip, knee, 0.8f), 0.07f), (knee, 0.064f), (Vector3.Lerp(knee, foot, 0.3f), 0.066f), (Vector3.Lerp(knee, foot, 0.7f), 0.056f));
             // The boot: its shaft, the foot and the sole.
             var across = Vector3.Cross(up, toes);
@@ -188,7 +196,7 @@ internal sealed partial class GroundModel3D
                 soldier.Limb(T(0, 0.2f * side, 1.08f), T(0, 0.2f * side, 1.25f), chestAhead, 0.085f, 0.014f, 0.075f, 0.014f, Of(look.Arms));
 
         // ----- what hangs on it -----
-        float chest = plateFront ? front + 1.6f * thick : front;
+        float chest = (plateFront ? front + 1.6f * thick : front) + look.BulkM;
         if (look.AmmunitionKg > 0)
         {
             // Pouches on the belly, more of them for more.
@@ -219,7 +227,7 @@ internal sealed partial class GroundModel3D
         }
 
         // ----- the back -----
-        float behind = rear - (plateBack ? 1.8f * thick : 0), over = 1.44f;
+        float behind = rear - (plateBack ? 1.8f * thick : 0) - look.PackDeepM, over = 1.44f;
         if (look.Sealed)
         {
             // Air and cooling, with a hose to the helmet on each side.
@@ -319,7 +327,8 @@ internal sealed partial class GroundModel3D
                 .Limb(H(0.09f, 0, 1.716f), H(0.165f, 0, 1.7f), left, 0.062f, 0.004f, 0.04f, 0.003f, cloth);
 
         // ----- weapon and arms -----
-        Vector3[] shoulders = { T(0, -0.19f, 1.41f), T(0, 0.19f, 1.41f) }, hands = { T(0.09f, -0.29f, 0.9f), T(0.11f, 0.29f, 0.9f) };
+        float wideM = 0.19f + 0.5f * look.BulkM, upperArm = UpperArmM * (1 + look.BulkM), forearm = ForearmM * (1 + look.BulkM);
+        Vector3[] shoulders = { T(0, -wideM, 1.41f), T(0, wideM, 1.41f) }, hands = { T(0.09f, -0.1f - wideM - look.BulkM, 0.9f), T(0.11f, 0.1f + wideM + look.BulkM, 0.9f) };
         GroundModel3D? held = null;
         if (weapon != null)
         {
@@ -339,7 +348,7 @@ internal sealed partial class GroundModel3D
             float half = weapon.Kind switch { GroundPartForm.Railgun => weapon.GapM / 2 + weapon.BarrelThickM, GroundPartForm.Tube => 0, _ => weapon.BarrelThickM / 2 + 0.01f }, most = weapon.BodyM.X + (level ? -0.05f : MathF.Min(0.3f * weapon.BarrelM, 0.2f));
             Vector3 Under(float x) => W(new(x, 0, (x > weapon.BodyM.X ? axis - half : foot) - 0.025f));
             float at = most;
-            while (at > 0.12f && Vector3.Distance(shoulders[1], Under(at)) > UpperArmM + ForearmM + 0.05f)
+            while (at > 0.12f && Vector3.Distance(shoulders[1], Under(at)) > upperArm + forearm + 0.05f)
                 at -= 0.02f;
             hands[1] = Under(at);
         }
@@ -348,7 +357,8 @@ internal sealed partial class GroundModel3D
             int side = i == 0 ? -1 : 1;
             Vector3 shoulder = shoulders[i], palm = hands[i];
             var wrist = palm - 0.06f * Vector3.Normalize(palm - shoulder);
-            var (elbow, end, square) = Bend(shoulder, wrist, UpperArmM, ForearmM, weapon == null ? new Vector3(-1, 0.3f * side, 0) : new Vector3(-0.25f, 0.75f * side, -1));
+            var (elbow, end, square) = Bend(shoulder, wrist, upperArm, forearm, weapon == null ? new Vector3(-1, 0.3f * side, 0) : new Vector3(-0.25f, 0.75f * side, -1));
+            soldier._limbs.Add((shoulder, elbow, end, square));
             Vector3 Upper(float share) => Vector3.Lerp(shoulder, elbow, share);
             Vector3 Lower(float share) => Vector3.Lerp(elbow, end, share);
             soldier.Along(cloth, square, (Upper(-0.22f), 0.016f), (Upper(-0.18f), 0.041f), (Upper(-0.1f), 0.058f), (Upper(0.03f), 0.065f), (Upper(0.2f), 0.064f), (Upper(0.7f), 0.053f), (elbow, 0.048f), (Lower(0.25f), 0.05f), (Lower(0.9f), 0.037f), (Lower(0.93f), 0.034f));

@@ -202,7 +202,7 @@ public sealed class ClashRunner
     internal static double SpeedOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
     {
         if (person || parts.All(c => c.Kind != GroundComponentKind.Engine))
-            return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
+            return person ? rules.PersonSpeedMs * GroundPowerArmour.PaceOf(parts) : rules.PushedSpeedMs;
         if (GroundFloating.IsBoat(parts))
             return Math.Max(rules.PushedSpeedMs, GroundFloating.SpeedOf(parts, rules));
         return Math.Max(rules.PushedSpeedMs, FullSpeedOf(parts, rules) * Math.Min(1, HauledKg(parts) / parts.Sum(c => c.MassKg)));

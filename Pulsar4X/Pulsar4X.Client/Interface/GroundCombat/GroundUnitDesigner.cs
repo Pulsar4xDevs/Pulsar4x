@@ -44,6 +44,12 @@ internal sealed class GroundUnitDesigner
         (SpeciesPart, _ => false), ("Weapons", Are(GroundPartKind.Gun)), (AmmunitionPart, Are(GroundPartKind.Ammunition)),
         ("Worn Armour", Are(GroundPartKind.WornArmour)), ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor)),
     };
+    static readonly (string Title, Predicate<GroundComponentView> Has)[] _poweredParts =
+    {
+        (SpeciesPart, _ => false), ("Frame", Are(GroundPartKind.PoweredFrame)), ("Power Pack", Are(GroundPartKind.PowerPack)), ("Actuators", Are(GroundPartKind.Actuators)), ("Shell", Are(GroundPartKind.PoweredShell)),
+        ("Weapons", Are(GroundPartKind.Gun)), ("Weapon Mounts", Are(GroundPartKind.WeaponMount)), (AmmunitionPart, Are(GroundPartKind.Ammunition)),
+        ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor, GroundPartKind.LifeSupport)),
+    };
     static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Running Gear", c => Are(GroundPartKind.RunningGear)(c) || Are(GroundPartKind.Propulsion)(c) && c.ForWater)),
         _aircraftParts = InVehicles(("Air Engines", c => Are(GroundPartKind.Engine)(c) && (ForTheAir(c) || c.Drive == GroundDrive.None)), ("Propeller Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c) && c.Drive != GroundDrive.None),
             ("Propellers & Exhausts", c => Are(GroundPartKind.Propulsion)(c) && !c.ForWater), ("Lift", Are(GroundPartKind.Lift)));
@@ -61,6 +67,8 @@ internal sealed class GroundUnitDesigner
     string? _species;
     /// <summary>An aircraft: it is offered wings, rotors, fan pods and thrusters with what pushes it, and no tracks, wheels or legs.</summary>
     bool _flies;
+    /// <summary>Power armour: a person in a powered frame.</summary>
+    bool _powered;
     string _name = "";
     /// <summary>The design that was put on the table last, whose changes stay when it is opened again.</summary>
     string _from = "";
@@ -96,11 +104,13 @@ internal sealed class GroundUnitDesigner
     readonly DesignFilterWidget _filter = new();
 
     bool Soldier => _species != "";
-    (string Title, Predicate<GroundComponentView> Has)[] Categories => Soldier ? _soldierParts : _flies ? _aircraftParts : _vehicleParts;
+    (string Title, Predicate<GroundComponentView> Has)[] Categories => _powered ? _poweredParts : Soldier ? _soldierParts : _flies ? _aircraftParts : _vehicleParts;
 
-    /// <summary>"Soldier", "Vehicle" or "Aircraft". A gun on a carriage is a vehicle too.</summary>
-    internal static string KindOf(GroundDesignView design) => KindOf(design.Species, design.Flies);
-    static string KindOf(string species, bool flies) => species != "" ? "Soldier" : flies ? "Aircraft" : "Vehicle";
+    const string PowerArmour = "Power Armour";
+
+    /// <summary>"Soldier", "Power Armour", "Vehicle" or "Aircraft". A gun on a carriage is a vehicle too.</summary>
+    internal static string KindOf(GroundDesignView design) => KindOf(design.Species, design.Flies, design.PowerArmour);
+    static string KindOf(string species, bool flies, bool powered) => powered ? PowerArmour : species != "" ? "Soldier" : flies ? "Aircraft" : "Vehicle";
 
     /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="group"/> begins a group with a design in it.</summary>
     public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
@@ -255,7 +265,7 @@ internal sealed class GroundUnitDesigner
     void StartFrom(GroundDesignView design, GroundForcesView forces)
     {
         var chassis = forces.Components.Where(c => c.Kind == GroundPartKind.Hull).Select(c => c.Id).ToHashSet();
-        Start(design.Species, design.Flies, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull, forces);
+        Start(design.Species, design.Flies, design.PowerArmour, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull, forces);
         _fittings = design.Fittings.ToDictionary(f => f.Key, f => new Dictionary<string, double>(f.Value));
         _from = design.Id;
         // One's own is overwritten under its name. A stock one is the start of a new design.
@@ -263,11 +273,11 @@ internal sealed class GroundUnitDesigner
     }
 
     void StartNew(string kind, GroundForcesView forces)
-        => Start(kind != "Soldier" ? "" : Soldier ? _species! : forces.Species.FirstOrDefault().Id ?? "", kind == "Aircraft", Array.Empty<string>(), null, forces);
+        => Start(kind is not ("Soldier" or PowerArmour) ? "" : Soldier ? _species! : forces.Species.FirstOrDefault().Id ?? "", kind == "Aircraft", kind == PowerArmour, Array.Empty<string>(), null, forces);
 
-    void Start(string species, bool flies, IEnumerable<string> parts, GroundCustomHullSpec? hull, GroundForcesView forces)
+    void Start(string species, bool flies, bool powered, IEnumerable<string> parts, GroundCustomHullSpec? hull, GroundForcesView forces)
     {
-        (_species, _flies, _parts, _name, _saved, _from, _inspect) = (species, flies, parts.ToList(), "", "", "", "");
+        (_species, _flies, _powered, _parts, _name, _saved, _from, _inspect) = (species, flies, powered, parts.ToList(), "", "", "", "");
         _ammoPicked.Clear();
         _fittings = new();
         if (Soldier)
@@ -400,7 +410,7 @@ internal sealed class GroundUnitDesigner
         ItemDrawn?.Invoke("create-new");
         if (ImGui.BeginPopup("ground-unit-new"))
         {
-            foreach (string kind in new[] { "Soldier", "Vehicle", "Aircraft" })
+            foreach (string kind in new[] { "Soldier", PowerArmour, "Vehicle", "Aircraft" })
             {
                 if (ImGui.MenuItem(kind))
                     StartNew(kind, forces);
@@ -481,7 +491,9 @@ internal sealed class GroundUnitDesigner
             Kit.Wrapped("Put a gun on first: its ammunition is listed here.", Kit.Muted, Kit.SmallPx);
         else if (!found)
             Kit.Wrapped("Nothing of that name.", Kit.Muted, Kit.SmallPx);
-        if (Soldier)
+        if (_powered)
+            Kit.Wrapped("Another part of the same kind takes the place of the one there is. A gun of a vehicle goes on a mount, beside the weapon in the hands.", Kit.Muted, Kit.SmallPx);
+        else if (Soldier)
             Kit.Wrapped("What is put on last goes over the rest. Another weapon takes the place of the one there is.", Kit.Muted, Kit.SmallPx);
 
         bool Matches(string name) => name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase);
@@ -497,11 +509,14 @@ internal sealed class GroundUnitDesigner
 
     static string Mass(double kg) => kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.##} t";
 
+    /// <summary>It is for a soldier, for power armour, or for a vehicle or an aircraft, as what is on the table is.</summary>
+    bool Fits(GroundComponentView c) => _powered ? c.ForPowerArmour : c.ForSoldiers == Soldier && c.Kind < GroundPartKind.PoweredFrame;
+
     /// <summary>What there is in a category for what is on the table; of ammunition, only what its guns fire.</summary>
     IEnumerable<GroundComponentView> OnOffer(Predicate<GroundComponentView> has, GroundForcesView forces)
     {
         var fired = _stats.Ammo.SelectMany(a => a.Packs).Select(p => p.Id).ToHashSet();
-        return forces.Components.Where(c => !c.Deleted && !c.Superseded && c.ForSoldiers == Soldier && has(c) && (!c.ComesWithGun || fired.Contains(c.Id)))
+        return forces.Components.Where(c => !c.Deleted && !c.Superseded && Fits(c) && has(c) && (!c.ComesWithGun || fired.Contains(c.Id)))
             // Armour by where it is worn: one area first, then what covers several.
             .OrderBy(c => c.WornOn.Contains(' ')).ThenBy(c => c.WornOn, StringComparer.Ordinal).ThenBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg);
     }
@@ -523,7 +538,7 @@ internal sealed class GroundUnitDesigner
             return false;
         if (component.ComesWithGun)
             return _stats.Ammo.SelectMany(a => a.Packs).Any(p => p.Id == component.Id && p.Count < p.Most);
-        return component.Kind is not (GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment) || component.SupplyPoints > 0 || !_parts.Contains(component.Id);
+        return component.Kind is not (>= GroundPartKind.PoweredFrame or GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment) || component.SupplyPoints > 0 || !_parts.Contains(component.Id);
     }
 
     void Add(GroundComponentView component, GroundForcesView forces)
@@ -535,7 +550,10 @@ internal sealed class GroundUnitDesigner
         }
         // One weapon in a soldier's hands: another takes its place.
         if (Soldier && component.Kind == GroundPartKind.Gun)
-            _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && c.Kind == GroundPartKind.Gun));
+            _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && c.Kind == GroundPartKind.Gun && c.ForSoldiers == component.ForSoldiers));
+        // So it is with the parts of power armour, and with shells on the same place.
+        if (component.Kind >= GroundPartKind.PoweredFrame)
+            _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && c.Kind == component.Kind && (c.Kind != GroundPartKind.PoweredShell || c.WornOn == component.WornOn)));
         // What a soldier puts on goes over the rest. The first of a track is all of it, as it comes.
         _parts.InsertRange(0, Enumerable.Repeat(component.Id, FittingOf(component, forces) is { PairOnly: true, Standard: var standard } && !_parts.Contains(component.Id) ? standard : 1));
     }
@@ -595,7 +613,7 @@ internal sealed class GroundUnitDesigner
             }
             ItemDrawn?.Invoke("inspect-remove");
         }
-        else if (part.Kind != GroundPartKind.Hull && part.ForSoldiers == Soldier && !part.Deleted)
+        else if (part.Kind != GroundPartKind.Hull && Fits(part) && !part.Deleted)
         {
             if (Kit.Button("+ Add##inspect-add", enabled: CanAdd(part, forces), px: Kit.SmallPx))
                 Add(part, forces);
@@ -798,7 +816,7 @@ internal sealed class GroundUnitDesigner
     /// <summary>What it is made of, how its parts are arranged, and its armour.</summary>
     void Design(GroundForcesView forces)
     {
-        Kit.Label(KindOf(_species!, _flies) + (Soldier ? $", {forces.Species.FirstOrDefault(s => s.Id == _species).Name}" : ""));
+        Kit.Label(KindOf(_species!, _flies, _powered) + (Soldier ? $", {forces.Species.FirstOrDefault(s => s.Id == _species).Name}" : ""));
         if (_hull.On)
         {
             DisplayHelpers.Header("Arrangement", "The parts find their places by themselves, and the armour is wrapped round them.\nPick a part to move it: in the list below, or in the picture.");

@@ -316,6 +316,12 @@
           "Ammunition": { "precision-assembly": 0.05, "iron": 0.95 },
           "Cargo": { "iron": 1 },
           "Sensor": { "precision-assembly": 1 },
+          "PoweredFrame": {"light-structure": 0.7, "precision-assembly": 0.3},
+          "PowerPack": {"precision-assembly": 1},
+          "Actuators": {"precision-assembly": 0.6, "iron": 0.4},
+          "PoweredShell": {"light-structure": 1},
+          "LifeSupport": {"precision-assembly": 1},
+          "WeaponMount": {"precision-assembly": 0.4, "iron": 0.6},
           "Equipment": { "precision-assembly": 1 }
         },
         "BaseDays": 2,
@@ -2863,6 +2869,346 @@
       "Name": "Mixed battalion",
       "Groups": { "supply-column": 2 },
       "Formations": { "rifle-company": 2, "tank-company": 1 }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "exoskeleton-frame",
+      "Name": "Open exoskeleton frame",
+      "Kind": "PoweredFrame",
+      "MassKg": 28,
+      "NeedsTech": "tech-powered-exoskeleton",
+      "StandoffM": 0.03,
+      "SeatsTaken": 2,
+      "Layers": [{"Zones": ["Bow", "Dorsal", "Ventral", "Broadside", "Stern"], "Material": "cloth", "ThicknessMm": 1, "GapMm": 29}]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "armour-frame",
+      "Name": "Closed armour frame",
+      "Kind": "PoweredFrame",
+      "MassKg": 45,
+      "NeedsTech": "tech-power-armour",
+      "StandoffM": 0.05,
+      "Closed": true,
+      "SeatsTaken": 3,
+      "Layers": [{"Zones": ["Bow", "Dorsal", "Ventral", "Broadside", "Stern"], "Material": "cloth", "ThicknessMm": 1, "GapMm": 49}]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "suit-battery",
+      "Name": "Battery pack",
+      "Kind": "PowerPack",
+      "MassKg": 18,
+      "HitPoints": 8,
+      "SizeM": [0.34, 0.28, 0.12],
+      "Material": "aluminium",
+      "PowerKw": 3,
+      "NeedsTech": "tech-powered-exoskeleton"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "suit-heavy-battery",
+      "Name": "Heavy battery pack",
+      "Kind": "PowerPack",
+      "MassKg": 40,
+      "HitPoints": 12,
+      "SizeM": [0.42, 0.32, 0.16],
+      "Material": "aluminium",
+      "PowerKw": 8,
+      "NeedsTech": "tech-power-armour"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "suit-fuel-cell",
+      "Name": "Compact fuel cell pack",
+      "Kind": "PowerPack",
+      "MassKg": 22,
+      "HitPoints": 10,
+      "SizeM": [0.36, 0.28, 0.11],
+      "Material": "aluminium",
+      "PowerKw": 14,
+      "NeedsTech": "tech-power-armour",
+      "NeedsTechLevel": 2
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-servos",
+      "Name": "Light servos",
+      "Kind": "Actuators",
+      "MassKg": 14,
+      "HitPoints": 5,
+      "Material": "steel",
+      "NeedsKw": 2,
+      "CarriesKg": 150,
+      "NeedsTech": "tech-powered-exoskeleton"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-servos",
+      "Name": "Heavy servos",
+      "Kind": "Actuators",
+      "MassKg": 34,
+      "HitPoints": 8,
+      "Material": "steel",
+      "NeedsKw": 6,
+      "CarriesKg": 330,
+      "PaceShare": 0.9,
+      "NeedsTech": "tech-power-armour"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "fibre-actuators",
+      "Name": "Synthetic muscle actuators",
+      "Kind": "Actuators",
+      "MassKg": 26,
+      "HitPoints": 8,
+      "Material": "steel",
+      "NeedsKw": 9,
+      "CarriesKg": 430,
+      "PaceShare": 1.35,
+      "NeedsTech": "tech-power-armour",
+      "NeedsTechLevel": 2
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "exoskeleton-plates",
+      "Name": "Exoskeleton plates",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 18,
+      "NeedsTech": "tech-powered-exoskeleton",
+      "Layers": [
+        {"Area": "chest", "Material": "steel", "ThicknessMm": 4, "GapMm": 2},
+        {"Area": "head", "Material": "steel", "ThicknessMm": 3, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "steel-torso-shell",
+      "Name": "Steel torso shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 35,
+      "NeedsTech": "tech-armour-steel",
+      "Layers": [
+        {"Area": "chest", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2},
+        {"Area": "belly", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "steel-limbs-shell",
+      "Name": "Steel limb shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 50,
+      "NeedsTech": "tech-armour-steel",
+      "Layers": [
+        {"Area": "arms", "Material": "hard-steel", "ThicknessMm": 4, "GapMm": 2},
+        {"Area": "legs", "Material": "hard-steel", "ThicknessMm": 4, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "steel-helmet-shell",
+      "Name": "Steel helmet and visor",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 20,
+      "NeedsTech": "tech-armour-steel",
+      "Layers": [
+        {"Area": "head", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2},
+        {"Area": "neck", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "composite-torso-shell",
+      "Name": "Composite torso shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 18,
+      "NeedsTech": "tech-composite-armour",
+      "Layers": [
+        {"Area": "chest", "Material": "carbon-fibre", "ThicknessMm": 20, "GapMm": 2},
+        {"Area": "belly", "Material": "carbon-fibre", "ThicknessMm": 20, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "composite-limbs-shell",
+      "Name": "Composite limb shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 26,
+      "NeedsTech": "tech-composite-armour",
+      "Layers": [
+        {"Area": "arms", "Material": "carbon-fibre", "ThicknessMm": 10, "GapMm": 2},
+        {"Area": "legs", "Material": "carbon-fibre", "ThicknessMm": 10, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "composite-helmet-shell",
+      "Name": "Composite helmet and visor",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 10,
+      "NeedsTech": "tech-composite-armour",
+      "Layers": [
+        {"Area": "head", "Material": "carbon-fibre", "ThicknessMm": 12, "GapMm": 2},
+        {"Area": "neck", "Material": "carbon-fibre", "ThicknessMm": 12, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ceramic-torso-shell",
+      "Name": "Ceramic torso shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 35,
+      "NeedsTech": "tech-ceramic-armour",
+      "Layers": [
+        {"Area": "chest", "Material": "ceramic", "ThicknessMm": 14, "GapMm": 2},
+        {"Area": "chest", "Material": "aramid", "ThicknessMm": 6, "GapMm": 2},
+        {"Area": "belly", "Material": "ceramic", "ThicknessMm": 14, "GapMm": 2},
+        {"Area": "belly", "Material": "aramid", "ThicknessMm": 6, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ceramic-limbs-shell",
+      "Name": "Ceramic limb shell",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 53,
+      "NeedsTech": "tech-ceramic-armour",
+      "Layers": [
+        {"Area": "arms", "Material": "ceramic", "ThicknessMm": 7, "GapMm": 2},
+        {"Area": "arms", "Material": "aramid", "ThicknessMm": 4, "GapMm": 2},
+        {"Area": "legs", "Material": "ceramic", "ThicknessMm": 7, "GapMm": 2},
+        {"Area": "legs", "Material": "aramid", "ThicknessMm": 4, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ceramic-helmet-shell",
+      "Name": "Ceramic helmet and visor",
+      "Fitting": "fitting-powered-shell",
+      "Kind": "PoweredShell",
+      "MassKg": 21,
+      "NeedsTech": "tech-ceramic-armour",
+      "Layers": [
+        {"Area": "head", "Material": "ceramic", "ThicknessMm": 9, "GapMm": 2},
+        {"Area": "head", "Material": "aramid", "ThicknessMm": 5, "GapMm": 2},
+        {"Area": "neck", "Material": "ceramic", "ThicknessMm": 9, "GapMm": 2},
+        {"Area": "neck", "Material": "aramid", "ThicknessMm": 5, "GapMm": 2}
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "suit-life-support",
+      "Name": "Life support and seals",
+      "Kind": "LifeSupport",
+      "MassKg": 14,
+      "Sealed": true,
+      "NeedsKw": 0.5,
+      "NeedsTech": "tech-power-armour"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-weapon-mount",
+      "Name": "Light weapon mount",
+      "Kind": "WeaponMount",
+      "MassKg": 5,
+      "CarriesKg": 25,
+      "NeedsTech": "tech-powered-exoskeleton"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-weapon-mount",
+      "Name": "Heavy weapon mount",
+      "Kind": "WeaponMount",
+      "MassKg": 14,
+      "CarriesKg": 110,
+      "NeedsTech": "tech-power-armour",
+      "NeedsTechLevel": 3
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "light-exoskeleton",
+      "Name": "Basic Light Exoskeleton",
+      "Species": "species-human",
+      "Components": ["exoskeleton-frame", "suit-battery", "light-servos", "exoskeleton-plates", "light-machine-gun", "light-machine-gun-belts", "light-machine-gun-belts", "field-glasses", "smoke-grenades"]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "sealed-power-armour",
+      "Name": "Basic Sealed Power Armour",
+      "Species": "species-human",
+      "Components": ["armour-frame", "suit-heavy-battery", "heavy-servos", "steel-torso-shell", "steel-limbs-shell", "steel-helmet-shell", "suit-life-support", "light-weapon-mount", "coaxial-machine-gun", "machine-gun-belts", "rifle", "rifle-magazines", "smoke-grenades"]
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "exoskeleton-squad",
+      "Name": "exoskeleton squad",
+      "Members": {"light-exoskeleton": 6}
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "power-armour-squad",
+      "Name": "power armour squad",
+      "Members": {"sealed-power-armour": 4}
     }
   }
 ]

@@ -43,6 +43,8 @@ makes the model, in metres, with the middle of the part at 0. `GroundPartPicture
 
 The figures in battles do not take the shape of the weapon they carry: `GroundGroupView` does not say which one that is.
 
+Power armour from outside is `GroundModel3D.MakePowerArmour`: the soldier's stance with struts and servos along the limbs for an open frame, or in a plated shell with a visor for a closed one, the pack on the back, and the gun of the mount over the left shoulder. The cutaway draws the pack and the actuators where they are shot at, and behind the organs the far half of the pilot. `ArmyTests.PicturesOfPowerArmour` writes pictures of both.
+
 ## The weapon templates
 
 - **Chemical Slugthrower**, 4.5 to 155 mm: calibre, barrel length, propellant charge, loading, rate of fire, [optics and support](#small-arms),
