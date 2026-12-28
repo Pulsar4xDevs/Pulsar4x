@@ -3,6 +3,7 @@
 import { bar, facts, h, table } from './dom.js';
 import { AU, count, date, distance, duration, mass, money, num, percent, seconds, short, speed, time, words } from './format.js';
 import { shipsOf } from './galaxy.js';
+import { globeWidget } from './modules/planet-globe-3d.js';
 
 // ---- Fleets ----
 
@@ -220,6 +221,7 @@ export function inspector(galaxy, { system, entity }, actions) {
       mine && galaxy.findUnit(entity.id) && h('button', { 'data-key': 'orders', onclick: () => actions.openUnit(entity.id) }, 'Orders'),
       mine && v.ColonyView && h('button', { 'data-key': 'colony', onclick: () => actions.openColony(entity.id) }, 'Colony'),
       far && galaxy.systems.has(far) && h('button', { 'data-key': 'far', onclick: () => actions.showSystem(far, jump.DestinationJumpPointId) }, `Go to ${galaxy.systemName(far)}`)),
+    globeWidget('inspector', system, entity),
     facts([
       ['Allegiance', (contact || v.ShipView || v.ColonyView) && [RELATIONS[entity.relation], owner && ` (${owner})`]],
       ['Design', v.ShipView?.DesignName],
