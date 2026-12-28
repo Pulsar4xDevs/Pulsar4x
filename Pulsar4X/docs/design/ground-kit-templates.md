@@ -1,7 +1,7 @@
-# Ground Kit: weapons and engines designed from templates
+# Ground Kit: weapons designed from templates, and parts adjusted on the unit
 
-Built 2026-12-27, tests pass, **not played**; weapons and engines of aircraft, and [parts adjusted on the unit](#parts-adjusted-on-the-unit), 2026-12-28. The player sets up a weapon for soldiers, vehicles or aircraft, or an engine, with sliders,
-under **Ground Parts** on the Design screen, and puts it in a unit under **Ground Units**. The units themselves are in
+Built 2026-12-27, tests pass, **not played**; those of aircraft, and [parts adjusted on the unit](#parts-adjusted-on-the-unit), engines among them, 2026-12-28. The player sets up a weapon for soldiers, vehicles or aircraft with sliders
+under **Ground Parts** on the Design screen, and puts it in a unit under **Ground Units**. Engines, propellers and jet exhausts are set up on the unit itself. The units themselves are in
 [ground combat: tables](ground-combat-tables.md#designing-a-unit).
 
 ## What a template is
@@ -18,7 +18,7 @@ without code. A template has:
 | `Component` | What it makes, as any `GroundComponent` of `groundCombat.json`. Without a `Kind` it is a gun; the engines have `"Kind": "Engine"`. |
 | `Rounds` | For a gun, each kind of round it may fire: when it does, the `GroundRound`, the `GroundComponent` that holds the ammunition, and how many of those a unit takes. |
 | `Presets` | Values to start from. |
-| `Kind`, `Pair` | `Weapon`, `Engine`, or `Fitting` for a part that is [adjusted on the unit](#parts-adjusted-on-the-unit), which alone can have a `Pair`. |
+| `Kind`, `Pair` | `Weapon`, or `Engine` and `Fitting` for what is [adjusted on the unit](#parts-adjusted-on-the-unit). Only a `Fitting` can have a `Pair`. |
 
 A text that begins with `=` is a formula, and `{CalibreMm:0.##}` in a text is a value with a number format. A formula that is wrong stops the
 preview with the template's id and the formula in the message.
@@ -28,7 +28,7 @@ soldier carries it, as for the weapons of the game data.
 
 ## The picture of a weapon or engine
 
-Under the sliders of a weapon or engine is a 3D picture of it, and the unit designer shows the very same model where that part is on the unit.
+Under the sliders of a weapon is a 3D picture of it, and the unit designer shows the very same model where that part is on the unit.
 `GroundPartShape.Of` decides from the template's properties, the values and the size of the part what it looks like, and `GroundModel3D.MakePart`
 makes the model, in metres, with the middle of the part at 0. `GroundPartPicture` shows it in the kit designer, `GroundDesignViewer` on the unit.
 
@@ -110,6 +110,10 @@ A game that was saved before these keeps the template it was saved with, and its
 
 ## The engine templates
 
+Engines are not in the kit designer any more: a unit takes a stock engine, and its sliders are in the tab *Inspect* of the unit designer (`GroundFittings.TemplateOf` takes a template of the kind `Engine` for a fitting).
+Untouched, it is the stock part to the last figure; once something is set it is what the template makes of the values. *Start from* has the presets. The lists are *Ground Engines* for a vehicle, and
+*Air Engines*, *Propeller Engines* and *Propellers & Exhausts* for an aircraft.
+
 - **Combustion Engine**, 30 to 1500 kW, diesel or petrol: compact and cheap. Petrol is lighter and burns 30 % more.
 - **Gas Turbine**, 60 to 3000 kW: much lighter and smaller, and thirstier, small ones most of all. A heat exchanger saves up to 30 % of the fuel
   for weight and room.
@@ -132,7 +136,26 @@ Fuel for a kilometre is that of the engine at 40 % of its power at 14 km/h.
 - **Jet Engine**, 5 to 200 kN: a wider fan burns up to 35 % less, and is heavier and larger. **Turboshaft Engine**, 150 to 8000 kW, for rotors. **Rocket Engine**, 15 to 600 kN,
   for thrusters, without air.
 - `HaulsKg` is the weight it carries in the air at full speed, on Earth. With less than that for the aircraft, its fuel and its load, it is slower by the square root of the share, and with less than
-  half it does not take off (`GroundFlight.Rate`). An aircraft with any engine without `HaulsKg`, as the stock ones are, has no such limit.
+  half it does not take off (`GroundFlight.Rate`). The stock engines of aircraft have it too now; those in an older save do not, and have no such limit.
+
+### Propellers and jet exhausts
+
+An aircraft with wings needs something that pushes it: `GroundPropulsion` says what its engines do with it (`Of`), and what is missing (`Problem`). Both parts are outside the hull, like tracks: they take no room, and nothing hits them.
+
+| Aircraft | Parts |
+|---|---|
+| Propeller aircraft | wings, combustion engine, gas turbine or electric drive, Propeller |
+| Turboprop | wings, jet or turboshaft engine, Propeller |
+| Jet | wings, jet engine (or gas turbine), Jet exhaust |
+| Helicopter | main rotor, turboshaft engine |
+
+- **Propeller** (`fitting-propeller`), 1 to 4 of 1 to 5 m with 2 to 6 blades. With diameter `D` and `N` blades it suits `1080 (D/3)^3 sqrt(N/3)` kW, is good for `180 (D/3)^-0.25 (N/3)^-0.05` m/s, and weighs
+  `120 (0.35 + 0.65 (D/3)^2.2 N/3)` kg. The engines carry `(suited / given power)^0.2` as much on it, from 0.4 to 1.15. The first is on the nose, two are on the wings, three are both, four are two on each wing; those on the wings must have room there.
+- **Jet exhaust** (`fitting-jet-exhaust`), 1 to 4. With the nozzle `W` times as wide, thrust is `W^0.3`, speed `W^-0.2` and fuel `W^-0.4`, and a wider one weighs 200 kg for each 100 % more. A plain one weighs nothing,
+  because the weight of a jet engine has it already. The **afterburner** gives 1.4 times the thrust, 1.15 times the speed and 1.8 times the fuel, weighs 150 kg, and the aircraft is spotted 1.1 times as easily.
+- A kilowatt at the shaft carries 5 kg and a kilonewton 408 kg. A turboprop has 1.1 of the thrust for 0.65 of the fuel, a gas turbine on an exhaust 0.6 of what it does on a propeller. A ground engine burns 0.07 of its `FuelKgPerKm` for a kilometre
+  of flight: that figure is for a vehicle at 14 km/h.
+- What is missing is asked of a design that is saved, not of one that is there. In an older save or profile a jet with wings and no exhaust gets a plain one for each engine (`GroundPropulsion.WithExhausts`), which changes nothing.
 
 ### What an engine does in a fight
 
@@ -156,17 +179,20 @@ Not built:
 - A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
 - Batteries: the trucks bring kilograms of fuel, and nothing recharges.
 - No template needs research. Neither the kit designer nor its templates have a way to say so.
+- Several engines and several propellers share the power evenly. Nothing says which engine turns which propeller.
 
 ## The stock weapons and engines
 
-All 18 guns and 6 engines of `groundCombat.json` name a `Template` and `TemplateValues` as well. They open on the sliders, to compare with and to
+All 18 guns and 9 engines of `groundCombat.json` name a `Template` and `TemplateValues` as well. They open on the sliders, to compare with and to
 make one's own from.
 
 - Their own figures, rounds and ammunition count in the game, and are what they were. The values are those with which the template comes nearest, and
   `GroundKitStockTests` says how near. After a change to a template or to a stock figure, look at that test.
 - `GroundComponentView.Facts` and `GroundKitStats.Facts` say what a weapon or engine is under the same names, so the designer shows the two side by side.
 - A copy has the figures of the sliders. That of the coaxial machine gun is a soldier's, since the template has no light gun for vehicles. The stock
-  engines pull any weight and need no air; a copy does not.
+  engines of vehicles pull any weight and need no air, until something is set on them.
+- `tank-engine`, `carrier-engine` and `truck-engine` are `Superseded` by `combustion-engine`, `gas-turbine` and `electric-drive`: the designer does not offer them for a new unit, but designs that have them keep them, with the sliders of their template.
+  An engine that a player made in the kit designer stays in the lists of the unit designer, and has sliders there from its own values.
 
 ## Parts adjusted on the unit
 
@@ -184,6 +210,8 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-supplies` | supply pack, rack and crate | capacity |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
 | `fitting-optics` | periscope, scout optics, observer kit, fire-direction suite, reconnaissance cameras, air search radar | aperture, thermal channel |
+| the [engine templates](#the-engine-templates) | every engine, those that a player made before too | all that they have |
+| `fitting-propeller`, `-jet-exhaust` | propeller; jet exhaust | diameter and 2 to 6 blades; nozzle width and afterburner |
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
 | `fitting-armour` | helmets, vests, plates and guards | thickness |
 
@@ -222,7 +250,7 @@ The uniform and the sealed suit have neither settings nor a tech.
 
 ## Saving
 
-`PreviewGroundKit` asks what a weapon or engine would be like, and `SaveGroundKitCommand` saves it. As a unit design, it goes into the game's own copy of
+`PreviewGroundKit` asks what a weapon would be like, and `SaveGroundKitCommand` saves it. (Both still take an engine, but no window asks for one.) As a unit design, it goes into the game's own copy of
 the mod data, is saved with the game and is never changed again; a better one is a new one. The ids are `kit-<faction>-<number>`,
 `kit-<faction>-<number>-<round>` and `kit-<faction>-<number>-<round>-load`. `OwnerFactionId` keeps the weapon and its rounds, or the engine, from other
 factions: they do not see them, and `GroundDesigner.Problem` refuses a unit with them. The values it was made with are kept (`TemplateValues`), so that
@@ -230,7 +258,7 @@ it can go back on the sliders.
 
 When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
 from when there were only weapons. Those it has stay as they were saved, but for a fitting that has more settings now or a shorter track. Its stock weapons and engines get the template and values that the mods have for them
-now, and keep every figure they were saved with.
+now, and keep every figure they were saved with. It also gets the stock engines, the propeller and the exhaust that it lacks.
 
 ## The Design screen
 
@@ -244,7 +272,7 @@ now, and keep every figure they were saved with.
   and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table, and a right click deletes one's own.
   *Open Ground Unit Designer* in the Ground Forces panel leads to it.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
-  is. A click on a design of one's own, or on a stock weapon or engine, puts it on the sliders; a click on anything else shows what it is. *Compare With*
+  is. A click on a weapon of one's own, or on a stock one, puts it on the sliders; a click on anything else shows what it is. *Compare With*
   sets any stock design or one's own beside the sliders. *All designs* has the stock ones after one's own, marked *Stock*. An engine fits any vehicle,
   because the [hull](ground-combat-tables.md#hulls) is wrapped round it.
 
@@ -264,5 +292,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

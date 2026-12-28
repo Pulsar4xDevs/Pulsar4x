@@ -30,7 +30,7 @@ without air, are for the player to design.
 
 ## What flies where
 
-An aircraft is a design with a `Lift` component in place of running gear. The unit designer takes them like any other part.
+An aircraft is a design with a `Lift` component in place of running gear. With wings it also has [propellers or jet exhausts](ground-kit-templates.md#propellers-and-jet-exhausts) for its engine. The unit designer takes them like any other part.
 
 | Lift | Needs | For example |
 |---|---|---|
@@ -41,7 +41,7 @@ An aircraft is a design with a `Lift` component in place of running gear. The un
 - **Air.** Wings and rotors lift in proportion to its density. Below the least they do not work at all.
 - **Oxygen.** Jet and turboshaft engines have `NeedsOxygenKPa`, as tank engines do. Rocket pumps need none.
 - **Gravity.** The same lift carries more in less of it, up to `MostLoads` times the munitions of Earth, and fuel goes further in proportion.
-- **Engines** of a player's own carry only [so much](ground-kit-templates.md#the-engine-templates): with too little thrust an aircraft is slower, or does not take off.
+- **Engines** carry only [so much](ground-kit-templates.md#the-engine-templates): with too little thrust an aircraft is slower, or does not take off.
 - The planets are taken as their data have them. So on Luna and Mars only thrusters fly.
 - A new design with wings or rotors has to fly on Earth, and one with thrusters in the gravity of Luna.
 
