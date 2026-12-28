@@ -198,6 +198,32 @@ public class BattleTerrainTests
         Assert.That(waded, Is.GreaterThan(20));
     }
 
+    /// <summary>For a landing: sea on one side, open sand before it, cover behind that, and dry land all in one piece as anywhere else.</summary>
+    [Test]
+    public void ACoast_HasTheSeaOnTheSideAskedFor_AnOpenBeach_AndCoverBehindIt()
+    {
+        var rules = Field.Rules.Terrain;
+        foreach (var (surface, kind) in new[] { (Earth, SurfaceKind.Lowland), (Earth, SurfaceKind.Ocean), (Earth, SurfaceKind.Sand), (DesertWorld, SurfaceKind.Sand), (IceWorld, SurfaceKind.Ice) })
+            foreach (var site in Sites(surface, kind, 3))
+                foreach (double sea in new[] { 0, 60, 90, 180, 225, 330 })
+                {
+                    string where = $"{kind} {site}, the sea at {sea}";
+                    var map = BattleTerrain.Generate(surface, site.Latitude, site.Longitude, Field.Rules, sea);
+                    AssertSame(BattleTerrain.Generate(surface, site.Latitude, site.Longitude, Field.Rules, sea), map);
+                    Assert.That(map.Afloat(map.Edge(map.CrestM, sea)), Is.True, where);
+                    Assert.That(map.Afloat(map.Edge(map.CrestM, sea + 180)) || map.Afloat(map.CrestM), Is.False, where);
+                    var shore = map.Waterline(map.CrestM, sea);
+                    Assert.That((shore - map.CrestM).Length, Is.InRange(400, 1100), where);
+                    var inland = new Vec2d(-Math.Cos(sea * Math.PI / 180), -Math.Sin(sea * Math.PI / 180));
+                    int beach = map.CellAt(shore + inland * (rules.BeachWidthM / 2)), behind = map.CellAt(shore + inland * (rules.BeachWidthM + rules.ShoreCoverDepthM / 2));
+                    if (map.WayAt(beach) == GroundWay.None)
+                        Assert.That((map.Ground[beach], map.Cover[beach]), Is.EqualTo((SurfaceKind.Sand, (float)rules.BeachCover)), where);
+                    if (map.WayAt(behind) == GroundWay.None)
+                        Assert.That(map.Cover[behind], Is.InRange(rules.ShoreCover[0] - 1e-6, rules.ShoreCover[1] + 1e-6), where);
+                    Assert.That(Reached(map, map.CrestM), Is.EqualTo(map.OpenCells(Field.Rules)), where);
+                }
+    }
+
     static bool Joined(BattleTerrain map, bool[] open)
     {
         var sites = Enumerable.Range(0, open.Length).Where(c => open[c]).ToList();

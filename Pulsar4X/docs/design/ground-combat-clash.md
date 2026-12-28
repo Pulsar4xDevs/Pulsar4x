@@ -316,6 +316,9 @@ groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `R
   gets out there, with `BailOutMorale` (10) less morale on top of that for its losses, and `BailOutSuppression` (40) more suppression. The hits on them follow their `GroupBailedOut` event. They cannot be
   fired again in 3D: the shot was at the vehicle.
 
+- **Landing craft** (`ClashSide.Aboard`, `Clash.Landing`) differ: whole vehicles ride too, spread over the vessels of the group, nobody gets out before the beach, and who is in one that goes down is lost (`ClashState.GoDown`, `GroupHitAboard`). See
+  [landing under fire](ground-combat-battle.md#landing-under-fire). Defenders in a trench on that shore do not turn or leave it for an enemy at their side, only for one behind them.
+
 A clash without transports has the same chances as before there were any.
 
 ## Shells and machine guns

@@ -91,7 +91,7 @@ Nothing is half aboard. Until the time is up an army that goes aboard is wholly 
 
 | | While it goes aboard | While it goes ashore |
 |---|---|---|
-| Enemy at that place | Both are ordinary armies there and fight. Afterwards it begins afresh, if both are still fit for it | By an enemy flotilla: ours fights, the army stays aboard and shares its losses. After a victory it begins afresh, after a defeat the flotilla takes the army home. By any other enemy: the army is ashore at once and fights, the flotilla draws off |
+| Enemy at that place | Both are ordinary armies there and fight. Afterwards it begins afresh, if both are still fit for it | By an enemy flotilla: ours fights, the army stays aboard and shares its losses. After a victory it begins afresh, after a defeat the flotilla takes the army home. By any other enemy: a [landing under fire](#landing-under-fire), with the army still aboard |
 | Another goal for the army | Over the sea: the same flotilla goes on loading. Over land: the army marches there, and the flotilla is free | It sails there with the army aboard. A place that land leads to from this shore only changes the march afterwards |
 | *Cancel the crossing* | The army stays on the shore, the flotilla is free | There is none: send the army or the flotilla somewhere else |
 | Another order for the flotilla | It leaves. The army finds another flotilla or stays | It leaves with the army aboard, which then has no goal |
@@ -103,8 +103,25 @@ sent elsewhere, beaten or lost before the army is aboard is replaced by another 
 there for orders, and goes ashore where the flotilla lies within `ContactKm` of dry land (*Disembark*). An army that is still mustering looks for its flotilla when it is ready.
 
 **Battles.** An army that is aboard meets nobody: its flotilla does. After the battle it has lost the share of its soldiers that went down with the seats, and of its vehicles and guns that went down with the decks; with the last
-vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it: to its home, or, when that lies inland, to the shore where it was launched. There the army waits aboard for orders. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, the army goes ashore and fights there
-as in any battle, and the flotilla draws off.
+vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it: to its home, or, when that lies inland, to the shore where it was launched. There the army waits aboard for orders. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, or comes there while the army goes ashore,
+it is a landing under fire. A flotilla that comes to a battle which is under way on land there still puts its army ashore behind its friends at once and draws off.
+
+### Landing under fire
+
+The flotilla with its escorts and the army aboard come into one battle (`GroundBattle.Landing`, `BattleArmy.Flotilla` and `CarriedBy`). Tests: `SeaTransportTests.Contested.cs`.
+
+- **The ground** is a coast (`BattleTerrain.Generate` with `seaDeg`): open sea on the side where the sea is on the body (`SeaTransports.SeaDeg`), its shore `CoastFromObjectiveM` (700 m) from the objective, `BeachWidthM` (200 m) of bare
+  sand with `BeachCover` (0), and behind that `ShoreCoverDepthM` (250 m) of dunes and scrub with `ShoreCover` (25 to 45 %). It is not the ground that a battle inland at the same place has.
+- **Who holds the shore** forms up `ShorePostM` (60 m) behind the beach, facing the sea, each fighting group at the place near there from which it sees most of the water's edge. Whoever stood there before is dug in, also with orders to attack:
+  `ShoreDugIn`, level 1 at least and level 2 after `HoursToDigIn`. One that marches up while the army unloads has the same places but has to dig first. They stay there until everybody is ashore or gone.
+- **The clash**: craft go straight in and lie at the beach. They put one group ashore every `Clash.Landing.UnloadBeatsPerGroup` (2) beats, fighting groups first. What swims or hovers comes in by itself, and vessels with guns but no room for the army fire from the water.
+  `CraftExposure` (1) is how much of a target craft with troops aboard are.
+- **Those aboard**: each soldier and vehicle is in a certain vessel. When it goes down they are lost with it (`SunkLossChance` 1, as at sea), and when it is only damaged each soldier has a chance of a wound (`DamagedHurtChance` 0.1).
+- **After the clash** the army is ashore when any group of it has a foothold: the rest follow in the night, and the battle goes on as on land. Else all that is left is aboard again. It tries again the next day, unless it has less than `AttackAtStrength` of
+  the enemy's strength or its will to fight is gone; then it goes home with its flotilla. With the last vessel all of it is lost.
+- With the stock units, three rifle sections do not stop six sections and a tank squad on four landing ships. One dug-in tank squad does, without a loss. Two gunboat squads as escort beat that tank squad, but not with three rifle sections beside it.
+
+Saves from before this have none of these numbers and take the values above; a battle in them goes on as the battle on land that it was.
 
 What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `ServesId`). An army aboard is still an army of its own, so wages and supplies count it once.
 

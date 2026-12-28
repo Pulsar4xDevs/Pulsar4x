@@ -208,6 +208,12 @@
           "SupportBehindM": 150,
           "PullBackM": 1500
         },
+        "Landing": {
+          "UnloadBeatsPerGroup": 2,
+          "CraftExposure": 1,
+          "SunkLossChance": 1,
+          "DamagedHurtChance": 0.1
+        },
 
         "Care": {
           "SupportShare": 0.4,
@@ -237,6 +243,11 @@
           "RiverDepthM": [ 2, 5 ],
           "LakeDepthM": [ 3, 18 ],
           "LakeBedSlope": 0.06,
+          "CoastFromObjectiveM": 700,
+          "BeachWidthM": 200,
+          "BeachCover": 0,
+          "ShoreCover": [ 0.25, 0.45 ],
+          "ShoreCoverDepthM": 250,
           "WaterChance": [ 0.4, 0.85 ],
           "LavaChance": 0.75,
           "CrossroadsChance": 0.7
@@ -251,6 +262,9 @@
         "GroupSpacingM": 160,
         "AttackAtStrength": 0.7,
         "GivesUpBelowMorale": 30,
+
+        "ShorePostM": 60,
+        "ShoreDugIn": [ 1, 2 ],
 
         "PullBackM": 500,
         "SuppressionKept": 0.25,

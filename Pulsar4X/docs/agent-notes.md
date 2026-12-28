@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Landings under fire (built, not played)
+
+2026-12-29, branch `feat/contested-amphibious-landings`. An army that lands where an enemy holds the shore no longer walks ashore untouched: [landing under fire](design/ground-combat-battle.md#landing-under-fire), checked by `SeaTransportTests.Contested.cs` and `BattleTerrainTests.ACoast_...`. Left out: an army that has got ashore and is beaten there is not taken off again, and landing craft do not turn away from a beach with guns on it. For balance, look first at how easily tank guns sink the unarmoured landing ship.
+
 ### Soldiers wear armour where it belongs, and stand as figures from outside (built, not played)
 
 2026-12-29, branch `feat/soldier-visuals-and-armour`. Helmets are on the skull, hard plates on the chest, and the brain is flatter: [armour on an area](design/ground-combat-tables.md). The cutaway and DamageSim3D drew and shot the stretches rightly all along; the data had plates from neck to feet. From outside a soldier is a posed figure in the armour of the design: [the picture](design/ground-kit-templates.md#the-picture-of-a-weapon-or-engine). `SmallArmsTests` puts plates all over the body, for it asks what rounds do to a plate.

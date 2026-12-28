@@ -404,11 +404,16 @@ public static class GroundArmies
         var site = there.PlaceAt(at, rules, radius);
         if (there.Marching || !first.Need<ArmyDB>().Marching)
             site = LandRoutes.Between(first.Need<ArmyDB>().PlaceAt(at, rules, radius), site, 0.5);
+        // A landing under fire: at the shore that the flotilla makes for.
+        var lands = SeaTransports.LandsAgainst(a, b, at) ? a : SeaTransports.LandsAgainst(b, a, at) ? b : null;
+        if (lands != null)
+            site = SeaTransports.GoalOf(lands)!.Value;
 
         ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "ground-battle", at.Ticks);
         seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
-        // The ground hangs on the place alone, so that a later battle there finds it again. The seed is for the fighting.
-        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!);
+        // The ground hangs on the place alone, so that a later battle there finds it again. The seed is for the fighting. A landing is fought on the coast.
+        double? seaDeg = lands == null ? null : SeaTransports.SeaDeg(lands, site);
+        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!, seaDeg);
         string FactionName(Entity army) => game.Factions[army.FactionOwnerID].Need<NameDB>().DefaultName;
         var db = new GroundBattleDB
         {
@@ -416,7 +421,7 @@ public static class GroundArmies
             Battle = new GroundBattle
             {
                 Seed = seed, AirDensityKgM3 = EntryAir.Of(body)?.SurfaceDensityKgM3 ?? 0, OxygenKPa = InteriorAtmosphere.Of(body, game.StartingGameData).OxygenKPa, Terrain = terrain, ObjectiveM = terrain.CrestM,
-                SideNames = new[] { FactionName(first), FactionName(second) }, WindowOpens = at,
+                SideNames = new[] { FactionName(first), FactionName(second) }, WindowOpens = at, Landing = seaDeg is { } sea ? new BattleLanding(lands == first ? 0 : 1, sea) : null,
             },
         };
         var battle = Entity.Create(Game.NeutralFactionId);
@@ -436,7 +441,8 @@ public static class GroundArmies
     }
 
     /// <summary>An army comes to a battle, from the way it marched.</summary>
-    static void Enter(Entity entity, Entity battle, int side, DateTime at)
+    /// <param name="carriedBy">For one that is aboard a flotilla which lands it there, the number of that in the battle.</param>
+    static void Enter(Entity entity, Entity battle, int side, DateTime at, int carriedBy = 0)
     {
         var army = entity.Need<ArmyDB>();
         var db = battle.Need<GroundBattleDB>();
@@ -460,16 +466,42 @@ public static class GroundArmies
                 fromDeg = e + 180;
         }
         double dugIn = army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
+        Entity? cargo = null;
+        if (db.Battle.Landing is { } landing)
+        {
+            if (side == landing.Side)
+            {
+                // Whoever comes with the landing comes from the sea.
+                if (carriedBy > 0 || SeaTransports.IsLanding(entity, at))
+                    (fromDeg, dugIn) = (landing.SeaDeg, 0);
+                if (carriedBy == 0 && SeaTransports.IsLanding(entity, at))
+                    cargo = SeaTransports.CargoOf(entity);
+            }
+            else
+            {
+                if (Math.Cos((fromDeg - landing.SeaDeg) * Math.PI / 180) > 0)
+                    fromDeg = landing.SeaDeg + 180;
+                // Those who were here first have had time to dig in along the shore, also to attack whoever lands.
+                if (!army.Marching && army.Posture != ArmyPosture.Withdraw)
+                    dugIn = rules.ShoreDugIn[0] + (rules.ShoreDugIn[1] - rules.ShoreDugIn[0]) * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
+            }
+        }
 
         var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, fromDeg, at,
-            army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id);
-        army.GoesOnTo = army.Marching ? army.Route[^1] : null;
+            army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
+        army.GoesOnTo = army.Marching && carriedBy == 0 ? army.Route[^1] : null;
         army.Groups = new();
         army.BattleId = battle.Id;
         army.NumberInBattle = joined.Number;
         army.StandAt(db.Site, at);
         army.NextEvent = null;
-        SeaTransports.GoesOn(entity, at);
+        if (cargo != null)
+        {
+            SeaTransports.GoesInUnderFire(cargo, entity, at);
+            Enter(cargo, battle, side, at, joined.Number);
+        }
+        else if (carriedBy == 0)
+            SeaTransports.GoesOn(entity, at);
     }
 
     /// <summary>Whether supplies can come up: its home is still its faction's, and no hostile army outside the battle is near the road.</summary>
@@ -521,6 +553,9 @@ public static class GroundArmies
                 Airfields.SendTo(entity, at);
         }
 
+        foreach (var army in battle.Armies.Where(a => a.CarriedBy == 0))
+            if (ArmyOf(army, entity) is { } its && its.Need<ArmyDB>().Aboard)
+                SeaTransports.IsAshore(its, at);
         foreach (var army in battle.Armies)
             if ((battle.Over || army.Gone) && ArmyOf(army, entity) is { } its)
                 Leaves(its, army, stays: battle.Over && !army.Gone && battle.Winner == army.Side, at);
@@ -545,6 +580,11 @@ public static class GroundArmies
         var battle = entity.Manager.TryGetEntityById(army.BattleId, out var place) ? place.Need<GroundBattleDB>().Battle : null;
         army.BattleId = -1;
         army.Groups = battle!.TakeHome(was, game.GroundCombat.Runner);
+        if (army.Aboard)
+        {
+            SeaTransports.StaysAboard(entity, at);
+            return;
+        }
         SeaTransports.CargoAfterBattle(entity, at);
         if (army.Groups.Count == 0)
         {

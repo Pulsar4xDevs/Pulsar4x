@@ -80,6 +80,11 @@ internal sealed partial class ClashState
         public string GetsOut = "";
         /// <summary>For a transport, the groups that rode in it.</summary>
         public readonly List<Group> Brought = new();
+        /// <summary>In a landing, the craft it comes ashore from, and for the craft those who do, in their order.</summary>
+        public Group? Craft;
+        public readonly List<Group> Cargo = new();
+        /// <summary>For a craft with cargo, how many beats it has lain at the beach.</summary>
+        public int Beached;
         /// <summary>Something has hurt or damaged a member since it last decided what to do.</summary>
         public bool Harmed;
         /// <summary>Short of ammunition, the truck it goes back to. Null when it is not on such a trip.</summary>
@@ -140,6 +145,8 @@ internal sealed partial class ClashState
     readonly bool[] _shelled = new bool[2];
     /// <summary>By side, whether it came with a medic or a mechanic.</summary>
     readonly bool[] _cared = new bool[2];
+    /// <summary>The landing craft, by group and member, that have been damaged since anybody last looked after those aboard them.</summary>
+    readonly HashSet<(int Group, int Member)> _damagedCraft = new();
     readonly ClashRunner.Duel?[,] _duels;
     /// <summary>What a missile from orbit hits a roof with.</summary>
     readonly ClashRunner.Shell? _topAttack;
@@ -225,6 +232,22 @@ internal sealed partial class ClashState
         for (int side = 0; side < 2; side++)
             foreach (var (force, i) in setup.Sides[side].Forces.Append(whole[side]).Select((f, i) => (f, i)))
                 Plan(side, i, force);
+        foreach (var (id, craft) in setup.Sides.SelectMany(s => s.Aboard))
+        {
+            Group g = _groups.First(o => o.Start.Id == id), by = _groups.First(o => o.Start.Id == craft);
+            g.Craft = by;
+            by.Cargo.Add(g);
+        }
+        foreach (var by in _groups.Where(g => g.Cargo.Count > 0 && g.Force.Plan != ClashPlan.Withdraw))
+            by.Route = new[] { BeachFor(by) };
+    }
+
+    /// <summary>Where a landing craft goes: straight in to the shore, or as near to it as its water goes.</summary>
+    Vec2d BeachFor(Group by)
+    {
+        var sea = Towards(_setup.ObjectiveM, by.Force.HomeM);
+        var aside = new Vec2d(-sea.Y, sea.X);
+        return OnMap(by, _terrain.Waterline(_setup.ObjectiveM + aside * Dot(by.At - _setup.ObjectiveM, aside), Degrees(sea)) + sea * _terrain.CellM);
     }
 
     /// <summary>Where those can go who are in a group, from where they are, and where they leave the map. A vessel does so where its water does, if that reaches the edge.</summary>
@@ -482,7 +505,7 @@ internal sealed partial class ClashState
         for (int side = 0; side < 2; side++)
         {
             int room = _rules.MostGroupsPerSide - _groups.Count(g => g.Side == side && (g.InFight || g.Transport != null));
-            foreach (var g in _groups.Where(g => g.Side == side && !g.Entered && g.EntersAt <= _beat && !g.Withdrawn && g.Alive.Count > 0)
+            foreach (var g in _groups.Where(g => g.Side == side && !g.Entered && g.Craft == null && g.EntersAt <= _beat && !g.Withdrawn && g.Alive.Count > 0)
                 .OrderBy(g => g.EntersAt).ThenByDescending(g => g.Morale).ThenBy(g => g.Index).Take(Math.Max(0, room)).OrderBy(g => g.Index).ToList())
             {
                 g.OnMap = g.Entered = true;
@@ -496,8 +519,32 @@ internal sealed partial class ClashState
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
         }
+        foreach (var by in came)
+            foreach (var g in by.Cargo)
+                GoAboard(g, by);
         Mount(came);
     }
+
+    /// <summary>A group is aboard its landing craft from the start, spread over all of them that have what it needs, seats or a deck.</summary>
+    void GoAboard(Group g, Group by)
+    {
+        var afloat = by.Alive.Where(m => (by.Conditions[m] & GroundCondition.MobilityOut) == 0).ToList();
+        List<int> Craft(bool person) => afloat.Where(m => person ? by.Pieces[m].Seats > 0 : by.Pieces[m].DeckKg > 0).ToList() is { Count: > 0 } fit ? fit : by.Alive;
+        int before = by.Brought.Sum(b => b.Alive.Count);
+        g.Seat = new int[g.Pieces.Length];
+        for (int i = 0; i < g.Alive.Count; i++)
+        {
+            var craft = Craft(g.Pieces[g.Alive[i]].IsPerson);
+            g.Seat[g.Alive[i]] = craft[(before + i) % craft.Count];
+        }
+        by.Brought.Add(g);
+        (g.Transport, g.Entered, g.DugIn, g.ToldMind.DugIn) = (by, true, 0, 0);
+        (g.At, g.Facing) = (by.At, by.Facing);
+        _events.Add(new GroupMounted(_beat, g.Start.Id, by.Start.Id));
+    }
+
+    /// <summary>It is still aboard the landing craft that it came with.</summary>
+    static bool OnCraft(Group g) => g.Craft != null && g.Transport == g.Craft;
 
     // ----- transports -----
 
@@ -543,6 +590,9 @@ internal sealed partial class ClashState
     {
         var by = g.Transport!;
         var rules = _rules.Transport;
+        // Landing craft go in under fire, and put one group after the other ashore. One that turns away takes the rest with it.
+        if (OnCraft(g))
+            return !by.Withdrawn && by.Mood < GroupMood.Routing && by.Beached >= _rules.Landing.UnloadBeatsPerGroup * (by.Cargo.IndexOf(g) + 1) ? "the craft is at the beach" : "";
         if (Stuck(by) || g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.MobilityOut) != 0))
             return "the transport cannot go on";
         // On the water nobody gets out of it, but at the end of a vessel's way.
@@ -581,6 +631,9 @@ internal sealed partial class ClashState
             GetOut(g);
             _events.Add(new GroupDismounted(_beat, g.Start.Id, by.Start.Id, g.GetsOut, g.At));
         }
+        foreach (var by in _groups)
+            if (by.Cargo.Count > 0)
+                by.Beached = by.InFight && Loaded(by) && by.Mood < GroupMood.Routing && Remaining(by) < _terrain.CellM ? by.Beached + 1 : 0;
     }
 
     /// <summary>Beside the transport, one group to its left and the next to its right.</summary>
@@ -589,7 +642,7 @@ internal sealed partial class ClashState
         var by = g.Transport!;
         int place = by.Brought.IndexOf(g);
         var at = _terrain.OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
-        g.At = g.Open[_terrain.CellAt(at)] ? at : OnMap(g, by.At);
+        g.At = g.Open[_terrain.CellAt(at)] ? at : OnMap(g, g.Craft == by ? at : by.At);
         g.ToldPlace.At = g.At;
         g.Facing = by.Facing;
         (g.Transport, g.OnMap, g.Moved) = (null, true, true);
@@ -605,7 +658,8 @@ internal sealed partial class ClashState
     void BailOut(double[] lost)
     {
         var rules = _rules.Transport;
-        var hurt = _groups.Where(g => g.Transport is { } by && g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.Out) != 0)).ToList();
+        GoDown(lost);
+        var hurt = _groups.Where(g => g.Transport is { } by && !OnCraft(g) && g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.Out) != 0)).ToList();
         foreach (var g in hurt)
         {
             var by = g.Transport!;
@@ -630,6 +684,63 @@ internal sealed partial class ClashState
         }
         if (hurt.Count > 0)
             Look(everyone: false);
+    }
+
+    /// <summary>
+    /// Those aboard landing craft that were hit. Whoever is in one that goes down is lost with it (<see cref="GroundLandingRulesBlueprint.SunkLossChance"/>),
+    /// as the army of a flotilla is at sea; the others of the group stay aboard theirs. In one that is only damaged some are wounded.
+    /// </summary>
+    void GoDown(double[] lost)
+    {
+        foreach (var g in _groups.Where(OnCraft))
+        {
+            var by = g.Craft!;
+            bool IsSunk(int craft) => (by.Conditions[craft] & GroundCondition.Out) != 0;
+            var inSunk = g.Alive.Where(m => IsSunk(g.Seat[m])).ToList();
+            var inDamaged = g.Alive.Where(m => g.Pieces[m].IsPerson && !IsSunk(g.Seat[m]) && _damagedCraft.Contains((by.Index, g.Seat[m]))).ToList();
+            if (inSunk.Count + inDamaged.Count == 0)
+                continue;
+            // A stream of its own, so that nobody else's chances hang on it.
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Derive(ClashSeed, "beat", _beat), "craft-hit", g.Start.Id));
+            int told = _events.Count;
+            _events.Add(new GroupHitAboard(_beat, g.Start.Id, by.Start.Id, 0, inSunk.Count > 0));
+            foreach (int m in inSunk)
+                if (random.NextDouble() < _rules.Landing.SunkLossChance)
+                    // Nobody puts a vehicle right that lies on the bottom of the sea.
+                    Hurt(g, m, g.Pieces[m].IsPerson ? GroundCondition.Out : GroundCondition.Out | GroundCondition.Catastrophic, by.Start.Id, "", lost);
+            foreach (int m in inDamaged)
+                if (random.NextDouble() < _rules.Landing.DamagedHurtChance)
+                    Hurt(g, m, GroundCondition.CrewHurt, by.Start.Id, "", lost);
+            int hits = _events.Count - told - 1;
+            if (inSunk.Count == 0 && hits == 0)
+            {
+                _events.RemoveAt(told);
+                continue;
+            }
+            _events[told] = new GroupHitAboard(_beat, g.Start.Id, by.Start.Id, hits, inSunk.Count > 0);
+            CountMembers(g);
+            if (inSunk.Count == 0)
+                continue;
+            g.Morale = Math.Max(0, g.Morale - _rules.Transport.BailOutMorale);
+            g.ToldMind.Morale = g.Morale;
+            _events.Add(new GroupPressed(_beat, g.Start.Id, g.Suppression, g.Morale, g.DugIn, g.Mood));
+            var afloat = by.Alive.Where(craft => !IsSunk(craft)).ToList();
+            if (g.Alive.Count == 0)
+            {
+                GiveUp(g, "it went down with its craft");
+                g.Transport = null;
+                _events.Add(new GroupLeft(_beat, g.Start.Id));
+            }
+            else if (afloat.Count == 0)
+            {
+                GetOut(g);
+                _events.Add(new GroupDismounted(_beat, g.Start.Id, by.Start.Id, "its craft has gone down", g.At));
+            }
+            else
+                foreach (int m in g.Alive.Where(m => IsSunk(g.Seat[m])))
+                    g.Seat[m] = afloat[m % afloat.Count];
+        }
+        _damagedCraft.Clear();
     }
 
     /// <summary>What comes down in this beat, on friend and enemy alike, and what the spotters call for in the next.</summary>
@@ -920,6 +1031,8 @@ internal sealed partial class ClashState
             after &= ~GroundCondition.Stabilised;
         g.Conditions[member] = after;
         g.Harmed |= after != before;
+        if (g.Cargo.Count > 0 && after != before && (after & GroundCondition.Out) == 0)
+            _damagedCraft.Add((g.Index, member));
         _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
         if (GroundConditions.IsLost(after) && !GroundConditions.IsLost(before) && !person && _smokeHangs)
             _burning.Add((_terrain.CellAt(g.At), _rules.Smoke.WreckBeats));
@@ -981,7 +1094,7 @@ internal sealed partial class ClashState
         }
         if (Loaded(g))
         {
-            bool stops = g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
+            bool stops = g.Beached > 0 || g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
             Act(g, stops ? GroupAction.Hold : g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance, stops ? null : g.Goal);
             return;
         }
@@ -1057,10 +1170,16 @@ internal sealed partial class ClashState
             Act(g, seen || !near ? GroupAction.DigIn : GroupAction.Advance, seen || !near ? null : flanker.At);
             return;
         }
-        if (goTo == null && nearest < nearestAhead && (g.DugInLevel == 0 || nearest < _rules.TurnShare * nearestAhead))
+        if (goTo == null && nearest < nearestAhead && (g.DugInLevel == 0 || nearest < _rules.TurnShare * nearestAhead && !(HoldsShore(g) && Dot(threat!.Value - g.Start.PositionM, Direction(g.Start.FacingDeg)) > 0)))
             g.FaceTo = threat;
         Act(g, action, goTo);
     }
+
+    /// <summary>
+    /// It has a position on a shore where the enemy lands. The water is so near that craft beside it are far round to its side, but nobody leaves
+    /// a trench over the beach for them, or turns round in it, until they are behind it.
+    /// </summary>
+    bool HoldsShore(Group g) => g.Task == Task.Hold && g.DugInLevel > 0 && _setup.Sides[1 - g.Side].Aboard.Count > 0;
 
     /// <summary>
     /// The nearest enemy known to be coming round the side or the back of a defender's position, when this group is one of the nearer half
@@ -1071,9 +1190,10 @@ internal sealed partial class ClashState
         Group? found = null;
         double nearest = _rules.ReactM;
         var front = Direction(g.Start.FacingDeg);
+        bool shore = HoldsShore(g);
         foreach (var e in _groups)
             if (e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length is var distance && distance < nearest
-                && Dot(e.At - g.Start.PositionM, front) < CosFront * (e.At - g.Start.PositionM).Length)
+                && Dot(e.At - g.Start.PositionM, front) < (shore ? 0 : CosFront * (e.At - g.Start.PositionM).Length))
                 (nearest, found) = (distance, e);
         if (found == null)
             return null;
@@ -1475,8 +1595,8 @@ internal sealed partial class ClashState
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
     Vec2d? InTheWay(Group g)
     {
-        // Those who fetch ammunition go away from him.
-        if (!g.Holds || g.FetchesFrom != null || g.Task == Task.Supply && !Loaded(g))
+        // Those who fetch ammunition go away from him, and landing craft go in whoever is at the beach.
+        if (!g.Holds || g.FetchesFrom != null || g.Cargo.Count > 0 && Loaded(g) || g.Task == Task.Supply && !Loaded(g))
             return null;
         double nearest = _rules.StandOffM;
         Vec2d? found = null;
@@ -1827,6 +1947,8 @@ internal sealed partial class ClashState
         int level = DugInAgainst(e, profile);
 
         double area = (above ? piece.TopM2 : (view == 2 ? piece.SideM2 : piece.FrontM2) * shown) * (1 - _terrain.Cover[_terrain.CellAt(e.At)]);
+        if (e.Cargo.Count > 0 && Loaded(e))
+            area *= _rules.Landing.CraftExposure;
         if (piece.IsPerson)
             area *= (e.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(e) ? _rules.PinnedPersonExposure : 1);
         // Of the blast as well: a fragment stands for it on one person.
@@ -2008,7 +2130,8 @@ internal sealed partial class ClashState
                 GiveUp(g, "it has run from the field");
                 Leave(g);
             }
-            else if (g.Task != Task.Supply && !CanFight(g))
+            // Craft with troops aboard go in whether their guns fire or not.
+            else if (g.Task != Task.Supply && !CanFight(g) && !(g.Cargo.Count > 0 && Loaded(g)))
                 GiveUp(g, "it has no weapon left");
         }
 
