@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Pulsar4X.Client.Hosting;
 
 /// <summary>What the console last learned over the admin channel. All null/empty until it connects. Clock only, SM
-/// threshold, and the SM log (role + action kind): nothing about the game itself.</summary>
+/// threshold, the SM log (role + action kind), the time rules and the browser UI's state: nothing about the game itself.</summary>
 public sealed record HostAdminSnapshot(
     HostClockStatus? Clock,
     SmConsentThreshold? SmThreshold,
@@ -16,6 +16,12 @@ public sealed record HostAdminSnapshot(
 
     /// <summary>When <see cref="SmSession"/> was read.</summary>
     public DateTime? SmSessionAtUtc { get; init; }
+
+    /// <summary>The game's time rules at the last poll (null until it answered). Rules hold nothing hidden: every player is told them.</summary>
+    public Pulsar4X.Api.TimePolicy? TimePolicy { get; init; }
+
+    /// <summary>The browser UI and the server's recent output at the last poll (null until it answered).</summary>
+    public Pulsar4X.Api.Net.AdminWebStatus? Web { get; init; }
 
     public static readonly HostAdminSnapshot Empty = new(null, null, Array.Empty<SmLogEntry>(), null);
 

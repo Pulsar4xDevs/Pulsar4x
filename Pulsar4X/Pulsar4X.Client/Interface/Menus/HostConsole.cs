@@ -9,7 +9,8 @@ namespace Pulsar4X.Client.Interface.Menus;
 
 /// <summary>
 /// The host's console for the server this client started: status, where to connect, slots and who is connected,
-/// tokens (masked, show/copy), Join, Stop server. Deliberately blank of game content: it only knows the process, the
+/// tokens (masked, show/copy), Join, the time rules, the browser UI (status, addresses, start/stop, join codes, the server's
+/// recent output), Stop server. Deliberately blank of game content: it only knows the process, the
 /// lobby (slot names, claimed flags) and the tokens file. Space Master (Reveal, Edit, Observe) opens in its own window (HostSmWindow) only
 /// after the players approved, so this console shows nothing about the game while SM is closed.
 /// </summary>
@@ -25,6 +26,17 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
     private string _smEmptyWait = "1h";
     private string? _smError;
     private string? _clockMessage;
+    private HostTimeRulesDraft? _timeDraft;
+    private string? _timeMessage;
+    private HostWebDraft? _webDraft;
+    private string? _webMessage;
+    private bool _webBusy;
+    private bool _followLog = true;
+    private string _newcomerName = "";
+    private string? _newcomerMessage;
+    private bool _newcomerBusy;
+    private string? _ticket;
+    private string? _ticketMessage;
 
     private HostConsole() { }
 
@@ -86,6 +98,10 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         DrawSlots(session, view, record);
         ImGui.Separator();
         DrawClock(session, view);
+        ImGui.Separator();
+        DrawTimeRules(session, view);
+        ImGui.Separator();
+        DrawWebServer(session, view);
         ImGui.Separator();
         DrawSpaceMaster(session, view);
         ImGui.Separator();
@@ -170,7 +186,9 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(slot.IsHostFaction ? HostDisplayText.Safe(slot.Name) + " (you)" : HostDisplayText.Safe(slot.Name));
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(slot.Claimed ? (string.IsNullOrEmpty(slot.PlayerName) ? "yes" : HostDisplayText.Safe(slot.PlayerName)) : "-");
+                ImGui.TextUnformatted(slot.Claimed
+                    ? (string.IsNullOrEmpty(slot.PlayerName) ? "yes" : HostDisplayText.Safe(slot.PlayerName)) + (view.Web != null ? (slot.InBrowser ? " (browser)" : " (desktop)") : "")
+                    : "-");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(HostTokens.Display(slot.Token, _showTokens));
                 ImGui.TableNextColumn();
@@ -181,6 +199,15 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                     ImGui.SameLine();
                     if (ImGui.SmallButton("Copy invite"))
                         ImGui.SetClipboardText(HostTokens.Invite(inviteAddress, record.Port, slot.FactionId, slot.Name, slot.Token));
+                    ImGui.SameLine();
+                    bool webUp = view.Web?.State == Pulsar4X.Api.Net.AdminWebState.Running;
+                    ImGui.BeginDisabled(!webUp);
+                    if (ImGui.SmallButton("Join code")) MakeJoinCode(session, slot.FactionId);
+                    ImGui.EndDisabled();
+                    if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        PlainText.Tooltip(webUp
+                            ? "A one-time code for the browser UI, copied for you: the player types it in place of the token. It works once, within 15 minutes, and never shows the token."
+                            : "Start the browser UI first.");
                     ImGui.SameLine();
                     if (!view.CanJoin) ImGui.BeginDisabled();
                     if (ImGui.SmallButton(slot.Claimed ? "Rejoin" : "Join"))
@@ -203,6 +230,235 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             PlainText.Wrapped(session.JoinError);
             ImGui.PopStyleColor();
         }
+        if (_ticketMessage != null)
+        {
+            PlainText.Wrapped(_ticketMessage);
+            if (_ticket != null)
+            {
+                ImGui.TextUnformatted("Join code: " + HostTokens.Display(_ticket, _showTokens));
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Copy code")) ImGui.SetClipboardText(_ticket);
+            }
+        }
+
+        // A newcomer's faction, founded by the host for a player who is not here yet; its token shows up in the list above.
+        ImGui.BeginDisabled(!view.TimeControlsEnabled || _newcomerBusy);
+        ImGui.SetNextItemWidth(200);
+        ImGui.InputTextWithHint("##newcomer", "the new faction's name", ref _newcomerName, 64);
+        ImGui.SameLine();
+        if (ImGui.Button("Add newcomer faction")) AddNewcomer(session);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            PlainText.Tooltip("Founds a new player's faction in a free star system, further from the others the more advanced they are. Its slot and token then appear above.");
+        if (_newcomerBusy) ImGui.TextDisabled("Founding the faction (this can take a while)...");
+        else if (_newcomerMessage != null) PlainText.Wrapped(_newcomerMessage);
+    }
+
+    private void MakeJoinCode(HostingSession session, int factionId)
+    {
+        _ticketMessage = "Asking the server for a join code...";
+        _ticket = null;
+        var admin = session.Admin;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var r = await admin.GetJoinTicketAsync(factionId).ConfigureAwait(false);
+            if (r is { Success: true, Ticket: { } ticket })
+            {
+                _ticket = ticket;
+                _copyNext = ticket;
+                _ticketMessage = $"Join code for faction {factionId} copied. It works once, until {r.ExpiresUtc?.ToLocalTime():HH:mm}: the player picks the faction in the browser UI and types it as the token.";
+            }
+            else _ticketMessage = r.Reason ?? "No join code.";
+        });
+    }
+
+    // The clipboard belongs to the UI thread: a code that arrived in the background is copied on the next frame.
+    private string? _copyNext;
+
+    private void AddNewcomer(HostingSession session)
+    {
+        string name = _newcomerName.Trim();
+        if (name.Length == 0) { _newcomerMessage = "Give the new faction a name."; return; }
+        _newcomerBusy = true;
+        _newcomerMessage = null;
+        var admin = session.Admin;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                var r = await admin.AddNewcomerAsync(name).ConfigureAwait(false);
+                _newcomerMessage = r.Success
+                    ? $"Founded faction {r.FactionId}. Its slot and token appear in the list in a moment."
+                    : r.Reason ?? "The faction could not be founded.";
+                if (r.Success) _newcomerName = "";
+            }
+            finally { _newcomerBusy = false; }
+        });
+    }
+
+    private void DrawTimeRules(HostingSession session, HostConsoleView view)
+    {
+        DisplayHelpers.Header("TIME RULES");
+        if (view.TimePolicy is not { } policy)
+        {
+            PlainText.Disabled(view.TimeControlsEnabled ? "Reading the time rules..." : "The time rules show once the admin channel is connected.");
+            return;
+        }
+        var current = HostTimeRules.FromPolicy(policy);
+        ImGui.TextUnformatted(current.DescribeMode());
+        PlainText.Disabled("Event halts: " + current.Trigger switch
+            {
+                Pulsar4X.Api.HaltTrigger.Majority => "a majority of players",
+                Pulsar4X.Api.HaltTrigger.Host => "the host's only",
+                _ => "any player's",
+            }
+            + (current.Response == Pulsar4X.Api.HaltResponse.Slowdown ? $", slow to x{current.SlowdownFactor:0.##} for {current.SlowdownSeconds} s" : ", pause")
+            + (current.GuestsMayPause ? "; other players may pause" : "; only the host pauses")
+            + (current.MaxPauseMinutes is { } m ? $"; max pause {m} min" : "; no max pause"));
+
+        if (!ImGui.TreeNode("Change the time rules##timeRules")) return;
+        _timeDraft ??= HostTimeRulesDraft.From(current);
+        ImGui.BeginDisabled(!view.TimeControlsEnabled);
+        TimeRulesPanel.Draw(_timeDraft);
+        var rules = _timeDraft.Build();
+        string? problem = rules.Validate();
+        ImGui.BeginDisabled(problem != null);
+        if (ImGui.Button("Apply now"))
+        {
+            var admin = session.Admin;
+            var send = rules.ToPolicy(policy);
+            _timeMessage = "Applying...";
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                var r = await admin.SetTimePolicyAsync(send).ConfigureAwait(false);
+                _timeMessage = r.Success ? "Applied. Every player was told the new rules." : r.Reason;
+                if (r.Success) await session.RefreshAdminAsync().ConfigureAwait(false);
+            });
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            PlainText.Tooltip(problem ?? "Takes effect at once on the running server, and is saved with the game.");
+        ImGui.SameLine();
+        if (ImGui.Button("Reset to the server's")) { _timeDraft = HostTimeRulesDraft.From(current); _timeMessage = null; }
+        ImGui.EndDisabled();
+        if (problem != null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
+            PlainText.Wrapped(problem);
+            ImGui.PopStyleColor();
+        }
+        if (_timeMessage != null) PlainText.Wrapped(_timeMessage);
+        ImGui.TreePop();
+    }
+
+    private void DrawWebServer(HostingSession session, HostConsoleView view)
+    {
+        if (_copyNext is { } copy) { ImGui.SetClipboardText(copy); _copyNext = null; }
+        DisplayHelpers.Header("BROWSER UI (WEB SERVER)");
+        if (view.Web is not { } web)
+        {
+            PlainText.Disabled(view.TimeControlsEnabled ? "Reading the web server's state..." : "The web server shows once the admin channel is connected.");
+            return;
+        }
+        var colour = web.State switch
+        {
+            Pulsar4X.Api.Net.AdminWebState.Running => new Vector4(0.4f, 1f, 0.4f, 1f),
+            Pulsar4X.Api.Net.AdminWebState.Starting => new Vector4(1f, 0.85f, 0.3f, 1f),
+            Pulsar4X.Api.Net.AdminWebState.Error => new Vector4(1f, 0.4f, 0.4f, 1f),
+            _ => new Vector4(0.7f, 0.7f, 0.7f, 1f),
+        };
+        ImGui.TextUnformatted("Web server:");
+        ImGui.SameLine();
+        PlainText.Colored(colour, web.StateText);
+        ImGui.SameLine();
+        PlainText.Disabled($"bind {HostDisplayText.Safe(web.Settings.Bind)}, port {web.Port ?? web.Settings.Port}"
+            + (web.Settings.Newcomers ? ", newcomers welcome" : ", no newcomers"));
+        if (web.Error != null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
+            PlainText.Wrapped(HostDisplayText.Safe(web.Error));
+            ImGui.PopStyleColor();
+        }
+        for (int i = 0; i < web.Urls.Count; i++)
+        {
+            var url = web.Urls[i];
+            ImGui.PushID("weburl" + i);
+            ImGui.TextUnformatted(url.Label + ":");
+            ImGui.SameLine();
+            ImGui.TextUnformatted(url.Url);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Copy URL")) ImGui.SetClipboardText(url.Url);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Open in browser")) _webMessage = HostWebUrls.OpenInBrowser(url.Url);
+            ImGui.PopID();
+        }
+        ImGui.TextUnformatted(web.Browsers.Count == 1 ? "1 browser connected" : $"{web.Browsers.Count} browsers connected");
+
+        bool running = web.State == Pulsar4X.Api.Net.AdminWebState.Running;
+        ImGui.BeginDisabled(!view.TimeControlsEnabled || _webBusy);
+        if (!running && ImGui.Button("Start web server")) ControlWeb(session, Pulsar4X.Api.Net.AdminWebAction.Start, web.Settings);
+        if (running && ImGui.Button("Stop web server")) ControlWeb(session, Pulsar4X.Api.Net.AdminWebAction.Stop, null);
+        if (running && ImGui.IsItemHovered()) ImGui.SetTooltip("The game keeps running; browser players are dropped until it starts again.");
+        ImGui.SameLine();
+        if (running && ImGui.Button("Restart")) ControlWeb(session, Pulsar4X.Api.Net.AdminWebAction.Restart, web.Settings);
+        ImGui.EndDisabled();
+        if (_webBusy) { ImGui.SameLine(); ImGui.TextDisabled("Working..."); }
+
+        if (ImGui.TreeNode("Web server settings##webSettings"))
+        {
+            _webDraft ??= HostWebDraft.From(web.Settings);
+            WebSettingsPanel.Draw(_webDraft);
+            var settings = _webDraft.TryBuild(web.Settings, out var webError);
+            ImGui.BeginDisabled(settings == null || !view.TimeControlsEnabled || _webBusy);
+            if (ImGui.Button(running ? "Restart with these settings" : "Start with these settings"))
+                ControlWeb(session, running ? Pulsar4X.Api.Net.AdminWebAction.Restart : Pulsar4X.Api.Net.AdminWebAction.Start, settings);
+            ImGui.EndDisabled();
+            ImGui.SameLine();
+            if (ImGui.Button("Reset to the server's##web")) _webDraft = HostWebDraft.From(web.Settings);
+            if (webError != null)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
+                PlainText.Wrapped(webError);
+                ImGui.PopStyleColor();
+            }
+            ImGui.TreePop();
+        }
+        if (_webMessage != null) PlainText.Wrapped(_webMessage);
+
+        if (ImGui.TreeNode($"Server log ({web.Log.Count} recent lines)##serverLog"))
+        {
+            ImGui.Checkbox("Follow the newest line", ref _followLog);
+            if (ImGui.BeginChild("serverLogLines", new Vector2(0, 160), ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar))
+            {
+                foreach (var line in web.Log)
+                {
+                    string text = line.Utc.ToLocalTime().ToString("HH:mm:ss") + "  " + HostDisplayText.Safe(line.Text);
+                    if (line.IsError) PlainText.Colored(new Vector4(1f, 0.4f, 0.4f, 1f), text);
+                    else ImGui.TextUnformatted(text);
+                }
+                if (_followLog) ImGui.SetScrollHereY(1f);
+            }
+            ImGui.EndChild();
+            ImGui.TreePop();
+        }
+    }
+
+    private void ControlWeb(HostingSession session, Pulsar4X.Api.Net.AdminWebAction action, Pulsar4X.Api.Net.AdminWebSettings? settings)
+    {
+        _webBusy = true;
+        _webMessage = null;
+        var admin = session.Admin;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                var r = await admin.ControlWebAsync(new Pulsar4X.Api.Net.AdminWebControlRequest(action, settings)).ConfigureAwait(false);
+                _webMessage = r.Success ? null : r.Reason;
+                if (r.Success) _webDraft = null;   // shows what now runs
+                await session.RefreshAdminAsync().ConfigureAwait(false);
+            }
+            finally { _webBusy = false; }
+        });
     }
 
     private void DrawClock(HostingSession session, HostConsoleView view)

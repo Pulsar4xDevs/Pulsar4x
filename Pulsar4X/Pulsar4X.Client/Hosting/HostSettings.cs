@@ -64,6 +64,20 @@ public sealed record HostSettings
     /// <summary>Passed as <c>--autosave-dir</c> when set (unsaved / no <c>--save-path</c> games only).</summary>
     public string? AutosaveDir { get; init; }
 
+    public const int DefaultWebPort = 8080;
+    /// <summary>This computer only: the browser UI is plain HTTP, so another network is the host's choice to make.</summary>
+    public const string DefaultWebBind = "127.0.0.1";
+
+    /// <summary>Serve the browser UI (<c>--web-port</c>, <c>--web-bind</c>). Off: the console can still start it later.</summary>
+    public bool WebEnabled { get; init; }
+    public int WebPort { get; init; } = DefaultWebPort;
+    public string WebBind { get; init; } = DefaultWebBind;
+    /// <summary>A visitor of the browser UI may found a faction of their own (<c>--web-newcomers</c>).</summary>
+    public bool WebNewcomers { get; init; }
+
+    /// <summary>The clock mode and halt rules to start with; null keeps the save's (or a new game's defaults).</summary>
+    public HostTimeRules? TimeRules { get; init; }
+
     /// <summary>Player-facing problems; empty when the settings can be used. <paramref name="humanFactionIds"/>
     /// (when known) are the save's human factions, which the slots must come from.</summary>
     public IReadOnlyList<string> Validate(IReadOnlyCollection<int>? humanFactionIds = null)
@@ -92,6 +106,13 @@ public sealed record HostSettings
             errors.Add($"The SM vote timeout must be between {MinSmTimeoutSeconds} and {MaxSmTimeoutSeconds} seconds.");
         if (EmptyServerWaitSeconds is { } wait && wait is < 0 or > MaxEmptyServerWaitSeconds)
             errors.Add("The empty-server SM wait must be between 0 and 7 days (0 = no wait).");
+        if (WebEnabled)
+        {
+            if (ValidateWeb(WebPort, WebBind) is { } webError) errors.Add(webError);
+            else if (WebPort == Port) errors.Add("The web port must differ from the game port.");
+        }
+        if (TimeRules?.Validate() is { } timeError)
+            errors.Add(timeError);
         if (AutoJoin && string.IsNullOrWhiteSpace(PlayerName))
             errors.Add("Enter the name you join with.");
         if (AutosaveEnabled is false && (AutosaveIntervalDays != null || AutosaveCount != null))
@@ -107,6 +128,14 @@ public sealed record HostSettings
                 errors.Add(autosaveError);
         }
         return errors;
+    }
+
+    /// <summary>The browser UI's port and bind address; null when they can be used.</summary>
+    public static string? ValidateWeb(int port, string? bind)
+    {
+        if (port is < 1 or > 65535) return "The web port must be between 1 and 65535.";
+        if (!IsValidBind(bind)) return "The web bind address must be an IP address, such as 127.0.0.1 (this computer only) or 0.0.0.0 (every network).";
+        return null;
     }
 
     /// <summary>An IPv4 or IPv6 literal (the server parses it with <see cref="IPAddress.Parse(string)"/>).</summary>

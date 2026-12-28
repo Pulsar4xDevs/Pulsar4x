@@ -17,8 +17,10 @@ public enum HostServerStatus
     Stopped,
 }
 
-/// <summary>One player slot as the console lists it: lobby name, claimed or free, and its token (if the tokens file has it).</summary>
-public sealed record HostConsoleSlot(int FactionId, string Name, bool Claimed, string? Token, bool IsHostFaction, string? PlayerName = null);
+/// <summary>One player slot as the console lists it: lobby name, claimed or free, and its token (if the tokens file has it).
+/// <see cref="InBrowser"/>: claimed, and a browser of the browser UI asked to play it (else the player is on a desktop client).</summary>
+public sealed record HostConsoleSlot(int FactionId, string Name, bool Claimed, string? Token, bool IsHostFaction, string? PlayerName = null,
+    bool InBrowser = false);
 
 /// <summary>Everything the host console draws. Built only from process state, the lobby (slot names and claimed
 /// flags) and the tokens file, so it can never show anything about the game itself.</summary>
@@ -40,7 +42,9 @@ public sealed record HostConsoleView(
     SmConsentThreshold? SmThreshold = null,
     IReadOnlyList<SmLogEntry>? SmLog = null,
     SmClockUi? SmClock = null,
-    HostSmSession? SmSession = null);
+    HostSmSession? SmSession = null,
+    Pulsar4X.Api.TimePolicy? TimePolicy = null,
+    HostWebView? Web = null);
 
 /// <summary>Turns the console's inputs into a <see cref="HostConsoleView"/>. Pure.</summary>
 public static class HostConsoleModel
@@ -93,6 +97,14 @@ public static class HostConsoleModel
                 slots.Add(new HostConsoleSlot(id, $"Faction {id}", false, tokens.TryGetValue(id, out var t) ? t : null, id == record.HostFactionId));
         }
 
+        var web = admin.IsSupported && snapshot.Web is { } webStatus ? HostWebUrls.ToView(webStatus, lan) : null;
+        if (web != null)
+        {
+            var inBrowser = web.Browsers.Where(b => b.FactionId != null).Select(b => b.FactionId!.Value).ToHashSet();
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i].Claimed && inBrowser.Contains(slots[i].FactionId)) slots[i] = slots[i] with { InBrowser = true };
+        }
+
         var problems = new List<string>();
         if (log != null && status != HostServerStatus.Running) problems.AddRange(log.Problems);
         // Exited before it ever answered: say so even when the log has nothing recognisable in it.
@@ -118,7 +130,9 @@ public static class HostConsoleModel
             SmThreshold: snapshot.SmThreshold,
             SmLog: snapshot.SmLog,
             SmClock: SmSessionRules.ClockUi(admin.IsSupported ? snapshot.SmSession : null, enteredLocally),
-            SmSession: admin.IsSupported ? snapshot.SmSession : null);
+            SmSession: admin.IsSupported ? snapshot.SmSession : null,
+            TimePolicy: admin.IsSupported ? snapshot.TimePolicy : null,
+            Web: web);
     }
 
     /// <summary>The slot auto-join takes: the host's starting faction when it is a slot with a token, else the lowest

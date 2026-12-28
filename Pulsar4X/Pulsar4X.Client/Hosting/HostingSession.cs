@@ -123,6 +123,8 @@ public sealed class HostingSession
             return new HostPreflight(HostBlock.InvalidSettings, $"The bind address \"{HostDisplayText.Safe(bind)}\" is not an IP address. {nothing}", null);
         if (!PortIsFree(bind, settings.Port))
             return new HostPreflight(HostBlock.PortInUse, HostStartMessages.PortInUse(settings.Port, nothing), null);
+        if (settings.WebEnabled && !PortIsFree(settings.WebBind.Trim(), settings.WebPort))
+            return new HostPreflight(HostBlock.PortInUse, HostStartMessages.PortInUse(settings.WebPort, nothing), null);
         if (LocateServer() == null)
             return new HostPreflight(HostBlock.ServerNotFound, HostStartMessages.ServerNotFound(nothing), null);
         return new HostPreflight(HostBlock.None, null, null);
@@ -260,6 +262,20 @@ public sealed class HostingSession
         lock (_gate) { _lobby = null; _alive = false; _snapshot = HostAdminSnapshot.Empty; }
     }
 
+    /// <summary>Read the time rules and the browser UI again now, after the console changed them (the poll would in two seconds).</summary>
+    public async Task RefreshAdminAsync()
+    {
+        var admin = _admin;
+        if (!admin.IsSupported) return;
+        try
+        {
+            var policy = await admin.GetTimePolicyAsync().ConfigureAwait(false);
+            var web = await admin.GetWebStatusAsync().ConfigureAwait(false);
+            lock (_gate) _snapshot = _snapshot with { TimePolicy = policy ?? _snapshot.TimePolicy, Web = web ?? _snapshot.Web };
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+    }
+
     /// <summary>Forget a server that has exited.</summary>
     public void Dismiss()
     {
@@ -326,15 +342,22 @@ public sealed class HostingSession
             var smSession = await admin.GetSmSessionAsync().ConfigureAwait(false);
             var threshold = _snapshot.SmThreshold;
             var log = _snapshot.SmLog;
+            var policy = _snapshot.TimePolicy;
+            var web = _snapshot.Web;
             if (refreshSlow)
             {
                 threshold = await admin.GetSmConsentThresholdAsync().ConfigureAwait(false) ?? threshold;
                 var entries = await admin.GetSmLogAsync().ConfigureAwait(false);
                 if (entries.Count > 0 || log.Count == 0) log = entries;
+                policy = await admin.GetTimePolicyAsync().ConfigureAwait(false) ?? policy;
+                web = await admin.GetWebStatusAsync().ConfigureAwait(false) ?? web;
             }
             lock (_gate)
                 _snapshot = new HostAdminSnapshot(clock ?? _snapshot.Clock, threshold, log, clock != null ? DateTime.UtcNow : _snapshot.ClockAtUtc)
-                { SmSession = smSession ?? _snapshot.SmSession, SmSessionAtUtc = smSession != null ? DateTime.UtcNow : _snapshot.SmSessionAtUtc };
+                {
+                    SmSession = smSession ?? _snapshot.SmSession, SmSessionAtUtc = smSession != null ? DateTime.UtcNow : _snapshot.SmSessionAtUtc,
+                    TimePolicy = policy, Web = web,
+                };
         }
         catch (Exception e) when (e is System.IO.IOException or ObjectDisposedException) { }
     }

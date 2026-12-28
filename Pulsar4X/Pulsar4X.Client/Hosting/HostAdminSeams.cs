@@ -163,6 +163,25 @@ public interface IHostAdminChannel : IDisposable
 
     /// <summary>Only in an Edit session (the clock held): apply one edit. Fetch a fresh snapshot afterwards.</summary>
     Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default);
+
+    /// <summary>The game's time rules (<c>admin.status</c>); null when the server did not answer.</summary>
+    Task<Pulsar4X.Api.TimePolicy?> GetTimePolicyAsync(CancellationToken ct = default);
+
+    /// <summary>Replace the time rules at once (clock mode, persistent rate, chunks, halts). The console is the server's operator, so
+    /// it may switch the persistent clock on and off too. Players are told the new rules.</summary>
+    Task<HostAdminResult> SetTimePolicyAsync(Pulsar4X.Api.TimePolicy policy, CancellationToken ct = default);
+
+    /// <summary>The browser UI's state and the server's recent output; null when the server did not answer.</summary>
+    Task<Pulsar4X.Api.Net.AdminWebStatus?> GetWebStatusAsync(CancellationToken ct = default);
+
+    /// <summary>Start, stop or restart the browser UI; the game and the faction port carry on.</summary>
+    Task<HostAdminResult> ControlWebAsync(Pulsar4X.Api.Net.AdminWebControlRequest request, CancellationToken ct = default);
+
+    /// <summary>A one-time browser join code for a faction (needs the browser UI running).</summary>
+    Task<Pulsar4X.Api.Net.AdminJoinTicketResult> GetJoinTicketAsync(int factionId, CancellationToken ct = default);
+
+    /// <summary>Found a newcomer's faction in a free system. Its token is then in the tokens file (the console's slot list).</summary>
+    Task<Pulsar4X.Api.Net.AdminNewcomerResult> AddNewcomerAsync(string name, CancellationToken ct = default);
 }
 
 /// <summary>A player's side of SM consent: the prompt to answer, the shared SM log, and the answer.</summary>
@@ -196,6 +215,12 @@ public sealed class UnsupportedHostAdminChannel : IHostAdminChannel
     public Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default) => Task.FromResult<HostSmSession?>(null);
     public Task<HostSmSnapshotResult> GetSmSnapshotAsync(CancellationToken ct = default) => Task.FromResult(HostSmSnapshotResult.Unsupported);
     public Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default) => Task.FromResult(HostSmEditResult.Unsupported);
+    public Task<Pulsar4X.Api.TimePolicy?> GetTimePolicyAsync(CancellationToken ct = default) => Task.FromResult<Pulsar4X.Api.TimePolicy?>(null);
+    public Task<HostAdminResult> SetTimePolicyAsync(Pulsar4X.Api.TimePolicy policy, CancellationToken ct = default) => Task.FromResult(HostAdminResult.Unsupported);
+    public Task<Pulsar4X.Api.Net.AdminWebStatus?> GetWebStatusAsync(CancellationToken ct = default) => Task.FromResult<Pulsar4X.Api.Net.AdminWebStatus?>(null);
+    public Task<HostAdminResult> ControlWebAsync(Pulsar4X.Api.Net.AdminWebControlRequest request, CancellationToken ct = default) => Task.FromResult(HostAdminResult.Unsupported);
+    public Task<Pulsar4X.Api.Net.AdminJoinTicketResult> GetJoinTicketAsync(int factionId, CancellationToken ct = default) => Task.FromResult(new Pulsar4X.Api.Net.AdminJoinTicketResult(false, Reason));
+    public Task<Pulsar4X.Api.Net.AdminNewcomerResult> AddNewcomerAsync(string name, CancellationToken ct = default) => Task.FromResult(new Pulsar4X.Api.Net.AdminNewcomerResult(false, Reason, null));
     public void Dispose() { }
 }
 
