@@ -90,6 +90,8 @@ public sealed class SavedGroundDesign
     public GroundCustomHullSpec? CustomHull { get; set; }
     /// <summary>As <see cref="GroundDesignSpec.Fittings"/>, with components named as in <see cref="Components"/>. Null for one that was saved before there were any: its tracks and wheels are counted one by one.</summary>
     public Dictionary<string, Dictionary<string, double>>? Fittings { get; set; }
+    /// <summary>There is a track in <see cref="Components"/> for each road wheel on a side. Not so in one from when the shortest track had 5 of them and was there once.</summary>
+    public bool CountsRoadWheels { get; set; }
 }
 
 /// <summary>A ground group saved in a faction profile. Keys are built-in design ids or <c>name:&lt;DesignName&gt;</c>.</summary>

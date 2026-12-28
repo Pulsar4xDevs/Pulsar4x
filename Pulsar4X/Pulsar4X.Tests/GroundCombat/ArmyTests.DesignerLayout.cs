@@ -66,8 +66,19 @@ public partial class ArmyTests
         screen.Click("remove-tank-track");
         Assert.That((Parts().Count(p => p == "crewman"), Parts().Contains("tank-track"), Stats().Problem), Is.EqualTo((2, false, "It has an engine and no tracks or wheels.")));
         PickCategory(screen, "Running Gear");
+        // A track comes with 6 road wheels, and there is none with fewer than 2.
+        screen.Click("add-tank-track");
+        Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(6));
+        for (int wheels = 5; wheels >= 2; wheels--)
+        {
+            screen.Click("less-tank-track");
+            Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(wheels));
+        }
+        screen.Click("less-tank-track");
+        Assert.That(Parts(), Does.Not.Contain("tank-track"));
         screen.Click("add-tank-track");
         screen.Click("add-tank-track");
+        Assert.That(Parts().Count(p => p == "tank-track"), Is.EqualTo(7));
 
         // It is saved once, and under another name again; the way on to a group is under Check.
         typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Half-track");
@@ -160,8 +171,8 @@ public partial class ArmyTests
         // On the middle of the sliders.
         screen.Click("fitting-count");
         int count = Field<List<string>>(units, "_parts").Count(p => p == "tank-track");
-        Assert.That(count, Is.InRange(3, 6));
-        Assert.That(Track().Text, Is.EqualTo($"{4 + count} road wheels a side"));
+        Assert.That(count, Is.InRange(7, 8));
+        Assert.That(Track().Text, Is.EqualTo($"{count} road wheels a side"));
         Assert.That(Track().MassKg, Is.GreaterThan(kg));
         Assert.That(Field<GroundHullEditor>(units, "_hull").Made!.Parts.Count(p => p.Place.Component == "tank-track"), Is.EqualTo(2), "one on each side");
         screen.Click("fitting-WidthPercent");

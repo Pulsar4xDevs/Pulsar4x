@@ -177,7 +177,7 @@ public class GroundKitStockTests
     public void ACopyOfAStockEngine_FitsWhereTheStockOneDoes(string engine, params string[] designs)
     {
         var made = Rebuilt(_data.GroundComponents[engine]).Part;
-        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = made }, GroundCombatRules = _data.GroundCombatRules, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
+        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = made }, GroundKitTemplates = _data.GroundKitTemplates, GroundCombatRules = _data.GroundCombatRules, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
         foreach (string design in designs)
         {
             var stock = _data.GroundDesigns[design];

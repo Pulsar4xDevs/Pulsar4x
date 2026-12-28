@@ -443,6 +443,8 @@ namespace Pulsar4X.Blueprints
         public double WheelWideM { get; set; }
         /// <summary>Rotors only: the length of a blade.</summary>
         public double BladeM { get; set; }
+        /// <summary>Rotors only: how many blades it has. 0: not said.</summary>
+        public int Blades { get; set; }
         /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
         public double LayerShare { get; set; } = 1;
         /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>

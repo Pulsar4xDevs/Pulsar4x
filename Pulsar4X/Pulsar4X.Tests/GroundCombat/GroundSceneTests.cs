@@ -209,7 +209,7 @@ public class GroundSceneTests
         string Error(Action<GroundDesignBlueprint> change, string from)
         {
             var design = _data.GroundDesigns[from];
-            var changed = new GroundDesignBlueprint { UniqueID = "changed", Species = design.Species, Components = design.Components.ToList(), CustomHull = design.CustomHull };
+            var changed = new GroundDesignBlueprint { UniqueID = "changed", Species = design.Species, Components = design.Components.ToList(), CustomHull = design.CustomHull, Fittings = design.Fittings };
             change(changed);
             return Assert.Throws<ArgumentException>(() => GroundSceneBuilder.Build(changed, _data))!.Message;
         }

@@ -15,7 +15,7 @@ namespace Pulsar4X.GroundCombat;
 /// front to back; with it in front, engine, driver, fighting compartment and cargo. Each is as short as its parts allow.</item>
 /// <item>In a turret the gun stands on the deck in the middle, with the machine gun and up to three of the crew beside it, sunk a little into the
 /// hull. The ammunition lies under them on the floor. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
-/// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor.</item>
+/// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors on top with the stores under the belly, thrusters under both sides with the stores inside.</item>
 /// <item>A part that the player put somewhere stays there. One that arranged itself into its way goes to the nearest free place.</item>
@@ -210,6 +210,18 @@ internal sealed class GroundHullLayout
             _at[sides[i]] = new Vec3d(Along(i / 2, (sides.Count + 1) / 2, sides.Max(Long), length), (i % 2 == 0 ? 1 : -1) * (_width / 2 + Gap + Wide(sides[i]) / 2), High(sides[i]) / 2);
         for (int i = 0; i < axles.Count; i++)
             _at[axles[i]] = new Vec3d(Along(i, axles.Count, axles.Max(Long), length - 0.4), 0, UnderFloor - High(axles[i]) / 2);
+        if (axles.Count == 0 || sides.Count == 0 || sides.Any(i => _parts[i].Wheels < 2))
+            return;
+        double rear = length / 2 - 0.2;
+        foreach (int i in axles)
+        {
+            _at[i] = new Vec3d(rear - Long(i) / 2, 0, _at[i].Z);
+            rear -= Long(i) + 3 * Gap;
+        }
+        // To the rear end of the hull. The wheels are beside it, as the tracks are, so these never go past them.
+        double ahead = sides.Max(i => _at[i].X + Long(i) / 2), reach = ahead - sides.Min(i => _at[i].X - Long(i) / 2), back = Math.Min(rear, reach - length / 2) - ahead;
+        foreach (int i in sides)
+            _at[i] += new Vec3d(back, 0, 0);
     }
 
     /// <summary>

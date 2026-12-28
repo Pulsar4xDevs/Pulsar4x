@@ -1246,7 +1246,7 @@
         {"Id": "WheelPercent", "Name": "Road wheel size", "Unit": "%", "Description": "Larger road wheels take more hits. They make the track longer, higher and heavier.", "Min": 80, "Max": 125, "Step": 5, "Default": 100}
       ],
       "Formulas": {
-        "Wheels": "4 + Count",
+        "Wheels": "Count",
         "Across": "WidthPercent / 100",
         "Size": "WheelPercent / 100",
         "LengthM": "BaseLengthM * (2 + Wheels * Size) / (2 + BaseWheels)",
@@ -1260,8 +1260,10 @@
         "WidthMm": "1000 * WidthM"
       },
       "Pair": {
-        "OldPair": 2,
-        "Most": 8,
+        "OldPair": 6,
+        "Further": 2,
+        "Least": 2,
+        "Most": 12,
         "Text": "{Wheels:0} road wheels a side"
       },
       "Stats": [
@@ -1393,30 +1395,33 @@
       "Kind": "Fitting",
       "Description": "A main rotor with its gearbox.",
       "Properties": [
-        {"Id": "BladePercent", "Name": "Blade length", "Unit": "%", "Description": "Longer blades lift more. They are slower and heavier, and are seen from further away.", "Min": 60, "Max": 150, "Step": 5, "Default": 100}
+        {"Id": "BladePercent", "Name": "Blade length", "Unit": "%", "Description": "Longer blades lift more. They are slower and heavier, and are seen from further away.", "Min": 60, "Max": 150, "Step": 5, "Default": 100},
+        {"Id": "Blades", "Name": "Number of blades", "Unit": "", "Description": "More blades lift more with the same length, and take more hits. They are heavier and a little slower.", "Min": 2, "Max": 6, "Step": 1, "Default": 4}
       ],
       "Formulas": {
         "Size": "BladePercent / 100",
+        "More": "Blades / 4",
         "BladeM": "BaseBladeM * Size",
-        "LiftKg": "BaseLiftKg * Pow(Size, 1.33)",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.33) * Pow(More, 0.4)",
         "LiftT": "LiftKg / 1000",
-        "MassKg": "BaseMassKg * Pow(Size, 1.7)",
-        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.4)",
+        "MassKg": "BaseMassKg * Pow(Size, 1.7) * (0.6 + 0.4 * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.4) * Pow(More, 0 - 0.1)",
         "SpeedKmh": "3.6 * SpeedMs"
       },
       "Stats": [
-        {"Name": "Blades", "Text": "{BladeM:0.0} m from hub to tip"},
+        {"Name": "Blades", "Text": "{Blades:0}, {BladeM:0.0} m from hub to tip"},
         {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth"},
         {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
         {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
       ],
       "Component": {
         "MassKg": "=Round(MassKg, 0)",
-        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size * (0.8 + 0.2 * More), 0)",
         "SizeM": ["=Round(BaseLengthM * Sqrt(Size), 2)", "=Round(BaseWidthM * Sqrt(Size), 2)", "=BaseHeightM"],
         "LiftKg": "=Round(LiftKg, 0)",
         "AirSpeedMs": "=Round(SpeedMs, 1)",
-        "BladeM": "=Round(BladeM, 2)"
+        "BladeM": "=Round(BladeM, 2)",
+        "Blades": "=Blades"
       }
     }
   },

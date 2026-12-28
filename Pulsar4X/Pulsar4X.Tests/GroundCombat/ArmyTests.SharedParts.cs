@@ -29,6 +29,8 @@ public partial class ArmyTests
     /// <summary>Puts parts on the table of the unit designer, for a hull to be wrapped round them.</summary>
     static void OnTheTable(HeadlessClient screen, params string[] parts)
     {
+        // With tracks of six road wheels.
+        parts = parts.Concat(Enumerable.Repeat("tank-track", 6)).ToArray();
         DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, "tank");
         screen.Frame(3);
         var designer = GroundUnitDesignWindow.GetInstance().DesignerForTest;
@@ -82,7 +84,7 @@ public partial class ArmyTests
             string cannon = OwnKit(screen, _ownKit[0].Spec), missiles = OwnKit(screen, _ownKit[1].Spec), turbine = OwnKit(screen, _ownKit[2].Spec);
             foreach (string part in new[] { cannon, missiles, turbine })
             {
-                OnTheTable(screen, part == missiles ? missiles : cannon, "crewman", "crewman", turbine, "tank-track", "tank-track");
+                OnTheTable(screen, part == missiles ? missiles : cannon, "crewman", "crewman", turbine);
                 SameInBoth(screen, viewer, part + ".1", part);
             }
 
@@ -160,9 +162,9 @@ public partial class ArmyTests
             var own = _ownKit.Select(k => (k.Name, Id: OwnKit(screen, k.Spec))).ToList();
             foreach (var (name, id) in own)
                 Kit(id, "own-" + name);
-            OnTheTable(screen, own[0].Id, "crewman", "crewman", "crewman", own[2].Id, "tank-track", "tank-track");
+            OnTheTable(screen, own[0].Id, "crewman", "crewman", "crewman", own[2].Id);
             Unit("own-cannon-and-turbine");
-            OnTheTable(screen, own[1].Id, "crewman", "crewman", "tank-engine", "tank-track", "tank-track");
+            OnTheTable(screen, own[1].Id, "crewman", "crewman", "tank-engine");
             Unit("own-missiles");
         }
         finally

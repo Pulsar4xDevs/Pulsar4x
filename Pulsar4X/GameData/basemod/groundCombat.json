@@ -1757,7 +1757,7 @@
     "Payload": {
       "UniqueID": "main-rotor",
       "Name": "Main rotor and gearbox",
-      "Fitting": "fitting-rotor", "BladeM": 5,
+      "Fitting": "fitting-rotor", "BladeM": 5, "Blades": 4,
       "Kind": "Lift",
       "MassKg": 450,
       "HitPoints": 35,

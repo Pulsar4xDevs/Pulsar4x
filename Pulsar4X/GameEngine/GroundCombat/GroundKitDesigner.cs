@@ -225,11 +225,12 @@ public static class GroundKitDesigner
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most, PairOnly = t.Pair is { Each: false } };
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
-    /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit.
+    /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
+    /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -237,14 +238,27 @@ public static class GroundKitDesigner
         var data = game.StartingGameData;
         if (data == null || current == null || data.GroundCombatRules.Count == 0)
             return;
+        var before = new Dictionary<string, int>();
         foreach (var (id, template) in current.Data.GroundKitTemplates)
-            data.GroundKitTemplates.TryAdd(id, template);
+        {
+            if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
+                continue;
+            if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
+                before[id] = old.OldPair;
+            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id)))
+                continue;
+            data.GroundKitTemplates[id] = template;
+        }
+        foreach (var design in data.GroundDesigns.Values.Where(d => d.Fittings != null))
+            design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
             // Its designs from before there were fittings go on as they were (GroundDesignBlueprint.Fittings).
             if (now.Fitting != "" && data.GroundKitTemplates.ContainsKey(now.Fitting) && data.GroundComponents.TryGetValue(id, out var old)
                 && old is { OwnerFactionId: null, Fitting: "" } && old.Kind == now.Kind)
                 (old.Fitting, old.Wheels, old.WheelM, old.WheelWideM, old.BladeM) = (now.Fitting, now.Wheels, now.WheelM, now.WheelWideM, now.BladeM);
+            if (now.Blades > 0 && data.GroundComponents.TryGetValue(id, out var rotor) && rotor is { OwnerFactionId: null, Blades: 0 } && rotor.Kind == now.Kind)
+                rotor.Blades = now.Blades;
             if (now.Techs.Count > 0 && data.GroundComponents.TryGetValue(id, out var known) && known is { OwnerFactionId: null, Techs.Count: 0 } && known.Kind == now.Kind)
                 known.Techs = now.Techs;
             if (now.Template != "" && data.GroundKitTemplates.ContainsKey(now.Template) && data.GroundComponents.TryGetValue(id, out var saved)

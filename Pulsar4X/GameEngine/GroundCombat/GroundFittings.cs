@@ -51,13 +51,15 @@ internal static class GroundFittings
             else if (template.Pair.Each)
                 parts.AddRange(Enumerable.Repeat(Fitted(part, template, 1, values), 2));
             else if (paired.Add(id))
-                parts.AddRange(Enumerable.Repeat(Fitted(part, template, Math.Min(template.Pair.Most, design.Components.Count(c => c == id)), values), 2));
+                parts.AddRange(Enumerable.Repeat(Fitted(part, template, Within(template.Pair, design.Components.Count(c => c == id)), values), 2));
         }
         return parts;
     }
 
     /// <summary>The components of a design, its own hull with them.</summary>
     public static IEnumerable<GroundComponentBlueprint> PartsIn(this GroundDesignBlueprint design, ModDataStore data) => design.GearIn(data).WithHullOf(design);
+
+    static int Within(GroundKitPairBlueprint pair, int count) => Math.Clamp(count, pair.Least, pair.Most);
 
     static GroundComponentBlueprint Fitted(GroundComponentBlueprint part, GroundKitTemplateBlueprint template, int count, IReadOnlyDictionary<string, double>? values)
     {
@@ -115,7 +117,7 @@ internal static class GroundFittings
     {
         if (TemplateOf(part, data) is not { } template)
             return ("", new());
-        var formulas = FormulasOf(part, template, Math.Clamp(count, 1, template.Pair?.Most ?? int.MaxValue), values);
+        var formulas = FormulasOf(part, template, template.Pair is { } pair ? Within(pair, count) : count, values);
         return (template.Pair == null ? "" : formulas.Text(template.Pair.Text),
             template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Fitting", s.Name, formulas.Text(s.Text))).ToList());
     }
@@ -137,7 +139,8 @@ internal static class GroundFittings
 
     /// <summary>
     /// The list of components of a design from before there were pairs (<see cref="GroundDesignBlueprint.Fittings"/> null) as it is written now, for the game data of a mod and for
-    /// the designer: two tracks are the <see cref="GroundKitPairBlueprint.OldPair"/> of a pair, two wheels are one pair. An odd one gets its other side.
+    /// the designer: two tracks are the <see cref="GroundKitPairBlueprint.OldPair"/> of a pair, and two more add <see cref="GroundKitPairBlueprint.Further"/>;
+    /// two wheels are one pair. An odd one gets its other side.
     /// </summary>
     public static List<string> Renewed(IReadOnlyList<string> components, ModDataStore data)
     {
@@ -148,10 +151,31 @@ internal static class GroundFittings
             if (!data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data)?.Pair is not { } pair)
                 renewed.Add(id);
             else if (paired.Add(id))
-                renewed.AddRange(Enumerable.Repeat(id, Math.Min(pair.Most, (components.Count(c => c == id) + 1) / 2 * pair.OldPair)));
+                renewed.AddRange(Enumerable.Repeat(id, Math.Min(pair.Most, pair.OldPair + ((components.Count(c => c == id) + 1) / 2 - 1) * pair.Further)));
         }
         return renewed;
     }
+
+    /// <summary>
+    /// What <see cref="GroundKitPairBlueprint.OldPair"/> of a track was while the least that a track could be was 5 road wheels, which was one component. Now there is one for
+    /// each road wheel. The difference is what a design from then is short of, whatever its length.
+    /// </summary>
+    const int OldPairBefore = 2;
+
+    /// <summary>The list of components of a design that counts its tracks as they were counted when their <see cref="GroundKitPairBlueprint.OldPair"/> was another, with as many road wheels as it had.</summary>
+    /// <param name="before">By fitting; one that is not here is as it was.</param>
+    public static List<string> Recounted(IReadOnlyCollection<string> components, IReadOnlyDictionary<string, int> before, ModDataStore data)
+    {
+        var recounted = components.ToList();
+        foreach (string id in components.Distinct())
+            if (data.GroundComponents.TryGetValue(id, out var part) && TemplateOf(part, data) is { Pair: { Each: false } pair } template && before.TryGetValue(template.UniqueID, out int old) && old < pair.OldPair)
+                recounted.InsertRange(recounted.IndexOf(id), Enumerable.Repeat(id, pair.OldPair - old));
+        return recounted;
+    }
+
+    /// <summary>The same for a design from a faction profile, which does not have the game data that it was made with.</summary>
+    public static List<string> Recounted(IReadOnlyCollection<string> components, ModDataStore data)
+        => Recounted(components, data.GroundKitTemplates.Values.Where(t => t.Pair is { Each: false }).ToDictionary(t => t.UniqueID, _ => OldPairBefore), data);
 
     /// <summary>For when the components of the game data have been changed in place.</summary>
     public static void Forget() => _made.Clear();

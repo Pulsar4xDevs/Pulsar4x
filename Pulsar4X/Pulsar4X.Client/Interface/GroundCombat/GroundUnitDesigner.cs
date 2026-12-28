@@ -209,7 +209,8 @@ internal sealed class GroundUnitDesigner
             StartFrom(found, forces);
     }
 
-    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components) && a.AmmoPickedFor.SequenceEqual(b.AmmoPickedFor)
+    /// <summary>But for their names, two that are the same have the same stats and look the same.</summary>
+    internal static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components) && a.AmmoPickedFor.SequenceEqual(b.AmmoPickedFor)
         && a.World == b.World && GroundCustomHullSpec.Same(a.CustomHull, b.CustomHull) && a.Fittings.Count == b.Fittings.Count
         && a.Fittings.All(f => b.Fittings.TryGetValue(f.Key, out var other) && f.Value.Count == other.Count && f.Value.All(v => other.TryGetValue(v.Key, out double value) && value == v.Value));
 
@@ -483,8 +484,8 @@ internal sealed class GroundUnitDesigner
         // One weapon in a soldier's hands: another takes its place.
         if (Soldier && component.Kind == GroundPartKind.Gun)
             _parts.RemoveAll(p => forces.Components.Any(c => c.Id == p && c.Kind == GroundPartKind.Gun));
-        // What a soldier puts on goes over the rest.
-        _parts.Insert(0, component.Id);
+        // What a soldier puts on goes over the rest. The first of a track is all of it, as it comes.
+        _parts.InsertRange(0, Enumerable.Repeat(component.Id, FittingOf(component, forces) is { PairOnly: true, Standard: var standard } && !_parts.Contains(component.Id) ? standard : 1));
     }
 
     void ChangeAmmo(string pack, int by)
@@ -531,6 +532,8 @@ internal sealed class GroundUnitDesigner
             {
                 if (part.ComesWithGun)
                     ChangeAmmo(part.Id, -1);
+                else if (FittingOf(part, forces) is { PairOnly: true })
+                    _parts.RemoveAll(p => p == part.Id);
                 else
                     _parts.Remove(part.Id);
                 if (placed != null)
@@ -552,7 +555,7 @@ internal sealed class GroundUnitDesigner
         }
         if (count > 0 && _stats.Ammo.FirstOrDefault(a => a.GunId == part.Id || a.Packs.Any(p => p.Id == part.Id)) is { } ammo)
             Ammunition(ammo);
-        Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, count));
+        Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, FittingOf(part, forces) is { PairOnly: true } ? Math.Min(count, 2) : count));
         if (part.Techs.Count > 0)
             Section("Technology", part.Techs);
     }
@@ -567,9 +570,9 @@ internal sealed class GroundUnitDesigner
         {
             Kit.Label("Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
             Kit.Tip("A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
-            int set = count;
+            int set = Math.Max(count, fitting.Least);
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-            if (DotSlider.SliderInt("##fitting-count", ref set, 1, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
+            if (DotSlider.SliderInt("##fitting-count", ref set, fitting.Least, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
             {
                 _parts.RemoveAll(p => p == part.Id);
                 _parts.InsertRange(0, Enumerable.Repeat(part.Id, set));
@@ -742,6 +745,7 @@ internal sealed class GroundUnitDesigner
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(count.ToString());
                 ImGui.SameLine();
+                var pair = FittingOf(component, forces) is { PairOnly: true } fitting ? fitting : null;
                 ImGui.BeginDisabled(!CanAdd(component, forces) || component.Deleted);
                 if (ImGui.SmallButton("+"))
                     Add(component, forces);
@@ -752,6 +756,9 @@ internal sealed class GroundUnitDesigner
                 {
                     if (component.ComesWithGun)
                         ChangeAmmo(component.Id, -1);
+                    else if (count <= pair?.Least)
+                        // It cannot be shorter.
+                        _parts.RemoveAll(p => p == component.Id);
                     else
                         _parts.Remove(component.Id);
                 }

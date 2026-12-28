@@ -44,7 +44,11 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>The number that stands for what two single ones, a left and a right, were in a design from before there were pairs.</summary>
         public int OldPair { get; set; } = 1;
+        /// <summary>How many every further left and right one of such a design adds to it.</summary>
+        public int Further { get; set; } = 1;
         public bool Each { get; set; }
+        /// <summary>With fewer than this it is as with so many.</summary>
+        public int Least { get; set; } = 1;
         public int Most { get; set; } = 20;
         /// <summary>What there is of it, for the list of parts: "{Wheels:0} road wheels a side".</summary>
         public string Text { get; set; } = "";

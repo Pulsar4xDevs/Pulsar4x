@@ -158,6 +158,9 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
 {
     /// <summary>For the fitting of a component that comes as a pair, one on each side: the most that a design takes of it. Null for any other.</summary>
     public int? Most { get; init; }
+    /// <summary>With <see cref="PairOnly"/>: the fewest that there is, and how many of it are the pair as it comes.</summary>
+    public int Least { get; init; } = 1;
+    public int Standard { get; init; } = 1;
     /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
     public bool PairOnly { get; init; }
 }

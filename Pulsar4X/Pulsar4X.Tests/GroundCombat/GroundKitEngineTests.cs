@@ -108,7 +108,7 @@ public class GroundKitEngineTests
             Assert.That(engine.NeedsOxygenKPa, Is.InRange(1, 12), "it runs on high ground on Earth");
         }
 
-        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = engine }, GroundCombatRules = _data.GroundCombatRules, GroundDesigns = _data.GroundDesigns, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
+        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = engine }, GroundKitTemplates = _data.GroundKitTemplates, GroundCombatRules = _data.GroundCombatRules, GroundDesigns = _data.GroundDesigns, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
         var made = GroundDesigner.Draft(With(data, design, "test"), data, "made", 1);
         Assert.That(GroundDesigner.Problem(made, 3, data), Is.Null);
         var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
