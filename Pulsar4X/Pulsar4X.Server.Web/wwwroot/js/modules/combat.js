@@ -4,6 +4,7 @@
 import { h, render } from '../dom.js';
 import { date, distance, percent, words } from '../format.js';
 import { positionOf } from '../orbits.js';
+import * as extra from '../modules/combat-extra.js';
 
 /** A floating window with a title bar and a close button; `refresh` builds its body while it is open. */
 export function floatingWindow(id, title, refresh) {
@@ -98,15 +99,16 @@ export function install({ galaxy, send, actions, factionId }) {
 
   const defence = floatingWindow('b4-defence', 'Defence', body => {
     const ships = armedShips(galaxy);
-    render(body, JSON.stringify(ships.map(s => [s.entity.id, s.entity.views.FireControlView, contactsOf(galaxy, s.system).map(c => c.id)])), () => ships.length
-      ? ships.map(({ system, entity }) => {
+    render(body, JSON.stringify(ships.map(s => [s.entity.id, s.entity.views.FireControlView, s.entity.views.EmconView, contactsOf(galaxy, s.system).map(c => c.id)])), () => ships.length
+      ? [extra.posture(ships), ...ships.map(({ system, entity }) => {
         const v = entity.views.FireControlView;
         return h('details', { 'data-key': `d${entity.id}`, open: true },
           h('summary', null, entity.name, h('span', { class: 'dim' }, ` ${system.name}`),
             h('button', { class: 'link', onclick: () => actions.goTo(system.id, entity.id) }, 'Show')),
           v.FireControls.length ? v.FireControls.map(fc => fireControl(entity, system, fc, v.Weapons, v.Ordnance)) : h('p', { class: 'empty' }, 'No fire control.'),
-          v.PointDefence ? h('p', { class: 'dim' }, `Point defence: ${words(String(v.PointDefence.Mode ?? ''))}`) : null);
-      })
+          v.PointDefence ? extra.pointDefence(entity, v.PointDefence, send) : null,
+          extra.emissions(entity));
+      })]
       : h('p', { class: 'empty' }, 'None of our ships has a fire control.'));
   });
 
@@ -132,6 +134,7 @@ export function install({ galaxy, send, actions, factionId }) {
               v.SharedBy ? [h('dt', null, 'Shared by'), h('dd', null, v.SharedBy)] : null,
               v.BestSensor ? [h('dt', null, 'Best sensor'), h('dd', null, `${v.BestSensor.Name || 'receiver'} ${Math.round(v.BestSensor.Min_nm)}–${Math.round(v.BestSensor.Max_nm)} nm`)] : null),
             v.Spectrum.length ? h('p', { class: 'dim' }, `Spectrum: ${v.Spectrum.map(s => `${Math.round(s.Peak_nm)} nm`).join(', ')}`) : null,
+            extra.sensorTriangle(c.views), extra.sensorFacts(c.views),
             h('div', { class: 'b4-row' },
               h('button', { onclick: () => actions.goTo(system.id, c.id) }, 'Show'),
               shooters.length ? h('select', {
@@ -166,5 +169,12 @@ export function install({ galaxy, send, actions, factionId }) {
 
   toolButton('Defence', () => defence.toggle());
   toolButton('Contacts', () => contacts.toggle());
+  const threatWin = floatingWindow('cx-threats', 'Threats and range alerts', body => {
+    const rows = extra.threats(galaxy);
+    render(body, JSON.stringify([extra.alertRange(), rows.map(r => [r.c.id, r.c.views.ContactView, r.near && Math.round(r.near.range / 1e6)])]), () =>
+      extra.threatBoard(galaxy, { send, actions, factionId }, () => { body.shownKey = null; }));
+  });
+
   toolButton('Combat log', () => combatLog.toggle());
+  toolButton('Threats', () => threatWin.toggle());
 }

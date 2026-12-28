@@ -2,8 +2,11 @@
 // (GalaxyWindow, SystemWindow, Navigator, GeoSurveyDisplay, SurveyProgressTree, GameLogWindow, LogFilter, SystemViewPreferences).
 
 import { h, render } from '../dom.js';
-import { date, words } from '../format.js';
+import { date, duration, words } from '../format.js';
 import { floatingWindow, isCombatLine, toolButton } from '../modules/combat.js';
+import { lookSettings } from '../modules/ux-tools.js';
+
+const LIGHT_YEAR = 9.4607e15;   // metres
 
 const PREFS = 'pulsar4x-view';
 const NATURAL = ['Star', 'Planet', 'Moon', 'DwarfPlanet', 'Asteroid', 'Comet'];
@@ -23,6 +26,30 @@ export function systemSummary(galaxy) {
     out.set(system.id, s);
   }
   return out;
+}
+
+/**
+ * Where each system is drawn: its place in the galaxy, light years scaled to the map, when the server sends places and they are
+ * not all zero; else rings by jumps (layout). Says which it used.
+ */
+export function placeSystems(galaxy, summary, home) {
+  const known = [...summary.keys()].map(id => [id, galaxy.systems.get(id)?.at]).filter(([, p]) => p);
+  if (!known.length || known.every(([, p]) => p.x === 0 && p.y === 0)) return { place: layout(summary, home), real: false };
+  const far = Math.max(...known.map(([, p]) => Math.hypot(p.x, p.y))) || 1;
+  const k = 200 / far, place = new Map(), fallback = layout(summary, home);
+  for (const id of summary.keys()) { const p = galaxy.systems.get(id)?.at; place.set(id, p ? { x: p.x * k, y: -p.y * k } : fallback.get(id)); }
+  return { place, real: true };
+}
+
+/** Fewest jumps from one system to another over the known links, or null when they are not linked. */
+export function jumpsBetween(summary, from, to) {
+  const depth = new Map([[from, 0]]), queue = [from];
+  while (queue.length) {
+    const id = queue.shift();
+    if (id === to) return depth.get(id);
+    for (const next of summary.get(id)?.links ?? []) if (!depth.has(next)) { depth.set(next, depth.get(id) + 1); queue.push(next); }
+  }
+  return null;
 }
 
 /** Rings out from the home system by jumps; systems not linked to it on an outer ring of their own. */
@@ -60,15 +87,22 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
   document.getElementById('minor')?.addEventListener('change', e => { prefs.minor = e.target.checked; savePrefs(); });
 
   // ---- Galaxy map ----
-  const view = { x: 0, y: 0, scale: 1, drag: null, hits: [] };
+  const view = { x: 0, y: 0, scale: 1, drag: null, hits: [], ruler: null };   // ruler: null when off, else the systems picked
+  const readout = h('p', { class: 'ux-galaxy-ruler', role: 'status' });
+  const rulerButton = h('button', { 'aria-pressed': 'false', onclick: () => {
+    view.ruler = view.ruler ? null : [];
+    rulerButton.classList.toggle('ux-on', !!view.ruler);
+    rulerButton.setAttribute('aria-pressed', String(!!view.ruler));
+    drawGalaxy();
+  } }, 'Ruler');
   const canvas = h('canvas', { class: 'b4-galaxy', width: 640, height: 440, tabindex: 0, 'aria-label': 'Galaxy map. Drag to move, wheel to zoom, click a system to show it.' });
   const galaxyWin = floatingWindow('b4-galaxy', 'Galaxy map', body => {
-    if (!body.contains(canvas)) body.replaceChildren(canvas, h('p', { class: 'dim' }, 'Solid lines are explored jump links; a short dash is a jump point that leads somewhere we do not know yet.'));
+    if (!body.contains(canvas)) body.replaceChildren(h('div', { class: 'b4-row' }, rulerButton), canvas, readout, h('p', { class: 'dim' }, 'Solid lines are explored jump links; a short dash is a jump point that leads somewhere we do not know yet.'));
     drawGalaxy();
   });
   function drawGalaxy() {
     const summary = systemSummary(galaxy), here = currentSystem();
-    const place = layout(summary, galaxy.colonies()[0]?.system.id ?? here);
+    const { place, real } = placeSystems(galaxy, summary, galaxy.colonies()[0]?.system.id ?? here);
     const ctx = canvas.getContext('2d'), w = canvas.width, hgt = canvas.height;
     const at = p => ({ x: w / 2 + (p.x + view.x) * view.scale, y: hgt / 2 + (p.y + view.y) * view.scale });
     ctx.fillStyle = '#0a0e14';
@@ -102,6 +136,34 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
       const badges = [s.colonies ? `◆${s.colonies}` : '', s.ships ? `▲${s.ships}` : '', s.foreign ? `!${s.foreign}` : ''].filter(Boolean).join(' ');
       if (badges) { ctx.fillStyle = s.foreign ? '#ff8a6a' : '#8fd08f'; ctx.fillText(badges, p.x + 9, p.y + 18); }
     }
+    drawRuler(ctx, summary, place, at, real);
+  }
+  /** The ruler between the two systems picked: jumps over known links, light years when the map has real places, and the warp time. */
+  function drawRuler(ctx, summary, place, at, real) {
+    if (!view.ruler) { readout.textContent = ''; return; }
+    const [a, b] = view.ruler.filter(id => place.has(id));
+    if (!a) { readout.textContent = 'Ruler: click a system, then another.'; return; }
+    const pa = at(place.get(a));
+    ctx.strokeStyle = '#ffd866'; ctx.beginPath(); ctx.arc(pa.x, pa.y, 11, 0, 2 * Math.PI); ctx.stroke();
+    if (!b) { readout.textContent = `Ruler: from ${summary.get(a).name}, click another system.`; return; }
+    const pb = at(place.get(b));
+    ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke(); ctx.setLineDash([]);
+    const jumps = jumpsBetween(summary, a, b), parts = [`${summary.get(a).name} to ${summary.get(b).name}`];
+    parts.push(jumps == null ? 'no known jump route' : `${jumps} jump${jumps === 1 ? '' : 's'}`);
+    const ga = galaxy.systems.get(a)?.at, gb = galaxy.systems.get(b)?.at;
+    if (real && ga && gb) {
+      const ly = Math.hypot(ga.x - gb.x, ga.y - gb.y);
+      parts.push(`${ly.toFixed(2)} ly`);
+      const warp = fastestWarp();
+      if (warp) parts.push(`${duration(ly * LIGHT_YEAR / warp)} at our fastest warp, straight line`);
+    } else parts.push('no star coordinates, so no light years');
+    readout.textContent = parts.join(' · ');
+  }
+  function fastestWarp() {
+    let best = 0;
+    for (const system of galaxy.systems.values()) for (const e of system.entities.values())
+      if (e.relation === 'Owned' && e.views.WarpAbilityView) best = Math.max(best, e.views.WarpAbilityView.MaxSpeedMps);
+    return best || null;
   }
   canvas.addEventListener('pointerdown', e => { view.drag = { x: e.offsetX, y: e.offsetY, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => {
@@ -118,7 +180,8 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
     view.drag = null;
     if (!was || was.moved) return;
     const hit = view.hits.find(p => Math.hypot(p.x - e.offsetX, p.y - e.offsetY) < 12);
-    if (hit) { actions.showSystem(hit.id); drawGalaxy(); }
+    if (hit && view.ruler) { view.ruler = view.ruler.length >= 2 ? [hit.id] : [...view.ruler, hit.id]; drawGalaxy(); }
+    else if (hit) { actions.showSystem(hit.id); drawGalaxy(); }
   });
   canvas.addEventListener('wheel', e => { e.preventDefault(); view.scale = Math.min(6, Math.max(0.2, view.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); drawGalaxy(); }, { passive: false });
 
@@ -181,6 +244,7 @@ export function install({ galaxy, send, actions, factionId, currentSystem, map }
         h('time', null, date(l.at)), h('span', { class: 'kind' }, words(l.EventType)), h('span', { class: 'what' }, l.Message || l.EntityName || ''),
         l.SystemId ? h('button', { class: 'link', onclick: () => actions.goTo(l.SystemId, l.EntityId) }, 'Show') : null))))
         : h('p', { class: 'empty' }, 'No events match.'),
+      lookSettings(),
       h('details', { 'data-key': 'view' }, h('summary', null, 'View'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: prefs.minor, onchange: e => { prefs.minor = e.target.checked; savePrefs(); applyPrefs(); } }), ' Show asteroids and comets on the system map')),
       halts ? h('details', { 'data-key': 'halts' }, h('summary', null, 'Stop the clock on'),

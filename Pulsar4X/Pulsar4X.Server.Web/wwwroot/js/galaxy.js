@@ -19,6 +19,12 @@ export function readEntity(snapshot) {
   };
 }
 
+/** The system's place in the galaxy, light years, when the server sends one; null otherwise (the galaxy map then lays systems out by jumps). */
+export function galacticPosition(snapshot) {
+  const p = snapshot.GalacticPosition;
+  return p && Number.isFinite(Number(p.X)) && Number.isFinite(Number(p.Y)) ? { x: Number(p.X), y: Number(p.Y) } : null;
+}
+
 export class Galaxy {
   constructor() {
     this.systems = new Map();
@@ -74,7 +80,7 @@ export class Galaxy {
       }
       case 'SystemRevealed': {
         if (!e.System) return null;
-        const system = { id: e.System.SystemId, name: e.System.Name, entities: new Map() };
+        const system = { id: e.System.SystemId, name: e.System.Name, entities: new Map(), at: galacticPosition(e.System) };
         for (const s of e.System.Entities) system.entities.set(s.Id, readEntity(s));
         this.setClock(system, time(e.System.DateTime));
         this.systems.set(system.id, system);
