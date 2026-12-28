@@ -638,8 +638,8 @@ internal sealed class GroundUnitDesigner
             float button = ImGui.CalcTextSize("+").X + 2 * style.FramePadding.X;
             ImGui.TableSetupColumn("Name", ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableSetupColumn("Count", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("99").X + 2 * button + 2 * style.ItemSpacing.X);
-            ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("99.99 t").X);
             ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, button);
+            ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("99.99 t").X);
             ImGui.TableHeadersRow();
             foreach (var (component, count) in table)
             {
@@ -675,9 +675,6 @@ internal sealed class GroundUnitDesigner
                 }
                 ItemDrawn?.Invoke("less-" + component.Id);
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(Mass(count * component.MassKg));
-                Kit.Tip(Mass(component.MassKg) + " each");
-                ImGui.TableNextColumn();
                 if (ImGui.SmallButton("x"))
                 {
                     if (component.ComesWithGun)
@@ -687,6 +684,9 @@ internal sealed class GroundUnitDesigner
                 }
                 ItemDrawn?.Invoke("remove-" + component.Id);
                 Kit.Tip("Takes all of them out");
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(Mass(count * component.MassKg));
+                Kit.Tip(Mass(component.MassKg) + " each");
                 ImGui.PopID();
             }
             ImGui.EndTable();
