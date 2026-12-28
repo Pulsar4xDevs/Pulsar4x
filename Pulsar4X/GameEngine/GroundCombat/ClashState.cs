@@ -91,6 +91,9 @@ internal sealed partial class ClashState
 
         public Vec2d[] Route = Array.Empty<Vec2d>();
         public int Leg;
+        /// <summary>The way round water to <see cref="AroundTo"/>, the next point first. Empty while it can go straight.</summary>
+        public readonly Queue<Vec2d> Around = new();
+        public Vec2d AroundTo;
 
         public Pcg32Random Random = null!;
         // This beat's decision and fire.
@@ -115,6 +118,9 @@ internal sealed partial class ClashState
     readonly GroundClashRulesBlueprint _rules;
     readonly ClashSetup _setup;
     readonly BattleTerrain _terrain;
+    /// <summary>The cells that one can cross, and whether there are others: then the straight way may not do.</summary>
+    readonly bool[] _open;
+    readonly bool _barred;
     readonly Group[] _groups;
     /// <summary>[i, j]: how much of group j's height group i can see, 0..1. Kept from beat to beat for pairs that stay where they are.</summary>
     readonly float[,] _shown;
@@ -165,6 +171,8 @@ internal sealed partial class ClashState
         _rules = runner.Clash;
         _setup = setup;
         _terrain = setup.Terrain;
+        _open = _terrain.OpenCells(_rules);
+        _barred = _open.Contains(false);
         _beatS = _rules.BeatMinutes * 60;
         _bandSlowing = runner.Rules.SpeedBands.Select(b => -Math.Log(b.FromShare)).ToArray();
         _cosDugIn = Math.Cos(_rules.DugInArcDeg / 2 * Math.PI / 180);
@@ -340,7 +348,8 @@ internal sealed partial class ClashState
         return wanted == from ? g.At : OnMap(objective + home * wanted + aside * Dot(g.At - objective, aside));
     }
 
-    Vec2d OnMap(Vec2d p) => _terrain.OnMap(p);
+    /// <summary>The place on the map nearest to a point where a group can stand.</summary>
+    Vec2d OnMap(Vec2d p) => _terrain.NearestOpen(p, _open);
 
     ulong ClashSeed => SeedTree.Derive(_setup.BattleSeed, "clash", _setup.ClashIndex);
 
@@ -517,8 +526,8 @@ internal sealed partial class ClashState
     {
         var by = g.Transport!;
         int place = by.Brought.IndexOf(g);
-        var at = OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
-        g.At = _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) > 0 ? at : by.At;
+        var at = _terrain.OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
+        g.At = _open[_terrain.CellAt(at)] ? at : by.At;
         g.ToldPlace.At = g.At;
         g.Facing = by.Facing;
         (g.Transport, g.OnMap, g.Moved) = (null, true, true);
@@ -929,7 +938,8 @@ internal sealed partial class ClashState
             // Beside the truck it is still about what it came for.
             if (!there || g.Action is not (GroupAction.FetchSupplies or GroupAction.GoToSupplies))
                 g.Action = behind ? GroupAction.FetchSupplies : GroupAction.GoToSupplies;
-            Act(g, g.Action, there ? null : truck.At + Towards(truck.At, g.At) * beside);
+            var place = truck.At + Towards(truck.At, g.At) * beside;
+            Act(g, g.Action, there ? null : _open[_terrain.CellAt(place)] ? place : truck.At);
             return;
         }
 
@@ -1174,9 +1184,9 @@ internal sealed partial class ClashState
         {
             for (int i = 0; i < 5; i++)
             {
-                var at = OnMap(_setup.ObjectiveM + back * depth + aside * (own + step * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1)));
+                var at = _terrain.OnMap(_setup.ObjectiveM + back * depth + aside * (own + step * ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1)));
                 // At the edge of the map, a place to the side can be one further forward.
-                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) <= 0)
+                if (Dot(at - _setup.ObjectiveM, back) < from - 1 || !_open[_terrain.CellAt(at)])
                     continue;
                 double clear = Clearance(g, at);
                 if (clear > 0)
@@ -1333,7 +1343,7 @@ internal sealed partial class ClashState
         {
             var g = InTurn(i);
             g.Moved = g.Blocked = false;
-            g.ToGoM = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, goal) * _beatS : 0;
+            g.ToGoM = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, Next(g, goal)) * _beatS : 0;
             if (g.OnMap && g.FaceTo is { } threat)
             {
                 // What was dug faces the old way.
@@ -1359,6 +1369,33 @@ internal sealed partial class ClashState
     static bool Stuck(Group g) => g.SpeedMs <= 0 || g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
 
     /// <summary>
+    /// Where a group heads now to get to its goal: straight there, or to the next point of the way round water. A way that was found is kept
+    /// until the goal can be reached straight or has moved by more than two cells.
+    /// </summary>
+    Vec2d Next(Group g, Vec2d goal)
+    {
+        if (!_barred)
+            return goal;
+        if (_terrain.Clear(g.At, goal, _open))
+        {
+            g.Around.Clear();
+            return goal;
+        }
+        while (g.Around.Count > 0 && (g.Around.Peek() - g.At).Length < 1)
+            g.Around.Dequeue();
+        if (g.Around.Count == 0 || (goal - g.AroundTo).Length > 2 * _terrain.CellM || !_terrain.Clear(g.At, g.Around.Peek(), _open))
+        {
+            g.Around.Clear();
+            g.AroundTo = goal;
+            double Slow(int cell) => 1 / Math.Max(0.05, g.Kinds.Min(k => GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], 0, _rules, k.Piece.Pressure, _terrain.WayAt(cell))));
+            foreach (var point in GroundPaths.Around(_terrain, g.At, goal, _open, Slow))
+                g.Around.Enqueue(point);
+        }
+        // Without a way it stays where it is.
+        return g.Around.Count > 0 ? g.Around.Peek() : g.At;
+    }
+
+    /// <summary>
     /// The pace of the member that is slowest on this very ground and slope: a truck, as fast as the tanks beside it on a plain, holds them
     /// back on sand. One that can no longer move by itself still counts with what it goes on, because the others take it along.
     /// </summary>
@@ -1370,7 +1407,7 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules, k.Piece.Pressure));
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.Share(k.Piece.Mobility, _terrain.Ground[cell], _terrain.Cover[cell], climb, _rules, k.Piece.Pressure, _terrain.WayAt(cell)));
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
 
@@ -1400,16 +1437,16 @@ internal sealed partial class ClashState
             g.ToGoM = 0;
             return;
         }
-        var goal = g.GoTo!.Value;
+        var goal = Next(g, g.GoTo!.Value);
         double left = (goal - g.At).Length, step = Math.Min(Math.Min(g.ToGoM, _terrain.CellM), left);
-        var to = OnMap(g.At + Towards(g.At, goal) * step);
-        if (step <= 0 || _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(to)], 1) <= 0)
+        var to = _terrain.OnMap(g.At + Towards(g.At, goal) * step);
+        if (step <= 0 || !_open[_terrain.CellAt(to)])
         {
             g.ToGoM = 0;
             return;
         }
         (g.Facing, g.At, g.Moved, g.DugIn) = (Towards(g.At, goal), to, true, 0);
-        g.ToGoM = step < left ? g.ToGoM - step : 0;
+        g.ToGoM = step < left || g.Around.Count > 1 ? g.ToGoM - step : 0;
         if (g.Action != GroupAction.Rout && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
             g.GoTo = g.Route[++g.Leg];
     }

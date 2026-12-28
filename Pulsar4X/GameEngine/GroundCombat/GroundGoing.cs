@@ -54,12 +54,17 @@ public static class GroundGoing
     /// <param name="cover">Of the ground there, 0 to 1. Enough of it is woods, which never make the ground under them faster.</param>
     /// <param name="climb">Metres up for each metre ahead. Downhill counts as level.</param>
     /// <param name="pressure">On the ground, against the usual (<see cref="PressureOf"/>).</param>
-    internal static double Share(GroundMobility? mobility, SurfaceKind ground, double cover, double climb, GroundClashRulesBlueprint rules, double pressure = 1)
+    /// <param name="way">A road is hard whatever is under it, and nobody has to use one that is slower than the ground beside it.</param>
+    internal static double Share(GroundMobility? mobility, SurfaceKind ground, double cover, double climb, GroundClashRulesBlueprint rules, double pressure = 1, GroundWay way = GroundWay.None)
     {
+        if (way == GroundWay.Ford)
+            return rules.FordSpeed;
+        var own = mobility is { } kind ? rules.Mobility.GetValueOrDefault(kind) : null;
+        if (way != GroundWay.None)
+            return Math.Max((own?.RoadSpeed ?? 1) / (1 + (own?.ClimbSlowdown ?? rules.ClimbSlowdown) * Math.Max(0, climb)), Share(mobility, ground, cover, climb, rules, pressure));
         double shared = rules.GroundSpeed.GetValueOrDefault(ground, 1);
         if (shared <= 0)
             return 0;
-        var own = mobility is { } kind ? rules.Mobility.GetValueOrDefault(kind) : null;
         double share = own?.GroundSpeed.GetValueOrDefault(ground, shared) ?? shared;
         if (own != null && cover >= rules.WoodsAtCover)
             share = Math.Min(share, own.WoodsSpeed);
@@ -84,6 +89,6 @@ public static class GroundGoing
         var worst = going.Skip(1).OrderBy(g => g.View.Share).Take(2).ToList();
         string name = kind switch { GroundMobility.HalfTrack => "Half-track", GroundMobility.Feet => "On foot", _ => kind.ToString() };
         return new GroundMobilityView($"{name}: {(fares >= 0.8 ? "good" : fares >= 0.65 ? "fair" : "poor")} cross-country, slowest {worst[0].On} and {worst[1].On}",
-            going.Select(g => g.View).Append(new GroundGoingView("Lowland, uphill 1 in 5", Share(kind, SurfaceKind.Lowland, 0, 0.2, rules, pressure))).ToList());
+            going.Select(g => g.View).Append(new GroundGoingView("Road", Share(kind, SurfaceKind.Lowland, 0, 0, rules, pressure, GroundWay.Road))).Append(new GroundGoingView("Lowland, uphill 1 in 5", Share(kind, SurfaceKind.Lowland, 0, 0.2, rules, pressure))).ToList());
     }
 }

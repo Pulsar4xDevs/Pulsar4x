@@ -793,6 +793,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>What medics and mechanics do while a clash lasts, and medics in a fight inside.</summary>
         public GroundCareRulesBlueprint Care { get; set; } = new();
 
+        /// <summary>The share of its speed that anything keeps in a ford. A save from before there were any gets this number.</summary>
+        public double FordSpeed { get; set; } = 0.4;
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
     }
@@ -807,7 +810,7 @@ namespace Pulsar4X.Blueprints
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>In woods, scrub, rocks or ruins, unless the ground there is slower still.</summary>
         public double WoodsSpeed { get; set; } = 1;
-        /// <summary>On a road. For later: no battlefield has roads yet.</summary>
+        /// <summary>On a road or a bridge, unless the ground beside it is faster.</summary>
         public double RoadSpeed { get; set; } = 1;
         /// <summary>The ground pressure, under the wheels, that is usual for it (<see cref="GroundClashRulesBlueprint.SoftGround"/>). 0: pressure is nothing to it.</summary>
         public double PressureKPa { get; set; }
@@ -1448,13 +1451,16 @@ namespace Pulsar4X.Blueprints
         public double PodMoraleCost { get; set; }
     }
 
-    /// <summary>How a battlefield is laid out over the ground at its site.</summary>
+    /// <summary>
+    /// How a battlefield is laid out over the ground at its site. A saved game has its own copy of these numbers; one from before there were
+    /// hills, water and roads gets the values that stand here for them.
+    /// </summary>
     public class BattleTerrainRulesBlueprint
     {
         public double LengthM { get; set; }
         public double WidthM { get; set; }
         public double CellM { get; set; }
-        /// <summary>Least and most, from the battle's seed.</summary>
+        /// <summary>How high the hill of the objective is: least and most, from the seed of the place.</summary>
         public double[] RidgeHeightM { get; set; } = { 0, 0 };
         /// <summary>From the crest to the steepest part of the slope.</summary>
         public double[] RidgeHalfWidthM { get; set; } = { 0, 0 };
@@ -1469,8 +1475,18 @@ namespace Pulsar4X.Blueprints
         /// <summary>Cover of at least this share also blocks the view over it, up to this height.</summary>
         public double BlockingCoverShare { get; set; }
         public double CoverHeightM { get; set; }
-        /// <summary>No cover on this much ground in front of the ridge and behind it, along the map.</summary>
+        /// <summary>Woods and rocks get thinner within this of the objective.</summary>
         public double OpenGroundM { get; set; }
+        /// <summary>From the valleys to the hilltops: on an old, large world and on a small or restless one.</summary>
+        public double[] HillM { get; set; } = { 35, 95 };
+        /// <summary>From the middle of a river to its bank.</summary>
+        public double[] RiverHalfWidthM { get; set; } = { 45, 75 };
+        /// <summary>The share of green sites with a river or a lake, on a world nearly without water and on one that is all sea. Dry sites have a third of it.</summary>
+        public double[] WaterChance { get; set; } = { 0.4, 0.85 };
+        /// <summary>The share of volcanic sites with a stream or a lake of lava.</summary>
+        public double LavaChance { get; set; } = 0.75;
+        /// <summary>The share of battlefields where a second road meets the first at the objective. On half of these it goes on beyond it.</summary>
+        public double CrossroadsChance { get; set; } = 0.7;
     }
 
     /// <summary>Ground combat's tunable numbers. The game has no built-in values for them.</summary>

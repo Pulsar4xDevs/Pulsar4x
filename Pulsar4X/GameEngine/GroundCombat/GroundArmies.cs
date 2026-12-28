@@ -365,7 +365,8 @@ public static class GroundArmies
 
         ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "ground-battle", at.Ticks);
         seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
-        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, seed, game.GroundCombat.Rules.Clash!.Terrain);
+        // The ground hangs on the place alone, so that a later battle there finds it again. The seed is for the fighting.
+        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!);
         string FactionName(Entity army) => game.Factions[army.FactionOwnerID].Need<NameDB>().DefaultName;
         var db = new GroundBattleDB
         {

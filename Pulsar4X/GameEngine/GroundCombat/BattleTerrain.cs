@@ -1,15 +1,16 @@
 using System;
+using System.Collections.Generic;
+using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
-using Pulsar4X.Engine;
 
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// The ground a battle is fought on: a grid of square cells, +X along its length (east), +Y across it (north), the origin at its south
-/// west corner. The body's surface at the site gives the kind of ground, the broad height and the depth of the regolith; the battle's seed adds
-/// a ridge across the middle, small folds, and patches of cover with open ground on both sides of the ridge.
+/// west corner. The body's surface at the site gives the climate, the broad height and the depth of the regolith; <see cref="BattleTerrainMaker"/>
+/// lays hills, water, zones of ground, woods and roads over it.
 /// <para>The cells themselves are the data, not the seed: a battle under way keeps its ground when the generator changes.</para>
 /// </summary>
 public sealed class BattleTerrain
@@ -30,73 +31,22 @@ public sealed class BattleTerrain
     /// <summary>Burnt-out vehicles, and craters of strikes. Both also add to <see cref="Cover"/>.</summary>
     public int[] Wrecks { get; init; } = Array.Empty<int>();
     public int[] Craters { get; init; } = Array.Empty<int>();
-    /// <summary>The top of the ridge.</summary>
+    /// <summary>Roads, bridges and fords. Empty in battles from before there were any.</summary>
+    public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
+    /// <summary>The top of the high ground in the middle.</summary>
     public Vec2d CrestM { get; init; }
 
     public double LengthM => Columns * CellM;
     public double WidthM => Rows * CellM;
 
-    /// <summary>The ground at a site, the same for the same surface, site and seed.</summary>
-    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, ulong battleSeed, BattleTerrainRulesBlueprint rules)
-    {
-        int columns = (int)Math.Round(rules.LengthM / rules.CellM), rows = (int)Math.Round(rules.WidthM / rules.CellM), cells = columns * rows;
-        double length = columns * rules.CellM, width = rows * rules.CellM;
-        var random = new Pcg32Random(SeedTree.Derive(battleSeed, "terrain", 0));
-        double Between(double[] range) => range[0] + (range[1] - range[0]) * random.NextDouble();
+    public GroundWay WayAt(int cell) => cell < Ways.Length ? Ways[cell] : GroundWay.None;
 
-        double ridgeHeight = Between(rules.RidgeHeightM), ridgeHalfWidth = Between(rules.RidgeHalfWidthM), ridgeHalfLength = Between(rules.RidgeHalfLengthM);
-        var crest = new Vec2d(length * (0.45 + 0.1 * random.NextDouble()), width / 2);
-        double bend = 100 * (2 * random.NextDouble() - 1), bendPhase = 2 * Math.PI * random.NextDouble();
-        double CrestX(double y) => crest.X + bend * (Math.Sin(y / 500 + bendPhase) - Math.Sin(crest.Y / 500 + bendPhase));
-
-        var folds = new (double X, double Y, double Phase)[4];
-        for (int i = 0; i < folds.Length; i++)
-        {
-            double wave = 2 * Math.PI / (300 + 600 * random.NextDouble()), towards = 2 * Math.PI * random.NextDouble();
-            folds[i] = (wave * Math.Cos(towards), wave * Math.Sin(towards), 2 * Math.PI * random.NextDouble());
-        }
-
-        var patches = new (Vec2d At, double Radius, double Share)[rules.CoverPatches];
-        for (int i = 0; i < patches.Length; i++)
-            patches[i] = (new Vec2d(length * random.NextDouble(), width * random.NextDouble()), Between(rules.CoverRadiusM), Between(rules.CoverShare));
-
-        var terrain = new BattleTerrain
-        {
-            CellM = rules.CellM, Columns = columns, Rows = rows, HeightM = new float[cells], Ground = new SurfaceKind[cells],
-            RegolithM = new float[cells], Cover = new float[cells], ObstacleM = new float[cells], CrestM = crest,
-            Trench = new float[cells], Wrecks = new int[cells], Craters = new int[cells],
-        };
-        double degreesPerMetre = 180 / Math.PI / surface.Params.RadiusM;
-        double eastDegreesPerMetre = degreesPerMetre / Math.Max(0.01, Math.Cos(latitudeDeg * Math.PI / 180));
-        for (int row = 0; row < rows; row++)
-            for (int column = 0; column < columns; column++)
-            {
-                int cell = row * columns + column;
-                double x = (column + 0.5) * rules.CellM, y = (row + 0.5) * rules.CellM;
-                var sample = surface.Sample(latitudeDeg + (y - width / 2) * degreesPerMetre, longitudeDeg + (x - length / 2) * eastDegreesPerMetre);
-
-                double fromCrest = x - CrestX(y), along = (y - crest.Y) / ridgeHalfLength;
-                double height = sample.HeightM + ridgeHeight * Math.Exp(-fromCrest * fromCrest / (2 * ridgeHalfWidth * ridgeHalfWidth)) * Math.Exp(-along * along * along * along);
-                foreach (var fold in folds)
-                    height += rules.FoldM / folds.Length * Math.Sin(fold.X * x + fold.Y * y + fold.Phase);
-
-                double cover = 0;
-                if (sample.Kind is not (SurfaceKind.Ocean or SurfaceKind.SeaIce) && !(Math.Abs(fromCrest) < rules.OpenGroundM && Math.Abs(along) < 1))
-                    foreach (var patch in patches)
-                    {
-                        double share = (new Vec2d(x, y) - patch.At).Length / patch.Radius;
-                        if (share < 1)
-                            cover = Math.Max(cover, patch.Share * (1 - share * share));
-                    }
-
-                terrain.HeightM[cell] = (float)height;
-                terrain.Ground[cell] = sample.Kind;
-                terrain.RegolithM[cell] = (float)sample.RegolithDepthM;
-                terrain.Cover[cell] = (float)cover;
-                terrain.ObstacleM[cell] = cover >= rules.BlockingCoverShare ? (float)rules.CoverHeightM : 0;
-            }
-        return terrain;
-    }
+    /// <summary>
+    /// The ground at a site. It hangs on the body and the place alone (to 0.01 degrees, about 1 km on Earth), not on when somebody fights there:
+    /// every battle at the same place has the same ground.
+    /// </summary>
+    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules)
+        => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules).Make();
 
     public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
 
@@ -113,6 +63,64 @@ public sealed class BattleTerrain
     /// <summary>The cell a point is in, or the nearest one to a point off the map.</summary>
     public int CellAt(Vec2d p)
         => Math.Clamp((int)(p.Y / CellM), 0, Rows - 1) * Columns + Math.Clamp((int)(p.X / CellM), 0, Columns - 1);
+
+    public Vec2d MiddleOf(int cell) => new((cell % Columns + 0.5) * CellM, (cell / Columns + 0.5) * CellM);
+
+    /// <summary>By cell, whether anybody can cross it: not water or lava, but for bridges and fords.</summary>
+    public bool[] OpenCells(GroundClashRulesBlueprint rules)
+    {
+        var open = new bool[Ground.Length];
+        for (int cell = 0; cell < open.Length; cell++)
+            open[cell] = WayAt(cell) is GroundWay.Bridge or GroundWay.Ford || rules.GroundSpeed.GetValueOrDefault(Ground[cell], 1) > 0;
+        return open;
+    }
+
+    public Vec2d NearestOpen(Vec2d p, GroundClashRulesBlueprint rules) => NearestOpen(p, OpenCells(rules));
+
+    /// <summary>A point as far as it is on the map and open, else the middle of the nearest cell that is.</summary>
+    public Vec2d NearestOpen(Vec2d p, bool[] open)
+    {
+        p = OnMap(p);
+        if (open[CellAt(p)])
+            return p;
+        var found = p;
+        double nearest = double.PositiveInfinity;
+        for (int cell = 0; cell < open.Length; cell++)
+            if (open[cell] && (MiddleOf(cell) - p).Length is var distance && distance < nearest)
+                (found, nearest) = (MiddleOf(cell), distance);
+        return found;
+    }
+
+    /// <summary>Whether one can go straight from a point to another: all cells that the line touches are open, but for the first, where one is already.</summary>
+    public bool Clear(Vec2d from, Vec2d to, bool[] open)
+    {
+        int column = CellAt(from) % Columns, row = CellAt(from) / Columns, last = CellAt(to);
+        var way = to - from;
+        int east = way.X > 0 ? 1 : -1, north = way.Y > 0 ? 1 : -1;
+        // As shares of the way: to the next side of a cell, and from one to the one after it.
+        double acrossX = Math.Abs(way.X) < 1e-9 ? double.PositiveInfinity : ((column + (east > 0 ? 1 : 0)) * CellM - from.X) / way.X, stepX = CellM / Math.Abs(way.X);
+        double acrossY = Math.Abs(way.Y) < 1e-9 ? double.PositiveInfinity : ((row + (north > 0 ? 1 : 0)) * CellM - from.Y) / way.Y, stepY = CellM / Math.Abs(way.Y);
+        bool Open(int c, int r) => c < 0 || r < 0 || c >= Columns || r >= Rows || open[r * Columns + c];
+        for (int i = Columns + Rows; i > 0 && row * Columns + column != last && Math.Min(acrossX, acrossY) <= 1; i--)
+        {
+            // Through a corner it touches the cells on both sides.
+            if (Math.Abs(acrossX - acrossY) < 1e-6 && !(Open(column + east, row) && Open(column, row + north)))
+                return false;
+            if (acrossX < acrossY)
+            {
+                column += east;
+                acrossX += stepX;
+            }
+            else
+            {
+                row += north;
+                acrossY += stepY;
+            }
+            if (!Open(column, row))
+                return false;
+        }
+        return open[last];
+    }
 
     /// <summary>
     /// How much of the height of something at each end of a line can be seen from the other, 0..1. The one looking has their eyes at

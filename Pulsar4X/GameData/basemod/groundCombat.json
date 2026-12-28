@@ -73,6 +73,7 @@
         "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
+        "FordSpeed": 0.4,
         "SoftGround": { "Sand": 1, "Regolith": 0.6 },
         "SoftWoods": 0.4,
         "LeastPressureShare": 0.6,
@@ -227,7 +228,12 @@
           "CoverShare": [ 0.4, 0.8 ],
           "BlockingCoverShare": 0.5,
           "CoverHeightM": 3,
-          "OpenGroundM": 700
+          "OpenGroundM": 700,
+          "HillM": [ 35, 95 ],
+          "RiverHalfWidthM": [ 45, 75 ],
+          "WaterChance": [ 0.4, 0.85 ],
+          "LavaChance": 0.75,
+          "CrossroadsChance": 0.7
         }
       },
       "Battle": {

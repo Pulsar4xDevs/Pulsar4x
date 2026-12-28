@@ -623,13 +623,28 @@ public enum GroundMotion
     Routing,
 }
 
+/// <summary>What there is in a cell of a battlefield for getting over it.</summary>
+public enum GroundWay : byte
+{
+    None,
+    Road,
+    /// <summary>A road over water or lava.</summary>
+    Bridge,
+    /// <summary>Water that is shallow enough to go through, slowly.</summary>
+    Ford,
+}
+
 /// <summary>The ground, in square cells by row from the south, west to east. X is east and Y north, in metres from the south-west corner.</summary>
 /// <param name="Cover">Share of a target that is hidden there, 0..1.</param>
 /// <param name="Trench">The deepest level dug there, 0..3.</param>
 public sealed record GroundMapView(int Columns, int Rows, double CellM, float[] HeightM, float[] Cover, Surfaces.SurfaceKind[] Ground, float[] Trench, int[] Wrecks, int[] Craters)
 {
+    /// <summary>Roads and crossings by cell; empty when there are none.</summary>
+    public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
+
     public double LengthM => Columns * CellM;
     public double WidthM => Rows * CellM;
+    public GroundWay WayAt(int cell) => cell < Ways.Length ? Ways[cell] : GroundWay.None;
 }
 
 /// <summary>What a group's symbol on the map shows.</summary>

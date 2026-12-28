@@ -111,6 +111,9 @@ public sealed class GroundBattle
         return ClashAir.FirstId + AirGroups.IndexOf(airGroup);
     }
 
+    /// <summary>Where an army leaves the map: over the edge that it came from, or at the nearest place to that where one can stand.</summary>
+    public Vec2d HomeOf(BattleArmy army, GroundClashRulesBlueprint rules) => Terrain.NearestOpen(Terrain.Edge(ObjectiveM, army.FromDeg), rules);
+
     public DateTime WindowCloses(ClashRunner runner) => WindowOpens.AddMinutes(runner.Clash.Beats * runner.Clash.BeatMinutes);
 
     /// <summary>When the window of a clash that has been fought opened: so many days before the one that comes next.</summary>
@@ -177,7 +180,7 @@ public sealed class GroundBattle
                 int inRank = Math.Min(most, row.Count() - i / most * most);
                 double behind = row.Key switch { 0 => 0, 1 => 100, 2 => 600, _ => runner.Clash.IndirectFire.BehindLineM } + i / most * 200;
                 var at = line + home * Math.Min(behind, Math.Max(0, room)) + aside * ((i % most - (inRank - 1) / 2.0) * rules.GroupSpacingM * (row.Key == 1 ? 1.8 : 1));
-                army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = Terrain.OnMap(at), FacingDeg = towardsHome + 180 };
+                army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = Terrain.NearestOpen(at, runner.Clash), FacingDeg = towardsHome + 180 };
             }
     }
 
@@ -234,7 +237,7 @@ public sealed class GroundBattle
             {
                 // Those still broken stay in the rear.
                 var fit = army.Groups.Where(g => g.Mood != GroupMood.Broken).ToList();
-                var home = Terrain.Edge(ObjectiveM, army.FromDeg);
+                var home = HomeOf(army, runner.Clash);
                 if (army.Arrives > WindowOpens)
                 {
                     int beat = Math.Clamp(BeatOf(army.Arrives), 1, runner.Clash.Beats - 1);
@@ -242,7 +245,7 @@ public sealed class GroundBattle
                     var aside = new Vec2d(-ahead.Y, ahead.X) * (1 / Math.Max(1, ahead.Length));
                     for (int i = 0; i < fit.Count; i++)
                     {
-                        fit[i] = fit[i] with { PositionM = Terrain.OnMap(home + aside * ((i - (fit.Count - 1) / 2.0) * 100)) };
+                        fit[i] = fit[i] with { PositionM = Terrain.NearestOpen(home + aside * ((i - (fit.Count - 1) / 2.0) * 100), runner.Clash) };
                         enters[fit[i].Id] = beat;
                     }
                 }
@@ -257,7 +260,7 @@ public sealed class GroundBattle
         var objective = ObjectiveM;
         if (Holder is { } holder && sides[holder].Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank && sides[1 - holder].Plan is ClashPlan.Hold or ClashPlan.Withdraw
             && sides[1 - holder].Groups.Where(g => Armed(g, runner)).ToList() is { Count: > 0 } camp)
-            objective = camp.Aggregate(Vec2d.Zero, (sum, g) => sum + g.PositionM) * (1.0 / camp.Count);
+            objective = Terrain.NearestOpen(camp.Aggregate(Vec2d.Zero, (sum, g) => sum + g.PositionM) * (1.0 / camp.Count), runner.Clash);
 
         // Strikes from before the window find the enemy at rest, where he was last seen.
         var strikes = StrikeLedger.Where(s => s.At < closes).ToList();
@@ -539,8 +542,8 @@ public sealed class GroundBattle
             double dugIn = g.DugIn;
             if (wasThere && fought && g.DugIn < 1 && enemies.Any(e => (e - at).Length < runner.Clash.ContactM))
             {
-                var home = Terrain.Edge(ObjectiveM, army.FromDeg) - at;
-                at = Terrain.OnMap(at + home * Math.Min(1, rules.PullBackM / Math.Max(1, home.Length)));
+                var home = HomeOf(army, runner.Clash) - at;
+                at = Terrain.NearestOpen(at + home * Math.Min(1, rules.PullBackM / Math.Max(1, home.Length)), runner.Clash);
             }
             if (wasThere)
             {
