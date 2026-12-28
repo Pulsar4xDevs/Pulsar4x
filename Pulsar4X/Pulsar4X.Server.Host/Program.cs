@@ -8,13 +8,14 @@ using Pulsar4X.Api;
 using Pulsar4X.Api.Net;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Server.Web;
 
 namespace Pulsar4X.Server.Host;
 
 /// <summary>
 /// Headless Pulsar4X server. Runs one <see cref="Game"/> behind an <see cref="EngineGameServer"/> and
-/// serves it over TCP (<see cref="NetworkGameHost"/>). Players bind to a faction with its token.
-/// See docs/design/multiplayer.md.
+/// serves it over TCP (<see cref="NetworkGameHost"/>) and, with <c>--web-port</c>, to browsers (<see cref="WebGameHost"/>).
+/// Players bind to a faction with its token. See docs/design/multiplayer.md and docs/design/browser-ui.md.
 /// </summary>
 public static class Program
 {
@@ -26,14 +27,20 @@ public static class Program
         + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
         + "       [--sm-consent none|all|N% (saved with the game; default: the save's own, 75% for a new game, none for an old save)] [--sm-timeout seconds=60] [--sm-empty-wait 1h|30m|90s|seconds=1h (0 = no wait)]\n"
         + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown\n"
-        + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file";
+        + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file\n"
+        + "       [--web-port N (0 = OS picks)] serve the browser UI at http://<this machine>:N/ [--web-bind <ip>=127.0.0.1] [--web-local-join: a browser on this machine joins without a token]\n"
+        + "       --web-demo: a local try-out in the browser: the three-player Early Start (unless --scenario or --save says otherwise) with --web-port 8080 --web-local-join, all on 127.0.0.1, tokens kept in memory";
+
+    const string DemoScenario = "Pulsar4x.Scenario.EarlyTechMultiplayer3";
+    const int DemoWebPort = 8080;
 
     public static int Main(string[] args)
     {
         string? scenario = null, save = null;
         string mods = Path.Combine(AppContext.BaseDirectory, "Data");
-        string bind = NetworkGameHost.DefaultBindAddress, tokensPath = "server-tokens.json";
-        int port = NetworkGameHost.DefaultPort, seed = 12345;
+        string? bind = null, tokensPath = null;
+        int? port = null; int seed = 12345;
+        string webBind = WebGameHost.DefaultBindAddress; int? webPort = null; bool webLocalJoin = false, webDemo = false;
         string? adminFile = null; int adminPort = 0; string? savePath = null; bool noSaveOnStop = false;
         bool? autosaveOn = null; int? autosaveDays = null, autosaveCount = null; string? autosaveDir = null;
         string? smConsent = null, smEmptyWait = null; int? smTimeout = null;
@@ -64,6 +71,10 @@ public static class Program
                     case "--port": port = int.Parse(Next()); break;
                     case "--bind": bind = Next(); break;
                     case "--tokens": tokensPath = Next(); break;
+                    case "--web-port": webPort = int.Parse(Next()); break;
+                    case "--web-bind": webBind = Next(); break;
+                    case "--web-local-join": webLocalJoin = true; break;
+                    case "--web-demo": webDemo = true; break;
                     case "--slots": slots = Next().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray(); break;
                     case "--seed": seed = int.Parse(Next()); break;
                     case "--require-mod-hash": requireModHash = true; break;
@@ -108,6 +119,20 @@ public static class Program
                     default: throw new ArgumentException($"unknown argument {args[i]}");
                 }
             }
+            if (webDemo)
+            {
+                if (scenario == null && save == null) scenario = DemoScenario;
+                webPort ??= DemoWebPort;
+                webLocalJoin = true;
+                bind ??= "127.0.0.1";
+                port ??= 0;   // nobody has to know it, so it need not fight another server for the usual port
+            }
+            else tokensPath ??= "server-tokens.json";   // the demo leaves no tokens file behind
+            bind ??= NetworkGameHost.DefaultBindAddress;
+            port ??= NetworkGameHost.DefaultPort;
+            if (!IPAddress.TryParse(webBind, out var webAddress)) throw new ArgumentException("--web-bind needs an IP address");
+            if (webLocalJoin && webPort == null) throw new ArgumentException("--web-local-join needs --web-port");
+            if (webLocalJoin && !IPAddress.IsLoopback(webAddress)) throw new ArgumentException("--web-local-join is only for --web-bind 127.0.0.1");
             if ((scenario == null) == (save == null)) throw new ArgumentException("give exactly one of --scenario or --save");
             if (autosaveOn == false && (autosaveDays != null || autosaveCount != null))
                 throw new ArgumentException("--no-autosave cannot be combined with --autosave-interval-days or --autosave-count");
@@ -238,12 +263,34 @@ public static class Program
             }
             // The line keeps its "slot faction {id}: token ..." shape (the client reads the id from it), with the token masked: the
             // log is world-readable on some setups and gets pasted into bug reports. The tokens file is the source.
-            Out($"slot faction {id}: token {FactionTokenStore.Mask(tokens.GetOrCreate(id))}  (full token in {Path.GetFullPath(tokensPath)})");
+            Out($"slot faction {id}: token {FactionTokenStore.Mask(tokens.GetOrCreate(id))}  "
+                + (tokensPath == null ? "(kept in memory only)" : $"(full token in {Path.GetFullPath(tokensPath)})"));
         }
 
-        using var host = new NetworkGameHost(game, server, tokens, IPAddress.Parse(bind), port);
+        using var host = new NetworkGameHost(game, server, tokens, IPAddress.Parse(bind), port.Value);
         host.Start();
         Out($"listening on {bind}:{host.Port}. Ctrl+C to stop.");
+
+        WebGameHost? web = null;
+        if (webPort is { } wp)
+        {
+            var webAddress = IPAddress.Parse(webBind);
+            try
+            {
+                web = new WebGameHost(host, server, tokens, webAddress, wp, webLocalJoin);
+                web.Start();
+            }
+            catch (IOException e)
+            {
+                Err($"could not start the browser UI on {webBind}:{wp}: {e.Message}");
+                web?.Dispose();
+                return 2;
+            }
+            bool local = IPAddress.IsLoopback(webAddress);
+            Out($"browser UI: http://{(local || webAddress.Equals(IPAddress.Any) ? "localhost" : webBind)}:{web.Port}/  "
+                + (webLocalJoin ? "(a browser on this machine joins without a token)" : "(join with a faction's token)"));
+            if (!local) Out("the browser UI is plain HTTP: keep it on a trusted network, or put a VPN or a TLS proxy in front of it");
+        }
 
         // Stopping the server saves the game (Ctrl+C, SIGTERM, admin Shutdown), to --save-path or over the --save file.
         var saver = new HostedGameSaver(game, savePath ?? save);
@@ -287,6 +334,7 @@ public static class Program
             {
                 Err("could not start the admin channel: " + e.Message);
                 admin?.Dispose();
+                web?.Dispose();
                 host.Dispose();
                 return 2;
             }
@@ -317,6 +365,8 @@ public static class Program
         if (!game.Autosaver.WaitIdle(TimeSpan.FromSeconds(30))) Err("an autosave was still being written at exit");
         Thread.Sleep(100);   // let the admin Shutdown reply reach the console
         admin?.Dispose();
+        host.Dispose();   // closes every client, browsers included, so the web host has nobody left to wait for
+        web?.Dispose();
         if (adminFile != null) { try { File.Delete(adminFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
         Out("stopped.");
         finished.Set();

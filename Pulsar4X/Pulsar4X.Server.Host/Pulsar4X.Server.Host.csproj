@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GameEngine\GameEngine.csproj" />
+    <!-- The browser bridge. It makes this program need the ASP.NET Core runtime, which comes with the .NET SDK. -->
+    <ProjectReference Include="..\Pulsar4X.Server.Web\Pulsar4X.Server.Web.csproj" />
   </ItemGroup>
 
   <!-- The mods (GameData) go to <output>/Data, the default mods path. -->
