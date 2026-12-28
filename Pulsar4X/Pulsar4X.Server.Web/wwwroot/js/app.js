@@ -15,6 +15,10 @@ import { financePanel, marketPanel } from './modules/markets.js';
 import { productionPanel } from './modules/production.js';
 import { researchPanel } from './modules/research.js';
 import { Designers } from './modules/designers.js';
+import * as combat from './modules/combat.js';
+import * as diplomacy from './modules/diplomacy.js';
+import * as galaxyMap from './modules/galaxy-map.js';
+import * as ground from './modules/ground.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -316,6 +320,10 @@ const designers = new Designers($('designers'), {
   factionId: () => state.session?.FactionId,
   say,
 });
+
+// Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
+const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
+for (const module of [combat, ground, diplomacy, galaxyMap]) module.install(windowContext);
 
 // ---- The clock bar ----
 

@@ -25,7 +25,7 @@ internal static class BrowserView
         GameEventType.CommsChanged when e.Comms is { } c => e with { Comms = c with { Messages = c.Messages.TakeLast(CommsRows).ToList() } },
         GameEventType.FactionChanged when e.Faction is { } f => e with
         {
-            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null! },
+            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList() },
         },
         _ => e with
         {
@@ -49,7 +49,7 @@ internal static class BrowserView
             or ColonyView or InfrastructureView or WorkforceView or ColonyNeedsView or ColonizableView
             or GeoSurveyView or GravSurveyView or JumpPointView or MineralDepositsView
             or KineticSalvoView or BeamView => view,
-        // The ship inspector and the People panel: power, officer seats, weapons, sensors, towing and salvage, refits, academies.
+        // The ship inspector, People, colonies/economy, and Defence: power, officer seats, weapons, sensors, towing, salvage, refits, academies, economy.
         ShipPowerView or OfficerSeatsView or FireControlView or EmconView or TowView or SalvageJobView or ShipRefitView
             or NavalAcademyView
             or ResearcherView or MarketView or MarketHistoryView or ConstructionView => view,
@@ -61,7 +61,7 @@ internal static class BrowserView
             HullOutlineM = null, ExternalParts = null, ArmorBreaches = null, Livery = null,
         },
         ProjectileView p => p with { BodyOutlineM = null, SectionSeamsM = null, ExternalParts = null },
-        ContactView c => c with { Spectrum = Array.Empty<SpectrumTriangle>(), BestSensor = null },
+        ContactView c => c,   // the contacts window shows its spectrum and the sensor that sees it best
         InstallationsView i => i with { Installations = i.Installations.Select(g => g with { Description = "" }).ToList() },
         ColonyPowerView p => p with { History = p.History.TakeLast(PowerSamples).ToList() },
         ColonyMiningView m => m with { Minerals = m.Minerals.Select(r => r with { Description = "" }).ToList() },

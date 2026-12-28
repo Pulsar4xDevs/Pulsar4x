@@ -60,6 +60,10 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/component-designer.js` | Component and ordnance designers: the server works the design out (`previewComponentDesign`) |
 | `modules/ship-designer.js` | Ship classes: stacks, armour, sums from the parts, power balance, side view; `SaveShipDesignCommand` |
 | `modules/ordnance-ground-designer.js` | Which templates are ordnance; the ground unit and kit designers (`previewGroundDesign`, `previewGroundKit`) |
+| `modules/combat.js` | Defence (fire controls, weapons, ordnance), sensor contacts, the combat and ship's log; the floating window the others use |
+| `modules/ground.js` | Ground forces from `groundForces`: armies, troop ships, raising armies and formations, battles, after-action and flat map (`groundClash`) |
+| `modules/diplomacy.js` | Stances and grants toward each known faction, a faction's profile, the foreign entities we see |
+| `modules/galaxy-map.js` | The galaxy map (systems laid out in rings by jumps from home), the navigator with survey progress, the log filters, view and event-halt settings |
 
 The page cannot run a template's formulas, so `previewComponentDesign` (an `IComponentDesignPreviewer` the engine server has; not on
 `IGameServer`, so its test doubles need not grow) builds the design on a fresh designer exactly as `CreateComponentDesignCommand` does,
@@ -92,7 +96,8 @@ A new view or event type reaches the page only after it is added to `BrowserView
 
 ## Not there yet
 
-The Ships, People and fleet panels (29 Dec 2026) leave out: switching one part on or off (no command for it; the power order decides
-who goes short), a heat balance (the server reports none), reordering queued orders (no command; cancel and order again), a porkchop or
-Δv map, wrecks as tow or salvage targets (`WreckView` is not sent), and load and unload orders for a trip (cargo moves between a ship and
-what is in range).
+Remaining desktop-only items (29 Dec 2026): switching one ship part on or off (no command for it; power priority decides who goes short),
+a ship heat balance (the server reports none), reordering queued fleet orders (no command; cancel and order again), a porkchop or Δv map,
+wrecks as tow or salvage targets (`WreckView` is not sent), load/unload trip orders (cargo moves between a ship and what is in range),
+point defence settings, contact tracking and range alerts, and real star coordinates on the galaxy map (the API sends none, so systems are
+laid out in rings by jumps from home).
