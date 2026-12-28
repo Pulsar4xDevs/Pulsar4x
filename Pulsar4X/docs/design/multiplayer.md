@@ -212,7 +212,7 @@ Total about 5-6 weeks; items 1-2 deliver a useful option fast.
 
 ## Key files
 
-`Engine/MasterTimePulse.cs`, `ManagerSubPulse.cs`, `ProcessorManager.cs`, `Game.cs`, `GameSettings.cs`, `Entities/EntityManager.cs`, `Api/EngineGameServer.cs`, `GameProjector.cs`, `CommandTranslator.cs`, `Pulsar4X.Api/{IGameServer,IGameClient,Session,Time,Commands,Snapshots}`, `Clients/InProcessAdapter.cs`, `Client.Host/GameLifecycle.cs`, `docs/design/api-layer.md`.
+`Engine/MasterTimePulse.cs`, `ManagerSubPulse.cs`, `ProcessorManager.cs`, `Game.cs`, `GameSettings.cs`, `Entities/EntityManager.cs`, `Api/EngineGameServer.cs`, `GameProjector.cs`, `CommandTranslator.cs`, `Pulsar4X.Api/{IGameServer,IGameClient,Session,Time,Commands,Snapshots}`, `Clients/InProcessAdapter.cs`, `Client.Host/GameLifecycle.cs`, `docs/design/api-layer.md`. The browser client and its WebSocket bridge (`Pulsar4X.Server.Web`): [browser-ui.md](browser-ui.md).
 
 ## Rule check (3 Dec 2026): items that conflict with, or bend, the principles
 

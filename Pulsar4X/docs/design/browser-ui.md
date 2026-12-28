@@ -1,0 +1,72 @@
+# Browser UI and its server bridge
+
+The headless server can serve a browser UI beside its TCP port. A browser is one more client of the same `NetworkGameHost`: same
+sessions, same tokens, same faction projection, same commands. The two core principles of [multiplayer.md](multiplayer.md) hold
+unchanged.
+
+## Running it
+
+Build `Pulsar4X.Server.Host` in Release, then from its output folder:
+
+- **Try it on this machine:** `./Pulsar4X.Server.Host --web-demo`, and open http://localhost:8080. This starts the three-player Early
+  Start; each faction has a Play button and nobody types a token. Everything binds to 127.0.0.1 and the tokens are kept in memory only.
+  Open a second tab to play another faction. The first faction is the host's and controls the clock.
+- **A real game:** `./Pulsar4X.Server.Host --save game.json --web-port 8080 --web-bind 0.0.0.0`. Players open
+  `http://<server>:8080`, and join with the faction ID and token we send them from `server-tokens.json`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--web-port N` | Serve the browser UI (0 lets the system pick a port). Without it there is no HTTP at all. |
+| `--web-bind <ip>` | Default 127.0.0.1. Another address opens it to that network. |
+| `--web-local-join` | A browser on the server's own machine joins without a token. Refused with any bind but loopback. |
+| `--web-demo` | The scenario above, with `--web-port 8080 --web-local-join`; `--scenario`, `--save` and `--web-port` still override. |
+
+The server speaks plain HTTP. Beyond a trusted network it belongs behind a VPN or a TLS proxy, because the token travels in the join
+request. The proxy has to pass the original `Host` header on, or the origin check below refuses the socket.
+
+The program needs the ASP.NET Core runtime, which the .NET SDK includes.
+
+## Parts
+
+- **`Pulsar4X.Api/Net/IWireChannel`**: what `NetworkGameHost` needs of a transport. TCP is one; `ServeAsync` takes any other.
+- **`Pulsar4X.Server.Web`**: a library of its own, so the desktop client does not load ASP.NET.
+  - `WebGameHost`: Kestrel, the page's files (embedded in the assembly), `GET /api/lobby`, `POST /api/local-join`, `/ws`.
+  - `WebSocketWireChannel`: one JSON `WireFrame` per text message.
+  - `BrowserView`: a whitelist that leaves out of the events what the page does not read. It comes after the faction projection and is
+    not the visibility boundary. Joining the Early Start costs about 0.95 MB, most of it Sol's 500 asteroids.
+  - `JoinTickets`: the one-time tickets of the local join.
+  - `wwwroot`: plain HTML, CSS and JavaScript modules. There is no build step and no package.
+
+| Script | Holds |
+| --- | --- |
+| `app.js` | Joining, reconnecting, the clock bar, what goes where |
+| `wire.js` | The socket: requests with answers, and pushed events |
+| `galaxy.js` | What our faction knows, kept current by the events |
+| `orbits.js` | Positions from orbits, the same sums as `SnapshotOrbits.cs` (rule 2: positions are not streamed) |
+| `map.js` | The canvas |
+| `orders.js`, `panels.js` | The order form; fleets, colonies, inspector, event log |
+| `dom.js`, `format.js` | Page elements; reading and writing values |
+
+A new view or event type reaches the page only after it is added to `BrowserView`.
+
+## Security
+
+- The token, or a ticket that the bridge swaps for it inside the server, is checked by the same `Connect` as TCP. Tokens are never printed or
+  sent. The browser tab keeps the token the player typed in its `sessionStorage` until they leave or close the tab.
+- A ticket is good for one faction, once, for 30 seconds. It is given only to a loopback visitor that asked for this machine by name,
+  from our own page, with no proxy in between.
+- `/ws` and `/api/local-join` refuse a page from another origin.
+- The content policy allows no inline script or style. The page puts everything from the server in as text.
+
+## Behaviour we chose
+
+- Only the host's faction starts, steps and changes the speed of the clock, as everywhere. `ConnectResult.ControlsClock` tells the page
+  which controls to enable; the server checks each request again.
+- A fleet takes a goal only with somebody in command. Without one, the page gives the order to each of its ships.
+- A second join of a faction replaces the first, as with TCP. The replaced tab says so and does not fight for the seat.
+- The map glides between clock steps, so it can be up to one step behind the date the server last sent.
+
+## Not there yet
+
+Research, designs, production orders, trade, cargo, fleet organising, seating captains, combat orders and ground forces are read from the
+desktop client only. There is no galaxy map; systems are chosen from a list.
