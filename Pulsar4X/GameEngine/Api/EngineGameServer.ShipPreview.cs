@@ -72,6 +72,7 @@ namespace Pulsar4X.Engine.Api
                 double ve = burnRate > 0 ? thrust / burnRate : 0;
                 return new ShipDesignPreview("")
                 {
+                    ArmorMassKg = Pulsar4X.Ships.ShipDesign.GetArmorMass(ship.DamageProfileDB, info.Data.CargoGoods, Pulsar4X.Ships.ShipDesignLayout.DataFor(info)),
                     DryMassKg = dry,
                     WetMassKg = wet,
                     FuelName = fuelName,

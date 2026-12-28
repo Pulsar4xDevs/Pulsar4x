@@ -18,7 +18,7 @@ namespace Pulsar4X.Tests
     /// <summary>The browser's Design window over real HTTP and WebSockets: the designs it is sent, the component preview it asks for,
     /// and the design commands and ground previews it sends.</summary>
     [TestFixture]
-    public class BrowserDesignersTests
+    public partial class BrowserDesignersTests
     {
         // One Early Tech game for the fixture: a faction with templates, component designs and ship classes, as a player has.
         // Each test saves designs under names of its own.
@@ -194,7 +194,7 @@ namespace Pulsar4X.Tests
             var ship = designs.GetProperty("ShipDesigns").EnumerateArray().First(s => s.GetProperty("Parts").GetArrayLength() > 0);
             var parts = ship.GetProperty("Parts").EnumerateArray()
                 .Select(p => new ShipComponentCount(p.GetProperty("DesignId").GetString()!, p.GetProperty("Count").GetInt32())).ToList();
-            Accepted(await Command(tab, new SaveShipDesignCommand(_human, null, "Browser Class", parts, armorId, 0.1f, false)));
+            Accepted(await Command(tab, new SaveShipDesignCommand(_human, null, "Browser Class", parts, armorId, 3f, false)));
             var changed = await Designs(tab, c => c.GetProperty("ShipDesigns").EnumerateArray().Any(d => d.GetProperty("Name").GetString() == "Browser Class"));
             var made = changed.GetProperty("ShipDesigns").EnumerateArray().Single(d => d.GetProperty("Name").GetString() == "Browser Class");
             Assert.That(made.GetProperty("Parts").EnumerateArray().Select(p => p.GetProperty("DesignId").GetString()), Is.EquivalentTo(parts.Select(p => p.ComponentDesignId).Distinct()));
@@ -264,7 +264,7 @@ namespace Pulsar4X.Tests
             {
                 var parts = ship.GetProperty("Parts").EnumerateArray()
                     .Select(p => new ShipComponentCount(p.GetProperty("DesignId").GetString()!, p.GetProperty("Count").GetInt32())).ToList();
-                var preview = await tab.Ask("previewShipDesign", new ShipDesignPreviewBody(parts, armorId, 0.1f, false));
+                var preview = await tab.Ask("previewShipDesign", new ShipDesignPreviewBody(parts, armorId, 3f, false));
                 Assert.That(preview.GetProperty("Problem").GetString(), Is.Empty, preview.ToString());
                 seen.Add($"{ship.GetProperty("Name").GetString()}: {preview}");
                 if (preview.GetProperty("ThrustN").GetDouble() <= 0 || preview.GetProperty("FuelVolumeM3").GetDouble() <= 0) continue;

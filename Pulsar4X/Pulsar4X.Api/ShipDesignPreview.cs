@@ -7,6 +7,8 @@ namespace Pulsar4X.Api;
 /// <param name="Problem">Empty when the class could be worked out; otherwise why not, in words.</param>
 public sealed record ShipDesignPreview(string Problem)
 {
+    /// <summary>The armour's mass, in kg, as the desktop designer works it out.</summary>
+    public double ArmorMassKg { get; init; }
     /// <summary>Mass with empty tanks, armour and supports included, in kg.</summary>
     public double DryMassKg { get; init; }
     /// <summary>Mass with full fuel tanks, in kg.</summary>

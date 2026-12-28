@@ -32,7 +32,7 @@ export class ShipDesigner {
     this.designId = null;     // the design being changed, null for a new one
     this.armors = null;       // [{ id, name, density }]
     this.armorId = null;
-    this.thickness = 0.1;     // m
+    this.thickness = 3;       // mm, as a new class in the desktop designer
     this.station = false;
     this.obsolete = false;
     this.filter = '';
@@ -124,11 +124,14 @@ export class ShipDesigner {
       for (const r of d.ResourceCosts ?? []) s.resources.set(r.Name, (s.resources.get(r.Name) ?? 0) + r.Amount * n);
     }
     s.ve = veWeight ? s.ve / veWeight : 0;
-    // The armour: a skin round a cylinder of the parts' volume, three times as long as it is wide.
+    // Until the server answers: a skin round a cylinder of the parts' volume, three times as long as it is wide. Thickness is in mm.
     const armor = this.armors?.find(a => a.id === this.armorId);
     const radius = Math.cbrt(s.volume / (Math.PI * 6));
     const area = 2 * Math.PI * radius * (6 * radius) + 2 * Math.PI * radius * radius;
-    s.armorMass = area * this.thickness * (armor?.density ?? ARMOR_DENSITY);
+    s.armorMass = area * this.thickness * 0.001 * (armor?.density ?? ARMOR_DENSITY);
+    // The server's armour mass is the engine's: its own outline and the material's density.
+    if (this.preview && !this.preview.Problem && this.previewKey === JSON.stringify(this.previewSpec()) && Number.isFinite(this.preview.ArmorMassKg))
+      s.armorMass = this.preview.ArmorMassKg;
     s.total = s.mass + s.armorMass;
     s.twr = s.total > 0 ? s.thrust / (s.total * 9.80665) : 0;
     s.accel = s.total > 0 ? s.thrust / s.total : 0;
@@ -225,8 +228,8 @@ export class ShipDesigner {
       h('div', { class: 'dz-field' }, h('label', { for: 'dz-armor' }, 'Armour'),
         h('select', { id: 'dz-armor', 'data-key': 'armor', onchange: e => { this.armorId = e.target.value; this.draw(); } },
           (this.armors ?? []).map(a => { const o = h('option', { value: a.id }, a.name); o.selected = a.id === this.armorId; return o; }))),
-      h('div', { class: 'dz-field' }, h('label', { for: 'dz-thick' }, 'Armour thickness (m)'),
-        h('input', { id: 'dz-thick', type: 'number', min: 0, max: 5, step: 0.01, value: this.thickness, 'data-key': 'thick',
+      h('div', { class: 'dz-field' }, h('label', { for: 'dz-thick' }, 'Armour thickness (mm)'),
+        h('input', { id: 'dz-thick', type: 'number', min: 0, step: 1, value: this.thickness, 'data-key': 'thick',
           onchange: e => { this.thickness = Math.max(0, +e.target.value || 0); this.draw(); } })),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: this.station, 'data-key': 'station', onchange: e => { this.station = e.target.checked; this.draw(); } }), ' A station (no engines, may carry orbital facilities)'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: this.obsolete, 'data-key': 'obsolete', onchange: e => { this.obsolete = e.target.checked; } }), ' Obsolete'),
@@ -252,7 +255,7 @@ export class ShipDesigner {
         ['Cost', money(s.cost)], ['Build points', count(s.points)],
       ]),
       this.propulsion(),
-      h('p', { class: 'dim' }, 'Worked out here from the parts; fuel, delta-v and burn time by the server. The server works the class out again when it is saved; the Library then shows whether it is valid.'),
+      h('p', { class: 'dim' }, 'Worked out here from the parts; armour mass, fuel, delta-v and burn time by the server. The server works the class out again when it is saved; the Library then shows whether it is valid.'),
       s.resources.size ? [h('h4', null, 'Minerals and materials'), table(['Resource', 'Amount'], [...s.resources].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, count(v)]))] : null,
       warnings.length ? h('ul', { class: 'dz-warnings' }, warnings.map(w => h('li', null, w))) : h('p', { class: 'good' }, 'Nothing wrong that we can see here.'));
   }
@@ -288,7 +291,7 @@ export class ShipDesigner {
     const margin = 24, length = W - 2 * margin;
     const height = Math.min(H - 30, length / 3);
     const top = (H - height) / 2;
-    const skin = Math.min(10, Math.max(2, this.thickness * 20));
+    const skin = Math.min(10, Math.max(2, this.thickness * 0.001 * 20));
     g.fillStyle = style.getPropertyValue('--dz-armor').trim() || '#555';
     g.beginPath();
     g.moveTo(margin - skin, H / 2);
