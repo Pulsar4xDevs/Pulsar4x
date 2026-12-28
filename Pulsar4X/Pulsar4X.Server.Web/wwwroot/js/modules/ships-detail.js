@@ -291,6 +291,17 @@ function towSection(system, entity, ctx) {
     refit && [facts([['Refit at', refit.YardName]]), bar(num(refit.Progress), percent(refit.Progress))]);
 }
 
+/** Under the map inspector for one of our ships: its power in a line, and the way to the full inspector. */
+export function inspectorPower(galaxy, { entity }, ctx) {
+  if (entity.relation !== 'Owned' || !entity.views.ShipView) return null;
+  const power = powerState(entity, galaxy.findUnit(entity.id)?.unit);
+  return [
+    h('p', { class: `sf-state sf-${power.state.toLowerCase()}` }, `Power: ${power.words}`),
+    power.reasons[0] && h('p', { class: 'dim' }, power.reasons[0]),
+    h('p', { class: 'buttons' }, h('button', { 'data-key': 'ship-details', onclick: () => ctx.openShip(entity.id) }, 'Power, crew and cargo')),
+  ];
+}
+
 /** True while the player types in the part: it is not rebuilt under their fingers. */
 export function typing(part) {
   const a = document.activeElement;

@@ -456,7 +456,7 @@ function draw() {
     const found = galaxy.find(state.inspected);
     if (!found && state.inspected != null && map.selected === state.inspected) { state.inspected = null; map.selected = null; }
     $('inspector').hidden = !found;
-    render($('inspector'), version, () => found && panels.inspector(galaxy, found, actions));
+    render($('inspector'), version, () => found && [panels.inspector(galaxy, found, actions), ships.inspectorPower(galaxy, found, shipsCtx)]);
   }
   // A part whose rebuild was held back by a pressed button is drawn on the next round.
   for (const [id, part] of [['fleet-list', 'fleets'], ['fleet-detail', 'fleets'], ['colony-list', 'entities'], ['colony-detail', 'entities'], ['inspector', 'entities'], ['log', 'log'],
