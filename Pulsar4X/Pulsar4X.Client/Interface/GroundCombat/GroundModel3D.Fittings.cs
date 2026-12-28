@@ -241,7 +241,8 @@ internal sealed partial class GroundModel3D
 
     /// <summary>A gearbox with a mast, and the rotor on top of it.</summary>
     /// <param name="hub">The height of the blades over the middle of the gearbox.</param>
-    public static GroundModel3D MakeRotor(Vector3 size, float bladeM, int blades, float hub)
+    /// <param name="reverse">It turns the other way, against the one beside it.</param>
+    public static GroundModel3D MakeRotor(Vector3 size, float bladeM, int blades, float hub, bool reverse = false)
     {
         var half = size / 2;
         // The lid of its housing, which the damage engine has a blade on instead.
@@ -255,8 +256,9 @@ internal sealed partial class GroundModel3D
         for (int i = 0; i < blades; i++)
         {
             // Not straight ahead, where the gun is.
-            var (sin, cos) = MathF.SinCos(i * MathF.Tau / blades + 0.3f);
-            Vector3 way = new(cos, sin, 0), across = new(-sin, cos, 0);
+            int turn = reverse ? -1 : 1;
+            var (sin, cos) = MathF.SinCos(turn * (i * MathF.Tau / blades + 0.3f));
+            Vector3 way = new(cos, sin, 0), across = turn * new Vector3(-sin, cos, 0);
             Vector3 P(float out_, float to, float up) => way * out_ * bladeM + across * to * chord + new Vector3(0, 0, hub + 0.02f * out_ * out_ * bladeM + up * thin);
             model.Bar(P(0.03f, 0, 0), P(0.13f, 0, 0), 0.4f * chord, GroundPaint.Metal);
             // The front edge is thicker, and the tip is light.

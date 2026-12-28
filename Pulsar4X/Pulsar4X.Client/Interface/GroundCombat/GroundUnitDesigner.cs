@@ -59,7 +59,7 @@ internal sealed class GroundUnitDesigner
 
     /// <summary>A soldier's; empty for a vehicle. Null until the first design is put on the table.</summary>
     string? _species;
-    /// <summary>An aircraft: it is offered wings, rotors and thrusters with what pushes it, and no tracks or wheels.</summary>
+    /// <summary>An aircraft: it is offered wings, rotors, fan pods and thrusters with what pushes it, and no tracks, wheels or legs.</summary>
     bool _flies;
     string _name = "";
     /// <summary>The design that was put on the table last, whose changes stay when it is opened again.</summary>
@@ -424,10 +424,10 @@ internal sealed class GroundUnitDesigner
                     InspectPart(component.Id);
                 ItemDrawn?.Invoke("part-" + component.Id);
                 if (ImGui.IsItemHovered())
-                    PlainText.Tooltip($"{component.Name}, {Mass(component.MassKg)}\n{component.Text}\n{string.Concat(component.Techs.Select(t => $"{t.Name}: {t.Value}\n"))}Click to see its stats in the Inspect tab.");
+                    PlainText.Tooltip($"{component.Name}, {Mass(component.MassKg)}\n{(component.Locked == "" ? "" : component.Locked + "\n")}{component.Text}\n{string.Concat(component.Techs.Select(t => $"{t.Name}: {t.Value}\n"))}Click to see its stats in the Inspect tab.");
                 ImGui.TableNextColumn();
                 bool more = CanAdd(component, forces);
-                if (AddButton(component.Id, more || component.ComesWithGun ? "+ Add" : "On", more))
+                if (AddButton(component.Id, component.Locked != "" ? "Locked" : more || component.ComesWithGun ? "+ Add" : "On", more))
                     Add(component, forces);
             }
         }
@@ -472,6 +472,8 @@ internal sealed class GroundUnitDesigner
     /// <summary>What is worn or held is there once: one pair of field glasses is enough, but supplies add up. Of ammunition there can be as much as finds room.</summary>
     bool CanAdd(GroundComponentView component, GroundForcesView forces)
     {
+        if (component.Locked != "")
+            return false;
         if (FittingOf(component, forces)?.Most is { } most && _parts.Count(p => p == component.Id) >= most)
             return false;
         if (component.ComesWithGun)
@@ -531,6 +533,8 @@ internal sealed class GroundUnitDesigner
         }
         int count = table.FirstOrDefault(t => t.Component.Id == part.Id).Count;
         Kit.Wrapped(part.Text, Kit.Muted, Kit.SmallPx);
+        if (part.Locked != "")
+            Kit.Wrapped(part.Locked, Kit.Warning, Kit.SmallPx);
         if (count > 0)
         {
             if (Kit.Button("Remove##inspect-remove", Kit.Tone.Danger, px: Kit.SmallPx))
@@ -573,10 +577,10 @@ internal sealed class GroundUnitDesigner
     void Fitting(GroundComponentView part, GroundKitTemplateView fitting, int count)
     {
         DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for every " + part.Name + " of it.");
-        if (fitting.PairOnly)
+        if (fitting.PairOnly || fitting.CountName != "")
         {
-            Kit.Label("Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
-            Kit.Tip("A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
+            Kit.Label(fitting.CountName != "" ? fitting.CountName : "Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
+            Kit.Tip(fitting.CountName != "" ? fitting.CountText : "A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
             int set = Math.Max(count, fitting.Least);
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
             if (DotSlider.SliderInt("##fitting-count", ref set, fitting.Least, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)

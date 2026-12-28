@@ -179,7 +179,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             if (shown.Exact)
                 Kit.SameLineIfFits(120, 12);
             Kit.Toggle("preview-gear", "Part models", ref _gear);
-            Kit.Tip("Weapons and engines as in the Ground Kit Designer, running gear, the crew and the soldiers on the benches, and what a soldier has on him. Without them: the plain blocks that the damage engine shoots at. It is not told of barrels, wheels and what a soldier holds, and nothing hits them.");
+            Kit.Tip("Weapons and engines as in the Ground Kit Designer, running gear, legs, rotors, fan pods and wings, the crew and the soldiers on the benches, and what a soldier has on him. Without them: the plain blocks that the damage engine shoots at. It is not told of barrels, wheels and what a soldier holds, and nothing hits them.");
         }
         if (!shown.Exact || Looks != Look.Cutaway)
             return;
@@ -217,9 +217,9 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
                 },
             });
             var withGear = model with { Modules = (_gear ? parts.Concat(WithFigures(shown, model, gone)) : parts).ToList() };
-            // A rotor has its real blades then, and not the bar that the damage engine has for them. Nothing is drawn of a bulkhead here.
-            if (_gear && shown.Parts.Values.Any(p => p.Blades > 0))
-                withGear = withGear with { Plates = model.Plates.Select(p => p.Name.Contains("rotor blade ") ? p with { Bulkhead = true } : p).ToList() };
+            // A rotor has its real blades then, and not the bar that the damage engine has for them. So have pods with fans and wings that beat. Nothing is drawn of a bulkhead here.
+            if (_gear && shown.Parts.Values.Any(p => p.Blades > 0 || p.Lift == GroundLiftKind.FlappingWings))
+                withGear = withGear with { Plates = model.Plates.Select(p => p.Name.Contains("rotor blade ") || p.Name.Contains("fan pod ") || p.Name.Contains("fan duct ") || p.Name.Contains("wing blade ") ? p with { Bulkhead = true } : p).ToList() };
             _drawn = replay?.Model != null ? replay with { Model = withGear } : DesignModel3D.ReplayOf(withGear);
             _places = shown.Plates.Where((_, i) => !model.Plates[i].Bulkhead).Select(p => p.Place).Distinct().ToList();
             _materials = model.Plates.Where(p => !p.Bulkhead).Select(p => p.MaterialKey).Distinct().ToList();
@@ -271,6 +271,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         foreach (var (slot, part) in shown.Parts)
             if (model.Modules.FirstOrDefault(m => m.SlotId == slot) is { } module && FittedFigureOf(shown, part, module, gear.FirstOrDefault(g => g.SlotId == "gear." + slot)) is var (fitted, at))
                 Put(slot, "gear." + slot, fitted, v => v, at);
+        if (gear.FirstOrDefault(g => g.SlotId == "gear.tail-rotor") is { } tail)
+            Put(tail.SlotId, tail.SlotId, GroundModel3D.MakeTailRotor((float)(tail.Max.Z - tail.Min.Z) / 2, 1), v => v, V((tail.Min + tail.Max) * 0.5));
         foreach (var room in gear.ToList())
             if (OnTheOutside(shown, room) is { } part)
             {
@@ -302,13 +304,29 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         // How far a post of the crew is over what is under it, or over the floor of the hull, where the lowest of them are.
         float Over() => (float)(module.Min.Z - shown.Model.Modules.Where(m => m.Max.Z < module.Min.Z + 0.01 && m.Min.X < at.X && m.Max.X > at.X && m.Min.Y < at.Y && m.Max.Y > at.Y).Select(m => m.Max.Z)
             .Append(shown.Model.Modules.Where(m => shown.Parts.GetValueOrDefault(m.SlotId)?.Kind == GroundComponentKind.Crew).Min(m => m.Min.Z)).Max());
+        // Neighbours turn opposite ways: those of the same kind, in the order in which they stand round their middle.
+        bool Reverse()
+        {
+            var same = shown.Model.Modules.Where(m => shown.Parts.GetValueOrDefault(m.SlotId)?.Lift == part.Lift).Select(m => (m.SlotId, At: V((m.Min + m.Max) * 0.5))).ToList();
+            var middle = same.Aggregate(Vector3.Zero, (s, m) => s + m.At) / same.Count;
+            return same.OrderBy(m => MathF.Round(MathF.Atan2(m.At.Y - middle.Y, m.At.X - middle.X), 2)).ToList().FindIndex(m => m.SlotId == module.SlotId) % 2 == 1;
+        }
+        // The front pair of beating wings reaches ahead, the last one to the rear, and those between them straight out.
+        float Sweep()
+        {
+            var pairs = shown.Model.Modules.Where(m => shown.Parts.GetValueOrDefault(m.SlotId)?.Lift == GroundLiftKind.FlappingWings).Select(m => (float)(m.Min.X + m.Max.X) / 2).ToList();
+            return pairs.Max() - pairs.Min() < 0.1f ? 0 : 0.36f * ((at.X - pairs.Min()) / (pairs.Max() - pairs.Min()) - 0.5f);
+        }
         return part switch
         {
+            { Legs: > 0 } when room != null => (GroundModel3D.MakeLegs(across, part.Legs, part.Legs < 2 ? 0 : (across.X - 1.2f * (float)GroundGoing.FootLongM(part.LegM)) / (part.Legs - 1), at.Z - (float)room.Min.Z, (float)GroundGoing.FootLongM(part.LegM), left), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: > 1 } when room != null => (GroundModel3D.MakeTrack(across, part.Wheels, (float)part.WheelM, left), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1, WheelWideM: > 0 } when room != null => (GroundModel3D.MakeAxle(across.Y, (float)part.WheelM, (float)part.WheelWideM), outside),
             { Kind: GroundComponentKind.RunningGear, Wheels: 1 } when room != null => (GroundModel3D.MakeWheel((float)part.WheelM, across.Y, left), outside),
             { Lift: GroundLiftKind.Wings } => (GroundModel3D.MakeWing(size, MathF.Abs(at.Y) < 0.01f ? 0 : left), at),
-            { Lift: GroundLiftKind.Rotors } when room != null => (GroundModel3D.MakeRotor(size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 4, outside.Z - at.Z), at),
+            { Lift: GroundLiftKind.Rotors } when room != null => (GroundModel3D.MakeRotor(size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 4, outside.Z - at.Z, Reverse()), at),
+            { Lift: GroundLiftKind.FanPods } when room != null => (GroundModel3D.MakeFanPod(across, size, (float)part.BladeM, part.Blades > 0 ? part.Blades : 5, left, Reverse()), at),
+            { Lift: GroundLiftKind.FlappingWings } when room != null => (GroundModel3D.MakeBeatingWing(size, (float)part.BladeM, across.X, Sweep(), 0.2f + 0.3f * Sweep(), left), at),
             { Lift: GroundLiftKind.Thrusters } => (GroundModel3D.MakeThruster(size), at),
             { Seats: > 0 } => (GroundModel3D.MakeBench(size, part.Seats, left, _personM), at),
             { Kind: GroundComponentKind.Crew } => (GroundModel3D.MakeCrew(size, part.Posture, _personM, Over()), at),
