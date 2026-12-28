@@ -91,6 +91,19 @@ sealed class HeadlessClient : IDisposable
         typeof(GameLifecycle).GetProperty("Instance")!.SetValue(null, lifecycle);
     }
 
+    /// <summary>
+    /// All that the client does for a frame, without handing it to SDL. Its software renderer takes 100 ms for a screen, and does so in the middle of the
+    /// next frame that changes a texture: with <see cref="Frame"/> nothing else could be timed.
+    /// </summary>
+    public void FrameUnseen()
+    {
+        _imgui.NewFrame();
+        ImGui.NewFrame();
+        Items.Clear();
+        _state.WindowManager.RenderActiveWindows();
+        ImGui.Render();
+    }
+
     public void Frame(int times = 1)
     {
         for (int i = 0; i < times; i++)
