@@ -70,7 +70,7 @@ public static class Planetfall
         double Each(string designId)
         {
             var design = data.GroundDesigns[designId];
-            return design.Species != "" ? RulesOf(game).BerthKgPerPerson : design.PartsIn(data).Sum(c => c.MassKg);
+            return design.Species != "" ? RulesOf(game).BerthKgPerPerson + (GroundPowerArmour.Is(design, data) ? design.PartsIn(data).Sum(c => c.MassKg) : 0) : design.PartsIn(data).Sum(c => c.MassKg);
         }
         return groups.SelectMany(g => g.Members).Where(IsLiving).Sum(m => m.Count * Each(m.DesignId));
     }

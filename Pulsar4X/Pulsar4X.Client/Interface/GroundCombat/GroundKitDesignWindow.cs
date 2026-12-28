@@ -23,6 +23,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
         [GroundPartKind.RunningGear] = "Running gear", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
+        [GroundPartKind.PoweredFrame] = "Powered frame", [GroundPartKind.PowerPack] = "Power pack", [GroundPartKind.Actuators] = "Actuators", [GroundPartKind.PoweredShell] = "Powered shell",
+        [GroundPartKind.LifeSupport] = "Life support", [GroundPartKind.WeaponMount] = "Weapon mount",
         [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts",
     };
 

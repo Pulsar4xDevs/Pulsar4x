@@ -65,7 +65,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             for (int i = 0; i < _clash.Groups.Count; i++)
             {
                 GroundGroupFrame a = _clash.Frames[beat][i], b = _clash.Frames[beat + 1][i];
-                if (_clash.Groups[i].Kind == GroundUnitKind.Infantry || !a.OnMap)
+                if (_clash.Groups[i].Kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour || !a.OnMap)
                     continue;
                 for (int figure = b.Fit; figure < a.Fit; figure++)
                 {
@@ -186,6 +186,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             return GroundModel3D.Hovercraft;
         return view.Kind switch
         {
+            GroundUnitKind.PowerArmour => GroundModel3D.PowerArmour,
             GroundUnitKind.Armour => GroundModel3D.Tank,
             GroundUnitKind.Carrier => GroundModel3D.Carrier,
             GroundUnitKind.Supply or GroundUnitKind.TroopTruck => GroundModel3D.Truck,
@@ -199,7 +200,7 @@ internal sealed class GroundScene3D : GroundPainter3D
     /// <summary>How many figures stand for a group with so many members fit.</summary>
     internal static int Figures(GroundUnitKind kind, int fit, int members)
     {
-        int most = Math.Min(members, kind == GroundUnitKind.Infantry ? 8 : 4);
+        int most = Math.Min(members, kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour ? 8 : 4);
         return members <= 0 ? 0 : Math.Min(most, (int)Math.Ceiling((double)fit * most / members));
     }
 
@@ -207,7 +208,7 @@ internal sealed class GroundScene3D : GroundPainter3D
     Vector2 Off(int group, int figure, int figures, Vector2 ahead)
     {
         var kind = _clash.Groups[group].Kind;
-        var place = GroundModel3D.Place(kind, figure, Math.Max(1, figures)) * (kind == GroundUnitKind.Infantry ? 5.2f : 8.5f) * _size;
+        var place = GroundModel3D.Place(kind, figure, Math.Max(1, figures)) * (kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour ? 5.2f : 8.5f) * _size;
         return ahead * place.X + new Vector2(-ahead.Y, ahead.X) * place.Y;
     }
 
@@ -236,7 +237,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             int figures = Figures(view.Kind, state.Fit, view.Members), whole = Figures(view.Kind, view.Members, view.Members);
             var motion = _player.Motion(g.Index);
             bool moves = now && !_player.AtEnd && motion != GroundMotion.None && (_clash.Frames[next][g.Index].XM, _clash.Frames[next][g.Index].YM) != (g.Frame.XM, g.Frame.YM);
-            bool soldiers = view.Kind == GroundUnitKind.Infantry, flat = soldiers && model.HeightM < 1.9f && !moves && state.Suppression >= _clash.PinnedAt;
+            bool soldiers = view.Kind is GroundUnitKind.Infantry or GroundUnitKind.PowerArmour, flat = soldiers && model.HeightM < 1.9f && !moves && state.Suppression >= _clash.PinnedAt;
             float size = _size * (soldiers ? 2 : 1), radius = 0;
             var foot = _relief.On(at.X, at.Y);
             var placed = new List<Figure>(figures);
@@ -271,7 +272,7 @@ internal sealed class GroundScene3D : GroundPainter3D
         float alpha = g.Alpha * (g.Frame.Withdrawn ? 0.55f : 1);
         foreach (var figure in group.Figures)
         {
-            Disc(figure.Foot, figure.Model.HeightM > 1.9f && view.Kind != GroundUnitKind.Infantry ? 4 * _size : 1.5f * _size, new Vector4(0, 0, 0, 0.38f * alpha), 8);
+            Disc(figure.Foot, figure.Model.HeightM > 1.9f && view.Kind is not (GroundUnitKind.Infantry or GroundUnitKind.PowerArmour) ? 4 * _size : 1.5f * _size, new Vector4(0, 0, 0, 0.38f * alpha), 8);
             Model(figure, side, alpha);
         }
         // A ring on the ground tells whose it is from afar.

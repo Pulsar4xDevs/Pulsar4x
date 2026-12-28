@@ -67,7 +67,7 @@ public static class SeaTransports
         {
             var design = data.GroundDesigns[m.DesignId];
             if (design.Species != "")
-                seats -= m.Count;
+                seats -= m.Count * GroundPowerArmour.SeatsFor(design, data);
             else if (counts(m))
             {
                 var parts = design.GearIn(data).ToList();
@@ -84,8 +84,8 @@ public static class SeaTransports
         int seats = 0;
         double deck = 0;
         foreach (var m in groups.SelectMany(GroundTransports.Living))
-            if (data.GroundDesigns[m.DesignId].Species != "")
-                seats += m.Count;
+            if (data.GroundDesigns[m.DesignId] is { Species: not "" } person)
+                seats += m.Count * GroundPowerArmour.SeatsFor(person, data);
             else if (GoesAlongside(m, data))
                 seats -= m.Count * data.GroundDesigns[m.DesignId].GearIn(data).Sum(p => p.Seats);
             else
@@ -527,7 +527,7 @@ public static class SeaTransports
         static double Share(double left, double had) => had > 0 ? Math.Clamp(1 - left / had, 0, 1) : 0;
         double seats = Share(left.Seats, had.Seats), deck = Share(left.DeckKg, had.DeckKg);
         // Those who have a seat in something that goes alongside are not in the flotilla's.
-        int soldiers = army.Groups.SelectMany(GroundTransports.Living).Where(m => data.GroundDesigns[m.DesignId].Species != "").Sum(m => m.Count);
+        int soldiers = army.Groups.SelectMany(GroundTransports.Living).Sum(m => m.Count * GroundPowerArmour.SeatsFor(data.GroundDesigns[m.DesignId], data));
         if (soldiers > 0)
             seats *= (double)NeedsOf(army.Groups, data).Seats / soldiers;
         if (entity.Need<ArmyDB>().Groups.Count == 0)

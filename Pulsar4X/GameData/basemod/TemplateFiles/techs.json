@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, field repair, battlefield smoke and crew drill, heavy ordnance and atmospheric flight, and the Airfield.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, field repair, battlefield smoke and crew drill, powered exoskeletons, heavy ordnance and atmospheric flight, and the Airfield.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -60,6 +60,7 @@
           "tech-field-repair",
           "tech-ground-obscurants",
           "tech-crew-drill",
+          "tech-powered-exoskeleton",
           "tech-heavy-ordnance",
           "tech-atmospheric-flight",
           "airfield"
@@ -2188,6 +2189,36 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-powered-exoskeleton",
+      "Name": "Powered Exoskeletons",
+      "Description": "An open frame with servos and a battery that carries a heavy weapon and plates for the soldier in it. Opens Power Armour in the ground unit designer, with the open frame, light servos, light plates and a light weapon mount. Leads on to Power Armour. Needs Industrial Base.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "tech-power-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-power-armour",
+      "Name": "Power Armour",
+      "Description": "A closed suit round the soldier. Level 1 opens the closed frame, heavy servos, a heavy battery and life support for a vacuum and bad air, level 2 compact fuel cells, synthetic muscle and shells over 120 % of the usual thickness, level 3 the heavy weapon mount and shells over 160 %. Its shells are of armour steel, composite or ceramic, once those are known. Needs Powered Exoskeletons.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 3000",
       "Unlocks": {}
     }
   }

@@ -75,7 +75,7 @@ public static class GroundKitDesigner
     {
         var facts = new List<GroundStatView>();
         void Add(string name, string value) => facts.Add(new GroundStatView("Facts", name, value));
-        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
+        Add("Carried by", GroundPowerArmour.IsPartOf(part) ? "power armour" : GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
         Add("Weight", $"{part.MassKg:#,0.##} kg");
         if (part.Kind == GroundComponentKind.Engine)
         {

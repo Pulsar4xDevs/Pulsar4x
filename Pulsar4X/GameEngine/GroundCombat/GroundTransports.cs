@@ -33,7 +33,11 @@ public static class GroundTransports
         var living = Living(g).ToList();
         return new GroundMarchGroup(g.Id, OnFoot(g, data), SeatsOf(g, data),
             OnFoot(g, data) == 0 && living.Any(m => IsPerson(m, data)),
-            living.Where(m => !IsPerson(m, data)).Sum(m => (Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine) ? 1 : -1) * m.Count));
+            living.Where(m => !IsPerson(m, data)).Sum(m => (Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine) ? 1 : -1) * m.Count))
+        {
+            ExtraSeats = OnFoot(g, data) == 0 ? 0 : living.Sum(m => m.Count * (GroundPowerArmour.SeatsFor(data.GroundDesigns[m.DesignId], data) - 1)),
+            ExtraPace = living.Where(m => IsPerson(m, data)).Select(m => GroundPowerArmour.PaceOf(Parts(m, data))).DefaultIfEmpty(1).Min() - 1,
+        };
     }
 
     /// <summary>
@@ -73,7 +77,7 @@ public static class GroundTransports
                 if (IsPerson(m, data))
                 {
                     if (!riding.ContainsKey(g.Id))
-                        movers.Add(onFoot);
+                        movers.Add(new MarchMover(GroundMobility.Feet, rules.MarchKmPerDay * GroundPowerArmour.PaceOf(Parts(m, data))));
                     continue;
                 }
                 var piece = data.GroundDesigns[m.DesignId].PartsIn(data).ToList();

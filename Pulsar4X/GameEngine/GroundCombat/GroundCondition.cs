@@ -44,21 +44,21 @@ public static class GroundConditions
     public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules, double woundShare = 1)
     {
         double wounds = target.IsPerson ? woundShare : 1;
-        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => wounds * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
+        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => (target.Roles[d.SlotId] == GroundPartRole.Power ? 1 : wounds) * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
         if (lostShare.Count == 0)
             return GroundCondition.NoEffect;
-        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role];
+        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role == GroundPartRole.Power ? GroundPartRole.Mobility : role];
         bool AnyLost(GroundPartRole role) => target.Roles.Any(r => r.Value == role && Lost(r.Key, role));
         bool Hurt(string slot) => lostShare.TryGetValue(slot, out double share) && share >= rules.HurtAtDamage;
 
         var result = GroundCondition.NoEffect;
         if (AnyLost(GroundPartRole.Weapon) || AnyLost(GroundPartRole.WeaponArm))
             result |= GroundCondition.WeaponOut;
-        if (AnyLost(GroundPartRole.Mobility))
+        if (AnyLost(GroundPartRole.Mobility) || AnyLost(GroundPartRole.Power))
             result |= GroundCondition.MobilityOut;
         if (target.IsPerson)
         {
-            if (target.Roles.Keys.Any(Hurt))
+            if (target.Roles.Any(r => r.Value != GroundPartRole.Power && Hurt(r.Key)))
                 result |= GroundCondition.CrewHurt;
             if (AnyLost(GroundPartRole.Vital))
                 result |= GroundCondition.Out;

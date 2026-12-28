@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Power armour, a class of ground units between soldiers and vehicles (built, not played)
+
+2026-12-29, branch `feat/power-armour-class`. One person in a powered frame, with a power pack, actuators, shells, a weapon mount and life support; the Basic Light Exoskeleton and the Basic Sealed Power Armour, each with a squad, behind the techs Powered Exoskeletons and Power Armour (3 levels): [power armour](design/ground-combat-tables.md#power-armour), checked by `PowerArmourTests`. A game saved before this has its own mod data and so no power armour. Left out: battle scenes draw a trooper for it, no scenario starts with its techs, and a gun over 25 kg for the heavy mount is the player's own from the Ground Parts designer.
+
 ### Soldiers wear armour where it belongs, and stand as figures from outside (built, not played)
 
 2026-12-29, branch `feat/soldier-visuals-and-armour`. Helmets are on the skull, hard plates on the chest, and the brain is flatter: [armour on an area](design/ground-combat-tables.md). The cutaway and DamageSim3D drew and shot the stretches rightly all along; the data had plates from neck to feet. From outside a soldier is a posed figure in the armour of the design: [the picture](design/ground-kit-templates.md#the-picture-of-a-weapon-or-engine). `SmallArmsTests` puts plates all over the body, for it asks what rounds do to a plate.

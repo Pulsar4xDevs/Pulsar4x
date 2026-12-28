@@ -18,6 +18,7 @@ internal static class GroundSymbols
     public static string KindName(GroundUnitKind kind) => kind switch
     {
         GroundUnitKind.Infantry => "infantry",
+        GroundUnitKind.PowerArmour => "power armour",
         GroundUnitKind.Armour => "armour",
         GroundUnitKind.AntiTank => "anti-tank",
         GroundUnitKind.Artillery => "artillery",
@@ -63,6 +64,12 @@ internal static class GroundSymbols
             case GroundUnitKind.Infantry:
                 dl.AddLine(min, max, line, 1.5f * scale);
                 dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.5f * scale);
+                break;
+            // The cross of infantry, in a suit.
+            case GroundUnitKind.PowerArmour:
+                dl.AddLine(min, max, line, 1.5f * scale);
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.5f * scale);
+                dl.AddRect(c - 0.5f * half, c + 0.5f * half, line, 0, ImDrawFlags.None, 1.8f * scale);
                 break;
             case GroundUnitKind.Armour:
                 dl.AddEllipse(c, half * new Vector2(0.62f, 0.5f), line, 0, 24, 1.8f * scale);

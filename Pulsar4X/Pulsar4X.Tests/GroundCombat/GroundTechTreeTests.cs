@@ -118,9 +118,41 @@ public class GroundTechTreeTests
         Assert.That(OpenGroups(game, player), Does.Contain("fighter-jet-flight").And.Contain("attack-jet-flight").And.Not.Contain("anti-air-section"));
         Research("tech-electromagnetic-sensors");
         Research("tech-coherent-processing");
-        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "hovercraft-squad" })), "hovercraft wait for Vectored Lift");
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys.Except(new[] { "hovercraft-squad", "exoskeleton-squad", "power-armour-squad" })), "hovercraft wait for Vectored Lift, and powered troops for techs of their own");
         Research("tech-vectored-lift");
+        Research("tech-powered-exoskeleton");
+        Research("tech-power-armour");
         Assert.That(OpenGroups(game, player), Is.EquivalentTo(game.StartingGameData.GroundGroups.Keys));
+    }
+
+    /// <summary>The light exoskeleton comes early, with a starter unit to raise; sealed power armour waits for a tech after it, and for armour steel.</summary>
+    [Test]
+    public void EarlyTechPlayer_CanResearchItsWayToPowerArmour()
+    {
+        var (game, player) = Load(EarlyTech);
+        var knows = Knows(game, player);
+        string Needs(string part) => GroundTech.Lacks(game.StartingGameData.GroundComponents[part], null, game, player) ?? "";
+        Assert.That(Needs("exoskeleton-frame"), Is.EqualTo("Requires Powered Exoskeletons"));
+        Assert.That((knows.IsResearchable("tech-powered-exoskeleton"), knows.IsResearchable("tech-power-armour")), Is.EqualTo((false, false)));
+        knows.IncrementTechLevel("tech-industry-basics");
+        Assert.That((knows.IsResearchable("tech-powered-exoskeleton"), knows.IsResearchable("tech-power-armour")), Is.EqualTo((true, false)));
+        knows.IncrementTechLevel("tech-powered-exoskeleton");
+        Assert.That(OpenGroups(game, player), Does.Contain("exoskeleton-squad").And.Not.Contain("power-armour-squad"));
+        Assert.That(knows.IsResearchable("tech-power-armour"), Is.True);
+        Assert.That(Needs("armour-frame"), Is.EqualTo("Requires Power Armour"));
+        knows.IncrementTechLevel("tech-power-armour");
+        Assert.That(OpenGroups(game, player), Does.Not.Contain("power-armour-squad"), "its shell is of armour steel");
+        Learn(game, player, "tech-armour-steel");
+        Assert.That(OpenGroups(game, player), Does.Contain("power-armour-squad"));
+        Assert.That(new[] { "fibre-actuators", "suit-fuel-cell" }.Select(Needs), Is.All.EqualTo("Requires Power Armour (level 2)"));
+        Assert.That(Needs("heavy-weapon-mount"), Is.EqualTo("Requires Power Armour (level 3)"));
+        string? Shell(double percent) => GroundTech.Lacks(game.StartingGameData.GroundComponents["steel-torso-shell"], new Dictionary<string, double> { ["ThicknessPercent"] = percent }, game, player);
+        Assert.That(Shell(120), Is.Null);
+        Assert.That(Shell(150), Does.Contain("Requires Power Armour (level 2)"));
+        Assert.That(Shell(200), Does.Contain("Requires Power Armour (level 3)"));
+        knows.IncrementTechLevel("tech-power-armour");
+        knows.IncrementTechLevel("tech-power-armour");
+        Assert.That((Needs("fibre-actuators"), Needs("heavy-weapon-mount"), Shell(200)), Is.EqualTo(("", "", (string?)null)));
     }
 
     [TestCase(EarlyTech)]

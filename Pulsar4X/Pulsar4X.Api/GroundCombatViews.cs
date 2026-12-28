@@ -118,6 +118,13 @@ public enum GroundPartKind
     Lift,
     /// <summary>A propeller or a jet exhaust.</summary>
     Propulsion,
+    /// <summary>With it a person is power armour. This and all that follow are for power armour only.</summary>
+    PoweredFrame,
+    PowerPack,
+    Actuators,
+    PoweredShell,
+    LifeSupport,
+    WeaponMount,
 }
 
 /// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
@@ -140,6 +147,8 @@ public enum GroundDrive
 /// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load (but see <see cref="GroundDesignSpec.AmmoPickedFor"/>).</param>
 public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false)
 {
+    /// <summary>Power armour can have it: its own parts, what a soldier carries, and light guns of vehicles.</summary>
+    public bool ForPowerArmour { get; init; }
     /// <summary>For a gun: the ids of the ammunition there is for it.</summary>
     public IReadOnlyList<string> Ammunition { get; init; } = Array.Empty<string>();
     /// <summary>For equipment: it makes its unit a forward observer.</summary>
@@ -286,6 +295,12 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>As <see cref="GroundDesignSpec.Fittings"/>.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>It is power armour: a person in a powered frame.</summary>
+    public bool PowerArmour { get; init; }
+    /// <summary>The seats that one of it takes in a transport or aboard a vessel; 0 for a vehicle.</summary>
+    public int SeatsTaken { get; init; }
+    /// <summary>For a person, the pace on the march against that of soldiers on foot.</summary>
+    public double MarchShare { get; init; } = 1;
     /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
     public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
@@ -719,6 +734,7 @@ public enum GroundUnitKind
     TroopTruck,
     /// <summary>With guns or missiles for aircraft.</summary>
     AntiAir,
+    PowerArmour,
 }
 
 /// <summary>How a group goes on water.</summary>

@@ -214,6 +214,16 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
   | 13 mm armour-piercing, `tank` | 0 % | 0 % | 0 % |
   | 105 mm sabot, `tank` | 99 % | 80 % | 79 % |
 
+### Power armour
+
+`GroundPowerArmour`. A design with a species and a part of the kind `PoweredFrame` is power armour. It takes the path of a person everywhere (fights, wounds, medics, seats), and the frame changes these:
+
+- **Body.** `GroundSceneBuilder.BodyOf` puts the shell round the body plan of the species: the stations grow by the frame's `StandoffM` and the thickest shell, the pilot stands 1:1 on 5 cm soles, and half the depth of the pack ahead of the middle. Shells (`PoweredShell`) are layers on the areas of the body, as worn armour is.
+- **Machines.** The pack behind the chest and an actuator behind each limb are parts of the scene with the role `Power`. One lost is `MobilityOut` at the share of `Mobility` in `LostAtDamage`, and never hurts the pilot.
+- **Rules of a design.** One frame, pack, set of actuators, mount and life support. The pack gives `PowerKw` for the `NeedsKw` of all parts. All of it, the frame too, weighs no more than the actuators' `CarriesKg`; there is no limit on the number of things carried. Life support needs a closed frame with a shell on every area. One weapon in the hands, and one gun of vehicles up to 120 kg on a mount that carries it. Worn armour does not fit under the shell.
+- **Pace.** The actuators' `PaceShare` goes on the pace of a person, on the march and in a fight.
+- **Transport.** The frame's `SeatsTaken`: 2 seats for the open one and 3 for the closed one, on land and at sea, and never the vehicle deck. In the hold of a ship the berth of a person and its own weight.
+
 ## Tables
 
 One table holds one round against one design: front, front hull-down, side, rear and roof, each at three impact speeds, so 15 cells. A cell
