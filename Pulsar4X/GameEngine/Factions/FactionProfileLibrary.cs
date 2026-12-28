@@ -656,8 +656,15 @@ namespace Pulsar4X.Factions
                 if (!allReady)
                     continue;
 
-                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", resolvedParts, saved.Members);
-                if (GroundDesigner.Save(game, faction.Id, spec, out _) != null)
+                resolvedParts = GroundPropulsion.WithExhausts(resolvedParts, data);
+                var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
+                {
+                    Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
+                    CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
+                };
+                // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
+                if (GroundDesigner.Save(game, faction.Id, spec, out _) != null
+                    || spec.CustomHull is { Places.Count: > 0 } moved && GroundDesigner.Save(game, faction.Id, spec with { CustomHull = moved with { Places = Array.Empty<GroundPartPlace>() } }, out _) != null)
                 {
                     state.PendingGroundDesigns.RemoveAt(i);
                     unlocked++;
@@ -949,21 +956,18 @@ namespace Pulsar4X.Factions
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
             var data = game.StartingGameData;
-            var encodedComponents = new List<string>();
-            foreach (string id in spec.Components ?? Array.Empty<string>())
-            {
-                if (data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id)
-                    encodedComponents.Add(FactionProfileStore.CustomNamePrefix + comp.Name);
-                else
-                    encodedComponents.Add(id);
-            }
+            string Encoded(string id) => data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id ? FactionProfileStore.CustomNamePrefix + comp.Name : id;
+            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Select(Encoded).ToList();
 
             var entry = new SavedGroundDesign
             {
                 Name = spec.Name.Trim(),
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
+                CountsRoadWheels = true,
                 Members = spec.Members,
+                Fittings = spec.Fittings.ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
+                CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
             };
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));
         }

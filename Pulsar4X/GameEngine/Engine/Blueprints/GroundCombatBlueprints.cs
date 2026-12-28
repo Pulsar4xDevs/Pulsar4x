@@ -46,6 +46,8 @@ namespace Pulsar4X.Blueprints
         Equipment,
         /// <summary>Wings, rotors or thrusters: what an aircraft has in place of tracks or wheels (<see cref="GroundComponentBlueprint.Lift"/>).</summary>
         Lift,
+        /// <summary>What an engine pushes a winged aircraft with (<see cref="GroundComponentBlueprint.Propulsion"/>).</summary>
+        Propulsion,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -363,8 +365,19 @@ namespace Pulsar4X.Blueprints
         public double LiftKg { get; set; }
         /// <summary>Lift only: in thinner air than this it holds nothing up. Air at the ground of Earth has 1.225 kg/m³. 0: it needs none.</summary>
         public double LeastAirKgM3 { get; set; }
-        /// <summary>Lift only: how fast the aircraft flies.</summary>
+        /// <summary>Lift: how fast the aircraft flies. Propeller: the fastest that it pulls one along.</summary>
         public double AirSpeedMs { get; set; }
+        /// <summary>Propulsion only: how it turns the power of the engines into thrust (<see cref="Pulsar4X.GroundCombat.GroundPropulsion"/>). It is on the outside of the hull, and takes no room in it.</summary>
+        public GroundPropulsionKind Propulsion { get; set; }
+        /// <summary>Propeller only: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little.</summary>
+        public double ShaftKw { get; set; }
+        /// <summary>Jet exhaust only: the thrust, the speed and the fuel burnt, against those of a plain one.</summary>
+        public double ThrustShare { get; set; } = 1;
+        public double SpeedShare { get; set; } = 1;
+        public double FuelShare { get; set; } = 1;
+        /// <summary>Jet exhaust only: how wide its nozzle is, against a plain one, and whether it has an afterburner.</summary>
+        public double NozzleShare { get; set; } = 1;
+        public bool Afterburner { get; set; }
         /// <summary>Lift only: the highest that the aircraft flies over a battlefield.</summary>
         public GroundAirBand Ceiling { get; set; } = GroundAirBand.High;
         /// <summary>
@@ -429,6 +442,44 @@ namespace Pulsar4X.Blueprints
         public string Template { get; set; } = "";
         /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
         public Dictionary<string, double> TemplateValues { get; set; } = new();
+        /// <summary>
+        /// The <see cref="GroundKitTemplateBlueprint"/> of kind <see cref="GroundKitTemplateBlueprint.FittingKind"/> by which it is adjusted on the unit that has
+        /// it (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Empty: it is what it is, but for an engine, which goes by its <see cref="Template"/>.
+        /// </summary>
+        public string Fitting { get; set; } = "";
+        /// <summary>Another component does all that this one can, once it is adjusted: the unit designer offers that one. Designs that have this one keep it.</summary>
+        public bool Superseded { get; set; }
+        /// <summary>What research does for it (<see cref="Pulsar4X.GroundCombat.GroundTech"/>).</summary>
+        public List<GroundTechEffectBlueprint> Techs { get; set; } = new();
+        /// <summary>Running gear only: the road wheels of a track, or the wheels one behind the other on one side, and how wide across they are. 0: not said, and ground pressure then has no part in how it goes.</summary>
+        public int Wheels { get; set; }
+        public double WheelM { get; set; }
+        /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
+        public double WheelWideM { get; set; }
+        /// <summary>Rotors and propellers: the length of a blade.</summary>
+        public double BladeM { get; set; }
+        /// <summary>Rotors and propellers: how many blades it has. 0: not said.</summary>
+        public int Blades { get; set; }
+        /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
+        public double LayerShare { get; set; } = 1;
+        /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>
+        public double CrewSkill { get; set; } = 1;
+        /// <summary>Crew only: how they are at their posts. Its <see cref="SizeM"/> is the room for it.</summary>
+        public CrewPosture Posture { get; set; } = CrewPosture.Sitting;
+        /// <summary>Equipment only: how thick the smoke is that <see cref="SelfSmokeRound"/> lays, against what the round says.</summary>
+        public double SelfSmokeShare { get; set; } = 1;
+
+        internal GroundComponentBlueprint Copy() => (GroundComponentBlueprint)MemberwiseClone();
+    }
+
+    /// <summary>What a tech does for a ground component: for each level of it that the unit's faction has, one of its figures is so much more of what it was.</summary>
+    public class GroundTechEffectBlueprint
+    {
+        public string Tech { get; set; } = "";
+        /// <summary>One of <see cref="Pulsar4X.GroundCombat.GroundTech.Figures"/>.</summary>
+        public string Property { get; set; } = "";
+        /// <summary>0.1: a tenth more at each level.</summary>
+        public double PerLevel { get; set; }
     }
 
     /// <summary>Charges that soldiers set against a door, a bulkhead or an outer wall, or throw into the next room.</summary>
@@ -443,19 +494,77 @@ namespace Pulsar4X.Blueprints
 
     /// <summary>
     /// A soldier, vehicle or emplacement: a list of selected components, one entry each time one is taken. Pulsar places them
-    /// (<see cref="Pulsar4X.GroundCombat.GroundPlacer"/>).
+    /// and wraps the hull of a vehicle round them (<see cref="Pulsar4X.GroundCombat.GroundCustomHull"/>).
     /// </summary>
     public class GroundDesignBlueprint : Blueprint
     {
         public string Name { get; set; } = "";
-        /// <summary>A soldier's species, whose body plan is used. Empty: a vehicle, whose components include a Hull.</summary>
+        /// <summary>A soldier's species, whose body plan is used. Empty: a vehicle.</summary>
         public string Species { get; set; } = "";
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
+        /// <summary>
+        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>; what is not here is as it comes
+        /// (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Null for a design from before there was this, whose components are read one by one as they
+        /// are listed: two tracks were a left and a right one then, and are one pair with more road wheels now.
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>>? Fittings { get; set; }
+        /// <summary>
+        /// The <see cref="GroundComponentBlueprint.SizeM"/> of components that were smaller when its hull was wrapped round them, by component id: it keeps them
+        /// so, and fights as it did. Null: all are as the game data have them.
+        /// </summary>
+        public Dictionary<string, double[]>? SizesBefore { get; set; }
         /// <summary>The faction that designed it in the game (<see cref="Pulsar4X.GroundCombat.GroundDesigner"/>); null for one of the mod data, which all can raise.</summary>
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>
+        /// A vehicle's hull, wrapped round its parts. The game data give only its <see cref="GroundCustomHullBlueprint.Spec"/>. Null for a
+        /// soldier, and for a vehicle of an old game that has a Hull among its <see cref="Components"/>.
+        /// </summary>
+        public GroundCustomHullBlueprint? CustomHull { get; set; }
+    }
+
+    /// <summary>
+    /// A hull made for one design, as <see cref="Pulsar4X.GroundCombat.GroundCustomHull"/> wrapped it round the parts. It is kept whole, so that a
+    /// saved design stays what it was when the wrapping is changed.
+    /// </summary>
+    public class GroundCustomHullBlueprint
+    {
+        /// <summary>What its designer chose, with the places of only those parts that were put somewhere by hand. Null in games from before it was kept.</summary>
+        public GroundCustomHullSpec? Asked { get; set; }
+        /// <summary>The same with the places of all the parts, from the hull's floor.</summary>
+        public GroundCustomHullSpec Spec { get; set; } = new();
+        /// <summary>A component of kind Hull, with shape, armour and weight. It is in this design only, and not among the game's components.</summary>
+        public GroundComponentBlueprint Hull { get; set; } = new();
+        /// <summary>The hull's middle, from where the places are counted: a scene has its origin there.</summary>
+        public double[] MiddleM { get; set; } = { 0, 0, 0 };
+        /// <summary>What of its weight is the plates; the rest is the frame that carries them.</summary>
+        public double PlatesKg { get; set; }
+        /// <summary>The surface of all its plates, and the room inside them.</summary>
+        public double SurfaceM2 { get; set; }
+        public double InsideM3 { get; set; }
+    }
+
+    /// <summary>The limits of custom hulls, and what their frames weigh (<see cref="Pulsar4X.GroundCombat.GroundCustomHull"/>).</summary>
+    public class GroundCustomHullRulesBlueprint
+    {
+        /// <summary>Particle materials (PartMat ids) that the armour can be made of. An array, since a list would be added to by the data and not replaced.</summary>
+        public string[] Materials { get; set; } = { "armour-steel", "hard-steel", "steel" };
+        public double LeastPlateMm { get; set; } = 1;
+        public double MostPlateMm { get; set; } = 400;
+        public double MostSlopeDeg { get; set; } = 65;
+        public double MostClearanceM { get; set; } = 0.5;
+        /// <summary>No part is further from where the arranging began, along any axis.</summary>
+        public double MostReachM { get; set; } = 15;
+        /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make a tank weigh about what tanks do.</summary>
+        public double FrameKgPerM2 { get; set; } = 35;
+        public double AircraftFrameKgPerM2 { get; set; } = 15;
+        /// <summary>
+        /// What a kilowatt moves at full speed, for an engine whose data set no limit. A hull can be made
+        /// as heavy as its designer likes, so here it has one. The engine templates of the kit designer have the same.
+        /// </summary>
+        public double HaulsKgPerKw { get; set; } = 100;
     }
 
     /// <summary>
@@ -574,6 +683,16 @@ namespace Pulsar4X.Blueprints
         public double ClimbSlowdown { get; set; }
         /// <summary>How each kind of mobility fares over the ground. One that is not here goes by <see cref="GroundSpeed"/> and <see cref="ClimbSlowdown"/>.</summary>
         public Dictionary<GroundMobility, GroundMobilityBlueprint> Mobility { get; set; } = new();
+        /// <summary>
+        /// How much ground pressure matters on a kind of ground, 0 to 1. A vehicle that presses harder than is usual for what it goes on
+        /// (<see cref="GroundMobilityBlueprint.PressureKPa"/>) sinks in and is slower there, and one that presses less is faster.
+        /// </summary>
+        public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> SoftGround { get; set; } = new();
+        /// <summary>The same where there is cover enough for woods.</summary>
+        public double SoftWoods { get; set; }
+        /// <summary>What pressure leaves of the speed on ground that is as soft as can be: at the least and at the most.</summary>
+        public double LeastPressureShare { get; set; } = 0.6;
+        public double MostPressureShare { get; set; } = 1.15;
         /// <summary>Ground with at least this much cover counts as woods for <see cref="GroundMobilityBlueprint.WoodsSpeed"/>.</summary>
         public double WoodsAtCover { get; set; } = 0.3;
 
@@ -641,9 +760,14 @@ namespace Pulsar4X.Blueprints
         public double ReactM { get; set; }
         /// <summary>And leave their posts by up to this much to meet it.</summary>
         public double ReserveM { get; set; }
-        /// <summary>A truck goes to a group with less than this share of its rounds left.</summary>
+        /// <summary>
+        /// A group with less than this share of one of its rounds left is given more by whoever has supplies within <see cref="ResupplyWithinM"/>. With less
+        /// than this of all it carries, it falls back to the trucks for more.
+        /// </summary>
         public double ResupplyBelow { get; set; }
         public double ResupplyWithinM { get; set; }
+        /// <summary>Where trucks and others without guns keep, and who goes back to them.</summary>
+        public GroundSupplyRulesBlueprint Supply { get; set; } = new();
 
         /// <summary>What comes down on the battlefield from orbit.</summary>
         public BattleStrikeRulesBlueprint Strike { get; set; } = new();
@@ -674,6 +798,8 @@ namespace Pulsar4X.Blueprints
         public double WoodsSpeed { get; set; } = 1;
         /// <summary>On a road. For later: no battlefield has roads yet.</summary>
         public double RoadSpeed { get; set; } = 1;
+        /// <summary>The ground pressure, under the wheels, that is usual for it (<see cref="GroundClashRulesBlueprint.SoftGround"/>). 0: pressure is nothing to it.</summary>
+        public double PressureKPa { get; set; }
         /// <summary>As <see cref="GroundClashRulesBlueprint.ClimbSlowdown"/>, which it has when this is null.</summary>
         public double? ClimbSlowdown { get; set; }
     }
@@ -848,6 +974,25 @@ namespace Pulsar4X.Blueprints
         public double SupportBehindM { get; set; }
         /// <summary>One without goes back until it is this far from the objective and from every enemy it knows of.</summary>
         public double PullBackM { get; set; }
+    }
+
+    /// <summary>
+    /// How groups without guns keep out of the fire, and how those who are short of ammunition come back to them. The values here are those of the game
+    /// data, for saves from before there were any.
+    /// </summary>
+    public class GroundSupplyRulesBlueprint
+    {
+        /// <summary>How far behind the rearmost group of their army's fighting line they stay.</summary>
+        public double BehindLineM { get; set; } = 600;
+        /// <summary>And how far beyond the reach of every enemy they know of who could see them.</summary>
+        public double ReachMarginM { get; set; } = 200;
+        /// <summary>Fired on, they go back at least this much further.</summary>
+        public double FallBackM { get; set; } = 500;
+        /// <summary>They move up behind a line that has gone this much further on, once nobody has shot at them and they have not had to go back for so many beats.</summary>
+        public double MoveUpM { get; set; } = 400;
+        public int MoveUpQuietBeats { get; set; } = 6;
+        /// <summary>The most of a side's fighting groups that are away for ammunition at once, as a share; one always may.</summary>
+        public double MostAwayShare { get; set; } = 0.33;
     }
 
     /// <summary>
@@ -1385,5 +1530,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Air groups; without it nothing flies. Not part of a duel table's key.</summary>
         public GroundAirRulesBlueprint? Air { get; set; }
+
+        /// <summary>Custom hulls. A save from before there were any gets these numbers. Not part of a duel table's key: what they do is in the design.</summary>
+        public GroundCustomHullRulesBlueprint CustomHull { get; set; } = new();
     }
 }

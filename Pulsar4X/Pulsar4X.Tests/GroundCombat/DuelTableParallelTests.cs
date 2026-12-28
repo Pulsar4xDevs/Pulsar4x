@@ -30,6 +30,7 @@ public class DuelTableParallelTests
     {
         _data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
         _registry = new DamageEngineRegistry();
         DamageEnginePluginLoader.Shared.RegisterInto(_registry);
     }
@@ -173,14 +174,16 @@ public class DuelTableParallelTests
         foreach (var (round, _) in Jobs())
             Assert.That(sampler.KeyOf(round, target), Is.EqualTo(Sampler(SimpleDamageEngine.EngineId, 1).KeyOf(round, GroundSceneBuilder.Build(design, _data))));
 
-        // The same names with another hull behind one of them.
-        string hull = design.Components.First(c => _data.GroundComponents[c].Hull != null);
-        var other = Newtonsoft.Json.Linq.JObject.FromObject(_data.GroundComponents[hull]).ToObject<GroundComponentBlueprint>()!;
-        other.Hull!.Layers[0].ThicknessMm *= 2;
-        _data.GroundComponents[hull] = other;
+        // The same names with another part behind one of them.
+        const string engine = "tank-engine";
+        Assert.That(design.Components, Does.Contain(engine));
+        var other = Newtonsoft.Json.Linq.JObject.FromObject(_data.GroundComponents[engine]).ToObject<GroundComponentBlueprint>()!;
+        other.HitPoints *= 2;
+        _data.GroundComponents[engine] = other;
         var changed = sampler.TargetOf(design);
         Assert.That(changed, Is.Not.SameAs(target));
-        Assert.That(changed.Target.Scene.SceneHash, Is.EqualTo(GroundSceneBuilder.Build(design, _data).Scene.SceneHash).And.Not.EqualTo(target.Target.Scene.SceneHash));
+        Assert.That(changed.Target.Scene.SceneHash, Is.EqualTo(GroundSceneBuilder.Build(design, _data).Scene.SceneHash));
+        Assert.That(sampler.KeyOf(Jobs()[0].Item1, changed), Is.Not.EqualTo(sampler.KeyOf(Jobs()[0].Item1, target)));
     }
 
     /// <summary>Takes every shot and does nothing; it notes the seed of each sample and how many ran at once.</summary>

@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// How the engines of an aircraft and what they push it with go together: a piston engine, a turbine or an electric drive turns a propeller, a jet
+/// engine blows out of an exhaust or turns a propeller, a turboshaft engine turns a rotor or a propeller, and a rocket engine feeds lift thrusters.
+/// An aircraft from before there were propellers and exhausts has neither, and flies by the figures of its engines alone, as it always did.
+/// </summary>
+internal static class GroundPropulsion
+{
+    /// <summary>What one kilowatt on a shaft carries through the air at full speed, kg. That of a turboshaft engine by its template too.</summary>
+    const double HaulsKgPerShaftKw = 5;
+    /// <summary>What a kilonewton of a jet does.</summary>
+    const double HaulsKgPerKn = 408;
+    /// <summary>Of what a ground engine burns on a kilometre across country, so much on one in the air: it is over in a fraction of the time.</summary>
+    const double ShaftFuelShare = 0.07;
+    /// <summary>A jet engine that turns a propeller pulls more and burns less.</summary>
+    const double TurbopropThrust = 1.1, TurbopropFuel = 0.65;
+    /// <summary>A gas turbine without a propeller, that only blows.</summary>
+    const double BlownTurbineThrust = 0.6;
+    /// <summary>What a propeller makes of an engine that is too strong or too weak for it.</summary>
+    const double LeastPull = 0.4, MostPull = 1.15;
+    /// <summary>The most exhausts that a design from before there were any gets.</summary>
+    const int MostExhausts = 4;
+
+    /// <summary>What kind of engine a component is, by the properties of the template that it was made from, whatever its id is.</summary>
+    public static GroundDrive DriveOf(GroundComponentBlueprint part)
+    {
+        bool Has(string property) => part.TemplateValues.ContainsKey(property);
+        return part.Kind != GroundComponentKind.Engine ? GroundDrive.None
+            : Has("PowerKw") ? Has("ExchangerPercent") ? GroundDrive.GasTurbine : Has("Source") ? GroundDrive.Electric : GroundDrive.Combustion
+            : Has("ShaftKw") ? GroundDrive.Turboshaft
+            : Has("BypassPercent") ? GroundDrive.Jet
+            : Has("ThrustKn") ? GroundDrive.Rocket : GroundDrive.None;
+    }
+
+    /// <summary>It was made for a vehicle on the ground: its weight has the fuel in it, and what it burns is for a kilometre across country.</summary>
+    static bool OfTheGround(GroundComponentBlueprint engine) => DriveOf(engine) is GroundDrive.Combustion or GroundDrive.GasTurbine or GroundDrive.Electric;
+
+    /// <summary>What the engines of an aircraft do together with its propellers or exhausts.</summary>
+    /// <param name="HaulsKg">The weight, fuel and load with it, that they carry at full speed on Earth; infinite when the data set no limit.</param>
+    /// <param name="FuelKgPerKm">In the air, on Earth.</param>
+    /// <param name="FuelKg">On top of the weight of the components.</param>
+    /// <param name="SpeedShare">Of the speed that its wings are made for.</param>
+    /// <param name="MostSpeedMs">No faster than this, however good the wings are.</param>
+    public readonly record struct Push(double HaulsKg, double FuelKgPerKm, double FuelKg, double SpeedShare, double MostSpeedMs);
+
+    public static Push Of(IReadOnlyCollection<GroundComponentBlueprint> parts)
+    {
+        var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
+        var propellers = parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList();
+        var exhausts = parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList();
+        if (propellers.Count == 0 && exhausts.Count == 0)
+            return new(engines.All(e => e.HaulsKg > 0) ? engines.Sum(e => e.HaulsKg) : double.PositiveInfinity, parts.Sum(p => p.FuelKgPerKm), parts.Sum(p => p.FuelKg), 1, double.PositiveInfinity);
+
+        // What turns the propellers, all of them together.
+        bool Turns(GroundComponentBlueprint e) => propellers.Count > 0 && DriveOf(e) is not (GroundDrive.None or GroundDrive.Rocket);
+        double pulled = engines.Where(Turns).Sum(TurnedKg), takes = propellers.Sum(p => p.ShaftKw) * HaulsKgPerShaftKw;
+        double pull = pulled <= 0 || takes <= 0 ? 1 : Math.Clamp(Math.Pow(takes / pulled, 0.2), LeastPull, MostPull);
+
+        double hauls = 0, burns = 0;
+        foreach (var engine in engines)
+        {
+            var drive = DriveOf(engine);
+            double limit = engine.HaulsKg > 0 ? engine.HaulsKg : double.PositiveInfinity;
+            if (Turns(engine))
+            {
+                hauls += pull * TurnedKg(engine);
+                burns += engine.FuelKgPerKm * (OfTheGround(engine) ? ShaftFuelShare : TurbopropFuel);
+            }
+            else if (exhausts.Count > 0 && drive is GroundDrive.Jet or GroundDrive.GasTurbine)
+            {
+                hauls += (drive == GroundDrive.Jet ? limit : BlownTurbineThrust * HaulsKgPerShaftKw * GroundCustomHull.PowerKw(engine)) * exhausts.Average(e => e.ThrustShare);
+                burns += engine.FuelKgPerKm * (drive == GroundDrive.Jet ? 1 : ShaftFuelShare) * exhausts.Average(e => e.FuelShare);
+            }
+            else
+            {
+                hauls += limit;
+                burns += engine.FuelKgPerKm;
+            }
+        }
+        return new(hauls, burns, parts.Where(p => !OfTheGround(p)).Sum(p => p.FuelKg), exhausts.Select(e => e.SpeedShare).DefaultIfEmpty(1).Average(),
+            propellers.Select(p => p.AirSpeedMs).DefaultIfEmpty(double.PositiveInfinity).Min());
+    }
+
+    /// <summary>What an engine carries on a propeller that suits it.</summary>
+    static double TurnedKg(GroundComponentBlueprint engine) => DriveOf(engine) switch
+    {
+        GroundDrive.Jet => TurbopropThrust * (engine.HaulsKg > 0 ? engine.HaulsKg : HaulsKgPerKn * engine.TemplateValues.GetValueOrDefault("ThrustKn")),
+        GroundDrive.Turboshaft => HaulsKgPerShaftKw * engine.TemplateValues.GetValueOrDefault("ShaftKw"),
+        _ => HaulsKgPerShaftKw * GroundCustomHull.PowerKw(engine),
+    };
+
+    /// <summary>What the engines and what is to push the unit lack of one another, in words that say what to add or take off; null when they go together.</summary>
+    public static string? Problem(IReadOnlyCollection<GroundComponentBlueprint> parts)
+    {
+        var engines = parts.Where(p => p.Kind == GroundComponentKind.Engine).ToList();
+        var propellers = parts.Where(p => p.Propulsion == GroundPropulsionKind.Propeller).ToList();
+        var exhausts = parts.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust).ToList();
+        var wings = parts.Where(p => p.Lift == GroundLiftKind.Wings).ToList();
+        bool rotors = parts.Any(p => p.Lift == GroundLiftKind.Rotors), thrusters = parts.Any(p => p.Lift == GroundLiftKind.Thrusters), drives = parts.Any(p => p.Kind == GroundComponentKind.RunningGear);
+        GroundComponentBlueprint? The(params GroundDrive[] kinds) => engines.FirstOrDefault(e => kinds.Contains(DriveOf(e)));
+        const string turners = "Add a Combustion engine, a Gas turbine, an Electric drive or a Jet engine.";
+
+        if (wings.Count == 0 && propellers.Concat(exhausts).FirstOrDefault() is { } pushes)
+            return drives ? $"The {pushes.Name} is for an aircraft with wings: tracks and wheels move a vehicle." : $"The {pushes.Name} needs wings to fly on. Add a pair of wings.";
+        if (propellers.Count > 0 && exhausts.Count > 0)
+            return "Its engines turn a Propeller or blow out of a Jet exhaust, and not both. Take one of the two off.";
+        if (wings.Count == 0 && !rotors && !thrusters)
+            return drives ? null
+                : The(GroundDrive.Jet) is { } alone ? $"The {alone.Name} is for an aircraft. Add a pair of wings and a Jet exhaust."
+                : The(GroundDrive.Turboshaft) is { } turns ? $"The {turns.Name} is for a helicopter. Add a Main rotor."
+                : The(GroundDrive.Rocket) is { } rocket ? $"The {rocket.Name} is for an aircraft. Add Lift thrusters." : null;
+        if (engines.Count == 0)
+            return propellers.Count > 0 ? "It has no engine, and nothing turns its Propeller. " + turners
+                : exhausts.Count > 0 ? "It has no engine, and nothing blows out of its Jet exhaust. Add a Jet engine."
+                : wings.Count > 0 ? "It has no engine. Add a Jet engine with a Jet exhaust, or a Combustion engine with a Propeller."
+                : rotors ? "It has no engine. Add a Turboshaft engine to turn its rotor." : "It has no engine. Add Rocket propellant pumps and tank to feed its thrusters.";
+        if (rotors && wings.Count == 0 && The(GroundDrive.Combustion, GroundDrive.GasTurbine, GroundDrive.Electric, GroundDrive.Jet) is { } wrong)
+            return $"The {wrong.Name} does not turn a rotor. Put a Turboshaft engine in its place.";
+        if (!thrusters && The(GroundDrive.Rocket) is { } pumps)
+            return $"The {pumps.Name} has nothing to feed. Add Lift thrusters.";
+        if (exhausts.Count > 0 && The(GroundDrive.Jet, GroundDrive.GasTurbine) == null)
+            return "A Jet exhaust needs a Jet engine or a Gas turbine to blow out of it"
+                + (The(GroundDrive.Combustion, GroundDrive.Electric, GroundDrive.Turboshaft) is { } turning ? $": the {turning.Name} turns a Propeller. Put one on in place of the exhaust." : ". Add one.");
+        if (propellers.Count > 0 && engines.All(e => DriveOf(e) == GroundDrive.Rocket))
+            return "Nothing turns its Propeller. " + turners;
+        if (propellers.Count == 0 && wings.Count > 0)
+        {
+            if (The(GroundDrive.Combustion, GroundDrive.Electric) is { } turner)
+                return $"The {turner.Name} has nothing to turn. Add a Propeller.";
+            if (exhausts.Count == 0 && The(GroundDrive.GasTurbine) is { } turbine)
+                return $"The {turbine.Name} has nothing to turn. Add a Propeller, or a Jet exhaust for it to blow out of.";
+            if (!rotors && The(GroundDrive.Turboshaft) is { } shaft)
+                return $"The {shaft.Name} has nothing to turn. Add a Propeller, or a Main rotor.";
+            if (exhausts.Count == 0 && The(GroundDrive.Jet) is { } jet)
+                return $"The {jet.Name} has nowhere to blow. Add a Jet exhaust, or a Propeller for it to turn.";
+        }
+        if (propellers.Count > 1)
+        {
+            // In front of the wings, one or two on each, clear of the body between them. A third one is on the nose.
+            double span = wings.Max(w => w.SizeM[1]), across = 2 * propellers[0].BladeM, most = Math.Floor(10 * Math.Max(0, span - 0.8) / (propellers.Count > 3 ? 1.5 : 0.5)) / 10;
+            if (across > most)
+                return $"{propellers.Count} propellers {across:0.0} m across do not fit on wings {span:0.0} m long. Make them {most:0.0} m at most, make the wings longer, or take a propeller off.";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The components of a design from before there were exhausts, when one with wings and jet engines had none: with a plain one for each jet engine, which
+    /// weighs nothing and changes nothing. Any other list as it is.
+    /// </summary>
+    public static List<string> WithExhausts(List<string> components, ModDataStore data)
+    {
+        var parts = components.Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>().ToList();
+        int jets = parts.Count(p => DriveOf(p) == GroundDrive.Jet);
+        if (jets == 0 || parts.All(p => p.Lift != GroundLiftKind.Wings) || parts.Any(p => p.Propulsion != GroundPropulsionKind.None)
+            || data.GroundComponents.Values.Where(p => p.Propulsion == GroundPropulsionKind.JetExhaust && p.OwnerFactionId == null).OrderBy(p => p.UniqueID, StringComparer.Ordinal).FirstOrDefault() is not { } exhaust)
+            return components;
+        return components.Concat(Enumerable.Repeat(exhaust.UniqueID, Math.Min(jets, MostExhausts))).ToList();
+    }
+}

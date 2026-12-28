@@ -126,7 +126,7 @@ public sealed class GroundClashPlayer
     /// </summary>
     public List<(double XM, double YM, GroundMotion Motion)> Trail(ShownGroup shown, int beats = 6)
     {
-        var trail = new List<(double, double, GroundMotion)>();
+        var trail = new List<(double, double, GroundMotion)>(beats + 2);
         if (shown.LastSeen)
             return trail;
         for (int frame = Math.Max(0, (int)At - beats); frame <= (int)At; frame++)
@@ -145,7 +145,7 @@ public sealed class GroundClashPlayer
     /// <summary>The groups on the map now.</summary>
     public List<ShownGroup> Shown()
     {
-        var shown = new List<ShownGroup>();
+        var shown = new List<ShownGroup>(Clash.Groups.Count);
         if (Clash.Frames.Count == 0)
             return shown;
         int frame = (int)At;

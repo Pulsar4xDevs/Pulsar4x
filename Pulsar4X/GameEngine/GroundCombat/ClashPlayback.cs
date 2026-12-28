@@ -114,7 +114,7 @@ public static class ClashPlayback
     /// <summary>By beat and group, whether it went forwards or back in it. Who advances on an enemy that is going back pursues them.</summary>
     internal static List<Api.GroundMotion[]> Motions(IReadOnlyList<IReadOnlyList<PlaybackGroup>> frames)
     {
-        static bool GoesBack(PlaybackGroup g) => g.State.Action is GroupAction.Withdraw or GroupAction.Rout;
+        static bool GoesBack(PlaybackGroup g) => g.State.Action is GroupAction.Withdraw or GroupAction.Rout or GroupAction.FetchSupplies or GroupAction.FallBack;
         var motions = new List<Api.GroundMotion[]>();
         for (int beat = 0; beat + 1 < frames.Count; beat++)
         {
@@ -125,6 +125,8 @@ public static class ClashPlayback
                     return Api.GroundMotion.None;
                 if (GoesBack(g))
                     return g.State.Action == GroupAction.Rout ? Api.GroundMotion.Routing : Api.GroundMotion.Withdrawing;
+                if (g.State.Action is GroupAction.MoveUp or GroupAction.GoToSupplies)
+                    return Api.GroundMotion.Advancing;
                 if (g.State.Action is not (GroupAction.Advance or GroupAction.Flank))
                     return Api.GroundMotion.None;
                 var nearest = after.Where(e => e.Side != g.Side && e.OnMap && e.Spotted).MinBy(e => (e.State.PositionM - g.State.PositionM).Length);

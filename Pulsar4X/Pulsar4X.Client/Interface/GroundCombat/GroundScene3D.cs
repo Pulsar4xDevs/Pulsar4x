@@ -17,7 +17,7 @@ internal sealed class GroundScene3D : GroundPainter3D
     /// <param name="RadiusM">How far its figures stand from the middle.</param>
     internal sealed record Placed(ShownGroup Shown, Vector3 Foot, Vector3 Top, float RadiusM)
     {
-        internal List<Figure> Figures { get; } = new();
+        internal List<Figure> Figures { get; init; } = new();
     }
 
     readonly record struct WreckAt(int Group, int Beat, int Figure);
@@ -32,7 +32,11 @@ internal sealed class GroundScene3D : GroundPainter3D
     (int? SeenBy, float Size) _apartFor;
     readonly Dictionary<int, Placed> _placed = new();
     readonly List<(Vector3 At, string Text)> _notes = new();
-    object? _painted;
+    /// <summary>By beat, who fires at whom.</summary>
+    readonly ILookup<int, GroundFireView> _fire;
+    readonly List<GroundHomeBand> _homes;
+    float[]? _smoke;
+    (int, int, Vector3, Vector3) _painted;
 
     /// <summary>The groups in the last picture, by their place in the clash.</summary>
     public IReadOnlyDictionary<int, Placed> Groups => _placed;
@@ -44,6 +48,8 @@ internal sealed class GroundScene3D : GroundPainter3D
         _player = player;
         _clash = player.Clash;
         _whole = new GroundClashPlayer(_clash);
+        _fire = _clash.Fire.ToLookup(f => f.Beat);
+        _homes = GroundClashPlayer.HomeBands(_clash);
         foreach (var fire in _clash.Fire)
             if (fire.BeamShare != null)
                 _lasers.Add(fire.From);
@@ -90,9 +96,9 @@ internal sealed class GroundScene3D : GroundPainter3D
         var view = (width, height, Camera.Eye, Camera.Target);
         _raster.Begin(Camera, width, height, !view.Equals(_painted), () =>
         {
+            // What stands on the ground first: the picture need not be looked up for the ground behind it.
+            _raster.Solids(_things);
             _raster.Terrain(_mesh.Corners, _mesh.Columns, _mesh.Rows);
-            foreach (var (a, b, c, colour) in _things)
-                _raster.Solid(a, b, c, colour);
         });
         _painted = view;
         _size = Larger(Camera.Distance);
@@ -100,7 +106,7 @@ internal sealed class GroundScene3D : GroundPainter3D
         Aircraft.Clear();
 
         float t = (float)(_player.At - Math.Floor(_player.At));
-        var smoke = GroundShots3D.Smoke(_clash, _player.AtEnd ? _clash.Beats : _player.Beat, _player.AtEnd ? 0 : t);
+        var smoke = _smoke = GroundShots3D.Smoke(_clash, _player.AtEnd ? _clash.Beats : _player.Beat, _player.AtEnd ? 0 : t, _smoke);
         Place(t, (float)(seconds % 1000));
         Field(yourSide);
         Scorches(shotsAt);
@@ -157,8 +163,8 @@ internal sealed class GroundScene3D : GroundPainter3D
     /// <summary>Which way a group fires in a beat, or null when it does not fire at anything it aims at.</summary>
     double? Aim(int group, int beat)
     {
-        foreach (var fire in _clash.Fire)
-            if (fire.Beat == beat && fire.From == group && !_player.Unseen(group, beat) && _clash.Frames[beat][fire.To] is var to && _clash.Frames[beat][group] is var from)
+        foreach (var fire in _fire[beat])
+            if (fire.From == group && !_player.Unseen(group, beat) && _clash.Frames[beat][fire.To] is var to && _clash.Frames[beat][group] is var from)
                 return Deg(new Vector2((float)(to.XM - from.XM), (float)(to.YM - from.YM)));
         foreach (var fire in _clash.Shelling)
             if (fire.Beat == beat && fire.From == group && !_player.Unseen(group, beat) && fire.Landed.Count > 0 && _clash.Frames[beat][group] is var from)
@@ -228,7 +234,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             bool soldiers = view.Kind == GroundUnitKind.Infantry, flat = soldiers && model.HeightM < 1.9f && !moves && state.Suppression >= _clash.PinnedAt;
             float size = _size * (soldiers ? 2 : 1), radius = 0;
             var foot = _relief.On(at.X, at.Y);
-            var placed = new List<Figure>();
+            var placed = new List<Figure>(figures);
             for (int i = 0; i < figures; i++)
             {
                 var off = Off(g.Index, i, whole, ahead);
@@ -242,9 +248,7 @@ internal sealed class GroundScene3D : GroundPainter3D
                 // Pinned, they lie with their heads towards the enemy.
                 placed.Add(flat ? new Figure(model, stands + 0.3f * size * up, -up * size, left * size, forward * size, 0) : new Figure(model, stands, forward * size, left * size, up * size, gun));
             }
-            var group = new Placed(g, foot, foot + new Vector3(0, 0, (model.HeightM + 1.2f) * size), radius + (soldiers ? 1.6f : 4.5f) * _size);
-            group.Figures.AddRange(placed);
-            _placed[g.Index] = group;
+            _placed[g.Index] = new Placed(g, foot, foot + new Vector3(0, 0, (model.HeightM + 1.2f) * size), radius + (soldiers ? 1.6f : 4.5f) * _size) { Figures = placed };
         }
     }
 
@@ -332,15 +336,16 @@ internal sealed class GroundScene3D : GroundPainter3D
         {
             Vector2 a = Vector2.Lerp(from, to, (float)i / parts), b = Vector2.Lerp(from, to, (i + (broken ? 0.55f : 1)) / parts);
             Vector3 On(Vector2 p) => _relief.On(p.X, p.Y, 1.5f);
-            _raster.Flat(On(a - side), On(b - side), On(b + side), colour);
-            _raster.Flat(On(a - side), On(b + side), On(a + side), colour);
+            Vector3 right = On(a - side), left = On(b + side);
+            _raster.Flat(right, On(b - side), left, colour);
+            _raster.Flat(right, left, On(a + side), colour);
         }
     }
 
     /// <summary>The objective, and the edges the armies came over.</summary>
     void Field(int? yourSide)
     {
-        foreach (var band in GroundClashPlayer.HomeBands(_clash))
+        foreach (var band in _homes)
         {
             var colour = GroundSymbols.Side(band.Side, yourSide);
             Vector2 a = new((float)band.From.XM, (float)band.From.YM), b = new((float)band.To.XM, (float)band.To.YM), inwards = band.Edge switch { 0 => new(1, 0), 1 => new(-1, 0), 2 => new(0, 1), _ => new(0, -1) };
@@ -688,9 +693,9 @@ internal sealed class GroundScene3D : GroundPainter3D
 
     void Fire(float t, float[] smoke)
     {
-        foreach (var fire in _clash.Fire)
+        foreach (var fire in _fire[_player.Beat])
         {
-            if (fire.Beat != _player.Beat || !_placed.TryGetValue(fire.To, out var target))
+            if (!_placed.TryGetValue(fire.To, out var target))
                 continue;
             // Of an enemy who fires unseen only the hits show.
             Placed? shooter = _player.Unseen(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);

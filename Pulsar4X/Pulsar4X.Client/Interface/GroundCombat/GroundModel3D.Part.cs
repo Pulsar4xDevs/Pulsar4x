@@ -5,8 +5,8 @@ namespace Pulsar4X.Client;
 
 internal sealed partial class GroundModel3D
 {
-    /// <summary>The weapon that is on the sliders of the kit designer, by itself.</summary>
-    public static GroundModel3D MakeWeapon(GroundWeaponShape shape) => shape.Carried ? MakeCarriedWeapon(shape) : MakeGunOnCarriage(shape);
+    /// <summary>A weapon or engine by itself. The one maker of them for the kit designer and the unit designer.</summary>
+    public static GroundModel3D MakePart(GroundPartShape shape) => shape.Carried ? MakeCarriedWeapon(shape) : MakeMounted(shape);
 
     /// <summary>A pole that is closed at both ends.</summary>
     GroundModel3D Bar(Vector3 from, Vector3 to, float half, GroundPaint paint)
@@ -16,7 +16,7 @@ internal sealed partial class GroundModel3D
     }
 
     /// <summary>With the back of its body over 0 and its feet, if it has any, on the ground.</summary>
-    static GroundModel3D MakeCarriedWeapon(GroundWeaponShape shape)
+    static GroundModel3D MakeCarriedWeapon(GroundPartShape shape)
     {
         var body = shape.BodyM;
         // High enough for what hangs under it.
@@ -31,7 +31,7 @@ internal sealed partial class GroundModel3D
             .Box(new(-0.285f, -0.022f, axis - 0.12f), new(-0.27f, 0.022f, axis + 0.022f), GroundPaint.Dark)
             .Bar(new(0.06f, 0, foot + 0.01f), new(0.025f, 0, foot - 0.1f), 0.016f, GroundPaint.Dark);
         model.Front(shape, front, Vector3.UnitX);
-        if (shape.Kind == GroundWeaponKind.Gun)
+        if (shape.Kind == GroundPartForm.Gun)
         {
             // Where the other hand goes: round the barrel, or only under that of a weapon with a bolt.
             float guard = MathF.Min(0.45f * shape.BarrelM, 0.35f), half = shape.BarrelThickM / 2 + 0.01f;
@@ -50,18 +50,42 @@ internal sealed partial class GroundModel3D
     }
 
     /// <summary>The barrel, the rails or the tube with the lens.</summary>
-    void Front(GroundWeaponShape shape, Vector3 from, Vector3 way)
+    void Front(GroundPartShape shape, Vector3 from, Vector3 way)
     {
         float thick = shape.BarrelThickM, half = thick / 2;
         var end = from + way * shape.BarrelM;
-        if (shape.Kind == GroundWeaponKind.Laser)
+        if (shape.Kind == GroundPartForm.Laser)
         {
             Bar(from, end, half, GroundPaint.Dark).Bar(end - way * 0.02f, end + way * 0.06f * shape.LensM, shape.LensM / 2, GroundPaint.Lens);
             return;
         }
-        if (shape.Kind == GroundWeaponKind.Gun)
+        if (shape.Kind == GroundPartForm.Gun)
         {
+            if (shape.Number > 1)
+            {
+                Vector3 side = Vector3.UnitY, over = Vector3.Cross(way, side);
+                for (int i = 0; i < shape.Number; i++)
+                {
+                    var (sin, cos) = MathF.SinCos(i * MathF.Tau / shape.Number);
+                    var off = (side * cos + over * sin) * shape.RingM;
+                    Bar(from + off, end + off, half, GroundPaint.Metal);
+                }
+                // The ring that holds them together.
+                Bar(end - way * 0.2f * shape.BarrelM, end - way * 0.16f * shape.BarrelM, shape.RingM + half, GroundPaint.Dark);
+                return;
+            }
             Bar(from, end, half, GroundPaint.Metal).Bar(end - way * MathF.Min(0.12f * shape.BarrelM, 5 * thick), end + way * 0.1f * half, 1.4f * half, GroundPaint.Dark);
+            return;
+        }
+        if (shape.Kind == GroundPartForm.Tube)
+        {
+            // It goes back over the shoulder as far as ahead of it. A cap on each end.
+            var back = from - way * 0.5f * shape.BarrelM;
+            end = from + way * 0.5f * shape.BarrelM;
+            var over = new Vector3(0, 0, shape.BodyM.Z / 2 + half);
+            Bar(back + over, end + over, half, GroundPaint.Side);
+            foreach (var cap in new[] { back + over, end + over })
+                Bar(cap - way * 0.03f, cap + way * 0.03f, 1.12f * half, GroundPaint.Dark);
             return;
         }
         var rail = new Vector3(0, 0, shape.GapM / 2 + half);
@@ -77,8 +101,8 @@ internal sealed partial class GroundModel3D
     }
 
     /// <summary>What feeds it.</summary>
-    /// <param name="at">The middle of its top; of the capacitors on a carriage, which stand up, that of their feet.</param>
-    void Fed(GroundWeaponShape shape, Vector3 at)
+    /// <param name="at">The middle of its top.</param>
+    void Fed(GroundPartShape shape, Vector3 at)
     {
         var size = shape.FeedM;
         // A little way up into the body, so that no gap shows.
@@ -94,23 +118,23 @@ internal sealed partial class GroundModel3D
                 break;
             case GroundWeaponFeed.BeltBox:
                 Box(min, max, GroundPaint.SideDark, top: GroundPaint.Dark);
-                // The cartridges of the belt, up the side from a box that hangs below, or down it from one on top.
-                float high = shape.BodyM.Z, side = shape.BodyM.Y / 2 + 0.1f * high, from = shape.Carried ? 0 : -size.Z - 0.5f * high;
+                // The cartridges of the belt, up the side.
+                float high = shape.BodyM.Z, side = shape.BodyM.Y / 2 + 0.1f * high;
                 for (int i = 0; i < 4; i++)
-                    Box(at + new Vector3(-0.3f * size.X, -side, from + 0.14f * i * high), at + new Vector3(0.3f * size.X, side, from + (0.14f * i + 0.07f) * high), GroundPaint.Metal);
+                    Box(at + new Vector3(-0.3f * size.X, -side, 0.14f * i * high), at + new Vector3(0.3f * size.X, side, (0.14f * i + 0.07f) * high), GroundPaint.Metal);
                 break;
             case GroundWeaponFeed.Capacitors:
-                float length = (shape.Carried ? 0.6f : 0.84f) * shape.BodyM.X;
+                float length = 0.6f * shape.BodyM.X;
                 for (int i = 0; i < shape.Capacitors; i++)
                 {
                     var foot = at + new Vector3(length * ((i + 0.5f) / shape.Capacitors - 0.5f), 0, 0);
-                    Bar(foot, foot + new Vector3(0, 0, shape.Carried ? -size.Z : size.Z), size.X / 2, i % 2 == 0 ? GroundPaint.Metal : GroundPaint.Canvas);
+                    Bar(foot, foot + new Vector3(0, 0, -size.Z), size.X / 2, i % 2 == 0 ? GroundPaint.Metal : GroundPaint.Canvas);
                 }
                 break;
         }
     }
 
-    void Sights(GroundWeaponShape shape, float top, float axis)
+    void Sights(GroundPartShape shape, float top, float axis)
     {
         float middle = 0.5f * shape.BodyM.X, eye = top + 0.04f;
         void Mounts(float apart)
@@ -125,7 +149,7 @@ internal sealed partial class GroundModel3D
         {
             case GroundWeaponOptic.IronSights:
                 // The tube of a laser is as high as its body, so there the post is on that.
-                float front = shape.Kind == GroundWeaponKind.Laser ? shape.BodyM.X - 0.03f : shape.BodyM.X + 0.8f * shape.BarrelM;
+                float front = shape.Kind == GroundPartForm.Laser ? shape.BodyM.X - 0.03f : shape.BodyM.X + 0.8f * shape.BarrelM;
                 Box(new(0.03f, -0.012f, top - 0.004f), new(0.05f, 0.012f, top + 0.02f), GroundPaint.Dark)
                     .Box(new(front - 0.006f, -0.004f, axis), new(front + 0.006f, 0.004f, top + 0.02f), GroundPaint.Dark);
                 break;
@@ -157,7 +181,7 @@ internal sealed partial class GroundModel3D
         }
     }
 
-    void Legs(GroundWeaponShape shape, float axis)
+    void Legs(GroundPartShape shape, float axis)
     {
         if (shape.Support == GroundWeaponSupport.None)
             return;
@@ -172,44 +196,4 @@ internal sealed partial class GroundModel3D
             Leg(at - 0.42f, 0.2f);
     }
 
-    /// <summary>As the guns in a battle, without their crew: two wheels, a trail that opens, and a shield unless it would hide a lens.</summary>
-    static GroundModel3D MakeGunOnCarriage(GroundWeaponShape shape)
-    {
-        float size = shape.Carriage, wheel = 0.48f * size, half = shape.BodyM.Z / 2, cheek = half + 0.03f * size;
-        var way = shape.Indirect ? Vector3.Normalize(new Vector3(4.1f, 0, 3)) : Vector3.UnitX;
-        Vector3 front = new Vector3(0, 0, 1.1f * size) + way * 0.3f * size, back = front - way * shape.BodyM.X, up = Vector3.Cross(way, Vector3.UnitY), muzzle = front + way * shape.BarrelM;
-        var model = new GroundModel3D { Muzzle = muzzle, HeightM = MathF.Max(muzzle.Z, 1.75f * size), SeenFromBelow = true }
-            .Bar(new(0, -1.05f * size, wheel), new(0, 1.05f * size, wheel), 0.07f * size, GroundPaint.Dark)
-            .Box(new(-0.16f * size, -cheek - 0.05f * size, 0.4f * size), new(0.16f * size, cheek + 0.05f * size, 0.65f * size), GroundPaint.SideDark)
-            .Wheel(new(0, 1.05f * size, wheel), wheel, 0.12f * size).Wheel(new(0, -1.05f * size, wheel), wheel, 0.12f * size);
-        foreach (int side in new[] { -1, 1 })
-        {
-            // One leg of the trail with its spade, and the cheek that holds the gun.
-            model.Bar(new(0, 0.3f * size * side, 0.6f * size), new(-3 * size, 1.5f * size * side, 0.12f * size), 0.09f * size, GroundPaint.SideDark)
-                .Bar(new(-3 * size, 1.5f * size * side, 0.32f * size), new(-3.1f * size, 1.54f * size * side, 0.07f * size), 0.13f * size, GroundPaint.Dark)
-                .Box(new(-0.14f * size, side * cheek - 0.03f * size, 0.6f * size), new(0.14f * size, side * cheek + 0.03f * size, 1.2f * size), GroundPaint.SideDark, front: 0.06f * size, back: 0.06f * size);
-            if (shape.Kind == GroundWeaponKind.Laser)
-                continue;
-            // The shield is in two halves, with a slot for the barrel.
-            float inner = 0.7f * shape.BarrelThickM + 0.03f * size, outer = 0.95f * size;
-            model.Box(new(0.36f * size, side < 0 ? -outer : inner, 0.45f * size), new(0.42f * size, side < 0 ? -inner : outer, 1.75f * size), GroundPaint.Side, back: -0.2f * size, front: 0.2f * size);
-        }
-        model.Bar(back, front, half, GroundPaint.Side).Bar(back - way * 0.12f * size, back, 0.7f * half, GroundPaint.Metal);
-        model.Front(shape, front, way);
-        if (shape.Kind == GroundWeaponKind.Gun)
-        {
-            // What takes up the recoil.
-            var over = up * (shape.BarrelThickM / 2 + 0.07f * size);
-            model.Bar(front + over, front + over + way * 0.35f * shape.BarrelM, 0.06f * size, GroundPaint.SideDark);
-        }
-        var top = (back + front) / 2 + up * half;
-        model.Fed(shape, shape.Feed switch
-        {
-            GroundWeaponFeed.Capacitors => top,
-            GroundWeaponFeed.PowerPack => back + way * 0.35f * shape.BodyM.X - up * half,
-            // On the breech, where the trail does not hide it; down into one that is tilted, so that no gap shows.
-            _ => top + new Vector3(0, 0, shape.FeedM.Z - way.Z * shape.FeedM.X / 2),
-        });
-        return model;
-    }
 }

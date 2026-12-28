@@ -19,8 +19,9 @@ namespace Pulsar4X.Tests.GroundCombat;
 [TestFixture]
 public class GroundKitStockTests
 {
-    static readonly string[] _guns = { "rifle", "light-machine-gun", "coaxial-machine-gun", "autocannon-30mm", "gun-75mm", "tank-gun-75mm", "tank-gun-105mm", "howitzer-105mm", "laser-rifle" };
-    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine" };
+    static readonly string[] _guns = { "rifle", "light-machine-gun", "coaxial-machine-gun", "autocannon-30mm", "gun-75mm", "tank-gun-75mm", "tank-gun-105mm", "howitzer-105mm", "laser-rifle",
+        "guided-missile-launcher", "aircraft-cannon-30mm", "bomb-rack", "rocket-pod", "air-to-ground-missile-rack", "fighter-cannon-30mm", "air-to-air-missile-rack", "anti-air-gun-30mm", "surface-to-air-launcher" };
+    static readonly string[] _engines = { "truck-engine", "carrier-engine", "tank-engine", "jet-engine", "turboshaft-engine", "rocket-turbopump", "combustion-engine", "gas-turbine", "electric-drive" };
     static IEnumerable<string> Stock => _guns.Concat(_engines);
 
     readonly ModDataStore _data = new();
@@ -31,10 +32,12 @@ public class GroundKitStockTests
     public void AGame()
     {
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _data);
+        RetiredRoster.AddTo(_data);
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
+        RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _start = Save(created.game);
@@ -53,8 +56,9 @@ public class GroundKitStockTests
 
     [Test]
     [Category("FastCheck")]
-    public void TheseTwelve_HaveATemplate_AndNothingElseHas()
-        => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock));
+    public void EveryGunAndEngine_HasATemplate_AndNothingElseHas()
+        => Assert.That(_data.GroundComponents.Values.Where(c => c.Template != "").Select(c => c.UniqueID), Is.EquivalentTo(Stock).And.EquivalentTo(
+            _data.GroundComponents.Values.Where(c => c.Kind is GroundComponentKind.Gun or GroundComponentKind.Engine).Select(c => c.UniqueID)));
 
     [TestCaseSource(nameof(Stock))]
     [Category("FastCheck")]
@@ -86,6 +90,12 @@ public class GroundKitStockTests
         }
         Near("rate", stock.RoundsPerBeat, made.RoundsPerBeat, 0.1);
         Near("range", stock.RangeM, made.RangeM, 20);
+        Near("range at aircraft", stock.AirRangeM, made.AirRangeM, 10);
+        Near("range from an aircraft", stock.AirToAirRangeM, made.AirToAirRangeM, 10);
+        Near("rounds at aircraft", stock.AirRounds, made.AirRounds, 0.1);
+        Near("hits aircraft", stock.AirHitChance, made.AirHitChance, 1);
+        Near("deterrence", stock.AirDeterrence, made.AirDeterrence, 5);
+        Assert.That(made.Profiles, Is.EqualTo(stock.Profiles));
         Near("spread", stock.SpreadMrad, made.SpreadMrad, 25);
         Near("suppression", stock.SuppressionPerRound, made.SuppressionPerRound, 45);
         Assert.That(made.Indirect, Is.EqualTo(stock.Indirect));
@@ -162,22 +172,23 @@ public class GroundKitStockTests
         Assert.That((Fact("tank-engine", "Full speed up to"), Fact("tank-engine", "Air")), Is.EqualTo(("any weight", "needs none")));
     }
 
-    /// <summary>A copy of a stock engine drives the vehicles of the stock one at full speed, but for the heavy tank.</summary>
-    [TestCase("truck-engine", "supply-truck", "troop-truck")]
+    /// <summary>A copy of a stock engine drives the vehicles of the stock one at full speed.</summary>
+    [TestCase("truck-engine", "supply-truck", "anti-air-vehicle")]
     [TestCase("carrier-engine", "troop-carrier")]
-    [TestCase("tank-engine", "tank", "light-scout-tank", "self-propelled-howitzer")]
+    [TestCase("tank-engine", "tank", "self-propelled-howitzer")]
     [Category("FastCheck")]
     public void ACopyOfAStockEngine_FitsWhereTheStockOneDoes(string engine, params string[] designs)
     {
         var made = Rebuilt(_data.GroundComponents[engine]).Part;
-        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = made }, GroundCombatRules = _data.GroundCombatRules, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
+        var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = made }, GroundKitTemplates = _data.GroundKitTemplates, GroundCombatRules = _data.GroundCombatRules, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
         foreach (string design in designs)
         {
-            var with = new GroundDesignBlueprint { UniqueID = "with", Name = "With", Components = _data.GroundDesigns[design].Components.Select(c => c == engine ? "test" : c).ToList() };
+            var stock = _data.GroundDesigns[design];
+            var with = GroundDesigner.Draft(new GroundDesignSpec("With", "", stock.Components.Select(c => c == engine ? "test" : c).ToList(), 1) { CustomHull = stock.CustomHull!.Asked }, data, "with", 1);
             Assert.That(with.Components, Does.Contain("test"), design);
             Assert.That(GroundDesigner.Problem(with, 1, data), Is.Null, design);
             var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
-            Assert.That(ClashRunner.SpeedOf(with.Components.Select(c => data.GroundComponents[c]).ToList(), false, rules), Is.EqualTo(rules.VehicleSpeedMs), design);
+            Assert.That(ClashRunner.SpeedOf(with.PartsIn(data).ToList(), false, rules), Is.EqualTo(rules.VehicleSpeedMs), design);
         }
     }
 

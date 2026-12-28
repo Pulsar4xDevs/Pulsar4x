@@ -52,10 +52,8 @@ public static class NpcGroundCombatAi
                     continue;
                 int peoplePerUnit = design.Species != ""
                     ? 1
-                    : design.Components.Count(c => data.GroundComponents.TryGetValue(c, out var comp) && comp.Kind == GroundComponentKind.Crew);
-                double kitTonnes = design.Components
-                    .Where(c => data.GroundComponents.TryGetValue(c, out var comp) && comp.Kind != GroundComponentKind.Crew)
-                    .Sum(c => data.GroundComponents[c].MassKg) / 1000.0;
+                    : design.GearIn(data).Count(c => c.Kind == GroundComponentKind.Crew);
+                double kitTonnes = design.PartsIn(data).Where(c => c.Kind != GroundComponentKind.Crew).Sum(c => c.MassKg) / 1000.0;
                 score += m.Count * (peoplePerUnit + 0.5 * kitTonnes);
             }
         }

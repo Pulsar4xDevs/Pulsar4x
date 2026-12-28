@@ -94,12 +94,18 @@ public static class ClashLog
                     case GroupActed x:
                         Tell($"{names[x.GroupId]} " + x.Action switch
                         {
+                            GroupAction.Advance or GroupAction.Flank when actions[x.GroupId] is GroupAction.FetchSupplies or GroupAction.GoToSupplies => $"goes back to the fight{Way(x.GroupId)}.",
                             GroupAction.Advance => Pursues(x.GroupId) ? $"pursues the enemy{Way(x.GroupId)}." : $"advances{Way(x.GroupId)}.",
                             GroupAction.Flank => "marches round the flank.",
                             GroupAction.DigIn => "holds and digs in.",
                             GroupAction.Withdraw => $"falls back{Way(x.GroupId)}.",
-                            GroupAction.Resupply => "brings up supplies.",
+                            GroupAction.Resupply => "hands out supplies.",
                             GroupAction.Rout => $"runs{Way(x.GroupId)}.",
+                            GroupAction.FetchSupplies => $"is short of ammunition and falls back{Way(x.GroupId)} to resupply.",
+                            GroupAction.GoToSupplies => $"is short of ammunition and goes{Way(x.GroupId)} to a truck for more.",
+                            GroupAction.HoldBack => "holds back behind the line.",
+                            GroupAction.FallBack => $"falls back{Way(x.GroupId)}, out of the enemy's reach.",
+                            GroupAction.MoveUp => $"moves up{Way(x.GroupId)}, behind the line.",
                             _ => actions[x.GroupId] is GroupAction.Advance or GroupAction.Flank ? "stops." : "holds.",
                         });
                         actions[x.GroupId] = x.Action;

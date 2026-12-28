@@ -18,6 +18,19 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The 3D playback of a large ground battle was slow while the camera moved (faster)
+
+2026-12-28, job ground-combat-3d-replay-opt, measured in Release on Jon's save of the attack on the Americas (40 groups, 48 beats, 120 x 80 cells) with `GroundReplayTiming` (explicit; `PULSAR_REPLAY_SAVE` names a save, which is only read). Mean milliseconds a picture, before and after:
+
+| | 816 x 534 (the window as it opens) | 1484 x 880 (a window that fills 1920 x 1080) |
+|---|---|---|
+| playing, camera at rest | 6.4, 3.2 | 10.9, 4.1 |
+| playing, camera turning | 14.1, 9.1 | 21.3, 12.1 |
+| low angle, camera at rest | 8.4, 4.3 | 14.7, 7.3 |
+| low angle, camera turning | 14.0, 8.1 | 24.4, 13.8 |
+
+Allocated for a picture: 152 KB, now 53; with the camera moving 914 KB, now about 74. `GroundRaster3D` averaged the whole double-size picture for every frame, looked through every face of the ground for each band of rows, and set the ground up on one thread. It now keeps the averaged ground, does again only the 32 x 16 tiles with a figure in them, sorts faces and marks by band, and does ground, averaging and smoke eight pixels at once. The pictures are the same but for rounding (one level of 255 in under 1% of the pixels) and marks at exactly the same depth, which now always go in the order they are drawn in. What is left: with the camera moving most of the time goes into filling the many small faces of the ground and its trees; at rest about half is making the figures, on one thread. The time that `GroundReplayTiming` gives for the whole screen is mostly SDL's software renderer, which a player does not use.
+
 ### Real bugs behind the failing tests (fixed)
 
 2026-12-24, job test-cleanup-trim-1224. The suite's old failures were mostly stale expectations, but these were ours to fix:
@@ -203,11 +216,45 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-28, job small-arms-amr-tuning. A 13 mm armour-piercing shot got through the 16 mm side of the `troop-carrier` with some 5 kJ left and did nothing, for two reasons: the crew took the wreck energy of a vehicle (3000 J/kg), and in the flat plan the tracks stood in the way of nearly every shot at the side. Now the crew takes that of a person, and a level shot meets only the parts at its own height: 22 % of the hits wound somebody (DamageSim3D: 16 %). What it did to larger guns is in [ground-combat-tables.md](design/ground-combat-tables.md#scenes). `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot`.
 
+### Supply trucks drove into the enemy's lines (fixed)
+
+2026-12-28, job ground-combat-supply-truck-safety. `ClashState` sent a truck to whichever group of its side was shortest of any one round, wherever that group stood and whoever stood beside it. Now groups without guns keep behind the line and out of the enemy's direct fire, and fighting groups that are short come back to them and return. Defaults in `Clash.Supply`: 600 m behind the line, 200 m beyond the enemy's range, back at least 500 m when fired on, up again when the line is 400 m further on and 6 beats were quiet, a third of the fighting groups away at most; a trip starts below `ResupplyBelow` (40 %) of all ammunition by weight. Jon's battle for the Americas fought again with 60 seeds: 1.0 of 8 trucks lost before, none now. The rules are in [ground-combat-clash.md](design/ground-combat-clash.md#supplies-in-a-clash). Left as they are: an armed vehicle that carries supplies fights on with the others, and against long-range guns in open ground trucks can end up at the edge of the map. `SupplyTests`.
+
+### Two ground kit tests fail since there are aircraft (fixed)
+
+2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
+
 ## Open
 
 ### A colony's ground is in perspective, the planet under it is not
 
 2026-12-28, job ada-colony-surface-perspective. Close in on a pinned colony, the patch, its buildings, the planet's traffic and armies are seen from a true perspective eye over the ground in the middle of the window (`Camera.SurfaceEyeFrom`, `SurfaceEye`; full within a 4 km window, none from 40 km). The planet itself (`SpherePatch`, its detail tiles, clouds and air) and the map plane stay orthographic. So at a low elevation the patch narrows toward the horizon while the planet's ground round it does not, there is no sky over a horizon, and a colony far off on the same body is left out by the eye's horizon (`SurfaceEye.Faces`), not drawn small at it. Making `SpherePatch` cast its rays from the same eye would close this; not started. Also left as they were: the patch's texture level and the "under a pixel" trim cull go by the zoom, not by each piece's distance, and the ground pick takes the site's tangent plane, not the patch's bend to the sphere (2 cm 500 m out on Earth, 12 m on a 10 km moon). Tests: `ColonySurfacePerspectiveTests`.
+
+
+### The Dune Reserve leaves for an attack before it reaches the test battle
+
+Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCombatTestStartTests.AClashIsThereToPlayBack...` stop at "the second armies have come". Half an hour after the start of Ground Combat Test, `NpcGroundCombatAi` (since f2f7afaf9) gives the Dune Reserve on its way to the battle a new order, and it never joins the battle. The AI looks only at colonies and at armies that are in no battle, so how a clash goes has no part in it. Not run on an older commit.
+
+
+### A half-track drives by its heaviest running gear
+
+2026-12-28, job ground-combat-tweakable-3d-parts. A track can have 2 road wheels a side now, and with an axle too the wheels are in front of the tracks. `GroundGoing.MobilityOf` takes the kind of the heaviest running gear, tracks or wheels, and never `GroundMobility.HalfTrack`, which only a component can name. To give such a unit that kind is a rule for battles, which that job was not to change.
+
+
+### The Ground Unit Designer has no fixed hulls: what that left
+
+2026-12-28, job ground-combat-unit-designer-overhaul. Every vehicle and aircraft gets a hull wrapped round its parts, and the game data have eight basic designs, eight groups and six formations ([ground-combat-tables.md](design/ground-combat-tables.md#hulls)). The twelve Hull components and the designs, groups and formations that are gone were taken out of `groundCombat.json`; `RetiredRoster` in the tests has the like of them for the rules that the basic ones do not touch (lasers, medics, towed guns, rotors, thrusters).
+
+- A saved game has its own copy of the data, so its old designs load and fight as they did. On the table their parts get a new hull. Not tried on a save of Jon's.
+- A saved faction profile whose design names a removed hull does not get that design in a new game.
+- Low chassis were spotted from less far (`SpottedShare`, 0.75 for the light tank's). No hull has that now; only its size counts.
+- On the Simple engine 75 mm armour-piercing shot does nothing to the front or sides of the basic tank, and hurts its crew now and then from behind. On DamageSim3D, the default, it does harm from every side.
+- In the Ground Combat Test start there are no lasers, forward observers or towed guns any more, because no basic design has them.
+- Defaults chosen: a click on a saved design replaces what is on the table without asking, as before; a copy is named "<name> copy"; a new vehicle has medium armour, and a new aircraft 1.2 mm of steel; at most 40 ammunition packs of a kind.
+
+### The AI turns a relief army round on its way to a battle
+
+2026-12-28, job ground-combat-unit-designer-overhaul. In the Ground Combat Test start the "Dune Reserve" never reaches the battle: `NpcGroundCombatAi.RunBody` (step 3) sees the player's relief march at the enemy's camp, finds no defender there, and sends the first free army home, although that one is 10 km from the battle and would be in it 20 minutes later. So `GroundCombatTestStartTests.AClashIsThereToPlayBack_...` fails at "the second armies have come", with both seeds. Nothing in that rule reads the designs, and that job did not touch it; not run on the commit before. An army that is about to join a battle could count as committed.
 
 ### PlainTextTests finds six raw ImGui format calls after the ground combat merge (fixed)
 
@@ -228,6 +275,10 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 ### A second ground battle keeps other duel tables after a load
 
 2026-12-28, job terrain-mobility-slice2. `GroundBattle.CloseWindow` fills `GroundBattle.Tables` from `ClashRunner.TablesAgainst`, which has every table that the runner has used against those designs since it was made, also in earlier battles. After a load the runner is new and has used none, so a later battle of the same designs is saved with fewer tables than in a game that was not saved. Seen when the victor met the beaten army again in `ArmyTests.D5_SavingBetweenClashes_AndInAWindow_ChangesNothing` after 100 hours: the records were alike up to that battle's `Tables`; what comes after them was not compared. The test now stops at 100 hours. `GroundCombatService.Restore` gives back only the tables themselves, not that they were used.
+
+### ArmyTests.AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome: the other side wins
+
+Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 
 ### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0
 

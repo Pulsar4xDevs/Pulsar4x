@@ -418,7 +418,7 @@ public static class GroundArmies
         }
         double dugIn = army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
 
-        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups, army.Posture, fromDeg, at,
+        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, fromDeg, at,
             army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id);
         army.GoesOnTo = army.Marching ? army.Route[^1] : null;
         army.Groups = new();

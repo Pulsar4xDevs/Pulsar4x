@@ -95,15 +95,14 @@ public partial class ArmyTests
     public void ThePreview_ShowsWhatThereIs_OfAnUnfinishedDesign()
     {
         var world = new World(_start);
-        // No chassis: nothing to see, and it says why.
-        Assert.That(Preview(world, "", new[] { "tank-engine" }, out string problem), Is.Null);
-        Assert.That(problem, Does.Contain("one hull"));
-        // A bare chassis, and one with more engines than it has room for.
-        Assert.That(Preview(world, "", new[] { "heavy-tank-hull" }, out problem).Model.Plates, Is.Not.Empty);
+        // Nothing in it: nothing to see, and it says why.
+        Assert.That(Preview(world, "", Array.Empty<string>(), out string problem), Is.Null);
+        Assert.That(problem, Is.Not.Empty);
+        // A bare engine has a hull round it, and so has one of a dozen.
+        Assert.That(Preview(world, "", new[] { "tank-engine" }, out problem).Model.Plates, Is.Not.Empty);
         Assert.That(problem, Is.Empty);
         var full = Preview(world, "", _heavyTank.Concat(Enumerable.Repeat("tank-engine", 12)), out problem);
-        Assert.That(full.Missing, Is.EqualTo(problem).And.Contain("does not fit"));
-        Assert.That(full.Target.Roles.Keys.Count(k => k.Contains("crewman")), Is.EqualTo(4), "all that has room is there");
+        Assert.That((full.Missing, full.Target.Roles.Keys.Count(k => k.StartsWith("tank-engine"))), Is.EqualTo(("", 13)));
         // Nothing on at all.
         Assert.That(Preview(world, "species-human", Array.Empty<string>(), out problem).Gear, Is.Empty);
         // An engine that fights on a flat plan has no model of its own: just the shape.

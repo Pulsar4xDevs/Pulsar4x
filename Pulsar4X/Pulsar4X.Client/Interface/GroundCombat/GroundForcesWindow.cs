@@ -27,7 +27,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
-    static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
     GroundFormationBuilder _builder = new();

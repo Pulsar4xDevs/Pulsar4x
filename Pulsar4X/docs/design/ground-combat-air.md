@@ -25,22 +25,23 @@ rotors stay Low, thrusters get to Medium, wings to High.
 - **Missiles** reach all three, best at Medium (1.2).
 - **Fighters** find what flies Low least often (`InterceptChance` 0.6, 0.9 and 0.8).
 
-Stock aircraft: fighter jet (30 mm cannon and four missiles, two to a flight) and reconnaissance jet (one) for worlds with air; lift interceptor
-(two) and lift scout (one) for those without.
+The game data have a fighter jet (30 mm cannon, missiles and the cameras of a scout) and an attack jet, two to a flight. Scouts, and aircraft for worlds
+without air, are for the player to design.
 
 ## What flies where
 
-An aircraft is a design with a `Lift` component in place of running gear. The unit designer takes them like any other part.
+An aircraft is a design with a `Lift` component in place of running gear. With wings it also has [propellers or jet exhausts](ground-kit-templates.md#propellers-and-jet-exhausts) for its engine. The unit designer takes them like any other part.
 
-| Lift | Needs | Stock design |
+| Lift | Needs | For example |
 |---|---|---|
-| Wings | 0.3 kg/m³ of air | Attack jet: cannon, bombs, top-attack missiles. About 400 km |
-| Rotors | 0.7 kg/m³ | Attack rotorcraft: cannon, rockets. About 200 km |
-| Thrusters | nothing | Lift gunship: cannon, rockets, top-attack missiles. About 125 km |
+| Wings | 0.3 kg/m³ of air | `attack-jet`: cannon, bombs, top-attack missiles. About 400 km |
+| Rotors | 0.7 kg/m³ | Cannon and rockets, about 200 km. No design in the game data |
+| Thrusters | nothing | Cannon, rockets and missiles, about 125 km. No design in the game data |
 
 - **Air.** Wings and rotors lift in proportion to its density. Below the least they do not work at all.
-- **Oxygen.** Jet and turboshaft engines have `NeedsOxygenKPa`, as tank engines do. The rocket pumps of the gunship need none.
+- **Oxygen.** Jet and turboshaft engines have `NeedsOxygenKPa`, as tank engines do. Rocket pumps need none.
 - **Gravity.** The same lift carries more in less of it, up to `MostLoads` times the munitions of Earth, and fuel goes further in proportion.
+- **Engines** carry only [so much](ground-kit-templates.md#the-engine-templates): with too little thrust an aircraft is slower, or does not take off.
 - The planets are taken as their data have them. So on Luna and Mars only thrusters fly.
 - A new design with wings or rotors has to fly on Earth, and one with thrusters in the gravity of Luna.
 
@@ -104,7 +105,8 @@ spread, range and the aircraft's speed, missiles with `AirHitChance`. Each hit d
 An aircraft that loses its engine, its lift or its crew comes down with all aboard. The others may turn away, from the fire
 (`AirDeterrence` of each gun) and from their losses (`BreakOffPerLoss`): then they attack nobody, and keep their load.
 
-Stock groups: an anti-aircraft gun section (2.5 km) and a surface-to-air missile section (8 km), and an air defence battery of both.
+The game data have an anti-air section of vehicles with surface-to-air missiles (8 km), and an air defence battery of those and supply trucks. The anti-aircraft gun
+(2.5 km) is a part for designs of one's own.
 
 ## In the report
 

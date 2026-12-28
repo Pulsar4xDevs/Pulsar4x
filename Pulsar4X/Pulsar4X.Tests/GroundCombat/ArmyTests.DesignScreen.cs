@@ -41,8 +41,8 @@ public partial class ArmyTests
         }
 
         // Something of the game data, and back to the sliders.
-        kit.Open("tank-hull");
-        Assert.That(kit.InspectedForTest, Is.EqualTo("tank-hull"));
+        kit.Open("crewman");
+        Assert.That(kit.InspectedForTest, Is.EqualTo("crewman"));
         screen.Frame(3);
         kit.SelectTemplate("chemical-slugthrower");
         Assert.That(kit.InspectedForTest, Is.Empty);
@@ -82,8 +82,8 @@ public partial class ArmyTests
         typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Marksman");
         screen.Frame(3);
         Assert.That(Field<GroundDesignStats>(units, "_stats").Problem, Is.Empty);
-        for (float y = 800; y < 850 && Field<string>(units, "_saved").Length == 0; y += 10)
-            screen.Click(800, y);
+        screen.Frame(3);
+        screen.Click("save-bar");
         var marksman = Forces().Designs.Single(d => d.Yours);
         Assert.That((marksman.Name, marksman.Components.Contains(rifle.Id)), Is.EqualTo(("Marksman", true)));
 
@@ -128,9 +128,9 @@ public partial class ArmyTests
         screen.Frame();
     }
 
-    /// <summary>An engine of one's own from its template to a tank with it, through the same windows.</summary>
+    /// <summary>An engine is set up on the unit and not in the designer of parts. One that was made there before still goes in a unit, with the same sliders.</summary>
     [Test]
-    public void TheDesignScreen_MakesAnEngine_AndAVehicleWithIt()
+    public void AnEngine_IsSetUpOnTheUnit_AndOneMadeBeforeStillGoesInIt()
     {
         var world = new World(_start);
         using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
@@ -142,19 +142,13 @@ public partial class ArmyTests
         }
         var panel = DesignPanel.GetInstance();
         var kit = GroundKitDesignWindow.GetInstance();
-        panel.OpenDesigner(DesignTabs.GroundKit, null);
-        kit.SelectTemplate("electric-drive");
-        kit.Set("PowerKw", 400);
-        screen.Frame(3);
-        Assert.That(kit.StatsForTest!.Stats.Count(s => s.Section == "Chassis"), Is.EqualTo(10));
-        kit.Rename("Quiet drive");
-        kit.Save(screen.Client);
-        screen.Frame(3);
+        Assert.That(Forces().KitTemplates.Select(t => t.Kind).Distinct(), Is.EqualTo(new[] { "Weapon" }));
+        OwnKit(screen, new GroundKitSpec("Quiet drive", "electric-drive", new Dictionary<string, double> { ["PowerKw"] = 400 }));
         var engine = Forces().Components.Single(c => c.Name == "Quiet drive");
         Assert.That((engine.Yours, engine.Kind, engine.ForSoldiers), Is.EqualTo((true, GroundPartKind.Engine, false)));
         panel.OpenDesigner(DesignTabs.GroundKit, engine.Id);
         screen.Frame(3);
-        Assert.That((kit.SpecForTest.Template, kit.SpecForTest.Values["PowerKw"]), Is.EqualTo(("electric-drive", 400.0)));
+        Assert.That((kit.SpecForTest.Template, kit.InspectedForTest), Is.EqualTo(("", engine.Id)), "it is shown, and sent on to the unit designer");
 
         panel.OpenDesigner(DesignTabs.GroundUnit, "tank");
         var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
@@ -165,6 +159,13 @@ public partial class ArmyTests
         var stats = Field<GroundDesignStats>(units, "_stats");
         Assert.That(stats.Problem, Is.Empty);
         Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("150 kg, "));
+        Slide(screen, units, engine.Id, "FuelKg", 400);
+        Slide(screen, units, engine.Id, "PowerKw", 300);
+        stats = Field<GroundDesignStats>(units, "_stats");
+        Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("400 kg, "));
+        screen.Click("save-bar");
+        var saved = Forces().Designs.Single(d => d.Name == "Quiet tank");
+        Assert.That(saved.Fittings[engine.Id], Is.EquivalentTo(new Dictionary<string, double> { ["FuelKg"] = 400, ["PowerKw"] = 300 }));
 
         // Its tile, in the list of ground kit.
         panel.CloseDesigner();
@@ -199,8 +200,8 @@ public partial class ArmyTests
         screen.Frame(3);
         Assert.That((Counts(), Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo((new[] { 2, 4, 1 }, 2400, "")));
         typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Loaded tank");
-        for (float y = 800; y < 850 && Field<string>(units, "_saved").Length == 0; y += 10)
-            screen.Click(800, y);
+        screen.Frame(3);
+        screen.Click("save-bar");
         Assert.That(world.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Loaded tank").Components,
             Is.EquivalentTo(tank.Concat(Enumerable.Repeat("shell-rack-75mm-he", 3)).Append("machine-gun-belts")));
 
@@ -214,41 +215,6 @@ public partial class ArmyTests
         parts[parts.IndexOf("tank-gun-75mm")] = "autocannon-30mm";
         screen.Frame(3);
         Assert.That((Stats().Ammo[0].GunId, Stats().Ammo[0].Rounds, Stats().Ammo[1].Rounds, Stats().Problem), Is.EqualTo(("autocannon-30mm", 300, 2400, "")));
-        panel.SetActive(false);
-        screen.Frame();
-    }
-
-    /// <summary>With the mouse: a saved design in the sidebar puts a copy on the table, and the design stays as it is. A kind above the list puts the first of that kind there.</summary>
-    [Test]
-    public void TheUnitDesigner_ListsTheSavedDesigns_AndAClickStartsFromACopy()
-    {
-        var world = new World(_start);
-        int red = world.Colony("Red home").FactionOwnerID;
-        using var screen = new HeadlessClient(world.Game, red);
-        FunctionBar.GetInstance().SetActive();
-        string own = screen.Client.SubmitCommandAsync(new SaveGroundDesignCommand(red, new GroundDesignSpec("Own heavy tank", "", _heavyTank.ToList(), 0))).Result.CommandId!;
-        GroundForcesSource.Refresh();
-        var saved = world.Game.StartingGameData.GroundDesigns[own].Components.ToList();
-        var panel = DesignPanel.GetInstance();
-        panel.OpenDesigner(DesignTabs.GroundUnit, "rifle-soldier");
-        screen.Frame(3);
-        var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
-        Assert.That(Field<string>(units, "_species"), Is.Not.Empty);
-
-        // One's own come first in the list, under its filter.
-        for (float y = 440; y < 480 && Field<string>(units, "_from") != own; y += 8)
-            screen.Click(270, y);
-        Assert.That((Field<string>(units, "_from"), Field<string>(units, "_species")), Is.EqualTo((own, "")));
-        Assert.That(Field<List<string>>(units, "_parts"), Is.EquivalentTo(saved));
-        Field<List<string>>(units, "_parts").RemoveAt(0);
-        screen.Frame(3);
-        Assert.That(world.Game.StartingGameData.GroundDesigns[own].Components, Is.EqualTo(saved), "only the copy changes");
-
-        // "Soldier" is the first of the kinds.
-        for (float y = 120; y < 140 && Field<string>(units, "_species").Length == 0; y += 6)
-            screen.Click(270, y);
-        Assert.That(Field<string>(units, "_species"), Is.Not.Empty);
-        Assert.That(Field<string>(units, "_from"), Is.Not.EqualTo(own));
         panel.SetActive(false);
         screen.Frame();
     }
@@ -267,8 +233,9 @@ public partial class ArmyTests
         }
         var panel = DesignPanel.GetInstance();
         var kit = GroundKitDesignWindow.GetInstance();
-        var before = Forces().Components.Where(c => c.Stock).ToList();
-        Assert.That(before.Count, Is.EqualTo(12));
+        // Engines are set up on the unit.
+        var before = Forces().Components.Where(c => c.Stock && c.Kind != GroundPartKind.Engine).ToList();
+        Assert.That(before.Count, Is.EqualTo(18));
         foreach (var stock in before)
         {
             panel.OpenDesigner(DesignTabs.GroundKit, stock.Id);
@@ -291,7 +258,7 @@ public partial class ArmyTests
         Assert.That((own.Name, own.Id != "rifle", own.TemplateValues["BarrelCalibres"]), Is.EqualTo(("Short rifle", true, 70.0)));
         var rifle = Forces().Components.Single(c => c.Id == "rifle");
         Assert.That((rifle.Stock, rifle.MassKg, rifle.TemplateValues["BarrelCalibres"]), Is.EqualTo((true, 3.6, 92.0)));
-        Assert.That(Forces().Components.Count(c => c.Stock), Is.EqualTo(12));
+        Assert.That(Forces().Components.Count(c => c.Stock && c.Kind != GroundPartKind.Engine), Is.EqualTo(18));
 
         // The tiles, one's own and the stock ones.
         panel.CloseDesigner();

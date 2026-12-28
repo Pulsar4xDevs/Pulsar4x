@@ -31,7 +31,7 @@ public partial class AirforceTests
     static readonly FlightWorld Moon = new(0, 1.62, 0);
 
     readonly ClashTestField _field = new();
-    readonly Lazy<byte[]> _world = new(ArmyTests.NewWorld);
+    readonly Lazy<byte[]> _world = new(() => ArmyTests.NewWorld());
 
     // ----- what flies where -----
 
@@ -94,10 +94,10 @@ public partial class AirforceTests
     {
         var parts = _field.Data.GroundDesigns[Jet].Components;
         string? Problem(IEnumerable<string> components)
-            => GroundDesigner.Problem(GroundDesigner.Draft(new GroundDesignSpec("Test", "", components.ToList(), 1), _field.Data, "draft", 1), 1, _field.Data);
+            => GroundDesigner.Problem(GroundDesigner.Draft(new GroundDesignSpec("Test", "", components.ToList(), 1) { CustomHull = _field.Data.GroundDesigns[Jet].CustomHull!.Asked }, _field.Data, "draft", 1), 1, _field.Data);
         Assert.That(Problem(parts), Is.Null);
         Assert.That(Problem(parts.Append("truck-axle")), Does.Contain("not for both"));
-        Assert.That(Problem(parts.Where(p => p != "aircraft-wing")), Does.Contain("no tracks or wheels"));
+        Assert.That(Problem(parts.Where(p => p != "aircraft-wing")), Does.Contain("Add a pair of wings"));
         Assert.That(Problem(parts.Where(p => _field.Data.GroundComponents[p].Kind != GroundComponentKind.Engine)), Does.Contain("no engine"));
         Assert.That(Problem(parts.Where(p => _field.Data.GroundComponents[p].Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition))), Does.Contain("needs a gun"));
     }
@@ -243,7 +243,7 @@ public partial class AirforceTests
     [Test]
     public void AClashWithAircraft_IsTheSameEachTime_AndOneWithoutIsAsItWas()
     {
-        ClashSetup With() => Setup(3, new[] { Air(JetFlight, 0), Air(GunshipFlight, 1, 1) }, new[] { ("surface-to-air-section", new Vec2d(300, 0)) });
+        ClashSetup With() => Setup(3, new[] { Air(JetFlight, 0), Air(GunshipFlight, 1, 1) }, new[] { ("anti-air-section", new Vec2d(300, 0)) });
         string first = JsonConvert.SerializeObject(_field.Runner.Run(With()));
         Assert.That(JsonConvert.SerializeObject(_field.NewRunner(backwards: true).Run(With())), Is.EqualTo(first));
         // One that is there and never takes off changes nothing.
@@ -278,7 +278,7 @@ public partial class AirforceTests
         return sum;
     }
 
-    static readonly (string, Vec2d)[] Battery = { ("surface-to-air-section", new Vec2d(250, 100)), ("anti-air-gun-section", new Vec2d(-50, -150)), ("anti-air-gun-section", new Vec2d(-50, 150)) };
+    static readonly (string, Vec2d)[] Battery = { ("anti-air-section", new Vec2d(250, 100)), ("anti-air-gun-section", new Vec2d(-50, -150)), ("anti-air-gun-section", new Vec2d(-50, 150)) };
 
     [Test]
     public void AntiAircraft_ShootsSomeDown_AndDrivesOthersOff()
@@ -530,7 +530,7 @@ public partial class AirforceTests
             Airfields.Raise(home, name, world.Game.StartingGameData.GroundGroups[JetFlight]);
         // Blue has something against them.
         var blue = world.Army("Blue army").Blob<ArmyDB>();
-        foreach (var (group, i) in new[] { "surface-to-air-section", "anti-air-gun-section" }.Select((g, i) => (g, i)))
+        foreach (var (group, i) in new[] { "anti-air-section", "anti-air-gun-section" }.Select((g, i) => (g, i)))
             blue.Groups.Add(GroupState.Fresh(900 + i, world.Game.StartingGameData.GroundGroups[group], 1, default, 0, 0, world.Game.GroundCombat.Runner));
         world.Run(TimeSpan.FromHours(26));
         for (int i = 0; (world.Battles.Count == 0 || world.Battles[0].Reports.Count == 0) && i < 60; i++)

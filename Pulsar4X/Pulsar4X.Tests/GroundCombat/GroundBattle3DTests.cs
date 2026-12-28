@@ -234,6 +234,34 @@ public class GroundBattle3DTests
         Assert.That(scene.GroupAt(new Vector2(5, 5)), Is.EqualTo(-1));
     }
 
+    /// <summary>While the camera rests only what moves is painted again: nothing of the moment before may be left.</summary>
+    [Test]
+    public void WhatIsKept_WhileTheCameraRests_MakesTheSamePictureAsOneMadeAfresh()
+    {
+        // The largest is above the size to which the solid part is painted larger than it is.
+        foreach (var (wide, high) in new[] { (803, 501), (320, 200), (1700, 1000) })
+            foreach (bool near in new[] { false, true })
+            {
+                GroundScene3D Scene(params double[] beats)
+                {
+                    var player = Player();
+                    var scene = new GroundScene3D(player);
+                    scene.Camera.Resize(new Vector2(wide, high));
+                    if (near)
+                        scene.Camera.Look(new Vector2(600, 720), -110, 20, 300);
+                    foreach (double beat in beats)
+                    {
+                        player.Seek(beat);
+                        scene.Paint(wide, high, (float)(beat % 1), beat, 0, beat < 1 ? 0 : 1);
+                    }
+                    return scene;
+                }
+                GroundScene3D kept = Scene(0.2, 0.9, 1.6), afresh = Scene(1.6);
+                Assert.That(kept.Picture.Pixels.AsSpan().SequenceEqual(afresh.Picture.Pixels), Is.True, $"{wide} x {high}, near: {near}");
+                Assert.That(afresh.Picture.Pixels.AsSpan().SequenceEqual(Scene(0.2).Picture.Pixels), Is.False, "something moved");
+            }
+    }
+
     // ----- the clash of the Ground Combat Test start -----
 
     static (Game Game, int Faction) Start()

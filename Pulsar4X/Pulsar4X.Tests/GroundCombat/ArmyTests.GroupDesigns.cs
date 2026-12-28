@@ -31,14 +31,14 @@ public partial class ArmyTests
         Assert.That((Slowest(guns).Id, Slowest(guns).SpeedMs), Is.EqualTo(("anti-tank-gun", rules.PushedSpeedMs)));
         Assert.That(forces.Slowest(new string[0]), Is.Null);
 
-        // As the unit designer has it, for every design there is that goes over the ground.
-        foreach (var design in forces.Designs.Where(d => !d.Flies))
-            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0)).Stats.Single(s => s.Name == "Speed in a fight").Value,
+        // As the unit designer has it, for every design there is that goes over the ground. One with a chassis from an old game gets another hull there.
+        foreach (var design in forces.Designs.Where(d => !d.Flies && (d.Species != "" || d.CustomHull != null)))
+            Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0) { CustomHull = design.CustomHull }).Stats.Single(s => s.Name == "Speed in a fight").Value,
                 Does.StartWith($"{design.SpeedMs * 3.6:0.0} km/h"), design.Id);
 
         // And how they fare over the ground: by whoever is slowest there.
-        var country = GroundFormationBuilder.CrossCountry(forces, new[] { "tank", "troop-truck" })!.Value;
-        Assert.That(country.Line, Does.StartWith("Wheels: poor cross-country").And.Contains(forces.Designs.Single(d => d.Id == "troop-truck").Name));
+        var country = GroundFormationBuilder.CrossCountry(forces, new[] { "tank", "supply-truck" })!.Value;
+        Assert.That(country.Line, Does.StartWith("Wheels: poor cross-country").And.Contains(forces.Designs.Single(d => d.Id == "supply-truck").Name));
         Assert.That(country.Tip, Does.Contain($"Sand: {rules.VehicleSpeedMs * 0.45 * 3.6:0.0} km/h"));
         Assert.That(GroundFormationBuilder.CrossCountry(forces, new[] { "tank" })!.Value.Line, Does.StartWith("Tracks: good cross-country").And.Contains("in woods"));
         Assert.That(GroundFormationBuilder.CrossCountry(forces, new string[0]), Is.Null);
@@ -230,7 +230,7 @@ public partial class ArmyTests
 
         var formations = new Dictionary<string, double>
         {
-            ["mechanised-company"] = rules.MountedMarchKmPerDay, ["motorised-company"] = rules.MountedMarchKmPerDay, ["tank-company"] = rules.MountedMarchKmPerDay,
+            ["mechanised-company"] = rules.MountedMarchKmPerDay, ["tank-company"] = rules.MountedMarchKmPerDay,
             ["rifle-company"] = rules.MarchKmPerDay, [carried] = rules.MountedMarchKmPerDay, [tooMany] = rules.MarchKmPerDay, [nested] = rules.MountedMarchKmPerDay,
         };
         foreach (var (formation, km) in formations)

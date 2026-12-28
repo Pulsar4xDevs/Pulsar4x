@@ -59,7 +59,7 @@ public class MedicMechanicTests
             var design = data.GroundDesigns[id];
             Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, id);
             Assert.That(design.Components.Any(c => data.GroundComponents[c].Kind == GroundComponentKind.Gun), Is.False, id);
-            var bare = new GroundDesignBlueprint { UniqueID = "bare", Species = design.Species, Components = design.Components.Where(c => !_gear.Contains(c) && c != "supply-rack").ToList() };
+            var bare = new GroundDesignBlueprint { UniqueID = "bare", Species = design.Species, Components = design.Components.Where(c => !_gear.Contains(c) && c != "supply-rack").ToList(), CustomHull = design.CustomHull };
             Assert.That(GroundDesigner.Problem(bare, 1, data), Does.Contain("the gear of a medic or a mechanic"), id);
         }
         var piece = Field().Runner.PieceOf("ambulance");
@@ -71,7 +71,6 @@ public class MedicMechanicTests
         Assert.That(GroundDesigner.Problem(armed, 1, data), Is.Null);
         armed.Components.Add("light-machine-gun");
         Assert.That(GroundDesigner.Problem(armed, 1, data), Is.EqualTo("A soldier carries one weapon."));
-        Assert.That(GroundFormations.Expand(new Dictionary<string, int> { ["field-support"] = 1 }, data, out _)!.Keys, Is.EquivalentTo(new[] { "medical-team", "repair-team", "supply-column" }));
     }
 
     [Test]

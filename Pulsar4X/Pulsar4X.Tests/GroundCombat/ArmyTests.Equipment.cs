@@ -51,12 +51,11 @@ public partial class ArmyTests
 
         // Not only a truck, and not only a scout.
         var tank = world.Game.StartingGameData.GroundDesigns["light-scout-tank"].Components.Where(c => !items.ContainsKey(c)).ToList();
-        var bare = Look("", tank);
-        Assert.That(bare.Stats["Equipment: Room left for"], Does.Contain("Fire-direction suite").And.Contain("Supply rack"));
         var fitted = Look("", tank.Append("fire-direction-suite").Append("supply-rack"));
         Assert.That((fitted.Problem, fitted.Stats["Supplies: Supply points"]), Is.EqualTo(("", "150")));
         Assert.That(fitted.Stats["Equipment: Forward observer"], Does.StartWith("yes"));
-        Assert.That(Look("", tank.Concat(Enumerable.Repeat("supply-rack", 40))).Problem, Does.Contain("does not fit"));
+        var loaded = Look("", tank.Concat(Enumerable.Repeat("supply-rack", 6)));
+        Assert.That((loaded.Problem, loaded.Stats["Supplies: Supply points"]), Is.EqualTo(("", "900")), "the hull grows round them");
 
         // The designs of the game data are made of the same items.
         var truck = Look("", world.Game.StartingGameData.GroundDesigns["supply-truck"].Components);

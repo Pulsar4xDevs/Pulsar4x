@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 public class GroundKitRoundDamageTests
 {
     const string Slugthrower = "chemical-slugthrower", Laser = "energy-weapon", Railgun = "ground-railgun";
-    const int Soldier = 0, Armoured = 1, LightTank = 2, Tank = 3;
+    const int Soldier = 0, Truck = 1, Carrier = 2, Tank = 3;
 
     Game _game = null!;
     int _faction;
@@ -65,11 +65,11 @@ public class GroundKitRoundDamageTests
     {
         var stats = Ready(Preset(Slugthrower, "Infantry rifle"));
         var ball = stats.Damage.Single();
-        Assert.That(stats.DamageTargets.Select(t => t.Label), Is.EqualTo(new[] { "Soldier", "Body armour", "Light tank", "Tank", "Heavy tank" }));
+        Assert.That(stats.DamageTargets.Select(t => t.Label), Is.EqualTo(new[] { "Soldier", "Truck", "Carrier", "Tank" }));
         Assert.That(ball.Rows, Has.Count.EqualTo(3), "it slows through all the speed bands on its way");
         Assert.That(ball.Rows[^1].When, Does.EndWith("-" + stats.Stats.Single(s => s.Name == "Range").Value));
         Assert.That(ball.Rows[0].On[Soldier].Out + ball.Rows[0].On[Soldier].Hurt, Is.GreaterThan(0.3));
-        Assert.That(ball.Rows[0].On[Soldier].Out, Is.GreaterThan(ball.Rows[0].On[Armoured].Out));
+        Assert.That(ball.Rows[0].On[Soldier].Out, Is.GreaterThan(ball.Rows[0].On[Truck].Out));
         Assert.That(ball.Rows[0].On[Tank].Out, Is.Zero);
 
         var sabot = Ready(Preset(Slugthrower, "Tank cannon")).Damage[0];
@@ -84,7 +84,7 @@ public class GroundKitRoundDamageTests
         var row = Ready(spec).Damage[0].Rows[0];
         var data = _game.StartingGameData;
         var round = GroundKitDesigner.Make(data.GroundKitTemplates[Slugthrower], spec, "draft", _faction).Rounds[0];
-        foreach (var (target, design) in new[] { (Soldier, "rifle-soldier"), (LightTank, "light-scout-tank") })
+        foreach (var (target, design) in new[] { (Soldier, "rifle-soldier"), (Carrier, "troop-carrier") })
         {
             var cell = _game.GroundCombat.TestTable(round, data.GroundDesigns[design]).Row(GroundAspect.Front, GroundExposure.Open, 1, _game.GroundCombat.Rules);
             Assert.That(row.On[target].Out, Is.EqualTo(cell.ShareWithAny(GroundCondition.Out)));
@@ -154,7 +154,7 @@ public class GroundKitRoundDamageTests
         void Show(string template, string preset)
         {
             // By another one, which clears the sliders.
-            kit.SelectTemplate("electric-drive");
+            kit.SelectTemplate("bomb-rack");
             kit.SelectTemplate(template);
             foreach (var (id, value) in Preset(template, preset).Values)
                 kit.Set(id, value);

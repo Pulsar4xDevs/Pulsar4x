@@ -30,7 +30,13 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
     /// <summary>What new ground kit can be made from.</summary>
     public IReadOnlyList<GroundKitTemplateView> KitTemplates { get; init; } = Array.Empty<GroundKitTemplateView>();
+    /// <summary>What can be set on a component once it is in a design (<see cref="GroundComponentView.Fitting"/>).</summary>
+    public IReadOnlyList<GroundKitTemplateView> Fittings { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
+    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
+    public IReadOnlyList<(string Id, string Name)> HullMaterials { get; init; } = Array.Empty<(string, string)>();
+    /// <summary>The planets and moons that a design can be looked at for: the faction's homeworld first, then its other worlds, the standard ones, and the rest that it knows.</summary>
+    public IReadOnlyList<GroundWorldView> Worlds { get; init; } = Array.Empty<GroundWorldView>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
 
     /// <summary>The slowest of some unit designs, by id: a group of them stays together, at its speed. Null when there is none of them.</summary>
@@ -104,9 +110,25 @@ public enum GroundPartKind
     Equipment,
     /// <summary>Wings, rotors or thrusters: with them it is an aircraft.</summary>
     Lift,
+    /// <summary>A propeller or a jet exhaust.</summary>
+    Propulsion,
 }
 
-/// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
+public enum GroundDrive
+{
+    /// <summary>No engine, or one of a mod that is none of these.</summary>
+    None,
+    Combustion,
+    GasTurbine,
+    Electric,
+    Jet,
+    Turboshaft,
+    /// <summary>It feeds lift thrusters.</summary>
+    Rocket,
+}
+
+/// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
 /// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load (but see <see cref="GroundDesignSpec.AmmoPickedFor"/>).</param>
@@ -134,17 +156,33 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     /// </summary>
     public string Template { get; init; } = "";
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
+    /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
+    public string Fitting { get; init; } = "";
+    public GroundDrive Drive { get; init; }
+    /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
+    public bool Superseded { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
+    /// <summary>What research does for it: each tech with the level that the faction has. <see cref="MedicalCare"/> and the others are with that.</summary>
+    public IReadOnlyList<GroundStatView> Techs { get; init; } = Array.Empty<GroundStatView>();
     /// <summary>A weapon or engine of the game data that opens in the designer, to compare with and to make one's own from.</summary>
     public bool Stock => !Yours && Template.Length > 0;
 }
 
-/// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
+/// <summary>What a kind of ground weapon can be made of, or what can be set on an engine or another part of a unit (<see cref="GroundKitSpec"/>).</summary>
 /// <param name="Presets">Sets of values to start from.</param>
-public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets);
+public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets)
+{
+    /// <summary>For the fitting of a component: the most that a design takes of it. Null: any number.</summary>
+    public int? Most { get; init; }
+    /// <summary>With <see cref="PairOnly"/>: the fewest that there is, and how many of it are the pair as it comes.</summary>
+    public int Least { get; init; } = 1;
+    public int Standard { get; init; } = 1;
+    /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
+    public bool PairOnly { get; init; }
+}
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
 /// <param name="Toggle">It is off (0) or on (1).</param>
@@ -159,15 +197,17 @@ public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictio
 
 /// <summary>What a weapon or engine would be like.</summary>
 /// <param name="Problem">Empty when it can be saved.</param>
-/// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle.</param>
 /// <param name="MassKg">Of a weapon alone, and of an engine with its fuel.</param>
-/// <param name="Stats">In the sections Kit, for a weapon Rounds, and for an engine Chassis: which it fits in.</param>
+/// <param name="Stats">In the section Kit, and for a weapon Rounds.</param>
 /// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
 public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
 {
     /// <summary>What each of its rounds does, in the order of the section Rounds: hits from ahead on <see cref="DamageTargets"/> in the open.</summary>
     public IReadOnlyList<GroundRoundDamageView> Damage { get; init; } = Array.Empty<GroundRoundDamageView>();
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
+    /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
+    public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
 
@@ -215,6 +255,10 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>The hull that is wrapped round its parts, with the places of those that were put somewhere by hand; null for a soldier.</summary>
+    public GroundCustomHullSpec? CustomHull { get; init; }
+    /// <summary>As <see cref="GroundDesignSpec.Fittings"/>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
     /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
     public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
@@ -248,6 +292,15 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     /// its standard load. It is only for the table of the designer: a design with an empty gun cannot be saved, so a saved one needs no such list.
     /// </summary>
     public IReadOnlyList<string> AmmoPickedFor { get; init; } = Array.Empty<string>();
+    /// <summary>For a vehicle: the hull to wrap round its components. Null: one with the thicknesses that a new spec has.</summary>
+    public GroundCustomHullSpec? CustomHull { get; init; }
+    /// <summary>
+    /// How its components are adjusted for it: by component id, and then by <see cref="GroundKitPropertyView.Id"/> of its <see cref="GroundComponentView.Fitting"/>.
+    /// All of one kind are alike. What is not here is as it comes.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>The world to say how it does on (<see cref="GroundForcesView.Worlds"/>); empty, the first of them. For the figures only: it is not saved with the design.</summary>
+    public string World { get; init; } = "";
 }
 
 /// <summary>A group as a player has put it together.</summary>
@@ -272,11 +325,30 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
 {
     /// <summary>The ammunition of each of its guns, the main one first.</summary>
     public IReadOnlyList<GroundAmmoView> Ammo { get; init; } = Array.Empty<GroundAmmoView>();
+    /// <summary>The components of it that can be adjusted, as it has them.</summary>
+    public IReadOnlyList<GroundFittedView> Fitted { get; init; } = Array.Empty<GroundFittedView>();
+    /// <summary>The hull and where its parts are; null for a soldier.</summary>
+    public GroundCustomHullView? Hull { get; init; }
     /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
     public string AmmoRoom { get; init; } = "";
 
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
+
+/// <summary>How the crew of a vehicle or aircraft are at their posts.</summary>
+public enum CrewPosture
+{
+    /// <summary>Leant back with the legs ahead, as the driver of a tank or the pilot of a jet.</summary>
+    Reclining,
+    Sitting,
+    Standing,
+}
+
+/// <summary>A component as a design has it, with what is set on it (<see cref="GroundDesignSpec.Fittings"/>).</summary>
+/// <param name="Id">Of the component.</param>
+/// <param name="Text">For one that comes as a pair, what there is of it: "6 road wheels a side". Empty for any other.</param>
+/// <param name="MassKg">Of all of it on the unit.</param>
+public sealed record GroundFittedView(string Id, string Text, double MassKg, IReadOnlyList<GroundStatView> Facts);
 
 /// <summary>The ammunition of a gun in a design.</summary>
 /// <param name="RoundsPerBeat">Aimed rounds in a beat of a fight, which lasts <paramref name="BeatMinutes"/>.</param>
@@ -425,6 +497,8 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
     /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
     public bool Flies { get; init; }
+    /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
+    public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
 }
@@ -533,7 +607,7 @@ public static class GroundCompass
 /// <summary>Where a group is going, forwards or back.</summary>
 public enum GroundMotion
 {
-    /// <summary>It holds, or brings up supplies.</summary>
+    /// <summary>It holds, or hands out supplies.</summary>
     None,
     Advancing,
     /// <summary>It advances, and the nearest enemy that its side sees is falling back or running.</summary>
