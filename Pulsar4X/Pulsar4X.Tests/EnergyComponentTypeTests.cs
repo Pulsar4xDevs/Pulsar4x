@@ -6,6 +6,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>Every power generation template is one category, "Energy Generator", in the designer and the part lists.</summary>
 [TestFixture]
+[Category("FastCheck")]
 public class EnergyComponentTypeTests
 {
     [Test]

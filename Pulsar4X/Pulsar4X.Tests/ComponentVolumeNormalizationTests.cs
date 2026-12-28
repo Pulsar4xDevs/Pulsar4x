@@ -17,6 +17,7 @@ namespace Pulsar4X.Tests;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
+[Category("FastCheck")]
 public class ComponentVolumeNormalizationTests
 {
     const double MinDensity = 10;

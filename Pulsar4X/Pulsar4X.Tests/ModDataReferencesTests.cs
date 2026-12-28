@@ -14,6 +14,7 @@ namespace Pulsar4X.Tests;
 /// (cargo and industry types, tech unlocks, formula tech ids, colony starting items, NPC kit contents).
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ModDataReferencesTests
 {
     static IEnumerable<string> ShippedScenarios()

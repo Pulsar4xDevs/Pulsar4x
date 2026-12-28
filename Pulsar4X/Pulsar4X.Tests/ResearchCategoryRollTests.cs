@@ -14,6 +14,7 @@ namespace Pulsar4X.Tests;
 /// root of its tech count, Designs at the mean weight of the others.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ResearchCategoryRollTests
 {
     static Game NewGame()

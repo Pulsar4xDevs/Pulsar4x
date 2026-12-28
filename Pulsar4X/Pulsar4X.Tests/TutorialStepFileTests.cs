@@ -10,6 +10,7 @@ namespace Pulsar4X.Tests;
 /// <summary>The tutorial's JSON file: reading, writing and checking the steps, where the file is, and the trigger descriptions.</summary>
 [TestFixture]
 [NonParallelizable]
+[Category("FastCheck")]
 public class TutorialStepFileTests
 {
     string _folder = null!;

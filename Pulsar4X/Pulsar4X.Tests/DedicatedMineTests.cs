@@ -27,6 +27,7 @@ namespace Pulsar4X.Tests;
 /// The mine depletes only the deposits in its rate dictionary.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class DedicatedMineTests
 {
     static readonly string[] Minerals =

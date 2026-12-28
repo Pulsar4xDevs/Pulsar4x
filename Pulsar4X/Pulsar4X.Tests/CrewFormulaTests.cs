@@ -24,6 +24,7 @@ namespace Pulsar4X.Tests;
 /// counts every copy of a part.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class CrewFormulaTests
 {
     Game _game = null!;

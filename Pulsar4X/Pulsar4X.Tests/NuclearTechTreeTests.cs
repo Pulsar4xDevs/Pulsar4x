@@ -11,6 +11,7 @@ namespace Pulsar4X.Tests;
 /// Engines; the ion drive is not part of the nuclear branch. A tech's prerequisites are the techs whose Unlocks list it.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class NuclearTechTreeTests
 {
     static ModDataStore Store()

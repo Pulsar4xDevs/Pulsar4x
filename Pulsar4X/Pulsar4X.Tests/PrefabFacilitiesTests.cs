@@ -20,6 +20,7 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 [TestFixture]
+[Category("FastCheck")]
 public class PrefabFacilitiesTests
 {
     [Test]
