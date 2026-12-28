@@ -103,6 +103,47 @@ public partial class ArmyTests
         }
     }
 
+    /// <summary>Going from the cutaway to the outside, with the paint and the part models, the camera stays near an aircraft: it went from 17 to 168 m from the fighter jet.</summary>
+    [Test]
+    public void FromTheCutawayToTheOutside_TheCameraStaysNearAnAircraft([Values("fighter-jet", "attack-jet", "attack-rotorcraft", "tank")] string design)
+    {
+        BattleTests.FullField();
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        var before = GroundUnitDesigner.Picture;
+        var viewer = new GroundDesignViewer();
+        GroundUnitDesigner.Picture = viewer;
+        try
+        {
+            OpenUnitDesigner(screen, design);
+            var gear = typeof(GroundDesignViewer).GetField("_gear", HeadlessClient.Any)!;
+            void Look(GroundDesignViewer.Look look)
+            {
+                viewer.Looks = look;
+                gear.SetValue(viewer, true);
+                screen.Frame(3);
+            }
+            Look(GroundDesignViewer.Look.Cutaway);
+            float cutaway = viewer.Camera.Distance;
+            Look(GroundDesignViewer.Look.Outside);
+            Assert.That(viewer.Painted, Is.True);
+            Assert.That(viewer.FiguresForTest.ContainsKey("gear.exterior.skin"), Is.True, "painted");
+            float outside = viewer.Camera.Distance;
+            TestContext.Out.WriteLine($"{design}: cutaway {cutaway:0.0} m, outside {outside:0.0} m");
+            Assert.That(outside, Is.LessThan(cutaway * 1.5f), $"cutaway {cutaway:0.0} m, outside {outside:0.0} m");
+            var drawn = Field<DamageReplay>(viewer, "_drawn").Model!;
+            Assert.That(drawn.Modules.Any(m => m.Min.X > m.Max.X || m.Min.Y > m.Max.Y || m.Min.Z > m.Max.Z), Is.False, "no figure with a box turned inside out");
+            Look(GroundDesignViewer.Look.Cutaway);
+            TestContext.Out.WriteLine($"{design}: back in the cutaway {viewer.Camera.Distance:0.0} m");
+            Assert.That(viewer.Camera.Distance, Is.LessThan(cutaway * 1.5f), $"back in the cutaway {viewer.Camera.Distance:0.0} m");
+        }
+        finally
+        {
+            GroundUnitDesigner.Picture = before;
+            CloseUnitDesigner(screen);
+        }
+    }
+
     /// <summary>Pictures to look at of whole units from outside. Run by name, with a folder for them in GROUND_DESIGNER_PICTURES.</summary>
     [Explicit("Writes pictures to look at.")]
     [TestCase("aircraft"), TestCase("rotorcraft"), TestCase("vehicles"), TestCase("half-track-and-walker"), TestCase("more")]

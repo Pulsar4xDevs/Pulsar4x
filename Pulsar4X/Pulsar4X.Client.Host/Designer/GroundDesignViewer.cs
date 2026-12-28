@@ -283,7 +283,9 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             gear.RemoveAll(g => g.SlotId == gearSlot);
             _figures[gearSlot] = Array.Empty<XRayRenderer.ModuleTri>();
             _figures[slot] = faces;
-            gear.Add(new ReplayModule3D(gearSlot, slot, "Other", new Vec3d(low.X, low.Y, low.Z), new Vec3d(high.X, high.Y, high.Z), 1));
+            // A figure with no face, such as the skin of an aircraft whose round body is there for all its plates, has no box: from MaxValue to MinValue it would send the camera far away.
+            if (faces.Count > 0)
+                gear.Add(new ReplayModule3D(gearSlot, slot, "Other", new Vec3d(low.X, low.Y, low.Z), new Vec3d(high.X, high.Y, high.Z), 1));
         }
         if (shown.Target.IsPerson)
         {

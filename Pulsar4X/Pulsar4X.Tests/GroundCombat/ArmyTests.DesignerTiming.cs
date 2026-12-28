@@ -27,14 +27,6 @@ public partial class ArmyTests
 
     static GroundUnitDesigner OpenTimed(HeadlessClient screen, string design) => design == "walker" ? OpenWalker(screen, 2, 1.5) : OpenUnitDesigner(screen, design);
 
-    /// <summary>The unit as large as the picture: the designer itself starts too far from an aircraft in its paint (docs/agent-notes.md), where there is hardly anything to paint.</summary>
-    static void ComeNear(GroundDesignViewer viewer)
-    {
-        var (yaw, pitch) = (viewer.Camera.Yaw, viewer.Camera.Pitch);
-        viewer.Camera.Frame(Field<DamageReplay>(viewer, "_drawn").Model!);
-        (viewer.Camera.Yaw, viewer.Camera.Pitch) = (yaw, pitch);
-    }
-
     /// <summary>The picture of the designer, with how long it takes and what it allocates by itself, without the panels round it.</summary>
     sealed class TimedPicture(GroundUnitDesigner.IPicture picture) : GroundUnitDesigner.IPicture
     {
@@ -129,8 +121,6 @@ public partial class ArmyTests
                 {
                     viewer.Looks = look;
                     screen.Frame(3);
-                    ComeNear(viewer);
-                    screen.Frame(1);
                     var camera = viewer.Camera;
                     var (origin, size) = (Field<Vector2>(camera, "_vpMin"), Field<Vector2>(camera, "_vpSize"));
                     TimeOf(design, $"2 {look}: figures and skin made", i =>
@@ -213,8 +203,6 @@ public partial class ArmyTests
             }
             void Picture(string when)
             {
-                screen.FrameUnseen();
-                ComeNear(viewer);
                 screen.FrameUnseen();
                 var size = Field<Vector2>(viewer.Camera, "_vpSize");
                 int w = (int)MathF.Ceiling(size.X), h = (int)MathF.Ceiling(size.Y);

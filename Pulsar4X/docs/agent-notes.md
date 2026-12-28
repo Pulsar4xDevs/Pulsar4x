@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The designer's camera went far too far from an aircraft Outside (fixed)
+
+2026-12-28, job fix-aircraft-camera-zoom. Going from Cutaway to Outside with Paint and Part models on moved the camera from 17 to 168 m from the fighter jet, and from 31 to 213 m from the attack helicopter; the tank stayed at 14.5 m. The round body takes the place of all the plates, so `GroundDesignViewer.ExteriorOf` gives a figure `gear.exterior.skin` without a face. `Put` gave it a box from `float.MaxValue` to `float.MinValue`, and `Frame` never found all its corners in the picture. `Put` now gives no box to a figure with no face, and the figure is still there for the paint. `ComeNear` in `ArmyTests.DesignerTiming.cs` is gone. `FromTheCutawayToTheOutside_TheCameraStaysNearAnAircraft` checks it.
+
 ### The Ground Unit Designer was slow while a part was dragged (faster)
 
 2026-12-28, job designer-perf, measured in Release with `ArmyTests.TheUnitDesigner_Timing` (explicit). Mean milliseconds a frame while a part is dragged, before and after:
@@ -236,11 +240,6 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
-
-
-### The designer's camera goes far too far from an aircraft Outside
-
-2026-12-28, job designer-perf. Going from Cutaway to Outside with Paint and Part models on moves the camera from 17 to 168 m from the fighter jet, and from 31 to 213 m from the attack helicopter; the tank stays at 14.5 m. The round body takes the place of all the plates, so `GroundDesignViewer.ExteriorOf` gives a figure `gear.exterior.skin` without a face. Its box then runs from `float.MaxValue` to `float.MinValue`, and `Frame` never finds all its corners in the picture. Giving the skin only when it has a face should do. Left alone because that job was not to change the picture; when it is fixed, `ComeNear` in `ArmyTests.DesignerTiming.cs` can go.
 
 
 ### The Dune Reserve leaves for an attack before it reaches the test battle
