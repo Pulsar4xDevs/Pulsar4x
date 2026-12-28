@@ -80,6 +80,13 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The layout as the patch stands it: on the ground of a site each facility where it was fitted to that ground
         /// (<see cref="ColonyGroundPatchBuilder"/>), else the layout as it was sent.</summary>
         public ColonyLayoutView? Layout { get; init; }
+
+        /// <summary>The ground of the site it was built on (what its ground texture is baked from, <see cref="ColonyGroundBake"/>); null for none.</summary>
+        public ColonyGroundView? Ground { get; init; }
+
+        /// <summary>On the ground of a site, the normal of the ground's mesh at each of its points (x, y, z by point, the mean of the
+        /// ground triangles' round it; zero for the rest), so that the ground is lit smoothly from corner to corner.</summary>
+        public float[] GroundNormals { get; init; } = Array.Empty<float>();
     }
 
     /// <summary>
@@ -203,8 +210,7 @@ namespace Pulsar4X.Client.Rendering
                 taxiX = Math.Clamp(landing.EastM, 8 - halfL, halfL - 8);
                 if (runway)
                     // From as far out from its lots as the flat patch has it from its edge.
-                    (stripX, stripY, taxiX) = fit.Runway(halfW - margin + StripOffM, halfW - margin, taxiX);
-            }
+                    (stripX, stripY, taxiX) = fit.Runway(halfW - margin + StripOffM, halfW - margin, taxiX);            }
             var ways = new List<ColonyWay>();
             // What each triangle stands on (BaseM).
             var bases = new List<float>();
@@ -401,9 +407,25 @@ namespace Pulsar4X.Client.Rendering
                 top = Math.Max(top, landing.UpM + TowerHeightM);
             }
             var mesh = b.ToMesh();
+            var groundNormals = Array.Empty<float>();
+            if (groundTriangles > 0)
+            {
+                groundNormals = new float[mesh.Points.Length];
+                for (int k = 0; k < groundTriangles; k++)
+                    for (int v = 0; v < 3; v++)
+                        for (int axis = 0; axis < 3; axis++)
+                            groundNormals[3 * mesh.Triangles[3 * k + v] + axis] += mesh.Normals[3 * k + axis];
+                for (int i = 0; i + 2 < groundNormals.Length; i += 3)
+                {
+                    float length = MathF.Sqrt(groundNormals[i] * groundNormals[i] + groundNormals[i + 1] * groundNormals[i + 1] + groundNormals[i + 2] * groundNormals[i + 2]);
+                    if (length > 0)
+                        for (int axis = 0; axis < 3; axis++)
+                            groundNormals[i + axis] /= length;
+                }
+            }
             return new ColonyGroundPatch(mesh, palette.ToArray(), halfL, halfW, top, landing, simple, Revision(laid))
             {
-                Ways = ways, Layout = view,
+                Ways = ways, Layout = view, Ground = ground, GroundNormals = groundNormals,
                 Strip = strip, Skin = skin.Build(mesh), GroundHalfM = grid?.HalfM ?? 0, GroundTriangles = groundTriangles, WayTriangles = wayTriangles,
                 PlanetShare = share.ToArray(), BaseM = grid != null ? bases.ToArray() : Array.Empty<float>(), GroundKey = ground?.Key ?? "",
             };
@@ -707,6 +729,15 @@ namespace Pulsar4X.Client.Rendering
                 b.Tri(below[k], below[(k + 1) % DomeSides], top, part, cx, cy, z0);
         }
 
+        /// <summary>How much of the ground of a site's rise and fall, and of its own colour, is left at a place of ground reaching
+        /// <paramref name="halfM"/> from the site: 1 out to <see cref="FadeFromShare"/> of the way to its edge, smoothly down to 0 at it (and its
+        /// corners), along a rounded square.</summary>
+        public static double Fade(double x, double y, double halfM)
+        {
+            double t = Math.Sqrt(Math.Sqrt(Math.Pow(x / halfM, 4) + Math.Pow(y / halfM, 4)));
+            return 1 - PlanetaryTraffic.Smooth((t - FadeFromShare) / (1 - FadeFromShare));
+        }
+
         /// <summary>A rectangle levelled into the ground of a site at <paramref name="Up"/> (a facility's pad, the runway), metres in the site frame.</summary>
         readonly record struct GroundPad(double MinX, double MinY, double MaxX, double MaxY, double Up)
         {
@@ -753,11 +784,7 @@ namespace Pulsar4X.Client.Rendering
 
             /// <summary>How much of the ground's rise and fall is left at a place: 1 out to <see cref="FadeFromShare"/> of the way to the edge,
             /// smoothly down to 0 at it (and its corners), along a rounded square.</summary>
-            public double Fade(double x, double y)
-            {
-                double t = Math.Sqrt(Math.Sqrt(Math.Pow(x / HalfM, 4) + Math.Pow(y / HalfM, 4)));
-                return 1 - PlanetaryTraffic.Smooth((t - FadeFromShare) / (1 - FadeFromShare));
-            }
+            public double Fade(double x, double y) => ColonyGroundPatchBuilder.Fade(x, y, HalfM);
 
             /// <summary>The height of the ground's mesh at a place, metres up from the site.</summary>
             public double At(double x, double y)

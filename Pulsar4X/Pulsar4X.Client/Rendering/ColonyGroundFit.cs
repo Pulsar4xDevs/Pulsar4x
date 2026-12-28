@@ -97,7 +97,7 @@ namespace Pulsar4X.Client.Rendering
             }
 
             /// <summary>Whether a pad would be in the water or on its bank.</summary>
-            public bool Damp(Box pad) => Over(pad.Grown(BankM), 5).Any(p => Wetness(p.X, p.Y) > DampFrom);
+            public bool Damp(Box pad, double spacing = 5) => Over(pad.Grown(BankM), spacing).Any(p => Wetness(p.X, p.Y) > DampFrom);
 
             /// <summary>How steep the ground is under a pad: its fall across it over its longer side.</summary>
             public double Slope(Box pad)
@@ -215,33 +215,40 @@ namespace Pulsar4X.Client.Rendering
             public (double X, double Y, double TaxiX) Runway(double stripY, double edgeY, double padX)
             {
                 double half = StripLengthM / 2;
-                var tried = new List<(double X, double Y, double TaxiX, double Cost)>();
+                // Near as it was, north before south; a place steeper than MaxStripSlope costs much more. Looked at from the nearest, until
+                // none left could be better than the best found.
+                var places = new List<(double X, double Y, int Side, double Near)>();
                 for (int k = 0; k * StripSearchStepM <= StripSearchNorthM; k++)
                     foreach (int side in new[] { 1, -1 })
                         for (int e = 0; e * StripSearchStepM <= StripSearchEastM; e++)
                             foreach (int way in e == 0 ? new[] { 1 } : new[] { 1, -1 })
-                            {
-                                double x = way * e * StripSearchStepM, y = side * (stripY + k * StripSearchStepM);
-                                var strip = Box.About(x, y, half, StripWidthM / 2);
-                                if (Pads.SelectMany(p => p).Any(p => p.Grown(PadGapM).Overlaps(strip)) || Damp(strip))
-                                    continue;
-                                // Its taxiway from by the Spaceport, or as near there as it is dry and past no pad.
-                                double? taxiX = null;
-                                for (int t = 0; t <= 12 && taxiX == null; t++)
-                                {
-                                    double at = Math.Clamp(padX + (t % 2 == 0 ? 1 : -1) * ((t + 1) / 2) * 12, x - half + 8, x + half - 8);
-                                    var taxi = TaxiOf(at, side * edgeY, y);
-                                    if (!Pads.SelectMany(p => p).Any(p => p.Overlaps(taxi.Grown(-PadMarginM - 0.5))) && !Damp(taxi))
-                                        taxiX = at;
-                                }
-                                if (taxiX == null)
-                                    continue;
-                                double slope = Slope(strip);
-                                // Near as it was, north before south.
-                                double cost = k + e + (side < 0 ? 3 : 0) + (slope > MaxStripSlope ? 1000 * slope : 0);
-                                tried.Add((x, y, taxiX.Value, cost));
-                            }
-                (double X, double Y, double TaxiX, double Cost) best = tried.Count > 0 ? tried.MinBy(t => t.Cost) : (0, stripY, Math.Clamp(padX, 8 - half, half - 8), 0);
+                                places.Add((way * e * StripSearchStepM, side * (stripY + k * StripSearchStepM), side, k + e + (side < 0 ? 3 : 0)));
+                (double X, double Y, double TaxiX, double Cost)? found = null;
+                foreach (var (x, y, side, near) in places.OrderBy(p => p.Near))
+                {
+                    if (found is { } so && near >= so.Cost)
+                        break;
+                    var strip = Box.About(x, y, half, StripWidthM / 2);
+                    // Every 10 m along it is enough for water that comes in cells of 50 m with smooth shores.
+                    if (Pads.SelectMany(p => p).Any(p => p.Grown(PadGapM).Overlaps(strip)) || Damp(strip, 10))
+                        continue;
+                    // Its taxiway from by the Spaceport, or as near there as it is dry and past no pad.
+                    double? taxiX = null;
+                    for (int t = 0; t <= 12 && taxiX == null; t++)
+                    {
+                        double at = Math.Clamp(padX + (t % 2 == 0 ? 1 : -1) * ((t + 1) / 2) * 12, x - half + 8, x + half - 8);
+                        var taxi = TaxiOf(at, side * edgeY, y);
+                        if (!Pads.SelectMany(p => p).Any(p => p.Overlaps(taxi.Grown(-PadMarginM - 0.5))) && !Damp(taxi))
+                            taxiX = at;
+                    }
+                    if (taxiX == null)
+                        continue;
+                    double slope = Slope(strip);
+                    double cost = near + (slope > MaxStripSlope ? 1000 * slope : 0);
+                    if (found == null || cost < found.Value.Cost)
+                        found = (x, y, taxiX.Value, cost);
+                }
+                var best = found ?? (0, stripY, Math.Clamp(padX, 8 - half, half - 8), 0);
                 Strip = Box.About(best.X, best.Y, half, StripWidthM / 2);
                 Taxi = TaxiOf(best.TaxiX, Math.Sign(best.Y) * edgeY, best.Y);
                 return (best.X, best.Y, best.TaxiX);

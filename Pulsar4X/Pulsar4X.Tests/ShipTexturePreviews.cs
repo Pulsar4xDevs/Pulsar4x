@@ -269,7 +269,11 @@ public class ShipTexturePreviews
             TestContext.Out.WriteLine($"{prefix} {ground.Key}: built in {buildMs} ms, {patch.Mesh.TriangleCount} triangles, {patch.GroundTriangles} of ground, "
                 + $"{patch.WayTriangles} of ways, top {patch.TopM:0.0} m; {moved} of {cells} cells moved, runway at ({patch.Strip?.EastM:0}, {patch.Strip?.NorthM:0}), ways: "
                 + string.Join(", ", patch.Ways.GroupBy(w => w.Kind).Select(g => $"{g.Count()} {g.Key}")));
-            foreach (var (name, ppm) in new[] { ("whole", 1100 / (2 * patch.GroundHalfM)), ("colony", 1500 / patch.ReachM), ("close", 1500 / patch.SpanM) })
+            (byte, byte, byte) planet = (120, 110, 90);
+            ColonyGroundTextures.Shared.Wait(patch, planet);
+            var (bakeMs, size) = ColonyGroundTextures.Shared.Stats(patch, planet);
+            TestContext.Out.WriteLine($"{prefix}: ground baked {size} x {size} ({4L * size * size / (1 << 20)} MB) in {bakeMs:0} ms, {2 * patch.GroundHalfM / size:0.00} m a texel");
+            foreach (var (name, ppm) in new[] { ("whole", 1100 / (2 * patch.GroundHalfM)), ("colony", 1500 / patch.ReachM), ("close", 1500 / patch.SpanM), ("near", 3.0) })
                 Sheet(folder, $"{prefix}-{name}.png", 1800, 1200, r =>
                 {
                     // East to the right and north up the screen, seen from 50 degrees over the ground, lit from the north west.
@@ -277,9 +281,24 @@ public class ShipTexturePreviews
                     var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
                     var at = ColonyPatchRenderer.OnSphere(frame, 0, 0, 0);
                     var renderer = new ColonyPatchRenderer();
-                    renderer.Build(patch, frame, 900 - at.X * ppm, 600 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 110, 90), 1);
                     ColonyTextureAtlas.Shared.Wait();
-                    renderer.Draw(r);
+                    void Frame()
+                    {
+                        renderer.Build(patch, frame, 900 - at.X * ppm, 600 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), planet, 1);
+                        renderer.Draw(r);
+                    }
+                    // Frames as the map makes them, its textures made by the first: the patch worked out and drawn, then read back so the
+                    // drawing is done; then the picture, drawn once.
+                    Frame();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 10; i++)
+                        Frame();
+                    SDL.DestroySurface(SDL.RenderReadPixels(r, new SDL.Rect { X = 0, Y = 0, W = 1, H = 1 }));
+                    TestContext.Out.WriteLine($"{prefix}-{name}: {watch.Elapsed.TotalMilliseconds / 10:0.0} ms a frame, {renderer.GroundVertices.Length / 3} ground pieces in one textured call, "
+                        + $"{renderer.Vertices.Length / 3} pieces on the atlas, {renderer.TriangleCount} triangles kept of {patch.Mesh.TriangleCount}");
+                    SDL.SetRenderDrawColor(r, 9, 11, 16, 255);
+                    SDL.RenderClear(r);
+                    Frame();
                     Label(r, 14, 14, $"{prefix}-{name}, {ppm:0.00} px/m", 2);
                 });
         }

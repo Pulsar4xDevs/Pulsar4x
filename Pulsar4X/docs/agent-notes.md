@@ -257,8 +257,13 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 - Making the ground takes some 150 to 300 ms on the projector's thread the first time a colony is sent, and the patch some 25 to 60 ms (Release, 7,960 triangles for a small colony) the first time the map draws it; neither is moved off its thread.
 - The quickstart colony is so large that its ground is 80 by 80 squares, 100 m apart: 18,700 triangles in all. Its frame costs about four times the flat patch's.
 - The ground and its roads are always drawn before everything that stands on it, so at a low view a hill in front of a building does not hide it.
-- A colony whose ground has not come yet, or one of another faction, keeps the flat patch. Facilities over water stand on pads that the water does not reach round.
-- `ShipTexturePreviews.WriteColonyGroundSheet` (explicit) draws the quickstart colony on its ground.
+- A colony whose ground has not come yet, or one of another faction, keeps the flat patch.
+- `ShipTexturePreviews.WriteColonyGroundSheet` (explicit) draws the quickstart colony on its ground, and on an Earth site by a river ("-wet").
+
+2026-12-29, job colony-terrain-textured. The colony fits its ground on the client only (`ColonyGroundFit.cs`, `SiteFit`); the engine's layout, and so the damage scene, is unchanged. A cell on water, its bank or ground steeper than `MaxPadSlope` moves on its own to the nearest dry, flat place off the roads and clear of the other pads that is not across water from its lots; a cell with no such place stays where it is. The runway moves off water and pads, north, east, west or south. The colony has streets along its layout's gaps and round its lots; the ground's roads stop at that ring and at pads, with a link from each cut end to a street. Bridges, and the road onto them, are kept. The ground is drawn from a texture baked from `GroundMapPaint.Ground` (`ColonyGroundBake`, `ColonyGroundTextures`): up to 2048 by 2048 texels, about 2.6 m each on the quickstart colony, baked in the background in 0.2 to 0.8 s, each corner lit by its own normal. Until the bake is ready, the ground is drawn in its old plain colours. Left as it is:
+- Moved cells take the nearest free place even where that is a street of the layout; that street is then cut there.
+- At a low view the baked ground has no mipmaps, so it can shimmer when zoomed far out (the patch has faded out by then).
+- The ground's light comes only from the mesh, every 50 to 100 m. Relief finer than that is not shaded.
 
 ### DestructionPercentIsAFraction fails on the sphere hull
 

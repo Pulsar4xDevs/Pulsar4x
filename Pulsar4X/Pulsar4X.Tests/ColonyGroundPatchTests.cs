@@ -820,6 +820,150 @@ public class ColonyGroundPatchTests
         Assert.That(patch.WayTriangles, Is.GreaterThan(0));
     }
 
+    /// <summary>
+    /// The ground of a site is baked into one picture as the battle map paints it (<see cref="ColonyGroundBake"/>): the same every time, a place
+    /// of the site frame where <see cref="ColonyGroundBake.Uv"/> says (the lake blue, the grass green, as the map's own paint), and the planet's
+    /// colour at its edge, none of it by the colony.
+    /// </summary>
+    [Test]
+    public void TheBakedGround_IsTheBattleMapsGround_WhereItsUvSays_FadingIntoThePlanet()
+    {
+        var site = LakeAndHill();
+        var patch = ColonyGroundPatchBuilder.Build(TwoLots(tanks: 8), SpaceportStyle.Runway, site);
+        double half = patch.GroundHalfM;
+        Assert.That(ColonyGroundBake.SizeFor(half), Is.EqualTo(1024), "3 km of ground at under 3 m a texel");
+        Assert.That(ColonyGroundBake.SizeFor(4000), Is.EqualTo(ColonyGroundBake.MaxSize));
+        Assert.That(ColonyGroundBake.SizeFor(100), Is.EqualTo(ColonyGroundBake.MinSize));
+        Assert.That(ColonyGroundBake.Uv(-half, half, half), Is.EqualTo(new System.Numerics.Vector2(0, 0)), "north west at the top left");
+        Assert.That(ColonyGroundBake.Uv(half, -half, half), Is.EqualTo(new System.Numerics.Vector2(1, 1)));
+        Assert.That(ColonyGroundBake.Uv(0, 0, half), Is.EqualTo(new System.Numerics.Vector2(0.5f, 0.5f)));
+
+        const int size = 256;
+        (byte, byte, byte) planet = (120, 110, 90);
+        var pixels = ColonyGroundBake.Pixels(site, half, size, planet);
+        Assert.That(ColonyGroundBake.Pixels(site, half, size, planet), Is.EqualTo(pixels), "the same every time");
+        Assert.That(pixels.Where((_, i) => i % 4 == 3).All(a => a == 255), Is.True, "opaque");
+        (int R, int G, int B) At(double east, double north)
+        {
+            var uv = ColonyGroundBake.Uv(east, north, half);
+            int i = 4 * (Math.Min(size - 1, (int)(uv.Y * size)) * size + Math.Min(size - 1, (int)(uv.X * size)));
+            return (pixels[i], pixels[i + 1], pixels[i + 2]);
+        }
+        var lake = At(0, -600);
+        Assert.That(lake.B, Is.GreaterThan(lake.R + 40), "the lake blue");
+        var grass = At(-400, 300);
+        Assert.That(grass.G, Is.GreaterThan(grass.B + 30), "the grass green");
+        var paint = new GroundMapPaint(site.Map);
+        var painted = paint.Ground((float)(-400 + site.SiteXM), (float)(300 + site.SiteYM)) * 255;
+        Assert.That(Math.Abs(grass.G - painted.Y), Is.LessThan(25), "as the battle map paints it");
+        foreach (var (east, north) in new[] { (-half, -half), (half, half), (0.0, half), (-half, 0.0) })
+            Assert.That(At(Math.Clamp(east, -half + 1, half - 1), Math.Clamp(north, -half + 1, half - 1)), Is.EqualTo(((int)planet.Item1, (int)planet.Item2, (int)planet.Item3)), "the planet's colour at the edge");
+        Assert.That(At(-400, 300), Is.Not.EqualTo(((int)planet.Item1, (int)planet.Item2, (int)planet.Item3)));
+    }
+
+    /// <summary>
+    /// Once the ground of a site is baked, the patch's ground is drawn in a call of its own with that texture, each corner at its place on it and
+    /// lit by its own normal, so one triangle's light runs smoothly into the next; the roads, the pads and their walls and the facilities stay
+    /// on the atlas. Until then the ground is drawn plain on the atlas.
+    /// </summary>
+    [Test]
+    public void TheGroundOfASite_IsDrawnWithItsBakedTexture_UvMappedAndSmoothlyLit()
+    {
+        var made = new List<IntPtr>();
+        var textures = new ColonyGroundTextures((r, pixels, width) => { made.Add((IntPtr)(100 + made.Count)); return made[^1]; }, _ => { }, inline: true);
+        var view = TwoLots(tanks: 8);
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, LakeAndHill());
+        double half = patch.GroundHalfM, ppm = 0.2;
+        var frame = new ColonySurfaceFrame(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0), 6.371e9);
+        (byte, byte, byte) planet = (120, 110, 90);
+
+        var plain = new ColonyPatchRenderer { GroundTextures = new ColonyGroundTextures(inline: false) };
+        plain.Build(patch, frame, 400, 300, ppm, (0.3, 0.3, 0.9), planet, 1f);
+        Assert.That(plain.GroundVertices.Length, Is.EqualTo(0), "while it bakes, the ground plain");
+        Assert.That(plain.Vertices.Length / 3, Is.GreaterThanOrEqualTo(patch.GroundTriangles));
+
+        var renderer = new ColonyPatchRenderer { GroundTextures = textures };
+        renderer.Build(patch, frame, 400, 300, ppm, (0.3, 0.3, 0.9), planet, 1f);
+        var ground = renderer.GroundVertices.ToArray();
+        Assert.That(ground.Length, Is.EqualTo(3 * patch.GroundTriangles), "all the ground, in its own call");
+        Assert.That(textures.Bakes, Is.EqualTo(1));
+        var light = new Dictionary<(int, int), float>();
+        foreach (var v in ground)
+        {
+            double east = (v.Position.X - 400) / ppm, north = (300 - v.Position.Y) / ppm;
+            var uv = ColonyGroundBake.Uv(east, north, half);
+            Assert.That(v.TexCoord.X, Is.EqualTo(uv.X).Within(1e-3), $"its place on the baked ground at ({east:0}, {north:0})");
+            Assert.That(v.TexCoord.Y, Is.EqualTo(uv.Y).Within(1e-3));
+            Assert.That(v.Color.R == v.Color.G && v.Color.G == v.Color.B && v.Color.A == 1f, Is.True, "white light on the texture's colour");
+            var key = ((int)Math.Round(east), (int)Math.Round(north));
+            if (light.TryGetValue(key, out var had))
+                Assert.That(v.Color.R, Is.EqualTo(had).Within(1e-6), $"one light at the corner ({east:0}, {north:0}) of every triangle round it");
+            else
+                light[key] = v.Color.R;
+        }
+        Assert.That(light.Values.Max() - light.Values.Min(), Is.GreaterThan(0.02), "the hill lit unlike the flat");
+
+        // The roads, the pads (with their walls down the hill) and the facilities on the atlas.
+        Assert.That(renderer.Vertices.Length / 3, Is.GreaterThan(patch.WayTriangles), "the ways and all on them");
+        int pads = patch.Mesh.Parts.Count(p => p == ColonyGroundPatch.ApronPart);
+        Assert.That(pads, Is.GreaterThanOrEqualTo(2 * view.Lots.Sum(l => l.Cells.Count)), "a pad under each facility (their walls: OnASlope_…)");
+
+        // Its texture made once for the renderer and kept.
+        var texture = textures.Texture((IntPtr)7, patch, planet);
+        Assert.That(texture, Is.Not.EqualTo(IntPtr.Zero));
+        Assert.That(textures.Texture((IntPtr)7, patch, planet), Is.EqualTo(texture));
+        Assert.That(made.Count, Is.EqualTo(1));
+        Assert.That(new ColonyGroundTextures(inline: true).Ready(ColonyGroundPatchBuilder.Build(view), planet), Is.False, "the flat patch has none");
+    }
+
+    /// <summary>
+    /// The baked grounds are kept and reused, their textures made once per renderer; past <see cref="ColonyGroundTextures.MaxKept"/> the least
+    /// recently drawn is let go, as is one not drawn for <see cref="ColonyGroundTextures.IdleMs"/>, its texture destroyed; a new renderer bakes
+    /// again (the old one's textures went with it), and <see cref="ColonyGroundTextures.Clear"/> lets all go.
+    /// </summary>
+    [Test]
+    public void TheBakedGrounds_AreKeptAndReused_AndLetGoCleanly()
+    {
+        long now = 0;
+        var live = new HashSet<IntPtr>();
+        int next = 1;
+        var textures = new ColonyGroundTextures((r, pixels, width) => { var t = (IntPtr)next++; live.Add(t); return t; }, t => Assert.That(live.Remove(t), Is.True, "destroyed once"),
+            () => now, inline: true);
+        (byte, byte, byte) planet = (120, 110, 90);
+        var patches = Enumerable.Range(0, ColonyGroundTextures.MaxKept + 1).Select(i => ColonyGroundPatchBuilder.Build(TwoLots(), null, Slope($"slope {i}"))).ToList();
+        var renderer = (IntPtr)1000;
+
+        var first = textures.Texture(renderer, patches[0], planet);
+        Assert.That(textures.Texture(renderer, patches[0], planet), Is.EqualTo(first), "reused");
+        Assert.That(textures.Ready(ColonyGroundPatchBuilder.Build(TwoLots(tanks: 1), null, Slope("slope 0")), planet), Is.True, "the same ground under another layout: the same bake");
+        Assert.That((textures.Bakes, live.Count), Is.EqualTo((1, 1)));
+        Assert.That(textures.Texture(renderer, patches[0], (10, 10, 10)), Is.Not.EqualTo(first), "on another planet's colour, another");
+        Assert.That(textures.Count, Is.EqualTo(2));
+
+        for (int i = 1; i < patches.Count; i++)
+        {
+            now += 10;
+            textures.Texture(renderer, patches[i], planet);
+        }
+        Assert.That(textures.Count, Is.EqualTo(ColonyGroundTextures.MaxKept), "no more kept");
+        Assert.That(live.Count, Is.EqualTo(ColonyGroundTextures.MaxKept), "the least recently drawn's texture destroyed");
+        Assert.That(live.Contains(first), Is.False);
+
+        now += ColonyGroundTextures.IdleMs + 1;
+        textures.Texture(renderer, patches[^1], planet);
+        Assert.That((textures.Count, live.Count), Is.EqualTo((1, 1)), "those not drawn for a while let go");
+
+        int bakes = textures.Bakes;
+        var other = textures.Texture((IntPtr)2000, patches[^1], planet);
+        Assert.That(textures.Bakes, Is.EqualTo(bakes + 1), "baked again for a new renderer");
+        Assert.That(other, Is.Not.EqualTo(IntPtr.Zero));
+
+        textures.Clear();
+        Assert.That(textures.Count, Is.EqualTo(0));
+        Assert.That(live.Count, Is.EqualTo(1),"the old renderer's texture went with it, not destroyed again");
+        Assert.That(live.Contains(other), Is.False, "the new one's destroyed");
+    }
+
     /// <summary>The patch on the ground of its site is built once, and again only when that ground is another (by its key), as for its layout.</summary>
     [Test]
     public void TheCache_BuildsThePatchOnItsGroundOnce_AndAgainOnlyForOtherGround()
