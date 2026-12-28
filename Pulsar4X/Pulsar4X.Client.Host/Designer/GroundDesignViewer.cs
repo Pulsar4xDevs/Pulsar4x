@@ -323,7 +323,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
                 Put("gear.weapon", "gear.weapon", weapon, Lying, new Vector3((float)(held.Min.X + held.Max.X) / 2 - weapon.Muzzle.Z, (float)(held.Min.Y + held.Max.Y) / 2, (float)held.Min.Z + 0.28f));
             // The pilot stands on the soles in the shell, round the legs that are shot at. Of the figure there is the half that a cut from the side leaves.
             if (PilotHalf(shown) is not 0 and var half && model.Modules.FirstOrDefault(m => shown.Target.Roles.GetValueOrDefault(m.SlotId) == GroundPartRole.Mobility) is { } leg)
-                Put("gear.pilot", "gear.pilot", GroundModel3D.MakePilot(_personM, half), Lying, new Vector3(0.05f + _personM / 2, 0, (float)(leg.Min.Z + leg.Max.Z) / 2 + 0.03f * _personM));
+                Put("gear.pilot", "gear.pilot", GroundModel3D.MakePilot(_personM, half), Lying, new Vector3(0.05f + _personM / 2, 0, (float)(leg.Min.Z + leg.Max.Z) / 2));
             // The machines of power armour are as large as the blocks that are shot at.
             foreach (var machine in model.Modules.Where(m => shown.Target.Roles.GetValueOrDefault(m.SlotId) == GroundPartRole.Power))
             {

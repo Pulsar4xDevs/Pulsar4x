@@ -238,12 +238,20 @@ internal sealed partial class GroundModel3D
     /// <param name="left">1 for the left half, -1 for the right.</param>
     public static GroundModel3D MakePilot(float personM, float left)
     {
-        var whole = MakeCrew(new Vector3(0.3f, 0.5f, personM), Api.CrewPosture.Standing, personM);
+        float size = personM / SoldierM;
+        // Upright, with the arms down.
+        var pose = PoseOf(Api.CrewPosture.Standing) with { UpperArm = At(-90), Forearm = At(-90) };
+        var whole = new GroundModel3D().Person(new Vector3(0, 0, pose.HipM * size - personM / 2), Vector3.UnitX, size, 1, pose);
         var half = new GroundModel3D { HeightM = personM, SeenFromBelow = true };
         Vector3 Cut(Vector3 v) => v with { Y = left * MathF.Max(0, left * v.Y) };
         foreach (var f in whole._faces)
             if (MathF.Max(left * f.A.Y, MathF.Max(left * f.B.Y, left * f.C.Y)) > 0.001f)
-                half._faces.Add(f with { A = Cut(f.A), B = Cut(f.B), C = Cut(f.C) });
+            {
+                var cut = f with { A = Cut(f.A), B = Cut(f.B), C = Cut(f.C) };
+                half._faces.Add(cut);
+                // It is hollow, and seen from within.
+                half._faces.Add(cut with { B = cut.C, C = cut.B, Normal = -cut.Normal });
+            }
         return half;
     }
 
