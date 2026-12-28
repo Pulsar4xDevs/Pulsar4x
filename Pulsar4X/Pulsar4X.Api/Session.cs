@@ -57,6 +57,10 @@ public sealed record ConnectResult
     public string? FailureReason { get; init; }
     public GameInfo? Game { get; init; }
 
+    /// <summary>This session may start, step and change the speed of the shared clock (it is the host's). A hint for the client's
+    /// time controls: the server checks every request again.</summary>
+    public bool ControlsClock { get; init; }
+
     public static ConnectResult Ok(PlayerSession session, GameInfo game)
         => new() { Success = true, Session = session, Game = game };
 

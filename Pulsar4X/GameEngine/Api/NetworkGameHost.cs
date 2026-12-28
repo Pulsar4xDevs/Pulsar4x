@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
@@ -19,6 +20,8 @@ namespace Pulsar4X.Engine.Api
     /// the server issues at connect; frames carry no session, so a client cannot speak for another
     /// faction (rule 1). Binding needs the faction's token (<see cref="FactionTokenStore"/>); the in-process
     /// space-master credential is disabled here. Reconnecting with the token replaces the old connection.
+    /// Another transport (the browser bridge's WebSockets) hands its clients to <see cref="ServeAsync"/>, so they get the same
+    /// sessions, tokens, lobby and limits.
     /// </summary>
     public sealed class NetworkGameHost : IDisposable
     {
@@ -102,12 +105,42 @@ namespace Pulsar4X.Engine.Api
                 try { tcp = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false); }
                 catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
 
-                bool full;
-                lock (_lock) full = _all.Count >= MaxConnections;
-                if (full) { tcp.Dispose(); continue; }
-                var conn = new Connection(this, tcp);
-                lock (_lock) _all.Add(conn);
-                _ = Task.Run(conn.Run);
+                _ = Task.Run(() => ServeAsync(new TcpChannel(tcp)));
+            }
+        }
+
+        /// <summary>Serves one client over its channel until either side closes it, then disposes the channel. A client over
+        /// <see cref="MaxConnections"/> is closed at once.</summary>
+        public Task ServeAsync(IWireChannel channel)
+        {
+            var conn = new Connection(this, channel);
+            lock (_lock)
+            {
+                if (_all.Count >= MaxConnections || _cts.IsCancellationRequested) { channel.Dispose(); return Task.CompletedTask; }
+                _all.Add(conn);
+            }
+            return conn.Run();
+        }
+
+        /// <summary>The TCP transport: length-prefixed frames (<see cref="WireFraming"/>).</summary>
+        private sealed class TcpChannel : IWireChannel
+        {
+            private readonly TcpClient _tcp;
+            private readonly NetworkStream _stream;
+
+            public TcpChannel(TcpClient tcp)
+            {
+                _tcp = tcp; _stream = tcp.GetStream();
+                tcp.NoDelay = true;
+            }
+
+            public Task<WireFrame?> ReadAsync(int maxBytes, CancellationToken ct) => WireFraming.ReadAsync(_stream, maxBytes, ct);
+            public Task WriteAsync(WireFrame frame, CancellationToken ct) => WireFraming.WriteAsync(_stream, frame, ct);
+
+            public void Dispose()
+            {
+                try { _stream.Dispose(); } catch { }
+                try { _tcp.Dispose(); } catch { }
             }
         }
 
@@ -128,8 +161,7 @@ namespace Pulsar4X.Engine.Api
         private sealed class Connection
         {
             private readonly NetworkGameHost _host;
-            private readonly TcpClient _tcp;
-            private readonly NetworkStream _stream;
+            private readonly IWireChannel _channel;
             private readonly Channel<WireFrame> _out = Channel.CreateUnbounded<WireFrame>();
             private int _queued;
             private PlayerSession _session = PlayerSession.None;
@@ -137,11 +169,7 @@ namespace Pulsar4X.Engine.Api
             private int _closed;
             public string? PlayerName { get; private set; }
 
-            public Connection(NetworkGameHost host, TcpClient tcp)
-            {
-                _host = host; _tcp = tcp; _stream = tcp.GetStream();
-                tcp.NoDelay = true;
-            }
+            public Connection(NetworkGameHost host, IWireChannel channel) => (_host, _channel) = (host, channel);
 
             public void Close()
             {
@@ -156,8 +184,7 @@ namespace Pulsar4X.Engine.Api
                         && _host._byFaction.TryGetValue(_session.FactionId, out var c) && c == this)
                         _host._byFaction.Remove(_session.FactionId);
                 }
-                try { _stream.Dispose(); } catch { }
-                try { _tcp.Dispose(); } catch { }
+                try { _channel.Dispose(); } catch { }
             }
 
             private void Post(WireFrame f)
@@ -187,10 +214,10 @@ namespace Pulsar4X.Engine.Api
                         await foreach (var f in _out.Reader.ReadAllAsync(ct).ConfigureAwait(false))
                         {
                             Interlocked.Decrement(ref _queued);
-                            await WireFraming.WriteAsync(_stream, f, ct).ConfigureAwait(false);
+                            await _channel.WriteAsync(f, ct).ConfigureAwait(false);
                         }
                     }
-                    catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException) { }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException or OperationCanceledException or WebSocketException) { }
                     Close();
                 });
 
@@ -209,7 +236,7 @@ namespace Pulsar4X.Engine.Api
                             if (left <= TimeSpan.Zero) break;
                             timeout.CancelAfter(left);
                         }
-                        var frame = await WireFraming.ReadAsync(_stream, bound ? WireFraming.MaxClientFrameBytes : 64 * 1024, timeout.Token).ConfigureAwait(false);
+                        var frame = await _channel.ReadAsync(bound ? WireFraming.MaxClientFrameBytes : 64 * 1024, timeout.Token).ConfigureAwait(false);
                         if (frame == null) break;
                         Handle(frame);
                     }
@@ -267,11 +294,11 @@ namespace Pulsar4X.Engine.Api
                 {
                     case WireOp.Subscribe:
                     {
-                        _subscription ??= server.Subscribe(_session, e => Post(new WireFrame
+                        _subscription ??= server.Subscribe(_session, e =>
                         {
-                            Op = WireOp.Event,
-                            Body = JsonSerializer.SerializeToElement(e, WireJson.Options),
-                        }));
+                            if (_channel.Trim(e) is not { } sent) return;
+                            Post(new WireFrame { Op = WireOp.Event, Body = JsonSerializer.SerializeToElement(sent, WireJson.Options) });
+                        });
                         // The connection may have closed while the subscription was being built (the client dropped straight
                         // after connecting), when Close() had nothing to dispose yet: do not leave it registered.
                         if (Volatile.Read(ref _closed) == 1) { try { _subscription.Dispose(); } catch { } }

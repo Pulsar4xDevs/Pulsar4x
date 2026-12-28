@@ -184,7 +184,7 @@ namespace Pulsar4X.Engine.Api
             {
                 StrictNewtonian = _game.Settings.StrictNewtonion,
                 UseRelativeVelocity = _game.Settings.UseRelativeVelocity,
-            });
+            }) with { ControlsClock = IsHost(session) };
         }
 
         /// <summary>True only for a session this server issued, bound to the faction it was issued for.</summary>
