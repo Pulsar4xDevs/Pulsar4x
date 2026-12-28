@@ -61,6 +61,8 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     public bool Across { get; set; }
     float _slide;
     bool _gear = true;
+    /// <summary>How strong the lines are that show what the cutaway takes off: as in the see-through view.</summary>
+    internal float CutAwayAlpha = 0.35f;
 
     // The model that is drawn, with its gear or without, and the colours of its places and materials.
     ReplayModel3D? _bare;
@@ -172,7 +174,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             return;
         if (Kit.Segmented("preview-cut", ref cut, _cuts))
             (Across, _slide) = (cut == 1, 0);
-        Kit.Tip("The cut faces you: turn the view to cut it another way.");
+        Kit.Tip("The cut faces you: turn the view to cut it another way. The lines show the part of the hull that is cut away.");
         Kit.SameLineIfFits(140);
         ImGui.SetNextItemWidth(140);
         DotSlider.SliderFloat("##preview-slide", ref _slide, -0.95f, 0.95f, "");
@@ -231,7 +233,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     float Facing(ReplayModel3D model, int i) => Vector3.Dot(V(model.Plates[i].Normal), Vector3.Normalize(_camera.Eye - _camera.Target));
 
     /// <summary>The plane of the cutaway: through the hull, facing the camera.</summary>
-    Plane CutPlane(GroundDesignPreview shown)
+    internal Plane CutPlane(GroundDesignPreview shown)
     {
         var hull = shown.Target.Scene.Hull!;
         var toEye = _camera.Eye - _camera.Target;
@@ -294,6 +296,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
             _built = key;
             _camera.Update(origin, size);
             _options.Cut = cut;
+            _options.CutAwayAlpha = CutAwayAlpha;
             _options.HullAlpha = Looks == Look.SeeThrough ? 0.10f : 1;
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
             _options.PlateHidden = Looks == Look.SeeThrough ? null : i => shown.Plates[i].Open;
@@ -323,7 +326,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         Kit.TextAt(origin + new Vector2(8, 6), _shot == null ? "" : _way == 0 ? "Hit on this design" : "Hit on " + OtherName(), Kit.Text, Kit.SmallPx);
         dl.PopClipRect();
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line), 4);
-        if (hovered && !active && shown.Exact && PlateAt(model, io.MousePos, cut) is { } plate)
+        if (hovered && !active && shown.Exact && PlateAt(model, hull, io.MousePos, cut) is { } plate)
             Tooltip(shown, model, plate);
     }
 
@@ -497,24 +500,38 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
         Kit.TextAt(new Vector2(origin.X + 8, y), "Cut through", Kit.Faint, Kit.SmallPx);
     }
 
-    /// <summary>The outermost plate under the pointer, by its place in the model's list, or null.</summary>
-    int? PlateAt(ReplayModel3D model, Vector2 mouse, Plane? cut)
+    /// <summary>
+    /// The outermost plate under the pointer, by its place in the model's list, or null. In a cutaway what is left of the hull comes first,
+    /// and what is taken off only where there is no part to pick behind it.
+    /// </summary>
+    internal int? PlateAt(ReplayModel3D model, GroundHullEditor hull, Vector2 mouse, Plane? cut)
     {
-        int? found = null;
-        float nearest = float.MaxValue;
+        int? found = null, off = null;
+        float nearest = float.MaxValue, nearestOff = float.MaxValue;
+        var ray = _camera.RayThrough(mouse);
         for (int i = 0; i < model.Plates.Count; i++)
         {
             var p = model.Plates[i];
             Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
-            if (p.Bulkhead || p.Layer != 0 || _options.PlateHidden?.Invoke(i) == true || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0 || cut is { } plane && Plane.DotCoordinate(plane, (a3 + b3 + c3) / 3) > 0
+            if (p.Bulkhead || p.Layer != 0 || _options.PlateHidden?.Invoke(i) == true || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0
                 || !_camera.Project(a3, out var a, out float da) || !_camera.Project(b3, out var b, out float db) || !_camera.Project(c3, out var c, out float dc))
                 continue;
             float Side(Vector2 u, Vector2 v) => (v.X - u.X) * (mouse.Y - u.Y) - (v.Y - u.Y) * (mouse.X - u.X);
             float ab = Side(a, b), bc = Side(b, c), ca = Side(c, a), depth = da + db + dc;
-            if ((ab >= 0 && bc >= 0 && ca >= 0 || ab <= 0 && bc <= 0 && ca <= 0) && depth < nearest)
+            if (!(ab >= 0 && bc >= 0 && ca >= 0 || ab <= 0 && bc <= 0 && ca <= 0))
+                continue;
+            // A plate that is cut through is taken off only in part: it depends on where the pointer meets it.
+            var normal = V(p.Normal);
+            var met = _camera.Eye + ray * (Vector3.Dot(normal, a3 - _camera.Eye) / Vector3.Dot(normal, ray));
+            if (cut is { } plane && Plane.DotCoordinate(plane, met) > 0)
+            {
+                if (depth < nearestOff)
+                    (off, nearestOff) = (i, depth);
+            }
+            else if (depth < nearest)
                 (found, nearest) = (i, depth);
         }
-        return found;
+        return found ?? (PartAt(model, hull, mouse) == null ? off : null);
     }
 
     void Tooltip(GroundDesignPreview shown, ReplayModel3D model, int plate)

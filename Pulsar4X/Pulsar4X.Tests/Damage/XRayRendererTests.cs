@@ -252,4 +252,45 @@ public class XRayRendererTests
         cam.Project(new Vector3(10f / 600, 0, 0), out var to, out _);
         Assert.That(sections.Min(Width), Is.EqualTo(MathF.Abs(to.X - from.X)).Within(0.02f));
     }
+
+    /// <summary>Seen from the side of a box 10 m long, 4 m wide and high: the lines of what is cut away are those nearer than the plane.</summary>
+    [TestCase(0f), TestCase(1f), TestCase(-1.5f)]
+    public void ACutaway_ShowsWhatItTakesAwayAsLines_UpToTheCut(float cutAtM)
+    {
+        var replay = Replay();
+        // A layer under the outermost one, in the same place, with corners of its own: its lines are not drawn again.
+        var model = replay.Model!;
+        int n = model.Vertices.Count;
+        replay = replay with
+        {
+            Model = model with
+            {
+                Vertices = model.Vertices.Concat(model.Vertices).ToList(),
+                Plates = model.Plates.Concat(model.Plates.Where(p => !p.Bulkhead).Select(p => p with { A = p.A + n, B = p.B + n, C = p.C + n, Layer = 1 })).ToList(),
+            },
+        };
+        var options = new XRayOptions { ShowBulkheads = false, Cut = new Plane(Vector3.UnitY, -cutAtM), CutAwayAlpha = 0.5f };
+        var cam = Camera(replay, 90, 0);
+        cam.Project(new Vector3(0, cutAtM, 0), out _, out float plane);
+        cam.Project(new Vector3(0, 2, 0), out _, out float side);
+        var renderer = new XRayRenderer();
+        renderer.Build(cam, replay, -1, options);
+        uint away = XRayRenderer.Rgba(0.75f, 0.85f, 1f, 0.5f);
+        var lines = renderer.Edges.Where(e => e.Col == away).ToList();
+        Assert.That(lines, Has.Count.EqualTo(8), "four edges of the side at +Y, and four from it to the cut");
+        Assert.That(lines.Min(e => MathF.Min(e.DA, e.DB)), Is.EqualTo(side).Within(1e-3f));
+        Assert.That(lines.Max(e => MathF.Max(e.DA, e.DB)), Is.EqualTo(plane).Within(1e-3f));
+        Assert.That(lines.Count(e => MathF.Abs(e.DA - e.DB) > 1e-3f), Is.EqualTo(4));
+        var outline = renderer.Edges.Where(e => e.Col == XRayRenderer.CutOutline).ToList();
+        Assert.That(outline, Has.Count.EqualTo(4 * 2), "round the cut, through two plates a side");
+        Assert.That(outline.Select(e => e.DA).Concat(outline.Select(e => e.DB)), Is.All.EqualTo(plane).Within(1e-3f));
+        Assert.That(renderer.Edges.TakeLast(16), Is.EquivalentTo(lines.Concat(outline)), "over the solid parts, whatever their order");
+
+        // The solid part is the same without the lines.
+        var solid = renderer.Triangles.ToList();
+        options.CutAwayAlpha = 0;
+        renderer.Build(cam, replay, -1, options);
+        Assert.That(renderer.Triangles, Is.EqualTo(solid));
+        Assert.That(renderer.Edges.Any(e => e.Over), Is.False);
+    }
 }

@@ -156,6 +156,8 @@ namespace Pulsar4X.Client
         public Plane? Cut;
         /// <summary>The colour of a cut plate's section, by its place in the model's list; null: white.</summary>
         public Func<int, Vector3>? SectionColour;
+        /// <summary>How strong the lines are that show the hull that <see cref="Cut"/> takes away, see-through; 0: it is not shown at all.</summary>
+        public float CutAwayAlpha;
     }
 
     /// <summary>
@@ -170,11 +172,12 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// A line on the model (a hull crease, a solid's rim, a strut, a box edge): its screen ends, each end's depth, width and colour.
-        /// Sorted with the triangles by depth, so a surface in front hides it.
+        /// Sorted with the triangles by depth, so a surface in front hides it. One that is <paramref name="Over"/> comes after all of them
+        /// and is hidden by its depth alone: a long line in front of small parts would else be painted over by those nearer than its middle.
         /// </summary>
-        public readonly record struct DrawEdge(Vector2 A, Vector2 B, float DA, float DB, float Width, uint Col)
+        public readonly record struct DrawEdge(Vector2 A, Vector2 B, float DA, float DB, float Width, uint Col, bool Over = false)
         {
-            public float Depth => (DA + DB) * 0.5f;
+            public float Depth => Over ? 0 : (DA + DB) * 0.5f;
         }
 
         public enum PrimKind
@@ -193,6 +196,8 @@ namespace Pulsar4X.Client
         readonly List<Vector2> _labels = new();
         ReplayModel3D? _edgeModel;
         readonly List<(Vector3, Vector3)> _featureEdges = new();
+        /// <summary>Which of <see cref="_featureEdges"/> are of the outermost layer: the layers under it would only double its lines.</summary>
+        readonly List<bool> _outerEdges = new();
 
         /// <summary>
         /// A module's solids, indexed: each corner once (<see cref="Points"/>), so a frame projects a corner once however many
@@ -215,6 +220,8 @@ namespace Pulsar4X.Client
 
         ReplayModel3D? _solidModel;
         readonly List<SolidMesh?> _solidMeshes = new();
+        /// <summary>The line along a cut (<see cref="XRayOptions.CutAwayAlpha"/>): that of the hull's wire, but strong.</summary>
+        internal static readonly uint CutOutline = Rgba(0.75f, 0.85f, 1f, 0.85f);
         static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
 
         /// <summary>The last <see cref="Build"/>'s triangles, far to near.</summary>
@@ -362,7 +369,9 @@ namespace Pulsar4X.Client
                 return;
             _edgeModel = model;
             _featureEdges.Clear();
+            _outerEdges.Clear();
             var faces = new Dictionary<(int, int), List<Vector3>>();
+            var outer = new HashSet<(int, int)>();
             foreach (var p in model.Plates)
             {
                 if (p.Bulkhead)
@@ -373,11 +382,16 @@ namespace Pulsar4X.Client
                     if (!faces.TryGetValue(key, out var l))
                         faces[key] = l = new List<Vector3>();
                     l.Add(V(p.Normal));
+                    if (p.Layer == 0)
+                        outer.Add(key);
                 }
             }
             foreach (var (key, normals) in faces)
                 if (normals.Count != 2 || Vector3.Dot(normals[0], normals[1]) < 0.999f)
+                {
                     _featureEdges.Add((V(model.Vertices[key.Item1]), V(model.Vertices[key.Item2])));
+                    _outerEdges.Add(outer.Contains(key));
+                }
         }
 
         /// <summary>Each module's solids as triangles and end rims (null for a module drawn as its box), worked out once per model.</summary>
@@ -521,7 +535,7 @@ namespace Pulsar4X.Client
                 if (opt.Cut is { } cut)
                 {
                     AddCutPlate(cam, cut, a3, b3, c3, normal, (float)p.ThicknessMm / 1000, (float)model.LengthM,
-                        opt.PlateColour?.Invoke(i) ?? ZoneColour(p.Zone), opt.SectionColour?.Invoke(i) ?? Vector3.One);
+                        opt.PlateColour?.Invoke(i) ?? ZoneColour(p.Zone), opt.SectionColour?.Invoke(i) ?? Vector3.One, opt.CutAwayAlpha > 0 && p.Layer == 0 && !p.Bulkhead);
                     continue;
                 }
                 if (!cam.Project(a3, out var a, out float da) || !cam.Project(b3, out var b, out float db) || !cam.Project(c3, out var c, out float dc))
@@ -579,12 +593,15 @@ namespace Pulsar4X.Client
             if (opt.ShowHullWire)
             {
                 uint wc = Rgba(0.75f, 0.85f, 1f, 0.35f);
-                foreach (var (a3, b3) in _featureEdges)
+                for (int i = 0; i < _featureEdges.Count; i++)
                 {
+                    var (a3, b3) = _featureEdges[i];
                     float fa = opt.Cut is { } cut ? Plane.DotCoordinate(cut, a3) : -1, fb = opt.Cut is { } same ? Plane.DotCoordinate(same, b3) : -1;
+                    var at = fa * fb < 0 ? Vector3.Lerp(a3, b3, fa / (fa - fb)) : fa > 0 ? b3 : a3;
+                    if (opt.CutAwayAlpha > 0 && _outerEdges[i] && (fa > 0 || fb > 0))
+                        Edge(cam, fa > 0 ? a3 : at, fb > 0 ? b3 : at, Rgba(0.75f, 0.85f, 1f, opt.CutAwayAlpha), 1f, true);
                     if (fa > 0 && fb > 0)
                         continue;
-                    var at = fa * fb < 0 ? Vector3.Lerp(a3, b3, fa / (fa - fb)) : a3;
                     Edge(cam, fa > 0 ? at : a3, fb > 0 ? at : b3, wc, 1f);
                 }
             }
@@ -648,7 +665,8 @@ namespace Pulsar4X.Client
         /// through it a strip as wide as the plate is thick there, which is more where it is met at a slant. A strip is never narrower
         /// than a six-hundredth of the model, or thin sheet would not show at all.
         /// </summary>
-        void AddCutPlate(XRayCamera cam, Plane cut, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float thicknessM, float lengthM, Vector3 colour, Vector3 section)
+        /// <param name="outline">A line along the cut, between what is solid and the lines of what is taken away.</param>
+        void AddCutPlate(XRayCamera cam, Plane cut, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float thicknessM, float lengthM, Vector3 colour, Vector3 section, bool outline)
         {
             Span<Vector3> corners = [a, b, c];
             Span<Vector3> kept = stackalloc Vector3[4], cross = stackalloc Vector3[2];
@@ -666,6 +684,8 @@ namespace Pulsar4X.Client
             uint col = Rgba(colour.X * shade, colour.Y * shade, colour.Z * shade, 1f);
             for (int i = 2; i < keep; i++)
                 AddTri(cam, kept[0], kept[i - 1], kept[i], col);
+            if (outline && crossings == 2)
+                Edge(cam, cross[0], cross[1], CutOutline, 1f, true);
             var inPlane = normal - cut.Normal * Vector3.Dot(normal, cut.Normal);
             float share = inPlane.Length();
             if (crossings < 2 || share < 0.05f)
@@ -967,10 +987,10 @@ namespace Pulsar4X.Client
             tris.Add(new DrawTri(sc[i0], sc[i2], sc[i3], d, c, sd[i0], sd[i2], sd[i3]));
         }
 
-        void Edge(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w)
+        void Edge(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w, bool over = false)
         {
             if (cam.Project(a, out var sa, out float da) && cam.Project(b, out var sb, out float db))
-                _edges.Add(new DrawEdge(sa, sb, da, db, w, col));
+                _edges.Add(new DrawEdge(sa, sb, da, db, w, col, over));
         }
 
         /// <summary>The model lines far to near; equal depths keep their build order.</summary>

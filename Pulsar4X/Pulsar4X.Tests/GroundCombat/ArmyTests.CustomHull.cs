@@ -121,6 +121,14 @@ public partial class ArmyTests
             }
             viewer.Camera.SetView(90, 60);
             screen.Frame(2);
+            // Its armour is named under the pointer where it is cut away too, but not over a part that can be picked.
+            var cutModel = viewer.Shown!.Model;
+            var cut = viewer.CutPlane(viewer.Shown);
+            Vector3 At(Pulsar4X.Damage.Abstractions.Vec3d v) => new((float)v.X, (float)v.Y, (float)v.Z);
+            Vector3 Middle(int plate) => (At(cutModel.Vertices[cutModel.Plates[plate].A]) + At(cutModel.Vertices[cutModel.Plates[plate].B]) + At(cutModel.Vertices[cutModel.Plates[plate].C])) / 3;
+            int? Named(Vector2 at) => viewer.PlateAt(cutModel, hull, at, cut);
+            Assert.That(Enumerable.Range(0, cutModel.Plates.Count).Any(i => Plane.DotCoordinate(cut, Middle(i)) > 0 && viewer.Camera.Project(Middle(i), out var at, out _) && Named(at) == i), Is.True);
+            Assert.That(Named(On("tank-engine.1")), Is.Null);
             screen.Click(On("tank-engine.1").X, On("tank-engine.1").Y);
             screen.Frame(2);
             Assert.That(hull.Picked?.SlotId, Is.EqualTo("tank-engine.1"));

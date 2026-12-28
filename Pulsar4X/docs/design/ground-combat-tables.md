@@ -170,7 +170,7 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
   empty batch of hits on it (`DuelTableSampler.ModelOf`). The replay of that batch holds the engine's own model. A test checks that a shot of the test
   fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
 - **Pulsar places the parts**, and the player can [move them](#hulls). The picture of a vehicle opens as a cutaway. A design with something wrong with it shows what does go in.
-- **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material), or see-through.
+- **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material, and the hull that is cut away stays as see-through lines), or see-through.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
   Under the pointer it lists the layers.
