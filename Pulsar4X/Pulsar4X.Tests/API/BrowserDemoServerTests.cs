@@ -76,7 +76,8 @@ namespace Pulsar4X.Tests
         {
             var lobby = WireJson.Deserialize<WebLobby>(await _http.GetStringAsync("/api/lobby"))!;
             Assert.That(lobby.LocalJoin, Is.True);
-            Assert.That(lobby.Slots, Has.Count.EqualTo(3));
+            Assert.That(lobby.Newcomers, Is.True);
+            Assert.That(lobby.Slots, Has.Count.GreaterThanOrEqualTo(3));
 
             var (tab, fleets) = await Join(lobby.Slots[0].FactionId);
             using var _ = tab;
@@ -104,6 +105,40 @@ namespace Pulsar4X.Tests
             await tab.Send("time", new { Action = "Pause" });
         }
 
+        [Test]
+        public async Task A_visitor_founds_a_faction_and_plays_it_with_the_token_they_are_given()
+        {
+            async Task<NewcomerSeat> Ask(string name)
+            {
+                var response = await _http.PostAsync("/api/newcomer", new StringContent(WireJson.Serialize(new NewcomerRequest(name)), Encoding.UTF8, "application/json"));
+                return WireJson.Deserialize<NewcomerSeat>(await response.Content.ReadAsStringAsync())!;
+            }
+            var seat = await Ask("Browser Born");
+            Assert.That(seat.FactionId, Is.Not.Null, seat.Refusal);
+            Assert.That((await Ask("Right Behind")).FactionId, Is.Null, "one at a time");
+
+            var text = await _http.GetStringAsync("/api/lobby");
+            Assert.That(WireJson.Deserialize<WebLobby>(text)!.Slots.Single(s => s.FactionId == seat.FactionId).Name, Is.EqualTo("Browser Born"));
+            Assert.That(text, Does.Not.Contain(seat.Token));
+
+            using var tab = await BrowserTab.Open(_port, $"http://localhost:{_port}");
+            Assert.That((await tab.Connect(seat.FactionId, "not it")).GetProperty("Success").GetBoolean(), Is.False);
+            using var mine = await BrowserTab.Open(_port, $"http://localhost:{_port}");
+            Assert.That((await mine.Connect(seat.FactionId, seat.Token)).GetProperty("Success").GetBoolean(), Is.True);
+            await mine.Send("subscribe");
+            var system = (await mine.Event("SystemRevealed")).GetProperty("System");
+            Assert.That(system.GetProperty("Name").GetString(), Is.Not.EqualTo("Sol"));
+            Assert.That(system.ToString(), Does.Contain("ColonyView"));
+
+            var handoff = AdminChannelClient.ReadHandoff(_adminFile)!;
+            using var admin = await AdminChannelClient.ConnectAsync(handoff.Port, handoff.Token);
+            var second = await admin.AddNewcomerAsync("Console Born");
+            Assert.That(second!.Success, Is.True, second.Reason);
+            Assert.That((await admin.AddNewcomerAsync("Console Born"))!.Reason, Does.Contain("taken"));
+        }
+
+        [TestCase("--web-newcomers", "--scenario", "x")]
+        [TestCase("--newcomer-jumps", "5", "--scenario", "x")]
         [TestCase("--web-local-join", "--scenario", "x")]
         [TestCase("--web-port", "0", "--web-local-join", "--web-bind", "0.0.0.0", "--scenario", "x")]
         [TestCase("--web-port", "0", "--web-bind", "everywhere", "--scenario", "x")]

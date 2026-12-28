@@ -1,7 +1,7 @@
 // The page: joining a faction, the clock bar, and what connects the panels, the map and the server.
 
 import { $, h, render } from './dom.js';
-import { date, duration, span } from './format.js';
+import { count, date, duration, span, time, words } from './format.js';
 import { Galaxy } from './galaxy.js';
 import { SystemMap } from './map.js';
 import { OrderForm } from './orders.js';
@@ -57,12 +57,32 @@ async function showJoin(message = '', bad = false) {
       ? h('button', { onclick: () => join({ factionId: s.FactionId, token: null, name: $('join-name').value }) }, s.Claimed ? 'Take over' : 'Play')
       : h('button', { onclick: () => { $('join-faction').value = s.FactionId; $('join-token').focus(); } }, 'Choose'))));
   $('join-local').hidden = !lobby.LocalJoin;
+  $('new-form').hidden = !lobby.Newcomers;
   if (lobby.Slots.length === 0) joinStatus('This game has no faction for a player to join.', true);
 }
 
 function joinStatus(text, bad = false) {
   $('join-status').textContent = text;
   $('join-status').className = bad ? 'bad' : '';
+}
+
+/** Founds a faction. Its token is shown before we play, because losing it loses the faction. */
+async function found(name) {
+  joinStatus('Looking for a free star system…');
+  const button = $('new-form').querySelector('button');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/newcomer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Name: name }) });
+    if (!response.ok) throw new Error('The server did not take the request.');
+    const seat = await response.json();
+    if (seat.FactionId == null) throw new Error(seat.Refusal);
+    joinStatus('');
+    $('new-form').hidden = true;
+    $('new-seat').hidden = false;
+    $('new-id').textContent = seat.FactionId;
+    $('new-token').textContent = seat.Token;
+    $('new-play').onclick = () => join({ factionId: seat.FactionId, token: seat.Token, name });
+  } catch (e) { joinStatus(e.message, true); } finally { button.disabled = false; }
 }
 
 async function credential(seat) {
@@ -97,6 +117,8 @@ async function join(seat) {
     map.systemId = null;
     map.views.clear();
     $('join-token').value = '';
+    $('new-seat').hidden = true;
+    $('new-token').textContent = '';
     $('join').hidden = true;
     $('game').hidden = false;
     map.resize();
@@ -154,7 +176,7 @@ function leave(message) {
 
 // ---- Events in, changes out ----
 
-const ALL = ['clock', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities'];
+const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', 'entities'];
 let dirty = new Set(ALL), version = 0;
 
 function onEvent(event) {
@@ -293,6 +315,9 @@ function clockStatus() {
     if (!p.Chunk.Running && p.Chunk.NotLocked.length) parts.push(`not locked in: ${names(p.Chunk.NotLocked)}`);
     return [parts.join(', '), false];
   }
+  const rate = galaxy.policy?.RealtimeRate;
+  if (rate && t?.running) return [`Always running: ${duration(rate)} each second`, false];
+  if (rate) return ['Stopped for maintenance', false];
   const reason = galaxy.faction?.PauseReason;
   if (p?.IsPaused || p?.Slowed) {
     parts.push(p.Slowed ? 'Slowed' : 'Paused');
@@ -309,10 +334,11 @@ function clockStatus() {
 function drawClock() {
   const t = galaxy.time;
   if (!t) return;
-  const chunk = galaxy.pause?.Chunk, host = state.controlsClock;
+  const chunk = galaxy.pause?.Chunk, persistent = !!galaxy.policy?.RealtimeRate, host = state.controlsClock && !persistent;
+  for (const id of ['play', 'step', 'tick', 'pace']) (['tick', 'pace'].includes(id) ? $(id).parentElement : $(id)).hidden = persistent;
   const mayPause = host || galaxy.policy?.GuestsMayPause !== false;
   const why = 'Only the host’s faction controls the clock.';
-  $('play').disabled = !!chunk || (t.running ? !mayPause : !host);
+  $('play').disabled = persistent || !!chunk || (t.running ? !mayPause : !host);
   $('play').title = $('play').disabled && !chunk ? why : '';
   $('play').textContent = t.running ? 'Pause' : 'Play';
   $('step').disabled = !!chunk || !host || t.running;
@@ -328,6 +354,17 @@ function drawClock() {
   $('lock').dataset.action = locked ? 'Unlock' : 'LockIn';
 }
 
+function drawMissed() {
+  const m = galaxy.missed;
+  $('missed').hidden = !m;
+  if (!m) return;
+  const from = time(m.From), to = time(m.To), kinds = Object.entries(m.EventCounts).sort((a, b) => b[1] - a[1]);
+  $('missed-text').replaceChildren(
+    h('p', null, `${duration((to - from) / 1000)} passed, from ${date(from)} to ${date(to)}.`),
+    kinds.length ? h('dl', { class: 'facts' }, kinds.slice(0, 12).map(([kind, n]) => [h('dt', null, words(kind)), h('dd', null, count(n))])) : h('p', null, 'Nothing happened that we were told of.'),
+    kinds.length ? h('p', { class: 'dim' }, 'The event log has the details.') : '');
+}
+
 function drawVote() {
   const v = galaxy.vote, wait = v && left(v.ExpiresUtc, v.ServerNowUtc, galaxy.voteReceived);
   const asked = !!v && v.State === 'Open' && v.CanVote && v.YourVote == null && wait > 0;
@@ -337,6 +374,7 @@ function drawVote() {
   $('vote-text').textContent = `The host asks to ${what}. No answer in ${countdown(wait)} counts as no.`;
 }
 
+$('missed-close').onclick = () => { galaxy.missed = null; dirty.add('missed'); };
 $('play').onclick = () => control(galaxy.time?.running ? 'Pause' : 'Start');
 $('step').onclick = () => control('StepOnce');
 $('tick').onchange = e => control('SetTickLength', { TickLength: span(+e.target.value) });
@@ -360,6 +398,7 @@ function draw() {
   dirty = new Set();
   version++;
   if (changed.has('clock')) drawClock();
+  if (changed.has('missed')) drawMissed();
   if (changed.has('faction') && galaxy.faction) {
     const funds = panels.fundsText(galaxy.faction);
     $('faction').textContent = galaxy.faction.Name;
@@ -413,6 +452,11 @@ $('join-form').onsubmit = e => {
   const factionId = parseInt($('join-faction').value, 10), token = $('join-token').value.trim();
   if (!Number.isInteger(factionId) || !token) { joinStatus('Give the faction’s ID and its token.', true); return; }
   join({ factionId, token, name: $('join-name').value });
+};
+$('new-form').onsubmit = e => {
+  e.preventDefault();
+  const name = $('new-name').value.trim();
+  if (name) found(name); else joinStatus('Give your faction a name.', true);
 };
 $('offline-now').onclick = () => reconnect(true);
 $('offline-leave').onclick = () => leave();

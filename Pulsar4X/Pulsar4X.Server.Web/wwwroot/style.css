@@ -48,9 +48,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 #join h1 + p { margin-top: -14px; }
 #join-game:empty, #join-status:empty { display: none; }
 #join-slots li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-#join-form { display: grid; gap: 6px; }
-#join-form label { margin-top: 6px; color: var(--dim); }
-#join-form button { margin-top: 12px; justify-self: start; padding: 6px 22px; }
+#join form { display: grid; gap: 6px; }
+#join form label { margin-top: 6px; color: var(--dim); }
+#new-token { font-family: ui-monospace, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; user-select: all; }
+#join form button { margin-top: 12px; justify-self: start; padding: 6px 22px; }
 
 /* The game: panels around the map */
 #game {

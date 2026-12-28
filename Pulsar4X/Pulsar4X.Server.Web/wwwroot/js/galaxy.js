@@ -33,6 +33,7 @@ export class Galaxy {
     this.vote = null;
     this.voteReceived = 0;
     this.fault = null;
+    this.missed = null;    // what happened while nobody played us (persistent clock)
     this.log = [];         // newest first
   }
 
@@ -54,6 +55,7 @@ export class Galaxy {
       case 'PauseStatusChanged': this.pause = e.PauseStatus ?? null; this.pauseReceived = Date.now(); return 'clock';
       case 'TimePolicyChanged': this.policy = e.Policy ?? this.policy; return 'clock';
       case 'SimulationFaulted': this.fault = e.FaultReport ?? 'unknown'; return 'clock';
+      case 'CaughtUp': this.missed = e.CatchUp ?? null; return 'missed';
       case 'SmConsentVote': this.vote = e.SmVote ?? null; this.voteReceived = Date.now(); return 'vote';
       case 'FleetsChanged': this.fleets = e.Fleets ?? []; this.ships = e.UnattachedShips ?? []; return 'fleets';
       case 'FactionChanged': this.faction = e.Faction ?? this.faction; return 'faction';

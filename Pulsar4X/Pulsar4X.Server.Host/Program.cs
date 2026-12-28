@@ -24,12 +24,14 @@ public static class Program
         + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
         + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)] [--halt-trigger any|majority|host] [--halt-response pause|slowdown] [--slowdown-factor 0.05] [--slowdown-seconds 120]\n"
         + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
+        + "       [--realtime-rate N (0 = off)] the persistent clock: N game seconds pass each real second and no player can stop it, the host's included (saved with the game)\n"
+        + "       [--newcomer \"Name\" ...] found a new player's faction in a free system, further from the others the more advanced they are [--newcomer-jumps 3-10] [--newcomer-points-per-jump 25] [--max-players 16]\n"
         + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
         + "       [--sm-consent none|all|N% (saved with the game; default: the save's own, 75% for a new game, none for an old save)] [--sm-timeout seconds=60] [--sm-empty-wait 1h|30m|90s|seconds=1h (0 = no wait)]\n"
         + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown\n"
         + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file\n"
-        + "       [--web-port N (0 = OS picks)] serve the browser UI at http://<this machine>:N/ [--web-bind <ip>=127.0.0.1] [--web-local-join: a browser on this machine joins without a token]\n"
-        + "       --web-demo: a local try-out in the browser: the three-player Early Start (unless --scenario or --save says otherwise) with --web-port 8080 --web-local-join, all on 127.0.0.1, tokens kept in memory";
+        + "       [--web-port N (0 = OS picks)] serve the browser UI at http://<this machine>:N/ [--web-bind <ip>=127.0.0.1] [--web-local-join: a browser on this machine joins without a token] [--web-newcomers: a visitor may found a faction, as --newcomer does]\n"
+        + "       --web-demo: a local try-out in the browser: the three-player Early Start (unless --scenario or --save says otherwise) with --web-port 8080 --web-local-join --web-newcomers, all on 127.0.0.1, tokens kept in memory";
 
     const string DemoScenario = "Pulsar4x.Scenario.EarlyTechMultiplayer3";
     const int DemoWebPort = 8080;
@@ -40,7 +42,9 @@ public static class Program
         string mods = Path.Combine(AppContext.BaseDirectory, "Data");
         string? bind = null, tokensPath = null;
         int? port = null; int seed = 12345;
-        string webBind = WebGameHost.DefaultBindAddress; int? webPort = null; bool webLocalJoin = false, webDemo = false;
+        string webBind = WebGameHost.DefaultBindAddress; int? webPort = null; bool webLocalJoin = false, webDemo = false, webNewcomers = false;
+        double? realtimeRate = null; int maxPlayers = 16, pointsPerJump = 25; var newcomerJumps = (Min: 3, Max: 10);
+        var newcomers = new System.Collections.Generic.List<string>();
         string? adminFile = null; int adminPort = 0; string? savePath = null; bool noSaveOnStop = false;
         bool? autosaveOn = null; int? autosaveDays = null, autosaveCount = null; string? autosaveDir = null;
         string? smConsent = null, smEmptyWait = null; int? smTimeout = null;
@@ -75,6 +79,18 @@ public static class Program
                     case "--web-bind": webBind = Next(); break;
                     case "--web-local-join": webLocalJoin = true; break;
                     case "--web-demo": webDemo = true; break;
+                    case "--web-newcomers": webNewcomers = true; break;
+                    case "--newcomer": newcomers.Add(Next()); break;
+                    case "--newcomer-jumps":
+                    {
+                        var jumps = Next().Split('-').Select(int.Parse).ToArray();
+                        if (jumps.Length != 2) throw new ArgumentException("--newcomer-jumps needs MIN-MAX");
+                        newcomerJumps = (jumps[0], jumps[1]);
+                        break;
+                    }
+                    case "--newcomer-points-per-jump": pointsPerJump = int.Parse(Next()); break;
+                    case "--max-players": maxPlayers = int.Parse(Next()); break;
+                    case "--realtime-rate": realtimeRate = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                     case "--slots": slots = Next().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray(); break;
                     case "--seed": seed = int.Parse(Next()); break;
                     case "--require-mod-hash": requireModHash = true; break;
@@ -124,6 +140,7 @@ public static class Program
                 if (scenario == null && save == null) scenario = DemoScenario;
                 webPort ??= DemoWebPort;
                 webLocalJoin = true;
+                webNewcomers |= IPAddress.TryParse(webBind, out var demoAddress) && IPAddress.IsLoopback(demoAddress);
                 bind ??= "127.0.0.1";
                 port ??= 0;   // nobody has to know it, so it need not fight another server for the usual port
             }
@@ -133,6 +150,7 @@ public static class Program
             if (!IPAddress.TryParse(webBind, out var webAddress)) throw new ArgumentException("--web-bind needs an IP address");
             if (webLocalJoin && webPort == null) throw new ArgumentException("--web-local-join needs --web-port");
             if (webLocalJoin && !IPAddress.IsLoopback(webAddress)) throw new ArgumentException("--web-local-join is only for --web-bind 127.0.0.1");
+            if (webNewcomers && webPort == null) throw new ArgumentException("--web-newcomers needs --web-port");
             if ((scenario == null) == (save == null)) throw new ArgumentException("give exactly one of --scenario or --save");
             if (autosaveOn == false && (autosaveDays != null || autosaveCount != null))
                 throw new ArgumentException("--no-autosave cannot be combined with --autosave-interval-days or --autosave-count");
@@ -185,6 +203,18 @@ public static class Program
         }
 
         using var server = new EngineGameServer(game) { HostFactionId = human.Id };
+        server.Newcomers = new Pulsar4X.Factions.NewcomerSettings
+        {
+            MinJumps = newcomerJumps.Min, MaxJumps = newcomerJumps.Max, PointsPerJump = pointsPerJump, MaxPlayers = maxPlayers,
+            SpeciesId = pSpecies, ColonyId = pColony, StartingFunds = pFunds,
+        };
+        if (server.Newcomers.Validate() is { } newcomerProblem) { Err("newcomers: " + newcomerProblem); return 2; }
+        foreach (var name in newcomers)
+        {
+            var (id, refusal) = server.AddNewcomer(name);
+            if (id == null) { Err($"could not take in newcomer '{name}': {refusal}"); return 2; }
+            Out($"added newcomer faction {id}");
+        }
         if (guestPause is { } gp) server.GuestsMayPause = gp;   // saved with the game (time policy)
         if (haltResponse is not null || slowFactor is not null || slowSeconds is not null)
         {
@@ -219,6 +249,8 @@ public static class Program
             if (policy.Validate() is { } why) { Err("--max-pause-minutes: " + why); return 2; }
             game.TimePolicy = policy;
         }
+        if (realtimeRate is { } rate)
+            game.TimePolicy = game.TimePolicy with { RealtimeRate = rate == 0 ? null : rate };
         if (game.TimePolicy.Validate() is { } policyProblem)
         {
             Err("time policy: " + policyProblem);
@@ -277,7 +309,7 @@ public static class Program
             var webAddress = IPAddress.Parse(webBind);
             try
             {
-                web = new WebGameHost(host, server, tokens, webAddress, wp, webLocalJoin);
+                web = new WebGameHost(host, server, tokens, webAddress, wp, webLocalJoin, webNewcomers);
                 web.Start();
             }
             catch (IOException e)
@@ -307,6 +339,12 @@ public static class Program
             Out($"autosave: every {game.Autosave.EffectiveIntervalDays} game day(s) at midnight, keeping {game.Autosave.EffectiveCount}: {autoBase}.autosave1..{game.Autosave.EffectiveCount}");
         else Out("autosave: on, but there is no save file or --autosave-dir, so nothing will be autosaved");
 
+        if (tpol.RealtimeRate is { } persistent)
+        {
+            server.StartScheduler();
+            Out($"persistent clock: running, {persistent} game seconds each real second");
+        }
+
         var stop = new ManualResetEventSlim();       // not disposed: signal handlers may still touch them at exit
         var finished = new ManualResetEventSlim();
 
@@ -319,6 +357,7 @@ public static class Program
                 admin = new AdminControlHost(server, host.GetLobby, adminPort)
                 {
                     SaveHandler = p => saver.Save(p),
+                    NewcomerHandler = name => { var (id, _, refusal) = host.AddNewcomer(name); return (id, refusal); },
                     // Save first; exit only when that worked (the console can still kill the process if it must).
                     ShutdownHandler = () =>
                     {

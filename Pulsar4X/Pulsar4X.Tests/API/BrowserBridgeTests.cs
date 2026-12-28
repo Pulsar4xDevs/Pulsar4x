@@ -36,11 +36,11 @@ namespace Pulsar4X.Tests
             Serve(localJoin: false);
         }
 
-        private void Serve(bool localJoin)
+        private void Serve(bool localJoin, bool newcomers = false)
         {
             _web?.Dispose();
             _http?.Dispose();
-            _web = new WebGameHost(_host, _server, _tokens, IPAddress.Loopback, 0, localJoin);
+            _web = new WebGameHost(_host, _server, _tokens, IPAddress.Loopback, 0, localJoin, newcomers);
             _web.Start();
             _http = new HttpClient { BaseAddress = new Uri($"http://localhost:{_web.Port}") };
         }
@@ -216,6 +216,64 @@ namespace Pulsar4X.Tests
         [Test]
         public void Local_joining_cannot_be_offered_to_a_network()
             => Assert.That(() => new WebGameHost(_host, _server, _tokens, IPAddress.Any, 0, localJoin: true), Throws.ArgumentException);
+
+        // ---- Newcomers ----
+
+        private Task<HttpResponseMessage> AskSeat(string name, string? origin = null, string type = "application/json")
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/newcomer") { Content = new StringContent(WireJson.Serialize(new NewcomerRequest(name)), Encoding.UTF8, type) };
+            if (origin != null) request.Headers.Add("Origin", origin);
+            return _http.SendAsync(request);
+        }
+
+        [Test]
+        public async Task Founding_a_faction_is_off_unless_asked_for_and_only_from_our_own_page()
+        {
+            Assert.That((await AskSeat("New")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Serve(localJoin: false, newcomers: true);
+            Assert.That(WireJson.Deserialize<WebLobby>(await _http.GetStringAsync("/api/lobby"))!.Newcomers, Is.True);
+            Assert.That((await AskSeat("New", "https://elsewhere.example")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await AskSeat("New", type: "text/plain")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            // This game has no galaxy to place anyone in: a refusal with its reason, and nothing founded.
+            var seat = WireJson.Deserialize<NewcomerSeat>(await (await AskSeat("New")).Content.ReadAsStringAsync())!;
+            Assert.That(seat.FactionId, Is.Null);
+            Assert.That(seat.Token, Is.Null);
+            Assert.That(seat.Refusal, Is.Not.Empty);
+            Assert.That(_tokens.Slots, Is.EquivalentTo(new[] { _human, _grey }));
+        }
+
+        // ---- The persistent clock ----
+
+        [Test]
+        public async Task On_the_persistent_clock_a_browser_sees_time_pass_and_cannot_stop_it()
+        {
+            Assert.That(_server.AdminSetTimePolicy(new TimePolicy { RealtimeRate = 60 }).Accepted, Is.True);
+            using var host = await Join(_human);
+            var policy = host.Raw.Select(r => JsonDocument.Parse(r).RootElement).Where(f => f.GetProperty("Op").GetString() == "event")
+                .Select(f => f.GetProperty("Body")).Single(b => b.GetProperty("Type").GetString() == "TimePolicyChanged");
+            Assert.That(policy.GetProperty("Policy").GetProperty("RealtimeRate").GetDouble(), Is.EqualTo(60));
+
+            await host.Send("time", new { Action = "Pause" });
+            await Settle(host);
+            var start = _game.TimePulse.GameGlobalDateTime;
+            await host.Event("TimeChanged", e => Date(e) > start && e.GetProperty("Time").GetProperty("IsRunning").GetBoolean());
+
+            // Away for longer than a reload: what was missed is told once.
+            host.Dispose();
+            _game.LastPlayed[_human] = start.AddDays(-2);
+            _game.Events.Publish(Pulsar4X.Events.Event.Create(Pulsar4X.Events.EventType.ResearchCompleted, start, "Done", _human));
+            using var back = await BrowserTab.Open(_web.Port);
+            Assert.That((await back.Connect(_human, _tokens.GetOrCreate(_human))).GetProperty("ControlsClock").GetBoolean(), Is.False);
+            // The old connection may count once more before it is closed.
+            _game.LastPlayed[_human] = start.AddDays(-2);
+            await back.Send("subscribe");
+            var missed = (await back.Event("CaughtUp")).GetProperty("CatchUp");
+            Assert.That(missed.GetProperty("EventCounts").GetProperty("ResearchCompleted").GetInt32(), Is.EqualTo(1));
+
+            _server.AdminSetTimeControl(new TimeControlRequest(TimeControlAction.Pause));
+            Assert.That(_game.TimePulse.WaitUntilStopped(TimeSpan.FromSeconds(5)), Is.True);
+        }
 
         // ---- What each is sent ----
 

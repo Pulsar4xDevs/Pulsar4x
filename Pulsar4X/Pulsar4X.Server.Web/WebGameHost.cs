@@ -18,12 +18,17 @@ using Pulsar4X.Engine.Api;
 
 namespace Pulsar4X.Server.Web;
 
-/// <summary>What the browser's join screen shows. <paramref name="LocalJoin"/>: this visitor may join without typing a token.</summary>
-public sealed record WebLobby(string GameName, IReadOnlyList<LobbySlot> Slots, bool LocalJoin);
+/// <summary>What the browser's join screen shows. <paramref name="LocalJoin"/>: this visitor may join without typing a token.
+/// <paramref name="Newcomers"/>: anyone may found a faction.</summary>
+public sealed record WebLobby(string GameName, IReadOnlyList<LobbySlot> Slots, bool LocalJoin, bool Newcomers = false);
 
 /// <summary>Ask for a ticket to join as this faction from the server's own machine.</summary>
 public sealed record LocalJoinRequest(int FactionId);
 public sealed record LocalJoinTicket(string Ticket);
+
+/// <summary>Found a faction of one's own. The answer is the only time its token is sent; a refusal says why instead.</summary>
+public sealed record NewcomerRequest(string Name);
+public sealed record NewcomerSeat(int? FactionId, string? Token, string? Refusal);
 
 /// <summary>
 /// The browser bridge: serves the browser UI over HTTP and carries its WebSocket into a <see cref="NetworkGameHost"/>, which binds
@@ -32,6 +37,7 @@ public sealed record LocalJoinTicket(string Ticket);
 /// <item><c>GET /</c> and its assets: the UI, built into this assembly.</item>
 /// <item><c>GET /api/lobby</c>: the claimable slots, as the TCP lobby gives them.</item>
 /// <item><c>POST /api/local-join</c>: a one-time join ticket, only with <c>localJoin</c> on and only from this machine.</item>
+/// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, only with <c>newcomers</c> on.</item>
 /// <item><c>GET /ws</c>: the game connection, one JSON <see cref="WireFrame"/> per message.</item>
 /// </list>
 /// Plain HTTP: behind a TLS proxy when it leaves the machine or a trusted network. See docs/design/browser-ui.md.
@@ -45,17 +51,20 @@ public sealed class WebGameHost : IDisposable
     private readonly NetworkGameHost _host;
     private readonly EngineGameServer _server;
     private readonly FactionTokenStore _tokens;
-    private readonly bool _localJoin;
+    private readonly bool _localJoin, _newcomers;
+    private readonly object _newcomerLock = new();
+    private DateTime _nextNewcomer;
     private readonly JoinTickets _tickets = new(TimeProvider.System);
     private readonly WebApplication _app;
 
     /// <param name="localJoin">Let a browser on this machine join any slot without its token. Needs a loopback <paramref name="bind"/>.</param>
+    /// <param name="newcomers">Let any visitor found a faction, up to the server's player limit.</param>
     /// <param name="port">0 lets the system pick; see <see cref="Port"/>.</param>
-    public WebGameHost(NetworkGameHost host, EngineGameServer server, FactionTokenStore tokens, IPAddress bind, int port, bool localJoin = false)
+    public WebGameHost(NetworkGameHost host, EngineGameServer server, FactionTokenStore tokens, IPAddress bind, int port, bool localJoin = false, bool newcomers = false)
     {
         if (localJoin && !IPAddress.IsLoopback(bind))
             throw new ArgumentException("Joining without a token is only for a server bound to this machine (127.0.0.1).");
-        (_host, _server, _tokens, _localJoin) = (host, server, tokens, localJoin);
+        (_host, _server, _tokens, _localJoin, _newcomers) = (host, server, tokens, localJoin, newcomers);
 
         // The empty builder reads no appsettings or environment, so nothing outside the arguments changes what is served or where.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -69,7 +78,7 @@ public sealed class WebGameHost : IDisposable
         // The server program handles Ctrl+C and SIGTERM itself (it saves the game first).
         builder.Services.AddSingleton<IHostLifetime, NoSignals>();
         _app = builder.Build();
-        _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
+        _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(20) });
         _app.Run(Handle);
     }
 
@@ -105,9 +114,10 @@ public sealed class WebGameHost : IDisposable
             case "/ws": await ServeSocket(http).ConfigureAwait(false); return;
             case "/api/lobby" when HttpMethods.IsGet(http.Request.Method):
                 var lobby = _host.GetLobby();
-                await Json(http, new WebLobby(lobby.GameName, lobby.Slots, MayJoinLocally(http.Request))).ConfigureAwait(false);
+                await Json(http, new WebLobby(lobby.GameName, lobby.Slots, MayJoinLocally(http.Request), _newcomers)).ConfigureAwait(false);
                 return;
             case "/api/local-join" when HttpMethods.IsPost(http.Request.Method): await LocalJoin(http).ConfigureAwait(false); return;
+            case "/api/newcomer" when _newcomers && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
         }
         if ((HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
             && Assets.TryGetValue(path == "/" ? "/index.html" : path, out var asset))
@@ -154,15 +164,42 @@ public sealed class WebGameHost : IDisposable
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
-        LocalJoinRequest? request;
-        try { request = await JsonSerializer.DeserializeAsync<LocalJoinRequest>(http.Request.Body, WireJson.Options).ConfigureAwait(false); }
-        catch (JsonException) { request = null; }
+        var request = await Read<LocalJoinRequest>(http).ConfigureAwait(false);
         if (request == null || _host.GetLobby().Slots.All(s => s.FactionId != request.FactionId))
         {
             http.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
         await Json(http, new LocalJoinTicket(_tickets.Issue(request.FactionId))).ConfigureAwait(false);
+    }
+
+    /// <summary>How long after one newcomer the next may come: each takes a faction slot for good.</summary>
+    public static readonly TimeSpan NewcomerInterval = TimeSpan.FromSeconds(10);
+
+    private async Task TakeInNewcomer(HttpContext http)
+    {
+        if (!IsOwnOrigin(http.Request) || !http.Request.HasJsonContentType())
+        {
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+        if (await Read<NewcomerRequest>(http).ConfigureAwait(false) is not { } request)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        NewcomerSeat seat;
+        lock (_newcomerLock)
+        {
+            if (DateTime.UtcNow < _nextNewcomer) seat = new NewcomerSeat(null, null, "Someone has only just arrived. Try again in a few seconds.");
+            else
+            {
+                var (id, token, refusal) = _host.AddNewcomer(request.Name);
+                seat = new NewcomerSeat(id, token, refusal);
+                if (id != null) _nextNewcomer = DateTime.UtcNow + NewcomerInterval;
+            }
+        }
+        await Json(http, seat).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -181,6 +218,12 @@ public sealed class WebGameHost : IDisposable
         string origin = request.Headers.Origin.ToString();
         return origin.Length == 0
             || Uri.TryCreate(origin, UriKind.Absolute, out var uri) && string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<T?> Read<T>(HttpContext http) where T : class
+    {
+        try { return await JsonSerializer.DeserializeAsync<T>(http.Request.Body, WireJson.Options).ConfigureAwait(false); }
+        catch (JsonException) { return null; }
     }
 
     private static Task Json<T>(HttpContext http, T body)
