@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
     /// </summary>
     public class Navigator : UniquePulsarGuiWindow<Navigator>
     {
-        enum Show { All, Mine, Colonies, Ships, Fleets }
+        enum Show { All, Mine, Colonies, Ships, Fleets, Asteroids, Contacts }
 
         static readonly (Show Show, Kit.Glyph Glyph, string Title, string Tip, string? TutorialId)[] _filters =
         {
@@ -25,10 +25,12 @@ namespace Pulsar4X.Client
             (Show.Colonies, Kit.Glyph.Grid, "Colonies", "Every known colony, yours and others'", null),
             (Show.Ships, Kit.Glyph.Rocket, "Ships", "Every known ship, yours and others'", null),
             (Show.Fleets, Kit.Glyph.Flag, "Fleets", "Your fleets and the ships in them", "selector-section:Fleets"),
+            (Show.Asteroids, Kit.Glyph.Pick, "Asteroids", "Every known asteroid, by how far you have surveyed it", null),
+            (Show.Contacts, Kit.Glyph.Scan, "Contacts", "What your sensors have picked up that is not yours, and what they have lost", null),
         };
 
-        // The rail: the function bar's icon column, mirrored.
-        const float RailButton = 34f;
+        // The rail: the function bar's icon column, mirrored and a little tighter, as the entity card has to fit under it.
+        const float RailButton = 30f;
         const float RailColumn = 40f;
         const float RailPad = 6f;
         const float RailWidth = RailColumn + RailPad * 2f;
@@ -175,12 +177,11 @@ namespace Pulsar4X.Client
                 if (tutorialId != null && !shown)
                     TutorialHighlight.Item(tutorialId);
 
-                int troubled = show == Show.Mine ? Troubled(galaxy) : 0;
-                if (troubled > 0)
-                    ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(RailColumn * 0.5f + 9f, 9f), 3.5f, Kit.U32(Kit.Danger));
+                string? alarm = show switch { Show.Mine => Troubled(galaxy), Show.Contacts => Threats(galaxy), _ => null };
+                if (alarm != null)
+                    ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(RailColumn * 0.5f + 9f, 7f), 3.5f, Kit.U32(Kit.Danger));
                 if (ImGui.IsItemHovered())
-                    RailTooltip(at, $"{title}\n{tip}" + (troubled > 0 ? $"\n{troubled} short of food, water or power" : "")
-                        + (shown ? "\nClick again to slide the list away." : ""));
+                    RailTooltip(at, $"{title}\n{tip}" + (alarm != null ? "\n" + alarm : "") + (shown ? "\nClick again to slide the list away." : ""));
                 at.Y += RailButton + RailGap;
             }
 
@@ -219,14 +220,34 @@ namespace Pulsar4X.Client
             return clicked;
         }
 
-        /// <summary>How many of your colonies and ships are short of something, in every known system.</summary>
-        private static int Troubled(IClientGalaxy galaxy)
+        /// <summary>How many of your colonies and ships are short of something, in every known system; null when none is.</summary>
+        private static string? Troubled(IClientGalaxy galaxy)
         {
-            int count = 0;
+            int count = Trees(galaxy).Sum(tree => tree.Trouble.Count);
+            return count == 0 ? null : $"{count} short of food, water or power";
+        }
+
+        /// <summary>Hostile ships in sight and contacts painting you, in every known system; null when there are none.</summary>
+        private static string? Threats(IClientGalaxy galaxy)
+        {
+            int hostile = 0, painting = 0;
+            foreach (var tree in Trees(galaxy))
+                foreach (var (e, contact) in tree.Contacts)
+                {
+                    if (contact.PaintingUs) painting++;
+                    if (SectionOf(e, contact) == ContactSection.Hostile || contact is { Tracked: true, IsGhost: false } && e.Relation == OwnerRelation.Hostile) hostile++;
+                }
+            var words = new List<string>();
+            if (hostile > 0) words.Add($"{hostile} hostile in sight");
+            if (painting > 0) words.Add($"{painting} painting you with active sensors");
+            return words.Count == 0 ? null : string.Join("\n", words);
+        }
+
+        private static IEnumerable<SystemTree> Trees(IClientGalaxy galaxy)
+        {
             foreach (var summary in galaxy.KnownSystems)
                 if (galaxy.GetSystem(summary.SystemId) is { } system)
-                    count += TreeFor(system).Trouble.Count;
-            return count;
+                    yield return TreeFor(system);
         }
 
         // ---- The list --------------------------------------------------------------------------------
@@ -243,6 +264,14 @@ namespace Pulsar4X.Client
                 ImGui.SetCursorScreenPos(origin + new Vector2(ListPad + inner - 24f, 9f));
                 if (Kit.IconButton("##nav-refold", Kit.Glyph.Contract, "Fold the list back to where your colonies and ships are"))
                     _folds.Clear();
+            }
+            if (_show == Show.Asteroids)
+            {
+                string sort = _rockSort switch { RockSort.Size => "Largest first", RockSort.Name => "By name", _ => "Nearest the star first" };
+                ImGui.SetCursorScreenPos(origin + new Vector2(ListPad + inner - Kit.Measure(sort, Kit.SmallPx).X - (_folds.Count > 0 ? 32f : 4f), 14f));
+                if (Kit.Link(sort + "##nav-rock-sort", Kit.Accent, Kit.SmallPx))
+                    _rockSort = (RockSort)(((int)_rockSort + 1) % 3);
+                Kit.Tip("Click to sort by distance, size or name");
             }
 
             ImGui.SetCursorScreenPos(origin + new Vector2(ListPad, 40f));
@@ -268,14 +297,18 @@ namespace Pulsar4X.Client
             if (ImGui.BeginChild("##nav-tree", new Vector2(inner + 8f, height - HeadHeight - 6f)))
             {
                 _rows = 0;
-                if (_show == Show.Fleets)
-                    DisplayFleets(galaxy);
-                else
-                    DisplaySystems(galaxy);
+                switch (_show)
+                {
+                    case Show.Fleets: DisplayFleets(galaxy); break;
+                    case Show.Asteroids: DisplayAsteroids(galaxy); break;
+                    case Show.Contacts: DisplayContacts(galaxy); break;
+                    default: DisplaySystems(galaxy); break;
+                }
                 if (_rows == 0)
                 {
                     ImGui.SetCursorPos(new Vector2(6f, 4f));
-                    Kit.Small(_search.Trim().Length > 0 ? "Nothing by that name here." : $"No {filter.Title.ToLowerInvariant()} yet.");
+                    Kit.Small(_search.Trim().Length > 0 ? "Nothing by that name here."
+                        : _show == Show.Contacts ? "Your sensors have picked up nothing." : $"No {filter.Title.ToLowerInvariant()} known yet.");
                 }
                 _treeHeight = ImGui.GetCursorPosY();
             }
@@ -288,10 +321,10 @@ namespace Pulsar4X.Client
         enum RowClick { None, Select, Toggle, Menu }
 
         /// <summary>
-        /// One row of the tree: a fold arrow when <paramref name="open"/> is not null, its glyph, its name and at the right end
-        /// a note and a warning mark. A click on the arrow or a double click folds; anywhere else selects.
+        /// One row of the tree: a fold arrow when <paramref name="open"/> is not null, its glyph (a section's heading has none, and
+        /// is small), its name and at the right end a note and a warning mark. A click on the arrow or a double click folds; anywhere else selects.
         /// </summary>
-        private RowClick Row(string id, int depth, Kit.Glyph glyph, float glyphPx, Vector4 colour, string name, Vector4 ink,
+        private RowClick Row(string id, int depth, Kit.Glyph? glyph, float glyphPx, Vector4 colour, string name, Vector4 ink,
             bool selected, bool? open, string? note = null, Vector4? noteColour = null, Vector4? warning = null)
         {
             _rows++;
@@ -328,7 +361,8 @@ namespace Pulsar4X.Client
             float mid = p.Y + RowHeight * 0.5f;
             if (open is { } isOpen)
                 Kit.DrawGlyph(dl, isOpen ? Kit.Glyph.Down : Kit.Glyph.ChevronRight, new Vector2(x + ArrowColumn * 0.5f, mid), 8f, Kit.U32(hover ? Kit.Text : Kit.Faint));
-            Kit.DrawGlyph(dl, glyph, new Vector2(x + ArrowColumn + GlyphColumn * 0.5f - 1f, mid), glyphPx, Kit.U32(colour));
+            if (glyph is { } kind)
+                Kit.DrawGlyph(dl, kind, new Vector2(x + ArrowColumn + GlyphColumn * 0.5f - 1f, mid), glyphPx, Kit.U32(colour));
 
             float right = p.X + size.X - 6f;
             if (warning is { } mark)
@@ -342,8 +376,9 @@ namespace Pulsar4X.Client
                 Kit.TextAt(new Vector2(right - noteSize.X, mid - noteSize.Y * 0.5f), note, noteColour ?? Kit.Faint, Kit.SmallPx);
                 right -= noteSize.X + 6f;
             }
-            float left = x + ArrowColumn + GlyphColumn;
-            Kit.TextFit(new Vector2(left, mid - ImGui.GetTextLineHeight() * 0.5f), name, right - left, selected || hover ? Kit.Text : ink);
+            float left = x + ArrowColumn + (glyph == null ? 4f : GlyphColumn);
+            float px = glyph == null ? Kit.SmallPx : Kit.BodyPx;
+            Kit.TextFit(new Vector2(left, mid - Kit.Measure(name, px).Y * 0.5f), name, right - left, selected || hover ? Kit.Text : ink, px);
             return click;
         }
 
@@ -379,6 +414,13 @@ namespace Pulsar4X.Client
 
             /// <summary>Nodes with one of those at or below them: folded, they carry its mark.</summary>
             public readonly HashSet<int> HoldsTrouble = new();
+
+            /// <summary>What the faction's sensors hold here that is not a body: ships and missiles, live or lost, and others' colonies.</summary>
+            public readonly List<(EntitySnapshot Entity, ContactView Contact)> Contacts = new();
+
+            /// <summary>The asteroids by section, in the order of <see cref="RocksSort"/>; made when the list first asks.</summary>
+            public Dictionary<RockSection, List<Rock>>? Rocks;
+            public RockSort RocksSort;
         }
 
         static readonly Dictionary<string, SystemTree> s_trees = new();
@@ -409,26 +451,41 @@ namespace Pulsar4X.Client
                         keep = null;
                 }
 
-                bool viewed = _uiState.SelectedStarSystemId == summary.SystemId;
-                string key = "sys-" + summary.SystemId;
-                // A system stays open once it has been on the map, so the rows do not jump when another is clicked.
-                if (viewed)
-                    _seen.Add(summary.SystemId);
-                bool open = IsOpen(key, _seen.Contains(summary.SystemId), narrowed);
-
-                var click = Row("##nav-" + key, 0, Kit.Glyph.Galaxy, 13f, viewed ? Kit.Accent : Kit.Muted, summary.Name, Kit.Text, false, open,
-                    viewed ? "on the map" : null, Kit.Accent, !open && tree.Trouble.Count > 0 ? Kit.Danger : null);
-                TutorialHighlight.Item("selector-section:Celestial Bodies");
-                if (ImGui.IsItemHovered())
-                    PlainText.Tooltip(viewed ? $"{summary.Name}: the map is showing this system" : $"{summary.Name}: click to show it on the map");
-                if (click == RowClick.Select)
-                    _uiState.SetActiveSystem(summary.SystemId);
-                else if (click == RowClick.Toggle && !narrowed)
-                    _folds[key] = !open;
-
-                if (open)
+                if (SystemRow(summary, narrowed, tree.Trouble.Count > 0))
                     DisplayGroup(tree, tree.Roots, -1, summary.SystemId, keep, narrowed, 1);
             }
+        }
+
+        /// <summary>A system's row, over whatever the list holds of it. Returns whether it is unfolded.</summary>
+        private bool SystemRow(SystemSummary summary, bool narrowed, bool alarming, bool startsOpen = false)
+        {
+            bool viewed = _uiState.SelectedStarSystemId == summary.SystemId;
+            string key = "sys-" + summary.SystemId;
+            // A system stays open once it has been on the map, so the rows do not jump when another is clicked.
+            if (viewed)
+                _seen.Add(summary.SystemId);
+            bool open = IsOpen(key, startsOpen || _seen.Contains(summary.SystemId), narrowed);
+
+            var click = Row("##nav-" + key, 0, Kit.Glyph.Galaxy, 13f, viewed ? Kit.Accent : Kit.Muted, summary.Name, Kit.Text, false, open,
+                viewed ? "on the map" : null, Kit.Accent, !open && alarming ? Kit.Danger : null);
+            if (_show is not (Show.Asteroids or Show.Contacts))
+                TutorialHighlight.Item("selector-section:Celestial Bodies");
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(viewed ? $"{summary.Name}: the map is showing this system" : $"{summary.Name}: click to show it on the map");
+            if (click == RowClick.Select)
+                _uiState.SetActiveSystem(summary.SystemId);
+            else if (click == RowClick.Toggle && !narrowed)
+                _folds[key] = !open;
+            return open;
+        }
+
+        /// <summary>A heading over some of a system's rows, with how many. The whole of it folds. Returns whether it is unfolded.</summary>
+        private bool SectionRow(string key, string title, int count, bool startsOpen, bool narrowed, Vector4? ink = null)
+        {
+            bool open = IsOpen(key, startsOpen, narrowed);
+            if (Row("##nav-" + key, 1, null, 0f, Kit.Muted, title, ink ?? Kit.Muted, false, open, count.ToString("N0")) is RowClick.Select or RowClick.Toggle && !narrowed)
+                _folds[key] = !open;
+            return open;
         }
 
         private static SystemTree TreeFor(IClientSystem system)
@@ -441,7 +498,11 @@ namespace Pulsar4X.Client
             {
                 if (Array.IndexOf(_bodyKinds, e.Kind) >= 0 || e.Kind == BodyKind.Colony || e.Kind == BodyKind.Ship)
                     tree.Nodes[e.Id] = e;
+                if (Array.IndexOf(_bodyKinds, e.Kind) < 0 && e.GetView<ContactView>() is { } contact)
+                    tree.Contacts.Add((e, contact));
             }
+            tree.Contacts.Sort((a, b) => a.Contact.PaintingUs != b.Contact.PaintingUs ? b.Contact.PaintingUs.CompareTo(a.Contact.PaintingUs)
+                : string.Compare(NameOf(a.Entity), NameOf(b.Entity), StringComparison.CurrentCulture));
 
             var parents = new Dictionary<int, int>();
             foreach (var e in tree.Nodes.Values)
@@ -638,24 +699,29 @@ namespace Pulsar4X.Client
                 PlainText.Tooltip(trouble != null ? Tooltip(e) + "\n" + trouble
                     : marked ? Tooltip(e) + "\nSomething of yours here is short of food, water or power." : Tooltip(e));
 
-            switch (click)
-            {
-                case RowClick.Select:
-                    _scrolledTo = id;
-                    Navigation.Select(e, systemId);
-                    break;
-                case RowClick.Toggle when !narrowed:
-                    _folds[key] = !open;
-                    break;
-                case RowClick.Menu:
-                    if (_uiState.SelectedStarSystemId != systemId)
-                        _uiState.SetActiveSystem(systemId);
-                    _uiState.RequestMapContextMenu(id);
-                    break;
-            }
+            if (click == RowClick.Toggle && !narrowed)
+                _folds[key] = !open;
+            else
+                SelectOrMenu(click, e, systemId);
 
             if (open)
                 DisplayGroup(tree, children!, id, systemId, keep, narrowed, depth + 1);
+        }
+
+        /// <summary>A row's click on something in space: select it, or open the map's menu for it.</summary>
+        private void SelectOrMenu(RowClick click, EntitySnapshot e, string systemId)
+        {
+            if (click == RowClick.Select)
+            {
+                _scrolledTo = e.Id;
+                Navigation.Select(e, systemId);
+            }
+            else if (click == RowClick.Menu)
+            {
+                if (_uiState.SelectedStarSystemId != systemId)
+                    _uiState.SetActiveSystem(systemId);
+                _uiState.RequestMapContextMenu(e.Id);
+            }
         }
 
         private static bool IsSelected(EntitySnapshot e) => _uiState.LastClickedEntity?.Id == e.Id;
@@ -711,6 +777,212 @@ namespace Pulsar4X.Client
         }
 
         private static string NameOf(EntitySnapshot e) => e.GetView<NameView>()?.Name ?? "";
+
+        // ---- Asteroids -------------------------------------------------------------------------------
+
+        enum RockSort { Distance, Size, Name }
+        enum RockSection { Threat, Yours, Surveyed, Unsurveyed }
+
+        /// <summary>One asteroid of the list: how far from its star, how wide, and what stands at the end of its row.</summary>
+        sealed record Rock(EntitySnapshot Entity, double DistanceM, double DiameterM, string? State);
+
+        RockSort _rockSort = RockSort.Distance;
+
+        /// <summary>
+        /// Every system's asteroids, whether or not the map's filter shows them: any that is being tracked as a threat, those your
+        /// colonies and ships are at, then by survey. There are hundreds, so a row out of view is only a gap of its height.
+        /// </summary>
+        private void DisplayAsteroids(IClientGalaxy galaxy)
+        {
+            string search = _search.Trim();
+            bool narrowed = search.Length > 0;
+            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                if (galaxy.GetSystem(summary.SystemId) is not { } system)
+                    continue;
+                var tree = TreeFor(system);
+                var sections = RocksOf(tree);
+                if (!sections.Values.Any(rocks => rocks.Any(r => Matches(NameOf(r.Entity), search))))
+                    continue;
+                if (!SystemRow(summary, narrowed, sections.ContainsKey(RockSection.Threat)))
+                    continue;
+
+                foreach (var section in Enum.GetValues<RockSection>())
+                {
+                    if (!sections.TryGetValue(section, out var all))
+                        continue;
+                    var rocks = narrowed ? all.Where(r => Matches(NameOf(r.Entity), search)).ToList() : all;
+                    if (rocks.Count == 0)
+                        continue;
+                    string title = section switch
+                    {
+                        RockSection.Threat => "Tracked as a threat",
+                        RockSection.Yours => "Where you are",
+                        RockSection.Surveyed => "Surveyed",
+                        _ => "Not surveyed",
+                    };
+                    if (!SectionRow($"rocks-{summary.SystemId}-{section}", title, rocks.Count, true, narrowed, section == RockSection.Threat ? Kit.Danger : null))
+                        continue;
+                    foreach (var rock in rocks)
+                        DisplayRock(tree, rock, section, summary.SystemId);
+                }
+            }
+        }
+
+        private Dictionary<RockSection, List<Rock>> RocksOf(SystemTree tree)
+        {
+            if (tree.Rocks != null && tree.RocksSort == _rockSort)
+                return tree.Rocks;
+            var sections = new Dictionary<RockSection, List<Rock>>();
+            foreach (var e in tree.Nodes.Values)
+            {
+                if (e.Kind != BodyKind.Asteroid)
+                    continue;
+                var survey = e.GetView<GeoSurveyView>();
+                var doom = e.GetView<DoomBodyView>();
+                var section = doom != null ? RockSection.Threat : tree.HoldsOwned.Contains(e.Id) ? RockSection.Yours
+                    : GeoSurveyUi.HasRecon(survey) ? RockSection.Surveyed : RockSection.Unsurveyed;
+                string under = GeoSurveyUi.StageProgressText(survey);
+                string? state = doom != null ? doom.OutcomeText : under.Length > 0 ? "survey " + under : null;
+                if (!sections.TryGetValue(section, out var rocks))
+                    sections[section] = rocks = new List<Rock>();
+                rocks.Add(new Rock(e, e.GetView<OrbitView>()?.SemiMajorAxisM ?? double.MaxValue, (e.GetView<MassVolumeView>()?.RadiusMetres ?? 0) * 2, state));
+            }
+            foreach (var rocks in sections.Values)
+                rocks.Sort((a, b) =>
+                {
+                    int order = _rockSort switch
+                    {
+                        RockSort.Distance => a.DistanceM.CompareTo(b.DistanceM),
+                        RockSort.Size => b.DiameterM.CompareTo(a.DiameterM),
+                        _ => 0,
+                    };
+                    return order != 0 ? order : string.Compare(NameOf(a.Entity), NameOf(b.Entity), StringComparison.CurrentCulture);
+                });
+            tree.Rocks = sections;
+            tree.RocksSort = _rockSort;
+            return sections;
+        }
+
+        private void DisplayRock(SystemTree tree, Rock rock, RockSection section, string systemId)
+        {
+            var e = rock.Entity;
+            _rows++;
+            bool selected = IsSelected(e);
+            if (!selected && !ImGui.IsRectVisible(new Vector2(1f, RowHeight)))
+            {
+                ImGui.Dummy(new Vector2(1f, RowHeight));
+                return;
+            }
+
+            string distance = rock.DistanceM < double.MaxValue ? Stringify.Distance(rock.DistanceM, "#,0.00") : "";
+            string size = rock.DiameterM > 0 ? Stringify.Distance(rock.DiameterM, "#,0.#") : "";
+            var click = Row($"##nav-rock-{systemId}-{e.Id}", 2, Kit.Glyph.Pick, 11f,
+                section == RockSection.Threat ? Kit.Danger : EntityCard.ColourOf(UserOrbitSettings.OrbitBodyType.Asteroid), NameOf(e), BodyInk, selected, null,
+                rock.State ?? (_rockSort == RockSort.Size ? size : distance), section == RockSection.Threat ? Kit.Danger : rock.State != null ? Kit.Accent : null,
+                tree.HoldsTrouble.Contains(e.Id) ? Kit.Danger : null);
+            if (selected)
+                ScrollToSelected(e.Id);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(RockTooltip(tree, rock, distance, size));
+            SelectOrMenu(click, e, systemId);
+        }
+
+        private static string RockTooltip(SystemTree tree, Rock rock, string distance, string size)
+        {
+            var e = rock.Entity;
+            var survey = e.GetView<GeoSurveyView>();
+            var lines = new List<string> { NameOf(e) };
+            if (size.Length > 0 || distance.Length > 0)
+                lines.Add(string.Join(", ", new[] { size.Length > 0 ? size + " across" : "", distance.Length > 0 ? distance + " from its star" : "" }.Where(t => t.Length > 0)));
+            if (e.GetView<DoomBodyView>() is { } doom)
+                lines.Add($"Chance of hitting {doom.TargetName}: {doom.ChanceText}");
+            lines.Add("Survey: " + GeoSurveyUi.Summary(survey));
+            if (GeoSurveyUi.ShowMinerals(survey) && e.GetView<MineralDepositsView>() is { } found && found.Deposits.Count > 0)
+                lines.Add("Minerals: " + string.Join(", ", found.Deposits.OrderByDescending(d => d.Amount).Select(d => d.Name).Distinct().Take(4)));
+            if (tree.Children.TryGetValue(e.Id, out var here))
+                lines.Add("Here: " + string.Join(", ", here.Take(4).Select(id => NameOf(tree.Nodes[id]))) + (here.Count > 4 ? $" and {here.Count - 4} more" : ""));
+            lines.Add("Click to select it and open its details. Right-click for actions.");
+            return string.Join("\n", lines);
+        }
+
+        // ---- Sensor contacts -------------------------------------------------------------------------
+
+        enum ContactSection { Tracked, Hostile, Others, Lost, Colonies }
+
+        private static ContactSection SectionOf(EntitySnapshot e, ContactView contact)
+            => contact.Tracked ? ContactSection.Tracked
+                : contact.IsGhost ? ContactSection.Lost
+                : e.Kind == BodyKind.Colony ? ContactSection.Colonies
+                : e.Relation == OwnerRelation.Hostile ? ContactSection.Hostile
+                : ContactSection.Others;
+
+        /// <summary>What the sensors hold in every system: the contacts you track, hostile ones, the others, those lost, and others' colonies.</summary>
+        private void DisplayContacts(IClientGalaxy galaxy)
+        {
+            string search = _search.Trim();
+            bool narrowed = search.Length > 0;
+            foreach (var summary in galaxy.KnownSystems.OrderBy(s => s.Name))
+            {
+                if (galaxy.GetSystem(summary.SystemId) is not { } system)
+                    continue;
+                var tree = TreeFor(system);
+                var sections = tree.Contacts.Where(c => Matches(NameOf(c.Entity), search)).ToLookup(c => SectionOf(c.Entity, c.Contact));
+                if (sections.Count == 0)
+                    continue;
+                if (!SystemRow(summary, narrowed, sections.Contains(ContactSection.Hostile), startsOpen: true))
+                    continue;
+
+                foreach (var section in Enum.GetValues<ContactSection>())
+                {
+                    int count = sections[section].Count();
+                    if (count == 0)
+                        continue;
+                    string title = section switch
+                    {
+                        ContactSection.Tracked => "Tracked",
+                        ContactSection.Hostile => "Hostile",
+                        ContactSection.Others => "Others in sight",
+                        ContactSection.Lost => "Lost, place predicted",
+                        _ => "Colonies",
+                    };
+                    if (!SectionRow($"contacts-{summary.SystemId}-{section}", title, count, section != ContactSection.Colonies, narrowed,
+                            section == ContactSection.Hostile ? Kit.Danger : null))
+                        continue;
+                    foreach (var (e, contact) in sections[section])
+                        DisplayContact(tree, e, contact, summary.SystemId, system.DateTime);
+                }
+            }
+        }
+
+        private void DisplayContact(SystemTree tree, EntitySnapshot e, ContactView contact, string systemId, DateTime now)
+        {
+            // The most pressing thing about it: that it lights us up, how long it has been gone, that only its bearing is known,
+            // else the body it is at.
+            string? note = contact.PaintingUs ? "painting you"
+                : contact.IsGhost ? SensorContactPanel.Age(now - contact.LastDetection)
+                : !contact.RangeKnown ? "bearing only"
+                : Navigation.ParentOf(e) is { } at && tree.Nodes.TryGetValue(at, out var body) && body.Kind != BodyKind.Star ? "at " + NameOf(body) : null;
+            var colour = e.Relation switch
+            {
+                OwnerRelation.Hostile => Kit.Danger,
+                OwnerRelation.Friendly => Kit.Success,
+                _ => Kit.Muted,
+            };
+            if (contact.IsGhost)
+                colour = Kit.Alpha(colour, 0.5f);
+            var glyph = e.Kind == BodyKind.Unknown ? Kit.Glyph.Scan : EntityCard.GlyphOf(UserOrbitSettings.FromBodyKind(e.Kind));
+            bool selected = IsSelected(e);
+            var click = Row($"##nav-contact-{systemId}-{e.Id}", 2, glyph, 12f, colour, NameOf(e), contact.IsGhost ? Kit.Muted : BodyInk, selected, null,
+                note, contact.PaintingUs ? Kit.Danger : null);
+            if (selected)
+                ScrollToSelected(e.Id);
+            TutorialHighlight.Item("selector-ship", e.Id);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip($"{NameOf(e)} ({e.Relation.ToString().ToLowerInvariant()})\n{string.Join("\n", SensorContactPanel.Lines(contact, now))}\n"
+                    + "Click to select it and open its details. Right-click for actions.");
+            SelectOrMenu(click, e, systemId);
+        }
 
         // ---- Fleets ----------------------------------------------------------------------------------
 
