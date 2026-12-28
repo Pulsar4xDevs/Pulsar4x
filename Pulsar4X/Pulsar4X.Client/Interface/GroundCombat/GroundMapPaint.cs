@@ -163,9 +163,7 @@ internal sealed class GroundMapPaint
     /// <param name="roadM">Half the width that a road is drawn with.</param>
     public Vector3 At(float east, float north, float roadM)
     {
-        float wet = Rounded(_wet, east, north) + 0.08f * (GroundRelief.Noise(east / 26, north / 26, 8) - 0.5f);
-        int own = CellAt(east, north);
-        Vector3 ground = wet > 0.45f ? Water(own, east, north, wet) : Land(own, east, north, wet), colour = ground;
+        Vector3 ground = Ground(east, north), colour = ground;
         var (off, bridge, along) = Road(east, north);
         float wide = bridge ? 1.25f * roadM : roadM, rim = 0.7f * roadM;
         if (off < wide + rim)
@@ -176,6 +174,20 @@ internal sealed class GroundMapPaint
                 colour = Vector3.Lerp(colour, ground, (off - wide - 0.5f * rim) / (0.5f * rim));
         }
         return colour;
+    }
+
+    /// <summary>How wet a place is: water is drawn over <see cref="WaterFrom"/>, so that the shores are smooth curves through the cells.</summary>
+    public float Wetness(float east, float north) => Rounded(_wet, east, north) + 0.08f * (GroundRelief.Noise(east / 26, north / 26, 8) - 0.5f);
+
+    /// <summary>The <see cref="Wetness"/> from which a place is water.</summary>
+    public const float WaterFrom = 0.45f;
+
+    /// <summary>The colour of the ground at a place, without its roads.</summary>
+    public Vector3 Ground(float east, float north)
+    {
+        float wet = Wetness(east, north);
+        int own = CellAt(east, north);
+        return wet > WaterFrom ? Water(own, east, north, wet) : Land(own, east, north, wet);
     }
 
     Vector3 Water(int own, float east, float north, float wet)

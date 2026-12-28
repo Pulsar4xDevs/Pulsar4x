@@ -242,7 +242,10 @@ public class ShipTexturePreviews
         });
     }
 
-    /// <summary>The quickstart colony on the ground of its site (the battle map's there), the whole square of it and close up. It checks nothing.</summary>
+    /// <summary>
+    /// The quickstart colony on the ground of its site (the battle map's there), the whole square of it and close up; and the same colony on a
+    /// site by a river with roads ("-wet"), to see it fitted round them. It checks nothing.
+    /// </summary>
     [Test, Explicit]
     public void WriteColonyGroundSheet()
     {
@@ -253,22 +256,33 @@ public class ShipTexturePreviews
             .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.Blob<Datablobs.ComponentInstancesDB>().AllComponents.Count)!;
         var projected = new Engine.Api.GameProjector(created.Game).ProjectEntity(colony, created.Faction.Id);
         var view = projected.GetView<ColonyLayoutView>()!;
-        var ground = projected.GetView<ColonyGroundView>()!;
-        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
-        TestContext.Out.WriteLine($"{ground.Key}: {patch.Mesh.TriangleCount} triangles, {patch.GroundTriangles} of ground, {patch.WayTriangles} of ways, top {patch.TopM:0.0} m");
-        foreach (var (name, ppm) in new[] { ("whole", 1100 / (2 * patch.GroundHalfM)), ("colony", 1500 / patch.ReachM), ("close", 1500 / patch.SpanM) })
-            Sheet(folder, $"colony-ground-{name}.png", 1800, 1200, r =>
-            {
-                // East to the right and north up the screen, seen from 50 degrees over the ground, lit from the north west.
-                double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
-                var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
-                var at = ColonyPatchRenderer.OnSphere(frame, 0, 0, 0);
-                var renderer = new ColonyPatchRenderer();
-                renderer.Build(patch, frame, 900 - at.X * ppm, 600 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 110, 90), 1);
-                ColonyTextureAtlas.Shared.Wait();
-                renderer.Draw(r);
-                Label(r, 14, 14, $"{name}, {ppm:0.00} px/m", 2);
-            });
+        Write("colony-ground", projected.GetView<ColonyGroundView>()!);
+        Write("colony-ground-wet", ColonyGroundPatchTests.WetSite(Math.Max(view.LengthM, view.WidthM) / 2, 30));
+
+        void Write(string prefix, ColonyGroundView ground)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
+            long buildMs = watch.ElapsedMilliseconds;
+            int cells = view.Lots.Sum(l => l.Cells.Count);
+            int moved = view.Lots.Zip(patch.Layout!.Lots).Sum(p => p.First.Cells.Zip(p.Second.Cells).Count(c => c.First != c.Second));
+            TestContext.Out.WriteLine($"{prefix} {ground.Key}: built in {buildMs} ms, {patch.Mesh.TriangleCount} triangles, {patch.GroundTriangles} of ground, "
+                + $"{patch.WayTriangles} of ways, top {patch.TopM:0.0} m; {moved} of {cells} cells moved, runway at ({patch.Strip?.EastM:0}, {patch.Strip?.NorthM:0}), ways: "
+                + string.Join(", ", patch.Ways.GroupBy(w => w.Kind).Select(g => $"{g.Count()} {g.Key}")));
+            foreach (var (name, ppm) in new[] { ("whole", 1100 / (2 * patch.GroundHalfM)), ("colony", 1500 / patch.ReachM), ("close", 1500 / patch.SpanM) })
+                Sheet(folder, $"{prefix}-{name}.png", 1800, 1200, r =>
+                {
+                    // East to the right and north up the screen, seen from 50 degrees over the ground, lit from the north west.
+                    double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+                    var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
+                    var at = ColonyPatchRenderer.OnSphere(frame, 0, 0, 0);
+                    var renderer = new ColonyPatchRenderer();
+                    renderer.Build(patch, frame, 900 - at.X * ppm, 600 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 110, 90), 1);
+                    ColonyTextureAtlas.Shared.Wait();
+                    renderer.Draw(r);
+                    Label(r, 14, 14, $"{prefix}-{name}, {ppm:0.00} px/m", 2);
+                });
+        }
     }
 
     /// <summary>ADA-410: stock designs with their armour taken off, plain, in liveries, close up and beside themselves armoured.</summary>
