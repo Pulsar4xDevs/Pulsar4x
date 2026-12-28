@@ -22,6 +22,7 @@ import * as ground from './modules/ground.js';
 import * as astrogation from './modules/astrogation.js';
 import * as uxTools from './modules/ux-tools.js';
 import * as systemMap3d from './modules/system-map-3d.js';
+import * as combatTactical from './modules/combat-tactical.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -327,6 +328,8 @@ const designers = new Designers($('designers'), {
 // Defence, ground forces, diplomacy, the galaxy map and navigator: windows of their own, opened from the map's tool row.
 const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => state.session?.FactionId, currentSystem: () => map.systemId };
 for (const module of [combat, ground, diplomacy, galaxyMap, astrogation]) module.install(windowContext);
+// Fire-control summary, combat timeline, fleet quick orders and ground units with orbital support (combat-tactical.js).
+combatTactical.install(windowContext);
 // The command palette (Ctrl+K), theme and text size, officer comms and the map ruler.
 uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open() });
 // The 2D | 3D switch of the system map.

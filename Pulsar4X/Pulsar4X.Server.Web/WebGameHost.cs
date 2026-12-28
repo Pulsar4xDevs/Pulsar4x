@@ -154,6 +154,9 @@ public sealed class WebGameHost : IDisposable
                 return;
             case "/api/local-join" when HttpMethods.IsPost(http.Request.Method): await LocalJoin(http).ConfigureAwait(false); return;
             case "/api/newcomer" when _newcomers && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
+            // Quick fleet orders (CombatAndStandingOrdersView): no game state is read, the commands go back over the player's socket.
+            case "/api/quick-orders" when HttpMethods.IsGet(http.Request.Method): await Json(http, CombatAndStandingOrdersView.Templates).ConfigureAwait(false); return;
+            case "/api/quick-orders/plan" when HttpMethods.IsPost(http.Request.Method): await PlanQuickOrder(http).ConfigureAwait(false); return;
         }
         if ((HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
             && Assets.TryGetValue(path == "/" ? "/index.html" : path, out var asset))
@@ -233,6 +236,21 @@ public sealed class WebGameHost : IDisposable
         }
         await Json(http, new LocalJoinTicket(_tickets.Issue(request.FactionId))).ConfigureAwait(false);
         Log?.Invoke($"browser UI: a browser on this machine joins faction {request.FactionId} without a token");
+    }
+
+    private async Task PlanQuickOrder(HttpContext http)
+    {
+        if (!IsOwnOrigin(http.Request) || !http.Request.HasJsonContentType())
+        {
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+        if (await Read<QuickOrderRequest>(http).ConfigureAwait(false) is not { } request)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        await Json(http, CombatAndStandingOrdersView.Plan(request)).ConfigureAwait(false);
     }
 
     /// <summary>How long after one newcomer the next may come: each takes a faction slot for good.</summary>
