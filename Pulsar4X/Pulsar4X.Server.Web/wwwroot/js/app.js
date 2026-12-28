@@ -25,6 +25,7 @@ import * as systemMap3d from './modules/system-map-3d.js';
 import * as combatTactical from './modules/combat-tactical.js';
 import * as logistics from './modules/logistics-refit.js';
 import * as multiplayerHud from './modules/multiplayer-hud.js';
+import * as adminDrawer from './modules/admin-drawer.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -53,7 +54,8 @@ function say(text, bad = false) {
 // ---- Joining ----
 
 let hud = null;   // the multiplayer HUD, installed with the windows below
-const wire = new Wire({ onEvent, onClose: onLost, onMp: frame => hud?.receive(frame) });
+let admin = null;   // the Host / Admin drawer (admin-drawer.js)
+const wire = new Wire({ onEvent, onClose: onLost, onMp: frame => { hud?.receive(frame); admin?.receive(frame); } });
 
 async function loadLobby() {
   const response = await fetch('/api/lobby');
@@ -184,6 +186,7 @@ async function reconnect(insist = false) {
 function leave(message) {
   clearTimeout(retry);
   hud?.left();
+  admin?.left();
   state.seat = null;
   state.session = null;
   sessionStorage.removeItem(SEAT);
@@ -343,6 +346,7 @@ uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open(
 // The 2D | 3D switch of the system map.
 systemMap3d.install({ map, galaxy });
 hud = multiplayerHud.install({ ...windowContext, setTab });
+admin = adminDrawer.install();
 
 // ---- The clock bar ----
 
