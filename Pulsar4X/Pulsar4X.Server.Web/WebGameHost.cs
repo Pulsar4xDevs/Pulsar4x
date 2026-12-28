@@ -42,6 +42,7 @@ public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, Da
 /// <item><c>POST /api/local-join</c>: a one-time join ticket, only with <c>localJoin</c> on and only from this machine.</item>
 /// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, only with <c>newcomers</c> on.</item>
 /// <item><c>GET /api/mp/players</c>, <c>GET</c>/<c>POST /api/mp/chat</c>: the multiplayer HUD (<see cref="MultiplayerChatHub"/>).</item>
+/// <item><c>/api/admin/...</c>: the Host / Admin drawer (<see cref="AdminAndSaveView"/>).</item>
 /// <item><c>GET /ws</c>: the game connection, one JSON <see cref="WireFrame"/> per message.</item>
 /// </list>
 /// Plain HTTP: behind a TLS proxy when it leaves the machine or a trusted network. See docs/design/browser-ui.md.
@@ -62,9 +63,13 @@ public sealed class WebGameHost : IDisposable
     private readonly WebApplication _app;
     private readonly List<OpenSocket> _open = new();
     private readonly MultiplayerChatHub _chat;
+    private readonly AdminAndSaveView _admin;
 
     /// <summary>The browser players' chat and the session HUD's player list.</summary>
     public MultiplayerChatHub Chat => _chat;
+
+    /// <summary>Where the Host / Admin drawer keeps named snapshots of the game. Null: it keeps none.</summary>
+    public SnapshotStore? Snapshots { get; init; }
 
     /// <summary>How long a join code handed out by the host (<see cref="IssueJoinTicket"/>) lasts: long enough to send to someone.</summary>
     public static readonly TimeSpan HostTicketLifetime = TimeSpan.FromMinutes(15);
@@ -83,6 +88,7 @@ public sealed class WebGameHost : IDisposable
         (_host, _server, _tokens, _localJoin, _newcomers) = (host, server, tokens, localJoin, newcomers);
         Bind = bind;
         _chat = new MultiplayerChatHub(host.GetLobby);
+        _admin = new AdminAndSaveView(server, host.GetLobby, _chat, IssueJoinTicket, () => Snapshots);
 
         // The empty builder reads no appsettings or environment, so nothing outside the arguments changes what is served or where.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -160,6 +166,8 @@ public sealed class WebGameHost : IDisposable
                 return;
             case "/api/local-join" when HttpMethods.IsPost(http.Request.Method): await LocalJoin(http).ConfigureAwait(false); return;
             case "/api/mp/players" or "/api/mp/chat": await MultiplayerHttp.Handle(http, _chat, IsOwnOrigin(http.Request)).ConfigureAwait(false); return;
+            // The Host / Admin drawer (AdminAndSaveView.cs): the host's browser only may act; anyone may read the status.
+            case not null when path.StartsWith("/api/admin/", StringComparison.Ordinal): await _admin.Handle(http, IsOwnOrigin(http.Request)).ConfigureAwait(false); return;
             case "/api/newcomer" when _newcomers && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
             // Quick fleet orders (CombatAndStandingOrdersView): no game state is read, the commands go back over the player's socket.
             case "/api/quick-orders" when HttpMethods.IsGet(http.Request.Method): await Json(http, CombatAndStandingOrdersView.Templates).ConfigureAwait(false); return;
