@@ -224,14 +224,15 @@ namespace Pulsar4X.Orbits
             //Stale InstanceProcessor is normal, eg we might be adjusting the orbit, or already have adjusted the orbit.
             if(!entity.TryGetDataBlob<PositionDB>(out var posDB))
                 return;
-            var parent = posDB.Parent;
-            if(parent == null) throw new NullReferenceException("parent cannot be null");
 
             // Guard: verify entity is actually near the SOI boundary.
             // If an EnterSOIProcessor fired first and changed the orbit, this interrupt is stale.
+            // So is one for a ship that has left its orbit since (a warp has no orbit and no parent).
             if (!entity.TryGetDataBlob<OrbitDB>(out OrbitDB? oldOrbit))
                 return;
-            
+            var parent = posDB.Parent;
+            if(parent == null) throw new NullReferenceException("parent cannot be null");
+
             var shipRelPos = oldOrbit.GetPosition(atDateTime);
             var soiRadius = parent.GetSOI_m();
             // Still clearly inside: an earlier orbit left this interrupt behind.
