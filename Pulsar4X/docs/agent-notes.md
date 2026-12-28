@@ -259,7 +259,7 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 
 ### A ground-attack missile misses its colony by 26 m
 
-2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found.
+2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found. (Fixed 2026-12-28, job ada-devbranch-full-tests. Bisected to 360022a55, the Colony Admin change: it seats fewer starting civilians, so the start geometry changes. The terminal reserve had the miss at 0.45 m, then the fall sped the missile 55 m/s past its brake-to speed. It braked again on the last tick before the air, and a brake tick accepts up to `CorrectAboveM` (150 m). Once its brake is done (`MissileGuidanceDB.BrakeDone`) it no longer brakes again; 2 m now.)
 
 ### The reference hauler's dry mass is 37 kg off the starting Miner (fixed)
 
@@ -645,6 +645,8 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
 
 2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.
+
+2026-12-28, job ada-devbranch-full-tests, read further. The four noses are measured on different layouts. With Cut45 or Blunt 0.5 the CIWS (straddle, 33.0 to 39.2 m) and the sensor (36 to 37 m) stand forward of the bridge well (inside, to 32.48 m). With Rounded 0.5 or 2.0 both move back beside the bridge (CIWS 28.4 to 31.5, sensor 29.5 to 30.4), likely the firing cone clearance of e584cd857, so the hull ends just past the bridge. The rounded cap then reaches only 0.51 m past the bridge at fineness 0.5, but 22.6 m at 2.0; `HullContour.Cap.Fit` clips it ("no hull in front of a held slot"). So the test needs a decision. Should a rounded nose push the fore gun aft? Or should the test measure the cap's own length (`Cap.A`) on one layout? Not changed.
 
 ### Two UI tests only pass if an earlier test made a game on their thread
 
