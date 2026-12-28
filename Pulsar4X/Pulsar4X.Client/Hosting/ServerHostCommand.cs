@@ -37,7 +37,9 @@ public static class ServerHostCommand
     /// default: 75% / 60 s / 1 h for a new game, None for a legacy save); <c>--slots</c> only when the player narrowed
     /// them, <c>--require-mod-hash</c> when asked; <c>--autosave</c> / <c>--no-autosave</c>,
     /// <c>--autosave-interval-days</c>, <c>--autosave-count</c> and <c>--autosave-dir</c> when the host
-    /// set them (omitting them keeps the save's settings).</summary>
+    /// set them (omitting them keeps the save's settings); <c>--web-port</c>, <c>--web-bind</c> and <c>--web-newcomers</c> when the
+    /// browser UI is on; the time-rule flags of <see cref="HostTimeRules.ToArguments"/> when the host chose rules (omitting them
+    /// keeps the save's).</summary>
     public static IReadOnlyList<string> BuildArguments(HostLaunch launch)
     {
         var s = launch.Settings;
@@ -94,6 +96,17 @@ public static class ServerHostCommand
             args.Add("--autosave-dir");
             args.Add(s.AutosaveDir.Trim());
         }
+        if (s.WebEnabled)
+        {
+            args.Add("--web-port");
+            args.Add(s.WebPort.ToString(CultureInfo.InvariantCulture));
+            args.Add("--web-bind");
+            args.Add(s.WebBind.Trim());
+            if (s.WebNewcomers)
+                args.Add("--web-newcomers");
+        }
+        if (s.TimeRules is { } rules)
+            args.AddRange(rules.ToArguments());
         return args;
     }
 

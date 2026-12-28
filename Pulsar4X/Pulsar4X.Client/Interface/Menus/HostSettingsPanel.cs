@@ -5,7 +5,8 @@ using Pulsar4X.Client.Hosting;
 
 namespace Pulsar4X.Client.Interface.Menus;
 
-/// <summary>The "Host multiplayer" settings: port, bind, slots, auto-join. Shared by New Game and Host a Save.</summary>
+/// <summary>The "Host multiplayer" settings: port, bind, slots, auto-join, SM consent, the browser UI and the time rules.
+/// Shared by New Game and Host a Save.</summary>
 internal static class HostSettingsPanel
 {
     /// <summary>Draws the fields; returns the problems with them now (empty when they can be used).</summary>
@@ -48,6 +49,22 @@ internal static class HostSettingsPanel
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("When nobody else is connected, wait this long (1h, 30m, 5s, or 0) before approving SM.\n0 = no wait (passes at once if only you are connected). Up to 7 days.");
         }
+
+        ImGui.Separator();
+        ImGui.Checkbox("Serve the browser UI (play in a web browser)", ref draft.Web.Enabled);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Players can also join from a web browser, with their faction's token or a join code from the console.\nYou can start, stop and restart it later from the Host Console.");
+        if (draft.Web.Enabled)
+            WebSettingsPanel.Draw(draft.Web);
+
+        ImGui.Separator();
+        ImGui.Checkbox(allowKeepSaveSm ? "Change the save's time rules" : "Choose the time rules", ref draft.TimeRulesOverride);
+        if (ImGui.IsItemHovered())
+            PlainText.Tooltip(allowKeepSaveSm
+                ? "Leave this off to keep the clock mode and halt rules saved with the game.\nYou can change them later from the Host Console too."
+                : "Leave this off for the host-controlled clock with the usual halt rules.\nYou can change them later from the Host Console too.");
+        if (draft.TimeRulesOverride)
+            TimeRulesPanel.Draw(draft.Time);
 
         if (allowKeepSaveSm)
         {

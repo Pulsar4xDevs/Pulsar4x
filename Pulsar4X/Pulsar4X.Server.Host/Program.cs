@@ -23,7 +23,7 @@ public static class Program
         + "[--tokens <file>=server-tokens.json] [--slots 3,5 (default: every human faction)] [--seed N=12345] [--require-mod-hash]\n"
         + "       [--player \"Name:body-id\" ...] extra human factions, each on its own body (e.g. --player \"Mars Corp:mars\")\n"
         + "       [--player-species species-human] [--player-colony colony-early-earth] [--player-system system-sol] [--player-funds N=1000000] [--no-guest-pause|--guest-pause] [--max-pause-minutes N (0 = no limit)] [--halt-trigger any|majority|host] [--halt-response pause|slowdown] [--slowdown-factor 0.05] [--slowdown-seconds 120]\n"
-        + "       [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
+        + "       [--no-chunks: switch off the scheduled chunks a save has] [--chunk-days N --chunk-at HH:mm [--chunk-zone ID=UTC] [--chunk-on-event ignore|PauseUntilReadyOrTimeout|slow] [--chunk-catch-up RunAll|RunOne|Skip] [--chunk-max-catch-up N] [--chunk-early-when-locked]]\n"
         + "       [--realtime-rate N (0 = off)] the persistent clock: N game seconds pass each real second and no player can stop it, the host's included (saved with the game)\n"
         + "       [--newcomer \"Name\" ...] found a new player's faction in a free system, further from the others the more advanced they are [--newcomer-jumps 3-10] [--newcomer-points-per-jump 25] [--max-players 16]\n"
         + "       [--admin-file <path> [--admin-port N=0 (OS picks)]] host console channel on 127.0.0.1; port and a per-run token are written to <path> (owner-only), never printed\n"
@@ -31,10 +31,17 @@ public static class Program
         + "       [--save-path <file> (default: the --save file)] [--no-save-on-stop]  the game is saved there on Ctrl+C, SIGTERM and the admin Shutdown\n"
         + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file\n"
         + "       [--web-port N (0 = OS picks)] serve the browser UI at http://<this machine>:N/ [--web-bind <ip>=127.0.0.1] [--web-local-join: a browser on this machine joins without a token] [--web-newcomers: a visitor may found a faction, as --newcomer does]\n"
+        + "       with --admin-file the host console can start, stop and restart the browser UI later, with or without --web-port\n"
         + "       --web-demo: a local try-out in the browser: the three-player Early Start (unless --scenario or --save says otherwise) with --web-port 8080 --web-local-join --web-newcomers, all on 127.0.0.1, tokens kept in memory";
 
     const string DemoScenario = "Pulsar4x.Scenario.EarlyTechMultiplayer3";
     const int DemoWebPort = 8080;
+
+    /// <summary>The browser UI's port when the console starts it without one having been given.</summary>
+    public const int DefaultWebPort = 8080;
+
+    /// <summary>The server's recent output, which the host console shows.</summary>
+    static readonly RecentLog Recent = new();
 
     public static int Main(string[] args)
     {
@@ -58,7 +65,7 @@ public static class Program
         int? slowSeconds = null;
         int? chunkDays = null; string? chunkAt = null, chunkZone = null;
         ChunkEventBehaviour? chunkOnEvent = null; ChunkCatchUp? chunkCatchUp = null;
-        int? chunkMaxCatchUp = null; bool chunkEarly = false;   // null keeps what the game (or its save) says
+        int? chunkMaxCatchUp = null; bool chunkEarly = false, noChunks = false;   // null keeps what the game (or its save) says
         var extraPlayers = new System.Collections.Generic.List<(string Name, string Body)>();
         string pSpecies = "species-human", pColony = "colony-early-earth", pSystem = "system-sol";
         int pFunds = 1_000_000;
@@ -99,6 +106,7 @@ public static class Program
                     case "--halt-response": haltResponse = Enum.Parse<HaltResponse>(Next(), ignoreCase: true); break;
                     case "--slowdown-factor": slowFactor = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture); break;
                     case "--slowdown-seconds": slowSeconds = int.Parse(Next()); break;
+                    case "--no-chunks": noChunks = true; break;
                     case "--chunk-days": chunkDays = int.Parse(Next()); break;
                     case "--chunk-at": chunkAt = Next(); break;
                     case "--chunk-zone": chunkZone = Next(); break;
@@ -151,6 +159,7 @@ public static class Program
             if (webLocalJoin && webPort == null) throw new ArgumentException("--web-local-join needs --web-port");
             if (webLocalJoin && !IPAddress.IsLoopback(webAddress)) throw new ArgumentException("--web-local-join is only for --web-bind 127.0.0.1");
             if (webNewcomers && webPort == null) throw new ArgumentException("--web-newcomers needs --web-port");
+            if (noChunks && (chunkDays != null || chunkAt != null)) throw new ArgumentException("--no-chunks cannot be combined with --chunk-days or --chunk-at");
             if ((scenario == null) == (save == null)) throw new ArgumentException("give exactly one of --scenario or --save");
             if (autosaveOn == false && (autosaveDays != null || autosaveCount != null))
                 throw new ArgumentException("--no-autosave cannot be combined with --autosave-interval-days or --autosave-count");
@@ -227,6 +236,11 @@ public static class Program
             if (p2.Validate() is { } bad) { Err("slowdown options: " + bad); return 2; }
             game.TimePolicy = p2;
         }
+        // The clock mode first (persistent clock, chunks or neither), so the checks below see the policy it ends with.
+        if (realtimeRate is { } rate)
+            game.TimePolicy = game.TimePolicy with { RealtimeRate = rate == 0 ? null : rate };
+        if (noChunks)
+            game.TimePolicy = game.TimePolicy with { Chunks = null };
         if (chunkDays is not null || chunkAt is not null)
         {
             var schedule = new ChunkSchedule
@@ -249,8 +263,6 @@ public static class Program
             if (policy.Validate() is { } why) { Err("--max-pause-minutes: " + why); return 2; }
             game.TimePolicy = policy;
         }
-        if (realtimeRate is { } rate)
-            game.TimePolicy = game.TimePolicy with { RealtimeRate = rate == 0 ? null : rate };
         if (game.TimePolicy.Validate() is { } policyProblem)
         {
             Err("time policy: " + policyProblem);
@@ -303,26 +315,11 @@ public static class Program
         host.Start();
         Out($"listening on {bind}:{host.Port}. Ctrl+C to stop.");
 
-        WebGameHost? web = null;
-        if (webPort is { } wp)
-        {
-            var webAddress = IPAddress.Parse(webBind);
-            try
-            {
-                web = new WebGameHost(host, server, tokens, webAddress, wp, webLocalJoin, webNewcomers);
-                web.Start();
-            }
-            catch (IOException e)
-            {
-                Err($"could not start the browser UI on {webBind}:{wp}: {e.Message}");
-                web?.Dispose();
-                return 2;
-            }
-            bool local = IPAddress.IsLoopback(webAddress);
-            Out($"browser UI: http://{(local || webAddress.Equals(IPAddress.Any) ? "localhost" : webBind)}:{web.Port}/  "
-                + (webLocalJoin ? "(a browser on this machine joins without a token)" : "(join with a faction's token)"));
-            if (!local) Out("the browser UI is plain HTTP: keep it on a trusted network, or put a VPN or a TLS proxy in front of it");
-        }
+        // The browser UI. Without --web-port it is not started, but the host console may start it later (see --admin-file).
+        using var web = new WebServerController(host, server, tokens,
+            new AdminWebSettings(webPort ?? DefaultWebPort, webBind, webNewcomers, webLocalJoin), Recent, (line, error) => { if (error) Err(line); else Out(line); });
+        if (webPort != null && !web.Start().Success)
+            return 2;   // the reason is in the log already
 
         // Stopping the server saves the game (Ctrl+C, SIGTERM, admin Shutdown), to --save-path or over the --save file.
         var saver = new HostedGameSaver(game, savePath ?? save);
@@ -357,7 +354,15 @@ public static class Program
                 admin = new AdminControlHost(server, host.GetLobby, adminPort)
                 {
                     SaveHandler = p => saver.Save(p),
-                    NewcomerHandler = name => { var (id, _, refusal) = host.AddNewcomer(name); return (id, refusal); },
+                    NewcomerHandler = name =>
+                    {
+                        var (id, _, refusal) = host.AddNewcomer(name);
+                        Out(id is { } founded ? $"the host console founded newcomer faction {founded}" : $"the host console's newcomer was refused: {refusal}");
+                        return (id, refusal);
+                    },
+                    WebStatusHandler = web.Status,
+                    WebControlHandler = web.Control,
+                    JoinTicketHandler = web.JoinTicket,
                     // Save first; exit only when that worked (the console can still kill the process if it must).
                     ShutdownHandler = () =>
                     {
@@ -373,7 +378,6 @@ public static class Program
             {
                 Err("could not start the admin channel: " + e.Message);
                 admin?.Dispose();
-                web?.Dispose();
                 host.Dispose();
                 return 2;
             }
@@ -405,7 +409,7 @@ public static class Program
         Thread.Sleep(100);   // let the admin Shutdown reply reach the console
         admin?.Dispose();
         host.Dispose();   // closes every client, browsers included, so the web host has nobody left to wait for
-        web?.Dispose();
+        web.Dispose();
         if (adminFile != null) { try { File.Delete(adminFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
         Out("stopped.");
         finished.Set();
@@ -416,6 +420,6 @@ public static class Program
 
     // Console output that cannot kill the server: when the launching client dies, its end of a redirected stdout/stderr
     // pipe closes and further writes throw. The game keeps running regardless.
-    static void Out(string line) { try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
-    static void Err(string line) { try { Console.Error.WriteLine(line); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
+    static void Out(string line) { Recent.Add(line); try { Console.Out.WriteLine(line); Console.Out.Flush(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
+    static void Err(string line) { Recent.Add(line, isError: true); try { Console.Error.WriteLine(line); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } }
 }

@@ -30,6 +30,9 @@ public sealed record LocalJoinTicket(string Ticket);
 public sealed record NewcomerRequest(string Name);
 public sealed record NewcomerSeat(int? FactionId, string? Token, string? Refusal);
 
+/// <summary>An open browser connection: the faction and name its connect asked for (null before it asked), and when it opened.</summary>
+public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, DateTime ConnectedUtc);
+
 /// <summary>
 /// The browser bridge: serves the browser UI over HTTP and carries its WebSocket into a <see cref="NetworkGameHost"/>, which binds
 /// it to a session by the faction's token exactly as it does a TCP client. There is no second auth or visibility path here.
@@ -56,6 +59,14 @@ public sealed class WebGameHost : IDisposable
     private DateTime _nextNewcomer;
     private readonly JoinTickets _tickets = new(TimeProvider.System);
     private readonly WebApplication _app;
+    private readonly List<OpenSocket> _open = new();
+
+    /// <summary>How long a join code handed out by the host (<see cref="IssueJoinTicket"/>) lasts: long enough to send to someone.</summary>
+    public static readonly TimeSpan HostTicketLifetime = TimeSpan.FromMinutes(15);
+
+    /// <summary>One line for the server's log: a browser came or went, a join code or a newcomer's faction was given out or refused.
+    /// Never a token or a ticket. Raised on the request's thread.</summary>
+    public event Action<string>? Log;
 
     /// <param name="localJoin">Let a browser on this machine join any slot without its token. Needs a loopback <paramref name="bind"/>.</param>
     /// <param name="newcomers">Let any visitor found a faction, up to the server's player limit.</param>
@@ -65,6 +76,7 @@ public sealed class WebGameHost : IDisposable
         if (localJoin && !IPAddress.IsLoopback(bind))
             throw new ArgumentException("Joining without a token is only for a server bound to this machine (127.0.0.1).");
         (_host, _server, _tokens, _localJoin, _newcomers) = (host, server, tokens, localJoin, newcomers);
+        Bind = bind;
 
         // The empty builder reads no appsettings or environment, so nothing outside the arguments changes what is served or where.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -83,6 +95,23 @@ public sealed class WebGameHost : IDisposable
     }
 
     public int Port { get; private set; }
+    public IPAddress Bind { get; }
+
+    /// <summary>The browsers connected now, oldest first.</summary>
+    public IReadOnlyList<WebBrowserConnection> Connections
+    {
+        get { lock (_open) return _open.Select(o => new WebBrowserConnection(o.FactionId, o.PlayerName, o.ConnectedUtc)).ToList(); }
+    }
+
+    /// <summary>A one-time join code for a player slot, for the host to hand to a browser player: typed in place of the faction's
+    /// token, it works once, within <see cref="HostTicketLifetime"/>. Null when the faction is not a slot of this game.</summary>
+    public (string Ticket, DateTime ExpiresUtc)? IssueJoinTicket(int factionId)
+    {
+        if (_host.GetLobby().Slots.All(s => s.FactionId != factionId)) return null;
+        var ticket = _tickets.Issue(factionId, HostTicketLifetime);
+        Log?.Invoke($"browser UI: the host made a join code for faction {factionId}");
+        return (ticket, DateTime.UtcNow + HostTicketLifetime);
+    }
 
     /// <summary>Starts listening. Throws <see cref="IOException"/> when the port is taken.</summary>
     public void Start()
@@ -91,8 +120,15 @@ public sealed class WebGameHost : IDisposable
         Port = new Uri(_app.Urls.First()).Port;
     }
 
+    /// <summary>Stops listening and drops every browser (they come back by themselves when it is started again).</summary>
     public void Dispose()
     {
+        OpenSocket[] open;
+        lock (_open) open = _open.ToArray();
+        foreach (var o in open)
+        {
+            try { o.Socket.Abort(); } catch (ObjectDisposedException) { }
+        }
         using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try { _app.StopAsync(soon.Token).GetAwaiter().GetResult(); }
         catch (OperationCanceledException) { }
@@ -136,19 +172,44 @@ public sealed class WebGameHost : IDisposable
         // Browsers let any page open a socket to any address, and say which page it was: only ours may.
         if (!IsOwnOrigin(http.Request)) { http.Response.StatusCode = StatusCodes.Status403Forbidden; return; }
         var socket = await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-        await _host.ServeAsync(new WebSocketWireChannel(socket, OnConnect)).ConfigureAwait(false);
+        var open = new OpenSocket(socket, DateTime.UtcNow);
+        lock (_open) _open.Add(open);
+        string from = http.Connection.RemoteIpAddress?.ToString() ?? "an unknown address";
+        Log?.Invoke($"browser UI: a browser connected from {from}");
+        try
+        {
+            await _host.ServeAsync(new WebSocketWireChannel(socket, frame => OnConnect(frame, open))).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_open) _open.Remove(open);
+            Log?.Invoke($"browser UI: a browser from {from} left" + (open.FactionId is { } id ? $" (faction {id})" : ""));
+        }
+    }
+
+    private sealed class OpenSocket
+    {
+        public OpenSocket(System.Net.WebSockets.WebSocket socket, DateTime connectedUtc) => (Socket, ConnectedUtc) = (socket, connectedUtc);
+        public System.Net.WebSockets.WebSocket Socket { get; }
+        public DateTime ConnectedUtc { get; }
+        public int? FactionId { get; set; }
+        public string? PlayerName { get; set; }
     }
 
     /// <summary>
     /// The browser's connect request as the game server takes it: a join ticket becomes the faction's token, and the mod hash is
     /// this server's own, because the browser holds no mods (it draws what this server sends).
     /// </summary>
-    private WireFrame OnConnect(WireFrame frame)
+    private WireFrame OnConnect(WireFrame frame, OpenSocket open)
     {
         ConnectRequest? request;
         try { request = frame.Body is { } body ? WireJson.Deserialize<ConnectRequest>(body) : null; }
         catch (JsonException) { request = null; }
         if (request == null) return frame;   // refused by the game server, as any malformed connect is
+
+        lock (_open) { open.FactionId = request.FactionId; open.PlayerName = NetworkGameHost.CleanPlayerName(request.PlayerName); }
+        Log?.Invoke($"browser UI: a browser asks to play faction {request.FactionId?.ToString() ?? "(none)"}"
+            + (open.PlayerName is { } who ? $" as {who}" : ""));
 
         if (request.Credential is { } c && c.StartsWith(JoinTickets.Prefix, StringComparison.Ordinal))
             request = request with { Credential = request.FactionId is { } id && _tickets.Redeem(c, id) ? _tokens.GetOrCreate(id) : null };
@@ -171,6 +232,7 @@ public sealed class WebGameHost : IDisposable
             return;
         }
         await Json(http, new LocalJoinTicket(_tickets.Issue(request.FactionId))).ConfigureAwait(false);
+        Log?.Invoke($"browser UI: a browser on this machine joins faction {request.FactionId} without a token");
     }
 
     /// <summary>How long after one newcomer the next may come: each takes a faction slot for good.</summary>
@@ -199,6 +261,9 @@ public sealed class WebGameHost : IDisposable
                 if (id != null) _nextNewcomer = DateTime.UtcNow + NewcomerInterval;
             }
         }
+        Log?.Invoke(seat.FactionId is { } founded
+            ? $"browser UI: a newcomer founded faction {founded}"
+            : $"browser UI: a newcomer was turned away: {seat.Refusal}");
         await Json(http, seat).ConfigureAwait(false);
     }
 

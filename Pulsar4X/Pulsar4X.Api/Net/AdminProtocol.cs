@@ -32,6 +32,9 @@ public static class AdminOp
     public const string SmSnapshot = "admin.smSnapshot";       // (no body) -> AdminSmSnapshotInfo (in SM only; builds a fresh full-visibility snapshot)
     public const string SmSnapshotChunk = "admin.smSnapshotChunk"; // AdminSmSnapshotChunkRequest -> AdminSmSnapshotChunk
     public const string SmEdit = "admin.smEdit";               // AdminSmEdit -> AdminSmEditResult (Edit session only, clock held)
+    public const string WebStatus = "admin.webStatus";         // (no body) -> AdminWebStatus (the browser UI and the server's recent log)
+    public const string WebControl = "admin.webControl";       // AdminWebControlRequest -> AdminResult (start, stop or restart the browser UI)
+    public const string JoinTicket = "admin.joinTicket";       // AdminJoinTicketRequest -> AdminJoinTicketResult (needs the browser UI running)
 }
 
 public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion)
@@ -60,6 +63,58 @@ public sealed record AdminNewcomerRequest(string Name);
 
 /// <summary>Where it was founded is not said: the console's player may be a rival.</summary>
 public sealed record AdminNewcomerResult(bool Success, string? Reason, int? FactionId);
+
+/// <summary>Where the server's browser UI (its web host) stands.</summary>
+public enum AdminWebState
+{
+    Stopped = 0,
+    Starting = 1,
+    Running = 2,
+    /// <summary>The last start failed (the port taken, a bad address): see <see cref="AdminWebStatus.Error"/>. Nothing is listening.</summary>
+    Error = 3,
+}
+
+/// <summary>What the browser UI is started with: <c>--web-port</c>, <c>--web-bind</c>, <c>--web-newcomers</c>, <c>--web-local-join</c>.</summary>
+public sealed record AdminWebSettings(int Port, string Bind, bool Newcomers, bool LocalJoin = false);
+
+/// <summary>An open browser connection, and the faction its connect asked for (null before it asked). A connect the game server
+/// refused is still listed until the browser closes it, which the browser UI does at once.</summary>
+public sealed record AdminWebSession(int? FactionId, string? PlayerName, DateTime ConnectedUtc);
+
+/// <summary>A line of the server's own output (what it writes to its log), numbered from 1 in the order written. <see cref="IsError"/>: written to stderr.</summary>
+public sealed record AdminLogLine(long Seq, DateTime Utc, string Text, bool IsError = false);
+
+/// <param name="Settings">What it runs with, or will start with next.</param>
+/// <param name="BoundPort">The port it listens on while running (differs from Settings.Port when that is 0).</param>
+/// <param name="Log">The server's most recent output lines, oldest first (not only the browser UI's).</param>
+public sealed record AdminWebStatus(
+    AdminWebState State,
+    AdminWebSettings Settings,
+    int? BoundPort,
+    string? Error,
+    IReadOnlyList<AdminWebSession> Browsers,
+    IReadOnlyList<AdminLogLine> Log);
+
+public enum AdminWebAction { Start = 0, Stop = 1, Restart = 2 }
+
+/// <summary>Null <see cref="Settings"/> keeps the current ones. Stop ignores them.</summary>
+public sealed record AdminWebControlRequest(AdminWebAction Action, AdminWebSettings? Settings = null);
+
+public sealed record AdminJoinTicketRequest(int FactionId);
+
+/// <summary>A one-time join code for one faction: typed into the browser's token field in place of the token, it works once,
+/// until <see cref="ExpiresUtc"/>. The faction's token itself is never shown.</summary>
+public sealed record AdminJoinTicketResult(bool Success, string? Reason, string? Ticket = null, DateTime? ExpiresUtc = null,
+    bool TimedOut = false, bool ConnectionLost = false)
+{
+    // A ticket is as good as a token while it lasts: never print it.
+    private bool PrintMembers(System.Text.StringBuilder b)
+    {
+        b.Append("Success = ").Append(Success).Append(", Reason = ").Append(Reason).Append(", Ticket = ").Append(Ticket == null ? "null" : "***")
+         .Append(", ExpiresUtc = ").Append(ExpiresUtc).Append(", TimedOut = ").Append(TimedOut).Append(", ConnectionLost = ").Append(ConnectionLost);
+        return true;
+    }
+}
 
 /// <summary>Where the host's SM access stands.</summary>
 public enum SmAccessState

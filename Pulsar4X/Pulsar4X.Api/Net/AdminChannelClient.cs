@@ -81,6 +81,31 @@ public sealed class AdminChannelClient : IDisposable
     public async Task<AdminNewcomerResult?> AddNewcomerAsync(string name)
         => (await CallAsync<AdminNewcomerResult>(AdminOp.AddNewcomer, new AdminNewcomerRequest(name), SaveTimeout).ConfigureAwait(false)).Value;
 
+    public Task<AdminWebStatus?> GetWebStatusAsync() => RequestAsync<AdminWebStatus>(AdminOp.WebStatus, null);
+
+    /// <summary>Starting the browser UI binds a port and may wait for its old connections to close: allow it longer than a status read.</summary>
+    public async Task<AdminResult?> ControlWebAsync(AdminWebControlRequest request)
+    {
+        var r = await CallAsync<AdminResult>(AdminOp.WebControl, request, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminResult(false, "No reply from the server in time.", TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminResult(false, "The admin connection was lost.", ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
+    public async Task<AdminJoinTicketResult?> GetJoinTicketAsync(int factionId)
+    {
+        var r = await CallAsync<AdminJoinTicketResult>(AdminOp.JoinTicket, new AdminJoinTicketRequest(factionId)).ConfigureAwait(false);
+        return r.Status switch
+        {
+            AdminCallStatus.TimedOut => new AdminJoinTicketResult(false, "No reply from the server in time.", TimedOut: true),
+            AdminCallStatus.ConnectionLost => new AdminJoinTicketResult(false, "The admin connection was lost.", ConnectionLost: true),
+            _ => r.Value,
+        };
+    }
+
     public Task<SmConsentPolicy?> GetSmPolicyAsync() => RequestAsync<SmConsentPolicy>(AdminOp.GetSmPolicy, null);
     public Task<AdminResult?> SetSmPolicyAsync(SmConsentPolicy policy) => ResultAsync(AdminOp.SetSmPolicy, policy);
 

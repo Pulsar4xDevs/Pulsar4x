@@ -74,6 +74,21 @@ namespace Pulsar4X.Tests.Hosting
         public Task<HostSmEditResult> SmEditAsync(Pulsar4X.Api.Net.AdminSmEdit edit, CancellationToken ct = default)
         { Calls.Add("edit " + edit.Kind); Edits.Add(edit); return Task.FromResult(EditResult); }
 
+        public TimePolicy? Policy { get; set; }
+        public Task<TimePolicy?> GetTimePolicyAsync(CancellationToken ct = default) => Task.FromResult(Policy);
+        public Task<HostAdminResult> SetTimePolicyAsync(TimePolicy policy, CancellationToken ct = default)
+        { Calls.Add("setTimePolicy"); Policy = policy; return Task.FromResult(HostAdminResult.Ok()); }
+
+        public Pulsar4X.Api.Net.AdminWebStatus? Web { get; set; }
+        public List<Pulsar4X.Api.Net.AdminWebControlRequest> WebRequests { get; } = new();
+        public Task<Pulsar4X.Api.Net.AdminWebStatus?> GetWebStatusAsync(CancellationToken ct = default) => Task.FromResult(Web);
+        public Task<HostAdminResult> ControlWebAsync(Pulsar4X.Api.Net.AdminWebControlRequest request, CancellationToken ct = default)
+        { Calls.Add("web " + request.Action); WebRequests.Add(request); return Task.FromResult(HostAdminResult.Ok()); }
+        public Task<Pulsar4X.Api.Net.AdminJoinTicketResult> GetJoinTicketAsync(int factionId, CancellationToken ct = default)
+        { Calls.Add("ticket " + factionId); return Task.FromResult(new Pulsar4X.Api.Net.AdminJoinTicketResult(true, null, "ticket:FAKE", DateTime.UtcNow.AddMinutes(15))); }
+        public Task<Pulsar4X.Api.Net.AdminNewcomerResult> AddNewcomerAsync(string name, CancellationToken ct = default)
+        { Calls.Add("newcomer " + name); return Task.FromResult(new Pulsar4X.Api.Net.AdminNewcomerResult(true, null, 42)); }
+
         public void Dispose() { }
     }
 

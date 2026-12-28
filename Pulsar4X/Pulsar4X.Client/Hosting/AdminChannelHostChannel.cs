@@ -183,6 +183,29 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
     public async Task<IReadOnlyList<SmLogEntry>> GetSmLogAsync(CancellationToken ct = default)
         => HostAdminMapping.ToLog(await Run(c => c.GetSmLogAsync()).ConfigureAwait(false));
 
+    public async Task<TimePolicy?> GetTimePolicyAsync(CancellationToken ct = default)
+        => (await Run(c => c.GetStatusAsync()).ConfigureAwait(false))?.TimePolicy;
+
+    public async Task<HostAdminResult> SetTimePolicyAsync(TimePolicy policy, CancellationToken ct = default)
+    {
+        if (Client == null) return HostAdminResult.Unsupported;
+        if (policy.Validate() is { } bad) return HostAdminResult.Fail(bad);
+        return HostAdminMapping.ToResult(await Run(c => c.SetTimePolicyAsync(policy)).ConfigureAwait(false));
+    }
+
+    public Task<AdminWebStatus?> GetWebStatusAsync(CancellationToken ct = default) => Run(c => c.GetWebStatusAsync());
+
+    public async Task<HostAdminResult> ControlWebAsync(AdminWebControlRequest request, CancellationToken ct = default)
+        => Client == null ? HostAdminResult.Unsupported : HostAdminMapping.ToResult(await Run(c => c.ControlWebAsync(request)).ConfigureAwait(false));
+
+    public async Task<AdminJoinTicketResult> GetJoinTicketAsync(int factionId, CancellationToken ct = default)
+        => Client == null ? new AdminJoinTicketResult(false, UnsupportedReason)
+            : await Run(c => c.GetJoinTicketAsync(factionId)).ConfigureAwait(false) ?? new AdminJoinTicketResult(false, "The server did not answer.");
+
+    public async Task<AdminNewcomerResult> AddNewcomerAsync(string name, CancellationToken ct = default)
+        => Client == null ? new AdminNewcomerResult(false, UnsupportedReason, null)
+            : await Run(c => c.AddNewcomerAsync(name)).ConfigureAwait(false) ?? new AdminNewcomerResult(false, "The server did not answer.", null);
+
     public async Task<HostSmSession?> GetSmSessionAsync(CancellationToken ct = default)
         => HostAdminMapping.ToSession(await Run(c => c.GetStatusAsync()).ConfigureAwait(false));
 

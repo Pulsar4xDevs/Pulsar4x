@@ -32,6 +32,14 @@ public sealed class HostSettingsDraft
     public int AutosaveIntervalDays = AutosaveSettings.DefaultIntervalDays;
     public int AutosaveCount = AutosaveSettings.DefaultCount;
 
+    /// <summary>The browser UI to serve beside the game port.</summary>
+    public HostWebDraft Web = new();
+
+    /// <summary>When false (the default), omit the time-rule flags so the server keeps the save's clock and halt rules (a new
+    /// game's: the host-controlled clock).</summary>
+    public bool TimeRulesOverride;
+    public HostTimeRulesDraft Time = new();
+
     /// <summary>The settings, or null with the problems in <paramref name="errors"/>.</summary>
     public HostSettings? TryBuild(IReadOnlyCollection<int>? humanFactionIds, out IReadOnlyList<string> errors)
     {
@@ -59,6 +67,11 @@ public sealed class HostSettingsDraft
             AutosaveEnabled = AutosaveOverride ? AutosaveEnabled : null,
             AutosaveIntervalDays = AutosaveOverride && AutosaveEnabled ? AutosaveIntervalDays : null,
             AutosaveCount = AutosaveOverride && AutosaveEnabled ? AutosaveCount : null,
+            WebEnabled = Web.Enabled,
+            WebPort = Web.Port,
+            WebBind = Web.Bind,
+            WebNewcomers = Web.Enabled && Web.Newcomers,
+            TimeRules = TimeRulesOverride ? Time.Build() : null,
         };
         if (waitError != null) list.Add(waitError);
         list.AddRange(settings.Validate(humanFactionIds));

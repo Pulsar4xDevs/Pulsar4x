@@ -39,6 +39,15 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>Founds a new player's faction by name: its id, or why not.</summary>
         public Func<string, (int? FactionId, string? Refusal)>? NewcomerHandler { get; init; }
+        /// <summary>admin.webStatus: the browser UI's state and the server's recent output. Unset = this server has no browser UI.</summary>
+        public Func<AdminWebStatus>? WebStatusHandler { get; init; }
+
+        /// <summary>admin.webControl: start, stop or restart the browser UI, the game running on. Unset = not offered.</summary>
+        public Func<AdminWebControlRequest, AdminResult>? WebControlHandler { get; init; }
+
+        /// <summary>admin.joinTicket: a one-time browser join code for a faction. Unset = not offered.</summary>
+        public Func<int, AdminJoinTicketResult>? JoinTicketHandler { get; init; }
+
         /// <summary>admin.shutdown: save, then make the server exit (only when the save worked). Unset = not offered.</summary>
         public Func<HostedGameSaver.Result>? ShutdownHandler { get; init; }
 
@@ -320,6 +329,27 @@ namespace Pulsar4X.Engine.Api
                             : new AdminNewcomerResult(false, "The faction could not be founded.", null)), TaskScheduler.Default);
                         break;
                     }
+                    case AdminOp.WebStatus:
+                        if (_host.WebStatusHandler is { } webStatus) Respond(f.Id, webStatus());
+                        else Respond(f.Id, new AdminWebStatus(AdminWebState.Stopped, new AdminWebSettings(0, "", false), null,
+                            "This server has no browser UI.", Array.Empty<AdminWebSession>(), Array.Empty<AdminLogLine>()));
+                        break;
+                    case AdminOp.WebControl:
+                    {
+                        int wid = f.Id;
+                        if (Body<AdminWebControlRequest>(f) is not { } wr || !Enum.IsDefined(wr.Action)) { Respond(wid, AdminResult.Fail("Malformed web request.")); break; }
+                        if (_host.WebControlHandler is not { } control) { Respond(wid, AdminResult.Fail("This server cannot start or stop its browser UI.")); break; }
+                        // Off the read loop: stopping waits for the browsers' connections to close, starting binds a port.
+                        _ = Task.Run(() => control(wr)).ContinueWith(t => Respond(wid, t.IsCompletedSuccessfully
+                            ? t.Result
+                            : AdminResult.Fail("The browser UI could not be changed.")), TaskScheduler.Default);
+                        break;
+                    }
+                    case AdminOp.JoinTicket:
+                        if (Body<AdminJoinTicketRequest>(f) is not { } jr) Respond(f.Id, new AdminJoinTicketResult(false, "Malformed ticket request."));
+                        else if (_host.JoinTicketHandler is not { } ticket) Respond(f.Id, new AdminJoinTicketResult(false, "This server has no browser UI."));
+                        else Respond(f.Id, ticket(jr.FactionId));
+                        break;
                     case AdminOp.GetSmPolicy:
                         Respond(f.Id, server.SmConsentPolicy);
                         break;

@@ -137,6 +137,20 @@ namespace Pulsar4X.Tests
             Assert.That((await admin.AddNewcomerAsync("Console Born"))!.Reason, Does.Contain("taken"));
         }
 
+        [Test]
+        public async Task TheConsole_SeesTheRunningBrowserUI_AndTheServersOutput()
+        {
+            var handoff = AdminChannelClient.ReadHandoff(_adminFile)!;
+            using var admin = await AdminChannelClient.ConnectAsync(handoff.Port, handoff.Token);
+            var web = (await admin.GetWebStatusAsync())!;
+            Assert.That((web.State, web.BoundPort, web.Settings.Bind, web.Settings.LocalJoin, web.Settings.Newcomers),
+                Is.EqualTo((AdminWebState.Running, (int?)_port, "127.0.0.1", true, true)));
+            Assert.That(web.Log.Select(l => l.Text), Has.Some.StartsWith($"browser UI: http://localhost:{_port}/"));
+            Assert.That(web.Log.Select(l => l.Text), Has.Some.StartsWith("admin channel on 127.0.0.1:"));
+            Assert.That(web.Log.Select(l => l.Text), Has.None.Contains(handoff.Token));
+        }
+
+        [TestCase("--no-chunks", "--chunk-days", "5", "--scenario", "x")]
         [TestCase("--web-newcomers", "--scenario", "x")]
         [TestCase("--newcomer-jumps", "5", "--scenario", "x")]
         [TestCase("--web-local-join", "--scenario", "x")]

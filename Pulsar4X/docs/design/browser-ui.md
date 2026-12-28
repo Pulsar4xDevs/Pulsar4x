@@ -24,6 +24,19 @@ Build `Pulsar4X.Server.Host` in Release, then from its output folder:
 | `--web-newcomers` | A visitor may found a new faction from the join page. Off by default: anyone who can open the page can use it. |
 | `--web-demo` | The scenario above, with `--web-port 8080 --web-local-join --web-newcomers`; `--scenario`, `--save` and `--web-port` still override. |
 
+**From the game's own launch (29 Dec 2026).** New Game and Host a Save have "Serve the browser UI" (web port, default 8080; bind:
+this computer, every network, or an address typed in; newcomers) and "Choose the time rules" (clock mode: host-controlled, chunks or
+the persistent clock with its rate; whose halts count, pause or slow down, whether others may pause, max pause). Off, neither passes
+any flag, so the save keeps its own. The time rules become `--realtime-rate`, `--no-chunks` or `--chunk-*`, `--halt-*`,
+`--slowdown-*`, `--guest-pause`/`--no-guest-pause` and `--max-pause-minutes` (`HostTimeRules.ToArguments`).
+
+**From the Host Console**, over the admin channel: `admin.webStatus` (state, settings, the browsers connected and the faction each
+asked for, and the server's last 200 output lines), `admin.webControl` (start, stop, restart with new settings; the game and the faction
+port run on, browsers are dropped and come back by themselves), `admin.joinTicket` (a one-time code for a faction, 15 minutes, typed
+in the token field; the token itself is never shown) and `admin.setTimePolicy` (the time rules, live). With `--admin-file` the server
+can start its browser UI later even without `--web-port`. The console marks a claimed slot "(browser)" when a browser asked for that
+faction, "(desktop)" otherwise. There is no "pause when a player disconnects" rule; the console offers only the rules the server has.
+
 The server speaks plain HTTP. Beyond a trusted network it belongs behind a VPN or a TLS proxy, because the token travels in the join
 request. The proxy has to pass the original `Host` header on, or the origin check below refuses the socket.
 
