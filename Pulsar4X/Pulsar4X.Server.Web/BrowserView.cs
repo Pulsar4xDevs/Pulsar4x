@@ -79,7 +79,7 @@ internal static class BrowserView
         },
         IndustryView i => new IndustryView(i.ProductionLines.Select(l => new ProductionLineView(l.Id, l.Name, l.CurrentRatePerDay)
         {
-            Jobs = l.Jobs, Constructibles = l.Constructibles.Select(c => c with { Costs = Array.Empty<IndustryCostItem>() }).ToList(),
+            Jobs = l.Jobs, Constructibles = l.Constructibles.Select(c => c with { Costs = LogisticsAndRefitView.KeptCosts(l, c) }).ToList(),
             IsZeroG = l.IsZeroG, SlipSize = l.SlipSize, RepeatItemName = l.RepeatItemName, RepeatBonus = l.RepeatBonus, IsShipyard = l.IsShipyard, IsOrbital = l.IsOrbital, FacilityDesignName = l.FacilityDesignName, Farm = l.Farm,
         }).ToList()) { IndustryHeadName = i.IndustryHeadName },
         _ => null,

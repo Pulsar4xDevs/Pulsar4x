@@ -157,6 +157,10 @@ public sealed class WebGameHost : IDisposable
             // Quick fleet orders (CombatAndStandingOrdersView): no game state is read, the commands go back over the player's socket.
             case "/api/quick-orders" when HttpMethods.IsGet(http.Request.Method): await Json(http, CombatAndStandingOrdersView.Templates).ConfigureAwait(false); return;
             case "/api/quick-orders/plan" when HttpMethods.IsPost(http.Request.Method): await PlanQuickOrder(http).ConfigureAwait(false); return;
+            // The Logistics & Refit window's calculators: pure sums over what the browser posts, no game state (LogisticsAndRefitView.cs).
+            case "/api/logistics/forecast" when HttpMethods.IsPost(http.Request.Method): await Calculate<ForecastRequest, ForecastPayload>(http, LogisticsAndRefitView.Forecast).ConfigureAwait(false); return;
+            case "/api/logistics/routes" when HttpMethods.IsPost(http.Request.Method): await Calculate<RouteRequest, RouteResult>(http, LogisticsAndRefitView.Routes).ConfigureAwait(false); return;
+            case "/api/logistics/refit" when HttpMethods.IsPost(http.Request.Method): await Calculate<RefitRequest, RefitEstimate>(http, LogisticsAndRefitView.Refit).ConfigureAwait(false); return;
         }
         if ((HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method))
             && Assets.TryGetValue(path == "/" ? "/index.html" : path, out var asset))
@@ -283,6 +287,20 @@ public sealed class WebGameHost : IDisposable
             ? $"browser UI: a newcomer founded faction {founded}"
             : $"browser UI: a newcomer was turned away: {seat.Refusal}");
         await Json(http, seat).ConfigureAwait(false);
+    }
+
+    private static async Task Calculate<TRequest, TResult>(HttpContext http, Func<TRequest, TResult> sum) where TRequest : class
+    {
+        if (!IsOwnOrigin(http.Request) || !http.Request.HasJsonContentType())
+        {
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+        TRequest? request;
+        try { request = await Read<TRequest>(http).ConfigureAwait(false); }
+        catch (Microsoft.AspNetCore.Http.BadHttpRequestException) { request = null; }   // over the body limit
+        if (request == null) { http.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
+        await Json(http, sum(request)).ConfigureAwait(false);
     }
 
     /// <summary>
