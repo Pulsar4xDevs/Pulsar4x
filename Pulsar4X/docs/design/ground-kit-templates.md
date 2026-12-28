@@ -387,6 +387,28 @@ What a list of ground units, parts and groups leaves out. `GroundDesignUi` has t
 
   A stock unit, group or formation with a part that is further off is hidden (`OutOfSight`). One's own is always shown. A saved design of the profile is made in a new game as soon as all it needs is in sight. This is for ground designs only, not for the parts of ships.
 
+## Parts that a class needs
+
+`GroundPartRules` knows, for the unit designer, what a class of units cannot do without and of what it has only one. Whether a design is right is still up to `GroundDesigner.Problem`.
+
+- **The only option is added by itself**, when a new design is begun or its parts begin to need a kind, and exactly one part of that kind can be designed with. One that waits for research counts and is
+  added too, and the design says what it waits for. What is out of sight, obsolete, deleted or superseded does not count. With two or more the player chooses.
+
+| Class | Needs |
+|---|---|
+| Soldier | a weapon, or the gear of a medic or a mechanic |
+| Power armour | the same, and a frame, a power pack and actuators; a weapon mount once it has a gun of a vehicle |
+| Vehicle, also a gun on a carriage | crew; running gear once it has an engine; an engine for legs, on water and for a hovercraft, which also needs thrust fans |
+| Aircraft | crew; a lift; the engine that this takes; a propeller, exhaust or rotor for the engine of one with wings |
+
+- What the player takes off stays off, until the need goes away and comes up again. A saved design is opened as it is, and nothing is added to it.
+- What a vehicle is for (a gun, supplies, seats) is no single kind, so it is never added. Nor is ammunition, which comes with its gun as the standard load.
+- **Of what there is only one, the others are hidden** from *Available Components* while one is on the unit: the weapon of a soldier or in the hands of power armour, the gun on its mount, its frame, power pack, actuators,
+  life support and weapon mount, shells that cover the same area, and the main gun and the machine gun of a vehicle. Worn armour goes on in layers and an aircraft has several guns, so nothing of those is hidden.
+- *Swap* beside the part that is on takes it off, and the others are listed again; so does taking it off anywhere else. A search for a hidden one says what is in its place.
+
+Checked by `GroundDesignListTests`.
+
 ## The Design screen
 
 `DesignTabs`: *All designs*, *Ships*, *Ship Kit* (the parts of ships, dev tool key `component-design`), *Facilities*, *Ground Units*,
