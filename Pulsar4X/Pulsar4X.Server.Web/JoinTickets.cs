@@ -7,7 +7,8 @@ namespace Pulsar4X.Server.Web;
 
 /// <summary>
 /// One-time tickets for joining from the server's own machine. A ticket stands in for a faction's token in a single connect, so
-/// the token itself is never shown, sent or typed. Each works once, for one faction, for <see cref="Lifetime"/>.
+/// the token itself is never shown, sent or typed. Each works once, for one faction, for <see cref="Lifetime"/> (or the lifetime
+/// given: the host console's codes last longer, so they can be sent to someone).
 /// </summary>
 internal sealed class JoinTickets
 {
@@ -19,14 +20,16 @@ internal sealed class JoinTickets
 
     public JoinTickets(TimeProvider clock) => _clock = clock;
 
-    public string Issue(int factionId)
+    public string Issue(int factionId) => Issue(factionId, Lifetime);
+
+    public string Issue(int factionId, TimeSpan lifetime)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var ticket = Prefix + Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         lock (_open)
         {
             foreach (var stale in _open.Where(kv => kv.Value.ExpiresUtc <= now).Select(kv => kv.Key).ToList()) _open.Remove(stale);
-            _open[ticket] = (factionId, now + Lifetime);
+            _open[ticket] = (factionId, now + lifetime);
         }
         return ticket;
     }
