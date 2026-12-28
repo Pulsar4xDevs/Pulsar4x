@@ -15,10 +15,18 @@ internal sealed partial class GroundModel3D
     /// <param name="apart">From one hip to the next.</param>
     /// <param name="hip">The height of the hips over the ground.</param>
     /// <param name="footM">How long a foot is; it is 0.7 of that wide.</param>
+    /// <summary>How much of the old outward bend of the knees and feet is kept.</summary>
+    const float Tuck = 0.35f;
+
+    /// <summary>How far the middle of a hip is from the side of the hull: just enough for the hip and the thigh round it, and never further out than it was.</summary>
+    public static float HipOutM(float hip) => MathF.Min(0.42f * (0.3f + 0.24f * hip), 1.05f * (0.055f * hip + 0.05f) + 0.01f);
+
     public static GroundModel3D MakeLegs(Vector3 size, int legs, float apart, float hip, float footM, int left)
     {
         var model = Fitting(size.Z / 2);
-        float ground = -size.Z / 2, wall = -left * size.Y / 2, wide = size.Y, thick = 0.055f * hip + 0.05f;
+        float ground = -size.Z / 2, wall = -left * size.Y / 2, thick = 0.055f * hip + 0.05f;
+        // How far out from the side of the hull each part of a leg stands: the hip close beside it, and the knees and feet only a little further out.
+        float splay = 0.3f + 0.24f * hip, hipOut = HipOutM(hip);
         float joint = 1.45f * thick, ankle = 0.16f * footM + 0.8f * thick;
         for (int i = 0; i < legs; i++)
         {
@@ -26,7 +34,7 @@ internal sealed partial class GroundModel3D
             float step = 0.26f * hip * bend;
             if (legs > 1)
                 step = Math.Clamp(step, -0.42f * apart, 0.42f * apart);
-            float Out(float share) => wall + left * share * wide;
+            float Out(float share) => wall + left * (hipOut + (share - 0.42f) * splay * Tuck);
             var top = new Vector3(x, Out(0.42f), ground + hip);
             var knee = new Vector3(x + step, Out(0.62f + 0.2f * (1 - MathF.Abs(bend))), ground + 0.54f * hip);
             var foot = new Vector3(x + 0.12f * step, Out(0.56f), ground + ankle);

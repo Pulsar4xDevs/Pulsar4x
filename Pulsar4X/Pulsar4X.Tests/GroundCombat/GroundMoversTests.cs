@@ -124,6 +124,33 @@ public class GroundMoversTests
         Assert.That(weight, Is.Positive);
     }
 
+    /// <summary>The hips sit right beside the hull, and the room round the legs reaches no further out than the legs do, on a narrow hull as on a wide one.</summary>
+    [Test]
+    public void Legs_TuckInBesideTheHull()
+    {
+        foreach (int pairs in new[] { 1, 2, 3, 4 })
+            foreach (double high in new[] { 0.6, 1.5, 3.5 })
+            {
+                var design = Walker(("LegPairs", pairs), ("LegM", high), ("StrengthPercent", 250));
+                if (Problem(design) != null)
+                    continue;
+                var shown = Seen(design);
+                var corners = shown.Target.Scene.Hull!.Faces!.SelectMany(f => f.CornersM).ToList();
+                double side = corners.Max(c => Math.Abs(c.Y));
+                var gear = shown.Gear.Where(g => g.SlotId.StartsWith("gear.walker-legs.")).OrderBy(g => g.Min.Y).ToList();
+                Assert.That(gear, Has.Count.EqualTo(2));
+                double inner = Math.Min(Math.Abs(gear[0].Max.Y), Math.Abs(gear[1].Min.Y));
+                double outer = Math.Max(gear[0].Max.Y, -gear[0].Min.Y);
+                outer = Math.Max(outer, Math.Max(gear[1].Max.Y, -gear[1].Min.Y));
+                TestContext.Out.WriteLine($"{pairs} pairs, {high} m: hull side {side:0.###}, legs from {inner:0.###} to {outer:0.###}");
+                Assert.That(inner - side, Is.InRange(0.0, 0.08), "the legs start at the side of the hull");
+                // Before, the room was 0.3 + 0.24 of the hip height wide, and the hips stood 0.42 of that out.
+                double was = 0.3 + 0.24 * (high + 0.6);
+                Assert.That(outer - side, Is.LessThan(was + 0.1), "no further out than before");
+                Assert.That(outer - inner, Is.LessThan(high > 2 ? 1.0 : 0.6), "the legs stay close beside the hull");
+            }
+    }
+
     [Test]
     public void Legs_AreForRoughGround_AndTheUnitStandsHigher()
     {

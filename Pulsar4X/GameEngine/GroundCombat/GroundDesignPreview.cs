@@ -257,12 +257,24 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
             // Along the side of the body from hips in it down to the ground, which is as far under the belly as the legs are high.
             void Legs(string slot, GroundComponentBlueprint part, Vec3d at, Vec3d half)
             {
-                double ground = floor - part.LegM, top = at.Z + half.Z, wide = 0.3 + 0.24 * (at.Z - ground), foot = GroundGoing.FootLongM(part.LegM);
+                double ground = floor - part.LegM, top = at.Z + half.Z, foot = GroundGoing.FootLongM(part.LegM);
+                // As far out as the legs reach, with the hips close beside the hull.
+                double wide = LegRoomM(at.Z - ground, part.Legs, foot);
                 double rear = blocks.Count > 0 ? blocks[0].Levels.Min(l => l.RearM) : at.X - half.X, front = blocks.Count > 0 ? blocks[0].Levels.Max(l => l.FrontM) : at.X + half.X;
                 // The feet are clear of one another, also on a short hull.
                 double apart = part.Legs < 2 ? 0 : Math.Max(0.74 * (front - rear) / (part.Legs - 1), 1.35 * foot);
                 int left = at.Y < 0 ? -1 : 1;
                 Add(slot, part.Name, "Other", Solid(SolidForm.Column, new Vec3d(part.Legs < 2 ? at.X : (rear + front) / 2, left * (SideOf(left, top) + BesideM + wide / 2), (ground + top) / 2), forward, apart * (part.Legs - 1) + 1.2 * foot, wide, top - ground));
+            }
+
+            // The same as GroundModel3D.LegRoomM, which draws the legs in that room.
+            static double LegRoomM(double hip, int legs, double foot)
+            {
+                double thick = 0.055 * hip + 0.05, splay = 0.3 + 0.24 * hip, hipOut = Math.Min(0.42 * splay, 1.05 * thick + 0.01);
+                double At(double share) => hipOut + (share - 0.42) * splay * 0.35;
+                double knee = At(legs > 2 ? 0.82 : 0.62) + 1.25 * thick;
+                double footOut = At(0.56) + Math.Max(0.35 * foot, 1.05 * thick);
+                return Math.Max(Math.Max(hipOut + 1.3 * thick, knee), footOut) + 0.02;
             }
 
             // How far the hull goes out to one side, where it is no higher than this.
