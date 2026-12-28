@@ -41,6 +41,7 @@ public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, Da
 /// <item><c>GET /api/lobby</c>: the claimable slots, as the TCP lobby gives them.</item>
 /// <item><c>POST /api/local-join</c>: a one-time join ticket, only with <c>localJoin</c> on and only from this machine.</item>
 /// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, only with <c>newcomers</c> on.</item>
+/// <item><c>GET /api/mp/players</c>, <c>GET</c>/<c>POST /api/mp/chat</c>: the multiplayer HUD (<see cref="MultiplayerChatHub"/>).</item>
 /// <item><c>GET /ws</c>: the game connection, one JSON <see cref="WireFrame"/> per message.</item>
 /// </list>
 /// Plain HTTP: behind a TLS proxy when it leaves the machine or a trusted network. See docs/design/browser-ui.md.
@@ -60,6 +61,10 @@ public sealed class WebGameHost : IDisposable
     private readonly JoinTickets _tickets = new(TimeProvider.System);
     private readonly WebApplication _app;
     private readonly List<OpenSocket> _open = new();
+    private readonly MultiplayerChatHub _chat;
+
+    /// <summary>The browser players' chat and the session HUD's player list.</summary>
+    public MultiplayerChatHub Chat => _chat;
 
     /// <summary>How long a join code handed out by the host (<see cref="IssueJoinTicket"/>) lasts: long enough to send to someone.</summary>
     public static readonly TimeSpan HostTicketLifetime = TimeSpan.FromMinutes(15);
@@ -77,6 +82,7 @@ public sealed class WebGameHost : IDisposable
             throw new ArgumentException("Joining without a token is only for a server bound to this machine (127.0.0.1).");
         (_host, _server, _tokens, _localJoin, _newcomers) = (host, server, tokens, localJoin, newcomers);
         Bind = bind;
+        _chat = new MultiplayerChatHub(host.GetLobby);
 
         // The empty builder reads no appsettings or environment, so nothing outside the arguments changes what is served or where.
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -153,6 +159,7 @@ public sealed class WebGameHost : IDisposable
                 await Json(http, new WebLobby(lobby.GameName, lobby.Slots, MayJoinLocally(http.Request), _newcomers)).ConfigureAwait(false);
                 return;
             case "/api/local-join" when HttpMethods.IsPost(http.Request.Method): await LocalJoin(http).ConfigureAwait(false); return;
+            case "/api/mp/players" or "/api/mp/chat": await MultiplayerHttp.Handle(http, _chat, IsOwnOrigin(http.Request)).ConfigureAwait(false); return;
             case "/api/newcomer" when _newcomers && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
             // Quick fleet orders (CombatAndStandingOrdersView): no game state is read, the commands go back over the player's socket.
             case "/api/quick-orders" when HttpMethods.IsGet(http.Request.Method): await Json(http, CombatAndStandingOrdersView.Templates).ConfigureAwait(false); return;
@@ -183,12 +190,16 @@ public sealed class WebGameHost : IDisposable
         lock (_open) _open.Add(open);
         string from = http.Connection.RemoteIpAddress?.ToString() ?? "an unknown address";
         Log?.Invoke($"browser UI: a browser connected from {from}");
+        WebSocketWireChannel? channel = null;
+        var member = _chat.Join(frame => channel!.Send(frame, CancellationToken.None));
+        channel = new WebSocketWireChannel(socket, frame => OnConnect(frame, open, member), _chat, member);
         try
         {
-            await _host.ServeAsync(new WebSocketWireChannel(socket, frame => OnConnect(frame, open))).ConfigureAwait(false);
+            await _host.ServeAsync(channel).ConfigureAwait(false);
         }
         finally
         {
+            _chat.Leave(member);
             lock (_open) _open.Remove(open);
             Log?.Invoke($"browser UI: a browser from {from} left" + (open.FactionId is { } id ? $" (faction {id})" : ""));
         }
@@ -207,7 +218,7 @@ public sealed class WebGameHost : IDisposable
     /// The browser's connect request as the game server takes it: a join ticket becomes the faction's token, and the mod hash is
     /// this server's own, because the browser holds no mods (it draws what this server sends).
     /// </summary>
-    private WireFrame OnConnect(WireFrame frame, OpenSocket open)
+    private WireFrame OnConnect(WireFrame frame, OpenSocket open, MultiplayerChatHub.Member member)
     {
         ConnectRequest? request;
         try { request = frame.Body is { } body ? WireJson.Deserialize<ConnectRequest>(body) : null; }
@@ -215,6 +226,7 @@ public sealed class WebGameHost : IDisposable
         if (request == null) return frame;   // refused by the game server, as any malformed connect is
 
         lock (_open) { open.FactionId = request.FactionId; open.PlayerName = NetworkGameHost.CleanPlayerName(request.PlayerName); }
+        _chat.Connecting(member, frame.Id, request.FactionId, open.PlayerName);
         Log?.Invoke($"browser UI: a browser asks to play faction {request.FactionId?.ToString() ?? "(none)"}"
             + (open.PlayerName is { } who ? $" as {who}" : ""));
 

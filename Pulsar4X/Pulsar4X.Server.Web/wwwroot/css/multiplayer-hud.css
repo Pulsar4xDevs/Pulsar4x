@@ -1,0 +1,83 @@
+/* The multiplayer HUD (players, chat), the side bar as a drawer on narrow screens, workspace layouts, shortcuts and toasts. */
+
+.mp-buttons { display: inline-flex; gap: 6px; align-items: center; }
+#mp-chat-open { position: relative; }
+.mp-badge {
+  display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px;
+  background: var(--warn); color: #1a1205; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+#mp-side-toggle { display: none; }
+
+.mp-panel {
+  position: fixed; top: 56px; right: 12px; z-index: 30; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 80px);
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .5);
+}
+.mp-panel > header, .mp-modal-box > header { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#mp-players { right: 404px; }
+
+.mp-players { overflow-y: auto; padding: 4px 0; }
+.mp-players li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.mp-players li.mp-me { background: var(--raised); }
+.mp-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.mp-dot.mp-connected { background: var(--good); }
+.mp-dot.mp-joining { background: var(--warn); }
+.mp-client, .mp-state { font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); white-space: nowrap; }
+.mp-client.mp-browser { color: var(--accent); border-color: #1f6d8c; }
+.mp-client.mp-desktop { color: #c9a6ff; border-color: #5b4690; }
+.mp-state.mp-ready { color: var(--good); border-color: #2f6b3a; }
+.mp-state.mp-wait { color: var(--warn); border-color: #7a5a24; }
+
+.mp-chat-list { flex: 1; min-height: 120px; max-height: 50vh; overflow-y: auto; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+.mp-chat-list li { overflow-wrap: anywhere; }
+.mp-chat-list li.mp-mine .mp-text { color: var(--accent); }
+.mp-chat-list time { color: var(--dim); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.mp-chat-list strong { margin-right: 6px; }
+.mp-tag { font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-right: 6px; }
+.mp-chat-note:empty { display: none; }
+.mp-chat-note { padding: 0 10px; }
+.mp-chat-send { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.mp-chat-send input { flex: 1; min-width: 0; }
+
+.mp-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, .45); }
+.mp-modal-box { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding-bottom: 12px; }
+.mp-modal-box > :not(header) { margin-left: 14px; margin-right: 14px; }
+.mp-presets li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; padding: 4px 0; }
+.mp-row { display: flex; gap: 6px; margin-top: 8px; }
+.mp-row input { flex: 1; min-width: 0; }
+.mp-col { display: grid; gap: 4px; margin-top: 6px; }
+.mp-keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin-top: 10px; }
+.mp-keys dd { margin: 0; }
+kbd { font: 12px ui-monospace, "DejaVu Sans Mono", monospace; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--raised); }
+
+#mp-toasts { position: fixed; bottom: 16px; right: 16px; z-index: 60; display: grid; gap: 6px; pointer-events: none; }
+.mp-toast { max-width: 340px; padding: 8px 12px; background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+.mp-toast-combat { border-left-color: var(--bad); }
+.mp-toast-research { border-left-color: var(--good); }
+.mp-toast-turn { border-left-color: var(--warn); }
+
+/* A window dragged by its title bar keeps where it was put. */
+.b4-window.mp-moved { right: auto; }
+.b4-window > header { cursor: move; user-select: none; }
+
+/* Tablet and narrow screens: the side bar is a drawer over the map, opened from the header, so the map and the tabs never squeeze. */
+@media (max-width: 1100px) {
+  #mp-side-toggle { display: inline-block; }
+  #game { grid-template: "top" auto "centre" 1fr "events" 150px / minmax(0, 1fr); }
+  #inspector { grid-area: centre; justify-self: end; z-index: 1; width: min(290px, 90%); border-left: 1px solid var(--line); }
+  #side {
+    position: fixed; z-index: 25; left: 0; top: var(--mp-top, 48px); bottom: 0; width: min(380px, 92vw);
+    transform: translateX(-102%); transition: transform .18s ease-out; box-shadow: 4px 0 24px rgba(0, 0, 0, .5); overflow: hidden;
+  }
+  body.mp-side-open #side { transform: none; }
+  #side [role=tabpanel], #side .detail { overflow-y: auto; }
+  #side table { display: block; max-width: 100%; overflow-x: auto; }
+  #mp-players { right: 12px; top: 56px; }
+  #mp-chat { top: auto; bottom: 12px; }
+}
+@media (max-width: 720px) {
+  #game { height: 100vh; height: 100dvh; grid-template: "top" auto "centre" 1fr "events" 30vh / minmax(0, 1fr); }
+  html, body { height: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { #side { transition: none; } }

@@ -17,11 +17,26 @@ internal sealed class WebSocketWireChannel : IWireChannel
 {
     private readonly WebSocket _socket;
     private readonly Func<WireFrame, WireFrame> _onConnect;
+    private readonly MultiplayerChatHub? _hub;
+    private readonly MultiplayerChatHub.Member? _member;
 
     /// <param name="onConnect">Rewrites the connect frame before the server sees it (a join ticket becomes the faction's token).</param>
     public WebSocketWireChannel(WebSocket socket, Func<WireFrame, WireFrame> onConnect) => (_socket, _onConnect) = (socket, onConnect);
 
+    /// <param name="hub">Takes this socket's chat frames (<c>mp-*</c>) and watches its connect answer; see <see cref="MultiplayerChatHub"/>.</param>
+    public WebSocketWireChannel(WebSocket socket, Func<WireFrame, WireFrame> onConnect, MultiplayerChatHub hub, MultiplayerChatHub.Member member)
+        : this(socket, onConnect) => (_hub, _member) = (hub, member);
+
     public async Task<WireFrame?> ReadAsync(int maxBytes, CancellationToken ct)
+    {
+        while (true)
+        {
+            var frame = await ReadOneAsync(maxBytes, ct).ConfigureAwait(false);
+            if (frame == null || _hub == null || !_hub.Received(_member!, frame)) return frame;
+        }
+    }
+
+    private async Task<WireFrame?> ReadOneAsync(int maxBytes, CancellationToken ct)
     {
         var buffer = new byte[4096];
         using var message = new MemoryStream();
@@ -44,7 +59,14 @@ internal sealed class WebSocketWireChannel : IWireChannel
         return frame.Op == WireOp.Connect ? _onConnect(frame) : frame;
     }
 
-    public Task WriteAsync(WireFrame frame, CancellationToken ct)
+    public async Task WriteAsync(WireFrame frame, CancellationToken ct)
+    {
+        if (_hub == null) { await Send(frame, ct).ConfigureAwait(false); return; }
+        await _member!.Write(frame).ConfigureAwait(false);
+        await _hub.Sent(_member, frame).ConfigureAwait(false);
+    }
+
+    internal Task Send(WireFrame frame, CancellationToken ct)
         => _socket.SendAsync(WireJson.SerializeToUtf8(frame), WebSocketMessageType.Text, endOfMessage: true, ct);
 
     public GameEventEnvelope? Trim(GameEventEnvelope e) => BrowserView.Trim(e);

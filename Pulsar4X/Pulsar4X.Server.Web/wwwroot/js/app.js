@@ -24,6 +24,7 @@ import * as uxTools from './modules/ux-tools.js';
 import * as systemMap3d from './modules/system-map-3d.js';
 import * as combatTactical from './modules/combat-tactical.js';
 import * as logistics from './modules/logistics-refit.js';
+import * as multiplayerHud from './modules/multiplayer-hud.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -51,7 +52,8 @@ function say(text, bad = false) {
 
 // ---- Joining ----
 
-const wire = new Wire({ onEvent, onClose: onLost });
+let hud = null;   // the multiplayer HUD, installed with the windows below
+const wire = new Wire({ onEvent, onClose: onLost, onMp: frame => hud?.receive(frame) });
 
 async function loadLobby() {
   const response = await fetch('/api/lobby');
@@ -181,6 +183,7 @@ async function reconnect(insist = false) {
 
 function leave(message) {
   clearTimeout(retry);
+  hud?.left();
   state.seat = null;
   state.session = null;
   sessionStorage.removeItem(SEAT);
@@ -200,6 +203,7 @@ function onEvent(event) {
   designers.onEvent(event);
   logistics.onEvent(event);
   const part = galaxy.apply(event);
+  hud?.observe(event);
   if (!part) return;
   dirty.add(part);
   if (part === 'fleets') {
@@ -338,6 +342,7 @@ logistics.install(windowContext);
 uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open() });
 // The 2D | 3D switch of the system map.
 systemMap3d.install({ map, galaxy });
+hud = multiplayerHud.install({ ...windowContext, setTab });
 
 // ---- The clock bar ----
 
