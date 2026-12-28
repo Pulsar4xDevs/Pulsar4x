@@ -282,7 +282,7 @@ public class DuelTableTests
         var coarse = Fired("in-chest-plates", "stub", "chest-plates");
         Assert.That(coarse.Coarse, Is.True);
         Assert.That(coarse.Note, Does.Contain("one area of the body"));
-        Assert.That(Table("rifle-soldier", "rifle-soldier-armoured", "stub").Note, Does.Contain("no good"), "old armour is sent as before");
+        Assert.That(Table("rifle-soldier", "rifle-soldier", "stub").Note, Does.Contain("no good"), "a uniform is on all of the body, and is sent to it");
 
         NeedsGroundTargets(DamageSim3D);
         if (!_registry.Engines.Single(i => i.Id == DamageSim3D).Has(DamageCaps.ArmorStretches))
@@ -290,9 +290,9 @@ public class DuelTableTests
         var bare = Fired("in-uniform", DamageSim3D);
         var chest = Fired("in-chest-plates", DamageSim3D, "chest-plates");
         var limbs = Fired("in-limb-plates", DamageSim3D, "limb-plates");
-        var whole = Fired("in-rifle-plates", DamageSim3D, "rifle-plates");
+        var rifle = Fired("in-rifle-plates", DamageSim3D, "rifle-plates");
         double Front(DuelTable t, GroundCondition any) => t.Rows.First(r => r.Aspect == GroundAspect.Front && r.Exposure == GroundExposure.Open).ShareWithAny(any);
-        foreach (var t in new[] { bare, chest, limbs, whole })
+        foreach (var t in new[] { bare, chest, limbs, rifle })
         {
             Assert.That(t.Note, Is.Null);
             TestContext.Out.WriteLine($"{t.DefenderId}: from ahead out {Front(t, GroundCondition.Out):P0}, cannot walk {Front(t, GroundCondition.MobilityOut):P0}, hurt {Front(t, GroundCondition.CrewHurt):P0}");
@@ -301,7 +301,8 @@ public class DuelTableTests
         Assert.That(Front(chest, GroundCondition.MobilityOut), Is.EqualTo(Front(bare, GroundCondition.MobilityOut)).Within(0.05), "nothing on the legs");
         Assert.That(Front(bare, GroundCondition.MobilityOut), Is.GreaterThan(0.1));
         Assert.That(Front(limbs, GroundCondition.MobilityOut), Is.LessThan(Front(bare, GroundCondition.MobilityOut)));
-        Assert.That(Front(whole, GroundCondition.MobilityOut), Is.LessThan(Front(chest, GroundCondition.MobilityOut)), "the old plates run down to the shins");
+        Assert.That(Front(rifle, GroundCondition.MobilityOut), Is.EqualTo(Front(chest, GroundCondition.MobilityOut)).Within(0.05), "these plates end at the ribs too");
+        Assert.That(Front(rifle, GroundCondition.Out), Is.LessThan(Front(bare, GroundCondition.Out) / 2));
     }
 
     /// <summary>An engine from before contract 1.9.0 is never sent a person; one that fails on the scene gives way to Simple. Both say so.</summary>

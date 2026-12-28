@@ -627,11 +627,14 @@ public static class GroundDesigner
         => data.BodyPlans.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value.Areas.Where(a => layer.Area != "" ? a.Id == layer.Area : a.Stretches.Any(s => s.Zones.Any(layer.Zones.Contains))).ToList())
             .FirstOrDefault(areas => areas.Count > 0) ?? new();
 
-    /// <summary>Where worn armour goes, in words: "Head", "Torso and limbs". Empty for anything else, and on a body without areas.</summary>
+    /// <summary>Where worn armour goes, in words: "Head", "Chest, belly and arms". Empty for anything else, and on a body without areas.</summary>
     internal static string WornOn(GroundComponentBlueprint c, ModDataStore data)
     {
         var areas = c.Kind == GroundComponentKind.WornArmour ? c.Layers.SelectMany(l => AreasOf(l, data)).Distinct().ToList() : new();
-        return areas.Count > 2 ? "Whole body" : string.Join(" and ", areas.Select((a, i) => i == 0 ? a.Name : a.Name.ToLowerInvariant()));
+        if (areas.Count > 0 && data.BodyPlans.Values.Any(b => b.Areas.Count == areas.Count))
+            return "Whole body";
+        var names = areas.Select((a, i) => i == 0 ? a.Name : a.Name.ToLowerInvariant()).ToList();
+        return names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
     }
 
     /// <summary>What the smoke that a unit carries for itself is for.</summary>
@@ -658,7 +661,8 @@ public static class GroundDesigner
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),
-            GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
+            GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.GroupBy(l => (l.ThicknessMm, l.Material)).Select(g => $"{g.Key.ThicknessMm:0.#} mm {g.Key.Material.Replace('-', ' ')}: "
+                + string.Join(", ", g.SelectMany(l => l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area))))),
             GroundComponentKind.Lift => (c.Lift == GroundLiftKind.FanPods ? "a pair of tilting pods; each " : c.Lift == GroundLiftKind.FlappingWings ? "a pair of beating wings; each " : "") + $"lifts {c.LiftKg / 1000:0.#} t on Earth, at {c.AirSpeedMs * 3.6:0} km/h" + (c.LeastAirKgM3 > 0 ? $"; needs {c.LeastAirKgM3:0.##} kg/m³ of air" : "; needs no air")
                 + $"; flies {(c.Ceiling == GroundAirBand.Low ? "low" : c.Ceiling == GroundAirBand.Medium ? "up to medium altitude" : "high")}",
             GroundComponentKind.Propulsion when c.Propulsion == GroundPropulsionKind.Propeller => $"{2 * c.BladeM:0.0} m across with {c.Blades} blades, for some {c.ShaftKw:#,0} kW; up to {c.AirSpeedMs * 3.6:0} km/h",

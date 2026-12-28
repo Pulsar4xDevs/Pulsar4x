@@ -38,6 +38,26 @@ public class SmallArmsTests(string engineId)
         if (_field.EngineId != engineId)
             Assert.Ignore("The DamageSim3D package here has no GroundTargets. Build with -p:DamageSim3DPath=<plugin 0.10.0 or later>, or update lib/DamageSim3D.");
         _sampler = _field.Runner.Sampler;
+        WearArmourAllOver();
+    }
+
+    /// <summary>
+    /// These tests ask what a round does to a plate, and most hits on a body from ahead are not on its chest. So here a helmet is on all of
+    /// the head and neck, and plates and vest are on all of the front, the back and the sides, down to the feet.
+    /// </summary>
+    void WearArmourAllOver()
+    {
+        var zones = new Dictionary<string, HullZone[]>
+        {
+            ["head"] = new[] { HullZone.Bow }, ["chest"] = new[] { HullZone.Dorsal, HullZone.Ventral }, ["arms"] = new[] { HullZone.Broadside },
+        };
+        foreach (string id in new[] { "helmet", "rifle-plates", "heavy-plates", "fragment-vest" })
+        {
+            var layers = _field.Data.GroundComponents[id].Layers;
+            layers.RemoveAll(l => l.Area == "belly");
+            foreach (var layer in layers)
+                (layer.Zones, layer.Area) = (zones[layer.Area].ToList(), "");
+        }
     }
 
     GroundKitDesigner.Kit Make(string preset, params (string Id, double Value)[] changes)
@@ -191,6 +211,24 @@ public class SmallArmsTests(string engineId)
         Assert.That(Hits(ball, soft).Out, Is.GreaterThan(Hits(ap, soft).Out + ClearlyMore), "nothing worn");
         Assert.That(Hits(ball, plates).Any, Is.LessThan(0.1), "stopped");
         Assert.That(Hits(ap, plates).Any, Is.GreaterThan(0.3), "through");
+    }
+
+    /// <summary>The armour of the game data, on the chest: it saves the life, and not the legs.</summary>
+    [Test]
+    public void PlatesAsTheyAreWorn_SaveTheLife_AndNotTheLegs()
+    {
+        _field = new ClashTestField(coarse: engineId == SimpleDamageEngine.EngineId);
+        _sampler = _field.Runner.Sampler;
+        foreach (string id in new[] { "round-rifle", "round-machine-gun" })
+        {
+            var round = _field.Data.GroundRounds[id];
+            var (bare, worn) = (Hits(round, "rifle-soldier"), Hits(round, "rifle-soldier-armoured"));
+            Assert.That(worn.Out, Is.LessThan(bare.Out / 2), id);
+            Assert.That(worn.Any, Is.LessThan(bare.Any), id);
+            // Simple shoots at a cut through the chest, where the plates are.
+            if (engineId != SimpleDamageEngine.EngineId)
+                Assert.That(worn.Any, Is.GreaterThan(0.2), "no plates on arms, legs and face");
+        }
     }
 
     [Test]

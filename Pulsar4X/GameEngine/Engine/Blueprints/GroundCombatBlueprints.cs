@@ -110,7 +110,7 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
-    /// An area of the body that armour can be worn on alone: the head, the torso, the limbs. Areas should not share any place, and their
+    /// An area of the body that armour can be worn on alone: the head, the chest, the arms. Areas should not share any place, and their
     /// stretches should begin and end at the body's stations, because DamageSim3D armours whole facets.
     /// </summary>
     public class BodyAreaBlueprint
@@ -121,7 +121,7 @@ namespace Pulsar4X.Blueprints
             /// <summary>Height above the feet, metres.</summary>
             public double FromM { get; set; }
             public double ToM { get; set; }
-            /// <summary>Which of its sides: at the height of the chest, the arms are the Broadside and the torso the rest.</summary>
+            /// <summary>Which of its sides: at the height of the chest, the arms are the Broadside and the chest the rest.</summary>
             public List<HullZone> Zones { get; set; } = new();
         }
 

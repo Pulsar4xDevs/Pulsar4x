@@ -68,14 +68,16 @@ public partial class ArmyTests
         var chest = Plates("chest-plates");
         var limbs = Plates("limb-plates", "heavy-helmet");
         TestContext.Out.WriteLine(string.Join("\n", limbs.Values.Select(p => $"{p.Place}: {string.Join(", ", p.Layers)} = {p.SteelMm:0.0} mm")));
-        Assert.That(plain.Keys, Is.SupersetOf(new[] { "Head", "Torso, front", "Torso, back", "Arms, side", "Legs, front", "Legs, back", "Legs, side" }));
-        Assert.That(chest["Torso, front"].Layers[0], Is.EqualTo("6 mm hard steel"));
-        Assert.That(chest["Torso, front"].SteelMm, Is.GreaterThan(plain["Torso, front"].SteelMm + 5));
+        Assert.That(plain.Keys, Is.SupersetOf(new[] { "Head", "Face", "Neck and shoulders", "Chest, front", "Chest, back", "Belly, front", "Hips, front", "Arms, side", "Legs, front", "Legs, back", "Legs, side" }));
+        Assert.That(chest["Chest, front"].Layers[0], Is.EqualTo("6 mm hard steel"));
+        Assert.That(chest["Chest, front"].SteelMm, Is.GreaterThan(plain["Chest, front"].SteelMm + 5));
+        Assert.That(chest["Belly, front"].SteelMm, Is.EqualTo(plain["Belly, front"].SteelMm).Within(1e-6));
+        Assert.That(limbs["Neck and shoulders"].SteelMm, Is.EqualTo(plain["Neck and shoulders"].SteelMm).Within(1e-6), "the helmet ends over the face");
         Assert.That(chest["Legs, front"].SteelMm, Is.EqualTo(plain["Legs, front"].SteelMm).Within(1e-6));
         Assert.That(chest["Head"].SteelMm, Is.EqualTo(plain["Head"].SteelMm).Within(1e-6));
         Assert.That(limbs["Head"].Layers.Take(2), Is.EqualTo(new[] { "5 mm hard steel", "9 mm aramid" }));
         Assert.That(limbs["Legs, front"].SteelMm, Is.GreaterThan(plain["Legs, front"].SteelMm + 4));
-        Assert.That(limbs["Torso, front"].SteelMm, Is.EqualTo(plain["Torso, front"].SteelMm).Within(1e-6));
+        Assert.That(limbs["Chest, front"].SteelMm, Is.EqualTo(plain["Chest, front"].SteelMm).Within(1e-6));
     }
 
     [Test]
