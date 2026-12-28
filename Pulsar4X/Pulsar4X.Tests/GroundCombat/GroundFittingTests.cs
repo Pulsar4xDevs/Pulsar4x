@@ -321,6 +321,21 @@ public class GroundFittingTests
         using var server = new EngineGameServer(game);
         var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = _red }).Session!;
         var medic = new GroundDesignSpec("Medic", "species-human", new[] { "uniform", "medical-kit" }, 1);
+        // What the fight reads: medics, eyes and smoke.
+        foreach (string tech in new[] { "tech-ground-optics", "tech-ground-obscurants" })
+            info.Data.IncrementTechLevel(tech);
+        after = GroundTech.LevelsOf(game, _red)!;
+        string Saved(GroundDesignSpec spec)
+        {
+            var result = server.SubmitCommand(red, new SaveGroundDesignCommand(_red, spec));
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        string medics = Saved(medic), scouts = Saved(new GroundDesignSpec("Scout", "species-human", new[] { "uniform", "rifle", "rifle-magazines", "field-glasses", "smoke-grenades" }, 1));
+        runner = game.GroundCombat.Runner;
+        Assert.That(runner.PieceOf(medics, after).MedicalCare, Is.GreaterThan(runner.PieceOf(medics).MedicalCare));
+        Assert.That((runner.PieceOf(scouts, after).Sight, runner.PieceOf(scouts, after).SelfSmokeShare), Is.GreaterThan((runner.PieceOf(scouts).Sight, runner.PieceOf(scouts).SelfSmokeShare)));
+        Assert.That(GroupState.Fresh(1, data.GroundGroups.Values.First(), 1, default, 0, 0, runner).Equipped(game, _red).Techs, Is.EquivalentTo(after));
         Assert.That(server.PreviewGroundDesign(red, medic).Stats.Where(s => s.Section == "Technology").Select(s => s.Name), Has.Some.Contains("Medical kit"));
     }
 }

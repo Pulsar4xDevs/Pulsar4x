@@ -69,6 +69,7 @@ vehicle without running gear. In the game data tanks and troop carriers have tra
 | `ClimbSlowdown` | 3.5 | 7 | 5 | 4 | 2 | 6 |
 
 - **Woods** are any cell with cover of `WoodsAtCover` (30 %) or more. They slow down, and never make the ground under them faster.
+- **Soft ground** slows a vehicle that presses hard on it, and one with wide tracks less ([ground pressure](ground-kit-templates.md#parts-adjusted-on-the-unit)).
 - **Uphill** the speed is divided by 1 plus `ClimbSlowdown` times the slope. Downhill is as level.
 - **A group goes at the pace of the member that is slowest on that very ground.** A truck is as fast as a tank on a plain and holds it back on sand. A vehicle whose
   running gear is lost keeps its kind and slows the group down as before.

@@ -94,6 +94,6 @@ internal static class GroundWorlds
         double pressure = GroundGoing.PressureOf(parts, clash);
         yield return Row("In battles", clash.SoftGround.Count == 0 || GroundGoing.MobilityOf(parts, false) is not { } kind || clash.Mobility.GetValueOrDefault(kind) is not { PressureKPa: > 0 } usual || GroundGoing.PressureKPa(parts) <= 0
             ? "gravity and ground pressure change nothing for it: of these figures only the oxygen for the engine counts"
-            : $"it presses {pressure:0.0#} times as hard as is usual ({usual.PressureKPa:0} kPa under the wheels on Earth), and is {(pressure > 1 ? "slower" : "faster")} for that on soft ground: {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash, pressure):0} % of its speed on sand, where the usual is {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash):0} %. Gravity changes nothing yet");
+            : $"it presses {(pressure == 1 ? "as hard" : $"{pressure:0.0#} times as hard")} as is usual ({usual.PressureKPa:0} kPa under the wheels on Earth), and is {(pressure == 1 ? "no slower" : pressure > 1 ? "slower" : "faster")} for that on soft ground: {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash, pressure):0} % of its speed on sand, where the usual is {100 * GroundGoing.Share(kind, Api.Surfaces.SurfaceKind.Sand, 0, 0, clash):0} %. Gravity changes nothing yet");
     }
 }

@@ -100,7 +100,8 @@ public static class GroundKitDesigner
                 Add("Aimed rate of fire", $"{part.RoundsPerBeat / data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.BeatMinutes:0.##} a minute");
             if (part.RangeM > 0)
                 Add("Range", part.Indirect && part.DirectRangeM <= 0 ? $"{part.RangeM:#,0} m, some {part.ScatterM:0} m off" : part.Indirect ? $"{part.MinRangeM:#,0} to {part.RangeM:#,0} m over hills, {part.DirectRangeM:#,0} m straight" : $"{part.RangeM:#,0} m");
-            Add("Spread", $"{part.SpreadMrad:0.0} mrad" + (part.MovingSpreadMrad > 0 ? $", {part.MovingSpreadMrad:0.0} on the move" : ""));
+            if (part.SpreadMrad > 0)
+                Add("Spread", $"{part.SpreadMrad:0.0} mrad" + (part.MovingSpreadMrad > 0 ? $", {part.MovingSpreadMrad:0.0} on the move" : ""));
             if (!part.Indirect && part.RangeM > 0 && rounds.TryGetValue(part.Round, out var first))
             {
                 // By the rule of battles, for a man of ordinary size who has gone to ground.

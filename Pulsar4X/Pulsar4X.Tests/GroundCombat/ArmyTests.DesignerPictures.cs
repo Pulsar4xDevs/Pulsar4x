@@ -8,7 +8,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 
 public partial class ArmyTests
 {
-    /// <summary>Pictures of the unit designer to look at: each kind of unit, at a laptop's size and a large screen's. Run by name, with a folder for them in GROUND_DESIGNER_PICTURES.</summary>
+    /// <summary>Pictures of the unit designer to look at: each kind of unit, its running gear, and weapons in the kit designer, at a laptop's size and a large screen's. Run by name, with a folder for them in GROUND_DESIGNER_PICTURES.</summary>
     [TestCase(1360, 860), TestCase(1920, 1080), Explicit("Writes pictures to look at.")]
     public void PicturesOfTheUnitDesigner(int width, int height)
     {
@@ -40,6 +40,24 @@ public partial class ArmyTests
                 screen.Click("tab-Design");
                 screen.Click("tab-Parts");
             }
+            // Tracks and wheels, with their settings beside them.
+            foreach (var (design, part) in new[] { ("tank", "tank-track"), ("troop-carrier", "light-track"), ("supply-truck", "truck-axle") })
+            {
+                panel.OpenDesigner(DesignTabs.GroundUnit, design);
+                screen.Frame(4);
+                screen.Click("row-" + part);
+                screen.Save(Path.Combine(folder, $"{design}-gear-{width}.png"));
+                screen.Click("tab-Design");
+                screen.Click("tab-Parts");
+            }
+            foreach (string kit in new[] { "surface-to-air-launcher", "bomb-rack", "guided-missile-launcher", "anti-air-gun-30mm", "rocket-pod", "jet-engine" })
+            {
+                panel.OpenDesigner(DesignTabs.GroundKit, kit);
+                screen.Frame(4);
+                screen.Save(Path.Combine(folder, $"kit-{kit}-{width}.png"));
+            }
+            panel.OpenDesigner(DesignTabs.GroundUnit, "tank");
+            screen.Frame(4);
             screen.Click("create-new");
             screen.Save(Path.Combine(folder, $"new-{width}.png"));
             screen.Click("new-Vehicle");

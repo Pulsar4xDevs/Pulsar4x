@@ -542,6 +542,8 @@ internal sealed class GroundUnitDesigner
             if (Kit.Button("+ Add##inspect-add", enabled: CanAdd(part, forces), px: Kit.SmallPx))
                 Add(part, forces);
         }
+        if (count > 0 && FittingOf(part, forces) is { } fitting)
+            Fitting(part, fitting, count);
         if (count > 0 && placed != null)
         {
             DisplayHelpers.Header("Place", "Where the middle of it is. The hull is wrapped round it wherever it stands. It can be dragged by its arrows in the picture too.");
@@ -549,8 +551,6 @@ internal sealed class GroundUnitDesigner
         }
         if (count > 0 && _stats.Ammo.FirstOrDefault(a => a.GunId == part.Id || a.Packs.Any(p => p.Id == part.Id)) is { } ammo)
             Ammunition(ammo);
-        if (count > 0 && FittingOf(part, forces) is { } fitting)
-            Fitting(part, fitting, count);
         Section(count > 0 && _stats.Fitted.Any(f => f.Id == part.Id) ? "As it comes" : "Component", ComponentStats(part, count));
         if (part.Techs.Count > 0)
             Section("Technology", part.Techs);
@@ -564,11 +564,11 @@ internal sealed class GroundUnitDesigner
         DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for every " + part.Name + " of it.");
         if (fitting.PairOnly)
         {
-            Kit.Label("Length");
+            Kit.Label("Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
             Kit.Tip("A longer track has more road wheels, on both sides alike. They spread the weight: it sinks in less on soft ground. It gets heavier, and the hull longer.");
             int set = count;
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-            if (DotSlider.SliderInt("##fitting-count", ref set, 1, fitting.Most ?? 1, _stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
+            if (DotSlider.SliderInt("##fitting-count", ref set, 1, fitting.Most ?? 1, "%d", ImGuiSliderFlags.AlwaysClamp) && set != count)
             {
                 _parts.RemoveAll(p => p == part.Id);
                 _parts.InsertRange(0, Enumerable.Repeat(part.Id, set));
