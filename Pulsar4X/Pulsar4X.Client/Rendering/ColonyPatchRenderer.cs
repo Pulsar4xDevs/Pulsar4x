@@ -33,12 +33,25 @@ namespace Pulsar4X.Client.Rendering
         float[] _sx = Array.Empty<float>(), _sy = Array.Empty<float>(), _sz = Array.Empty<float>();
         float[] _vx = Array.Empty<float>(), _vy = Array.Empty<float>();
         int _count, _drawn;
+        // The ground of a site, drawn first with its baked texture (ColonyGroundTextures) in a call of its own.
+        SDL.Vertex[] _groundVertices = Array.Empty<SDL.Vertex>();
+        int[] _groundIndices = Array.Empty<int>();
+        int _groundDrawn;
+        ColonyGroundPatch? _groundPatch;
+        (byte r, byte g, byte b) _groundColour;
+
+        /// <summary>Where the ground of a site's baked textures come from; the map's by default.</summary>
+        public ColonyGroundTextures GroundTextures { get; init; } = ColonyGroundTextures.Shared;
 
         /// <summary>Triangles the last <see cref="Build"/> kept (facing the viewer).</summary>
         public int TriangleCount => _count;
 
-        /// <summary>The last build's vertices (3 per piece of a kept triangle, far to near), for tests.</summary>
+        /// <summary>The last build's vertices (3 per piece of a kept triangle, far to near), for tests: the ground of a site's, when it is drawn
+        /// with its baked texture, are in <see cref="GroundVertices"/> instead.</summary>
         public ReadOnlySpan<SDL.Vertex> Vertices => _vertices.AsSpan(0, _drawn * 3);
+
+        /// <summary>The last build's ground of a site, drawn with its baked texture (3 vertices a piece, far to near); empty while that is baking.</summary>
+        public ReadOnlySpan<SDL.Vertex> GroundVertices => _groundVertices.AsSpan(0, _groundDrawn * 3);
 
         /// <summary>
         /// A local site point (metres, east, north, up) on the planet's view frame, metres from its centre: on the tangent plane at
@@ -126,11 +139,23 @@ namespace Pulsar4X.Client.Rendering
 
             var palette = patch.Palette;
             _drawn = 0;
+            _groundDrawn = 0;
+            // The ground of a site with its baked texture once that is ready (whatever the zoom: it is smooth at any), lit corner by corner.
+            bool baked = GroundTextures.Ready(patch, ground);
+            (_groundPatch, _groundColour) = baked ? (patch, ground) : (null, default);
+            double half = patch.GroundHalfM;
+            var groundNormals = patch.GroundNormals;
             textured &= ppm >= TexturedPpm;
             float zoom = (float)Math.Log2(ppm);
             for (int j = 0; j < _count; j++)
             {
                 int k = _order[j];
+                if (baked && k < lands)
+                {
+                    var white = new SDL.FColor { R = 1, G = 1, B = 1, A = alpha };
+                    Piece(GroundCorner(mesh.Triangles[3 * k]), GroundCorner(mesh.Triangles[3 * k + 1]), GroundCorner(mesh.Triangles[3 * k + 2]), 0, white, 0, true);
+                    continue;
+                }
                 byte part = mesh.Parts[k];
                 double nx = normals[3 * k], ny = normals[3 * k + 1], nzl = normals[3 * k + 2];
                 double wx = e.X * nx + n.X * ny + u.X * nzl, wy = e.Y * nx + n.Y * ny + u.Y * nzl, wz = e.Z * nx + n.Z * ny + u.Z * nzl;
@@ -164,7 +189,7 @@ namespace Pulsar4X.Client.Rendering
                     for (int v = 0; v < 3; v++)
                     {
                         int corner = mesh.Triangles[3 * k + v];
-                        Put(v, _sx[corner], _sy[corner], ColonyTextureAtlas.WhiteUv, plain);
+                        Put(v, _sx[corner], _sy[corner], Plain(corner), 0, plain, false);
                     }
                     _drawn++;
                     continue;
@@ -184,6 +209,21 @@ namespace Pulsar4X.Client.Rendering
             // The drawn size at a depth from what the eye looks at over the orthographic one (SurfaceEye.Scale).
             double Scale(double z) => perspective ? eyeM / Math.Max(eyeM - z, eyeM * Camera.NearPlaneFraction) : 1;
 
+            // A corner of the ground of a site: its place on the baked ground, and the light on it by its own normal (in Hull.X), as the
+            // planet's surface is lit with that slope.
+            SkinCorner GroundCorner(int corner)
+            {
+                double gx = groundNormals[3 * corner], gy = groundNormals[3 * corner + 1], gz = groundNormals[3 * corner + 2];
+                float light = noStar ? 1f : SphereDrawer.Shade((e.X * gx + n.X * gy + u.X * gz) * lightView.x + (e.Y * gx + n.Y * gy + u.Y * gz) * lightView.y
+                    + (e.Z * gx + n.Z * gy + u.Z * gz) * lightView.z);
+                return new SkinCorner
+                {
+                    At = new System.Numerics.Vector3(p[3 * corner], p[3 * corner + 1], p[3 * corner + 2]),
+                    Uv = ColonyGroundBake.Uv(p[3 * corner], p[3 * corner + 1], half),
+                    Hull = new System.Numerics.Vector2(light, 0),
+                };
+            }
+
             // A corner of the mesh as a plain piece's corner (the white tile).
             SkinCorner Plain(int corner) => new()
             {
@@ -200,15 +240,17 @@ namespace Pulsar4X.Client.Rendering
 
             // A piece on screen. In perspective: cut off at the near plane, the part in front kept, and split in four while its corners are
             // seen at scales far apart and it is big on screen; past MaxSplits a corner behind the near plane takes the plane's scale.
-            void Piece(in SkinCorner a, in SkinCorner b, in SkinCorner c, int level, SDL.FColor colour, int splits)
+            // On the ground of a site (onGround), the piece goes to the ground's own call, its corners' Uv on the baked ground, each lit by its
+            // own light (Hull.X).
+            void Piece(in SkinCorner a, in SkinCorner b, in SkinCorner c, int level, SDL.FColor colour, int splits, bool onGround = false)
             {
                 if (!perspective)
                 {
-                    Room();
-                    PutAt(0, a, level, colour);
-                    PutAt(1, b, level, colour);
-                    PutAt(2, c, level, colour);
-                    _drawn++;
+                    Room(onGround);
+                    PutAt(0, a, level, colour, onGround);
+                    PutAt(1, b, level, colour, onGround);
+                    PutAt(2, c, level, colour, onGround);
+                    Done(onGround);
                     return;
                 }
                 Vector3 va = View(a), vb = View(b), vc = View(c);
@@ -233,7 +275,7 @@ namespace Pulsar4X.Client.Rendering
                             kept[m++] = SkinCorner.Mix(corner[i], corner[j], (float)((cut - depth[i]) / (depth[j] - depth[i])));
                     }
                     for (int i = 1; i + 1 < m; i++)
-                        Piece(kept[0], kept[i], kept[i + 1], level, colour, splits + 1);
+                        Piece(kept[0], kept[i], kept[i + 1], level, colour, splits + 1, onGround);
                     return;
                 }
                 double sa = Scale(va.Z), sb = Scale(vb.Z), sc = Scale(vc.Z);
@@ -244,45 +286,77 @@ namespace Pulsar4X.Client.Rendering
                     && Math.Max(Length(ax - bx, ay - by), Math.Max(Length(bx - cxs, by - cys), Length(cxs - ax, cys - ay))) > SplitPx)
                 {
                     SkinCorner ab = SkinCorner.Mix(a, b, 0.5f), bc = SkinCorner.Mix(b, c, 0.5f), ca = SkinCorner.Mix(c, a, 0.5f);
-                    Piece(a, ab, ca, level, colour, splits + 1);
-                    Piece(ab, b, bc, level, colour, splits + 1);
-                    Piece(ca, bc, c, level, colour, splits + 1);
-                    Piece(ab, bc, ca, level, colour, splits + 1);
+                    Piece(a, ab, ca, level, colour, splits + 1, onGround);
+                    Piece(ab, b, bc, level, colour, splits + 1, onGround);
+                    Piece(ca, bc, c, level, colour, splits + 1, onGround);
+                    Piece(ab, bc, ca, level, colour, splits + 1, onGround);
                     return;
                 }
-                Room();
-                Put(0, ax, ay, ColonyTextureAtlas.At(a.Uv, level), colour);
-                Put(1, bx, by, ColonyTextureAtlas.At(b.Uv, level), colour);
-                Put(2, cxs, cys, ColonyTextureAtlas.At(c.Uv, level), colour);
-                _drawn++;
+                Room(onGround);
+                Put(0, ax, ay, a, level, colour, onGround);
+                Put(1, bx, by, b, level, colour, onGround);
+                Put(2, cxs, cys, c, level, colour, onGround);
+                Done(onGround);
             }
 
             static double Length(double x, double y) => Math.Sqrt(x * x + y * y);
 
-            void PutAt(int v, in SkinCorner corner, int level, SDL.FColor colour)
+            void PutAt(int v, in SkinCorner corner, int level, SDL.FColor colour, bool onGround)
             {
                 double x = corner.At.X, y = corner.At.Y, z = corner.At.Z - (x * x + y * y) / r2;
-                Put(v, (float)(ox + (e.X * x + n.X * y + u.X * z) * ppm), (float)(oy - (e.Y * x + n.Y * y + u.Y * z) * ppm),
-                    ColonyTextureAtlas.At(corner.Uv, level), colour);
+                Put(v, (float)(ox + (e.X * x + n.X * y + u.X * z) * ppm), (float)(oy - (e.Y * x + n.Y * y + u.Y * z) * ppm), corner, level, colour, onGround);
             }
 
-            void Put(int v, float x, float y, System.Numerics.Vector2 uv, SDL.FColor colour) => _vertices[3 * _drawn + v] = new SDL.Vertex
+            void Put(int v, float x, float y, in SkinCorner corner, int level, SDL.FColor colour, bool onGround)
             {
-                Position = new SDL.FPoint { X = x, Y = y },
-                Color = colour,
-                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
-            };
-
-            void Room()
-            {
-                if (_vertices.Length >= 3 * (_drawn + 1))
+                if (onGround)
+                {
+                    float light = Math.Min(1f, corner.Hull.X);
+                    _groundVertices[3 * _groundDrawn + v] = new SDL.Vertex
+                    {
+                        Position = new SDL.FPoint { X = x, Y = y },
+                        Color = new SDL.FColor { R = light, G = light, B = light, A = colour.A },
+                        TexCoord = new SDL.FPoint { X = corner.Uv.X, Y = corner.Uv.Y },
+                    };
                     return;
-                int had = _indices.Length, size = Math.Max(3 * tris, 2 * _vertices.Length);
-                Array.Resize(ref _vertices, size);
-                Array.Resize(ref _indices, size);
-                for (int i = had; i < size; i++)
-                    _indices[i] = i;
+                }
+                var uv = ColonyTextureAtlas.At(corner.Uv, level);
+                _vertices[3 * _drawn + v] = new SDL.Vertex
+                {
+                    Position = new SDL.FPoint { X = x, Y = y },
+                    Color = colour,
+                    TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
+                };
             }
+
+            void Done(bool onGround)
+            {
+                if (onGround)
+                    _groundDrawn++;
+                else
+                    _drawn++;
+            }
+
+            void Room(bool onGround = false)
+            {
+                if (onGround)
+                {
+                    if (_groundVertices.Length < 3 * (_groundDrawn + 1))
+                        Grow(ref _groundVertices, ref _groundIndices, Math.Max(3 * lands, 2 * _groundVertices.Length));
+                    return;
+                }
+                if (_vertices.Length < 3 * (_drawn + 1))
+                    Grow(ref _vertices, ref _indices, Math.Max(3 * tris, 2 * _vertices.Length));
+            }
+        }
+
+        static void Grow(ref SDL.Vertex[] vertices, ref int[] indices, int size)
+        {
+            int had = indices.Length;
+            Array.Resize(ref vertices, size);
+            Array.Resize(ref indices, size);
+            for (int i = had; i < size; i++)
+                indices[i] = i;
         }
 
         // How much further back the ground of a site, then its roads, are sorted than anything else (more than Under gives).
@@ -317,6 +391,9 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Draws the last <see cref="Build"/>.</summary>
         public void Draw(IntPtr renderer)
         {
+            // The ground first, in one call with its baked texture (vertex colours alone should it not be made), then all on it with the atlas.
+            if (_groundDrawn > 0 && _groundPatch != null)
+                SDL.RenderGeometry(renderer, GroundTextures.Texture(renderer, _groundPatch, _groundColour), _groundVertices, _groundDrawn * 3, _groundIndices, _groundDrawn * 3);
             if (_drawn > 0)
                 SDL.RenderGeometry(renderer, ColonyTextureAtlas.Shared.Texture(renderer), _vertices, _drawn * 3, _indices, _drawn * 3);
         }
