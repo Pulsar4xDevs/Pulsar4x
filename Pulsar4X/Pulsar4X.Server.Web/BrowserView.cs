@@ -12,13 +12,13 @@ namespace Pulsar4X.Server.Web;
 /// </summary>
 internal static class BrowserView
 {
-    private const int LedgerRows = 20;
-    private const int CommsRows = 40, ShipLogRows = 20;
+    private const int LedgerRows = 200;
+    private const int CommsRows = 40, ShipLogRows = 20, PowerSamples = 60;
 
     /// <summary>The event with only what the UI reads, or null when it reads nothing of it.</summary>
     public static GameEventEnvelope? Trim(GameEventEnvelope e) => e.Type switch
     {
-        GameEventType.ComponentDesignsChanged or GameEventType.ResearchChanged
+        GameEventType.ComponentDesignsChanged
             or GameEventType.SmConsentPolicyChanged or GameEventType.SmLog
             or GameEventType.SmFactionOverviews => null,
         // The People panel: the roster with its free agents, and the officers' latest messages.
@@ -26,7 +26,7 @@ internal static class BrowserView
         GameEventType.CommsChanged when e.Comms is { } c => e with { Comms = c with { Messages = c.Messages.TakeLast(CommsRows).ToList() } },
         GameEventType.FactionChanged when e.Faction is { } f => e with
         {
-            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null!, AssetsValuation = null },
+            Faction = f with { Transactions = f.Transactions.Take(LedgerRows).ToList(), EventHaltSettings = null! },
         },
         _ => e with
         {
@@ -52,7 +52,8 @@ internal static class BrowserView
             or KineticSalvoView or BeamView => view,
         // The ship inspector and the People panel: power, officer seats, weapons, sensors, towing and salvage, refits, academies.
         ShipPowerView or OfficerSeatsView or FireControlView or EmconView or TowView or SalvageJobView or ShipRefitView
-            or NavalAcademyView => view,
+            or NavalAcademyView
+            or ResearcherView or MarketView or MarketHistoryView or ConstructionView => view,
         EnergyView en => en with { Histogram = Array.Empty<EnergyHistogramPoint>() },
         ShipLogView l => l with { Lines = l.Lines.TakeLast(ShipLogRows).ToList() },
         StarView s => s with { TexturePath = null },
@@ -63,18 +64,10 @@ internal static class BrowserView
         ProjectileView p => p with { BodyOutlineM = null, SectionSeamsM = null, ExternalParts = null },
         ContactView c => c with { Spectrum = Array.Empty<SpectrumTriangle>(), BestSensor = null },
         InstallationsView i => i with { Installations = i.Installations.Select(g => g with { Description = "" }).ToList() },
-        ColonyPowerView p => p with
-        {
-            Consumers = Array.Empty<ColonyPowerConsumerRow>(), Plants = Array.Empty<ColonyPowerPlantRow>(),
-            History = Array.Empty<ColonyPowerSampleView>(),
-        },
-        ColonyMiningView m => m with
-        {
-            MineDesigns = Array.Empty<MineDesignView>(), Minerals = m.Minerals.Select(r => r with { Description = "" }).ToList(),
-        },
+        ColonyPowerView p => p with { History = p.History.TakeLast(PowerSamples).ToList() },
+        ColonyMiningView m => m with { Minerals = m.Minerals.Select(r => r with { Description = "" }).ToList() },
         CargoStorageView c => c with
         {
-            StockRules = Array.Empty<StockRuleView>(),
             Stores = c.Stores.Select(s => s with
             {
                 Items = s.Items.Select(i => i with { Description = "", Blend = null }).ToList(),
@@ -82,7 +75,8 @@ internal static class BrowserView
         },
         IndustryView i => new IndustryView(i.ProductionLines.Select(l => new ProductionLineView(l.Id, l.Name, l.CurrentRatePerDay)
         {
-            Jobs = l.Jobs, IsShipyard = l.IsShipyard, IsOrbital = l.IsOrbital, FacilityDesignName = l.FacilityDesignName, Farm = l.Farm,
+            Jobs = l.Jobs, Constructibles = l.Constructibles.Select(c => c with { Costs = Array.Empty<IndustryCostItem>() }).ToList(),
+            IsZeroG = l.IsZeroG, SlipSize = l.SlipSize, RepeatItemName = l.RepeatItemName, RepeatBonus = l.RepeatBonus, IsShipyard = l.IsShipyard, IsOrbital = l.IsOrbital, FacilityDesignName = l.FacilityDesignName, Farm = l.Farm,
         }).ToList()) { IndustryHeadName = i.IndustryHeadName },
         _ => null,
     };

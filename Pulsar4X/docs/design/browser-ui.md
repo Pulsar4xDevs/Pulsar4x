@@ -52,6 +52,10 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/commanders.js` | The People tab: the roster, open seats with a picker, free agents, academies, officers' messages |
 | `modules/fleets-manage.js` | Under the chosen fleet or ship: rename, flagship, commander, flag officer, moving ships and fleets, new fleet, disband; the order queue; more orders (warp, orbit changes, a burn, waits, towing, mining, standing refuel) |
 | `dom.js`, `format.js` | Page elements; reading and writing values |
+| `modules/colonies-detail.js` | Under a colony: power grid, workforce and needs, atmosphere, mining (and across colonies), installations, stock rules |
+| `modules/production.js` | Production tab: every line's jobs (reorder, repeat, cancel), new jobs from the line's catalog, the construction queue |
+| `modules/research.js` | Research tab: labs (scientist, funding, queue) and the tech tree with what opens what |
+| `modules/markets.js` | Markets tab (books, listings, price chart, price intel, profit hints) and Finance tab (ledger, categories, assets valuation) |
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
 
