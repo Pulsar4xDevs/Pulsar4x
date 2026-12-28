@@ -534,6 +534,13 @@ namespace Pulsar4X.Blueprints
         /// soldier, and for a vehicle of an old game that has a Hull among its <see cref="Components"/>.
         /// </summary>
         public GroundCustomHullBlueprint? CustomHull { get; set; }
+        /// <summary>
+        /// What is wrong with it since its faction changed a weapon that it has (<see cref="Pulsar4X.GroundCombat.GroundDesigner.WithChangedPart"/>): none of it is
+        /// raised until it is saved anew. Null when all is well.
+        /// </summary>
+        public string? Unfit { get; set; }
+
+        internal GroundDesignBlueprint Copy() => (GroundDesignBlueprint)MemberwiseClone();
     }
 
     /// <summary>

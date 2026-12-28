@@ -46,6 +46,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
     string _engine = "";
     /// <summary>The design that is shown.</summary>
     GroundDesignSpec? _spec;
+    /// <summary><see cref="GroundForcesSource.KitSaves"/> when it was made: a weapon of it may be another now.</summary>
+    int _kitSaves;
     GroundCustomHullSpec? _customHull;
     /// <summary>The middle of the custom hull that is shown, from where its places are counted: the picture stays where it is when that moves.</summary>
     Vector3 _middle;
@@ -105,12 +107,12 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         _forces = forces;
         string engine = game.Settings.DamageEngineId ?? "";
         // It looks the same on every world.
-        if (_game != game || _engine != engine || _spec == null || !GroundUnitDesigner.Same(_spec with { World = spec.World }, spec))
+        if (_game != game || _engine != engine || _spec == null || _kitSaves != GroundForcesSource.KitSaves || !GroundUnitDesigner.Same(_spec with { World = spec.World }, spec))
         {
             // The parts of a vehicle are what is to be seen.
             if (_customHull == null && spec.CustomHull != null && Looks == Look.Outside)
                 Looks = Look.Cutaway;
-            (_game, _engine, _spec, _customHull) = (game, engine, spec, spec.CustomHull);
+            (_game, _engine, _spec, _customHull, _kitSaves) = (game, engine, spec, spec.CustomHull, GroundForcesSource.KitSaves);
             _personM = (float)game.GroundCombat.CrewHeightM(GameLifecycle.Instance.PlayerFaction);
             var design = game.GroundCombat.Draft(spec);
             _preview = game.GroundCombat.Preview(design, out _problem);

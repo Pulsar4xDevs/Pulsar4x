@@ -938,9 +938,11 @@ namespace Pulsar4X.Factions
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.ShipDesigns, entry, s => s.Name));
         }
 
-        public static void AutoSaveGroundKit(Entity faction, GroundKitSpec spec)
+        /// <param name="id">The weapon that was saved.</param>
+        /// <param name="ammunitionBefore">Of the weapon that it has replaced, by <see cref="GroundKitDesigner.AmmunitionNames"/>; empty for a new one.</param>
+        public static void AutoSaveGroundKit(Game game, Entity faction, GroundKitSpec spec, string id, IReadOnlyDictionary<string, string> ammunitionBefore)
         {
-            if (spec == null || string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Template))
+            if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Template))
                 return;
             var entry = new SavedGroundKitDesign
             {
@@ -948,16 +950,44 @@ namespace Pulsar4X.Factions
                 Template = spec.Template,
                 Values = new Dictionary<string, double>(spec.Values ?? new Dictionary<string, double>(), StringComparer.Ordinal),
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundKitDesigns, entry, k => k.Name));
+            // Saved unit designs name ammunition, and could not be made in another game with some that the weapon no longer has.
+            var now = GroundKitDesigner.AmmunitionNames(id, game.StartingGameData);
+            var changed = ammunitionBefore.Where(a => !SameName(a.Value, now.GetValueOrDefault(a.Key)))
+                .ToDictionary(a => FactionProfileStore.CustomNamePrefix + a.Value, a => now.TryGetValue(a.Key, out var name) ? FactionProfileStore.CustomNamePrefix + name : null, StringComparer.OrdinalIgnoreCase);
+            void Follow(List<SavedGroundDesign>? designs)
+            {
+                foreach (var design in designs ?? new())
+                {
+                    design.Components = design.Components.Select(c => changed.TryGetValue(c, out var other) ? other : c).OfType<string>().ToList();
+                    foreach (var (before, other) in changed)
+                        if (design.Fittings != null && design.Fittings.Remove(before, out var set) && other != null)
+                            design.Fittings[other] = set;
+                    if (design.CustomHull is { } hull)
+                        design.CustomHull = hull with { Places = hull.Places.Where(p => !changed.TryGetValue(p.Component, out var other) || other != null)
+                            .Select(p => changed.TryGetValue(p.Component, out var other) ? p with { Component = other! } : p).ToList() };
+                }
+            }
+            if (changed.Count > 0 && faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                Follow(info.ProfileState?.PendingGroundDesigns);
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                FactionProfileData.UpsertByName(p.GroundKitDesigns, entry, k => k.Name);
+                if (changed.Count > 0)
+                    Follow(p.GroundDesigns);
+            });
         }
 
-        public static void AutoSaveGroundDesign(Game game, Entity faction, GroundDesignSpec spec)
+        /// <param name="id">The design that was saved.</param>
+        public static void AutoSaveGroundDesign(Game game, Entity faction, GroundDesignSpec spec, string id)
         {
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
             var data = game.StartingGameData;
+            // One that has replaced another has the group of that, which may have a name of its own.
+            var group = GroundDesigner.GroupOf(data.GroundDesigns[id], data);
+            bool named = group != null && !SameName(group.Name, spec.Name);
             string Encoded(string id) => data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id ? FactionProfileStore.CustomNamePrefix + comp.Name : id;
-            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Select(Encoded).ToList();
+            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Where(data.GroundComponents.ContainsKey).Select(Encoded).ToList();
 
             var entry = new SavedGroundDesign
             {
@@ -965,11 +995,20 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 CountsRoadWheels = true,
-                Members = spec.Members,
-                Fittings = spec.Fittings.ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
+                Members = named ? 0 : group?.Members[id] ?? 0,
+                Fittings = spec.Fittings.Where(f => data.GroundComponents.ContainsKey(f.Key)).ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
                 CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));
+            string itself = FactionProfileStore.CustomNamePrefix + entry.Name;
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name);
+                if (named)
+                    FactionProfileData.UpsertByName(p.GroundGroups, new SavedGroundGroup { Name = group!.Name, Members = new() { [itself] = group.Members[id] } }, g => g.Name);
+                else if (group != null)
+                    // It comes with the design's entry now.
+                    p.GroundGroups.RemoveAll(g => SameName(g.Name, entry.Name) && g.Members.Count == 1 && g.Members.Keys.All(m => SameName(m, itself)));
+            });
         }
 
         /// <param name="before">What the group was called until now; null for a new one.</param>

@@ -47,4 +47,13 @@ internal static class GroundForcesSource
     }
 
     public static void Refresh() => _stale = true;
+
+    /// <summary>Goes up with each weapon that is saved. One can be another under the id that it had, so what was worked out for a list of parts is out of date then.</summary>
+    public static int KitSaves { get; private set; }
+
+    public static void KitSaved()
+    {
+        KitSaves++;
+        Refresh();
+    }
 }

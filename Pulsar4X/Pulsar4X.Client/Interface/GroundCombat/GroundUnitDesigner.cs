@@ -89,6 +89,10 @@ internal sealed class GroundUnitDesigner
     (GroundDesignSpec Spec, Task<GroundDesignStats> Result)? _test;
     /// <summary>The design saved last, while nothing on the table was changed since.</summary>
     string _saved = "";
+    /// <summary>What was sent to be saved, until there is an answer.</summary>
+    (GroundDesignSpec Spec, Task<CommandResult> Result)? _saving;
+    /// <summary><see cref="GroundForcesSource.KitSaves"/> when the stats were asked for.</summary>
+    int _kitSaves;
     readonly DesignFilterWidget _filter = new();
 
     bool Soldier => _species != "";
@@ -165,7 +169,7 @@ internal sealed class GroundUnitDesigner
                 TestFire(client, forces);
             });
             var problems = Problems();
-            Tab(problems.Count > 0 ? $"Check ({problems.Count})###tab-Check" : "Check###tab-Check", () => Check(client, problems, order, group), name: "Check");
+            Tab(problems.Count > 0 ? $"Check ({problems.Count})###tab-Check" : "Check###tab-Check", () => Check(client, forces, problems, order, group), name: "Check");
             ImGui.EndTabBar();
         }
         ImGui.EndChild();
@@ -174,6 +178,13 @@ internal sealed class GroundUnitDesigner
     /// <summary>The figures of what is on the table now.</summary>
     void Refresh(IGameClient client, GroundForcesView forces)
     {
+        FinishSaving();
+        if (_kitSaves != GroundForcesSource.KitSaves)
+        {
+            _kitSaves = GroundForcesSource.KitSaves;
+            DropLostAmmo(forces);
+            (_shown, _test) = (null, null);
+        }
         DropAmmoWithoutGun(forces);
         // A new name, the same numbers.
         var spec = Spec("");
@@ -231,6 +242,15 @@ internal sealed class GroundUnitDesigner
         _ammoPicked.RemoveWhere(g => !_parts.Contains(g));
     }
 
+    /// <summary>A weapon that was overwritten may not have all the kinds of ammunition any more that it had. A gun that is left without any gets its standard load.</summary>
+    void DropLostAmmo(GroundForcesView forces)
+    {
+        var known = forces.Components.Select(c => c.Id).ToHashSet();
+        if (_parts.RemoveAll(p => !known.Contains(p)) > 0)
+            foreach (var gun in forces.Components.Where(c => c.Kind == GroundPartKind.Gun && !c.Ammunition.Any(_parts.Contains)))
+                _ammoPicked.Remove(gun.Id);
+    }
+
     /// <summary>With the ammunition that it has, and the parts that were moved by hand where they are. The chassis of a design from an old game is left out: its parts get a hull of their own.</summary>
     void StartFrom(GroundDesignView design, GroundForcesView forces)
     {
@@ -238,6 +258,8 @@ internal sealed class GroundUnitDesigner
         Start(design.Species, design.Flies, design.Components.Where(c => !chassis.Contains(c)), design.CustomHull);
         _fittings = design.Fittings.ToDictionary(f => f.Key, f => new Dictionary<string, double>(f.Value));
         _from = design.Id;
+        // One's own is overwritten under its name. A stock one is the start of a new design.
+        _name = design.Yours ? design.Name : "";
     }
 
     void StartNew(string kind, GroundForcesView forces)
@@ -262,7 +284,7 @@ internal sealed class GroundUnitDesigner
     void DesignBar(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, bool worlds)
     {
         float width = ImGui.GetContentRegionAvail().X, h = Kit.BodyPx + 14, top = ImGui.GetCursorPosY(), inset = (h - ImGui.GetFrameHeight()) / 2;
-        const float save = 90, world = 210;
+        const float save = 100, world = 210;
         ImGui.SetCursorPosY(top + inset);
         NameField("##designer-name", MathF.Min(360, width * 0.35f));
         ImGui.SameLine(0, 14);
@@ -270,12 +292,14 @@ internal sealed class GroundUnitDesigner
 
         bool named = _name.Trim().Length > 0;
         string from = forces.Designs.FirstOrDefault(d => d.Id == _from)?.Name ?? "";
+        var same = OfSameName(forces);
         var (state, colour) = _stats.Problem.Length > 0 ? ("Not ready: " + _stats.Problem.TrimEnd('.'), Kit.Danger) : _saved.Length > 0 ? ("Saved", Kit.Success)
+            : same is { Yours: false } ? ($"{same.Name} is a stock design: give yours another name", Kit.Danger) : same != null ? ($"Overwrites your saved {same.Name}", Kit.Muted)
             : (named ? "Unsaved design" : from.Length > 0 ? $"A copy of {from}: name it to save it" : "Name it to save it", Kit.Muted);
         float say = MathF.Max(40, ImGui.GetContentRegionAvail().X - save - 12 - (worlds ? world + 12 : 0));
         var p = ImGui.GetCursorScreenPos();
         ImGui.Dummy(new Vector2(say, h));
-        Kit.Tip(_stats.Problem.Length > 0 ? _stats.Problem : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Saving makes a new design. No saved design is ever changed.");
+        Kit.Tip(_stats.Problem.Length > 0 ? _stats.Problem : _saved.Length > 0 ? "It can be put in the groups that armies are made of: see Check." : "Under the name of a design of your own it replaces that one. Under a new name it is a new design. Stock designs are never changed.");
         ImGui.GetWindowDrawList().AddCircleFilled(p + new Vector2(5, h / 2), 4, Kit.U32(colour));
         Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) / 2), state, say - 16, colour);
         ImGui.SameLine(0, 12);
@@ -286,29 +310,49 @@ internal sealed class GroundUnitDesigner
             ImGui.SameLine(0, 12);
             ImGui.SetCursorPosY(top);
         }
-        SaveButton(client, order, "bar", save, h);
+        SaveButton(client, forces, order, "bar", save, h);
         ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), top + h + 10));
     }
 
     void NameField(string id, float width)
     {
         ImGui.SetNextItemWidth(width);
-        // Under another name it can be saved once more.
+        // Under another name it can be saved once more, as a new design.
         if (ImGui.InputTextWithHint(id, "Name of the new design", ref _name, 60))
             _saved = "";
     }
 
-    void SaveButton(IGameClient client, Action<Task<CommandResult>> order, string id, float width, float height)
+    /// <summary>The saved design that has the name in the name field, a stock one first; null when it is a new name.</summary>
+    GroundDesignView? OfSameName(GroundForcesView forces)
+        => forces.Designs.Where(d => !d.Deleted && string.Equals(d.Name, _name.Trim(), StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Yours).FirstOrDefault();
+
+    void SaveButton(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, string id, float width, float height)
     {
         bool ready = _stats.Problem.Length == 0 && _name.Trim().Length > 0;
-        if (Kit.Button("Save##ground-unit-save-" + id, Kit.Tone.Primary, null, width, height, enabled: ready && _saved.Length == 0))
+        var same = OfSameName(forces);
+        bool stock = same is { Yours: false }, overwrite = same is { Yours: true } && _saved.Length == 0;
+        if (Kit.Button((overwrite ? "Overwrite" : "Save") + "##ground-unit-save-" + id, Kit.Tone.Primary, null, width, height, enabled: ready && !stock && _saved.Length == 0 && _saving == null))
         {
-            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, Spec(_name)));
+            var spec = Spec(_name);
+            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, spec));
+            _saving = (spec, saving);
             order(saving);
-            saving.ContinueWith(s => _saved = s.Result.Accepted ? s.Result.CommandId ?? "" : "", TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
         }
         ItemDrawn?.Invoke("save-" + id);
-        Kit.Tip(ready ? "A saved design is kept with the game, and can be put in the groups that armies are made of. It is never changed again: a better one is a new design." : "It needs a name, and nothing wrong with it.");
+        Kit.Tip(stock ? $"{same!.Name} is a stock design, and those cannot be changed. Give yours another name." : !ready ? "It needs a name, and nothing wrong with it."
+            : _saved.Length > 0 ? "It is saved. Change something, and you can overwrite it."
+            : overwrite ? $"Replaces your saved {same!.Name}. If units of it are in the field, in a battle or in a report, those keep the old version, and so do the groups that you put it in: this is saved as a new version of the same name."
+            : "A saved design is kept with the game, and can be put in the groups that armies are made of. It can be overwritten later, under the same name.");
+    }
+
+    /// <summary>What is on the table is the saved design from now on, unless it was changed before the answer came.</summary>
+    void FinishSaving()
+    {
+        if (_saving is not { Result.IsCompleted: true } saving)
+            return;
+        _saving = null;
+        if (saving.Result.IsCompletedSuccessfully && saving.Result.Result is { Accepted: true, CommandId: { } id } && _name == saving.Spec.Name && Same(Spec("") with { World = saving.Spec.World }, saving.Spec))
+            _saved = _from = id;
     }
 
     // ----- the sidebar -----
@@ -324,7 +368,8 @@ internal sealed class GroundUnitDesigner
     {
         DisplayHelpers.Header("All Ground Units",
             "Every saved unit design. A click puts a copy on the table, in place of what is there.\n" +
-            "The design itself is never changed: what you save is a new one.\n" +
+            "One of your own is overwritten when you save it under its name; under another name it is a new design.\n" +
+            "Stock designs are never changed: what you make of one is a new design.\n" +
             "Designs of your own are green; designs that came with the game data are white.\n" +
             "Right-click a design of your own to delete it.");
         _filter.Draw("##ground-unit-filter", forces.Designs.Where(d => !d.Deleted).ToList(), d => new DesignFilterEntry(d.Name, d.Yours ? "Your own" : "Stock design", KindOf(d)), out var filtered);
@@ -339,7 +384,7 @@ internal sealed class GroundUnitDesigner
                     ImGui.PopStyleColor();
                 ItemDrawn?.Invoke("unit-" + design.Id);
                 if (ImGui.IsItemHovered())
-                    PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\nClick to start a new design from a copy of it.");
+                    PlainText.Tooltip($"{design.Name}: {KindOf(design)}, {(design.Yours ? "your own design" : "from the game data")}\n{(design.Yours ? "Click to change it, or to start a new design from it under another name." : "Click to start a new design from a copy of it.")}");
                 if (design.Yours && ImGui.BeginPopupContextItem())
                 {
                     if (ImGui.MenuItem("Delete##" + design.Id))
@@ -886,7 +931,7 @@ internal sealed class GroundUnitDesigner
         return problems;
     }
 
-    void Check(IGameClient client, List<(string Text, bool Stops)> problems, Action<Task<CommandResult>> order, Action<string> group)
+    void Check(IGameClient client, GroundForcesView forces, List<(string Text, bool Stops)> problems, Action<Task<CommandResult>> order, Action<string> group)
     {
         DisplayHelpers.Header("Problems", "Red: it cannot be saved like this. Yellow: it can, but it will be of little use on the world that it is for.");
         foreach (var (text, stops) in problems)
@@ -904,7 +949,7 @@ internal sealed class GroundUnitDesigner
         ImGui.TextUnformatted("Name");
         float width = ImGui.GetContentRegionAvail().X;
         NameField("##designer-name-check", width);
-        SaveButton(client, order, "check", width, 0);
+        SaveButton(client, forces, order, "check", width, 0);
         if (Kit.Button("Put it in a group", enabled: _saved.Length > 0, width: width))
             group(_saved);
         ItemDrawn?.Invoke("group");

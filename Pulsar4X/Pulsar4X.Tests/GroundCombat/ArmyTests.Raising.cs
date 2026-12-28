@@ -118,7 +118,7 @@ public partial class ArmyTests
         var saved = server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank));
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
         string id = saved.CommandId!;
-        Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank)).RejectionReason, Does.Contain("already"));
+        Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank)).CommandId, Is.EqualTo(id), "it is overwritten while there are none");
         Assert.That(server.SubmitCommand(blue, new SaveGroundDesignCommand(red, tank with { Name = "Theirs" })).Accepted, Is.False);
         var forces = server.GetGroundForces(session);
         Assert.That(forces.GroupDesigns.Single(g => g.Id == id), Has.Property("Name").EqualTo("Mammoth").And.Property("Members").EqualTo(2).And.Property("Yours").True.And.Property("People").EqualTo(8));

@@ -194,7 +194,7 @@ public class GroundKitEngineTests
             ["heavy-tank"] = Saved(new SaveGroundKitCommand(_red, Preset(Turbine, "Heavy tank", "Howler"))),
             ["tank"] = Saved(new SaveGroundKitCommand(_red, Preset(Electric, "Heavy tank, micro-reactor", "Ember"))),
         };
-        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Turbine, "Heavy tank", "howler"))).RejectionReason, Does.Contain("already"));
+        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Turbine, "Heavy tank", "howler"))).CommandId, Is.EqualTo(engines["heavy-tank"]), "overwritten");
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Turbine, "Heavy tank", " "))).RejectionReason, Does.Contain("name"));
 
         // In the list that the unit designer picks an engine from, and in nobody else's.
