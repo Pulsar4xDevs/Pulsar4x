@@ -7,6 +7,7 @@ import { SystemMap } from './map.js';
 import { OrderForm } from './orders.js';
 import * as panels from './panels.js';
 import { Wire } from './wire.js';
+import { Designers } from './modules/designers.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -180,6 +181,7 @@ const ALL = ['clock', 'missed', 'vote', 'fleets', 'faction', 'log', 'systems', '
 let dirty = new Set(ALL), version = 0;
 
 function onEvent(event) {
+  designers.onEvent(event);
   const part = galaxy.apply(event);
   if (!part) return;
   dirty.add(part);
@@ -285,6 +287,13 @@ const map = new SystemMap($('map'), galaxy, {
 const form = new OrderForm($('order-form'), galaxy, {
   send, startPick, stopPick, say,
   preview: (ship, body, options) => wire.request('previewMove', { ShipId: ship, BodyId: body, Options: options }),
+});
+
+const designers = new Designers($('designers'), {
+  request: (op, body) => wire.request(op, body),
+  command: c => wire.request('command', c),
+  factionId: () => state.session?.FactionId,
+  say,
 });
 
 // ---- The clock bar ----
@@ -461,6 +470,7 @@ $('new-form').onsubmit = e => {
 $('offline-now').onclick = () => reconnect(true);
 $('offline-leave').onclick = () => leave();
 $('leave').onclick = () => leave();
+$('designers-open').onclick = () => designers.open();
 $('system').onchange = e => showSystem(e.target.value);
 $('fit').onclick = () => map.fit();
 $('zoom-in').onclick = () => map.zoom(1.6);
