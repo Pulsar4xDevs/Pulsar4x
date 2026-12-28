@@ -75,7 +75,7 @@ public static class GroundKitDesigner
     {
         var facts = new List<GroundStatView>();
         void Add(string name, string value) => facts.Add(new GroundStatView("Facts", name, value));
-        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle or gun carriage");
+        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
         Add("Weight", $"{part.MassKg:#,0.##} kg");
         if (part.Kind == GroundComponentKind.Engine)
         {
@@ -156,6 +156,7 @@ public static class GroundKitDesigner
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
+                SizeM = kit.Part.SizeM,
                 Facts = Facts(kit.Part, kit.Rounds.ToDictionary(r => r.UniqueID), kit.Ammunition.ToDictionary(a => a.UniqueID), data),
             };
         }

@@ -112,7 +112,7 @@ public enum GroundPartKind
     Lift,
 }
 
-/// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
 /// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load (but see <see cref="GroundDesignSpec.AmmoPickedFor"/>).</param>
@@ -175,7 +175,7 @@ public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictio
 
 /// <summary>What a weapon or engine would be like.</summary>
 /// <param name="Problem">Empty when it can be saved.</param>
-/// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle.</param>
 /// <param name="MassKg">Of a weapon alone, and of an engine with its fuel.</param>
 /// <param name="Stats">In the section Kit, and for a weapon Rounds.</param>
 /// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
@@ -184,6 +184,8 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
     /// <summary>What each of its rounds does, in the order of the section Rounds: hits from ahead on <see cref="DamageTargets"/> in the open.</summary>
     public IReadOnlyList<GroundRoundDamageView> Damage { get; init; } = Array.Empty<GroundRoundDamageView>();
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
+    /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
+    public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
 

@@ -123,14 +123,14 @@
       ],
       "Stats": [
         { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
-        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
         { "Name": "Barrel", "Text": "{BarrelM:0.00} m, {BarrelKg:#,0.#} kg" },
         { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
         { "Name": "Loader", "When": "Loading != 0", "Text": "{LoaderKg:#,0.#} kg" },
         { "Name": "Optics", "When": "Carried = 1 && Optics > 0", "Text": "{OpticsKg:0.##} kg, and {PrecisionPartsKg:0.#} kg of precision parts" },
         { "Name": "Support", "When": "Carried = 1 && Support > 0", "Text": "{SupportKg:0.##} kg" },
-        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: a vehicle or gun carriage aims and steadies it already" },
+        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: a vehicle aims and steadies it already" },
         { "Name": "Heaviest cartridge", "Text": "{CartridgeKg:#,0.###} kg" },
         { "Name": "Range", "When": "Indirect = 0", "Text": "{RangeM:#,0} m" },
         { "Name": "Range", "When": "Indirect != 0", "Text": "{MinRangeM:#,0} to {RangeM:#,0} m over hills, {DirectRangeM:#,0} m straight" },
@@ -265,7 +265,7 @@
       ],
       "Stats": [
         { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
-        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
         { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.#} kg" },
         { "Name": "Laser", "Text": "{LaserKg:#,0.#} kg, {EfficiencyPercent:0} % efficient" },
@@ -357,7 +357,7 @@
       ],
       "Stats": [
         { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
-        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
         { "Name": "Rails", "Text": "{RailKg:#,0.#} kg, {PressureMPa:0} of {MostPressureMPa:0} MPa" },
         { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.##} kg" },
@@ -765,7 +765,7 @@
       ],
       "Stats": [
         {"Name": "Carried by", "When": "Carried = 1", "Text": "a soldier"},
-        {"Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage"},
+        {"Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle"},
         {"Name": "Launcher", "Text": "{MassKg:#,0.#} kg"},
         {"Name": "Missile", "Text": "{MissileKg:0.#} kg"},
         {"Name": "Range", "Text": "{RangeM:#,0} m"},
