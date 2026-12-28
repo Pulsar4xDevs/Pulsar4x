@@ -21,6 +21,7 @@ import * as galaxyMap from './modules/galaxy-map.js';
 import * as ground from './modules/ground.js';
 import * as astrogation from './modules/astrogation.js';
 import * as uxTools from './modules/ux-tools.js';
+import * as multiplayerHud from './modules/multiplayer-hud.js';
 
 const SEAT = 'pulsar4x-seat';   // who we play as, kept for this browser tab only, so a reload comes straight back
 
@@ -48,7 +49,8 @@ function say(text, bad = false) {
 
 // ---- Joining ----
 
-const wire = new Wire({ onEvent, onClose: onLost });
+let hud = null;   // the multiplayer HUD, installed with the windows below
+const wire = new Wire({ onEvent, onClose: onLost, onMp: frame => hud?.receive(frame) });
 
 async function loadLobby() {
   const response = await fetch('/api/lobby');
@@ -178,6 +180,7 @@ async function reconnect(insist = false) {
 
 function leave(message) {
   clearTimeout(retry);
+  hud?.left();
   state.seat = null;
   state.session = null;
   sessionStorage.removeItem(SEAT);
@@ -196,6 +199,7 @@ let dirty = new Set(ALL), version = 0;
 function onEvent(event) {
   designers.onEvent(event);
   const part = galaxy.apply(event);
+  hud?.observe(event);
   if (!part) return;
   dirty.add(part);
   if (part === 'fleets') {
@@ -328,6 +332,7 @@ const windowContext = { galaxy, wire, send, say, actions, map, factionId: () => 
 for (const module of [combat, ground, diplomacy, galaxyMap, astrogation]) module.install(windowContext);
 // The command palette (Ctrl+K), theme and text size, officer comms and the map ruler.
 uxTools.install({ ...windowContext, setTab, openDesigners: () => designers.open() });
+hud = multiplayerHud.install({ ...windowContext, setTab });
 
 // ---- The clock bar ----
 

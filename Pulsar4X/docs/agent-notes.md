@@ -726,3 +726,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### Star systems have no galactic position for the browser galaxy map
 
 2026-12-29, job web-parity-combat-galaxy-ux. The engine keeps no place in the galaxy for a `StarSystem` (the desktop `GalacticMapRender` lays systems on a made-up spiral), so `SystemSnapshot` carries none. `galaxy.js` (`galacticPosition`) reads an optional `GalacticPosition { X, Y }` in light years from `SystemRevealed`, and `galaxy-map.js` (`placeSystems`) draws systems there and the ruler gives light years and warp time; without one it falls back to rings by jumps and the ruler counts jumps only. Sending real places needs a position on `StarSystem` (set at generation and saved), a `GalacticPosition` on `SystemSnapshot` from `GameProjector.ProjectSystem`, and `BrowserView.Trim` copying it. Tests: `BrowserCombatUxTests`.
+
+### Browser chat reaches browsers only
+
+2026-12-29, job web-p3-multiplayer-ux. `MultiplayerChatHub` (Server.Web) keeps the chat for browser players: in memory, the newest 200 lines, lost on restart. A browser gets its chat key over the game socket (`mp-hello`) after its connect succeeds, and lines are pushed as `mp-chat`. Desktop (TCP) players show in the HUD's player list from the lobby, but cannot read or send chat: that needs a wire op in `NetworkGameHost` and a desktop chat window. The ready marks come from `PauseStatus` (locked in / planning / waiting on), not from the hub. Tests: `BrowserMultiplayerUxTests`.

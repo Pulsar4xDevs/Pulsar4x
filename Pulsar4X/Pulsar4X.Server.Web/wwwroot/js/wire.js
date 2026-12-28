@@ -28,6 +28,7 @@ export class Wire {
 
   receive(frame) {
     if (frame.Op === 'event') { this.handlers.onEvent(frame.Body); return; }
+    if (frame.Op?.startsWith('mp-')) { this.handlers.onMp?.(frame); return; }   // the multiplayer HUD's chat (modules/multiplayer-hud.js)
     const waiting = this.waiting.get(frame.Id);
     if (!waiting) return;
     this.waiting.delete(frame.Id);
