@@ -129,7 +129,7 @@ namespace Pulsar4X.Tests
         {
             _game.LocalHumanFactionId = _human;
             _game.AdditionalHumanFactionIds.Add(_grey);
-            ((FactionEventLog)_game.Factions[_grey].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, true);
+            ((FactionEventLog)(_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb56) ? gdb56 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, true);
             _time = new ManualTime();   // 2050-06-01 12:00 UTC
             Server.Clock = _time;
             Clock.TickFrequency = TimeSpan.FromMilliseconds(1);

@@ -3596,9 +3596,20 @@ public sealed record FactionOverview(int FactionId, FactionSnapshot Faction)
 }
 
 /// <summary>A held ship design: identity, state and what it is made of (<see cref="RefitTargetPartView"/> as the refit pane uses).</summary>
+[method: System.Text.Json.Serialization.JsonConstructor]
 public sealed record ShipDesignSummary(string Id, string Name, int Version, bool IsObsolete, bool IsValid, long MassPerUnit, int CreditCost, int CrewRequired)
 {
+    /// <summary>Identity only; the rest is filled in with initializers (the faction's own design list).</summary>
+    public ShipDesignSummary(string id, string name) : this(id, name, 0, false, false, 0, 0, 0)
+    {
+    }
+
+    /// <summary>A station design: the Design panel opens it under Stations rather than Ships.</summary>
+    public bool IsStation { get; init; }
     public IReadOnlyList<RefitTargetPartView> Parts { get; init; } = Array.Empty<RefitTargetPartView>();
+    public long IndustryPoints { get; init; }
+    /// <summary>Components in the design, counting each copy.</summary>
+    public int ComponentCount { get; init; }
 }
 
 /// <summary>Where a component can be mounted. Bit values match the engine's ComponentMountType.</summary>
@@ -3666,22 +3677,6 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public bool IsObsolete { get; init; }
 }
 
-/// <summary>One of the faction's ship designs. Ships built from it carry its id in <see cref="ShipView.DesignId"/>.</summary>
-public sealed record ShipDesignSummary(string Id, string Name)
-{
-    /// <summary>A station design: the Design panel opens it under Stations rather than Ships.</summary>
-    public bool IsStation { get; init; }
-    public int Version { get; init; }
-    public bool IsObsolete { get; init; }
-    /// <summary>False when the design cannot fly as drawn (the ship designer lists the reasons).</summary>
-    public bool IsValid { get; init; }
-    public long MassPerUnit { get; init; }
-    public int CrewRequired { get; init; }
-    public int CreditCost { get; init; }
-    public long IndustryPoints { get; init; }
-    /// <summary>Components in the design, counting each copy.</summary>
-    public int ComponentCount { get; init; }
-}
 
 /// <summary>One of the faction's missile designs.</summary>
 public sealed record MissileDesignSummary(string Id, string Name)

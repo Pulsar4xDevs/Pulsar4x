@@ -133,6 +133,27 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
            ?? DeltaVMapView.None(systemId ?? "", "No reply from server.");
 
     /// <summary>The faction's designer data (projected on the server; see <see cref="DesignDataSnapshot"/>). Null if refused.</summary>
+    public GoodInfoView? GetGoodInfo(PlayerSession session, string goodId, int? placeId)
+        => Reply<GoodInfoView>(Request(WireOp.GoodInfo, new GoodInfoBody(goodId, placeId)));
+
+    public GroundForcesView GetGroundForces(PlayerSession session)
+        => Reply<GroundForcesView>(Request(WireOp.GroundForces, null)) ?? GroundForcesView.None("No reply from server.");
+
+    public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design)
+        => Reply<GroundDesignStats>(Request(WireOp.PreviewGroundDesign, new GroundDesignBody(design))) ?? GroundDesignStats.None("No reply from server.");
+
+    public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit)
+        => Reply<GroundKitStats>(Request(WireOp.PreviewGroundKit, new GroundKitBody(kit))) ?? GroundKitStats.None("No reply from server.");
+
+    public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash)
+        => Reply<GroundClashView>(Request(WireOp.GroundClash, new GroundClashBody(battleId, clash))) ?? GroundClashView.None(battleId, clash, "No reply from server.");
+
+    public GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId)
+        => Reply<GroundInteriorView>(Request(WireOp.GroundInterior, new GroundInteriorBody(colonyId))) ?? GroundInteriorView.None(colonyId, "No reply from server.");
+
+    public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent)
+        => Reply<GroundHitView>(Request(WireOp.ReplayGroundHit, new ReplayGroundHitBody(battleId, clash, hitEvent))) ?? GroundHitView.None(battleId, clash, hitEvent, "No reply from server.");
+
     public DesignDataSnapshot? GetDesignDataSnapshot(PlayerSession session)
         => Reply<DesignDataSnapshot>(Request(WireOp.DesignData, null));
 

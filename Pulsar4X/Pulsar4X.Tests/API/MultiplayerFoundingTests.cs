@@ -20,7 +20,7 @@ namespace Pulsar4X.Tests
             Assert.That(game.IsHumanFaction(created.Faction.Id), Is.True);
             Assert.That(game.IsHumanFaction(mars.Id), Is.True);
             Assert.That(game.LocalHumanFactionId, Is.EqualTo(created.Faction.Id), "the first human stays the local/host faction");
-            var info = mars.GetDataBlob<FactionInfoDB>();
+            var info = (mars.TryGetDataBlob<FactionInfoDB>(out var gdb47) ? gdb47 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             Assert.That(info.KnownSystems, Does.Contain(created.System.ID));
             var colonies = created.System.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().Where(c => c.FactionOwnerID == mars.Id).ToList();
             Assert.That(colonies, Has.Count.EqualTo(1));

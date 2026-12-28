@@ -227,8 +227,8 @@ namespace Pulsar4X.Tests
         {
             Enter(SmActionKind.Edit);
             var before = Fetch();
-            var storage = _colony.GetDataBlob<CargoStorageDB>();
-            var data = _game.Factions[_human].GetDataBlob<FactionInfoDB>().Data;
+            var storage = (_colony.TryGetDataBlob<CargoStorageDB>(out var gdb57) ? gdb57 : throw new System.Collections.Generic.KeyNotFoundException(nameof(CargoStorageDB)));
+            var data = (_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb58) ? gdb58 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).Data;
             var all = data.CargoGoods.GetAll().Values.Concat(data.LockedCargoGoods.GetAll().Values).ToList();
             var mineral = all.FirstOrDefault(c => c.UniqueID == "iron") ?? all.First();
             if (!storage.TypeStores.ContainsKey(mineral.CargoTypeID)) storage.TypeStores.Add(mineral.CargoTypeID, new TypeStore(1e12));   // a warehouse
@@ -246,7 +246,7 @@ namespace Pulsar4X.Tests
         [Test]
         public void Snapshot_CarriesEveryFactionsFundsResearchAndDesigns_ViaTheGalaxy()
         {
-            var greyInfo = _game.Factions[_grey].GetDataBlob<FactionInfoDB>();
+            var greyInfo = (_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb59) ? gdb59 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             for (int i = 0; i < 7; i++)
                 greyInfo.Money.AddTransaction(_game.TimePulse.GameGlobalDateTime.AddDays(i), TransactionCategory.SpaceMaster, "row " + i, 10 + i);
             Server.SmOverviewLedgerRows = 3;
@@ -260,7 +260,7 @@ namespace Pulsar4X.Tests
             Assert.That(snap.Info!.Factions, Is.EqualTo(2));
             foreach (var o in galaxy.FactionOverviews)
             {
-                var info = _game.Factions[o.FactionId].GetDataBlob<FactionInfoDB>();
+                var info = (_game.Factions[o.FactionId].TryGetDataBlob<FactionInfoDB>(out var gdb60) ? gdb60 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
                 Assert.That(o.Faction.Funds, Is.EqualTo(info.Money.GetCurrentFunds()), "funds");
                 Assert.That(o.Research, Is.Not.Null);
                 Assert.That(o.Research!.Techs.Count, Is.EqualTo(info.Data.Techs.Count), "every tech with its progress");
@@ -321,7 +321,7 @@ namespace Pulsar4X.Tests
         [Test]
         public void AdjustFunds_Applies_AndTheLogCarriesTheKindOnly()
         {
-            var info = _game.Factions[_grey].GetDataBlob<FactionInfoDB>();
+            var info = (_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb61) ? gdb61 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             var before = info.Money.GetCurrentFunds();
             Enter(SmActionKind.Edit);
             var r = Server.AdminSmEdit(new AdminSmEdit(SmEditKind.AdjustFunds, FactionId: _grey, Amount: 12345));
@@ -335,7 +335,7 @@ namespace Pulsar4X.Tests
             Assert.That(entry.ActionKind, Is.EqualTo("Edited AdjustFunds"));
             Assert.That(entry.Who, Is.EqualTo("Host"));
             var wire = WireJson.Serialize(entry);
-            foreach (var secret in new[] { _grey.ToString(), "12345", _game.Factions[_grey].GetDataBlob<Pulsar4X.Names.NameDB>().GetName(_grey) })
+            foreach (var secret in new[] { _grey.ToString(), "12345", (_game.Factions[_grey].TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb62) ? gdb62 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).GetName(_grey) })
                 Assert.That(wire, Does.Not.Contain(secret));
             Assert.That(entry.FactionlessFields(), Is.True);
         }
@@ -543,11 +543,10 @@ namespace Pulsar4X.Tests
             // Give an NPC lab work, as its AI does once it has a reason to research, so the queue and progress have something to show.
             var npcId = game.Factions.Keys.First(id => !game.IsHumanFaction(id) && id != game.GameMasterFaction.Id && id != Pulsar4X.Engine.Game.NeutralFactionId
                 && game.Systems.Any(sys => sys.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>().Any(l => l.FactionOwnerID == id)));
-            var npcData = game.Factions[npcId].GetDataBlob<FactionInfoDB>().Data;
+            var npcData = (game.Factions[npcId].TryGetDataBlob<FactionInfoDB>(out var gdb63) ? gdb63 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).Data;
             var tech = npcData.Techs.Values.First(t => npcData.IsResearchable(t.UniqueID));
             tech.ResearchProgress = 7;
-            game.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>()).First(l => l.FactionOwnerID == npcId)
-                .GetDataBlob<Pulsar4X.Technology.ResearcherDB>().TechQueue.Enqueue(tech.UniqueID);
+            (game.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>()).First(l => l.FactionOwnerID == npcId).TryGetDataBlob<Pulsar4X.Technology.ResearcherDB>(out var gdb64) ? gdb64 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Technology.ResearcherDB))).TechQueue.Enqueue(tech.UniqueID);
             var snap = await Snapshot(game);
             var galaxy = snap.ToGalaxy();
             var watchedNpc = galaxy.GetFactionOverview(npcId)!;
@@ -560,7 +559,7 @@ namespace Pulsar4X.Tests
             Assert.That(galaxy.FactionOverviews.Select(o => o.FactionId), Is.Unique);
             foreach (var o in galaxy.FactionOverviews)
             {
-                var info = game.Factions[o.FactionId].GetDataBlob<FactionInfoDB>();
+                var info = (game.Factions[o.FactionId].TryGetDataBlob<FactionInfoDB>(out var gdb65) ? gdb65 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
                 Assert.That(o.Faction.Funds, Is.EqualTo(info.Money.GetCurrentFunds()), o.Faction.Name);
                 Assert.That(o.Faction.Transactions.Count, Is.LessThanOrEqualTo(50));
                 Assert.That(o.Research!.Techs.Count, Is.EqualTo(info.Data.Techs.Count), o.Faction.Name);
@@ -587,8 +586,8 @@ namespace Pulsar4X.Tests
             const int days = 20;
             static string Fingerprint(Pulsar4X.Engine.Game g) => string.Join("\n", g.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()).Select(f =>
             {
-                var i = f.GetDataBlob<FactionInfoDB>();
-                return $"{f.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName} funds={i.Money.GetCurrentFunds()} rows={i.Money.GetAllTransactions().Count} " +
+                var i = (f.TryGetDataBlob<FactionInfoDB>(out var gdb66) ? gdb66 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
+                return $"{(f.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb67) ? gdb67 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName} funds={i.Money.GetCurrentFunds()} rows={i.Money.GetAllTransactions().Count} " +
                        $"tech={string.Join(",", i.Data.Techs.Values.OrderBy(t => t.UniqueID, StringComparer.Ordinal).Select(t => t.UniqueID + ":" + t.Level + "/" + t.ResearchProgress))} " +
                        $"cdesigns={i.ComponentDesigns.Count} sdesigns={i.ShipDesigns.Count}";
             }).OrderBy(x => x, StringComparer.Ordinal)) + $"\ndate={g.TimePulse.GameGlobalDateTime:O}";

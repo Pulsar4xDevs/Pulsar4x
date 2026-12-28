@@ -13,7 +13,7 @@ namespace Pulsar4X.Tests
         {
             _game.LocalHumanFactionId = _human;
             var grey = _game.Factions[_grey];
-            grey.GetDataBlob<FactionInfoDB>().AutoHires = true;
+            (grey.TryGetDataBlob<FactionInfoDB>(out var gdb32) ? gdb32 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).AutoHires = true;
 
             Assert.That(FactionAi.DefaultProfile(_game, grey), Is.Not.Null, "a computer-run faction gets a brain");
 

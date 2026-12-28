@@ -71,7 +71,7 @@ namespace Pulsar4X.Tests
             var snap = a.Remote.GetDesignDataSnapshot(a.Session);
             Assert.That(snap, Is.Not.Null);
             var (info, techs) = DesignDataProjection.Materialize(snap!);
-            var mine = _game.Factions[_human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            var mine = (_game.Factions[_human].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb46) ? gdb46 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB)));
             Assert.That(info.Data.Techs.Count, Is.EqualTo(mine.Data.Techs.Count));
             Assert.That(info.Data.LockedTechs.Count, Is.Zero);
             Assert.That(info.KnownSystems, Is.Empty);
@@ -119,6 +119,8 @@ namespace Pulsar4X.Tests
             Assert.That(b.Galaxy.Faction!.Name, Is.EqualTo("The Grey Empire"));
             Assert.That(a.Session.FactionId, Is.EqualTo(_human));
             Assert.That(b.Session.FactionId, Is.EqualTo(_grey));
+            // Faction state is pushed before known systems, so Join's wait for the faction can return first.
+            Pump(a, () => a.Galaxy.KnownSystems.Count > 0);
             Assert.That(a.Galaxy.KnownSystems, Is.Not.Empty);
             Assert.That(b.Galaxy.KnownSystems, Is.Empty, "Grey knows no systems");
 

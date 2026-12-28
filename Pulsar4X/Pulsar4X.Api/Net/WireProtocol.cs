@@ -22,6 +22,13 @@ public static class WireOp
     public const string Disconnect = "disconnect";
     public const string DesignData = "designData";
     public const string ShipModel = "shipModel";
+    public const string GoodInfo = "goodInfo";
+    public const string GroundForces = "groundForces";
+    public const string PreviewGroundDesign = "previewGroundDesign";
+    public const string PreviewGroundKit = "previewGroundKit";
+    public const string GroundClash = "groundClash";
+    public const string GroundInterior = "groundInterior";
+    public const string ReplayGroundHit = "replayGroundHit";
 
     // server -> client
     public const string Event = "event";
@@ -47,6 +54,12 @@ public sealed record ColonyBody(int ColonyId);
 public sealed record ShipBody(int ShipId);
 public sealed record TransferBody(string SystemId, int? OriginBodyId);
 public sealed record SystemBody(string SystemId);
+public sealed record GoodInfoBody(string GoodId, int? PlaceId);
+public sealed record GroundDesignBody(GroundDesignSpec Design);
+public sealed record GroundKitBody(GroundKitSpec Kit);
+public sealed record GroundClashBody(int BattleId, int Clash);
+public sealed record GroundInteriorBody(int ColonyId);
+public sealed record ReplayGroundHitBody(int BattleId, int Clash, int HitEvent);
 
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>
 /// <param name="PlayerName">The connected player's own display name (ConnectRequest.PlayerName, trimmed, at most 32 characters), null when free.</param>

@@ -19,7 +19,7 @@ namespace Pulsar4X.Tests
             _game.Settings.EnforceSingleThread = false;
             var session = Connect();
             // Focus is only honoured for systems the faction knows (multiplayer rule 1).
-            var known = _game.Factions[session.FactionId].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
+            var known = (_game.Factions[session.FactionId].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb35) ? gdb35 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).KnownSystems;
             if (!known.Contains(_game.Systems[0].ID)) known.Add(_game.Systems[0].ID);
             _server.SetSystemFocus(session, _game.Systems[0].ID);
 

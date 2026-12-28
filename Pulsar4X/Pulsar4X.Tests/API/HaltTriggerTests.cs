@@ -32,7 +32,7 @@ namespace Pulsar4X.Tests
         }
 
         private void Set(int faction, bool halt)
-            => ((FactionEventLog)_game.Factions[faction].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, halt);
+            => ((FactionEventLog)(_game.Factions[faction].TryGetDataBlob<FactionInfoDB>(out var gdb40) ? gdb40 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, halt);
 
         private void Trigger(HaltTrigger t) => _game.TimePolicy = _game.TimePolicy with { Trigger = t };
 
@@ -56,7 +56,7 @@ namespace Pulsar4X.Tests
             Votes(true, true, true);
             Halt(_grey);
             Assert.That(Stopped(_grey), Is.False);
-            Assert.That(_game.Factions[_grey].GetDataBlob<FactionInfoDB>().EventLog.GetEvents().Any(e => e.EventType == EventType.WarpExited), Is.True, "still in Grey's own log");
+            Assert.That((_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb41) ? gdb41 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog.GetEvents().Any(e => e.EventType == EventType.WarpExited), Is.True, "still in Grey's own log");
             Halt(_human);
             Assert.That(Stopped(_human), Is.True);
         }
@@ -118,7 +118,7 @@ namespace Pulsar4X.Tests
         {
             Trigger(HaltTrigger.Majority);
             Votes(true, true, false);
-            ((FactionEventLog)_game.Factions[_human].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.OrdersHalt, true);
+            ((FactionEventLog)(_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb42) ? gdb42 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.OrdersHalt, true);
             var other = Event.Create(EventType.OrdersHalt, _game.TimePulse.GameGlobalDateTime, Secret, _grey);
             Assert.That(_game.TimePulse.PauseTime(_grey, other), Is.False, "only 1 of 3 halts on OrdersHalt");
         }

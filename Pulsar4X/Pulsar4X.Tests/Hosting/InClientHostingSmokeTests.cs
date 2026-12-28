@@ -49,7 +49,7 @@ namespace Pulsar4X.Tests.Hosting
         {
             var game = TestingUtilities.CreateTestUniverse(1, new DateTime(2050, 1, 1));
             var human = game.Factions.Keys.Where(id => id != game.GameMasterFaction.Id).OrderBy(id => id).First();
-            var known = game.Factions[human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
+            var known = (game.Factions[human].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb68) ? gdb68 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).KnownSystems;
             if (!known.Contains(game.Systems[0].ID)) known.Add(game.Systems[0].ID);
             game.LocalHumanFactionId = human;
             // Real factions other than the human one run as NPCs on the server (the GameMaster and the neutral pseudo-faction are not factions to see).

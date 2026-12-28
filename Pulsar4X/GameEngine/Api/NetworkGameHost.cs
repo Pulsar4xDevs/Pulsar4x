@@ -320,6 +320,33 @@ namespace Pulsar4X.Engine.Api
                     case WireOp.DesignData:
                         Respond(f.Id, server.GetDesignDataSnapshot(_session));
                         break;
+                    case WireOp.GoodInfo:
+                        if (Body<GoodInfoBody>(f) is { } gi)
+                            Respond(f.Id, server.GetGoodInfo(_session, gi.GoodId, gi.PlaceId));
+                        break;
+                    case WireOp.GroundForces:
+                        Respond(f.Id, server.GetGroundForces(_session));
+                        break;
+                    case WireOp.PreviewGroundDesign:
+                        if (Body<GroundDesignBody>(f) is { } gd)
+                            Respond(f.Id, server.PreviewGroundDesign(_session, gd.Design));
+                        break;
+                    case WireOp.PreviewGroundKit:
+                        if (Body<GroundKitBody>(f) is { } gk)
+                            Respond(f.Id, server.PreviewGroundKit(_session, gk.Kit));
+                        break;
+                    case WireOp.GroundClash:
+                        if (Body<GroundClashBody>(f) is { } gc)
+                            Respond(f.Id, server.GetGroundClash(_session, gc.BattleId, gc.Clash));
+                        break;
+                    case WireOp.GroundInterior:
+                        if (Body<GroundInteriorBody>(f) is { } gin)
+                            Respond(f.Id, server.GetGroundInterior(_session, gin.ColonyId));
+                        break;
+                    case WireOp.ReplayGroundHit:
+                        if (Body<ReplayGroundHitBody>(f) is { } rh)
+                            Respond(f.Id, server.ReplayGroundHit(_session, rh.BattleId, rh.Clash, rh.HitEvent));
+                        break;
                     case WireOp.Disconnect:
                         Close();
                         break;

@@ -27,7 +27,7 @@ namespace Pulsar4X.Tests
         {
             _game.LocalHumanFactionId = _human;
             _game.AdditionalHumanFactionIds.Add(_grey);
-            ((FactionEventLog)_game.Factions[_grey].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, true);
+            ((FactionEventLog)(_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb29) ? gdb29 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, true);
             _time = new ManualTime();
             Server.Clock = _time;
             Policy(new TimePolicy { Response = HaltResponse.Slowdown, SlowdownFactor = 0.1, SlowdownRealSeconds = 60 });
@@ -140,8 +140,8 @@ namespace Pulsar4X.Tests
         {
             _third = FactionFactory.CreateBasicFaction(_game, "Third", "T3", 100).Id;
             _game.AdditionalHumanFactionIds.Add(_third);
-            ((FactionEventLog)_game.Factions[_third].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, false);
-            ((FactionEventLog)_game.Factions[_human].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, false);
+            ((FactionEventLog)(_game.Factions[_third].TryGetDataBlob<FactionInfoDB>(out var gdb30) ? gdb30 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, false);
+            ((FactionEventLog)(_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb31) ? gdb31 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, false);
             Policy(_game.TimePolicy with { Trigger = HaltTrigger.Majority });
             var host = Join(_human);
             Run(host.Session);

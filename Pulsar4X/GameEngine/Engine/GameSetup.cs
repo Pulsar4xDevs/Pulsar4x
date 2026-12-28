@@ -443,9 +443,9 @@ public static class GameSetup
             // Several "Earth HQ"s would read the same to every faction: each start colony carries its faction's abbreviation.
             foreach (var (faction, colony) in humans)
             {
-                var info = faction.GetDataBlob<FactionInfoDB>();
-                string tag = string.IsNullOrEmpty(info.Abbreviation) ? faction.GetDataBlob<NameDB>().DefaultName : info.Abbreviation;
-                var colonyName = colony.GetDataBlob<NameDB>();
+                var info = (faction.TryGetDataBlob<FactionInfoDB>(out var startInfo) ? startInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
+                string tag = string.IsNullOrEmpty(info.Abbreviation) ? (faction.TryGetDataBlob<NameDB>(out var startFactionName) ? startFactionName : throw new KeyNotFoundException(nameof(NameDB))).DefaultName : info.Abbreviation;
+                var colonyName = (colony.TryGetDataBlob<NameDB>(out var startColonyName) ? startColonyName : throw new KeyNotFoundException(nameof(NameDB)));
                 string renamed = $"{colonyName.DefaultName} ({tag})";
                 colonyName.SetDefaultName(renamed);
                 colonyName.SetName(faction.Id, renamed);
@@ -453,7 +453,7 @@ public static class GameSetup
                 // And several "Starship I"s would read the same on every faction's sensors: each starting ship carries it too.
                 foreach (var ship in startingSystem!.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == faction.Id))
                 {
-                    var shipName = ship.GetDataBlob<NameDB>();
+                    var shipName = (ship.TryGetDataBlob<NameDB>(out var startShipName) ? startShipName : throw new KeyNotFoundException(nameof(NameDB)));
                     string tagged = $"{shipName.DefaultName} ({tag})";
                     shipName.SetDefaultName(tagged);
                     shipName.SetName(faction.Id, tagged);
@@ -507,7 +507,7 @@ public static class GameSetup
             ?? throw new InvalidOperationException("Could not create the faction.");
         faction.FactionOwnerID = faction.Id;
         game.AdditionalHumanFactionIds.Add(faction.Id);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = (faction.TryGetDataBlob<FactionInfoDB>(out var addedInfo) ? addedInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
         info.KnownSystems.Add(system.ID);
 
         var species = SpeciesFactory.CreateFromBlueprint(system, modDataStore.Species[request.SpeciesId]);
@@ -548,7 +548,7 @@ public static class GameSetup
         var faction = FactionFactory.CreateBasicFaction(game, name, abbreviation, startingFunds)
             ?? throw new InvalidOperationException("Could not create the faction.");
         faction.FactionOwnerID = faction.Id;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = (faction.TryGetDataBlob<FactionInfoDB>(out var addedInfo) ? addedInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)));
         info.KnownSystems.Add(system.ID);
 
         var species = SpeciesFactory.CreateFromBlueprint(system, speciesBlueprint);

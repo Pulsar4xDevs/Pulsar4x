@@ -4375,7 +4375,7 @@ namespace Pulsar4X.Engine.Api
                 if (id == _game.GameMasterFaction.Id || id == Game.NeutralFactionId) continue;
                 var faction = ProjectFaction(id, maxLedgerRows, out int ledgerRows);
                 if (faction == null) continue;
-                var info = _game.Factions[id].GetDataBlob<FactionInfoDB>();
+                if (!_game.Factions[id].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 list.Add(new FactionOverview(id, faction)
                 {
                     IsNpc = !_game.IsHumanFaction(id),
@@ -4395,7 +4395,7 @@ namespace Pulsar4X.Engine.Api
             foreach (var system in _game.Systems)
                 foreach (var lab in system.GetAllEntitiesWithDataBlob<ResearcherDB>())
                     if (lab.FactionOwnerID == factionId)
-                        labs.Add(ToResearcherView(lab.GetDataBlob<ResearcherDB>(), lab, factionId));
+                        labs.Add(ToResearcherView(lab.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB)), lab, factionId));
             return labs.OrderBy(l => l.LocationName, StringComparer.Ordinal).ThenBy(l => l.DesignName, StringComparer.Ordinal).ToList();
         }
 

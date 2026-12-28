@@ -18,17 +18,17 @@ internal static class AutosaveSettingsPanel
         ImGui.SetNextItemWidth(100);
         ImGui.InputInt("Interval (game days)", ref intervalDays);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"Save when the game date has moved on this many midnights ({AutosaveSettings.MinIntervalDays} to {AutosaveSettings.MaxIntervalDays}). 1 = every game day.");
+            PlainText.Tooltip($"Save when the game date has moved on this many midnights ({AutosaveSettings.MinIntervalDays} to {AutosaveSettings.MaxIntervalDays}). 1 = every game day.");
         ImGui.SetNextItemWidth(100);
         ImGui.InputInt("Autosaves to keep", ref count);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"How many .autosaveN files are kept ({AutosaveSettings.MinCount} to {AutosaveSettings.MaxCount}).");
+            PlainText.Tooltip($"How many .autosaveN files are kept ({AutosaveSettings.MinCount} to {AutosaveSettings.MaxCount}).");
         ImGui.EndDisabled();
         var error = new AutosaveSettings { Enabled = enabled, IntervalDays = intervalDays, Count = count }.Validate();
         if (error != null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(error);
+            PlainText.Wrapped(error);
             ImGui.PopStyleColor();
         }
         ImGui.PopID();

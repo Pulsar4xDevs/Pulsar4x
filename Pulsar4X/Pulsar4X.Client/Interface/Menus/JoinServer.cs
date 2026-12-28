@@ -59,7 +59,7 @@ public class JoinServer : UniquePulsarGuiWindow<JoinServer>
         if (_lobby != null)
         {
             ImGui.Separator();
-            ImGui.Text(_lobby.GameName);
+            ImGui.TextUnformatted(_lobby.GameName);
             foreach (var slot in _lobby.Slots)
             {
                 // A claimed slot can still be rejoined with its token.
@@ -71,8 +71,8 @@ public class JoinServer : UniquePulsarGuiWindow<JoinServer>
 
         ImGui.InputText("Token", ref _token, 128, ImGuiInputTextFlags.Password);
 
-        if (_status != null) ImGui.TextDisabled(_status);
-        if (_error != null) ImGui.TextWrapped(_error);
+        if (_status != null) PlainText.Disabled(_status);
+        if (_error != null) PlainText.Wrapped(_error);
 
         ImGui.Separator();
         bool canJoin = ParseAddress(_address) != null && _slot >= 0 && _token.Length > 0;

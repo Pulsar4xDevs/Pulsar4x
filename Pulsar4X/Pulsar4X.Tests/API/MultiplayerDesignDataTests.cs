@@ -16,7 +16,7 @@ namespace Pulsar4X.Tests
         public void Snapshot_RebuildsAReplicaTheDesignerCanUse()
         {
             var human = Join(_human);
-            var info = _game.Factions[_human].GetDataBlob<FactionInfoDB>();
+            var info = (_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb36) ? gdb36 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             // Unlock something so there is data to carry.
             var firstLocked = info.Data.LockedComponentTemplates.Keys.First();
             info.Data.Unlock(firstLocked);
@@ -35,7 +35,7 @@ namespace Pulsar4X.Tests
         public void Replica_CarriesTheFactionsOwnNamingRules()
         {
             var human = Join(_human);
-            var rules = _game.Factions[_human].GetDataBlob<FactionInfoDB>().NamingRules;
+            var rules = (_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb37) ? gdb37 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).NamingRules;
             rules.ShipRule = "{Role} Mk {Roman}";
             rules.TemplateRules["some-template"] = "{Template} {Attr1}";
 
@@ -50,7 +50,7 @@ namespace Pulsar4X.Tests
         public void Replica_HasNothingLockedOrAboutOtherFactions()
         {
             var human = Join(_human);
-            var info = _game.Factions[_human].GetDataBlob<FactionInfoDB>();
+            var info = (_game.Factions[_human].TryGetDataBlob<FactionInfoDB>(out var gdb38) ? gdb38 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             Assume.That(info.Data.LockedComponentTemplates.Count, Is.GreaterThan(0), "test universe should have locked content");
             info.KnownSystems.Add("some-secret-system");
             info.Stances[_grey] = FactionStance.Friendly;
@@ -71,7 +71,7 @@ namespace Pulsar4X.Tests
             string lockedId = info.Data.LockedComponentTemplates.Keys.First();
             Assert.That(snap.Json, Does.Not.Contain("some-secret-system"));
             Assert.That(snap.Json, Does.Not.Contain("\"" + lockedId + "\""));
-            Assert.That(snap.Json, Does.Not.Contain(_game.Factions[_grey].GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName));
+            Assert.That(snap.Json, Does.Not.Contain((_game.Factions[_grey].TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb39) ? gdb39 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName));
         }
 
         [Test]

@@ -89,7 +89,7 @@ public class SmConsentWindow : UniquePulsarGuiWindow<SmConsentWindow>
 
         if (prompt.Answered)
         {
-            ImGui.TextDisabled(prompt.YourVoteLine ?? "You answered. Waiting for the others...");
+            PlainText.Disabled(prompt.YourVoteLine ?? "You answered. Waiting for the others...");
         }
         else
         {
@@ -97,7 +97,7 @@ public class SmConsentWindow : UniquePulsarGuiWindow<SmConsentWindow>
             ImGui.SameLine();
             if (ImGui.Button("Decline")) Respond(prompt, approve: false);
         }
-        if (_error != null) ImGui.TextWrapped(_error);
+        if (_error != null) PlainText.Wrapped(_error);
     }
 
     private void Respond(SmPromptView prompt, bool approve)

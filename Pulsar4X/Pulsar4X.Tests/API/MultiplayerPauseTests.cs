@@ -24,7 +24,7 @@ namespace Pulsar4X.Tests
             _game.LocalHumanFactionId = _human;
             _game.AdditionalHumanFactionIds.Add(_grey);
             // Both factions halt on WarpExited by default; make it explicit.
-            ((FactionEventLog)_game.Factions[_grey].GetDataBlob<FactionInfoDB>().EventLog).SetHaltsOn(EventType.WarpExited, true);
+            ((FactionEventLog)(_game.Factions[_grey].TryGetDataBlob<FactionInfoDB>(out var gdb34) ? gdb34 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).EventLog).SetHaltsOn(EventType.WarpExited, true);
         }
 
         [TearDown]

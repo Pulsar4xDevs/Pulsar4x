@@ -49,7 +49,7 @@ namespace Pulsar4X.Tests
             var grey = Join(_grey);
             var knownToHuman = human.Events.Where(e => e.System != null).Select(e => e.System!.SystemId).ToList();
             var knownToGrey = grey.Events.Where(e => e.System != null).Select(e => e.System!.SystemId).ToList();
-            var greyInfo = _game.Factions[_grey].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            var greyInfo = (_game.Factions[_grey].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb33) ? gdb33 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB)));
             Assert.That(knownToGrey.All(greyInfo.KnownSystems.Contains), Is.True);
             Assert.That(knownToHuman, Is.Not.Empty);
         }

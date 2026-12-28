@@ -58,6 +58,18 @@ namespace Pulsar4X.Tests
             int observer = humans[0], owner = humans[1];
             var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == owner);
             var manager = ship.Manager!;
+            // Early Tech multiplayer humans share Positions, and DevBranch does not log a contact
+            // whose owner grants the observer Positions. Drop that grant so this still checks
+            // that a ship contact is logged once.
+            void DropPositions(int granter, int receiver)
+            {
+                if (game.Factions[granter].TryGetDataBlob<FactionInfoDB>(out var info)
+                    && info.Grants.TryGetValue(receiver, out var grants))
+                    info.Grants[receiver] = grants & ~FactionGrants.Positions;
+            }
+            DropPositions(owner, observer);
+            DropPositions(observer, owner);
+
             var contacts = manager.GetSensorContacts(observer);
             if (contacts.SensorContactExists(ship.Id))
                 contacts.RemoveContact(ship.Id);
@@ -97,13 +109,13 @@ namespace Pulsar4X.Tests
             var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
             Assert.That(ship.HasDataBlob<Pulsar4X.Movement.WarpAbilityDB>(), Is.False, "early tech starter has no warp drive");
             var luna = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>()
-                .First(b => b.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == "Luna");
+                .First(b => (b.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb48) ? gdb48 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName == "Luna");
             var mars = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>()
-                .First(b => b.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == "Mars");
+                .First(b => (b.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb49) ? gdb49 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName == "Mars");
 
             // Empty the tank.
-            var thrust = ship.GetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>();
-            var store = ship.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>();
+            var thrust = (ship.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var gdb50) ? gdb50 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Movement.NewtonThrustAbilityDB)));
+            var store = (ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var gdb51) ? gdb51 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)));
             foreach (var fuel in store.TypeStores.Values.SelectMany(t => t.GetCargoables().Values).ToList())
                 if (fuel is Pulsar4X.Storage.ICargoable fuelGood && fuelGood.UniqueID == thrust.FuelType)
                     store.RemoveCargoByUnit(fuel, store.GetUnitsStored(fuel, false));
@@ -113,7 +125,7 @@ namespace Pulsar4X.Tests
             foreach (var target in new[] { luna, mars })
             {
                 var preview = Pulsar4X.Movement.MovePlanner.Preview(ship, target, ship.StarSysDateTime);
-                TestContext.WriteLine($"{target.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName}: feasible={preview.Feasible} mode={preview.Mode} reason={preview.Reason}");
+                TestContext.WriteLine($"{(target.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb52) ? gdb52 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName}: feasible={preview.Feasible} mode={preview.Mode} reason={preview.Reason}");
                 if (!preview.Feasible)
                     Assert.That(preview.Mode, Is.Not.EqualTo("Warp"), "a ship with no warp drive is not refused on warp");
             }
@@ -130,13 +142,13 @@ namespace Pulsar4X.Tests
             var owner = game.Factions[faction];
             var sol = game.Systems.Single(s => s.ID == "system-sol");
             var luna = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>()
-                .First(b => b.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == "Luna");
-            var species = owner.GetDataBlob<FactionInfoDB>().Species.First();
+                .First(b => (b.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb53) ? gdb53 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName == "Luna");
+            var species = (owner.TryGetDataBlob<FactionInfoDB>(out var gdb54) ? gdb54 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).Species.First();
             var lunaColony = Pulsar4X.Colonies.ColonyFactory.CreateColony(owner, species, luna, initialPopulation: 0);
             var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == faction);
             var hq = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().First(c => c.FactionOwnerID == faction);
 
-            var store = ship.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>();
+            var store = (ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var gdb55) ? gdb55 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)));
             var item = store.TypeStores.Values.SelectMany(t => t.GetCargoables().Values).First(c => store.GetUnitsStored(c, false) > 0);
             var translator = new Pulsar4X.Engine.Api.CommandTranslator(game);
 

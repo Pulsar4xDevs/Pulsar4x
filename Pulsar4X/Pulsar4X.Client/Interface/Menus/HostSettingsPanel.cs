@@ -63,7 +63,7 @@ internal static class HostSettingsPanel
         if (errors.Count > 0)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            foreach (var e in errors) ImGui.TextWrapped(e);
+            foreach (var e in errors) PlainText.Wrapped(e);
             ImGui.PopStyleColor();
         }
         ImGui.PopID();

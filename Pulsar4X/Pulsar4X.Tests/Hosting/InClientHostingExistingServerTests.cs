@@ -80,7 +80,11 @@ namespace Pulsar4X.Tests.Hosting
             public IReadOnlyList<ScenarioOption> GetAvailableScenarios() => Array.Empty<ScenarioOption>();
             public NewGameCatalog LoadMods(IReadOnlyList<string> modManifestPaths, string? scenarioId = null, string? scenarioManifestPath = null) => throw new NotSupportedException();
             public GameActivation? CreateNewGame(NewGameRequest request) => throw new NotSupportedException();
-            public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null) => throw new NotSupportedException();
+            public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null) => throw new NotSupportedException();
+            public PreparedGame? PrepareNewGame(NewGameRequest request) => throw new NotSupportedException();
+            public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? scenarioId = null, string? profileFolder = null, bool? profileLibraryEnabled = null) => throw new NotSupportedException();
+            public PreparedGame PrepareLoad(string filePath) => throw new NotSupportedException();
+            public GameActivation Activate(PreparedGame prepared) => throw new NotSupportedException();
             public GameActivation? LoadGame(string filePath) => throw new NotSupportedException();
             public void SaveGame(string filePath) { }
             public void SetGameMasterMode(bool enabled) { }

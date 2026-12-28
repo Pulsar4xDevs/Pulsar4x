@@ -607,7 +607,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             if (ImGui.Button("Apply##maxpause"))
                 SubmitPolicy(policy with { MaxPauseRealMinutes = _maxPauseInput <= 0 ? null : _maxPauseInput });
-            if (_policyError != null) ImGui.TextWrapped(_policyError);
+            if (_policyError != null) PlainText.Wrapped(_policyError);
         }
 
         void DisplayChunkPolicy(TimePolicy policy)
@@ -681,7 +681,7 @@ namespace Pulsar4X.Client
             if (status?.Chunk is { } chunk)
             {
                 ImGui.SameLine();
-                ImGui.TextDisabled(ChunkText(chunk, NextChunkIn(status, DateTime.UtcNow, _seenAtUtc)));
+                PlainText.Disabled(ChunkText(chunk, NextChunkIn(status, DateTime.UtcNow, _seenAtUtc)));
                 if (!chunk.Running)
                 {
                     ImGui.SameLine();
@@ -696,7 +696,7 @@ namespace Pulsar4X.Client
             if (text == null) return;
 
             ImGui.SameLine();
-            ImGui.TextDisabled(text);
+            PlainText.Disabled(text);
             if (CanMarkReady(status, me))
             {
                 ImGui.SameLine();

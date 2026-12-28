@@ -35,8 +35,8 @@ namespace Pulsar4X.Tests
             _planet = _game.Systems[0].GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
                 .First(b => b.HasDataBlob<MassVolumeDB>() && b.HasDataBlob<Pulsar4X.Names.NameDB>());
             _colony = Pulsar4X.Colonies.ColonyFactory.CreateColony(human, species, _planet, initialPopulation: 9_000_000);
-            _colony.GetDataBlob<Pulsar4X.Names.NameDB>().SetName(_human, "Serial Peacemaker");
-            var known = human.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
+            (_colony.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var gdb44) ? gdb44 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).SetName(_human, "Serial Peacemaker");
+            var known = (human.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb45) ? gdb45 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).KnownSystems;
             if (!known.Contains(_game.Systems[0].ID)) known.Add(_game.Systems[0].ID);
             _server = new EngineGameServer(_game);
         }

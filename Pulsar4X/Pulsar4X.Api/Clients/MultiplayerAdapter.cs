@@ -32,6 +32,13 @@ public sealed class MultiplayerAdapter : IGameClient
     public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => _inner.AppraiseGood(colonyId, cargoId, quantity);
     public PriceIntelView GetPriceIntel(int colonyId) => _inner.GetPriceIntel(colonyId);
     public ProfitHintsView GetProfitHints(int colonyId) => _inner.GetProfitHints(colonyId);
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId) => _inner.GetGoodInfo(goodId, placeId);
+    public GroundForcesView GetGroundForces() => _inner.GetGroundForces();
+    public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => _inner.PreviewGroundDesign(design);
+    public GroundKitStats PreviewGroundKit(GroundKitSpec kit) => _inner.PreviewGroundKit(kit);
+    public GroundClashView GetGroundClash(int battleId, int clash) => _inner.GetGroundClash(battleId, clash);
+    public GroundInteriorView GetGroundInterior(int colonyId) => _inner.GetGroundInterior(colonyId);
+    public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent) => _inner.ReplayGroundHit(battleId, clash, hitEvent);
     public ShipMapModel? GetShipModel(int shipId) => _inner.GetShipModel(shipId);
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => _inner.PreviewTransferWindows(systemId, originBodyId);
     public DeltaVMapView PreviewDeltaVMap(string systemId) => _inner.PreviewDeltaVMap(systemId);

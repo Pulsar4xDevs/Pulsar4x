@@ -74,7 +74,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (view == null || session.Record is not { } record)
         {
             ImGui.TextUnformatted("No server is running.");
-            if (session.StopStatus.Message is { } stopMessage) ImGui.TextWrapped(stopMessage);
+            if (session.StopStatus.Message is { } stopMessage) PlainText.Wrapped(stopMessage);
             if (ImGui.Button("Close")) IsActive = false;
             return;
         }
@@ -106,12 +106,12 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         ImGui.TextUnformatted(view.StatusText);
         ImGui.PopStyleColor();
         if (view.GameName != null) ImGui.TextUnformatted("Game: " + view.GameName);
-        ImGui.TextDisabled($"Save: {System.IO.Path.GetFileName(record.SavePath)}   pid {record.Pid}   started {record.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
+        PlainText.Disabled($"Save: {System.IO.Path.GetFileName(record.SavePath)}   pid {record.Pid}   started {record.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm}");
         ImGui.TextDisabled("The server keeps running if you close the game; reopen this console from the main menu.");
         foreach (var problem in view.Problems)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(problem);
+            PlainText.Wrapped(problem);
             ImGui.PopStyleColor();
         }
     }
@@ -132,7 +132,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 if (line.Note != null)
                 {
                     ImGui.SameLine();
-                    ImGui.TextDisabled("(" + line.Note + ")");
+                    PlainText.Disabled("(" + line.Note + ")");
                 }
                 ImGui.TableNextColumn();
                 if (line.Endpoint.Length > 0 && !line.Endpoint.StartsWith("(", StringComparison.Ordinal)
@@ -188,7 +188,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                         if (Join(session, slot)) { ImGui.PopID(); ImGui.EndTable(); return; }
                     }
                     if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                        ImGui.SetTooltip(slot.Claimed
+                        PlainText.Tooltip(slot.Claimed
                             ? "Join this slot on this computer. Its current connection is replaced."
                             : "Join this slot on this computer.");
                     if (!view.CanJoin) ImGui.EndDisabled();
@@ -200,7 +200,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (session.JoinError != null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(session.JoinError);
+            PlainText.Wrapped(session.JoinError);
             ImGui.PopStyleColor();
         }
     }
@@ -221,7 +221,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (smClock.Banner != null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, smClock.Held ? new Vector4(1f, 0.85f, 0.3f, 1f) : new Vector4(0.5f, 0.85f, 1f, 1f));
-            ImGui.TextWrapped(smClock.Banner);
+            PlainText.Wrapped(smClock.Banner);
             ImGui.PopStyleColor();
         }
         if (!view.TimeControlsEnabled) ImGui.BeginDisabled();
@@ -232,12 +232,12 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (ImGui.Button("Resume")) RunClock(session, new HostClockRequest(HostClockAction.Resume));
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(smClock.ResumeReason ?? "Starts the clock, and overrides waiting for players to be ready.");
+            PlainText.Tooltip(smClock.ResumeReason ?? "Starts the clock, and overrides waiting for players to be ready.");
         ImGui.SameLine();
         ImGui.BeginDisabled(!smClock.StepEnabled);
         if (ImGui.Button("Step once")) RunClock(session, new HostClockRequest(HostClockAction.StepOnce));
         ImGui.EndDisabled();
-        if (!smClock.StepEnabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(smClock.ResumeReason);
+        if (!smClock.StepEnabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PlainText.Tooltip(smClock.ResumeReason);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(110);
         var labels = new string[HostClockSteps.Options.Length];
@@ -249,8 +249,8 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (!view.TimeControlsEnabled) ImGui.EndDisabled();
 
         if (view.TimeControlsReason != null)
-            ImGui.TextDisabled(view.TimeControlsReason);
-        if (_clockMessage != null) ImGui.TextWrapped(_clockMessage);
+            PlainText.Disabled(view.TimeControlsReason);
+        if (_clockMessage != null) PlainText.Wrapped(_clockMessage);
     }
 
     private void RunClock(HostingSession session, HostClockRequest request)
@@ -313,7 +313,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             }
         }
         ImGui.EndDisabled();
-        if (_smError != null) ImGui.TextWrapped(_smError);
+        if (_smError != null) PlainText.Wrapped(_smError);
 
         DrawReveal(session, view);
 
@@ -364,14 +364,14 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 _ = flow.RequestAsync(serverRunning, timeout, DateTime.UtcNow, kind.ToString(), view.SmSession);
             }
             ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(summary);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) PlainText.Tooltip(summary);
             ImGui.SameLine();
         }
         ImGui.NewLine();
         if (why != null && idle)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
-            ImGui.TextWrapped("Space Master is not available right now. " + why);
+            PlainText.Wrapped("Space Master is not available right now. " + why);
             ImGui.PopStyleColor();
         }
 
@@ -396,7 +396,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 if (ImGui.SmallButton("Cancel request")) _ = flow.CancelAsync();
                 break;
             case SmRevealStage.AwaitingConfirm:
-                ImGui.TextWrapped(SmSessionRules.HoldsClock(flow.Kind)
+                PlainText.Wrapped(SmSessionRules.HoldsClock(flow.Kind)
                     ? $"{activeKind} approved. Opening it pauses the game for everyone until you leave, shows every faction's information in a separate window, and is logged for everyone."
                     : $"{activeKind} approved. The game keeps running. It shows every faction's information (read-only) in a separate window, and is logged for everyone.");
                 if (flow.CurrentVote is { } decided && !decided.TalliesHidden
@@ -405,7 +405,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                     ImGui.TextUnformatted(tallies);
                 if (flow.EnterRetryable)
                 {
-                    ImGui.TextWrapped(flow.Message ?? SmRevealFlow.EnterDidNotStopInTime);
+                    PlainText.Wrapped(flow.Message ?? SmRevealFlow.EnterDidNotStopInTime);
                     if (ImGui.Button("Retry")) _ = flow.ConfirmAsync();
                 }
                 else if (ImGui.Button("Open SM window")) _ = flow.ConfirmAsync();
@@ -420,7 +420,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
                 if (ImGui.Button("Leave SM")) _ = flow.LeaveAsync();
                 break;
         }
-        if (flow.Message != null && flow.Stage == SmRevealStage.Idle) ImGui.TextWrapped(flow.Message);
+        if (flow.Message != null && flow.Stage == SmRevealStage.Idle) PlainText.Wrapped(flow.Message);
     }
 
     private void DrawFooter(HostingSession session, HostConsoleView view, HostedServerRecord record)
@@ -446,7 +446,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         else
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.85f, 0.3f, 1f));
-            ImGui.TextWrapped(HostStopPlan.Warning(session.Admin.IsSupported, System.IO.Path.GetFileName(record.SavePath), force: false, windows: OperatingSystem.IsWindows()));
+            PlainText.Wrapped(HostStopPlan.Warning(session.Admin.IsSupported, System.IO.Path.GetFileName(record.SavePath), force: false, windows: OperatingSystem.IsWindows()));
             ImGui.PopStyleColor();
             if (ImGui.Button("Stop Server")) { session.BeginStop(); _confirmStop = false; }
             ImGui.SameLine();
@@ -457,7 +457,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         if (stop.Phase == HostStopPhase.Failed)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(stop.Message);
+            PlainText.Wrapped(stop.Message);
             ImGui.PopStyleColor();
             if (stop.CanForce && ImGui.Button("Stop without saving")) session.BeginStop(force: true);
         }

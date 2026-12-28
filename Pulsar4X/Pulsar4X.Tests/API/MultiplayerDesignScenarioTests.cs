@@ -14,7 +14,7 @@ namespace Pulsar4X.Tests
         public void RealScenario_DesignData_RoundTripsWithItsDesigns_AndBuildsAComponentDesigner()
         {
             var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345);
-            var info = created.Faction.GetDataBlob<FactionInfoDB>();
+            var info = (created.Faction.TryGetDataBlob<FactionInfoDB>(out var gdb43) ? gdb43 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
             Assume.That(info.ComponentDesigns.Count + info.ShipDesigns.Count, Is.GreaterThan(0));
 
             var snap = DesignDataProjection.Project(info);

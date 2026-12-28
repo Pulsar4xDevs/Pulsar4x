@@ -384,7 +384,7 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static void SeedOwnedStances(Game game, ModDataStore data, Entity humanFaction)
         {
-            var humanInfo = humanFaction.GetDataBlob<FactionInfoDB>();
+            var humanInfo = (humanFaction.TryGetDataBlob<FactionInfoDB>(out var humanInfoDb) ? humanInfoDb : throw new KeyNotFoundException(nameof(FactionInfoDB)));
             foreach (var colony in data.Colonies.Values)
             {
                 if (string.IsNullOrEmpty(colony.OwnerFaction) || string.IsNullOrEmpty(colony.Body))

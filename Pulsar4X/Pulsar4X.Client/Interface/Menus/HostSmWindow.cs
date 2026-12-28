@@ -88,7 +88,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
         ImGui.Separator();
         if (sm.Model is not { } model)
         {
-            ImGui.TextDisabled(sm.Busy ? "Waiting for the server's snapshot..." : "No snapshot yet.");
+            PlainText.Disabled(sm.Busy ? "Waiting for the server's snapshot..." : "No snapshot yet.");
             return;
         }
         if (ImGui.BeginTabBar("hostSmTabs"))
@@ -106,13 +106,13 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
         var clock = SmSessionRules.ClockUi(null, kind);
         if (clock.Banner == null) return;
         ImGui.PushStyleColor(ImGuiCol.Text, clock.Held ? new Vector4(1f, 0.85f, 0.3f, 1f) : new Vector4(0.5f, 0.85f, 1f, 1f));
-        ImGui.TextWrapped(clock.Banner);
+        PlainText.Wrapped(clock.Banner);
         ImGui.PopStyleColor();
     }
 
     private void DrawHeader(SmViewSession sm, SmRevealFlow flow, SmActionKind kind)
     {
-        ImGui.TextDisabled(SmSessionRules.Summary(kind));
+        PlainText.Disabled(SmSessionRules.Summary(kind));
         if (sm.Snapshot is { } snap)
         {
             var age = DateTime.UtcNow - snap.ReceivedUtc;
@@ -123,13 +123,13 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
         if (sm.EndedReason is { } ended)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(ended);
+            PlainText.Wrapped(ended);
             ImGui.PopStyleColor();
         }
         else if (sm.Error is { } error)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 0.6f, 0.3f, 1f));
-            ImGui.TextWrapped(error);
+            PlainText.Wrapped(error);
             ImGui.PopStyleColor();
         }
 
@@ -150,7 +150,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
             {
                 ImGui.SameLine();
                 double next = Math.Max(0, (sm.NotBeforeUtc - DateTime.UtcNow).TotalSeconds);
-                ImGui.TextDisabled(sm.Busy ? "refreshing..." : $"next in {next:0.0} s");
+                PlainText.Disabled(sm.Busy ? "refreshing..." : $"next in {next:0.0} s");
             }
         }
         ImGui.SameLine();
@@ -214,7 +214,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
             ImGui.EndCombo();
         }
         ImGui.SameLine();
-        ImGui.TextDisabled($"{picks.Count} faction(s), {picks.Count(p => p.IsNpc)} NPC");
+        PlainText.Disabled($"{picks.Count} faction(s), {picks.Count(p => p.IsNpc)} NPC");
 
         if (_builtVersion != sm.Version || _builtFaction != _pickedFaction) Rebuild(model, sm.Version);
         if (_overview is not { } o) { ImGui.TextDisabled("No overview for this faction."); return; }
@@ -322,7 +322,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(d.Mass.ToString("N0", CultureInfo.InvariantCulture) + " kg");
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(d.Cost.ToString("N0", CultureInfo.InvariantCulture));
                 ImGui.TableNextColumn(); ImGui.TextUnformatted(d.Crew.ToString(CultureInfo.InvariantCulture));
-                ImGui.TableNextColumn(); ImGui.TextWrapped(d.Parts);
+                ImGui.TableNextColumn(); PlainText.Wrapped(d.Parts);
             }
             ImGui.EndTable();
         }
@@ -394,7 +394,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
 
     private void DrawEdit(SmViewSession sm, SmSnapshotModel model)
     {
-        ImGui.TextWrapped("Edits change the hosted game while it is held paused, are applied at once, and are logged to every player as \"Edited <kind>\" "
+        PlainText.Wrapped("Edits change the hosted game while it is held paused, are applied at once, and are logged to every player as \"Edited <kind>\" "
             + "without who, what, where or how much. After an edit a fresh snapshot is pulled.");
         var kinds = SmEditDraft.Kinds;
         var labels = kinds.Select(SmEditDraft.Label).ToArray();
@@ -407,14 +407,14 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
             ImGui.SetNextItemWidth(120);
             ImGui.InputText("Faction id##smFaction", ref _faction, 12);
             if (int.TryParse(_faction, NumberStyles.None, CultureInfo.InvariantCulture, out int fid) && model.Faction(fid) is { } fr)
-            { ImGui.SameLine(); ImGui.TextDisabled(fr.Name); }
+            { ImGui.SameLine(); PlainText.Disabled(fr.Name); }
         }
         else
         {
             ImGui.SetNextItemWidth(120);
             ImGui.InputText("Colony id##smColony", ref _colony, 12);
             var colony = int.TryParse(_colony, NumberStyles.None, CultureInfo.InvariantCulture, out int cid) ? model.Colonies.FirstOrDefault(c => c.EntityId == cid) : null;
-            if (colony != null) { ImGui.SameLine(); ImGui.TextDisabled($"{colony.Name} ({model.FactionName(colony.FactionId)})"); }
+            if (colony != null) { ImGui.SameLine(); PlainText.Disabled($"{colony.Name} ({model.FactionName(colony.FactionId)})"); }
             ImGui.SetNextItemWidth(260);
             ImGui.InputText("Cargo id##smCargo", ref _cargo, 128);
             if (colony is { Cargo.Count: > 0 } && ImGui.BeginCombo("##smCargoPick", "Pick a stored item...", ImGuiComboFlags.None))
@@ -443,7 +443,7 @@ public class HostSmWindow : UniquePulsarGuiWindow<HostSmWindow>
         {
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Text, sm.EditSucceeded ? new Vector4(0.4f, 1f, 0.4f, 1f) : new Vector4(1f, 0.4f, 0.4f, 1f));
-            ImGui.TextWrapped(message);
+            PlainText.Wrapped(message);
             ImGui.PopStyleColor();
         }
     }

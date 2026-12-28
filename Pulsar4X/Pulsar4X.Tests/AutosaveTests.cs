@@ -351,6 +351,9 @@ namespace Pulsar4X.Tests
             json.Remove("AutosaveProgress");
             // Wall-clock profiling readings saved with the clock; they differ between any two runs.
             if (json["TimePulse"] is JObject pulse) { pulse.Remove("LastProcessingTime"); pulse.Remove("LastSubtickTime"); }
+            // Wall-clock faction-AI pass timings (industry goals AI) saved with each faction; they differ between any two runs.
+            foreach (var timing in json.SelectTokens("$..LastPassMicroseconds").Concat(json.SelectTokens("$..TotalPassMicroseconds")).ToList())
+                timing.Replace(0);
             // Identity guids (a research team's UniqueID and the like) are minted fresh in every run: they are the one known difference.
             return System.Text.RegularExpressions.Regex.Replace(json.ToString(Newtonsoft.Json.Formatting.None),
                 "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "GUID");
@@ -498,7 +501,7 @@ namespace Pulsar4X.Tests
         {
             var game = TestingUtilities.CreateTestUniverse(1, new DateTime(2050, 1, 1));
             var human = game.Factions.Keys.Where(id => id != game.GameMasterFaction.Id).OrderBy(id => id).First();
-            var known = game.Factions[human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
+            var known = (game.Factions[human].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb26) ? gdb26 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).KnownSystems;
             if (!known.Contains(game.Systems[0].ID)) known.Add(game.Systems[0].ID);
             game.LocalHumanFactionId = human;
             string save = Path.Combine(_dir, "game.sav");

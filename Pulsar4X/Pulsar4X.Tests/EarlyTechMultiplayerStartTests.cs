@@ -57,7 +57,7 @@ public class EarlyTechMultiplayerStartTests
 
     static string Stock(Entity holder, FactionInfoDB info)
     {
-        var storage = holder.GetDataBlob<CargoStorageDB>();
+        var storage = (holder.TryGetDataBlob<CargoStorageDB>(out var gdb1) ? gdb1 : throw new System.Collections.Generic.KeyNotFoundException(nameof(CargoStorageDB)));
         return string.Join(",", info.Data.CargoGoods.GetAll().Values
             .Select(c => (c.Name, Units: storage.GetUnitsStored(c, includeEscro: false)))
             .Where(c => c.Units != 0).OrderBy(c => c.Name, StringComparer.Ordinal).Select(c => c.Name + "=" + c.Units));
@@ -66,7 +66,7 @@ public class EarlyTechMultiplayerStartTests
     /// <summary>Everything a player's start is made of, as comparable lines (no ids, no colony name).</summary>
     static List<string> Kit(Game game, Entity faction)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = (faction.TryGetDataBlob<FactionInfoDB>(out var gdb2) ? gdb2 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB)));
         var lines = new List<string>
         {
             "funds " + info.Money.GetCurrentFunds(),
@@ -82,20 +82,20 @@ public class EarlyTechMultiplayerStartTests
         };
         foreach (var colony in Owned<ColonyInfoDB>(game, faction.Id))
         {
-            var ci = colony.GetDataBlob<ColonyInfoDB>();
-            lines.Add($"colony on {ci.PlanetEntity.GetDataBlob<NameDB>().DefaultName}: pop {ci.Population.Values.Sum()}");
-            lines.Add("  installations " + string.Join(",", colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign
+            var ci = (colony.TryGetDataBlob<ColonyInfoDB>(out var gdb3) ? gdb3 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ColonyInfoDB)));
+            lines.Add($"colony on {(ci.PlanetEntity.TryGetDataBlob<NameDB>(out var gdb4) ? gdb4 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName}: pop {ci.Population.Values.Sum()}");
+            lines.Add("  installations " + string.Join(",", (colony.TryGetDataBlob<ComponentInstancesDB>(out var gdb5) ? gdb5 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ComponentInstancesDB))).ComponentsByDesign
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "x" + kv.Value.Count)));
             lines.Add("  cargo " + Stock(colony, info));
         }
         foreach (var fleet in Owned<Pulsar4X.Fleets.FleetDB>(game, faction.Id).Where(f => f.Id != faction.Id))
-            lines.Add("fleet " + fleet.GetDataBlob<NameDB>().DefaultName);
+            lines.Add("fleet " + (fleet.TryGetDataBlob<NameDB>(out var gdb6) ? gdb6 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName);
         foreach (var ship in Owned<ShipInfoDB>(game, faction.Id))
-            lines.Add($"ship {ship.GetDataBlob<NameDB>().DefaultName} {ship.GetDataBlob<ShipInfoDB>().Design.UniqueID} cargo {Stock(ship, info)}");
+            lines.Add($"ship {(ship.TryGetDataBlob<NameDB>(out var gdb7) ? gdb7 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName} {(ship.TryGetDataBlob<ShipInfoDB>(out var gdb8) ? gdb8 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID} cargo {Stock(ship, info)}");
         foreach (var (otherId, stance) in info.Stances.OrderBy(kv => kv.Key))
         {
             if (game.IsHumanFaction(otherId)) continue;
-            lines.Add($"stance {game.Factions[otherId].GetDataBlob<NameDB>().DefaultName} {stance}");
+            lines.Add($"stance {(game.Factions[otherId].TryGetDataBlob<NameDB>(out var gdb9) ? gdb9 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName} {stance}");
         }
         return lines;
     }
@@ -130,21 +130,21 @@ public class EarlyTechMultiplayerStartTests
         Assert.That(humans, Has.Count.EqualTo(3));
         Assert.That(game.LocalHumanFactionId, Is.EqualTo(player.Id), "the first company is the host's");
         Assert.That(game.AdditionalHumanFactionIds, Has.Count.EqualTo(2));
-        Assert.That(humans.Select(id => game.Factions[id].GetDataBlob<NameDB>().DefaultName),
+        Assert.That(humans.Select(id => (game.Factions[id].TryGetDataBlob<NameDB>(out var gdb10) ? gdb10 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName),
             Is.EquivalentTo(new[] { "United Earth Corp", "Orbital Frontier Corp", "Meridian Space Works" }));
 
         var earthColonies = humans.Select(id => Owned<ColonyInfoDB>(game, id).Single()).ToList();
-        Assert.That(earthColonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity).Distinct().Count(), Is.EqualTo(1), "all on the same body");
-        Assert.That(earthColonies[0].GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Earth"));
-        Assert.That(earthColonies.Select(c => c.GetDataBlob<NameDB>().DefaultName),
+        Assert.That(earthColonies.Select(c => (c.TryGetDataBlob<ColonyInfoDB>(out var gdb11) ? gdb11 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity).Distinct().Count(), Is.EqualTo(1), "all on the same body");
+        Assert.That(((earthColonies[0].TryGetDataBlob<ColonyInfoDB>(out var gdb12) ? gdb12 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var gdb13) ? gdb13 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName, Is.EqualTo("Earth"));
+        Assert.That(earthColonies.Select(c => (c.TryGetDataBlob<NameDB>(out var gdb14) ? gdb14 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName),
             Is.EquivalentTo(new[] { "Earth HQ (UEC)", "Earth HQ (OFC)", "Earth HQ (MSW)" }), "each start colony is told apart by its company");
         foreach (var colony in earthColonies)
-            Assert.That(colony.GetDataBlob<NameDB>().GetName(colony.FactionOwnerID), Is.EqualTo(colony.GetDataBlob<NameDB>().DefaultName));
+            Assert.That((colony.TryGetDataBlob<NameDB>(out var gdb15) ? gdb15 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).GetName(colony.FactionOwnerID), Is.EqualTo((colony.TryGetDataBlob<NameDB>(out var gdb16) ? gdb16 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName));
 
         // The three companies trade with each other like the placed factions do.
         foreach (var a in humans)
             foreach (var b in humans.Where(b => b != a))
-                Assert.That(game.Factions[a].GetDataBlob<FactionInfoDB>().Stances[b], Is.EqualTo(FactionStance.Friendly), $"{a} -> {b}");
+                Assert.That((game.Factions[a].TryGetDataBlob<FactionInfoDB>(out var gdb17) ? gdb17 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).Stances[b], Is.EqualTo(FactionStance.Friendly), $"{a} -> {b}");
 
         // Engine and server slot rule: every human faction is a slot (Server.Host --scenario, no --slots).
         var slots = game.Factions.Keys.Where(game.IsHumanFaction).OrderBy(k => k).ToArray();
@@ -164,9 +164,9 @@ public class EarlyTechMultiplayerStartTests
         foreach (var id in Humans(game))
         {
             // Starting ships carry the company tag, like the start colonies ("Starship I (UEC)"): compare without it.
-            string tag = game.Factions[id].GetDataBlob<FactionInfoDB>().Abbreviation;
+            string tag = (game.Factions[id].TryGetDataBlob<FactionInfoDB>(out var gdb18) ? gdb18 : throw new System.Collections.Generic.KeyNotFoundException(nameof(FactionInfoDB))).Abbreviation;
             var kit = Kit(game, game.Factions[id]).Select(line => line.Replace($" ({tag}) ", " ")).ToList();
-            Assert.That(kit, Is.EqualTo(expected), game.Factions[id].GetDataBlob<NameDB>().DefaultName);
+            Assert.That(kit, Is.EqualTo(expected), (game.Factions[id].TryGetDataBlob<NameDB>(out var gdb19) ? gdb19 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName);
         }
     }
 
@@ -174,14 +174,14 @@ public class EarlyTechMultiplayerStartTests
     public void EachCompany_StartsWithItsOwnTaggedStarterShip()
     {
         var (game, _) = Start(Mp3);
-        var names = Humans(game).SelectMany(id => Owned<ShipInfoDB>(game, id).Select(s => s.GetDataBlob<NameDB>().DefaultName)).ToList();
+        var names = Humans(game).SelectMany(id => Owned<ShipInfoDB>(game, id).Select(s => (s.TryGetDataBlob<NameDB>(out var gdb20) ? gdb20 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName)).ToList();
         Assert.That(names, Is.EquivalentTo(new[] { "Starship I (UEC)", "Starship I (OFC)", "Starship I (MSW)" }));
         foreach (var id in Humans(game))
             foreach (var ship in Owned<ShipInfoDB>(game, id))
-                Assert.That(ship.GetDataBlob<NameDB>().GetName(id), Is.EqualTo(ship.GetDataBlob<NameDB>().DefaultName));
+                Assert.That((ship.TryGetDataBlob<NameDB>(out var gdb21) ? gdb21 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).GetName(id), Is.EqualTo((ship.TryGetDataBlob<NameDB>(out var gdb22) ? gdb22 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName));
 
         var (single, player) = Start(EarlyTech);
-        Assert.That(Owned<ShipInfoDB>(single, player.Id).Select(s => s.GetDataBlob<NameDB>().DefaultName), Is.EqualTo(new[] { "Starship I" }),
+        Assert.That(Owned<ShipInfoDB>(single, player.Id).Select(s => (s.TryGetDataBlob<NameDB>(out var gdb23) ? gdb23 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName), Is.EqualTo(new[] { "Starship I" }),
             "the single-player start keeps its ship name");
     }
 
@@ -191,7 +191,7 @@ public class EarlyTechMultiplayerStartTests
         var (game, player) = Start(EarlyTech);
         Assert.That(Humans(game), Is.EqualTo(new[] { player.Id }));
         Assert.That(game.AdditionalHumanFactionIds, Is.Empty);
-        Assert.That(Owned<ColonyInfoDB>(game, player.Id).Single().GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Earth HQ"));
+        Assert.That((Owned<ColonyInfoDB>(game, player.Id).Single().TryGetDataBlob<NameDB>(out var gdb24) ? gdb24 : throw new System.Collections.Generic.KeyNotFoundException(nameof(NameDB))).DefaultName, Is.EqualTo("Earth HQ"));
 
         var created = GameSetup.NewFromScenario("Data", EarlyTech, Seed);
         Assert.That(created.Game.AdditionalHumanFactionIds, Is.Empty, "the headless path too");
@@ -231,7 +231,7 @@ public class EarlyTechMultiplayerStartTests
         // Three players on one Earth run without trouble for a week.
         Assert.DoesNotThrow(() => game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(7)));
         foreach (var id in Humans(game))
-            Assert.That(Owned<ColonyInfoDB>(game, id).Single().GetDataBlob<ColonyInfoDB>().Population.Values.Sum(), Is.GreaterThan(0));
+            Assert.That((Owned<ColonyInfoDB>(game, id).Single().TryGetDataBlob<ColonyInfoDB>(out var gdb25) ? gdb25 : throw new System.Collections.Generic.KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum(), Is.GreaterThan(0));
     }
 
     [Test]

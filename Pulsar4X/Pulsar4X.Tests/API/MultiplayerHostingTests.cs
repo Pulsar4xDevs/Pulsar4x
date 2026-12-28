@@ -1439,7 +1439,7 @@ namespace Pulsar4X.Tests
         {
             var game = TestingUtilities.CreateTestUniverse(1, new DateTime(2050, 1, 1));
             var human = game.Factions.Keys.Where(id => id != game.GameMasterFaction.Id).OrderBy(id => id).First();
-            var known = game.Factions[human].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().KnownSystems;
+            var known = (game.Factions[human].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var gdb28) ? gdb28 : throw new System.Collections.Generic.KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).KnownSystems;
             if (!known.Contains(game.Systems[0].ID)) known.Add(game.Systems[0].ID);
             game.LocalHumanFactionId = human;
             if (policy != null) game.TimePolicy = policy;
