@@ -565,9 +565,9 @@ public class FactionProfileLibraryTests
         string unit = Done(new SaveGroundDesignCommand(faction.Id, new GroundDesignSpec("Loose Trooper", "species-human", new[] { "helmet", "uniform", rifle }, 4)));
         Assert.That((Disk().ComponentDesigns.Count, Disk().GroundKitDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((1, 1, 1)));
 
-        // The rifle's entry stays while the trooper's needs it.
+        // The rifle's entry goes, and the trooper's that was made with it stays.
         Done(new DeleteGroundKitDesignCommand(faction.Id, rifle));
-        Assert.That(Disk().GroundKitDesigns.Single().Name, Is.EqualTo("Loose Rifle"));
+        Assert.That((Disk().GroundKitDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((0, 1)));
         Done(new DeleteGroundDesignCommand(faction.Id, unit));
         Done(new DeleteComponentDesignCommand(faction.Id, part.UniqueID));
         Assert.That((Disk().ComponentDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((0, 0)));

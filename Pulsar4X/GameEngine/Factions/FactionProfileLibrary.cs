@@ -1105,7 +1105,8 @@ namespace Pulsar4X.Factions
 
         // ---- Designs deleted in the game ---------------------------------------------------------------------------------
         // The entry leaves the profile as well, so that the library does not bring the design back. It stays while the faction still has a
-        // design of that name, and in the profile also while another saved design has it as a part and could not be made without it.
+        // design of that name, and a ship part in the profile also while another saved design has it as a part and could not be made without it.
+        // Ground designs go whatever else is saved: what was made with one stays in the profile, and waits in a new game until there is one of that name again.
 
         private static bool SameName(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -1128,11 +1129,7 @@ namespace Pulsar4X.Factions
                 || game.StartingGameData.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == faction.Id && SameName(c.Name, name)))
                 return;
             info.ProfileState?.PendingGroundKit?.RemoveAll(k => SameName(k.Name, name));
-            TryUpdateProfileOnDisk(faction, p =>
-            {
-                if (!p.GroundDesigns.SelectMany(d => d.Components).Any(c => SameName(c, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundKitDesigns.RemoveAll(k => SameName(k.Name, name));
-            });
+            TryUpdateProfileOnDisk(faction, p => p.GroundKitDesigns.RemoveAll(k => SameName(k.Name, name)));
         }
 
         public static void ForgetGroundDesign(Game game, Entity faction, string name)
@@ -1140,12 +1137,15 @@ namespace Pulsar4X.Factions
             if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
                 || game.StartingGameData.GroundDesigns.Values.Any(d => !d.Deleted && d.OwnerFactionId == faction.Id && SameName(d.Name, name)))
                 return;
+            // A group of nothing else went with it, whatever that is called. One that the faction has still was made by hand, and only waits.
+            bool OnlyOfIt(SavedGroundGroup g) => g.Members.Count > 0 && g.Members.Keys.All(m => SameName(m, FactionProfileStore.CustomNamePrefix + name))
+                && !game.StartingGameData.GroundGroups.Values.Any(x => !x.Deleted && x.OwnerFactionId == faction.Id && SameName(x.Name, g.Name));
             info.ProfileState?.PendingGroundDesigns?.RemoveAll(d => SameName(d.Name, name));
+            info.ProfileState?.PendingGroundGroups?.RemoveAll(OnlyOfIt);
             TryUpdateProfileOnDisk(faction, p =>
             {
-                // A formation can have the group that is saved with a design.
-                if (!p.GroundGroups.SelectMany(g => g.Members.Keys).Concat(p.GroundFormations.SelectMany(f => f.Groups.Keys)).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+                p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+                p.GroundGroups.RemoveAll(OnlyOfIt);
             });
         }
 
@@ -1157,8 +1157,6 @@ namespace Pulsar4X.Factions
             info.ProfileState?.PendingGroundGroups?.RemoveAll(g => SameName(g.Name, name));
             TryUpdateProfileOnDisk(faction, p =>
             {
-                if (p.GroundFormations.SelectMany(f => f.Groups.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    return;
                 p.GroundGroups.RemoveAll(g => SameName(g.Name, name));
                 // One that was saved with a unit design comes with the design's entry.
                 foreach (var design in p.GroundDesigns.Where(d => SameName(d.Name, name)))
@@ -1172,11 +1170,7 @@ namespace Pulsar4X.Factions
                 || game.StartingGameData.GroundFormations.Values.Any(f => f.OwnerFactionId == faction.Id && SameName(f.Name, name)))
                 return;
             info.ProfileState?.PendingGroundFormations?.RemoveAll(f => SameName(f.Name, name));
-            TryUpdateProfileOnDisk(faction, p =>
-            {
-                if (!p.GroundFormations.SelectMany(f => f.Formations.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundFormations.RemoveAll(f => SameName(f.Name, name));
-            });
+            TryUpdateProfileOnDisk(faction, p => p.GroundFormations.RemoveAll(f => SameName(f.Name, name)));
         }
 
         public static void AutoSaveLivery(Entity faction)
