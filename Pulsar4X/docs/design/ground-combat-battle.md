@@ -68,6 +68,8 @@ A **flotilla** is an army of its own whose vehicles are all vessels or hovercraf
 gets the nearest free flotilla of its faction on the body that has room for it and can reach a shore where they meet. Both go there, the army goes aboard, is put ashore on the other side and marches on. The flotilla is
 free again there. Going aboard and ashore takes no time. The shores are those that get the army there soonest, with the time that the flotilla takes to come for it.
 
+Vessels raised at a colony that no water comes near (within 3 cells of the grid) are launched at the nearest shore of the largest sea. Earth HQ lies in the middle of the Sahara, so its flotillas start about 1600 km away, on the Atlantic.
+
 **What fits.** The army crosses as a whole.
 
 - What of it floats, hovers or swims goes alongside by itself.

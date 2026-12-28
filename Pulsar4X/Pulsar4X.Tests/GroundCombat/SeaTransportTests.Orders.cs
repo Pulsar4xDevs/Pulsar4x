@@ -144,6 +144,28 @@ public partial class SeaTransportTests
         Assert.That(Km(army, At(world, army), Island), Is.LessThan(1));
     }
 
+    /// <summary>The player's colony on Earth is in the middle of the Sahara.</summary>
+    [Test]
+    public void AFlotillaOfAnInlandColony_IsLaunchedAtTheCoast_AndFetchesItsArmies()
+    {
+        var world = Load();
+        var desert = new RoutePoint(20, 1.4);
+        ColonySites.Place(world.Colony("Red home"), desert.LatitudeDeg, desert.LongitudeDeg);
+        var army = GroundArmies.Raise(world.Colony("Red home"), "Expedition", Company, ArmyPosture.Defend);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var flotilla = GroundArmies.Raise(world.Colony("Red home"), "Flotilla", Ships, ArmyPosture.Defend);
+        TestContext.Out.WriteLine(FormattableString.Invariant($"launched in {watch.ElapsedMilliseconds} ms at {At(world, flotilla)}, {Km(army, desert, At(world, flotilla)):0} km away"));
+        Assert.That(At(world, army), Is.EqualTo(desert), "an army stands at its colony");
+        Assert.That(Grid(world).IsLand(At(world, flotilla)), Is.True);
+        Assert.That(Km(army, desert, At(world, flotilla)), Is.InRange(300, 2500));
+        Assert.That(GroundArmies.Order(army, new RoutePoint(20, -77)), Is.Null, "to the Americas Compact in Cuba");
+        RunUntil(world, () => Db(army) is { Crossing: null, Marching: false }, 90);
+        Assert.That(Km(army, At(world, army), new RoutePoint(20, -77)), Is.LessThan(1));
+
+        ColonySites.Place(world.Colony("Red home"), Port.LatitudeDeg, Port.LongitudeDeg);
+        Assert.That(At(world, GroundArmies.Raise(world.Colony("Red home"), "Port flotilla", Ships, ArmyPosture.Defend)), Is.EqualTo(Port), "a port launches its own");
+    }
+
     [Test]
     public void ByHand_AnArmyGoesAboard_IsSentAcross_AndGoesAshore()
     {

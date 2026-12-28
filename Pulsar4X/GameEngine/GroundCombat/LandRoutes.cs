@@ -113,6 +113,7 @@ internal sealed class RouteGrid
     }
 
     public double Km(RoutePoint a, RoutePoint b) => LandRoutes.DistanceKm(a, b, RadiusM);
+    public IEnumerable<int> Nodes => Enumerable.Range(0, _kinds.Length);
     public RoutePoint Node(int n) => new(-90 + (n / _columns + 0.5) * _grid, -180 + (n % _columns + 0.5) * _grid);
 
     SurfaceKind KindAt(RoutePoint p) => _surface.Sample(p.LatitudeDeg, p.LongitudeDeg).Kind;

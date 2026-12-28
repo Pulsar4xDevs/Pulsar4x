@@ -94,6 +94,24 @@ internal static class SeaRoutes
         return new SeaWay(March(aboard[nodes[0]].Shore, boards), Fetching(nodes[0], boards), Points(grid, crossing.Prepend(boards).Append(landing), RouteOver.Water), ashore);
     }
 
+    /// <summary>The shore of the largest sea that is nearest to a place over land; null when no land leads to it.</summary>
+    public static RoutePoint? NearestShore(RouteGrid grid, RoutePoint place)
+    {
+        var sea = new Dictionary<int, (double, int)>();
+        var seen = new HashSet<int>();
+        foreach (int node in grid.Nodes.Where(n => grid.Open(n, RouteOver.Water)))
+            if (!seen.Contains(node) && Spread(grid, new[] { (node, 0.0) }, RouteOver.Water, 1) is var one)
+            {
+                seen.UnionWith(one.Keys);
+                if (one.Count > sea.Count)
+                    sea = one;
+            }
+        var shores = from land in Spread(grid, FromPlace(grid, place, RouteOver.Land, 1), RouteOver.Land, 1)
+                     from wet in grid.Round(land.Key, 1).Where(sea.ContainsKey)
+                     select (Km: land.Value.Days + grid.Km(grid.Node(land.Key), grid.Node(wet)), Land: land.Key, Sea: wet);
+        return shores.OrderBy(s => s).Select(s => (RoutePoint?)ShoreOf(grid, grid.Node(s.Land), grid.Node(s.Sea))).FirstOrDefault();
+    }
+
     static IEnumerable<(int Node, double Days)> FromPlace(RouteGrid grid, RoutePoint place, RouteOver over, double kmPerDay)
         => grid.Nearest(place, over) is { } node ? new[] { (node, grid.Km(place, grid.Node(node)) / kmPerDay) } : Array.Empty<(int, double)>();
 

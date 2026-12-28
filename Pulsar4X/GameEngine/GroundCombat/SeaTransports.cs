@@ -95,6 +95,21 @@ public static class SeaTransports
     internal static string Words(SeaLift lift)
         => string.Join(" and ", new[] { lift.Seats > 0 ? $"seats for {lift.Seats} soldiers" : "", lift.DeckKg > 0 ? FormattableString.Invariant($"{lift.DeckKg / 1000:0.0} t of vehicle deck") : "" }.Where(w => w != "").DefaultIfEmpty("no room"));
 
+    /// <summary>
+    /// Where an army of so many groups starts out that is raised at a place: there, unless it is all vessels, or vessels and hovercraft, and no water
+    /// is near enough to go up from the sea. Those are taken to the nearest shore over land and launched there, or they would never get to the sea.
+    /// </summary>
+    internal static RoutePoint LaunchedAt(Entity body, RoutePoint site, IEnumerable<string> groups)
+    {
+        var game = body.Manager.Game;
+        var data = game.StartingGameData;
+        var designs = groups.SelectMany(g => data.GroundGroups[g].Members.Keys).Distinct().Select(id => data.GroundDesigns[id].PartsIn(data).ToList()).ToList();
+        if (!designs.Any(GroundFloating.IsBoat) || !designs.All(GroundFloating.HasDeck))
+            return site;
+        var grid = new RouteGrid(BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules);
+        return grid.Nearest(site, RouteOver.Water) != null ? site : SeaRoutes.NearestShore(grid, site) ?? site;
+    }
+
     // ----- who is with whom -----
 
     /// <summary>The other one of an army and the flotilla that fetches or carries it.</summary>
@@ -168,7 +183,7 @@ public static class SeaTransports
         var needs = NeedsOf(army.Groups, data);
         var all = FlotillasFor(entity).Where(f => f.Entity != without).ToList();
         if (all.Count == 0)
-            return noLand + $"you have no sea transports on {NameOf(body)}. Raise a Transport flotilla at a colony on the coast. The army needs {Words(needs)}.";
+            return noLand + $"you have no sea transports on {NameOf(body)}. Raise a Transport flotilla first. The army needs {Words(needs)}.";
         var free = all.Where(f => IsIdle(f.Army) || f.Entity.Id == army.Crossing?.FlotillaId).ToList();
         if (free.Count == 0)
             return noLand + $"all your sea transports on {NameOf(body)} are busy. Wait until one is free, or raise another Transport flotilla. The army needs {Words(needs)}.";
