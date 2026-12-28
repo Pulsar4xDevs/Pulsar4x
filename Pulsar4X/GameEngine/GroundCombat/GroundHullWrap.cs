@@ -27,6 +27,8 @@ internal sealed class GroundHullWrap
     /// <summary>A turret, with its ring and drive, is worth so much plate.</summary>
     const double TurretWorthM2 = 1;
     const double LeastM = 0.2;
+    /// <summary>The shortest stub wing worth drawing, well over what rounding to the tenth of a millimetre could take away.</summary>
+    const double LeastStubM = 0.002;
 
     readonly List<Box> _boxes;
     readonly GroundCustomHullSpec _spec;
@@ -62,7 +64,7 @@ internal sealed class GroundHullWrap
                 {
                     var blocks = body.Concat(pods.Where(p => p.Parts.Count > 0).Select(p => p.Block)).ToList();
                     foreach (var extra in pods.Where(p => p.Parts.Count == 0))
-                        if (!blocks.Any(b => Meet(b, extra.Block)))
+                        if (Sound(extra.Block) && !blocks.Any(b => Meet(b, extra.Block)))
                             blocks.Add(extra.Block);
                     return blocks;
                 }
@@ -226,7 +228,10 @@ internal sealed class GroundHullWrap
         yield return Bare(Wall(thick - round, round - thick, round - thick, round));
         yield return Bare(Wall(thick - round, round - thick, -round, thick - round));
         double z = Math.Round(at.Z, 3);
-        yield return Bare(at.Y > left ? Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, left, at.Y - round) : Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, at.Y + round, right));
+        // The duct is wider than the pod, so it may reach over the body even while the pod itself stands clear beside it.
+        // Then there is no stub to draw: one from the body out to the duct would have no width, or a width below zero.
+        if (at.Y > left ? at.Y - round - left > LeastStubM : right - (at.Y + round) > LeastStubM)
+            yield return Bare(at.Y > left ? Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, left, at.Y - round) : Upright($"stub wing {n}", z - 0.07, z + 0.07, at.X - deep, at.X + deep, at.Y + round, right));
     }
 
     /// <summary>A beating wing in the middle of its beat, from its root outwards.</summary>
@@ -298,6 +303,15 @@ internal sealed class GroundHullWrap
                     at.Add(new GroundLevelBlueprint { ZM = z, RearM = a.RearM + t * (b.RearM - a.RearM), FrontM = a.FrontM + t * (b.FrontM - a.FrontM), HalfWidthM = a.HalfWidthM + t * (b.HalfWidthM - a.HalfWidthM) });
                 }
         return (at.Min(l => l.RearM), at.Max(l => l.FrontM), block.CentreYM - at.Max(l => l.HalfWidthM), block.CentreYM + at.Max(l => l.HalfWidthM));
+    }
+
+    /// <summary>Whether a block has the levels that <see cref="GroundHullShape.Faces"/> asks of it, with room to spare for the rounding
+    /// that centres the hull afterwards. Blocks round parts always have; this is for those that are only for the looks.</summary>
+    static bool Sound(GroundBlockBlueprint block)
+    {
+        const double least = 0.001;
+        return block.Levels.Count >= 2 && block.Levels.All(l => l.FrontM - l.RearM >= least && l.HalfWidthM >= least / 2)
+            && Enumerable.Range(1, block.Levels.Count - 1).All(i => block.Levels[i].ZM - block.Levels[i - 1].ZM >= least);
     }
 
     /// <summary>Whether two blocks may go into one another, by the boxes round them at the heights that both have.</summary>
