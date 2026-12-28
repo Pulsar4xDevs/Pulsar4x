@@ -550,6 +550,7 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() && e.TryGetDataBlob<ComponentInstancesDB>(out var cil)
                 ? ToColonyLayoutView(cil, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyInfoDB>(out var site) ? ToColonyGroundView(site, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
                 ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
                     .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People, l.Cargo)).ToList())
@@ -2417,6 +2418,37 @@ namespace Pulsar4X.Engine.Api
                 }
                 return cache.View;
             }
+        }
+
+        // The ground of each colony's site, made once for the body and the place it stands on.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ColonyInfoDB, ColonyGroundView> ColonyGrounds = new();
+
+        /// <summary>
+        /// The ground round a colony's site: what <see cref="Pulsar4X.GroundCombat.BattleTerrain.Generate"/> gives a battle there, from the same
+        /// surface, place and rules as <c>GroundArmies.Contact</c>. Null without a site on a solid body, or without ground combat rules.
+        /// </summary>
+        private static ColonyGroundView? ToColonyGroundView(ColonyInfoDB info, Entity entity)
+        {
+            var body = info.PlanetEntity;
+            if (info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon || !body.IsValid || !body.HasDataBlob<SystemBodyInfoDB>()
+                || entity.Manager?.Game?.StartingGameData?.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is not { } rules)
+                return null;
+            var surface = BodySurfaces.SurfaceFor(body);
+            if (surface.Params.Style is not (Pulsar4X.Api.Surfaces.SurfaceStyle.Rocky or Pulsar4X.Api.Surfaces.SurfaceStyle.Small))
+                return null;
+            // The ground goes by hundredths of a degree.
+            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}";
+            lock (ColonyGrounds)
+            {
+                if (ColonyGrounds.TryGetValue(info, out var known) && known.Key == key)
+                    return known;
+            }
+            var terrain = Pulsar4X.GroundCombat.BattleTerrain.Generate(surface, lat, lon, rules);
+            var view = new ColonyGroundView(new GroundMapView(terrain.Columns, terrain.Rows, terrain.CellM, terrain.HeightM, terrain.Cover, terrain.Ground,
+                terrain.Trench, terrain.Wrecks, terrain.Craters) { Ways = terrain.Ways, WaterDepthM = terrain.WaterDepthM }, terrain.CrestM.X, terrain.CrestM.Y, key);
+            lock (ColonyGrounds)
+                ColonyGrounds.AddOrUpdate(info, view);
+            return view;
         }
 
         private static InstallationsView ToInstallationsView(ComponentInstancesDB ci, Entity entity)

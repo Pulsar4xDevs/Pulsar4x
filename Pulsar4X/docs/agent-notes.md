@@ -266,6 +266,14 @@ Seen 2026-12-29, branch feat/sea-transport-ai-and-loading. Two patrol boats besi
 ### An anti-materiel rifle harms a troop carrier's crew more often than its test allows
 
 2026-12-29, job soldier-visuals. `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot` on DamageSim3D: 41 % of the hits on the side harm, and the test wants 5 to 35 %. That job changed body plans and worn armour, which no vehicle's scene reads; not run on the commit before. The carrier's crew and benches have been moved since the range was set.
+### A colony's ground on the map: what is left
+
+2026-12-29, job colony-battle-terrain. The owner is sent the ground of each colony's site (`ColonyGroundView`, made by `BattleTerrain.Generate` as `GroundArmies.Contact` does, once per colony and place, in `GameProjector.ToColonyGroundView`), and the colony's patch stands on it (`ColonyGroundPatchBuilder.GroundGrid`): the colony on the battle's objective, a square of at least 1.5 km either way at the cells' spacing, its rise and fall and its colour fading into the planet from 60 % of the way out, each facility on a pad levelled into it. Left as it is:
+- Making the ground takes some 150 to 300 ms on the projector's thread the first time a colony is sent, and the patch some 25 to 60 ms (Release, 7,960 triangles for a small colony) the first time the map draws it; neither is moved off its thread.
+- The quickstart colony is so large that its ground is 80 by 80 squares, 100 m apart: 18,700 triangles in all. Its frame costs about four times the flat patch's.
+- The ground and its roads are always drawn before everything that stands on it, so at a low view a hill in front of a building does not hide it.
+- A colony whose ground has not come yet, or one of another faction, keeps the flat patch. Facilities over water stand on pads that the water does not reach round.
+- `ShipTexturePreviews.WriteColonyGroundSheet` (explicit) draws the quickstart colony on its ground.
 
 ### DestructionPercentIsAFraction fails on the sphere hull
 

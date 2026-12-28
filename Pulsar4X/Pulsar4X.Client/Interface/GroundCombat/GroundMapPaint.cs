@@ -95,6 +95,9 @@ internal sealed class GroundMapPaint
         return strands;
     }
 
+    /// <summary>The line of the road through a cell, as <see cref="Road"/> goes by: strands of points, metres on the map. None without a road.</summary>
+    public Vector2[][] StrandsOf(int cell) => _strands[cell];
+
     /// <summary>The strands of a cell on which there is a bridge, else none.</summary>
     public IEnumerable<Vector2[]> Decks(int cell) => _map.WayAt(cell) == GroundWay.Bridge ? _strands[cell] : Array.Empty<Vector2[]>();
 

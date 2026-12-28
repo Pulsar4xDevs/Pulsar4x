@@ -44,12 +44,34 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The colony's runway, when its Spaceport has one (<see cref="SpaceportStyle.Runway"/>): its middle, on the ground. It runs east and west.</summary>
         public ColonyPadAnchor? Strip { get; init; }
 
-        /// <summary>How far from the site anything of the patch lies, metres, its runway included.</summary>
-        public double ReachM => Strip is { } strip
-            ? Math.Max(SpanM, Math.Abs(strip.EastM) + strip.NorthM + ColonyGroundPatchBuilder.StripLengthM / 2) : SpanM;
+        /// <summary>How far from the site anything of the patch lies, metres, its runway and the ground of its site included.</summary>
+        public double ReachM => Math.Max(Math.Sqrt(2) * GroundHalfM, Strip is { } strip
+            ? Math.Max(SpanM, Math.Abs(strip.EastM) + strip.NorthM + ColonyGroundPatchBuilder.StripLengthM / 2) : SpanM);
 
         /// <summary>The texture of each of the mesh's triangles (<see cref="ColonyPatchSkin"/>).</summary>
         public required ColonySkin Skin { get; init; }
+
+        /// <summary>
+        /// Built on the ground of its site (<see cref="ColonyGroundView"/>): half the side of that square of ground round the site, metres,
+        /// its rise and fall down to nothing at its edge. 0 for the flat patch.
+        /// </summary>
+        public double GroundHalfM { get; init; }
+
+        /// <summary>The mesh's first triangles are that ground, this many; the roads and bridges on it come next (<see cref="WayTriangles"/>).
+        /// Both are drawn before everything else and lit as the planet's own surface is.</summary>
+        public int GroundTriangles { get; init; }
+        public int WayTriangles { get; init; }
+
+        /// <summary>For each of the ground's and the ways' triangles, how much of the planet's own colour it takes, 0 to 255: none near the
+        /// colony, all at the edge.</summary>
+        public byte[] PlanetShare { get; init; } = Array.Empty<byte>();
+
+        /// <summary>For each triangle on the ground of a site, how high the pad it stands on is, metres (the height that what lies flat on it
+        /// is drawn first above). Empty for the flat patch, where it is 0.</summary>
+        public float[] BaseM { get; init; } = Array.Empty<float>();
+
+        /// <summary>The <see cref="ColonyGroundView.Key"/> of the ground it was built on, "" for none.</summary>
+        public string GroundKey { get; init; } = "";
     }
 
     /// <summary>
@@ -93,6 +115,28 @@ namespace Pulsar4X.Client.Rendering
         // How long each length of it is laid in, metres.
         const double StripBayM = 30;
 
+        /// <summary>On the ground of a site (<see cref="GroundGrid"/>): it reaches at least this far from the site either way, metres, and for a
+        /// large colony this many times its patch's longer half side.</summary>
+        public const double MinGroundHalfM = 1500, GroundShare = 1.6;
+
+        /// <summary>Most points of the ground's grid from the site to its edge: past that they are further apart than the cells of the ground.</summary>
+        public const int MaxGroundSteps = 40;
+
+        /// <summary>From this share of the way out to its edge the ground's rise and fall, and its colour, fade into the planet's sphere.</summary>
+        public const double FadeFromShare = 0.6;
+
+        /// <summary>How much a facility's pad is wider than it either side, and how far its walls reach under the ground, metres.</summary>
+        public const double PadMarginM = 1, PadSinkM = 0.3;
+
+        /// <summary>Half the width of a road and of a bridge, and how high over the ground and the water they are laid, metres.</summary>
+        public const double RoadHalfM = 3.5, BridgeHalfM = 4.5, RoadLiftM = 0.3, DeckLiftM = 1.5;
+
+        // Colours of the ground's triangles kept: the rest take the nearest of these.
+        const int MaxGroundColours = 150;
+
+        // As the battle map paints them (GroundMapPaint).
+        static readonly (byte r, byte g, byte b) RoadColour = (189, 163, 120), DeckColour = (212, 207, 196);
+
         /// <summary>The launch and catch tower's height over the pad, how far its mast stands from the pad's middle, and how far either side
         /// of that middle its arms lie, metres. The arms' tops are where a caught ferry's flaps and a caught booster's fins rest
         /// (<see cref="SpaceportFerryFlight.CatchLengths"/>, <see cref="SpaceportFerryFlight.BoosterCatchLengths"/>).</summary>
@@ -102,8 +146,12 @@ namespace Pulsar4X.Client.Rendering
         /// The patch of <paramref name="view"/>, with what its Spaceport's look adds: a runway north of it
         /// (<see cref="SpaceportStyle.Runway"/>) or a launch and catch tower over its pad (<see cref="SpaceportStyle.CatchTower"/>).
         /// Neither with no style given, or no Spaceport.
+        /// <para>With the <paramref name="ground"/> of its site, the patch stands on that: a square of it round the site, as a battle fought
+        /// there has it (hills, water, the kinds of ground, woods and rocks, roads and bridges), its rise and fall fading down to the planet's
+        /// sphere at its edge (<see cref="GroundGrid"/>). Each facility stands on a pad levelled into it, the runway on one of its own. Without,
+        /// the ground is flat with a frame round it.</para>
         /// </summary>
-        public static ColonyGroundPatch Build(ColonyLayoutView view, SpaceportStyle? style = null)
+        public static ColonyGroundPatch Build(ColonyLayoutView view, SpaceportStyle? style = null, ColonyGroundView? ground = null)
         {
             var palette = new List<(byte r, byte g, byte b)>
             {
@@ -127,21 +175,112 @@ namespace Pulsar4X.Client.Rendering
             double margin = Math.Max(MinMarginM, MarginShare * 2 * Math.Max(halfL, halfW));
             halfL += margin;
             halfW += margin;
+            var landing = PadOf(view);
+            bool runway = landing.Source != ColonyPadSource.SiteCentre && style == SpaceportStyle.Runway;
+            double taxiX = Math.Clamp(landing.EastM, 8 - halfL, halfL - 8), stripY = halfW + StripOffM;
             var b = new ModelMeshBuilder();
-            AddFlat(b, -halfL, -halfW, halfL, halfW, 0, ColonyGroundPatch.GroundPart);
-            skin.Cover(b, ColonyLook.Ground, 0, 0, halfL, halfW);
-            AddFrame(b, halfL, halfW);
-            skin.Cover(b, ColonyLook.Plain);
+
+            // On the ground of a site: the facilities' pads and the runway's levelled into it first, then the ground and its ways laid.
+            var paint = ground != null ? new GroundMapPaint(ground.Map) : null;
+            var grid = ground != null ? new GroundGrid(ground, paint!, Math.Max(MinGroundHalfM, GroundShare * Math.Max(halfL, runway ? stripY + StripWidthM : halfW))) : null;
+            // What each triangle stands on (BaseM).
+            var bases = new List<float>();
+            void Base(double up)
+            {
+                while (bases.Count < b.TriangleCount)
+                    bases.Add((float)up);
+            }
+            var cellUp = new double[view.Lots.Count][];
+            var cellFloor = new double[view.Lots.Count][];
+            double stripUp = 0, stripFloor = 0;
+            int groundTriangles = 0, wayTriangles = 0;
+            var share = new List<byte>();
+            if (grid != null)
+            {
+                GroundPad CellPad(ColonyLotView lot, int c, double up)
+                    => GroundPad.About(lot.Cells[c].CentreX, lot.Cells[c].CentreY, lot.CellLengthM / 2 + PadMarginM, lot.CellWidthM / 2 + PadMarginM, up);
+                var pads = new List<GroundPad>();
+                for (int l = 0; l < view.Lots.Count; l++)
+                {
+                    var lot = view.Lots[l];
+                    cellUp[l] = lot.Cells.Select(c => grid.At(c.CentreX, c.CentreY)).ToArray();
+                    for (int c = 0; c < lot.Cells.Count; c++)
+                        pads.Add(CellPad(lot, c, cellUp[l][c]));
+                }
+                if (runway)
+                {
+                    // Level along its length, at the height the ground has under it on the whole.
+                    int steps = (int)(StripLengthM / grid.StepM) + 1;
+                    stripUp = Enumerable.Range(0, steps + 1).Average(i => grid.At(-StripLengthM / 2 + i * StripLengthM / steps, stripY));
+                    pads.Add(GroundPad.About(0, stripY, StripLengthM / 2, StripWidthM / 2, stripUp));
+                    pads.Add(new GroundPad(taxiX - 6, halfW - margin, taxiX + 6, stripY - StripWidthM / 2, stripUp));
+                }
+                grid.Level(pads);
+                for (int l = 0; l < view.Lots.Count; l++)
+                {
+                    var lot = view.Lots[l];
+                    cellFloor[l] = Enumerable.Range(0, lot.Cells.Count).Select(c => grid.Lowest(CellPad(lot, c, 0))).ToArray();
+                }
+                if (runway)
+                    stripFloor = grid.Lowest(GroundPad.About(0, stripY, StripLengthM / 2, StripWidthM / 2, 0));
+
+                var colours = new List<(byte r, byte g, byte b)>();
+                byte GroundColour(System.Numerics.Vector3 c)
+                {
+                    var q = ToBytes(MathF.Round(c.X * 42) / 42, MathF.Round(c.Y * 42) / 42, MathF.Round(c.Z * 42) / 42);
+                    if (paletteIndex.TryGetValue(q, out var at))
+                        return at;
+                    if (colours.Count < MaxGroundColours)
+                    {
+                        colours.Add(q);
+                        return Colour(q);
+                    }
+                    return paletteIndex[colours.MinBy(k => (k.r - q.r) * (k.r - q.r) + (k.g - q.g) * (k.g - q.g) + (k.b - q.b) * (k.b - q.b))];
+                }
+                grid.AddGround(b, skin, GroundColour, share);
+                groundTriangles = b.TriangleCount;
+                grid.AddWays(b, Colour(RoadColour), Colour(DeckColour), share);
+                skin.Cover(b, ColonyLook.Plain, 0, 0, grid.HalfM, grid.HalfM, draped: true);
+                wayTriangles = b.TriangleCount - groundTriangles;
+                Base(0);
+                int port = Enumerable.Range(0, view.Lots.Count).FirstOrDefault(l => view.Lots[l].Kind == "spaceport" && view.Lots[l].Cells.Count > 0, -1);
+                landing = landing with { UpM = port < 0 ? grid.At(0, 0) : landing.UpM + cellUp[port][0] };
+            }
+            else
+            {
+                AddFlat(b, -halfL, -halfW, halfL, halfW, 0, ColonyGroundPatch.GroundPart);
+                skin.Cover(b, ColonyLook.Ground, 0, 0, halfL, halfW);
+                AddFrame(b, halfL, halfW);
+                skin.Cover(b, ColonyLook.Plain);
+            }
 
             bool simple = EstimateTriangles(view) > MaxDetailedTriangles;
-            double top = BorderHeightM;
+            double top = grid != null ? grid.Up.Max() : BorderHeightM;
             for (int l = 0; l < view.Lots.Count; l++)
             {
                 var lot = view.Lots[l];
-                AddFlat(b, lot.MinX, lot.MinY, lot.MinX + lot.LengthM, lot.MinY + lot.WidthM, ApronHeightM, ColonyGroundPatch.ApronPart);
                 // From the design and not the lot's place, so a facility keeps its look as the colony grows round it.
                 uint seed = SeedOf(lot.DesignId);
-                skin.Cover(b, ColonyLook.Concrete, lot.MinX + lot.LengthM / 2, lot.MinY + lot.WidthM / 2, lot.LengthM / 2, lot.WidthM / 2, seed: seed);
+                // On the flat patch one apron under the lot; on the ground of a site each facility its own pad, walled down to the ground
+                // where that falls away under it.
+                double Up(int cell) => grid != null ? cellUp[l][cell] : 0;
+                if (grid == null)
+                {
+                    AddFlat(b, lot.MinX, lot.MinY, lot.MinX + lot.LengthM, lot.MinY + lot.WidthM, ApronHeightM, ColonyGroundPatch.ApronPart);
+                    skin.Cover(b, ColonyLook.Concrete, lot.MinX + lot.LengthM / 2, lot.MinY + lot.WidthM / 2, lot.LengthM / 2, lot.WidthM / 2, seed: seed);
+                }
+                else
+                    for (int c = 0; c < lot.Cells.Count; c++)
+                    {
+                        var cell = lot.Cells[c];
+                        double rx = lot.CellLengthM / 2 + PadMarginM, ry = lot.CellWidthM / 2 + PadMarginM, up = cellUp[l][c], floor = cellFloor[l][c];
+                        if (floor < up - 0.02)
+                            AddPrism(b, cell.CentreX, cell.CentreY, rx, ry, floor - PadSinkM, up + ApronHeightM, 4, 1, ColonyGroundPatch.ApronPart);
+                        else
+                            AddFlat(b, cell.CentreX - rx, cell.CentreY - ry, cell.CentreX + rx, cell.CentreY + ry, up + ApronHeightM, ColonyGroundPatch.ApronPart);
+                        skin.Cover(b, ColonyLook.Concrete, cell.CentreX, cell.CentreY, rx, ry, Math.Min(floor - PadSinkM, up), up + ApronHeightM, seed: ColonyPatchSkin.Seed(seed, c));
+                        Base(up);
+                    }
                 var side = SideOf(view, l);
                 var kind = ColonyLayoutMath.KindColour(lot.Kind);
                 int pad = lot.Kind == "spaceport" ? PadZone(lot) : -1;
@@ -152,11 +291,13 @@ namespace Pulsar4X.Client.Rendering
                     for (int c = 0; c < lot.Cells.Count; c++)
                     {
                         var cell = lot.Cells[c];
-                        AddPrism(b, cell.CentreX, cell.CentreY, lot.CellLengthM / 2, lot.CellWidthM / 2, ApronHeightM, ApronHeightM + h, 4, 1, part);
-                        skin.Cover(b, ColonyLook.Hall, cell.CentreX, cell.CentreY, lot.CellLengthM / 2, lot.CellWidthM / 2, ApronHeightM, ApronHeightM + h,
+                        double up = Up(c);
+                        AddPrism(b, cell.CentreX, cell.CentreY, lot.CellLengthM / 2, lot.CellWidthM / 2, up + ApronHeightM, up + ApronHeightM + h, 4, 1, part);
+                        skin.Cover(b, ColonyLook.Hall, cell.CentreX, cell.CentreY, lot.CellLengthM / 2, lot.CellWidthM / 2, up + ApronHeightM, up + ApronHeightM + h,
                             seed: ColonyPatchSkin.Seed(seed, c), bare: true);
+                        Base(up);
+                        top = Math.Max(top, up + ApronHeightM + h);
                     }
-                    top = Math.Max(top, ApronHeightM + h);
                     continue;
                 }
                 for (int z = 0; z < lot.Zones.Count; z++)
@@ -170,16 +311,16 @@ namespace Pulsar4X.Client.Rendering
                     if (hi <= 0)
                     {
                         // Wholly underground (a pit, a shaft): its mouth on the ground.
-                        foreach (var cell in lot.Cells)
+                        for (int n = 0; n < lot.Cells.Count; n++)
                         {
-                            double px = cell.CentreX + ox, py = cell.CentreY + oy;
-                            AddFlat(b, px - rx, py - ry, px + rx, py + ry, ApronHeightM + 0.02, ColonyGroundPatch.PitPart);
+                            double px = lot.Cells[n].CentreX + ox, py = lot.Cells[n].CentreY + oy;
+                            AddFlat(b, px - rx, py - ry, px + rx, py + ry, Up(n) + ApronHeightM + 0.02, ColonyGroundPatch.PitPart);
                             skin.Cover(b, zone.Op is "disc" or "bell" ? ColonyLook.Pit : ColonyLook.Plain, px, py, rx, ry);
+                            Base(Up(n));
                         }
                         continue;
                     }
                     double z0 = ApronHeightM + Math.Max(0, lo), z1 = ApronHeightM + Math.Max(hi, Math.Max(0, lo) + MinPieceHeightM);
-                    top = Math.Max(top, z1);
                     bool round = zone.Op is "disc" or "bell";
                     var look = lot.Kind == "spaceport" && round && zone.Id.Contains("pad", StringComparison.Ordinal) ? ColonyLook.Pad : ColonyPatchSkin.LookOf(zone);
                     var c = ColonyLayoutMath.ZoneColour(zone, z, kind);
@@ -195,29 +336,42 @@ namespace Pulsar4X.Client.Rendering
                     double taper = zone.Op == "bell" ? 0.55 : 1;
                     for (int n = 0; n < lot.Cells.Count; n++)
                     {
-                        double cx = lot.Cells[n].CentreX + ox, cy = lot.Cells[n].CentreY + oy;
+                        double cx = lot.Cells[n].CentreX + ox, cy = lot.Cells[n].CentreY + oy, up = Up(n);
                         if (dome)
-                            AddDome(b, cx, cy, rx, ry, z0, z1, part);
+                            AddDome(b, cx, cy, rx, ry, up + z0, up + z1, part);
                         else
-                            AddPrism(b, cx, cy, rx, ry, z0, z1, sides, taper, part);
-                        skin.Cover(b, look, cx, cy, rx, ry, z0, z1, sides, taper, ColonyPatchSkin.Seed(ColonyPatchSkin.Seed(seed, n), z));
+                            AddPrism(b, cx, cy, rx, ry, up + z0, up + z1, sides, taper, part);
+                        skin.Cover(b, look, cx, cy, rx, ry, up + z0, up + z1, sides, taper, ColonyPatchSkin.Seed(ColonyPatchSkin.Seed(seed, n), z));
+                        Base(up);
+                        top = Math.Max(top, up + z1);
                     }
                 }
             }
-            var landing = PadOf(view);
             ColonyPadAnchor? strip = null;
-            if (landing.Source != ColonyPadSource.SiteCentre && style == SpaceportStyle.Runway)
+            if (runway)
             {
-                strip = new ColonyPadAnchor(0, halfW + StripOffM, 0, landing.Source);
-                AddStrip(b, skin, halfW, Math.Clamp(landing.EastM, 8 - halfL, halfL - 8), Colour(TarmacColour), Colour(PaintColour));
+                strip = new ColonyPadAnchor(0, stripY, stripUp, landing.Source);
+                if (grid != null && stripFloor < stripUp - 0.02)
+                {
+                    // Its embankment where the ground falls away under it, just under the runway's top (drawn before it).
+                    AddPrism(b, 0, stripY, StripLengthM / 2, StripWidthM / 2, stripFloor - PadSinkM, stripUp - 0.01, 4, 1, Colour(TarmacColour));
+                    skin.Cover(b, ColonyLook.Concrete, 0, stripY, StripLengthM / 2, StripWidthM / 2, stripFloor - PadSinkM, stripUp - 0.01);
+                }
+                AddStrip(b, skin, halfW, taxiX, stripUp, Colour(TarmacColour), Colour(PaintColour));
+                Base(stripUp);
             }
             else if (landing.Source != ColonyPadSource.SiteCentre && style == SpaceportStyle.CatchTower)
             {
                 AddTower(b, skin, landing, landing.EastM <= CellMiddleOf(view) ? -1 : 1, Colour(SteelColour));
+                Base(landing.UpM);
                 top = Math.Max(top, landing.UpM + TowerHeightM);
             }
             var mesh = b.ToMesh();
-            return new ColonyGroundPatch(mesh, palette.ToArray(), halfL, halfW, top, landing, simple, Revision(view)) { Strip = strip, Skin = skin.Build(mesh) };
+            return new ColonyGroundPatch(mesh, palette.ToArray(), halfL, halfW, top, landing, simple, Revision(view))
+            {
+                Strip = strip, Skin = skin.Build(mesh), GroundHalfM = grid?.HalfM ?? 0, GroundTriangles = groundTriangles, WayTriangles = wayTriangles,
+                PlanetShare = share.ToArray(), BaseM = grid != null ? bases.ToArray() : Array.Empty<float>(), GroundKey = ground?.Key ?? "",
+            };
         }
 
         // Whether a zone stands wholly inside another one (the fuel in its tank, goods in their shed): it cannot be seen, and faces that
@@ -259,15 +413,15 @@ namespace Pulsar4X.Client.Rendering
         // How far east the middle of the Spaceport's first cell is (PadOf's): the tower stands on the pad's other side.
         static double CellMiddleOf(ColonyLayoutView view) => view.Lots.First(l => l.Kind == "spaceport" && l.Cells.Count > 0).Cells[0].CentreX;
 
-        // The runway along y = halfW + StripOffM, laid in bays that nowhere overlap: tarmac, white lines at its sides, dashes down the
-        // middle and bars at either end; and a taxiway to it from the patch at taxiX.
-        static void AddStrip(ModelMeshBuilder b, ColonyPatchSkin skin, double halfW, double taxiX, byte tarmac, byte paint)
+        // The runway along y = halfW + StripOffM, at up, laid in bays that nowhere overlap: tarmac, white lines at its sides, dashes down
+        // the middle and bars at either end; and a taxiway to it from the patch at taxiX.
+        static void AddStrip(ModelMeshBuilder b, ColonyPatchSkin skin, double halfW, double taxiX, double up, byte tarmac, byte paint)
         {
             const double half = StripWidthM / 2, line = 1;
             double y = halfW + StripOffM;
             void Lay(double x0, double y0, double x1, double y1, bool painted)
             {
-                AddFlat(b, x0, y + y0, x1, y + y1, 0, painted ? paint : tarmac);
+                AddFlat(b, x0, y + y0, x1, y + y1, up, painted ? paint : tarmac);
                 skin.Cover(b, painted ? ColonyLook.Plain : ColonyLook.Concrete, (x0 + x1) / 2, y + (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2);
             }
             for (double x = -StripLengthM / 2; x < StripLengthM / 2 - 1; x += StripBayM)
@@ -513,6 +667,203 @@ namespace Pulsar4X.Client.Rendering
             for (int k = 0; k < DomeSides; k++)
                 b.Tri(below[k], below[(k + 1) % DomeSides], top, part, cx, cy, z0);
         }
+
+        /// <summary>A rectangle levelled into the ground of a site at <paramref name="Up"/> (a facility's pad, the runway), metres in the site frame.</summary>
+        readonly record struct GroundPad(double MinX, double MinY, double MaxX, double MaxY, double Up)
+        {
+            public static GroundPad About(double x, double y, double halfX, double halfY, double up) => new(x - halfX, y - halfY, x + halfX, y + halfY, up);
+        }
+
+        /// <summary>
+        /// The ground of a site under a patch (<see cref="ColonyGroundView"/>): a square grid of points round the site, as far apart as the
+        /// ground's cells (further for a very large colony, <see cref="MaxGroundSteps"/>), each as high over the site as the ground is there
+        /// (between the middles of the cells round it), that height faded to nothing toward the edge (<see cref="Fade"/>), so the whole edge
+        /// lies on the planet's sphere with no step. The site is a cell's middle, so at the cells' spacing the points are the cells' middles.
+        /// Each square is cut into two triangles along its south west to north east diagonal; <see cref="At"/> is the height on them.
+        /// </summary>
+        sealed class GroundGrid
+        {
+            public readonly int Steps;
+            public readonly double StepM, HalfM;
+            /// <summary>By row from the south, west to east: metres up from the site.</summary>
+            public readonly double[] Up;
+            readonly ColonyGroundView _ground;
+            readonly GroundMapPaint _paint;
+            int Side => 2 * Steps + 1;
+
+            public GroundGrid(ColonyGroundView ground, GroundMapPaint paint, double reachM)
+            {
+                (_ground, _paint) = (ground, paint);
+                StepM = ground.Map.CellM;
+                Steps = (int)Math.Ceiling(reachM / StepM);
+                if (Steps > MaxGroundSteps)
+                    (Steps, StepM) = (MaxGroundSteps, reachM / MaxGroundSteps);
+                HalfM = Steps * StepM;
+                Up = new double[Side * Side];
+                double site = Raw(0, 0);
+                for (int j = 0; j < Side; j++)
+                    for (int i = 0; i < Side; i++)
+                    {
+                        double x = (i - Steps) * StepM, y = (j - Steps) * StepM;
+                        Up[j * Side + i] = Fade(x, y) * (Raw(x, y) - site);
+                    }
+            }
+
+            // The ground's own height at a place of the site frame (off its map, its edge's).
+            double Raw(double x, double y) => _paint.Between(_ground.Map.HeightM, (float)(x + _ground.SiteXM), (float)(y + _ground.SiteYM));
+
+            /// <summary>How much of the ground's rise and fall is left at a place: 1 out to <see cref="FadeFromShare"/> of the way to the edge,
+            /// smoothly down to 0 at it (and its corners), along a rounded square.</summary>
+            public double Fade(double x, double y)
+            {
+                double t = Math.Sqrt(Math.Sqrt(Math.Pow(x / HalfM, 4) + Math.Pow(y / HalfM, 4)));
+                return 1 - PlanetaryTraffic.Smooth((t - FadeFromShare) / (1 - FadeFromShare));
+            }
+
+            /// <summary>The height of the ground's mesh at a place, metres up from the site.</summary>
+            public double At(double x, double y)
+            {
+                double u = Math.Clamp(x / StepM + Steps, 0, 2 * Steps), v = Math.Clamp(y / StepM + Steps, 0, 2 * Steps);
+                int i = Math.Min((int)u, 2 * Steps - 1), j = Math.Min((int)v, 2 * Steps - 1);
+                u -= i;
+                v -= j;
+                double h00 = Up[j * Side + i], h10 = Up[j * Side + i + 1], h01 = Up[(j + 1) * Side + i], h11 = Up[(j + 1) * Side + i + 1];
+                return u >= v ? h00 + u * (h10 - h00) + v * (h11 - h10) : h00 + v * (h01 - h00) + u * (h11 - h01);
+            }
+
+            // The first and last columns and rows of points no further than reach from a pad, east or north.
+            (int I0, int I1, int J0, int J1) Near(GroundPad pad, double reach)
+            {
+                int From(double m) => Math.Clamp((int)Math.Ceiling(m / StepM + Steps - 1e-9), 0, 2 * Steps);
+                int To(double m) => Math.Clamp((int)Math.Floor(m / StepM + Steps + 1e-9), 0, 2 * Steps);
+                return (From(pad.MinX - reach), To(pad.MaxX + reach), From(pad.MinY - reach), To(pad.MaxY + reach));
+            }
+
+            /// <summary>
+            /// Levels the pads into the ground: each point of a square that a pad touches goes to the pad's height, so the ground under it is
+            /// flat at it, and the points of the next squares out part of the way back to the ground's own. Where pads at different heights
+            /// share a point it takes the lowest, so the ground nowhere stands over a pad; <see cref="Lowest"/> tells how far down the walls of
+            /// the higher one must then reach.
+            /// </summary>
+            public void Level(IReadOnlyList<GroundPad> pads)
+            {
+                var flat = new double[Up.Length];
+                var near = new double[Up.Length];
+                var nearUp = new double[Up.Length];
+                Array.Fill(flat, double.PositiveInfinity);
+                Array.Fill(near, double.PositiveInfinity);
+                foreach (var pad in pads)
+                {
+                    var (i0, i1, j0, j1) = Near(pad, StepM);
+                    var (o0, o1, p0, p1) = Near(pad, 2 * StepM);
+                    for (int j = p0; j <= p1; j++)
+                        for (int i = o0; i <= o1; i++)
+                        {
+                            int k = j * Side + i;
+                            double x = (i - Steps) * StepM, y = (j - Steps) * StepM;
+                            double off = Math.Max(Math.Max(pad.MinX - x, x - pad.MaxX), Math.Max(pad.MinY - y, y - pad.MaxY));
+                            if (i >= i0 && i <= i1 && j >= j0 && j <= j1)
+                                flat[k] = Math.Min(flat[k], pad.Up);
+                            else if (off < near[k])
+                                (near[k], nearUp[k]) = (off, pad.Up);
+                        }
+                }
+                for (int k = 0; k < Up.Length; k++)
+                    if (flat[k] < double.PositiveInfinity)
+                        Up[k] = flat[k];
+                    else if (near[k] < 2 * StepM)
+                        Up[k] = nearUp[k] + (Up[k] - nearUp[k]) * PlanetaryTraffic.Smooth((near[k] - StepM) / StepM);
+            }
+
+            /// <summary>The lowest the ground's mesh is anywhere under a pad: no lower than its lowest point of a square the pad touches.</summary>
+            public double Lowest(GroundPad pad)
+            {
+                var (i0, i1, j0, j1) = Near(pad, StepM);
+                double lowest = double.PositiveInfinity;
+                for (int j = j0; j <= j1; j++)
+                    for (int i = i0; i <= i1; i++)
+                        lowest = Math.Min(lowest, Up[j * Side + i]);
+                return lowest;
+            }
+
+            /// <summary>
+            /// The ground's triangles, each coloured as the battle map paints the ground at its middle (<see cref="GroundMapPaint"/>), land then
+            /// water, and what share of the planet's colour each takes in <paramref name="share"/>.
+            /// </summary>
+            public void AddGround(ModelMeshBuilder b, ColonyPatchSkin skin, Func<System.Numerics.Vector3, byte> colour, List<byte> share)
+            {
+                var map = _ground.Map;
+                int start = b.Point((-Steps) * StepM, (-Steps) * StepM, Up[0]);
+                for (int k = 1; k < Up.Length; k++)
+                    b.Point((k % Side - Steps) * StepM, (k / Side - Steps) * StepM, Up[k]);
+                foreach (bool wet in new[] { false, true })
+                {
+                    for (int j = 0; j < 2 * Steps; j++)
+                        for (int i = 0; i < 2 * Steps; i++)
+                        {
+                            int p00 = start + j * Side + i, p10 = p00 + 1, p01 = p00 + Side, p11 = p01 + 1;
+                            Lay(p00, p10, p11, (i + 2 / 3.0 - Steps) * StepM, (j + 1 / 3.0 - Steps) * StepM);
+                            Lay(p00, p11, p01, (i + 1 / 3.0 - Steps) * StepM, (j + 2 / 3.0 - Steps) * StepM);
+                        }
+                    skin.Cover(b, wet ? ColonyLook.Plain : ColonyLook.Ground, 0, 0, HalfM, HalfM, draped: true);
+
+                    void Lay(int p, int q, int r, double x, double y)
+                    {
+                        float mx = (float)(x + _ground.SiteXM), my = (float)(y + _ground.SiteYM);
+                        int cell = Math.Clamp((int)(my / map.CellM), 0, map.Rows - 1) * map.Columns + Math.Clamp((int)(mx / map.CellM), 0, map.Columns - 1);
+                        if ((map.Ground[cell] is Pulsar4X.Api.Surfaces.SurfaceKind.Ocean or Pulsar4X.Api.Surfaces.SurfaceKind.Lava) != wet)
+                            return;
+                        int had = b.TriangleCount;
+                        b.Tri(p, q, r, colour(_paint.At(mx, my, 0)), x, y, At(x, y) - 1000);
+                        if (b.TriangleCount > had)
+                            share.Add((byte)Math.Round(255 * (1 - Fade(x, y))));
+                    }
+                }
+            }
+
+            /// <summary>The roads and bridges on the ground, along the lines the battle map draws them (<see cref="GroundMapPaint.StrandsOf"/>):
+            /// a strip over the ground's mesh, a bridge's higher over the water.</summary>
+            public void AddWays(ModelMeshBuilder b, byte road, byte deck, List<byte> share)
+            {
+                var map = _ground.Map;
+                for (int cell = 0; cell < map.Ground.Length; cell++)
+                {
+                    var strands = _paint.StrandsOf(cell);
+                    double cx = (cell % map.Columns + 0.5) * map.CellM - _ground.SiteXM, cy = (cell / map.Columns + 0.5) * map.CellM - _ground.SiteYM;
+                    if (strands.Length == 0 || Math.Max(Math.Abs(cx), Math.Abs(cy)) > HalfM - StepM)
+                        continue;
+                    bool bridge = map.WayAt(cell) == GroundWay.Bridge;
+                    foreach (var strand in strands)
+                        // Every other point of a curve is enough for its bend.
+                        for (int n = 0; n + 1 < strand.Length; n += 2)
+                            Lay(strand[n], strand[Math.Min(n + 2, strand.Length - 1)], bridge ? BridgeHalfM : RoadHalfM, bridge ? DeckLiftM : RoadLiftM, bridge ? deck : road);
+                }
+
+                void Lay(System.Numerics.Vector2 from, System.Numerics.Vector2 to, double half, double lift, byte part)
+                {
+                    double ax = from.X - _ground.SiteXM, ay = from.Y - _ground.SiteYM, dx = to.X - from.X, dy = to.Y - from.Y, length = Math.Sqrt(dx * dx + dy * dy);
+                    if (length < 0.01)
+                        return;
+                    double sx = -dy / length * half, sy = dx / length * half;
+                    int pieces = (int)Math.Ceiling(length / (StepM / 2));
+                    for (int k = 0; k < pieces; k++)
+                    {
+                        double x0 = ax + dx * k / pieces, y0 = ay + dy * k / pieces, x1 = ax + dx * (k + 1) / pieces, y1 = ay + dy * (k + 1) / pieces;
+                        int Corner(double x, double y) => b.Point(x, y, At(x, y) + lift);
+                        int l0 = Corner(x0 + sx, y0 + sy), r0 = Corner(x0 - sx, y0 - sy), l1 = Corner(x1 + sx, y1 + sy), r1 = Corner(x1 - sx, y1 - sy);
+                        double mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+                        byte planet = (byte)Math.Round(255 * (1 - Fade(mx, my)));
+                        foreach (var (p, q, r) in new[] { (l0, r0, r1), (l0, r1, l1) })
+                        {
+                            int had = b.TriangleCount;
+                            b.Tri(p, q, r, part, mx, my, At(mx, my) - 1000);
+                            if (b.TriangleCount > had)
+                                share.Add(planet);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -566,10 +917,11 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Patches built so far (for tests).</summary>
         public int Builds { get; private set; }
 
-        /// <summary>The patch of colony <paramref name="colonyId"/> for <paramref name="view"/>, built when the layout or its Spaceport's look (<paramref name="style"/>) has changed.</summary>
-        public ColonyGroundPatch Get(int colonyId, ColonyLayoutView view, SpaceportStyle? style = null)
+        /// <summary>The patch of colony <paramref name="colonyId"/> for <paramref name="view"/>, built when the layout, its Spaceport's look
+        /// (<paramref name="style"/>) or the ground of its site (<paramref name="ground"/>, by its <see cref="ColonyGroundView.Key"/>) has changed.</summary>
+        public ColonyGroundPatch Get(int colonyId, ColonyLayoutView view, SpaceportStyle? style = null, ColonyGroundView? ground = null)
         {
-            if (_entries.TryGetValue(colonyId, out var entry) && entry.Style == style)
+            if (_entries.TryGetValue(colonyId, out var entry) && entry.Style == style && entry.Patch.GroundKey == (ground?.Key ?? ""))
             {
                 if (ReferenceEquals(entry.View, view))
                     return entry.Patch;
@@ -579,7 +931,7 @@ namespace Pulsar4X.Client.Rendering
                     return entry.Patch;
                 }
             }
-            var patch = ColonyGroundPatchBuilder.Build(view, style);
+            var patch = ColonyGroundPatchBuilder.Build(view, style, ground);
             Builds++;
             _entries[colonyId] = new Entry { View = view, Patch = patch, Style = style };
             return patch;
@@ -589,8 +941,8 @@ namespace Pulsar4X.Client.Rendering
         /// The pad of colony <paramref name="colonyId"/> (<see cref="ColonyPadAnchor"/>), for Phase 2's shuttles: from its patch when
         /// its layout was sent to us (<paramref name="view"/>), else the site (<see cref="ColonyPadAnchor.SiteCentre"/>).
         /// </summary>
-        public ColonyPadAnchor PadOf(int colonyId, ColonyLayoutView? view, SpaceportStyle? style = null)
-            => view != null ? Get(colonyId, view, style).Pad : ColonyPadAnchor.SiteCentre;
+        public ColonyPadAnchor PadOf(int colonyId, ColonyLayoutView? view, SpaceportStyle? style = null, ColonyGroundView? ground = null)
+            => view != null ? Get(colonyId, view, style, ground).Pad : ColonyPadAnchor.SiteCentre;
 
         /// <summary>Forgets every patch (a new game).</summary>
         public void Clear() => _entries.Clear();

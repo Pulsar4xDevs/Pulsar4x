@@ -153,7 +153,7 @@ namespace Pulsar4X.Client
             if (SiteBody(colony, system) == null)
                 return null;
             double spanM = colony.GetView<ColonyLayoutView>() is { } layout
-                ? Rendering.ColonyGroundPatchCache.Shared.Get(colony.Id, layout, colony.GetView<ColonyView>()!.SpaceportStyle).SpanM
+                ? Rendering.ColonyGroundPatchCache.Shared.Get(colony.Id, layout, colony.GetView<ColonyView>()!.SpaceportStyle, colony.GetView<ColonyGroundView>()).SpanM
                 : UnknownColonySpanM;
             return ZoomLevelForWorldRadiusM(spanM / 2, viewportShortSidePx);
         }

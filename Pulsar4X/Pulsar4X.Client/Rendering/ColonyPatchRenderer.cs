@@ -103,6 +103,9 @@ namespace Pulsar4X.Client.Rendering
             bool noStar = lightView == (0, 0, 0);
             float groundShade = noStar ? 1f : SphereDrawer.Shade(u.X * lightView.x + u.Y * lightView.y + u.Z * lightView.z);
             var normals = mesh.Normals;
+            // The ground of the site and its ways (ColonyGroundPatch.GroundTriangles, WayTriangles) under everything else.
+            int lands = patch.GroundTriangles, ways = lands + patch.WayTriangles;
+            var bases = patch.BaseM;
             _count = 0;
             for (int k = 0; k < tris; k++)
             {
@@ -114,7 +117,8 @@ namespace Pulsar4X.Client.Rendering
                 double facing = perspective ? -nx * _vx[a] - ny * _vy[a] + nz * (eyeM - _sz[a]) : nz;
                 if (facing <= 0 || _sz[a] >= near && _sz[b] >= near && _sz[c] >= near)
                     continue;
-                _depth[_count] = _sz[a] + _sz[b] + _sz[c] - Under(p[3 * a + 2], normals[3 * k + 2]);
+                _depth[_count] = _sz[a] + _sz[b] + _sz[c] - (k < lands ? GroundFirst : k < ways ? WaysNext
+                    : Under(p[3 * a + 2] - (k < bases.Length ? bases[k] : 0), normals[3 * k + 2]));
                 _order[_count] = k;
                 _count++;
             }
@@ -131,7 +135,10 @@ namespace Pulsar4X.Client.Rendering
                 double nx = normals[3 * k], ny = normals[3 * k + 1], nzl = normals[3 * k + 2];
                 double wx = e.X * nx + n.X * ny + u.X * nzl, wy = e.Y * nx + n.Y * ny + u.Y * nzl, wz = e.Z * nx + n.Z * ny + u.Z * nzl;
                 float shade;
-                if (part <= ColonyGroundPatch.ApronPart && nzl > 0.99)
+                if (k < ways)
+                    // Lit as the planet's surface would be with that slope; at the faded edge just as the planet round it.
+                    shade = noStar ? 1f : SphereDrawer.Shade(wx * lightView.x + wy * lightView.y + wz * lightView.z);
+                else if (part <= ColonyGroundPatch.ApronPart && nzl > 0.99)
                     shade = groundShade;
                 else
                 {
@@ -139,6 +146,12 @@ namespace Pulsar4X.Client.Rendering
                     shade = Math.Min(own, groundShade) + ViewFill * (float)Math.Max(0, wz);
                 }
                 var (r, g, bl) = Colour(part, palette, ground);
+                if (k < patch.PlanetShare.Length)
+                {
+                    // Toward the planet's own colour, all of it at the edge.
+                    float s = patch.PlanetShare[k] / 255f;
+                    (r, g, bl) = (r + (ground.r / 255f - r) * s, g + (ground.g / 255f - g) * s, bl + (ground.b / 255f - bl) * s);
+                }
                 if (!textured)
                 {
                     var plain = Lit(System.Numerics.Vector3.One);
@@ -271,6 +284,9 @@ namespace Pulsar4X.Client.Rendering
                     _indices[i] = i;
             }
         }
+
+        // How much further back the ground of a site, then its roads, are sorted than anything else (more than Under gives).
+        const float GroundFirst = 3e6f, WaysNext = 2e6f;
 
         /// <summary>From how many pixels a metre the patch is textured: any smaller, its tiles average out to plain colour.</summary>
         const double TexturedPpm = 0.5;
