@@ -276,6 +276,10 @@ Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank s
 
 2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.
 
+### Nine ground tests fail since the crew have larger stations
+
+Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made the stations and benches larger, so the hull of the stock supply truck is heavier and its ground pressure 1.04 of the usual. Seven tests want exactly 1: `GroundMapMobilityTests.FeetWheelsAndTracks_TakeTheirOwnTime` (two on sand), `AMixedArmy_WaitsOnEachStretch...` and `TwoArmiesMeet...`, and `GroundMobilityTests.SoldiersTrucksAndTanks...` (sand), `EnoughCoverIsWoods...` and `AMixedGroup_GoesAtThePace...`. `Clash.Mobility.Wheels.PressureKPa` may only need the truck's new figure, which is a balance choice. `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the tank without its `Fittings`, so its tracks count one by one and have no place in the hull; the copy needs them (since 3b2cd609a). `ClashTests.C1_PinningAndFlanking...` gets 0.285 where it wants more than 0.3; its cause was not looked into. Found from the code and the history, not run on the commit before.
+
 ### Two more ground combat tests fail beside the air groups
 
 Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_TellsTheClashInWords`: nobody is "out of action" in the log of seed 3, `PinAndFlank`; the other seeds tried (1 to 6) have it. `BattleTests.D1_AnEvenBattleLasts3To6Clashes...`: some battle is not over, perhaps as in the note on seeds 315 and 622. Not run on ca800286e; but with all data of the air groups taken out, clashes of seeds 1 to 6 are the same to the byte, seed 3 too, so they most likely failed before. Not looked into further.

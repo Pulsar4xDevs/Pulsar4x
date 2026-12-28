@@ -147,7 +147,9 @@ An aircraft with wings needs something that pushes it: `GroundPropulsion` says w
 | Propeller aircraft | wings, combustion engine, gas turbine or electric drive, Propeller |
 | Turboprop | wings, jet or turboshaft engine, Propeller |
 | Jet | wings, jet engine (or gas turbine), Jet exhaust |
-| Helicopter | main rotor, turboshaft engine |
+| Helicopter | 1 to 6 main rotors, turboshaft engine |
+| Ducted-fan VTOL | ducted-fan pods, gas turbine, jet engine, turboshaft engine or electric drive |
+| Ornithopter | ornithopter wings, electric drive, combustion engine, gas turbine or turboshaft engine |
 
 - **Propeller** (`fitting-propeller`), 1 to 4 of 1 to 5 m with 2 to 6 blades. With diameter `D` and `N` blades it suits `1080 (D/3)^3 sqrt(N/3)` kW, is good for `180 (D/3)^-0.25 (N/3)^-0.05` m/s, and weighs
   `120 (0.35 + 0.65 (D/3)^2.2 N/3)` kg. The engines carry `(suited / given power)^0.2` as much on it, from 0.4 to 1.15. The first is on the nose, two are on the wings, three are both, four are two on each wing; those on the wings must have room there.
@@ -155,6 +157,8 @@ An aircraft with wings needs something that pushes it: `GroundPropulsion` says w
   because the weight of a jet engine has it already. The **afterburner** gives 1.4 times the thrust, 1.15 times the speed and 1.8 times the fuel, weighs 150 kg, and the aircraft is spotted 1.1 times as easily.
 - A kilowatt at the shaft carries 5 kg and a kilonewton 408 kg. A turboprop has 1.1 of the thrust for 0.65 of the fuel, a gas turbine on an exhaust 0.6 of what it does on a propeller. A ground engine burns 0.07 of its `FuelKgPerKm` for a kilometre
   of flight: that figure is for a vehicle at 14 km/h.
+- **Fan pods and beating wings** hang on the engine themselves, and take neither a propeller nor an exhaust, nor any other lift beside them. The engine carries 0.72 of what it does on a propeller with fans and 1.3 with beating wings, for 1.5
+  and 0.7 times the fuel.
 - What is missing is asked of a design that is saved, not of one that is there. In an older save or profile a jet with wings and no exhaust gets a plain one for each engine (`GroundPropulsion.WithExhausts`), which changes nothing.
 
 ### What an engine does in a fight
@@ -178,7 +182,7 @@ Not built:
 - Thin air does not weaken an engine; it runs or it does not.
 - A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
 - Batteries: the trucks bring kilograms of fuel, and nothing recharges.
-- No template needs research. Neither the kit designer nor its templates have a way to say so.
+- No template needs research, and the kit designer has no way to say so. A part of the unit designer has one: [`NeedsTech`](#a-part-that-needs-research).
 - Several engines and several propellers share the power evenly. Nothing says which engine turns which propeller.
 
 ## The stock weapons and engines
@@ -205,7 +209,10 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 |---|---|---|
 | `fitting-track` | heavy tracks, light track | 2 to 12 road wheels, width, road wheel size |
 | `fitting-wheel`, `fitting-axle` | gun wheel; truck axle | count, wheel size, tyre width |
-| `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; blade length and 2 to 6 blades; thrust |
+| `fitting-wing`, `-rotor`, `-thruster` | both wings; main rotor; lift thruster | span and depth; 1 to 6 rotors, blade length and 2 to 6 blades; thrust |
+| `fitting-legs` | walker legs | 1 to 4 pairs, leg height, joint strength |
+| `fitting-fan-pods` | ducted-fan pods | 1 or 2 pairs, fan diameter, 3 to 9 blades |
+| `fitting-ornithopter-wings` | ornithopter wings | 1 to 3 pairs, wing span |
 | `fitting-crew` | crew member | posture: reclining, sitting or standing |
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
@@ -233,6 +240,22 @@ game, and is arranged anew if its parts have become too near together.
 
 **Blades.** Against the usual 4, a rotor with `n` of them lifts `(n/4)^0.4` as much, weighs `0.6 + 0.4 n/4`, has `0.8 + 0.2 n/4` of the hit points, and is `(n/4)^0.1` slower. The damage engine has one plate for all the blades.
 
+**A slider for how many.** A template with a `CountName` has a slider for the number of the part among the components, up to `Most`, with `CountText` as its tip: rotors, pairs of pods and pairs of wings.
+
+**Walker legs** are running gear like tracks, with the `GroundMobility.Legs` that the rules had already (`Clash.Mobility.Legs`): fast over rock, through woods and uphill, slowest on ice and sand. That table is unchanged, and there is no kind of ground
+for towns. One part is the legs of both sides. What they add:
+
+- `Legs` on each side and `LegM`, the height of the belly over the ground. A piece in a clash is so much taller (`PieceOf`), so it sees and fires over more; `SpottedShare` is `sqrt(1 + 0.08 LegM)`.
+- `CarriesKg`, the most that the vehicle may weigh: 24 t for 4 legs of 1.5 m, more with more legs and stronger joints, less with longer ones.
+- `PullShare`, what is left of the pull of the engine (0.6 for those), and `PaceShare`, what is left of the full speed of a vehicle (0.95). Other running gear has 1 for both. Below half of the pull that it needs the vehicle does not get up.
+- They do not go with tracks or wheels, or on an aircraft, and need an engine of the ground.
+
+**Rotors.** One is over the middle, with a boom and a small rotor at the tail, as before. Two are in front of one another, and three to six at the corners of a ring round the body, on beams over the roof; neighbours turn opposite ways and there is no
+tail rotor. The hubs are 2.06 blade lengths apart, so that no blade meets another. Each lifts and weighs the same. A design keeps the hull that it was saved with, so this is for new ones.
+
+**Fan pods** (`GroundLiftKind.FanPods`) stand on stubs beside the body: a pair lifts 8.4 t with fans of 1.8 m, at 125 m/s against the 70 of a rotor. **Ornithopter wings** (`FlappingWings`) are on its back: a pair lifts 5.4 t with a span of 5 m, at 90 m/s,
+and longer ones fly in thinner air. In a battle both are drawn as rotorcraft.
+
 **The picture.** `GroundDesignPreview.Parts` has the parts as they are adjusted, and `GroundDesignViewer` draws each with the figure that `GroundModel3D.Fittings.cs` makes from its measures: every road wheel, blade, seat
 and shell, so that a slider shows at once. Tracks, wheels, what looks out of the roof and smoke dischargers are outside the hull and nothing hits them there: the damage engine has them where the layout puts them. Belts show fewer
 rounds than there are, and crates one for each 100 supply points, 8 at the most. A wing has its real shape in the cutaway; from outside it is the block that is shot at. Worn armour is the plates of the damage engine: thicker is
@@ -241,6 +264,14 @@ another colour and a thicker section. A thermal channel is a second, red lens. A
 **The people** (`GroundModel3D.Crew.cs`) are the soldier of the battles with joints, in its lengths and paint: one at each post of the crew in the posture that is set, looking ahead, and one on each seat of a bench, always
 sitting and looking inwards. They are as tall as the body plan of the faction's species says (`GroundCombatService.CrewHeightM`). The room is made for humans, and does not grow with a taller species. Without *Part models* there are only the
 blocks that are shot at.
+
+**Legs, tail rotor, pods and beating wings** (`GroundModel3D.Movers.cs`). The legs are outside the hull like tracks, and only their hips are hit. Ducts and beating wings are plain blocks for the damage engine, and the blocks give way to the figures while
+*Part models* is on, as the blades of a rotor do.
+
+### A part that needs research
+
+`NeedsTech` of a component names the tech without which a faction cannot save a design that has it (`GroundTech.Lacks`). The designer shows the part as locked, with the tech. A sandbox start has every tech, and the Space Master needs none.
+Only the ornithopter wings have one: **Flapping-wing Flight** (`tech-flapping-flight`), which comes with Ceramic Armour, after Composite Materials and Composite Armour.
 
 ## Technology for the rest
 
@@ -268,7 +299,7 @@ it can go back on the sliders.
 
 When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
 from when there were only weapons. Those it has stay as they were saved, but for a fitting that has more settings now or a shorter track. Its stock weapons and engines get the template and values that the mods have for them
-now, and keep every figure they were saved with. It also gets the stock engines, the propeller and the exhaust that it lacks.
+now, and keep every figure they were saved with. It also gets the stock engines, propeller, exhaust, running gear and lifts that it lacks.
 
 ## The Design screen
 
@@ -302,5 +333,5 @@ those of the [duel tables](ground-combat-tables.md#tables), and there is no othe
 - A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
 - What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
 
-Tests: `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
+Tests: `GroundMoversTests` (legs, rotors, fan pods, beating wings and their tech) and `ArmyTests.Movers.cs` (their figures; `PicturesOfTheMovers` by name), `GroundPropulsionTests` (what flies with what, saves from before) and `ArmyTests.Engines.cs` (propellers and exhausts in the picture; `PicturesOfTheEngines` by name), `GroundFittingTests` (parts adjusted on the unit, pairs, technology, designs from before), `ArmyTests.Fittings.cs` (every slider changes the picture and the layout; `PicturesOfTheFittings` by name), `GroundKitAirTests` (weapons and engines of aircraft), `SmallArmsTests` (optics, bipods, ball and armour-piercing, buckshot, rate of fire), `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving), `GroundKitStockTests` (the stock ones),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.
