@@ -21,6 +21,7 @@ public static class AdminOp
     public const string Subscribe = "admin.subscribe";         // (no body) -> AdminResult; then pushed "event" frames (GameEventEnvelope)
     public const string Time = "admin.time";                   // TimeControlRequest -> AdminResult (host authority)
     public const string SetTimePolicy = "admin.setTimePolicy"; // TimePolicy -> AdminResult
+    public const string AddNewcomer = "admin.addNewcomer";     // AdminNewcomerRequest -> AdminNewcomerResult; the new token is only in the server's tokens file
     public const string GetSmPolicy = "admin.getSmPolicy";     // (no body) -> SmConsentPolicy (the threshold: Mode, Percent, TimeoutSeconds)
     public const string SetSmPolicy = "admin.setSmPolicy";     // SmConsentPolicy -> AdminResult
     public const string SmRequest = "admin.smRequest";         // AdminSmRequest -> AdminSmRequestResult, sent when the vote is decided (up to TimeoutSeconds)
@@ -53,6 +54,12 @@ public sealed record AdminResult(bool Success, string? Reason = null, bool Timed
 /// <summary>Server -> client progress frame for a long request (<see cref="AdminOp.Save"/>, <see cref="AdminOp.Shutdown"/>): sent
 /// at once when the server starts the work (the ack that it is alive and saving), then about every 5 s until the reply.</summary>
 public sealed record AdminProgress(string Op, string Stage, DateTime ServerNowUtc);
+
+/// <summary>Found a new player's faction in a system of its own (<see cref="AdminOp.AddNewcomer"/>).</summary>
+public sealed record AdminNewcomerRequest(string Name);
+
+/// <summary>Where it was founded is not said: the console's player may be a rival.</summary>
+public sealed record AdminNewcomerResult(bool Success, string? Reason, int? FactionId);
 
 /// <summary>Where the host's SM access stands.</summary>
 public enum SmAccessState

@@ -36,6 +36,9 @@ namespace Pulsar4X.Engine.Api
 
         /// <summary>admin.save: write the game (null path = the server's own save file). Unset = not offered.</summary>
         public Func<string?, HostedGameSaver.Result>? SaveHandler { get; init; }
+
+        /// <summary>Founds a new player's faction by name: its id, or why not.</summary>
+        public Func<string, (int? FactionId, string? Refusal)>? NewcomerHandler { get; init; }
         /// <summary>admin.shutdown: save, then make the server exit (only when the save worked). Unset = not offered.</summary>
         public Func<HostedGameSaver.Result>? ShutdownHandler { get; init; }
 
@@ -303,6 +306,20 @@ namespace Pulsar4X.Engine.Api
                     case AdminOp.SetTimePolicy:
                         Respond(f.Id, Body<TimePolicy>(f) is { } tp ? FromCommand(server.AdminSetTimePolicy(tp)) : AdminResult.Fail("No policy given."));
                         break;
+                    case AdminOp.AddNewcomer:
+                    {
+                        int nid = f.Id;
+                        if (Body<AdminNewcomerRequest>(f) is not { } nr || _host.NewcomerHandler is not { } found)
+                        {
+                            Respond(nid, new AdminNewcomerResult(false, "This server cannot take in a newcomer.", null));
+                            break;
+                        }
+                        // Off the read loop: it may build star systems.
+                        _ = Task.Run(() => found(nr.Name)).ContinueWith(t => Respond(nid, t.IsCompletedSuccessfully
+                            ? new AdminNewcomerResult(t.Result.FactionId != null, t.Result.Refusal, t.Result.FactionId)
+                            : new AdminNewcomerResult(false, "The faction could not be founded.", null)), TaskScheduler.Default);
+                        break;
+                    }
                     case AdminOp.GetSmPolicy:
                         Respond(f.Id, server.SmConsentPolicy);
                         break;

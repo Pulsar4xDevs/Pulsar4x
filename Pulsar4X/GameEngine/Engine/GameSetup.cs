@@ -533,17 +533,25 @@ public static class GameSetup
     public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
         string speciesId, string colonyId, string systemId, string bodyId)
     {
-        // Every id the founding takes comes from this game, whichever game was made last on this thread.
-        using var scope = game.EnterScope();
         var data = game.StartingGameData;
-        if (!data.Species.TryGetValue(speciesId, out var speciesBlueprint)) throw new InvalidOperationException($"Unknown species '{speciesId}'.");
-        if (!data.Colonies.TryGetValue(colonyId, out var colonyBlueprint)) throw new InvalidOperationException($"Unknown colony '{colonyId}'.");
         if (!data.SystemBodies.TryGetValue(bodyId, out var bodyBlueprint)) throw new InvalidOperationException($"Unknown body '{bodyId}'.");
         var system = game.Systems.FirstOrDefault(s => s.ManagerID == systemId) ?? throw new InvalidOperationException($"Unknown system '{systemId}'.");
         var body = system.GetAllDataBlobsOfType<SystemBodyInfoDB>()
             .Select(b => b.OwningEntity)
             .FirstOrDefault(e => e != null && e.GetDefaultName()?.Equals(bodyBlueprint.Name) == true)
             ?? throw new InvalidOperationException($"Body '{bodyId}' is not in system '{systemId}'.");
+        return AddHumanFaction(game, name, abbreviation, startingFunds, speciesId, colonyId, system, body);
+    }
+
+    /// <summary>The same on any body of any built system (a newcomer's, see <see cref="Pulsar4X.Factions.NewcomerSpawner"/>).</summary>
+    public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
+        string speciesId, string colonyId, StarSystem system, Entity body)
+    {
+        // Every id the founding takes comes from this game, whichever game was made last on this thread.
+        using var scope = game.EnterScope();
+        var data = game.StartingGameData;
+        if (!data.Species.TryGetValue(speciesId, out var speciesBlueprint)) throw new InvalidOperationException($"Unknown species '{speciesId}'.");
+        if (!data.Colonies.TryGetValue(colonyId, out var colonyBlueprint)) throw new InvalidOperationException($"Unknown colony '{colonyId}'.");
 
         var faction = FactionFactory.CreateBasicFaction(game, name, abbreviation, startingFunds)
             ?? throw new InvalidOperationException("Could not create the faction.");

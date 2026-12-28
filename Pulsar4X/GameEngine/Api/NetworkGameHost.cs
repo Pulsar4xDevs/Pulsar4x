@@ -144,6 +144,13 @@ namespace Pulsar4X.Engine.Api
             }
         }
 
+        /// <summary>Founds a new player's faction (<see cref="EngineGameServer.AddNewcomer"/>) and mints its token, which opens its slot.</summary>
+        public (int? FactionId, string? Token, string? Refusal) AddNewcomer(string? name)
+        {
+            var (id, refusal) = _server.AddNewcomer(name);
+            return (id, id is { } faction ? _tokens.GetOrCreate(faction) : null, refusal);
+        }
+
         /// <summary>What the lobby tells anyone: game name, slots, claimed. Also feeds the admin console's status.</summary>
         public LobbyInfo GetLobby() => Lobby();
 

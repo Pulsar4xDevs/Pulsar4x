@@ -178,27 +178,7 @@ namespace Pulsar4X.Galaxy
 
             if(systemBodyBlueprint.Atmosphere != null)
             {
-                SystemBodyBlueprint.AtmosphereBlueprint atmosphere = systemBodyBlueprint.Atmosphere.Value;
-                var pressure = atmosphere.Pressure ?? 0;
-                var gases = new Dictionary<string, float>();
-                foreach(var gas in atmosphere.Gases)
-                {
-                    gases.Add(
-                        game.GetGasBySymbol(gas.Symbol).UniqueID,
-                        gas.Percent * pressure
-                    );
-                }
-
-                var atmosphereDB = new AtmosphereDB(
-                    pressure,
-                    atmosphere.Hydrosphere ?? false,
-                    atmosphere.HydroExtent ?? 0,
-                    atmosphere.GreenhouseFactor ?? 0,
-                    atmosphere.GreenhousePressure ?? 0,
-                    atmosphere.SurfaceTemperature ?? 0,
-                    gases
-                );
-                blobsToAdd.Add(atmosphereDB);
+                blobsToAdd.Add(AtmosphereFrom(game, systemBodyBlueprint.Atmosphere.Value));
             }
 
             if(!string.IsNullOrEmpty(systemBodyBlueprint.GenerateMinerals))
@@ -260,6 +240,51 @@ namespace Pulsar4X.Galaxy
             system.AddEntity(body, blobsToAdd);
             MineralDepositFactory.EnsureLayers(body, systemBodyBlueprint.MantleMinerals, systemBodyBlueprint.SeabedMinerals);
             return body;
+        }
+
+        static AtmosphereDB AtmosphereFrom(Game game, SystemBodyBlueprint.AtmosphereBlueprint atmosphere)
+        {
+            var pressure = atmosphere.Pressure ?? 0;
+            var gases = new Dictionary<string, float>();
+            foreach(var gas in atmosphere.Gases)
+            {
+                gases.Add(
+                    game.GetGasBySymbol(gas.Symbol).UniqueID,
+                    gas.Percent * pressure
+                );
+            }
+
+            return new AtmosphereDB(
+                pressure,
+                atmosphere.Hydrosphere ?? false,
+                atmosphere.HydroExtent ?? 0,
+                atmosphere.GreenhouseFactor ?? 0,
+                atmosphere.GreenhousePressure ?? 0,
+                atmosphere.SurfaceTemperature ?? 0,
+                gases
+            );
+        }
+
+        /// <summary>
+        /// Gives a generated planet the air, water, ores and surface gravity of a homeworld blueprint (Earth's), so a start colony made for
+        /// that world can live there: its infrastructure only works close to Earth's gravity. The planet's radius changes to give that
+        /// gravity; its mass, orbit and name stay as they are.
+        /// </summary>
+        public static void MakeHomeworld(Game game, Entity body, SystemBodyBlueprint homeworld)
+        {
+            if (homeworld.Atmosphere == null || homeworld.Info.Gravity is not > 0)
+                throw new InvalidOperationException($"'{homeworld.UniqueID}' has no atmosphere or gravity to copy.");
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolume)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+
+            double radius = massVolume.RadiusInM * Math.Sqrt(massVolume.SurfaceGravity / homeworld.Info.Gravity.Value);
+            massVolume = MassVolumeDB.NewFromMassAndRadius_m(massVolume.MassDry, radius);
+            body.SetDataBlob(massVolume);
+            info.Gravity = homeworld.Info.Gravity.Value;
+            body.SetDataBlob(AtmosphereFrom(game, homeworld.Atmosphere.Value));
+            body.SetDataBlob(MineralDepositFactory.GenerateRandomHW(game.GalaxyGen.Settings, game.StartingGameData.Minerals.Values.ToList(),
+                (StarSystem)body.Manager, info, massVolume) ?? new MineralsDB());
+            MineralDepositFactory.EnsureLayers(body, homeworld.MantleMinerals, homeworld.SeabedMinerals);
         }
 
         public static Entity Create(Game game, StarSystem system, Entity sun, DateTime epoch, SensorProfileDB sensorProfileDB, string filePath)

@@ -76,6 +76,11 @@ public sealed class AdminChannelClient : IDisposable
     public Task<AdminResult?> SubscribeAsync() => ResultAsync(AdminOp.Subscribe, null);
     public Task<AdminResult?> TimeControlAsync(TimeControlRequest request) => ResultAsync(AdminOp.Time, request);
     public Task<AdminResult?> SetTimePolicyAsync(TimePolicy policy) => ResultAsync(AdminOp.SetTimePolicy, policy);
+
+    /// <summary>Founds a new player's faction. Null when there was no reply. Building star systems can take a while.</summary>
+    public async Task<AdminNewcomerResult?> AddNewcomerAsync(string name)
+        => (await CallAsync<AdminNewcomerResult>(AdminOp.AddNewcomer, new AdminNewcomerRequest(name), SaveTimeout).ConfigureAwait(false)).Value;
+
     public Task<SmConsentPolicy?> GetSmPolicyAsync() => RequestAsync<SmConsentPolicy>(AdminOp.GetSmPolicy, null);
     public Task<AdminResult?> SetSmPolicyAsync(SmConsentPolicy policy) => ResultAsync(AdminOp.SetSmPolicy, policy);
 
