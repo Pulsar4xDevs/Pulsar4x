@@ -6,6 +6,7 @@ import { h } from '../dom.js';
 import { shipsOf } from '../galaxy.js';
 import { destinations } from '../panels.js';
 import { captainPicker, select } from '../modules/commanders.js';
+import { cargoTrips } from '../modules/ships-extra.js';
 
 const form = {};
 const field = (key, fallback = '') => form[key] ?? fallback;
@@ -133,8 +134,7 @@ function shipOrders(galaxy, row, ctx) {
       h('div', { class: 'pair' }, select({ 'data-key': 'tow', 'aria-label': 'Ship to tow', value: field('tow'), onchange: keep('tow') }, h('option', { value: '' }, 'Choose a ship…'), others.map(e => h('option', { value: e.id }, e.name))),
         h('button', { 'data-key': 'towgo', onclick: () => field('tow') && order('TowShipCommand', { ObjectId: +field('tow') }, `${me} goes to take it in tow.`) }, 'Take in tow'),
         h('button', { 'data-key': 'release', onclick: () => order('ReleaseTowCommand', {}, 'The tow is let go.') }, 'Let go'))],
-    ownColonies.length > 1 && [h('h5', null, 'Haul between colonies'),
-      h('p', { class: 'dim' }, 'Load and unload orders take cargo by line; choose the goods in the Ships tab’s cargo section when the ship is in range.'),
+    ownColonies.length > 0 && [cargoTrips(galaxy, [unit], ctx, `t${id}`),
       colonies.length > 0 && h('p', { class: 'dim' }, `In range now: ${colonies.map(c => c.name).join(', ')}.`)]);
 }
 
@@ -156,5 +156,6 @@ function fleetOrders(galaxy, row, ctx) {
     (unit.StandingOrders ?? []).length > 0 && [h('h5', null, 'Standing orders'), h('ul', { class: 'plain' }, unit.StandingOrders.map(s => h('li', null, s.Name)))],
     h('p', { class: 'buttons' }, h('button', { 'data-key': 'refuel-standing', title: 'When the fleet’s fuel is below 30% and it is idle, it goes to the nearest colony and refuels',
       onclick: () => ctx.send([{ $type: 'SetStandingOrdersCommand', TargetEntityId: unit.Id, Orders: [...(unit.StandingOrders ?? []), { Name: 'Refuel when low', Conditions: [{ ConditionType: 'condition:fuel', Comparison: 'LessThan', Threshold: 30 }], Actions: ['action:move-to-nearest-colony', 'action:refuel'] }] }], 'Standing order added.') }, 'Add: refuel when below 30%'),
-      (unit.StandingOrders ?? []).length > 0 && h('button', { 'data-key': 'clear-standing', onclick: () => ctx.send([{ $type: 'SetStandingOrdersCommand', TargetEntityId: unit.Id, Orders: [] }], 'Standing orders cleared.') }, 'Clear standing orders')));
+      (unit.StandingOrders ?? []).length > 0 && h('button', { 'data-key': 'clear-standing', onclick: () => ctx.send([{ $type: 'SetStandingOrdersCommand', TargetEntityId: unit.Id, Orders: [] }], 'Standing orders cleared.') }, 'Clear standing orders')),
+    cargoTrips(galaxy, ships, ctx, `f${unit.Id}`));
 }

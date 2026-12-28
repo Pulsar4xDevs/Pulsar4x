@@ -5,6 +5,7 @@
 import { bar, facts, h, table } from '../dom.js';
 import { count, date, duration, mass, num, percent, short, speed, time, words } from '../format.js';
 import { seatRows, select } from '../modules/commanders.js';
+import { loadsSection, thermalSection, wreckSection } from '../modules/ships-extra.js';
 
 /** Every ship of ours on a map, with the fleet hierarchy's row for it. */
 export function ownShips(galaxy) {
@@ -96,12 +97,15 @@ export function shipDetail(galaxy, shipId, ctx) {
         unit && h('button', { 'data-key': 'orders', onclick: () => ctx.openUnit(shipId) }, 'Orders'))),
     h('p', { class: 'dim' }, [v.ShipView.DesignName, v.ShipView.IsStation && 'station', system.name].filter(Boolean).join(' · ')),
     powerSection(entity, unit, power, ctx),
+    loadsSection(entity),
+    thermalSection(entity),
     driveSection(entity, unit),
     crewSection(galaxy, entity, unit, ctx),
     partsSection(entity, ctx),
     cargoSection(galaxy, system, entity, unit, ctx),
     combatSection(entity, ctx),
     towSection(system, entity, ctx),
+    wreckSection(galaxy, system, entity, ctx),
     v.ShipLogView?.Lines?.length > 0 && section('log', 'Ship’s log', `${v.ShipLogView.Lines.length}`, false,
       h('ul', { class: 'sf-log' }, [...v.ShipLogView.Lines].reverse().map(l => h('li', null, h('time', null, date(time(l.At))), ' ', l.Text)))),
   ];
@@ -167,7 +171,7 @@ function driveSection(entity, unit) {
       ['Thrust to mass', Number.isFinite(accel) && `${accel.toPrecision(3)} m/s² (${(accel / 9.80665).toPrecision(2)} g)`],
       ['Warp speed', w && speed(w.MaxSpeedMps)],
       ['Jump drive', jump && `${unit.JumpRefusalText || 'ready'}; one jump takes ${kj(jump.EnergyForJumpKJ)}`],
-      ['Heat', 'The server reports no heat balance yet'],
+      ['Heat', 'See Heat and emissions'],
     ]),
     t && num(t.FuelCapacityKg) > 0 && bar(num(t.TotalFuelKg) / num(t.FuelCapacityKg), 'Fuel'));
 }
