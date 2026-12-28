@@ -49,6 +49,10 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `map.js` | The canvas |
 | `orders.js`, `panels.js` | The order form; fleets, colonies, inspector, event log |
 | `dom.js`, `format.js` | Page elements; reading and writing values |
+| `modules/combat.js` | Defence (fire controls, weapons, ordnance), sensor contacts, the combat and ship's log; the floating window the others use |
+| `modules/ground.js` | Ground forces from `groundForces`: armies, troop ships, raising armies and formations, battles, after-action and flat map (`groundClash`) |
+| `modules/diplomacy.js` | Stances and grants toward each known faction, a faction's profile, the foreign entities we see |
+| `modules/galaxy-map.js` | The galaxy map (systems laid out in rings by jumps from home), the navigator with survey progress, the log filters, view and event-halt settings |
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
 
@@ -76,5 +80,6 @@ A new view or event type reaches the page only after it is added to `BrowserView
 
 ## Not there yet
 
-Research, designs, production orders, trade, cargo, fleet organising, seating captains, combat orders and ground forces are read from the
-desktop client only. There is no galaxy map; systems are chosen from a list.
+Research, designs, production orders, trade, cargo, fleet organising and seating captains are read from the desktop client only. In
+the browser, ground unit designs, point defence settings, contact tracking and range alerts are not there, and the galaxy map has no
+real star positions: the API sends none, so systems are placed by how many jumps they are from home.
