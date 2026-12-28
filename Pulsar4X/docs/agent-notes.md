@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The size of a vehicle's crew counts in a clash (built, not played)
+
+2026-12-29, branch `feat/vehicle-crew-workload`. One person drives or shoots, a big gun loaded by hand is slow without a loader, and only a commander sees all round on the move: [crew](design/ground-combat-clash.md#crew), with the defaults that were chosen, checked by `GroundCrewWorkTests`. `ClashTests.C1` gets 0.295 with it (open note below).
+
 ### Soldiers wear armour where it belongs, and stand as figures from outside (built, not played)
 
 2026-12-29, branch `feat/soldier-visuals-and-armour`. Helmets are on the skull, hard plates on the chest, and the brain is flatter: [armour on an area](design/ground-combat-tables.md). The cutaway and DamageSim3D drew and shot the stretches rightly all along; the data had plates from neck to feet. From outside a soldier is a posed figure in the armour of the design: [the picture](design/ground-kit-templates.md#the-picture-of-a-weapon-or-engine). `SmallArmsTests` puts plates all over the body, for it asks what rounds do to a plate.

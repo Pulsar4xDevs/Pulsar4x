@@ -69,6 +69,52 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
 - what [smoke](#smoke-and-sight) on the way leaves of it.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
+A vehicle on the move may look only ahead, by [how many crew it has](#crew).
+
+## Crew
+
+There is one crew component, and a design has one entry of it for each person. They take the jobs by themselves, in a fixed order
+(`GroundCrewWork`): driver, gunner, loader if the main gun needs one, commander. More than that are spare. A gun without an engine has no driver, so
+it is one step further with the same people. Soldiers and aircraft have no crew jobs and fight as before.
+
+| Crew, with an engine | Without an engine | Main gun loaded by hand | Main gun that loads itself, or none |
+|---|---|---|---|
+| 1 | - | drives or shoots: no fire in a beat in which it moves, slow fire from a halt; sees 100° ahead on the move | the same, at full rate from a halt |
+| 2 | 1 | fires on the move; the gunner loads, so slow fire; sees 200° ahead on the move | fires on the move at full rate; sees 200° ahead on the move |
+| 3 | 2 | a loader: full rate; sees 200° ahead on the move | a commander: sees all round, 15 % further |
+| 4 | 3 | loader and commander: full rate, sees all round, 15 % further | as with one less |
+
+- **Field of view.** The arc lies about the way the group faces, half of it to each side, and counts only for a group that moved in the last movement
+  step (spotting comes before movement in a beat). From a halt every crew sees all round. An enemy outside the arcs of everybody who could see it is lost from sight,
+  as behind a crest. A forward observer on the move directs fire only at what is in the arc. In a mixed group each member has its own arc.
+- **The loader.** Without one a gun with `Loading` 0 keeps its full rate up to 40 mm, 78 % at 75 mm, 60 % at 105 mm and 30 % from 154 mm on:
+  a straight line from `LightGunMm` through `BigGunFireShare` at `BigGunMm`, never under `LeastFireShare`. `Loading` 1 and 2 are the
+  autoloader. It is about each gun by itself, so a coaxial machine gun keeps its rate.
+- **Losses.** `CrewHurt` says that somebody is wounded and not how many, so it takes one person away, and the vehicle goes down one step: the commander's job is
+  lost first, then the loader's, then the gunner's. A second wound puts the vehicle out, as before. A wounded lone operator goes on alone; when that one is
+  lost the vehicle is out, as before.
+- **The designer** has the line *Crew jobs* under *Crew*, and names the seats in the cutaway and in the list of parts.
+
+The numbers are in `Battle.Crew` of `groundCombat.json` (`GroundCrewRulesBlueprint`). Checked by `GroundCrewWorkTests`.
+
+Defaults that were chosen, 29 December 2026:
+
+1. A lone driver sees 100° ahead on the move, 50° to each side.
+2. A crew without a commander sees 200° ahead on the move, and nothing behind that, instead of less far behind.
+3. The commander's bonus is 15 % of spotting range, from a halt as well.
+4. The loader's curve is the one above. By hand up to 40 mm needs no loader, so there the third of the crew is the commander.
+5. A gun without a `Loading` value (launchers, lasers, aircraft guns, old data) needs no loader. Guns designed in older games have kept theirs.
+6. A save from before this gets the numbers of the class, which are those of the mod data.
+7. A wound takes away the last job on the list, whoever was hit.
+8. The halving of fire on the move (`MovingFireShare`) stays on top, for every crew.
+9. Vessels and hovercraft go by the same steps as other vehicles. Aircraft do not.
+10. The arcs are about enemies on the ground. An anti-aircraft vehicle sees aircraft all round, but a lone operator fires at none on the move, and the loader counts.
+11. Seats have their jobs in the order of the crew's numbers, as they are arranged: the first in the hull, the next at the gun. In a turreted land vehicle
+    whose crew the player has moved, the driver is the lowest one, then the one furthest in front. In a casemate and on a vessel only the order counts.
+12. A vehicle without a gun has a lookout in place of the gunner.
+13. No stock design was changed: each fires on the move, and has a loader if its main gun needs one.
+
+Later, not built: an autoloader as a component of its own, and wounds that count how many are hurt or who.
 
 ## Going over the ground
 
