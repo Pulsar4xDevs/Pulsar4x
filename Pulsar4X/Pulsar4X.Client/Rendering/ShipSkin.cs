@@ -125,7 +125,14 @@ namespace Pulsar4X.Client.Rendering
                 var frame = armour ? Hull : _canvases[t]?.Frame;
                 if (frame != null)
                     (a.Hull, b.Hull, c.Hull) = frame.Place(a.At, b.At, c.At);
-                if (frame != null && (part == ShipMapModel.Hull || part == (byte)ExternalPartKind.Tank))
+                if (mesh.Colours?[t] is { } own and not 0)
+                {
+                    // A part drawn as the designer draws it has its detail in its shape: a plain finish.
+                    a.Uv = b.Uv = c.Uv = ShipTextureAtlas.WhiteUv;
+                    pieces.Add(new SkinPiece { A = a, B = b, C = c, Tile = ShipTile.White });
+                    return;
+                }
+                else if (frame != null && (part == ShipMapModel.Hull || part == (byte)ExternalPartKind.Tank))
                 {
                     tile = TileOf(part);
                     if (MathF.Abs(n.X) > CapFacing)
@@ -186,9 +193,12 @@ namespace Pulsar4X.Client.Rendering
                         of[t] = skin;
                 return of;
             }
-            var bare = Enumerable.Range(0, of.Length).Where(t => (ExternalPartKind)mesh.Parts[t] is ExternalPartKind.Tank or ExternalPartKind.Cargo)
-                .GroupBy(t => groups[t]).GroupBy(g => Whole(g.Key, mesh.Parts[g.First()])).Select(g => g.SelectMany(solid => solid).ToArray())
-                .Select(all => (Triangles: all, Frame: (ExternalPartKind)mesh.Parts[all[0]] == ExternalPartKind.Tank ? ShipHullFrame.Of(mesh, all) : ShipHullFrame.OfBay(mesh, all)))
+            var canvases = Enumerable.Range(0, of.Length).Where(t => (ExternalPartKind)mesh.Parts[t] is ExternalPartKind.Tank or ExternalPartKind.Cargo);
+            // A part drawn as its figure is one canvas, however many pieces it is made of.
+            var wholes = mesh.Modules is { } modules ? canvases.GroupBy(t => modules[t]).Select(g => g.ToArray())
+                : canvases.GroupBy(t => groups[t]).GroupBy(g => Whole(g.Key, mesh.Parts[g.First()])).Select(g => g.SelectMany(solid => solid).ToArray());
+            var bare = wholes
+                .Select(all => (Triangles: all, Frame: (ExternalPartKind)mesh.Parts[all[0]] == ExternalPartKind.Tank && mesh.Modules == null ? ShipHullFrame.Of(mesh, all) : ShipHullFrame.OfBay(mesh, all)))
                 .Where(c => c.Frame != null).Select(c => (c.Triangles, Frame: c.Frame!, Skin: c.Frame!.Length * c.Frame.TypicalGirth)).ToList();
             float most = bare.Count == 0 ? 0 : bare.Max(c => c.Skin);
             foreach (var kind in bare.GroupBy(c => mesh.Parts[c.Triangles[0]]))
@@ -201,7 +211,8 @@ namespace Pulsar4X.Client.Rendering
                     var canvas = new Canvas(frame, marks);
                     marks = false;
                     foreach (int t in triangles)
-                        of[t] = canvas;
+                        if (mesh.Colours == null || mesh.Colours[t] == 0 || MeshColour.Face(mesh.Colours[t]) == MeshColour.Body)
+                            of[t] = canvas;
                 }
             }
             return of;

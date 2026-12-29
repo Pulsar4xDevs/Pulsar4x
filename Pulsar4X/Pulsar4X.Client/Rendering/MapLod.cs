@@ -27,6 +27,10 @@ namespace Pulsar4X.Client.Rendering
         public const double MissileModelMinPx = 24;
         /// <summary>Hull length on screen from which the fine 3D model is drawn instead of the coarse one.</summary>
         public const double ShipFineMinPx = 256;
+        /// <summary>Hull length on screen from which the fine model has all its parts' detail; below it, down to <see cref="ShipFineMinPx"/>, the model's <see cref="ShipMapModel.Mid"/>.</summary>
+        public const double ShipDetailMinPx = 450;
+        /// <summary>Pixels per metre from which even a shorter ship has all its parts' detail, near the closest zoom.</summary>
+        public const double ShipDetailPpm = 14;
 
         /// <summary>A jump point's nominal radius, metres: its rift's outer edge. The point itself has no size in the game; this is
         /// a few dozen ships across, so a fleet waiting at one shows against it.</summary>

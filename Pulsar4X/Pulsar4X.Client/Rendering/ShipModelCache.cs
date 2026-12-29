@@ -172,6 +172,8 @@ namespace Pulsar4X.Client.Rendering
                     {
                         ShipSkin.For(model.Coarse);
                         ShipSkin.For(model.Fine);
+                        if (model.Mid != null)
+                            ShipSkin.For(model.Mid);
                     }
                     catch (Exception e)
                     {
