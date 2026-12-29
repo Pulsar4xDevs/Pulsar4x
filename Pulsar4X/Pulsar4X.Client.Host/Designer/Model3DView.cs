@@ -30,7 +30,7 @@ namespace Pulsar4X.Client
 
         readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
             Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle, double ShuttleTime,
-            bool Clearance);
+            bool Clearance, string? Selected);
 
         /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
         public XRayCamera Camera => _camera;
@@ -122,6 +122,25 @@ namespace Pulsar4X.Client
 
         /// <summary>ADA-341: the shuttle docking zones to show as see-through boxes (set by the ship designer, with its "Bay zones" box).</summary>
         public IReadOnlyList<ClearanceZone> ClearanceZones { get; set; } = Array.Empty<ClearanceZone>();
+
+        /// <summary>
+        /// Set by the ship designer: a left click selects the part under the pointer (empty space clears it) and the selected part is
+        /// highlighted. Null: the view only shows the model.
+        /// </summary>
+        public Model3DSelection? Selection { get; set; }
+
+        /// <summary>The selected part's colour: the plan's selection colour.</summary>
+        internal static readonly Vector3 SelectedColour = new(1f, 0.85f, 0.3f);
+
+        readonly Model3DClick _click = new();
+        readonly Model3DPicking _picking = new();
+        (BuildKey Key, Vector2 Mouse)? _hoverKey;
+        string? _hover;
+
+        /// <summary>The hint under the caption.</summary>
+        internal string Hint => Selection != null
+            ? "click: select   drag: pan   right drag: orbit   wheel: zoom   double-click: frame"
+            : "View only. drag: pan   right drag: orbit   wheel: zoom   double-click: frame";
 
         /// <summary>The hull's wire (the "Wire" box).</summary>
         public bool ShowWire
@@ -228,12 +247,35 @@ namespace Pulsar4X.Client
             if (hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 _camera.Frame(model);
 
+            var selection = Selection;
+            if (selection != null)
+            {
+                if (ImGui.IsItemActivated() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                    _click.Press(io.MousePos, ignore: ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left));
+                if (_click.Held)
+                {
+                    _click.Move(io.MousePos);
+                    if (ImGui.IsMouseDown(ImGuiMouseButton.Right) || ImGui.IsMouseDown(ImGuiMouseButton.Middle))
+                        _click.Cancel();
+                    if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+                    {
+                        if (_click.Release(io.MousePos) && hovered)
+                        {
+                            _camera.Update(origin, canvas);
+                            selection.Selected = _picking.PartAt(_camera, _xray, model, _options, io.MousePos, s => selection.NameOf(s) != null);
+                        }
+                    }
+                }
+                string? chosen = selection.Selected;
+                _options.ModuleColour = chosen != null ? s => s == chosen ? SelectedColour : null : null;
+            }
+
             var draw = ImGui.GetWindowDrawList();
             draw.PushClipRect(origin, origin + canvas, true);
             // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
             // draws last frame's triangles.
             var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
-                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime, ClearanceZones.Count > 0);
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime, ClearanceZones.Count > 0, selection?.Selected);
             if (_built != key)
             {
                 FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());
@@ -252,10 +294,71 @@ namespace Pulsar4X.Client
                 _xray.Draw(draw);
                 draw.Flags = flags;
             }
+            if (selection?.Selected is { } selected)
+                DrawSelected(draw, model, selected);
             draw.AddText(origin + new Vector2(6, 4), XRayRenderer.Rgba(0.8f, 0.8f, 0.8f, 1), caption);
-            draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1),
-                "View only. drag: pan   right drag: orbit   wheel: zoom   double-click: frame");
+            draw.AddText(origin + new Vector2(6, 22), XRayRenderer.Rgba(0.6f, 0.6f, 0.6f, 1), Hint);
             draw.PopClipRect();
+            if (selection != null && hovered && !ImGui.IsAnyMouseDown())
+            {
+                var hoverKey = (key, io.MousePos);
+                if (_hoverKey != hoverKey)
+                {
+                    _hoverKey = hoverKey;
+                    _hover = _picking.PartAt(_camera, _xray, model, _options, io.MousePos, s => selection.NameOf(s) != null);
+                }
+                if (_hover != null && selection.NameOf(_hover) is { } name)
+                    DisplayHelpers.SetTooltipUnformatted(name);
+            }
         }
+
+        /// <summary>The selected part's rims and a frame around it, over everything, so it shows where other parts hide it.</summary>
+        void DrawSelected(ImDrawListPtr draw, ReplayModel3D model, string slotId)
+        {
+            int index = -1;
+            for (int i = 0; i < model.Modules.Count; i++)
+                if (model.Modules[i].SlotId == slotId)
+                {
+                    index = i;
+                    break;
+                }
+            if (index < 0)
+                return;
+            uint colour = Rgba(SelectedColour, 1f);
+            var (min, max) = _picking.BoundsOf(_xray, model, _options, index);
+            Vector2 low = new(float.MaxValue), high = new(float.MinValue);
+            void Take(Vector3 p)
+            {
+                if (_camera.Project(p, out var s, out _))
+                {
+                    low = Vector2.Min(low, s);
+                    high = Vector2.Max(high, s);
+                }
+            }
+            if (_xray.MeshOf(model, index, _options) is { } mesh)
+            {
+                foreach (var p in mesh.Points)
+                    Take(p);
+                uint rim = Rgba(SelectedColour, 0.7f);
+                foreach (var (a, b) in mesh.Rims)
+                    if (_camera.Project(mesh.Points[a], out var sa, out _) && _camera.Project(mesh.Points[b], out var sb, out _))
+                        draw.AddLine(sa, sb, rim, 1.5f);
+            }
+            else
+                for (int k = 0; k < 8; k++)
+                    Take(new Vector3((k & 1) == 0 ? min.X : max.X, (k & 2) == 0 ? min.Y : max.Y, (k & 4) == 0 ? min.Z : max.Z));
+            if (low.X > high.X)
+                return;
+            low -= new Vector2(4);
+            high += new Vector2(4);
+            float arm = Math.Clamp(MathF.Min(high.X - low.X, high.Y - low.Y) * 0.3f, 4f, 14f);
+            foreach (var (corner, sx, sy) in new[] { (low, 1f, 1f), (new Vector2(high.X, low.Y), -1f, 1f), (new Vector2(low.X, high.Y), 1f, -1f), (high, -1f, -1f) })
+            {
+                draw.AddLine(corner, corner + new Vector2(arm * sx, 0), colour, 2f);
+                draw.AddLine(corner, corner + new Vector2(0, arm * sy), colour, 2f);
+            }
+        }
+
+        static uint Rgba(Vector3 c, float a) => XRayRenderer.Rgba(c.X, c.Y, c.Z, a);
     }
 }

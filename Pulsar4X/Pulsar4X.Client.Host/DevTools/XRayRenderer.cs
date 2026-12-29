@@ -471,6 +471,16 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// The triangles module <paramref name="index"/> of <paramref name="model"/> is drawn as, in the model's frame, and their rims; null
+        /// for a module drawn as its box. For picking a part (<see cref="Model3DPicking"/>).
+        /// </summary>
+        internal (Vector3[] Points, (int A, int B, int C)[] Tris, (int A, int B)[] Rims)? MeshOf(ReplayModel3D model, int index, XRayOptions opt)
+        {
+            EnsureSolids(model, opt);
+            return _solidMeshes[index] is { } mesh ? (mesh.Points, mesh.Tris, mesh.Rims) : null;
+        }
+
         /// <summary>A ship part's figure where the part stands, after what <paramref name="mesh"/> has: the solids that it does not stand for.</summary>
         static void AddFigure(SolidMesh mesh, ShipPartFigures.Placed placed)
         {

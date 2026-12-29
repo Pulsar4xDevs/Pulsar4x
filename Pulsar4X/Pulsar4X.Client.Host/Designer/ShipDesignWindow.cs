@@ -1129,7 +1129,7 @@ namespace Pulsar4X.Client
                         _dirty = true;
                 }
                 else
-                    ImGui.TextDisabled("Click a part on the plan to move, turn or pin it.");
+                    ImGui.TextDisabled("Click a part on the plan or in the 3D view to move, turn or pin it.");
             }
             ImGui.EndChild();
         }
