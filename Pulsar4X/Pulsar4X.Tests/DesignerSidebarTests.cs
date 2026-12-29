@@ -15,16 +15,14 @@ public class DesignerSidebarTests
     }
 
     [Test]
-    public void Panels_SplitThirtySeventy_WithTheGapTakenFromTheBottom()
+    public void Panels_SplitHalfAndHalf_AroundTheGap()
     {
         var sidebar = new System.Numerics.Vector2(200f, 700f);
-        var top = DesignerSidebar.TopSize(sidebar);
-        var bottom = DesignerSidebar.BottomSize(sidebar, 8f);
-        Assert.That(top.Y, Is.EqualTo(210f).Within(0.01f));
-        Assert.That(bottom.Y, Is.EqualTo(482f).Within(0.01f));
-        Assert.That(top.X, Is.EqualTo(200f));
-        Assert.That(bottom.X, Is.EqualTo(200f));
-        Assert.That(DesignerSidebar.BottomSize(new System.Numerics.Vector2(200f, 4f), 8f).Y, Is.GreaterThanOrEqualTo(1f));
+        var half = DesignerSidebar.HalfSize(sidebar, 8f);
+        Assert.That(half.Y, Is.EqualTo(346f).Within(0.01f));
+        Assert.That(half.Y * 2 + 8f, Is.EqualTo(sidebar.Y).Within(0.01f));
+        Assert.That(half.X, Is.EqualTo(200f));
+        Assert.That(DesignerSidebar.HalfSize(new System.Numerics.Vector2(200f, 4f), 8f).Y, Is.GreaterThanOrEqualTo(1f));
     }
 
     [TestCase("default-design-cargo-hold-1t", false)]

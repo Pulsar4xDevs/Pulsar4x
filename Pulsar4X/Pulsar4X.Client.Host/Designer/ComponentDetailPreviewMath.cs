@@ -347,13 +347,12 @@ namespace Pulsar4X.Client
                 Metres(f.LengthM), Metres(f.WidthM), Metres(f.DepthM), f.PlanAreaM2);
 
         /// <summary>
-        /// The view buttons over the preview: a facility (a Shape with a Site) is Plan, Side and 3D; a ship part 2D and 3D. The 3D
-        /// view needs the game's mod data; without it a facility keeps Plan and Side and a ship part has no buttons.
+        /// The note shown in place of the 3D view, the only view the preview has. Null when there is a view to show.
         /// </summary>
-        public static IReadOnlyList<string> ViewModes(ComponentShapeSpec spec, bool hasModData)
-            => spec.Site != null
-                ? hasModData ? new[] { "Plan", "Side", "3D" } : new[] { "Plan", "Side" }
-                : hasModData ? new[] { "2D", "3D" } : Array.Empty<string>();
+        public static string? NoPreviewNote(bool hasModData, bool hasModel)
+            => !hasModData ? "No 3D preview: the game's data is not loaded."
+                : !hasModel ? "No 3D preview for this design yet."
+                : null;
 
         /// <summary>
         /// Each zone's share of the component's structure mass (from the live resource costs, split as the damage scene does) and

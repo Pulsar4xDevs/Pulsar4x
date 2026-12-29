@@ -123,15 +123,11 @@ public class Facility3DPreviewTests
     }
 
     [Test]
-    public void ViewModes_FacilitiesGetPlanSideAnd3D_ShipPartsKeep2DAnd3D()
+    public void ThePreview_Is3DOnly_WithANoteWhereThereIsNone()
     {
-        var facility = Open("dedicated-mine").Spec;
-        var shipPart = Open("conventional-engine").Spec;
-        Assert.That(shipPart.Site, Is.Null);
-
-        Assert.That(ComponentDetailPreviewMath.ViewModes(facility, true), Is.EqualTo(new[] { "Plan", "Side", "3D" }));
-        Assert.That(ComponentDetailPreviewMath.ViewModes(facility, false), Is.EqualTo(new[] { "Plan", "Side" }));
-        Assert.That(ComponentDetailPreviewMath.ViewModes(shipPart, true), Is.EqualTo(new[] { "2D", "3D" }));
-        Assert.That(ComponentDetailPreviewMath.ViewModes(shipPart, false), Is.Empty);
+        Assert.That(typeof(ComponentDetailPreviewMath).GetMethod("ViewModes"), Is.Null, "no Plan, Side or 2D to choose");
+        Assert.That(ComponentDetailPreviewMath.NoPreviewNote(true, true), Is.Null);
+        Assert.That(ComponentDetailPreviewMath.NoPreviewNote(false, false), Does.StartWith("No 3D preview"));
+        Assert.That(ComponentDetailPreviewMath.NoPreviewNote(true, false), Does.StartWith("No 3D preview"));
     }
 }

@@ -6,12 +6,12 @@ namespace Pulsar4X.Client.Interface.Widgets;
 
 /// <summary>
 /// The Ground Kit Designer's left sidebar, shared so the Ship Kit, Facilities and Ships designers split their sidebar the same way:
-/// templates (or starting points) in a bordered panel over the top 30%, and all the saved designs in a bordered panel under it.
+/// templates (or starting points) in a bordered panel over the top half, and all the saved designs in a bordered panel under it.
 /// </summary>
 public static class DesignerSidebar
 {
     /// <summary>Share of the sidebar's height given to the top (templates) panel, as in the Ground Kit Designer.</summary>
-    public const float TopShare = 0.3f;
+    public const float TopShare = 0.5f;
 
     /// <summary>
     /// The Ships and Stations designers put the parts list (Parts | Inspect) on top and the saved designs under it, so the top
@@ -22,9 +22,8 @@ public static class DesignerSidebar
     /// <summary>Sidebar width: 15% of the room, never under 180 px, as in the Ground Kit Designer.</summary>
     public static float Width(float roomX) => MathF.Max(180f, roomX * 0.15f);
 
-    public static Vector2 TopSize(Vector2 sidebar) => TopSize(sidebar, TopShare);
-
-    public static Vector2 BottomSize(Vector2 sidebar, float gap) => BottomSize(sidebar, gap, TopShare);
+    /// <summary>Half of the sidebar each, once the gap between the panels is taken off.</summary>
+    public static Vector2 HalfSize(Vector2 sidebar, float gap) => new(sidebar.X, MathF.Max(1f, (sidebar.Y - gap) * TopShare));
 
     public static Vector2 TopSize(Vector2 sidebar, float topShare) => new(sidebar.X, sidebar.Y * topShare);
 
@@ -36,11 +35,30 @@ public static class DesignerSidebar
     /// </summary>
     public static bool IsCustomDesign(string? id) => !string.IsNullOrEmpty(id) && Guid.TryParse(id, out _);
 
-    /// <summary>Draws the two bordered panels of the sidebar. <paramref name="footer"/> is drawn under them (standalone buttons).</summary>
-    public static void Draw(string id, Vector2 sidebar, Action top, Action bottom, Action? footer = null, float footerHeight = 0f)
-        => Draw(id, sidebar, TopShare, top, bottom, footer, footerHeight);
+    /// <summary>
+    /// Draws <paramref name="header"/> (the shared filter) across the sidebar and the two bordered panels under it, half the rest each.
+    /// </summary>
+    public static void Draw(string id, Vector2 sidebar, Action header, Action top, Action bottom)
+    {
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+        bool open = ImGui.BeginChild(id, sidebar, ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        ImGui.PopStyleColor();
+        if (open)
+        {
+            header();
+            float gap = ImGui.GetStyle().ItemSpacing.Y;
+            var panels = new Vector2(sidebar.X, MathF.Max(2f, ImGui.GetContentRegionAvail().Y));
+            if (ImGui.BeginChild(id + "-templates", HalfSize(panels, gap), ImGuiChildFlags.Borders))
+                top();
+            ImGui.EndChild();
+            if (ImGui.BeginChild(id + "-designs", new Vector2(panels.X, MathF.Max(1f, ImGui.GetContentRegionAvail().Y)), ImGuiChildFlags.Borders))
+                bottom();
+            ImGui.EndChild();
+        }
+        ImGui.EndChild();
+    }
 
-    /// <summary>As <see cref="Draw(string, Vector2, Action, Action, Action?, float)"/>, with the top panel given <paramref name="topShare"/> of the height.</summary>
+    /// <summary>Draws the two bordered panels of the sidebar, the top one given <paramref name="topShare"/> of the height. <paramref name="footer"/> is drawn under them.</summary>
     public static void Draw(string id, Vector2 sidebar, float topShare, Action top, Action bottom, Action? footer = null, float footerHeight = 0f)
     {
         float gap = ImGui.GetStyle().ItemSpacing.Y;

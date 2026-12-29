@@ -25,9 +25,8 @@ namespace Pulsar4X.Client
         {
             public required ComponentDesignDisplay Display;
             public ComponentTemplateSummary? Template;
-            public readonly DesignFilterWidget Filter = new();
-            /// <summary>The filter of the saved designs in the lower panel.</summary>
-            public readonly DesignFilterWidget DesignFilter = new();
+            /// <summary>The one filter over the templates and the saved designs, and the template the designs are narrowed to.</summary>
+            public readonly DesignerLists Lists = new();
             /// <summary>The saved design loaded on the sliders, kept while it is looked at; null for a new one.</summary>
             public string? Loaded;
             // Opened with no design: the embedded designer shows the template list to start from.
@@ -63,6 +62,7 @@ namespace Pulsar4X.Client
                 return false;
             var draft = GetInstance()._windowDraft;
             draft.Template = template;
+            draft.Lists.PickTemplate(template.Id);
             draft.Display.SetTemplate(template, _uiState);
             return true;
         }
@@ -82,6 +82,7 @@ namespace Pulsar4X.Client
             if (design == null || template == null)
                 return;
             draft.Template = template;
+            draft.Lists.Reveal(template.Id);
             draft.Loaded = design.Id;
             draft.Display.SetFromComponent(design, _uiState);
         }
@@ -163,9 +164,18 @@ namespace Pulsar4X.Client
             // The Ground Kit Designer's sidebar: templates on top, every saved design of this kind under them, always in view.
             var sidebar = new Vector2(DesignerSidebar.Width(windowContentSize.X), windowContentSize.Y);
             bool facility = ReferenceEquals(draft, _facilityDraft);
+            IReadOnlyList<ComponentTemplateSummary> templates = designs != null ? offered(designs) : Array.Empty<ComponentTemplateSummary>();
+            IReadOnlyList<ComponentDesignSummary> ofKind = designs != null
+                ? designs.Designs.Where(d => withList || IsFacilityDesign(d) == facility).ToList()
+                : Array.Empty<ComponentDesignSummary>();
             DesignerSidebar.Draw(facility ? "facility-sidebar" : "component-sidebar", sidebar,
-                () => DisplayTemplateSelection(draft, offered),
-                () => DisplayDesignList(draft, facility, withList));
+                () =>
+                {
+                    if (designs != null)
+                        draft.Lists.DrawFilter("##design-filter", DesignerLists.Entries(templates, DesignFilterWidget.DescribeTemplate, ofKind, DescribeDesign));
+                },
+                () => DisplayTemplateSelection(draft, templates),
+                () => DisplayDesignList(draft, facility, withList, ofKind));
             ImGui.SameLine();
             if (ImGui.BeginChild("ComponentDesign", new Vector2(0, windowContentSize.Y), ImGuiChildFlags.None))
             {
@@ -177,7 +187,7 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        void DisplayTemplateSelection(Draft draft, Func<ComponentDesignsSnapshot, IReadOnlyList<ComponentTemplateSummary>> offered)
+        void DisplayTemplateSelection(Draft draft, IReadOnlyList<ComponentTemplateSummary> templates)
         {
             DisplayHelpers.Header("Select a Template",
                                   "Component Templates act as a framework for designing components.\n\n" +
@@ -185,14 +195,7 @@ namespace Pulsar4X.Client
                                   "Once the design is created it will be available to produce on the colonies with the appropriate\n" +
                                   "installations.");
 
-            if (designs != null)
-            {
-                draft.Filter.Draw("##template-filter", offered(designs), DesignFilterWidget.DescribeTemplate, out filteredTemplates);
-            }
-            else
-            {
-                filteredTemplates = new List<ComponentTemplateSummary>();
-            }
+            filteredTemplates = draft.Lists.Templates(templates, DesignFilterWidget.DescribeTemplate);
 
             // The picked template is kept by template Id / value equality, not by filtered index, so
             // changing the Category/Type/search filter cannot point at the wrong template or
@@ -203,6 +206,7 @@ namespace Pulsar4X.Client
                 if (ImGui.Selectable(template.Name + "###component-" + template.Id, isSelected))
                 {
                     draft.Template = template;
+                    draft.Lists.PickTemplate(template.Id);
                     draft.Loaded = null;
                     draft.Display.SetTemplate(template, _uiState);
                 }
@@ -224,17 +228,25 @@ namespace Pulsar4X.Client
             var template = TemplateOf(design);
             var categories = (template != null ? DesignFilterWidget.TemplateCategories(template) : Array.Empty<string>())
                 .Append(DesignerSidebar.IsCustomDesign(design.Id) ? "Your own" : "Stock design").ToList();
-            return new DesignFilterEntry(design.Name, categories, template?.ComponentType ?? "", template?.Description) { IsObsolete = design.IsObsolete };
+            // The template's name is searched too, so a search for a template finds its designs.
+            return new DesignFilterEntry(design.Name, categories, template?.ComponentType ?? "", $"{template?.Name ?? design.TemplateName} {template?.Description}") { IsObsolete = design.IsObsolete };
         }
 
         /// <summary>
         /// The lower panel: every saved design of this kind (Ship Kit, Facilities, or all of them in the standalone window).
         /// A click loads it on the sliders, as a click in the old list of designs of the picked template did.
         /// </summary>
-        void DisplayDesignList(Draft draft, bool facility, bool standalone)
+        void DisplayDesignList(Draft draft, bool facility, bool standalone, IReadOnlyList<ComponentDesignSummary> ofKind)
         {
             bool tab = !standalone;
             string title = !tab ? "All Component Designs" : facility ? "All Facilities" : "All Ship Parts";
+            if (draft.Lists.NarrowedTo is { } only)
+            {
+                if (designs?.Templates.FirstOrDefault(t => t.Id == only) is { } narrowed)
+                    title = narrowed.Name;
+                else if (designs != null)
+                    draft.Lists.ShowAll();
+            }
             DisplayHelpers.Header(title,
                                   "Click a design to put it on the sliders, to look at it or to make another from it.\n" +
                                   "Designs of your own are green; designs that came with the game data are white.\n" +
@@ -243,8 +255,10 @@ namespace Pulsar4X.Client
 
             if (designs != null)
             {
-                var ofKind = designs.Designs.Where(d => !tab || IsFacilityDesign(d) == facility).ToList();
-                draft.DesignFilter.Draw("##design-filter", ofKind, DescribeDesign, out var filtered);
+                draft.Lists.DrawNarrowing(draft.Template?.Id, draft.Template?.Name);
+                var filtered = draft.Lists.Designs(ofKind, DescribeDesign, d => d.TemplateId);
+                if (filtered.Count == 0)
+                    ImGui.TextDisabled(draft.Lists.NarrowedTo != null ? "No designs of this template." : "No designs match.");
 
                 // Prototypes are read from the local design data; the summary snapshot does not carry it.
                 FactionInfoDB? designInfo = null;
