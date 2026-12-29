@@ -473,8 +473,10 @@ public static class GroundArmies
             new NameDB($"Battle at {site.LatitudeDeg:0.0}, {site.LongitudeDeg:0.0}"), db,
             new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * radius, body),
         });
-        Enter(first, battle, 0, at);
-        Enter(second, battle, 1, at);
+        // Both ways are known before either is placed.
+        var (firstDeg, secondDeg) = WaysIn(first, second, site, at);
+        Enter(first, battle, 0, at, fromDeg: firstDeg);
+        Enter(second, battle, 1, at, fromDeg: secondDeg);
         Tell(battle, at, $"{first.Need<NameDB>().DefaultName} of {db.Battle.SideNames[0]} has met {second.Need<NameDB>().DefaultName} of {db.Battle.SideNames[1]}: a battle begins.");
         db.NextEvent = at;
         Goes(battle, at);
@@ -483,9 +485,65 @@ public static class GroundArmies
         return battle;
     }
 
-    /// <summary>An army comes to a battle, from the way it marched.</summary>
+    /// <summary>
+    /// Which way an army comes to a battle: the way it marched, or for one that stood there, where its home is, which it has behind it. Null when it has no road there. This
+    /// also finds that road, for its supplies.
+    /// </summary>
+    static (double? Deg, bool Marched) WayOf(Entity entity, RoutePoint site, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(entity);
+        double radius = RadiusM(body);
+        army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
+            ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, site, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, rules)) : null;
+        double marchedKm = army.MarchedKm(at, rules);
+        if (army.Marching && marchedKm > rules.ContactKm)
+            return (LandRoutes.DirectionDeg(site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius)), true);
+        return (army.SupplyRoute is { } road && LandRoutes.LengthKm(road, radius) > rules.ContactKm ? LandRoutes.DirectionDeg(site, road[^2]) : null, false);
+    }
+
+    static double CosDeg(double deg) => Math.Cos(deg * Math.PI / 180);
+
+    /// <summary>One that stood there keeps its own way in, unless the enemy comes from there or it has none: then the opposite one.</summary>
+    static double Against(double? ownDeg, double enemyDeg) => ownDeg is { } own && CosDeg(own - enemyDeg) <= 0 ? own : enemyDeg + 180;
+
+    /// <summary>
+    /// Which ways two armies come to the battle that they begin. Two that marched much the same way do not share an edge of the map: when one has caught the other from behind, the
+    /// one ahead gets the opposite edge, and when their ways met at an angle, the one ahead turns until it is square to the other.
+    /// </summary>
+    static (double First, double Second) WaysIn(Entity first, Entity second, RoutePoint site, DateTime at)
+    {
+        const double behindDeg = 45;
+        var (a, b) = (WayOf(first, site, at), WayOf(second, site, at));
+        if (!a.Marched && b.Marched)
+            return (Against(a.Deg, b.Deg!.Value), b.Deg.Value);
+        double aDeg = a.Deg ?? 180;
+        if (!b.Marched)
+            return (aDeg, Against(b.Deg, aDeg));
+        double bDeg = b.Deg!.Value, turn = Math.IEEERemainder(bDeg - aDeg, 360);
+        if (Math.Abs(turn) >= 90)
+            return (aDeg, bDeg);
+
+        // How far each is back along the way that they came. When they are level the slower one counts as ahead.
+        var rules = RulesOf(first.Manager.Game);
+        double radius = RadiusM(BodyOf(first));
+        double BackKm(Entity army)
+        {
+            var place = army.Need<ArmyDB>().PlaceAt(at, rules, radius);
+            return LandRoutes.DistanceKm(site, place, radius) * CosDeg(LandRoutes.DirectionDeg(site, place) - (aDeg + turn / 2));
+        }
+        double further = BackKm(first) - BackKm(second);
+        bool firstBehind = Math.Abs(further) > rules.ContactKm / 10 ? further > 0 : first.Need<ArmyDB>().Pace(rules) >= second.Need<ArmyDB>().Pace(rules);
+        double apart = Math.Abs(turn) <= behindDeg ? 180 : Math.Sign(turn) * 90;
+        return firstBehind ? (aDeg, aDeg + apart) : (bDeg - apart, bDeg);
+    }
+
+    /// <summary>An army comes to a battle, from the way it marched, or another one when that is too near to the enemy (<see cref="GroundBattle.Join"/>).</summary>
     /// <param name="carriedBy">For one that is aboard a flotilla which lands it there, the number of that in the battle.</param>
-    static void Enter(Entity entity, Entity battle, int side, DateTime at, int carriedBy = 0)
+    /// <param name="fromDeg">The way it comes when that is settled already (<see cref="WaysIn"/>).</param>
+    static void Enter(Entity entity, Entity battle, int side, DateTime at, int carriedBy = 0, double? fromDeg = null)
     {
         var army = entity.Need<ArmyDB>();
         var db = battle.Need<GroundBattleDB>();
@@ -494,21 +552,13 @@ public static class GroundArmies
         var body = BodyOf(entity);
         double radius = RadiusM(body);
 
-        army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
-            ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, rules)) : null;
-        GroundFuel.Settle(army, at, body);
-        double fromDeg;
-        double marchedKm = army.MarchedKm(at, rules);
-        if (army.Marching && marchedKm > rules.ContactKm)
-            fromDeg = LandRoutes.DirectionDeg(db.Site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius));
-        else
+        if (fromDeg is not { } comesFrom)
         {
-            // One that stood here has its home behind it, unless the enemy is there.
+            var way = WayOf(entity, db.Site, at);
             double? enemy = db.Battle.Present(1 - side).Select(a => (double?)a.FromDeg).FirstOrDefault();
-            fromDeg = army.SupplyRoute is { } road && LandRoutes.LengthKm(road, radius) > rules.ContactKm ? LandRoutes.DirectionDeg(db.Site, road[^2]) : (enemy ?? 0) + 180;
-            if (enemy is { } e && Math.Cos((fromDeg - e) * Math.PI / 180) > 0)
-                fromDeg = e + 180;
+            comesFrom = way.Marched || enemy == null ? way.Deg ?? 180 : Against(way.Deg, enemy.Value);
         }
+        GroundFuel.Settle(army, at, body);
         double dugIn = army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
         Entity? cargo = null;
         if (db.Battle.Landing is { } landing)
@@ -517,21 +567,20 @@ public static class GroundArmies
             {
                 // Whoever comes with the landing comes from the sea.
                 if (carriedBy > 0 || SeaTransports.IsLanding(entity, at))
-                    (fromDeg, dugIn) = (landing.SeaDeg, 0);
+                    (comesFrom, dugIn) = (landing.SeaDeg, 0);
                 if (carriedBy == 0 && SeaTransports.IsLanding(entity, at))
                     cargo = SeaTransports.CargoOf(entity);
             }
             else
             {
-                if (Math.Cos((fromDeg - landing.SeaDeg) * Math.PI / 180) > 0)
-                    fromDeg = landing.SeaDeg + 180;
+                comesFrom = Against(comesFrom, landing.SeaDeg);
                 // Those who were here first have had time to dig in along the shore, also to attack whoever lands.
                 if (!army.Marching && army.Posture != ArmyPosture.Withdraw)
                     dugIn = rules.ShoreDugIn[0] + (rules.ShoreDugIn[1] - rules.ShoreDugIn[0]) * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
             }
         }
 
-        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, fromDeg, at,
+        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, comesFrom, at,
             army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
         // One that is to join another army goes after that when it has won.
         army.GoesOnTo = army.Marching && carriedBy == 0 && army.ReinforcesId < 0 ? army.Route[^1] : null;

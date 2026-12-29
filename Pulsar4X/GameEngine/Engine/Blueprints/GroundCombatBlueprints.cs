@@ -1282,6 +1282,11 @@ namespace Pulsar4X.Blueprints
         public double StartLineM { get; set; }
         /// <summary>How far in front of the objective a defender does.</summary>
         public double PostedM { get; set; }
+        /// <summary>
+        /// No group is deployed nearer than this to one of the enemy, whichever ways the armies come from (<see cref="Pulsar4X.GroundCombat.GroundBattle.Join"/>).
+        /// Data and saves from before there was this get this number.
+        /// </summary>
+        public double LeastDeploymentGapM { get; set; } = 1000;
         public double GroupSpacingM { get; set; }
         /// <summary>An army with orders to attack does so on days when its strength is at least this share of the enemy's.</summary>
         public double AttackAtStrength { get; set; }

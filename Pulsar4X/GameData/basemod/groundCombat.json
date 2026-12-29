@@ -300,6 +300,7 @@
 
         "StartLineM": 2000,
         "PostedM": 150,
+        "LeastDeploymentGapM": 1000,
         "GroupSpacingM": 160,
         "AttackAtStrength": 0.7,
         "GivesUpBelowMorale": 30,

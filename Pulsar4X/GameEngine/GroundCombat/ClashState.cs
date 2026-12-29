@@ -688,6 +688,8 @@ internal sealed partial class ClashState
                 g.Moved = true;
                 if (g.EntersAt < _beat)
                     g.At = g.HomeM;
+                // The enemy may have come up to that edge since: then further along it.
+                g.At = _terrain.Apart(g.At, g.Open, _groups.Where(e => e.Side != side && e.InFight && e.Alive.Count > 0).Select(e => e.At).ToList(), _setup.EntryGapM, onEdge: true);
                 g.ToldPlace = (g.At, g.Facing);
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
