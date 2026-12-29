@@ -300,8 +300,8 @@ public class EarlyTechPowerSizingTests
         Assert.That(Working("default-design-spaceport"), Is.EqualTo(250).Within(1e-6));
         foreach (var id in new[] { "default-design-start-iron-mine", "default-design-start-aluminium-mine", "default-design-start-copper-mine" })
             Assert.That(Working(id), Is.EqualTo(4500 * 1.25 * 1.0 / 24 * Math.Pow(0.2, -0.15)).Within(1e-6), id + " is 4,500 kg/day plus 1,125 kg/day regolith at 1 kWh/kg");
-        Assert.That(Working("default-design-local-construction-site"), Is.EqualTo(5 * 120).Within(1e-6), "five level-1 site offices, 120 kW each");
-        foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard, "default-design-local-construction-site" })
+        Assert.That(Working("default-design-local-construction-site-2"), Is.EqualTo(5 * 2 * 8 * 360 / 24.0 * Math.Pow(2, -0.15)).Within(1e-6), "five level-2 site offices, about 216 kW each");
+        foreach (var id in new[] { "default-design-research-lab", Factory, Refinery, Yard, "default-design-local-construction-site-2" })
             Assert.That(Idle(id), Is.EqualTo(0.2 * Working(id)).Within(1e-6), id + " idles at 20 %");
         foreach (var id in new[] { "default-design-start-iron-mine", "default-design-start-aluminium-mine", "default-design-start-copper-mine" })
             Assert.That(Idle(id), Is.EqualTo(Working(id)).Within(1e-6), id + " is working at the start (deposits and room)");

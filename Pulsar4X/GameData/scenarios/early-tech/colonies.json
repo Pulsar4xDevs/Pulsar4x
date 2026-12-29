@@ -138,7 +138,7 @@
           "amount": 1
         },
         {
-          "Id": "default-design-local-construction-site",
+          "Id": "default-design-local-construction-site-2",
           "Amount": 5
         },
         {
@@ -509,6 +509,7 @@
         "default-design-factory-site",
         "default-design-refinery-site",
         "default-design-local-construction-site",
+        "default-design-local-construction-site-2",
         "default-design-infrastructure-site",
         "default-design-warehouse-prefab",
         "default-design-naval-academy",
