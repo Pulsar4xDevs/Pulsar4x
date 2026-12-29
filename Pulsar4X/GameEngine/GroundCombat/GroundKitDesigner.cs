@@ -311,6 +311,7 @@ public static class GroundKitDesigner
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
     /// The scope and support of a gun that no soldier can carry are not shown there either, a gunner's sight can be had, and the error about where people are shrinks with the distance as it does now
     /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
+    /// An army costs what it does now (<see cref="ArmyRaising.AfterLoad"/>).
     /// Hunger brings nobody below the floor that it has now (<see cref="GroundRations.AfterLoad"/>). All other rules of a fight stay as they are.
     /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
@@ -371,6 +372,7 @@ public static class GroundKitDesigner
                 && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
         }
+        ArmyRaising.AfterLoad(game, current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Raising);
         GroundTankSplit.AfterLoad(data, current.Data);
         GroundTankShape.AfterLoad(data);
         foreach (var design in data.GroundDesigns.Values)

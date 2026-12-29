@@ -92,7 +92,7 @@ public class HostileNeighbourStartTests
         Assert.That(People(camp), Is.EqualTo(People(home)));
         Assert.That(them.Money.GetCurrentFunds(), Is.EqualTo(us.Money.GetCurrentFunds()));
         Assert.That(Installations(camp), Is.EquivalentTo(Installations(home)));
-        foreach (string good in new[] { "food", "water", "iron", "structural-steel", "light-structure", "precision-assembly", "hydrocarbons", "electronics" })
+        foreach (string good in new[] { "food", "water", "iron", "structural-steel", "light-structure", "precision-assembly", "fluid-system", "hydrocarbons", "electronics" })
             Assert.That(ArmyRaising.StockKg(camp, good), Is.GreaterThan(0).And.EqualTo(ArmyRaising.StockKg(home, good)), good);
         Assert.That((GroundTraining.TrainedSoldiers(home), GroundTraining.TrainedSoldiers(camp)), Is.EqualTo((200, 200)));
         Assert.That(ArmiesOf(system, player).Concat(ArmiesOf(system, rival)), Is.Empty, "no army is given to either");

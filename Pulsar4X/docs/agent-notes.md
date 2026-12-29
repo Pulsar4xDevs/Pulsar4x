@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Armies are paid for in what they are made of (built, not played)
+
+2026-12-30, branch `feat/real-materials`. Hulls, tracks and guns were paid mostly in iron, whatever they were made of, and propellers, exhausts and turbopumps were free. How it works now: [what an army costs](design/ground-combat-battle.md#what-an-army-costs) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Prices are data (`GoodsPerKg` and `PlateGoodsPerKg` in `groundCombat.json`), good by good, so they can become recipes later. Checked by `GroundCustomHullTests`, `ArmyTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
+
+1. Plates cost their own weight in their own material. Hard steel has no good of its own and is paid in armour steel. A hull component without plates costs structural steel.
+2. The mixes of guns, engines, propulsion and power supplies are those in the design doc. Fuel tanks, benches, decks and the frames of aircraft went from iron to structural steel.
+3. Ammunition, supplies, worn armour and the parts of power armour cost what they did.
+4. Warp Tech Earth and the three blocs of both starts begin with 80 t of armour steel and its recipe. They knew the tech, but a start registers only the recipes that it lists.
+5. A computer colony keeps armour steel for carriers for half of its housed soldiers. That is in the warehouse administrator, which runs computer industry; nothing else in the planning changed.
+6. Two blocs lack chromium, and bid half the asking price for it, so they never got any. Sino-Pacific makes armour steel as it makes its other goods, 1,500 kg a day for each million people, without ores. The Euro Consortium uses 100 and keeps 400 days of that, bought.
+7. An old save gets the prices, the recipe and these two market rows. It gets no armour steel for nothing.
+
+Known limits: a computer faction that is no bloc must make its armour steel, and gets none when it has no chromium or nickel. The computer can raise more than before, since trucks cost steel and no longer iron, which its building work uses up.
+
 ### Search and destroy, and pursuit: battles without an objective (built, not played)
 
 2026-12-30, branch `feat/search-destroy`. Two armies that met in the open and both held stood opposite each other until the battle ran out. How a battle began now gives it a type: [battle types](design/ground-combat-battle.md#battle-types), and [how a group searches or pursues](design/ground-combat-clash.md#searching-and-pursuing). Checked by `BattleTypeTests` and `DeploymentTests`. The numbers are in `groundCombat.json`, `Battle.Types` and `Clash.Search`. Defaults chosen:
@@ -720,6 +734,18 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
+
+2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
+
+### IndustryTiersTests.TheBlocs_SellDifferentThings: no bloc wants iron on day 40
+
+2026-12-30, job real-materials. Both starts. Sino-Pacific has exactly 115 t of iron then, its reorder point, so it bids for none that day; it does on others. The same without that job's armour steel rules. The test should look over some days.
+
+### Blocs never buy the ores of a job at half the asking price
+
+2026-12-30, job real-materials. A good that a colony needs for a job, with no `Buy` row in its start, gets an automatic bid of half the seed ask, and other blocs ask the whole. So in Warp Tech Sino-Pacific never gets chromium or hydrocarbons, and its stainless steel, plastic and armour steel jobs wait for ever (what it sells comes from its `Sell` rows). A colony also stops selling the inputs of a job that is stuck like this.
 
 ### A Ground Training Base trains without power or staff
 

@@ -48,7 +48,7 @@ internal sealed partial class GroundCombatProjector
         var planetfall = _game.GroundCombat.Rules.Planetfall;
         var raising = _game.GroundCombat.Rules.Raising;
         var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
-        var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
+        var goodNames = raising == null ? new() : ArmyRaising.GoodNames(raising, data).ToDictionary(g => g.Key, g => known?.GetAny(g.Key)?.Name ?? g.Value);
         foreach (var system in _game.Systems.ToArray())
         {
             // Who stands on a body knows its colonies, seen by a sensor or not.

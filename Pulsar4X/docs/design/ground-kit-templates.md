@@ -340,8 +340,8 @@ A stock gun or engine is locked by its own `TemplateValues`, so it carries no ma
 - **Who is stopped.** A faction cannot raise a group that has such a kit or unit, even when armies are free, and can design with it only once the tech is in sight ([below](#obsolete-deleted-hidden-and-waiting-for-research)). The Space Master can do all of it, and a faction that starts with every tech has each at the level that ground kit asks for (`GroundTech.LearnAll`).
 - **Who knows what at the start.** The Early Tech player has riflemen and the steel supply truck. The Earth blocs of both starts and the Warp Tech player have Armour Steel, Heavy Ordnance 2, Atmospheric Flight 1 and Guidance Tech 1: tanks, carriers, howitzers and both jets, but not the anti-air vehicle, whose radar needs Coherent Processing.
 - **A wrong tech** is an error when the mods load (`ModDataReferences`): an unknown id, a level that the tech does not have, or a material that hulls cannot be made of.
-- **An old save** keeps the templates, stock parts and hull rules it was saved with, so nothing more is locked in it.
-- What a hull is made of does not change what an army costs.
+- **An old save** keeps the templates, stock parts and hull rules it was saved with, so nothing more is locked in it. It does get the prices of now.
+- The plates of a hull are paid for in what they are made of ([what an army costs](ground-combat-battle.md#what-an-army-costs)).
 
 ## Technology for the rest
 

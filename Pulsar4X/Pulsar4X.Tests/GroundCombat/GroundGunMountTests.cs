@@ -74,7 +74,7 @@ public class GroundGunMountTests
         Assert.That(full.CustomHull!.MountKg, Is.EqualTo(0.45 * gunsKg).Within(1e-6));
         Assert.That(limited.CustomHull!.MountKg, Is.EqualTo((0.1 + 0.35 / 4) * gunsKg).Within(1e-6));
         Assert.That(full.CustomHull.Hull.MassKg - limited.CustomHull.Hull.MassKg, Is.EqualTo(0.35 * 0.75 * gunsKg).Within(1));
-        Assert.That(ArmyRaising.CostOf(full, _data).Goods["iron"], Is.GreaterThan(ArmyRaising.CostOf(limited, _data).Goods["iron"]));
+        Assert.That(ArmyRaising.CostOf(full, _data).Goods["structural-steel"], Is.GreaterThan(ArmyRaising.CostOf(limited, _data).Goods["structural-steel"]));
         Assert.That(Draft(Arc(360), PartsOf("troop-carrier")).CustomHull!.MountKg, Is.LessThan(full.CustomHull.MountKg / 3), "a small gun");
     }
 
