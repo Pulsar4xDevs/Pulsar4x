@@ -361,6 +361,11 @@ namespace Pulsar4X.Blueprints
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
         /// <summary>
+        /// Gun only: how much its fire gives its shooters away, against the same gun without a suppressor: of the chance that those who are fired at spot them
+        /// (<see cref="GroundFireRevealRulesBlueprint"/>), and of what <see cref="GroundClashRulesBlueprint.FiringSpotShare"/> adds.
+        /// </summary>
+        public double FireSeenShare { get; set; } = 1;
+        /// <summary>
         /// Gun only: for guided missiles, the ways they can be flown at a target. In each beat the crew takes the one worth most against it. Empty
         /// for everything that flies straight.
         /// </summary>
@@ -823,6 +828,8 @@ namespace Pulsar4X.Blueprints
         public double StillSpotShare { get; set; }
         /// <summary>For a group that fired in the beat before.</summary>
         public double FiringSpotShare { get; set; }
+        /// <summary>The chance that those who are fired at spot the shooters by that. Null, as in data from before there was this: none, only <see cref="FiringSpotShare"/> at the next look.</summary>
+        public GroundFireRevealRulesBlueprint? FireReveal { get; set; }
         /// <summary>How much of a standing person can be hit while they cross open ground, in rushes.</summary>
         public double MovingPersonExposure { get; set; }
         /// <summary>And while they stay in one place, lying or kneeling.</summary>
@@ -896,6 +903,26 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How aimed fire gives away who fires: the chance that a group spots another that fires at it for a whole beat at its full rate. It grows with the calibre and falls
+    /// with the distance. Less fire is a smaller chance, by the rounds and not by the number of volleys, so that it does not matter in how many steps a beat is fought.
+    /// </summary>
+    public class GroundFireRevealRulesBlueprint
+    {
+        /// <summary>For a gun of this calibre, <see cref="Chance"/> is the chance from close by, and at <see cref="FallsOffM"/> some 37 % of that is left (e to the minus one).</summary>
+        public double ReferenceMm { get; set; } = 20;
+        public double Chance { get; set; }
+        /// <summary>The chance from close by grows with the calibre to this power, up to <see cref="MostChance"/>.</summary>
+        public double ChancePower { get; set; }
+        public double MostChance { get; set; } = 1;
+        public double FallsOffM { get; set; }
+        /// <summary>The distance at which it falls off grows with the calibre to this power.</summary>
+        public double FallsOffPower { get; set; }
+        /// <summary>A laser, without flash or bang, gives itself away like a gun of this calibre when its pulse has <see cref="LaserKJ"/>. As with shells the calibre goes by the cube root of the energy.</summary>
+        public double LaserMm { get; set; }
+        public double LaserKJ { get; set; } = 100;
     }
 
     /// <summary>

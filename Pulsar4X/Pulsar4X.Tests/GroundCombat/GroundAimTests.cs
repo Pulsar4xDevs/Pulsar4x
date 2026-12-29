@@ -178,7 +178,7 @@ public class GroundAimTests
         var (game, faction) = (created.game, created.faction);
         var heavy = Spec("Autocannon", ("Optics", Ballistic), ("Support", Tripod));
         var stats = GroundKitDesigner.Stats(game, faction.Id, heavy);
-        Assert.That(stats.Hidden, Is.EquivalentTo(new[] { "Optics", "Support" }), "what the window leaves out");
+        Assert.That(stats.Hidden, Is.EquivalentTo(new[] { "Optics", "Support", "Suppressor" }), "what the window leaves out");
         Assert.That(stats.Goods, Is.EqualTo(GroundKitDesigner.Stats(game, faction.Id, Spec("Autocannon")).Goods), "nor do they cost anything");
         Assert.That(GroundKitDesigner.Stats(game, faction.Id, Spec("Infantry rifle")).Hidden, Is.Empty);
 
@@ -203,7 +203,7 @@ public class GroundAimTests
             var rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
             Assert.That((rules.Clash!.PersonPlaceErrorFullAtM, rules.Clash.PersonPlaceErrorLeastM), Is.EqualTo((Rules.PersonPlaceErrorFullAtM, Rules.PersonPlaceErrorLeastM)));
             Assert.That(rules.Battle!.Crew.OpticsShareWithoutCommander, Is.EqualTo(1));
-            Assert.That(GroundKitDesigner.Stats(loaded, faction.Id, heavy).Hidden, Is.EquivalentTo(new[] { "Optics", "Support" }));
+            Assert.That(GroundKitDesigner.Stats(loaded, faction.Id, heavy).Hidden, Is.EquivalentTo(new[] { "Optics", "Support", "Suppressor" }));
             Assert.That(data.GroundDesigns["tank"].Components, Is.EqualTo(had["tank"]));
             Assert.That(GroundDesigner.Problem(data.GroundDesigns["tank"], 1, data), Is.Null);
             Assert.That(new ClashRunner(data, new DuelTables(), null!).PieceOf("tank").Weapons.Select(w => w.Gun.PlaceErrorShare), Has.All.EqualTo(1));

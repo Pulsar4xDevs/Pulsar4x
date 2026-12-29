@@ -320,7 +320,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Smoke** lies on the map as grey clouds, with its thickness under the pointer. The log says who lays it and for whom, who hides in it and why, and who is lost from sight in it. A red line is a laser, fainter towards its target the less of it gets there. An arrow
   from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
-  in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
+  in which one's own side first spots it, or from the moment in it when [its fire gives it away](ground-combat-clash.md#given-away-by-fire). Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
 - **Forwards or back.** Each army falls back to the edge it came over, so the two sides retreat opposite ways. An advance after a retreating
   enemy goes the same way on the map as he does, which looked as if both sides fled together. So the edges have a band in the side's colour

@@ -164,13 +164,13 @@ internal sealed class GroundScene3D : GroundPainter3D
     double? Aim(int group, int beat)
     {
         foreach (var fire in _fire[beat])
-            if (fire.From == group && !_player.Unseen(group, beat) && _clash.Frames[beat][fire.To] is var to && _clash.Frames[beat][group] is var from)
+            if (fire.From == group && !_player.Hidden(group, beat) && _clash.Frames[beat][fire.To] is var to && _clash.Frames[beat][group] is var from)
                 return Deg(new Vector2((float)(to.XM - from.XM), (float)(to.YM - from.YM)));
         foreach (var fire in _clash.Shelling)
-            if (fire.Beat == beat && fire.From == group && !_player.Unseen(group, beat) && fire.Landed.Count > 0 && _clash.Frames[beat][group] is var from)
+            if (fire.Beat == beat && fire.From == group && !_player.Hidden(group, beat) && fire.Landed.Count > 0 && _clash.Frames[beat][group] is var from)
                 return Deg(new Vector2((float)(fire.Landed[0].XM - from.XM), (float)(fire.Landed[0].YM - from.YM)));
         foreach (var sortie in _clash.Sorties)
-            if (sortie.Fire.Any(f => f.Beat == beat && f.From == group) && !_player.Unseen(group, beat) && _clash.Frames[beat][group] is var from
+            if (sortie.Fire.Any(f => f.Beat == beat && f.From == group) && !_player.Hidden(group, beat) && _clash.Frames[beat][group] is var from
                 && GroundAir3D.Lead(_relief, sortie, _clash.Air[sortie.Air].Lift, Objective, beat + 0.3) is var at)
                 return Deg(new Vector2(at.X - (float)from.XM, at.Y - (float)from.YM));
         return null;
@@ -535,7 +535,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             if (fire.Beat != _player.Beat)
                 continue;
             // Of an enemy who fires unseen only the bursts show.
-            Placed? guns = _player.Unseen(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
+            Placed? guns = _player.Hidden(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
             AtAircraft(sortie, lift, t, fire.Rounds, fire.Hits, fire.Missiles, fire.From * 53 + fire.Beat,
                 (i, _) => guns == null ? null : guns.Figures.Count > 0 ? guns.Figures[i % guns.Figures.Count].Muzzle : guns.Foot + new Vector3(0, 0, 3 * _size));
         }
@@ -715,7 +715,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             if (!_placed.TryGetValue(fire.To, out var target))
                 continue;
             // Of an enemy who fires unseen only the hits show.
-            Placed? shooter = _player.Unseen(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
+            Placed? shooter = _player.Hidden(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
             Vector3 Aim(int i) => target.Figures.Count > 0 ? target.Figures[i % target.Figures.Count].Middle : target.Foot + new Vector3(0, 0, _size);
             Vector3 Gun(int i) => shooter!.Figures.Count > 0 ? shooter.Figures[i % shooter.Figures.Count].Muzzle : shooter.Foot + new Vector3(0, 0, 2 * _size);
             int salt = fire.From * 97 + fire.To * 13 + fire.Beat;
@@ -773,7 +773,7 @@ internal sealed class GroundScene3D : GroundPainter3D
             if (fire.Beat != _player.Beat || fire.Landed.Count == 0)
                 continue;
             // Of an enemy who fires unseen only the bursts show.
-            Placed? guns = _player.Unseen(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
+            Placed? guns = _player.Hidden(fire.From, fire.Beat) ? null : _placed.GetValueOrDefault(fire.From);
             var colour = Vector4.Lerp(GroundSymbols.Side(_clash.Groups[fire.From].Side, yourSide), new Vector4(1, 0.92f, 0.55f, 1), 0.5f);
             int salt = fire.From * 71 + fire.Beat;
             Vector2 sum = Vector2.Zero;

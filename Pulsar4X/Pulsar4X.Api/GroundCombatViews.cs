@@ -887,6 +887,8 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
     public int RidesIn { get; init; } = -1;
     /// <summary>How many soldiers sit in it.</summary>
     public int Passengers { get; init; }
+    /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not in that beat. More than 0 when its fire gave it away.</summary>
+    public double? FoundAt { get; init; }
 }
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>

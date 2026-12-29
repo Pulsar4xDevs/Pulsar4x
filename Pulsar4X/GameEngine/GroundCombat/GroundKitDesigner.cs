@@ -114,6 +114,13 @@ public static class GroundKitDesigner
                 Add("Hits a still soldier", string.Join("\n", new[] { 100, 300, 600, part.RangeM }.Where(m => m <= part.RangeM).Distinct()
                     .Select(m => $"{100 * ClashState.HitChance(area, part, first, m, true, false, clash) * first.Pellets / ClashState.PelletsOn(first, area, m):0.0##} % of rounds at {m:0} m")));
             }
+            var fight = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+            if (part.RangeM > 0 && (!part.Indirect || part.DirectRangeM > 0) && fight.FireReveal is { } reveal)
+            {
+                double reach = part.Indirect ? part.DirectRangeM : part.RangeM, mm = GroundFireReveal.CalibreMm(part, part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]), reveal);
+                Add("Gives its shooters away", string.Join("\n", new[] { 100, 300, 600, 1000, reach }.Where(m => m <= reach).Distinct()
+                    .Select(m => $"{100 * GroundFireReveal.Chance(mm, part.FireSeenShare, m, reveal):0} % in {fight.BeatMinutes:0} minutes of fire at {m:0} m")));
+            }
             if (part.RangeM > 0)
                 Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
             Add("Rounds", string.Join("\n", part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]).Select(r => r.Beam is { } beam
@@ -303,7 +310,8 @@ public static class GroundKitDesigner
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
     /// The scope and support of a gun that no soldier can carry are not shown there either, a gunner's sight can be had, and the error about where people are shrinks with the distance as it does now
-    /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). All other rules of a fight stay as they are.
+    /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
+    /// All other rules of a fight stay as they are.
     /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
@@ -314,12 +322,17 @@ public static class GroundKitDesigner
             return;
         if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { PersonPlaceErrorFullAtM: 0 } clash && current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { } newer)
             (clash.PersonPlaceErrorFullAtM, clash.PersonPlaceErrorLeastM) = (newer.PersonPlaceErrorFullAtM, newer.PersonPlaceErrorLeastM);
+        if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { FireReveal: null } unseen)
+            unseen.FireReveal = current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash?.FireReveal;
         var before = new Dictionary<string, int>();
         foreach (var (id, template) in current.Data.GroundKitTemplates)
         {
             foreach (var property in template.Properties.Where(p => p.When != ""))
                 if (data.GroundKitTemplates.GetValueOrDefault(id)?.Properties.FirstOrDefault(p => p.Id == property.Id) is { When: "" } shown)
                     shown.When = property.When;
+            // Weapons made from now on can have what they could not before. Those there are keep their figures.
+            if (template.Kind is not (GroundKitTemplateBlueprint.FittingKind or GroundKitTemplateBlueprint.EngineKind) && data.GroundKitTemplates.GetValueOrDefault(id) is { } weapon && template.Properties.Any(p => weapon.Properties.All(h => h.Id != p.Id)))
+                data.GroundKitTemplates[id] = template;
             if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
                 continue;
             if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
