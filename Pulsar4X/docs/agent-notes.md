@@ -18,6 +18,52 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ground vehicles have fuel tanks and power supplies as parts, armies burn fuel on the march, and soldiers eat (built, not played)
+
+2026-12-29, branch `feat/ground-fuel-supply`. [The parts, and how old designs are converted](design/ground-kit-templates.md#fuel-tanks-and-power-supplies); [fuel, food and water of armies](design/ground-combat-battle.md#fuel-food-and-water); [tankers in a clash](design/ground-combat-clash.md#supplies-in-a-clash). Checked by `GroundFuelTests`, `GroundKitEngineTests` and `GroundPartRules` through `ArmyTests`. Defaults chosen:
+
+Parts
+
+1. Fuel type and own oxygen are settings of the tank, and the engine's burn is multiplied by them: petrol 1.3, oxygen 4.4. An engine needs no air only when all of its tanks have oxygen.
+2. What an engine, a tank and a power supply weigh together is what the old engine weighed. New petrol vehicles weigh as diesel ones, since the engine no longer knows its fuel, so petrol is now only worse. Converted petrol engines keep their lighter weight.
+3. A power supply that is too small weakens the motors in proportion (`GroundPropulsion.PoweredShare`), and the stats say TOO SMALL. The design can still be saved.
+4. Each tank is a room of its own in the damage engine. A holed tank loses its share of the vehicle's fuel; the only one, or the second one, also stops the vehicle. It is repaired like a gun or a track.
+5. A tank marked *Carries fuel for others* is a tanker's. So is what a vehicle has in its own tanks beyond 500 km (`Battle.OwnFuelKm`). A vehicle with an engine still needs a tank that is its own.
+6. Stock: the *Basic Fuel Truck* and the *fuel column* (2 trucks with 2000 kg each), in the artillery support and the mixed battalion, open to early-tech players.
+
+Old saves and profiles
+
+7. Conversion is at load (`GroundTankSplit`) and in the import of a profile. All tanks of a design are alike: two engines with other tanks each get the average.
+8. A design from before parts were adjusted on the unit keeps a hidden engine "with its tank", since its hull has no place for another part.
+9. An army that was on the road pays no fuel for the way it had already gone. A battle that was running can replay differently.
+
+March
+
+10. A km burns `FuelKgPerKm` of every vehicle that can drive, times `MarchFuelShare` (1). Vessels and hovercraft burn none on the map. Terrain does not change it.
+11. The vehicles of a group share their fuel. Tankers fill whoever would get the least far.
+12. As soon as one group is dry the whole army goes at 35 km a day, as an army keeps together.
+13. "At or next to" a colony is within 25 km (`ColonyReachKm`) of one of the same faction. Tanks, tankers and supply points are filled there before setting out, on arrival and once a day, from its hydrocarbons and at the price of ammunition. With *Free armies* it costs nothing. Allies give nothing.
+14. A new army has full tanks, which are not charged.
+15. The flat 50 kg a vehicle a day is gone. Iron and precision parts on campaign are as they were.
+
+Battle
+
+16. Trucks bring no fuel. Tankers fetch it in the night like trucks do supplies, over an open road and without a charge to the colony.
+17. In a clash a tanker fills groups within 100 m that have less than 40 %. It stays 600 m behind the line, and nobody goes back for fuel alone, so the front gets its fuel in the night. No fuel is burnt during a clash.
+
+Food and water
+
+18. 0.5 kg of food and 10 kg of water for each person and day (as a colony gives), 1 kg being 1 supply point. Twice that for soldiers who walk while the army marches.
+19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 25 (`HungerMoraleFloor`), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
+20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
+21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.
+
+Computer factions
+
+22. An army raised to attack gets troop carriers for all its riflemen, a supply column and a fuel column; without the trucks when they are not researched or cannot be paid; on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
+
+Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel, or count its range before it sets out. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
+
 ### Mixed groups ride in their own vehicles, soldiers walk 35 km a day, and the group builder shows the range (built, not played)
 
 2026-12-29, branch `fix/mixed-group-ride`. A group of soldiers and vehicles always walked. It now rides when its own vehicles seat all its soldiers and tow all its guns: [armies](design/ground-combat-battle.md#armies), checked by `TransportTests.AMixedGroup_...` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
@@ -25,10 +71,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 1. Only vehicles with an engine that can still drive count for a mixed group's seats, and it has to tow its own guns: a spare truck of another group does not make it ride.
 2. Seats that a mixed group has over take groups of soldiers, its own soldiers first. The same pairing is used in a clash, so there too such a group offers only the seats it has over.
 3. `MarchKmPerDay` is 35 (was 300), `MountedMarchKmPerDay` stays 600. Guns that nobody tows are dragged at 35. A saved game keeps the pace it was begun with.
-4. The range is that of full tanks and of the vehicle that runs out first (`GroundMarch.RangeKm`, the one place for it; it takes `FuelKg` and `FuelKgPerKm` added up over all parts of a design, so tanks as parts of their own would count by themselves). Days are at the group's own map travel speed. No line for a group without an engine, "unlimited" when no engine burns fuel, no line for aircraft.
+4. The range is that of full tanks and of the vehicle that runs out first (`GroundMarch.RangeKm`, the one place for it; it takes `FuelKg` and `FuelKgPerKm` added up over all parts of a design, so tanks count by themselves; since `feat/ground-fuel-supply` tankers count too). Days are at the group's own map travel speed. No line for a group without an engine, "unlimited" when no engine burns fuel, no line for aircraft.
 5. The wars in `ArmyTests.NewWorld` keep 300 km a day on foot (`QuickMarchKmPerDay`): their times and the passes of ships hang on it, and they test the fighting. `GroundMapMobilityTests` and `TransportTests` go by the pace of the game data.
 
-Left out: the range is only shown. A march on the map does not empty the tanks or end when they are empty; only battles burn that fuel, and the home colony gives a flat 50 kg a vehicle a day on campaign (`GroundArmyUpkeep`). The stock vehicles get 167 to 300 km, half a day or less at 600 km a day. The march of computer factions was not tuned to the slower pace: an army on foot now takes weeks to reach an enemy some hundred km away.
+Left out then, and done in the entry above: fuel on the march, and computer factions that ride. The stock vehicles get 167 to 300 km, half a day or less at 600 km a day.
 
 ### In the designers the name is beside the save button (built, not played)
 
@@ -410,6 +456,10 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 ### One ship in support hardly matters in a ground battle
 
 2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Jon's decision (slice 6): leave it as it is.
+
+### GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight fails on the patrol boat
+
+2026-12-29, seen on `feat/ground-fuel-supply` and not caused by it. The Basic Patrol Boat (eaa276a78) has one armour-piercing and two high-explosive boxes for its 30 mm autocannon, and `StandardLoad` of that gun is one of each. The last assertion of the loop wants every stock design to have the standard load, except the two that it names. The gunboat has a load of its own too. Either those two boats join the exceptions, or they get the standard load.
 
 ### Two in a thousand even ground battles never end
 

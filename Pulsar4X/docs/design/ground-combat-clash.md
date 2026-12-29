@@ -343,6 +343,9 @@ Groups without guns (supply columns, medics, mechanics, emptied troop trucks) ke
 
 Trucks and groups with supplies still give to whoever is beside them and has less than 40 % of any one round.
 
+**Fuel** is no part of supplies. A tanker (a vehicle with a tank for others, or with far more fuel than it needs) fills the group within `ResupplyWithinM` that has the smallest share in its tanks, itself included, once that is below
+`ResupplyBelow`. It stays behind like a truck, and nobody goes back to it for fuel alone, so those at the front are filled between the clashes. A hit on a tank lets out what was in it (`MemberHit.FuelLostKg`).
+
 ## Transports
 
 A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and 10 seats, in
