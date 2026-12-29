@@ -3448,6 +3448,7 @@ namespace Pulsar4X.Engine.Api
                 .ToList();
 
             var lines = new List<ProductionLineView>(industry.ProductionLines.Count);
+            var efficiency = new ProductionEfficiency(entity, factionInfo);
             // Crew plan phase 5: no industry points are spent while the player's balance is negative.
             string fundsReason = Pulsar4X.Factions.FactionSpending.IsBlocked(entity) ? FundsText.PausedFundsNegative : "";
             // A colony's farms grow food on their own (ColonyNeeds.FarmDays) and take no food job; their lines show the
@@ -3512,6 +3513,7 @@ namespace Pulsar4X.Engine.Api
                 }
 
                 var constructibles = new List<ConstructibleItemView>();
+                double lineEnergy = efficiency.EnergyBudget_kWh(lineId);
                 foreach (var design in sortedDesigns)
                 {
                     if (!IndustryTools.LineAccepts(line, design)) continue;
@@ -3558,6 +3560,7 @@ namespace Pulsar4X.Engine.Api
                         isMaterial = true;
                         componentType = "Material";
                     }
+                    var efficiencyParts = efficiency.Parts(line, design, lineEnergy);
                     constructibles.Add(new ConstructibleItemView(
                         design.UniqueID, design.Name, design.IndustryPointCosts, design.OutputAmount,
                         isColonyInstallation && hasInstallationRate)
@@ -3565,6 +3568,8 @@ namespace Pulsar4X.Engine.Api
                         Costs = costs,
                         LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
                         PointFactor = Sectors.PointFactor(line, design),
+                        Efficiency = ProductionEfficiency.Total(efficiencyParts),
+                        EfficiencyParts = efficiencyParts,
                         ZeroG = Sectors.ZeroGOf(design) ?? "",
                         ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
                         ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,

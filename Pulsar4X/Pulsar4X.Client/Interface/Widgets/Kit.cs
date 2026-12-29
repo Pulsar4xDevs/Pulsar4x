@@ -108,16 +108,48 @@ public static class Kit
 
     public static void Title(string text, float px = TitlePx, Vector4? colour = null) => Label(text, colour, px);
 
-    /// <summary>Wrapped text that is not a format string ("50%" stays "50%").</summary>
-    public static void Wrapped(string text, Vector4? colour = null, float px = 0)
+    /// <summary>Wrapped text that is not a format string ("50%" stays "50%"), in <paramref name="width"/> or, at 0, up to the window's edge.</summary>
+    public static void Wrapped(string text, Vector4? colour = null, float px = 0, float width = 0)
     {
         ImGui.PushFont(Styles.MediumFont, px > 0 ? px : BodyPx);
         ImGui.PushStyleColor(ImGuiCol.Text, colour ?? Text);
-        ImGui.PushTextWrapPos(0f);
+        ImGui.PushTextWrapPos(width > 0 ? ImGui.GetCursorPosX() + width : 0f);
         ImGui.TextUnformatted(text);
         ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
         ImGui.PopFont();
+    }
+
+    /// <summary>
+    /// Wrapped text of at most <paramref name="lines"/> lines: longer text is cut at a word with "...", and whole on hover.
+    /// </summary>
+    public static void WrappedFit(string text, float width, int lines, Vector4? colour = null, float px = BodyPx)
+    {
+        ImGui.PushFont(Styles.MediumFont, px);
+        float most = ImGui.GetTextLineHeight() * (lines + 0.5f);
+        bool Fits(string t) => ImGui.CalcTextSize(t, false, width).Y <= most;
+        string shown = text;
+        if (!Fits(text))
+        {
+            int fits = 0, over = text.Length;
+            while (over - fits > 1)
+            {
+                int middle = (fits + over) / 2;
+                if (Fits(text[..middle] + "..."))
+                    fits = middle;
+                else
+                    over = middle;
+            }
+            int word = text.LastIndexOf(' ', fits);
+            shown = text[..(word > 0 ? word : fits)].TrimEnd(' ', ',', '.', ';', ':') + "...";
+        }
+        ImGui.PopFont();
+        Wrapped(shown, colour, px, width);
+        if (shown != text && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort) && ImGui.BeginTooltip())
+        {
+            Wrapped(text, Text, SmallPx + 1, BarTipWidth * 1.4f);
+            ImGui.EndTooltip();
+        }
     }
 
     /// <summary>A small upper-case section label, the way dashboards head a group ("LINES", "NEEDS").</summary>
@@ -197,6 +229,16 @@ public static class Kit
         TextAt(p + new Vector2(BarTipWidth - valueW, 0), value, mark ?? (faint ? Faint : Text), SmallPx + 1);
         ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
         Bar(fraction, mark ?? (faint ? Faint : Teal), BarTipWidth, 5f);
+    }
+
+    /// <summary>A name and its value in a <see cref="BeginBarTip"/> tooltip, with no bar.</summary>
+    public static void TipRow(string name, string value, Vector4 nameColour, Vector4 valueColour)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        float valueW = Measure(value, SmallPx + 1).X;
+        TextFit(p, name, BarTipWidth - valueW - 10, nameColour, SmallPx + 1);
+        TextAt(p + new Vector2(BarTipWidth - valueW, 0), value, valueColour, SmallPx + 1);
+        ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
     }
 
     /// <summary>Closes the tooltip with a line on what to make of it and a fainter one under it.</summary>

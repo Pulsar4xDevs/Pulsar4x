@@ -18,6 +18,8 @@ namespace Pulsar4X.Client
         bool _hideObsolete = true;
         string? _designId;
         int _quantity = 1;
+        /// <summary>How tall the chosen design's card was last frame: the grid above leaves it that much.</summary>
+        float _configureH;
         bool _repeat;
         bool _autoInstall = QueueConstructionOnCompletion.Default;
         string? _queueRefusal;
@@ -129,7 +131,7 @@ namespace Pulsar4X.Client
             // With a design chosen, the grid scrolls on its own above its panel, so the panel and its Queue button stay in view.
             if (chosen != null)
             {
-                float gridH = Math.Max(170, ImGui.GetContentRegionAvail().Y - 340);
+                float gridH = Math.Max(170, ImGui.GetContentRegionAvail().Y - Math.Max(340, _configureH + 30));
                 ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
                 if (ImGui.BeginChild("##catalog-grid", new Vector2(0, gridH)))
                 {
@@ -183,7 +185,13 @@ namespace Pulsar4X.Client
             var dl = ImGui.GetWindowDrawList();
             float inner = width - 28;
             var ink = design.IsObsolete ? Kit.Faint : Kit.Text;
-            Kit.TextFit(min + new Vector2(14, 12), ObsoleteDesignUi.Label(design.Name, design.IsObsolete), inner, ink, Kit.BodyPx);
+            // The efficiency stands in the upper right corner, beside the check mark of the chosen design.
+            string efficiency = EfficiencyText(design);
+            float pillW = Kit.Measure(efficiency, Kit.SmallPx).X + 16;
+            float pillX = width - 10 - pillW - (selected ? 22 : 0);
+            ImGui.SetCursorScreenPos(min + new Vector2(pillX, 8));
+            Kit.Pill(efficiency, EfficiencyColour(design) ?? Kit.Muted);
+            Kit.TextFit(min + new Vector2(14, 12), ObsoleteDesignUi.Label(design.Name, design.IsObsolete), pillX - 14 - 8, ink, Kit.BodyPx);
             string sub = design.TemplateName.Length > 0 && design.TemplateName != design.Name ? design.TemplateName : Category(design);
             if (design.OutputAmount > 1)
                 sub += $" · makes {design.OutputAmount}";
@@ -243,7 +251,39 @@ namespace Pulsar4X.Client
             }
             if (inputs.Count > shown)
                 Kit.Small($"and {inputs.Count - shown} more" + (inputs.Skip(shown).All(c => c.Available >= c.PerUnit) ? ", all here" : ""), Kit.Faint);
+            EfficiencyRows(design);
             Kit.EndBarTip(DesignAdvice(design), DesignFacts(line, design));
+        }
+
+        internal static string EfficiencyText(ConstructibleItemView design) => $"{Math.Round(design.Efficiency * 100):0}%";
+
+        /// <summary>Green above 100%, yellow below, red under half; none at 100%.</summary>
+        static Vector4? EfficiencyColour(ConstructibleItemView design) => Math.Round(design.Efficiency * 100) switch
+        {
+            > 100 => Kit.Success,
+            100 => null,
+            >= 50 => Kit.Warning,
+            _ => Kit.Danger,
+        };
+
+        /// <summary>"+5%", "-50%": what one part does to the rate on its own.</summary>
+        internal static string PartText(EfficiencyPart part)
+        {
+            double percent = Math.Round((part.Factor - 1) * 100, 1);
+            return (percent > 0 ? "+" : "") + percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
+
+        /// <summary>In a design's tooltip: its efficiency, and each thing that gains or costs some.</summary>
+        private static void EfficiencyRows(ConstructibleItemView design)
+        {
+            Kit.Rule(2);
+            Kit.TipRow("Efficiency", EfficiencyText(design), Kit.Text, EfficiencyColour(design) ?? Kit.Text);
+            foreach (var part in design.EfficiencyParts)
+                Kit.TipRow(part.Name, PartText(part), Kit.Muted, part.Factor > 1 ? Kit.Success : Kit.Warning);
+            if (design.EfficiencyParts.Count == 0)
+                Kit.Small("Nothing speeds this line up or slows it down.", Kit.Faint);
+            else if (design.EfficiencyParts.Count > 1)
+                Kit.Small("Each one multiplies the others.", Kit.Faint);
         }
 
         /// <summary>The first sentence of a description without what stands in brackets, cut at a comma or a word when even that is long.</summary>
@@ -309,17 +349,16 @@ namespace Pulsar4X.Client
                 return;
             }
             float width = ImGui.GetContentRegionAvail().X;
-            float left = Math.Max(260, width * 0.46f);
+            // Never narrower than the stepper and its three chips.
+            float left = Math.Max(288, width * 0.46f);
 
             // Left: what it is, and how many.
             ImGui.BeginGroup();
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + left - 10);
             GoodInspectorWindow.Link(design.DesignId, design.Name, entityId, px: 20, width: left - 10);
             if (design.Description.Length > 0)
-                Kit.Wrapped(design.Description, Kit.Muted, Kit.SmallPx);
+                Kit.WrappedFit(design.Description, left - 14, 4, Kit.Muted, Kit.SmallPx);
             if (ZeroGUi.RecipeNote(line, design) is { Length: > 0 } zeroG)
-                Kit.Wrapped(zeroG, line.IsZeroG ? Kit.Violet : Kit.Muted, Kit.SmallPx);
-            ImGui.PopTextWrapPos();
+                Kit.Wrapped(zeroG, line.IsZeroG ? Kit.Violet : Kit.Muted, Kit.SmallPx, left - 14);
             Kit.Eyebrow("How many");
             Kit.Stepper("prod-qty", ref _quantity);
             ImGui.SameLine(0, 10);
@@ -368,20 +407,29 @@ namespace Pulsar4X.Client
             Kit.Rule(10);
             bool blocked = design.OverSlip || design.IsObsolete;
             double days = DesignRate(design) > 0 ? design.IndustryPointsPerUnit * (double)_quantity / DesignRate(design) : double.NaN;
-            string summary = _repeat ? "Repeats until you cancel it" : double.IsFinite(days) ? $"{Days(days)} with nothing ahead of it" : "This line has no rate for it";
+            string summary = _repeat ? "Repeats until you cancel it" : double.IsFinite(days) ? $"{Days(days)} with nothing ahead of it"
+                : design.LinePointsPerDay > 0 ? "This line is at a standstill" : "This line has no rate for it";
             if (anyShort && place.IsColony)
                 summary += place.Industry?.IndustryHeadName is { Length: > 0 } ? " · the industry head will queue what is short"
                     : " · nobody will queue what is short for you";
+            float appraiseW = design.IsShipDesign ? 0 : Kit.Measure("Appraise", Kit.BodyPx).X + 34;
+            string label = Kit.Fit($"Queue {_quantity:N0} × {design.Name}{(_repeat ? ", repeating" : "")}", width - appraiseW - 58, Kit.BodyPx + 1);
+            float buttonW = Kit.Measure(label, Kit.BodyPx + 1).X + 50;
+            float buttonsX = ImGui.GetWindowWidth() - buttonW - appraiseW - (appraiseW > 0 ? 26 : 18);
+
+            string adds = "Adds to the end of " + line.Name + "'s queue";
+            float textW = Math.Max(Kit.Measure(adds, Kit.SmallPx).X, Kit.Measure(summary, Kit.BodyPx).X);
             ImGui.BeginGroup();
-            Kit.Small("Adds to the end of " + line.Name + "'s queue", Kit.Faint);
+            Kit.Small(adds, Kit.Faint);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
-            Kit.Label(summary, anyShort && place.Industry?.IndustryHeadName is not { Length: > 0 } ? Kit.Warning : Kit.Muted);
+            Kit.Wrapped(summary, anyShort && place.Industry?.IndustryHeadName is not { Length: > 0 } ? Kit.Warning : Kit.Muted);
             ImGui.EndGroup();
 
-            string label = $"Queue {_quantity:N0} × {design.Name}{(_repeat ? ", repeating" : "")}";
-            float buttonW = Kit.Measure(label, Kit.BodyPx + 1).X + 50;
-            float appraiseW = design.IsShipDesign ? 0 : Kit.Measure("Appraise", Kit.BodyPx).X + 34;
-            ImGui.SameLine(ImGui.GetWindowWidth() - buttonW - appraiseW - (appraiseW > 0 ? 26 : 18));
+            // The buttons sit beside the text when there is room for both, else on a row of their own.
+            if (ImGui.GetCursorPosX() + textW + 12 <= buttonsX)
+                ImGui.SameLine(buttonsX);
+            else
+                ImGui.SetCursorPosX(buttonsX);
             if (appraiseW > 0)
             {
                 if (Kit.Button("Appraise##prod-appraise", Kit.Tone.Ghost, null, appraiseW, 40))
@@ -402,6 +450,7 @@ namespace Pulsar4X.Client
             }
             JobQueueRefusal.DrawRefusal(ref _queueRefusal);
             Kit.EndCard();
+            _configureH = ImGui.GetItemRectSize().Y;
         }
 
         /// <summary>How well stock covers a need: enough, some but short, or none at all.</summary>

@@ -35,7 +35,7 @@ namespace Pulsar4X.Client
         sealed record Slot(IndustryJobView Job, double Start, double End, bool Waits, bool Repeats);
 
         const string PointsHelp = "Industry points are a line's work per day. Each item needs a set number of them, and its inputs. "
-            + "Power, workers and infrastructure scale the rate shown, so times are estimates.";
+            + "Practice, power, workers and infrastructure change how fast it goes: each item in Add a job shows its efficiency.";
 
         // Selection and form state; the data is read again every frame.
         int? _entityId;
@@ -346,8 +346,8 @@ namespace Pulsar4X.Client
             => line.CurrentRatePerDay > 0 ? line.CurrentRatePerDay
                 : line.Constructibles.Count > 0 ? line.Constructibles.Max(d => d.LinePointsPerDay) : 0;
 
-        /// <summary>Job points a day the line gives the design, its sector and the zero-G bonus included. 0 when it has no rate for it.</summary>
-        static double DesignRate(ConstructibleItemView design) => design.LinePointsPerDay * design.PointFactor;
+        /// <summary>Job points a day the line does for the design at today's efficiency. 0 when it has no rate for it, or is at a standstill.</summary>
+        static double DesignRate(ConstructibleItemView design) => design.LinePointsPerDay * design.Efficiency;
 
         /// <summary>The line's colour and glyph: shipyards violet with a rocket, refineries teal with layers, factories blue.</summary>
         static (Vector4 Colour, Kit.Glyph Glyph) LineLook(ProductionLineView line)

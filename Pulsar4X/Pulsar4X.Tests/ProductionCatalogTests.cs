@@ -102,6 +102,85 @@ public class ProductionCatalogTests
         ProductionPanel.GetInstance().SetActive(false);
     }
 
+    [TestCase(1.05, "+5%")]
+    [TestCase(1.025, "+2.5%")]
+    [TestCase(0.5, "-50%")]
+    public void AnEfficiencyPart_SaysWhatItGainsOrCosts(double factor, string text)
+        => Assert.That(ProductionPanel.PartText(new EfficiencyPart("Practised", factor)), Is.EqualTo(text));
+
+    /// <summary>Pictures of a practised smelter's designs, one that gains and one that loses under the pointer, and one chosen, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawEfficiency()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
+        var (game, faction, colony) = LaunchPanelTests.Start();
+        Assert.That(colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry), Is.True);
+        using var screen = new HeadlessClient(game, faction.Id, height: 1000);
+        FunctionBar.GetInstance().SetActive();
+        var panel = ProductionPanel.GetInstance();
+        void Set(string field, object? value) => typeof(ProductionPanel).GetField(field, HeadlessClient.Any)!.SetValue(panel, value);
+        var line = screen.Client.Galaxy.GetSystem(colony.Manager!.ManagerID)!.GetEntity(colony.Id)!.GetView<IndustryView>()!.ProductionLines
+            .First(l => l.Constructibles.Any(d => d.DesignId == "stainless-steel"));
+        (industry!.ProductionLines[line.Id].Sector, industry.ProductionLines[line.Id].RepeatItemId, industry.ProductionLines[line.Id].RepeatBatches) = ("smelting", "stainless-steel", 4);
+        // Any command on the place sends its new state to the client.
+        screen.Client.SubmitCommandAsync(new SetFarmsPausedCommand(colony.Id, true)).Wait();
+        foreach (var (search, chosen) in new[] { ("Stainless", ""), ("Hydrolox", ""), ("", line.Constructibles[0].DesignId) })
+        {
+            panel.Open(colony.Id, colony.Manager!.ManagerID);
+            Set("_lineId", line.Id);
+            Set("_page", Enum.Parse(typeof(ProductionPanel).GetNestedType("Page", HeadlessClient.Any)!, "Catalog"));
+            Set("_search", search);
+            Set("_designId", chosen.Length > 0 ? chosen : null);
+            ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 900);
+            screen.Client.Update();
+            screen.Frame(4);
+            if (chosen.Length == 0)
+                ImGuiNET.ImGui.GetIO().AddMousePosEvent(260, 340);
+            screen.Frame(25);
+            screen.Save(Path.Combine(folder, $"efficiency-{(chosen.Length > 0 ? "chosen" : search)}.png"));
+        }
+        panel.SetActive(false);
+    }
+
+    /// <summary>Pictures of the chosen design's card (longest description, most inputs, longest name), narrow and wide, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawChosen()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
+        var (game, faction, colony) = LaunchPanelTests.Start();
+        using var screen = new HeadlessClient(game, faction.Id, height: 1000);
+        FunctionBar.GetInstance().SetActive();
+        var panel = ProductionPanel.GetInstance();
+        void Set(string field, object? value) => typeof(ProductionPanel).GetField(field, HeadlessClient.Any)!.SetValue(panel, value);
+        var lines = screen.Client.Galaxy.GetSystem(colony.Manager!.ManagerID)!.GetEntity(colony.Id)!.GetView<IndustryView>()!.ProductionLines;
+        foreach (bool wide in new[] { false, true })
+        foreach (var line in lines.Where(l => l.Constructibles.Count > 0))
+        {
+            DockLayout.Wide = wide;
+            var picks = new[] { line.Constructibles.MaxBy(d => d.Description.Length)!, line.Constructibles.MaxBy(d => d.Costs.Count)!, line.Constructibles.MaxBy(d => d.Name.Length)! };
+            for (int n = 0; n < picks.Length; n++)
+            {
+                panel.Open(colony.Id, colony.Manager!.ManagerID);
+                Set("_lineId", line.Id);
+                Set("_page", Enum.Parse(typeof(ProductionPanel).GetNestedType("Page", HeadlessClient.Any)!, "Catalog"));
+                Set("_search", "");
+                Set("_designId", picks[n].DesignId);
+                Set("_quantity", n == 2 ? 25 : 1);
+                Set("_repeat", n == 2);
+                ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 990);
+                screen.Frame(4);
+                // The first of each is shown with its cut description under the pointer.
+                if (n == 0)
+                    ImGuiNET.ImGui.GetIO().AddMousePosEvent(260, 700);
+                screen.Frame(25);
+                screen.Save(Path.Combine(folder, $"chosen-{(wide ? "wide" : "narrow")}-{line.Name.Replace(' ', '-')}-{n}.png"));
+            }
+        }
+        DockLayout.Wide = false;
+        Set("_repeat", false);
+        panel.SetActive(false);
+    }
+
     /// <summary>Pictures of a shipyard's card, idle, short of inputs and in a wide panel, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
     [Test, Explicit, Category("Slow")]
     public void DrawYard()

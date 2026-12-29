@@ -109,6 +109,57 @@ public class IndustryFollowUpsTests
         Assert.That(line.RepeatItemId, Is.EqualTo("stainless-steel"), "a day's work keeps the practice");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheEfficiencyShown_IsWhatTheLineDoesInADay(bool shortOfHands)
+    {
+        _changed = true;
+        var earth = PlayerOn("Earth");
+        var info = Info(earth);
+        var industry = earth.Blob<IndustryAbilityDB>();
+        var refining = CoreRoles.Id(earth, CoreIdKind.IndustryType, CoreIds.Refining);
+        var (lineId, line) = industry.ProductionLines.First(kv => kv.Value.IndustryTypeRates.ContainsKey(refining) && string.IsNullOrEmpty(kv.Value.Sector));
+        foreach (var other in industry.ProductionLines.Values)
+            other.Jobs.Clear();
+        if (shortOfHands)
+        {
+            Workforce.Recalc(earth);
+            earth.Blob<ColonyWorkforceDB>().TierStaffing[StaffTier.Industry] = 0.6;
+        }
+
+        int tried = 0;
+        foreach (var (sector, practised) in new[] { ("", 0), ("", RepeatEfficiency.MaxBatches), (Sectors.Smelting, 0) })
+        {
+            line.Sector = sector;
+            line.RepeatItemId = practised > 0 ? "stainless-steel" : null;
+            line.RepeatBatches = practised;
+            var items = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(earth, _player.Id).GetView<IndustryView>()!
+                .ProductionLines.First(l => l.Id == lineId).Constructibles;
+            foreach (var item in items.Where(i => i.IsMaterial && i.IndustryPointsPerUnit > 0))
+            {
+                double shown = item.LinePointsPerDay * item.Efficiency;
+                Assert.That(item.EfficiencyParts.Aggregate(1.0, (t, p) => t * p.Factor), Is.EqualTo(item.Efficiency).Within(1e-9));
+                // Only what has its inputs here for a whole day: a wait is not the line's rate.
+                double units = shown / item.IndustryPointsPerUnit + 2;
+                if (item.Costs.Count == 0 || item.Costs.Any(c => c.Available < c.PerUnit * units))
+                    continue;
+                line.Jobs.Clear();
+                (line.RepeatItemId, line.RepeatBatches, line.PointCredit) = (practised > 0 ? "stainless-steel" : null, practised, 0);
+                var job = new IndustryJob(info, item.DesignId);
+                job.InitialiseJob(30_000, false);
+                line.Jobs.Add(job);
+                IndustryTools.ConstructStuff(earth);
+                if (job.WaitReason is { Length: > 0 })
+                    continue;
+                double done = job.NumberCompleted * (double)job.ProductionPointsCost + (job.ProductionPointsCost - job.ProductionPointsLeft);
+                TestContext.Out.WriteLine($"{item.Name}: {item.Efficiency:P1} ({string.Join(", ", item.EfficiencyParts.Select(p => $"{p.Name} {p.Factor:0.###}"))}), shown {shown:0.#}, done {done}");
+                Assert.That(done, Is.EqualTo(shown).Within(Math.Max(3, shown * 0.02)), item.Name);
+                tried++;
+            }
+        }
+        Assert.That(tried, Is.GreaterThan(3));
+    }
+
     // ---- bottleneck text (plan v1 item 6) ----
 
     /// <summary>Takes a good out of every colony's stock and every market book, so only what a test adds is a source.</summary>

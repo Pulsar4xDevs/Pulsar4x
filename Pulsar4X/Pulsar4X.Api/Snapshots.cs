@@ -3129,6 +3129,9 @@ public static class ZeroGRecipes
     public const string Bonus = "bonus";
 }
 
+/// <summary>One thing that speeds a line up or slows it down for a design, by name, and its factor (1.05 is 5% faster).</summary>
+public sealed record EfficiencyPart(string Name, double Factor);
+
 /// <summary>Something a production line can build, with per-unit costs and current local availability
 /// so the client can preview a job without engine math.</summary>
 public sealed record ConstructibleItemView(
@@ -3151,6 +3154,15 @@ public sealed record ConstructibleItemView(
     /// Job points one of those points does for this design: the line's sector (1.5 for its own, 0.5 for others) times the zero-G bonus.
     /// </summary>
     public double PointFactor { get; init; } = 1;
+
+    /// <summary>
+    /// Job points the line does for this design today for each point it is rated for: <see cref="LinePointsPerDay"/> times this is
+    /// the true rate. <see cref="PointFactor"/>, practice, power, staffing, infrastructure and the people's needs are all in it.
+    /// </summary>
+    public double Efficiency { get; init; } = 1;
+
+    /// <summary>What <see cref="Efficiency"/> is the product of. Empty when nothing speeds the line up or slows it down.</summary>
+    public IReadOnlyList<EfficiencyPart> EfficiencyParts { get; init; } = Array.Empty<EfficiencyPart>();
 
     /// <summary>What zero-G does for the recipe (<see cref="ZeroGRecipes"/>). Empty for ground work and for anything not a recipe.</summary>
     public string ZeroG { get; init; } = "";
