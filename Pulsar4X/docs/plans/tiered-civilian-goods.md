@@ -18,7 +18,7 @@ We give food, consumer goods, luxury goods and medical supplies tiers. Each high
 
 ### Tiers are ordinary goods
 
-Each tier is an ordinary processed material with an optional `CivilianTier` entry: the need it serves (`food`, `consumer-goods`, `medical-supplies`, `luxury-goods`), its tier and its happiness multiplier. The existing goods are tier 1 and stay unchanged. All new recipes run on the factory's `manufacturing` line, so the player queues them like any other good.
+Each tier is an ordinary processed material with an optional `CivilianTier` entry: the need it serves (`food`, `consumer-goods`, `medical-supplies`, `luxury-goods`), its tier and its happiness multiplier. The existing goods are tier 1 and stay unchanged. Consumer, luxury and medical tiers run on the factory's `manufacturing` line. Combined food runs only in a Food Works.
 
 ### Recipes
 
@@ -51,6 +51,10 @@ We add four specialised farms, built on the Farm and Hydroponics Hall templates.
 | Lab Farm | Lab Protein | 1x anywhere | 2 kWh/kg |
 
 All farms share the colony's food cap, which counts every kind and tier of food. Researching Diversified Farming gives the player a stock design of each farm.
+
+### Food Works
+
+Combining food needs a Food Works, a site-built facility with its own `food-processing` line: 100 points a day at the standard size, enough for 20,000 kg of combined food a day. Factories cannot make combined food. Researching Food Processing gives the player a stock design.
 
 ### Cost per kilogram
 
@@ -100,7 +104,7 @@ To keep the names apart from the blend grades (Fresh, Gourmet; Fine, Rare), the 
 | Tech | Parent | Levels | Cost (RP) | Unlocks |
 |---|---|---|---|---|
 | Diversified Farming | Agronomy 1 | 1 | 1,000 | the four specialised farms and their foods |
-| Food Processing | Agronomy 1 | 2 | 1,000 / 2,000 | Prepared Meals; Banquet Cuisine |
+| Food Processing | Diversified Farming 1 | 2 | 1,000 / 2,000 | Food Works and Prepared Meals; Banquet Cuisine |
 | Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods |
 | Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Artisan Luxuries; Exquisite Luxuries |
 | Diagnostic Medicine | Life Sciences 1 | 1 | 1,500 | Advanced Medical Supplies, Regenerative Therapy |

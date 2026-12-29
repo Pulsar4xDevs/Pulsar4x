@@ -43,7 +43,7 @@ namespace Pulsar4X.Colonies
         public const string Field = "field", Hydroponic = "hydroponic", Fish = "fish", Lab = "lab";
         public const string CropsId = "field-crops", GreensId = "hydroponic-greens", FishId = "fish", ProteinId = "lab-protein";
         /// <summary>Facilities whose stock design the player gets on researching them.</summary>
-        public static readonly HashSet<string> GrantedTemplates = new(StringComparer.Ordinal) { "field-farm", "fish-farm", "hydroponic-farm", "lab-farm" };
+        public static readonly HashSet<string> GrantedTemplates = new(StringComparer.Ordinal) { "field-farm", "fish-farm", "hydroponic-farm", "lab-farm", "food-works" };
         public const double Suited = 1.5, Unsuited = 0.5;
 
         /// <summary>True for a food that only its farm grows.</summary>

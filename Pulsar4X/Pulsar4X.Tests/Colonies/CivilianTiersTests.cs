@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.DataStructures;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Components;
 using Pulsar4X.Engine.Factories;
 using Pulsar4X.Extensions;
@@ -175,18 +178,23 @@ public class CivilianTiersTests
         if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
+        Install("food-works");
         var factory = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("manufacturing"));
+        var works = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("food-processing"));
         var processor = new IndustryProcessor();
         foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).Where(g => !FarmKinds.IsGrown(g)).OrderBy(g => g.CivilianTier!.Tier))
         {
-            Assert.That(IndustryTools.LineAccepts(factory, good), Is.True, good.UniqueID);
+            var line = CivilianTiers.IsFood(good) ? works : factory;
+            Assert.That(IndustryTools.LineAccepts(line, good), Is.True, good.UniqueID);
+            if (line == works)
+                Assert.That(IndustryTools.LineAccepts(factory, good), Is.False, "only a Food Works combines food");
             foreach (var (input, amount) in good.ResourceCosts)
                 if (Stock(input) < amount)
                     SetStock(input, amount);
             long before = Stock(good.UniqueID);
             var job = new IndustryJob(_info, good.UniqueID);
             job.InitialiseJob(1, false);
-            factory.Jobs.Add(job);
+            line.Jobs.Add(job);
             for (int day = 0; day < 10 && job.NumberCompleted < 1; day++)
             {
                 ColonyPowerProcessor.Recalc(_earth);
@@ -233,6 +241,7 @@ public class CivilianTiersTests
         var industry = _earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
+        Install("food-works");
         var line = industry.ProductionLines.Values.First(l => IndustryTools.LineAccepts(l, _info.IndustryDesigns["prepared-meals"]));
         var job = new IndustryJob(_info, "prepared-meals");
         job.InitialiseJob(1, false);
@@ -255,6 +264,70 @@ public class CivilianTiersTests
         var parts = ColonyNeeds.Breakdown(_earth, Db).ToDictionary(p => p.Label, p => p.Delta);
         Assert.That(parts["Food variety"], Is.EqualTo(Math.Round(Pulsar4X.Api.BlendMath.VarietyBonus(kept), 1)));
         Assert.That(parts["Food quality"], Is.EqualTo(2.5));
+    }
+
+    [Test]
+    public void TheWholeFoodChain_IsPlayable()
+    {
+        var data = _info.Data;
+        data.IncrementTechLevel("tech-life-sciences");
+        data.IncrementTechLevel("tech-agronomy");
+        var researcher = new ResearcherDB(null!)
+        {
+            PointsPerDay = new ModifiableValue<int>(100_000),
+            CostPerDay = new ModifiableValue<decimal>(0),
+        };
+        var lab = Entity.Create(_info.OwningEntity!.Id);
+        _earth.Manager!.AddEntity(lab, new List<BaseDataBlob> { researcher });
+        foreach (var id in new[] { "tech-diversified-farming", "tech-food-processing", "tech-food-processing" })
+        {
+            researcher.TechQueue.Enqueue(id);
+            new ResearchProcessor().DoResearch(lab);
+        }
+        Assert.That(data.Techs["tech-food-processing"].Level, Is.EqualTo(2));
+
+        var site = _earth.Blob<LocalConstructionDB>();
+        site.BuildQueue.Clear();
+        var industry = _earth.Blob<IndustryAbilityDB>();
+        foreach (var template in FarmKinds.GrantedTemplates.OrderBy(x => x))
+        {
+            var design = _info.ComponentDesigns.Values.Single(d => d.TemplateID == template);
+            foreach (var (id, units) in design.ResourceCosts)
+                _storage.AddCargoByUnit(Good(id), units * 2);
+            int before = industry.ProductionLines.Count;
+            site.BuildQueue.Enqueue(new LocalConstructionJob(design));
+            for (int day = 0; day < 400 && industry.ProductionLines.Count == before; day++)
+            {
+                ColonyPowerProcessor.Recalc(_earth);
+                new LocalConstructionProcessor().ProcessEntity(_earth, 86400);
+            }
+            Assert.That(industry.ProductionLines.Count, Is.EqualTo(before + 1), template + " was built");
+        }
+
+        SetStock(ColonyNeeds.FoodId, 0);
+        SetStock(ColonyNeeds.WaterId, 2_000_000);
+        ColonyNeeds.FarmDays(_earth, 5);
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+        var works = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey("food-processing"));
+        var translator = new CommandTranslator(_game);
+        foreach (var id in new[] { "prepared-meals", "banquet-cuisine" })
+        {
+            var result = translator.Translate(_info.OwningEntity!, _earth, new QueueIndustryJobCommand(_earth.Id, works.Key, id, 2, false, false));
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            for (int day = 0; day < 10 && Stock(id) == 0; day++)
+            {
+                ColonyPowerProcessor.Recalc(_earth);
+                new IndustryProcessor().ProcessEntity(_earth, 0);
+            }
+            Assert.That(Stock(id), Is.GreaterThan(0), id);
+        }
+        Assert.That(BlendMath.DistinctTypes(Blends.Of(_storage, Good("banquet-cuisine"))), Is.EqualTo(4));
+
+        RunDays(31);
+        var labels = ColonyNeeds.Breakdown(_earth, Db).Select(p => p.Label).ToList();
+        Assert.That(labels, Does.Contain("Food quality"));
+        Assert.That(labels, Does.Contain("Food variety"));
     }
 
     [Test]

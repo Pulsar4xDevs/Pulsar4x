@@ -18,7 +18,8 @@
           "hydroponic-farm",
           "hydroponic-greens",
           "lab-farm",
-          "lab-protein"
+          "lab-protein",
+          "tech-food-processing"
         ]
       }
     }
@@ -28,13 +29,15 @@
     "Payload": {
       "UniqueID": "tech-food-processing",
       "Name": "Food Processing",
-      "Description": "How many kinds of food a kitchen can combine. Level 1 opens Prepared Meals; level 2 opens Banquet Cuisine. Needs Agronomy.",
+      "Description": "How many kinds of food a kitchen can combine. Level 1 opens the Food Works and Prepared Meals; level 2 opens Banquet Cuisine. Needs Diversified Farming.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 2,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
+          "food-works",
+          "food-processing",
           "prepared-meals"
         ],
         "2": [

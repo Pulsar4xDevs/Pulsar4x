@@ -143,8 +143,7 @@
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 500,
-      "IndustryTypeID": "manufacturing",
-      "Sector": "bio",
+      "IndustryTypeID": "food-processing",
       "WealthCost": 0,
       "OutputAmount": 1000,
       "Blend": {
@@ -177,8 +176,7 @@
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 500,
-      "IndustryTypeID": "manufacturing",
-      "Sector": "bio",
+      "IndustryTypeID": "food-processing",
       "WealthCost": 0,
       "OutputAmount": 1000,
       "Blend": {
