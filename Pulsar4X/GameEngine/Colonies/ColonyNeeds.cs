@@ -534,8 +534,11 @@ namespace Pulsar4X.Colonies
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
             // Food variety (slice 3): a colony that eats from its stores gains up to +6 for a varied pantry, with diminishing returns.
-            if (Math.Round(BlendMath.VarietyBonus(DietOf(colony, db)), 1) is double variety && variety >= 0.5)
+            var diet = DietOf(colony, db);
+            if (Math.Round(BlendMath.VarietyBonus(diet), 1) is double variety && variety >= 0.5)
                 parts.Add(("Food variety", variety));
+            if (Math.Round(CivilianTiers.MonotonyPenalty(People(colony), BlendMath.EffectiveTypes(diet)), 1) is double dull && dull <= -0.5)
+                parts.Add(("Dull diet", dull));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
                 && game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)

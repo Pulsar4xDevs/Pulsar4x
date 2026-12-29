@@ -331,6 +331,21 @@ public class CivilianTiersTests
     }
 
     [Test]
+    public void ADullDiet_CostsMoreInALargeColony_AndLessWithVariety()
+    {
+        Assert.That(CivilianTiers.MonotonyPenalty(8_000, 1), Is.Zero);
+        Assert.That(CivilianTiers.MonotonyPenalty(100_000, 1), Is.EqualTo(-2.5).Within(1e-9));
+        Assert.That(CivilianTiers.MonotonyPenalty(1_000_000, 1), Is.EqualTo(-5).Within(1e-9));
+        Assert.That(CivilianTiers.MonotonyPenalty(1_000_000, 2), Is.EqualTo(-2.5).Within(1e-9));
+        Assert.That(CivilianTiers.MonotonyPenalty(1_000_000, 3), Is.Zero);
+        var bloc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.Blob<Pulsar4X.Names.NameDB>().DefaultName == "Euro Consortium");
+        var db = bloc.Blob<ColonyNeedsDB>();
+        db.Diet = new Dictionary<string, double> { ["Staple Rations"] = 1 };
+        Assert.That(ColonyNeeds.Breakdown(bloc, db).Single(p => p.Label == "Dull diet").Delta, Is.EqualTo(-5));
+    }
+
+    [Test]
     public void TierTwo_AddsTwoAndAHalfPoints_ToTheBreakdown()
     {
         ResearchAll();

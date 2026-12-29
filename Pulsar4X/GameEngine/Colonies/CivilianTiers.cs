@@ -145,6 +145,22 @@ namespace Pulsar4X.Colonies
             return BlendMath.Normalise(mix);
         }
 
+        public const double MonotonyMax = 5;
+        public const double MonotonyFrom = 10_000, MonotonyFull = 1_000_000, MonotonyGoneAt = 3;
+
+        /// <summary>
+        /// Satisfaction lost to a dull diet: up to 5 points, growing with the log of the population from 10,000 to
+        /// 1,000,000 people and fading as the effective number of food types goes from 1 to 3.
+        /// </summary>
+        public static double MonotonyPenalty(long people, double effectiveTypes)
+        {
+            if (people <= MonotonyFrom || effectiveTypes <= 0)
+                return 0;
+            double size = Math.Clamp(Math.Log(people / MonotonyFrom) / Math.Log(MonotonyFull / MonotonyFrom), 0, 1);
+            double dull = Math.Clamp(1 - (effectiveTypes - 1) / (MonotonyGoneAt - 1), 0, 1);
+            return -MonotonyMax * size * dull;
+        }
+
         /// <summary>True for a tiered or farm food.</summary>
         public static bool IsFood(ICargoable? cargo) => cargo is ProcessedMaterial { CivilianTier.Need: ColonyNeeds.FoodId };
 

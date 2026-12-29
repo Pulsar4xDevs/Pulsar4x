@@ -1,12 +1,12 @@
 # Tiered civilian goods
 
-Status: first slice built, 30 Dec 2026 (tests: `CivilianTiersTests`). A trial on its own branch.
+Status: second pass built, 30 Dec 2026 (tests: `CivilianTiersTests`). A trial on its own branch.
 
 ## What we want
 
 We give food, consumer goods, luxury goods and medical supplies tiers. Each higher tier takes one unit of the tier below and one unit of something else, and makes two units of the new tier, so the total mass stays the same. Better tiers make people happier. For food, consumer goods and luxury goods, one research line per category sets how many steps we can combine. Medical supplies instead climb through separate, named medical techs and use produced parts.
 
-## What the game has today
+## What the game had before
 
 - `ColonyNeeds` feeds people 0.5 kg of food a day and draws consumer goods, medical supplies and luxury goods once a month.
 - Satisfaction is a 0-100 target built from points (`ColonyNeeds.Breakdown`): base 50, each of the three goods +10 when met, food short -20. Food itself has no positive line.
@@ -33,9 +33,9 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 | Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 | 50 | 270 |
 | Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 100 | 500 |
 
-Combined food is made from the four farm foods below. Consumer and luxury goods combine with existing materials that every start already has, so their batches keep the mass but add to the stock of that category.
+Combined food is made from the four farm foods below. Consumer and luxury goods combine with existing materials, so their batches keep the mass but add to the stock of that category.
 
-A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard factory has 100 manufacturing points a day), so food batches are large and cheap: 5 points per 1,000 kg.
+A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard Food Works has 100 points a day), so food batches are large and cheap: 5 points per 1,000 kg.
 
 The top consumer and luxury tiers take zero-G goods. Their techs do not open those: the player also researches Orbital Industry (4,000 RP, after Industrial Base) for Zero-G Alloy and the Zero-G Module, and Zero-G Crystal Growth (3,000 RP, after Orbital Industry) for Zero-G Crystal. Both goods are made on a zero-G line in orbit.
 
@@ -63,8 +63,8 @@ Each tier costs more per kilogram than the one below, counting the inputs' own c
 | Good | Industry points | kWh |
 |---|---|---|
 | Food | 1.000 | 1.2 |
-| Prepared Meals | 1.007 | 2.2 |
-| Gourmet Cuisine | 1.036 | 2.9 |
+| Prepared Meals | 1.005 | 1.4 |
+| Banquet Cuisine | 1.008 | 2.2 |
 | Consumer Goods | 2.7 | 12.6 |
 | Quality Goods | 4.2 | 19.3 |
 | Premium Goods | 5.1 | 32.3 |
@@ -81,7 +81,7 @@ We keep the 0-100 scale and make room for the tiers by lowering the basic bonuse
 
 ### Bonus
 
-We read x1.25 as a multiplier on a category's 10 satisfaction points. Food has no positive line, so we give it the same notional 10 points.
+We read x1.25 as a multiplier on a fixed 10 satisfaction points for each category.
 
 - Tier 1: x1.00, +0
 - Tier 2: x1.25, +2.5
@@ -99,6 +99,21 @@ Tiers sit beside the food variety bonus. Each farm food carries a tag of its ori
 
 To keep the names apart from the blend grades (Fresh, Gourmet; Fine, Rare), the top food tier is Banquet Cuisine and the luxury tiers are Artisan Luxuries and Exquisite Luxuries.
 
+### Dull diet
+
+A large colony tires of one food. The penalty is -5 x size x dullness. Size grows with the log of the population, from 0 at 10,000 people to 1 at 1,000,000. Dullness is 1 with one food type and falls to 0 at three effective types. It shows as "Dull diet" from -0.5.
+
+### Worked example
+
+A colony of 100,000 people eats only Prepared Meals made from its own Field Crops and Fish, two balanced types.
+
+- Food quality: +2.5
+- Food variety: 6 x (1 - exp(-1 / 1.5)) = +2.9
+- Dull diet: -5 x 0.5 x 0.5 = -1.3
+- Food in all: +4.1
+
+With Banquet Cuisine from four balanced kinds, the same colony gets +4.4 quality, +5.2 variety and no dull diet: +9.6.
+
 ### Research
 
 | Tech | Parent | Levels | Cost (RP) | Unlocks |
@@ -110,7 +125,7 @@ To keep the names apart from the blend grades (Fresh, Gourmet; Fine, Rare), the 
 | Diagnostic Medicine | Life Sciences 1 | 1 | 1,500 | Advanced Medical Supplies, Regenerative Therapy |
 | Regenerative Therapy | Diagnostic Medicine 1 | 1 | 3,000 | Regenerative Medicine |
 
-The five techs add 15,000 RP in all (8,000 RP for their first levels). Counted from the root, the whole food line costs 4,500 RP, consumer 3,500, luxury 5,000 and medical 5,000.
+The six techs add 16,000 RP in all (9,000 RP for their first levels). Counted from the root, the whole food line costs 5,500 RP, consumer 3,500, luxury 5,000 and medical 5,000.
 
 ### Scenarios and NPCs
 
@@ -118,7 +133,8 @@ We change no scenario. The new goods start locked, so every scenario starts and 
 
 ## What we built
 
-- `TemplateFiles/civilianGoods.json` holds the ten goods and `TemplateFiles/techs-civilian.json` the five techs; `techs.json` only links them to their parents.
+- `TemplateFiles/civilianGoods.json` holds the twelve goods, `TemplateFiles/civilianFacilities.json` the farms, the Food Works and their stock designs, and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
+- `FarmKinds` shares the farms' growth over their kinds.
 - `CivilianTiers` draws a need best tier first. `ColonyNeedsDB` keeps last month's bonus for each need.
 - The satisfaction breakdown shows "Food quality", "Consumer goods quality", "Medical supplies quality" and "Luxury goods quality".
 - The colony's needs view, the Colony Needs cargo filter, the good inspector and the industry map know the tiered goods.
@@ -128,20 +144,19 @@ We change no scenario. The new goods start locked, so every scenario starts and 
 - Three tiers per category, counting the existing good as tier 1.
 - Specialised farms grow their own foods; the plain Farm and Hydroponics Hall keep growing Food.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
-- Days of stock count every tier; the farms' food cap still counts plain Food only.
-- The player queues each tier and each companion food by hand, or with a stock rule's Make target.
+- Days of stock and the farms' food cap count every kind and tier of food.
+- The player queues each tier by hand, or with a stock rule's Make target.
 - Scrap from tiered consumer and luxury goods is reckoned as the plain good's.
 
 ## Left out
 
 - Food traded from another faction as a required input: a recipe cannot ask for a blend's origin yet.
 - NPC production and trade of tiered goods. The NPC AI's food days and soldiers' rations still count plain Food only.
-- Blends on the tiered goods. Food variety reads the plain Food pile, so a colony that has turned all its plain Food into tiers loses that bonus.
+- Blends on the consumer, luxury and medical tiers.
+- The blended market's food panel still shows only the plain Food pile.
 
 ## Open questions
 
-1. A well-supplied colony already sits near 85 of 100, so the tier bonuses (up to +17.5 together) soon hit the cap. Should we lower the base or raise the cap?
-2. Should consumer and luxury goods also combine with companion goods of their own category, so their quantity stays flat as food's does?
-3. Should tiered food keep the variety of the food it was made from, or should tiers replace the variety bonus?
-4. Should medical tiers also improve growth and shortage deaths, beyond satisfaction?
-5. Should food tiers be made on the farms or in a kitchen building of their own instead of the factory?
+1. Should the plain Farm and the Hydroponics Hall become the field and hydroponic farms themselves, rather than sitting beside new ones?
+2. Should a basic colony still reach the +5 % output bonus above 80 satisfaction, which now needs tiers or variety?
+3. Should medical tiers also improve growth and shortage deaths, beyond satisfaction?
