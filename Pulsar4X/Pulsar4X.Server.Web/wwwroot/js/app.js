@@ -101,6 +101,7 @@ function newEmpireForm(offer) {
   $('new-closed').hidden = !offer || offer.Allowed;
   if (!offer) return;
   $('new-title').textContent = 'Start a new empire';
+  $('new-name-label').textContent = 'Empire name';
   $('new-where').textContent = SPAWN_TEXT[offer.Spawn] || SPAWN_TEXT.Fresh;
   $('new-closed').textContent = offer.Allowed ? '' : `New empires: ${offer.Reason}`;
   $('new-species').replaceChildren(...offer.Species.map(s => h('option', { value: s.Id }, s.Name)));

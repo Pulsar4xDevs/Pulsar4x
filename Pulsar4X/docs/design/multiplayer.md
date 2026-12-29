@@ -237,6 +237,8 @@ players join a fair distance from those already there.
   and surface gravity (`SystemBodyFactory.MakeHomeworld`). Without that the start colony starved within 60 days: its infrastructure
   works only near Earth's gravity, and without it the water works stand still.
 - Nobody is told of a newcomer, and the newcomer knows only its own system. At most 16 human factions (`--max-players`).
+- A game can also let joining players found their own empire, with a species and the scenario's start, and run with a host who plays
+  none: see [host-only-new-empires.md](host-only-new-empires.md).
 
 ### Not there yet
 
