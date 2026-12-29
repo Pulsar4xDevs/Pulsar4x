@@ -49,6 +49,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     readonly Dictionary<int, int> _landings = new(), _carriers = new(), _flotillas = new();
     readonly Dictionary<int, Vector2> _typed = new();
     readonly GroundAirbases _airbases = new();
+    readonly MarchForecasts _marches = new();
 
     internal static GroundForcesWindow GetInstance()
     {
@@ -510,6 +511,9 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (Kit.Segmented("posture" + army.Id, ref posture, _postures))
             Order(client, new SetArmyPostureCommand(army.Id, (GroundPosture)posture));
         Kit.Tip(PostureTip);
+        // The place picked for it, or -1 for one that cannot be sent anywhere now.
+        int goal = -1;
+        GroundMarchForecast? march = null;
         if (army.BattleId >= 0)
         {
             Kit.SameLineIfFits(140, 12);
@@ -525,10 +529,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         else if (forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList() is { Count: > 0 } places)
         {
             Kit.SameLineIfFits(290, 12);
-            int goal = Pick("##goal", places, _goals.GetValueOrDefault(army.Id, -1), 180);
+            goal = Pick("##goal", places, _goals.GetValueOrDefault(army.Id, -1), 180);
             _goals[army.Id] = goal;
+            march = _marches.Get(client, army, goal);
             ImGui.SameLine();
-            if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
+            if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: march is not { Refusal.Length: > 0 }))
                 Order(client, new MarchArmyCommand(army.Id, goal));
             Kit.Tip(army.Aboard ? "Its flotilla takes it there, or to the shore from which it can march there."
                 : $"It goes there by land. Where only the sea leads there, a free flotilla with room for it fetches it at the shore, takes it across and is free again there{SeaNeeds(army)}. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
@@ -540,6 +545,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
                 Order(client, new DisbandArmyCommand(army.Id));
             Kit.Tip("Disband this army and return its surviving soldiers to its home colony population.");
         }
+        if (goal >= 0)
+            MarchForecasts.Draw(march);
         if (army.Aboard)
         {
             if (Kit.Button("Disembark", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: army.NoLanding.Length == 0))

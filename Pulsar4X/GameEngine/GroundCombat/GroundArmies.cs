@@ -117,13 +117,16 @@ public static class GroundArmies
             SeaTransports.GivesUp(entity, at);
             return null;
         }
-        return GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game)) switch
-        {
-            RouteOver.Water => "No way over water leads there.",
-            RouteOver.LandAndWater => "No way over land or water leads there.",
-            _ => SeaTransports.Cross(entity, to, at),
-        };
+        return NoWay(GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game))) ?? SeaTransports.Cross(entity, to, at);
     }
+
+    /// <summary>Why an army that finds no way by itself cannot go; null for one that goes over land, which a flotilla may take there.</summary>
+    internal static string? NoWay(RouteOver over) => over switch
+    {
+        RouteOver.Water => "No way over water leads there.",
+        RouteOver.LandAndWater => "No way over land or water leads there.",
+        _ => null,
+    };
 
     /// <summary>Sends an army there by itself: over land, or over water when all of it floats. False when that is not possible.</summary>
     internal static bool March(Entity entity, RoutePoint to, DateTime at)

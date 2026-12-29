@@ -54,6 +54,9 @@ public interface IGameClient
     /// <summary>This faction's armies and ground battles (see <see cref="IGameServer.GetGroundForces"/>).</summary>
     GroundForcesView GetGroundForces();
 
+    /// <summary>What an army's march to a colony would come to (see <see cref="IGameServer.PreviewMarch"/>). Call it off the frame.</summary>
+    GroundMarchForecast PreviewMarch(int armyId, int colonyId);
+
     /// <summary>What a ground unit put together like this would be (see <see cref="IGameServer.PreviewGroundDesign"/>).</summary>
     GroundDesignStats PreviewGroundDesign(GroundDesignSpec design);
 

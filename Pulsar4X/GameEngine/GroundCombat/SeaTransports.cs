@@ -126,7 +126,7 @@ public static class SeaTransports
         return TimeSpan.FromMinutes(Math.Ceiling(Math.Min(hours, rules.MostBoardingHours) * 60 - 1e-6));
     }
 
-    static TimeSpan BoardingTime(ArmyDB army, ArmyDB flotilla, Game game)
+    internal static TimeSpan BoardingTime(ArmyDB army, ArmyDB flotilla, Game game)
         => BoardingTime(NeedsOf(army.Groups, game.StartingGameData), VesselsOf(flotilla.Groups, game.StartingGameData), GroundArmies.RulesOf(game));
 
     /// <summary>The vessels that can move and have seats or a deck.</summary>
@@ -200,7 +200,30 @@ public static class SeaTransports
     /// <param name="without">A flotilla that does not count.</param>
     internal static string? Cross(Entity entity, RoutePoint to, DateTime at, Entity? without = null)
     {
-        const string noLand = "No way over land leads there, and ";
+        var (refusal, flotilla, way) = Across(entity, to, at, without);
+        if (refusal != null)
+            return refusal;
+        var army = entity.Need<ArmyDB>();
+        if (way!.Approach.Count == 0)
+            army.Crossing = army.Crossing! with { Sea = way.Sea, Ashore = way.Ashore };
+        // One that still musters asks again when it is ready.
+        else if (army.ReadyAt != null)
+            army.GoesOnTo = to;
+        else
+            Book(entity, flotilla!, way, at);
+        return null;
+    }
+
+    /// <summary>What every refusal of <see cref="Across"/> begins with.</summary>
+    internal const string NoLand = "No way over land leads there, and ";
+
+    /// <summary>
+    /// The best flotilla there is to take an army over the sea, and the way; or why there is none. Changes nothing. The way has no approach for an army that is going
+    /// aboard that flotilla already, and has another goal now: it goes on with that.
+    /// </summary>
+    internal static (string? Refusal, Entity? Flotilla, SeaWay? Way) Across(Entity entity, RoutePoint to, DateTime at, Entity? without = null)
+    {
+        static (string?, Entity?, SeaWay?) No(string why) => (NoLand + why, null, null);
         var game = entity.Manager.Game;
         var data = game.StartingGameData;
         var rules = GroundArmies.RulesOf(game);
@@ -210,37 +233,26 @@ public static class SeaTransports
         var needs = NeedsOf(army.Groups, data);
         var all = FlotillasFor(entity).Where(f => f.Entity != without).ToList();
         if (all.Count == 0)
-            return noLand + $"you have no sea transports on {NameOf(body)}. Raise a Transport flotilla first. The army needs {Words(needs)}.";
+            return No($"you have no sea transports on {NameOf(body)}. Raise a Transport flotilla first. The army needs {Words(needs)}.");
         var free = all.Where(f => IsIdle(f.Army) || f.Entity.Id == army.Crossing?.FlotillaId).ToList();
         if (free.Count == 0)
-            return noLand + $"all your sea transports on {NameOf(body)} are busy. Wait until one is free, or raise another Transport flotilla. The army needs {Words(needs)}.";
+            return No($"all your sea transports on {NameOf(body)} are busy. Wait until one is free, or raise another Transport flotilla. The army needs {Words(needs)}.");
         var fit = free.Where(f => f.Room.Holds(needs)).ToList();
         if (fit.Count == 0)
         {
             var most = free.OrderByDescending(f => f.Room.DeckKg).ThenByDescending(f => f.Room.Seats).First();
-            return noLand + $"no free flotilla has room for the army. It needs {Words(needs)}; {NameOf(most.Entity)} has {Words(most.Room)}. Raise a larger flotilla, or divide the army.";
+            return No($"no free flotilla has room for the army. It needs {Words(needs)}; {NameOf(most.Entity)} has {Words(most.Room)}. Raise a larger flotilla, or divide the army.");
         }
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules);
         double pace = GroundTransports.KmPerDay(army.Groups, data, rules);
         // One that is going aboard already, and now has another goal, goes on with that.
         if (army.Crossing is { Done: not null } boards && fit.FirstOrDefault(f => f.Entity.Id == boards.FlotillaId) is { Entity: not null } same
             && SeaRoutes.Find(grid, null, PlaceOf(same.Entity, at), RouteOver.Water, to, pace, GroundTransports.KmPerDay(same.Army.Groups, data, rules)) is { } on)
-        {
-            army.Crossing = boards with { Sea = on.Sea, Ashore = on.Ashore };
-            return null;
-        }
+            return (null, same.Entity, on);
         foreach (var (flotilla, its, _) in fit.OrderByDescending(f => f.Entity.Id == army.Crossing?.FlotillaId).ThenBy(f => grid.Km(PlaceOf(f.Entity, at), place)).ThenBy(f => f.Entity.Id))
-        {
-            if (SeaRoutes.Find(grid, place, PlaceOf(flotilla, at), GroundTransports.GoesOver(its.Groups, data, rules), to, pace, GroundTransports.KmPerDay(its.Groups, data, rules)) is not { } way)
-                continue;
-            // One that still musters asks again when it is ready.
-            if (army.ReadyAt != null)
-                army.GoesOnTo = to;
-            else
-                Book(entity, flotilla, way, at);
-            return null;
-        }
-        return noLand + "none of your free sea transports finds a way over the sea from this shore to that one. A flotilla has to be at the coast itself.";
+            if (SeaRoutes.Find(grid, place, PlaceOf(flotilla, at), GroundTransports.GoesOver(its.Groups, data, rules), to, pace, GroundTransports.KmPerDay(its.Groups, data, rules)) is { } way)
+                return (null, flotilla, way);
+        return No("none of your free sea transports finds a way over the sea from this shore to that one. A flotilla has to be at the coast itself.");
     }
 
     static void Book(Entity entity, Entity flotilla, SeaWay way, DateTime at)
@@ -260,26 +272,39 @@ public static class SeaTransports
     /// <summary>An order to an army that is aboard: its flotilla takes it there, or to the shore from which it can march there.</summary>
     internal static string? Sail(Entity entity, RoutePoint to, DateTime at)
     {
+        var (refusal, way, here) = FromAboard(entity, to, at);
+        if (refusal != null)
+            return refusal;
+        var army = entity.Need<ArmyDB>();
+        var flotilla = PartnerOf(entity)!;
+        if (here)
+        {
+            GoAshore(entity, flotilla, way!.Sea[0], way.Ashore, at);
+            return null;
+        }
+        army.Crossing = army.Crossing! with { Sea = way!.Sea, Ashore = way.Ashore, Done = null };
+        GroundArmies.SetOut(flotilla.Need<ArmyDB>(), way.Sea, at, GroundArmies.BodyOf(entity));
+        GroundArmies.Plan(flotilla, at);
+        return null;
+    }
+
+    /// <summary>The way of an army that is aboard to a place, and whether it goes ashore for that where its flotilla is; or why there is none. Changes nothing.</summary>
+    internal static (string? Refusal, SeaWay? Way, bool Here) FromAboard(Entity entity, RoutePoint to, DateTime at)
+    {
         var game = entity.Manager.Game;
         var rules = GroundArmies.RulesOf(game);
         var army = entity.Need<ArmyDB>();
         var flotilla = PartnerOf(entity)!;
         var its = flotilla.Need<ArmyDB>();
         if (its.BattleId >= 0 || its.AssaultId >= 0)
-            return $"{NameOf(flotilla)}, which the army is aboard of, is fighting.";
+            return ($"{NameOf(flotilla)}, which the army is aboard of, is fighting.", null, false);
         var place = PlaceOf(flotilla, at);
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(GroundArmies.BodyOf(entity)), game.GroundCombat.Rules);
         if (grid.IsLand(place) && grid.Find(place, to, RouteOver.Land) is { } ashore)
-        {
-            GoAshore(entity, flotilla, place, ashore, at);
-            return null;
-        }
+            return (null, new SeaWay(new(), new(), new() { place }, ashore), true);
         if (SeaRoutes.Find(grid, null, place, RouteOver.Water, to, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, rules), GroundTransports.KmPerDay(its.Groups, game.StartingGameData, rules)) is not { } way)
-            return "No way over the sea leads there from where the flotilla is.";
-        army.Crossing = army.Crossing! with { Sea = way.Sea, Ashore = way.Ashore, Done = null };
-        GroundArmies.SetOut(its, way.Sea, at, GroundArmies.BodyOf(entity));
-        GroundArmies.Plan(flotilla, at);
-        return null;
+            return ("No way over the sea leads there from where the flotilla is.", null, false);
+        return (null, way, false);
     }
 
     /// <summary>An army that is aboard is to go ashore near its flotilla, and on from there. One that is doing that already goes on with it.</summary>
