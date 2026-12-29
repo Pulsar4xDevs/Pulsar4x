@@ -89,6 +89,14 @@ public class ColonyStockRulesDB : BaseDataBlob
     [JsonProperty]
     public DateTime? LastAdminPass { get; set; }
 
+    /// <summary>The administrator's recommendations as last worked out for the UI (<see cref="WarehouseAdmin.Cached"/>). Not saved.</summary>
+    [JsonIgnore]
+    internal Dictionary<string, WarehouseAdmin.Recommendation>? Recommendations;
+    [JsonIgnore]
+    internal DateTime RecommendationsDay;
+    [JsonIgnore]
+    internal int RecommendationsKey;
+
     public override object Clone()
     {
         var copy = new ColonyStockRulesDB { AdminManages = AdminManages, LastAdminPass = LastAdminPass };

@@ -54,6 +54,8 @@ public class ManageWarehousePlan : IGoalPlanner
         if (!force && db.LastAdminPass is DateTime last && (at - last).TotalDays < IntervalDays)
             return 0;
         db.LastAdminPass = at;
+        if (StockRules.UsesPlayerStockRules(colony))
+            return WarehouseAdmin.Apply(colony, db);
 
         var market = new Dictionary<string, long>(StringComparer.Ordinal);
         var make = new Dictionary<string, long>(StringComparer.Ordinal);
