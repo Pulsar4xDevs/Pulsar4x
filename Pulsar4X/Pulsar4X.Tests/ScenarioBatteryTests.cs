@@ -81,8 +81,13 @@ public class ScenarioBatteryTests
             if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             ColonyPowerProcessor.RunDay(colony);
             string name = Name(colony);
-            // A full bank burns no extra fuel to fill itself.
-            Assert.That(power.BatteryCharge_kW, Is.EqualTo(0), name);
+            // A full bank burns no extra fuel to fill itself. A colony with solar farms (Early Tech's Earth HQ) draws its
+            // bank down in the night and takes some spare solar back by day.
+            if (power.SolarPeak_kW <= 0)
+                Assert.That(power.BatteryCharge_kW, Is.EqualTo(0), name);
+            else
+                Assert.That(power.BatteryCharge_kW, Is.LessThanOrEqualTo(System.Math.Max(0, power.SolarPeak_kW * power.GridEfficiency - power.Demand_kW) * power.SunlitShare + 1e-6),
+                    name + ": only spare solar charges the bank");
             // Since 28 Dec 2026 the bank covers the demand before fuel plants run, and fuel never recharges it.
             // A colony without solar farms draws its full bank down on day 1; one with spare solar keeps it up.
             if (power.SolarPeak_kW <= 0)

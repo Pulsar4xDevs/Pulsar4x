@@ -972,6 +972,28 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-solar-farm-6",
+      "Name": "Solar Farm 6 MW",
+      "TemplateId": "solar-farm",
+      "Properties": [
+        { "Key": "Area", "Value": 280000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-local-construction-site-2",
+      "Name": "Construction Office Level 2",
+      "TemplateId": "local-construction-site",
+      "Properties": [
+        { "Key": "Level", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-city-hall",
       "Name": "City Hall",
       "TemplateId": "admin-complex",

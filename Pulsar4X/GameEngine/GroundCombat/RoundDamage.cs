@@ -43,6 +43,9 @@ internal sealed class RoundDamage
 
     public RoundDamage(GroundCombatService service) => _service = service;
 
+    /// <summary>For tests: new tables wait for this before they are made, so a test can look while they are not ready.</summary>
+    internal Task? HoldForTest { get; set; }
+
     internal static List<GroundDamageTargetView> Targets(ClashRunner runner)
         => _targets.Where(t => runner.Data.GroundDesigns.ContainsKey(t.Design)).Select(t => new GroundDamageTargetView(t.Label, runner.Data.GroundDesigns[t.Design].Name)).ToList();
 
@@ -82,6 +85,8 @@ internal sealed class RoundDamage
         try
         {
             await Task.Delay(RestMs, cancel);
+            if (HoldForTest is { } hold)
+                await hold.WaitAsync(cancel);
             // As many at a time as keep all the sampler's workers busy: each waits on a thread for its cells, one for each speed band.
             using var turns = new SemaphoreSlim(1 + runner.Sampler.Threads / runner.Rules.SpeedBands.Count);
             await Task.WhenAll(rounds.Select(round => Measure(runner, round, turns, cancel)));

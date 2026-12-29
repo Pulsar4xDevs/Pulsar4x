@@ -296,12 +296,12 @@ public class EarlyTechStartTests
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var byDesign = colonyComponentInstancesDB.ComponentsByDesign;
-        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(1), "one installed factory in a fresh Earth start");
+        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(2), "two installed factories in a fresh Earth start");
         Assert.That(byDesign["default-design-refinery-site"], Has.Count.EqualTo(1), "one installed refinery in a fresh Earth start");
         Assert.That(byDesign["default-design-city-hall"], Has.Count.EqualTo(1), "one City Hall, with the logistics office in it");
         if (!colony.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var logistics)) throw new KeyNotFoundException(nameof(Pulsar4X.Logistics.LogiBaseDB));
         Assert.That(logistics.Capacity, Is.EqualTo(20));
-        Assert.That(byDesign["default-design-local-construction-site"], Has.Count.EqualTo(5), "five site construction offices");
+        Assert.That(byDesign["default-design-local-construction-site-2"], Has.Count.EqualTo(5), "five site construction offices, level 2");
         Assert.That(byDesign["default-design-research-lab"], Has.Count.EqualTo(1), "one installed research lab in a fresh Earth start");
         Assert.That(installations, Does.Not.Contain("default-design-colony-admin-prefab"));
         Assert.That(installations, Does.Not.Contain("default-design-local-construction"));

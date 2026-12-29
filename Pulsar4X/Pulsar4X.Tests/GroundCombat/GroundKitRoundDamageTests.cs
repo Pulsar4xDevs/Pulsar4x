@@ -172,11 +172,24 @@ public class GroundKitRoundDamageTests
         Show(Slugthrower, "Infantry rifle");
         Picture("rifle");
         Assert.That(shown.Keys, Is.EqualTo(new[] { "draft-ball" }));
-        kit.Set("CalibreMm", 6.25);
-        screen.Frame(2);
-        Assert.That(kit.StatsForTest!.Damage.Single().Ready, Is.False);
-        Assert.That(shown["draft-ball"], Is.Not.Empty, "the numbers of before");
-        Picture("rifle-working");
+        var before = shown["draft-ball"];
+        // Held back, or a quick machine has the new numbers before the window has drawn.
+        var hold = new System.Threading.Tasks.TaskCompletionSource(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+        _game.GroundCombat.RoundDamage.HoldForTest = hold.Task;
+        try
+        {
+            kit.Set("CalibreMm", 6.25);
+            screen.Frame(2);
+            Assert.That(kit.StatsForTest!.Damage.Single().Ready, Is.False);
+            Assert.That(shown["draft-ball"], Is.Not.Empty, "the numbers of before");
+            Assert.That(shown["draft-ball"], Is.SameAs(before));
+            Picture("rifle-working");
+        }
+        finally
+        {
+            _game.GroundCombat.RoundDamage.HoldForTest = null;
+            hold.SetResult();
+        }
         foreach (var (template, preset, name) in new[] { (Slugthrower, "Tank cannon", "tank-cannon"), (Slugthrower, "Howitzer", "howitzer"), (Laser, "Laser rifle", "laser-rifle"), (Railgun, "Tank railgun", "railgun") })
         {
             panel.OpenDesigner(DesignTabs.GroundKit, null);
