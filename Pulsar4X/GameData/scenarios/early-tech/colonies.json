@@ -78,6 +78,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-solar-farm-small",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-grid-battery-800t",
           "Amount": 1
         },
@@ -510,6 +514,7 @@
         "default-design-refinery-site",
         "default-design-local-construction-site",
         "default-design-local-construction-site-2",
+        "default-design-solar-farm-small",
         "default-design-infrastructure-site",
         "default-design-warehouse-prefab",
         "default-design-naval-academy",

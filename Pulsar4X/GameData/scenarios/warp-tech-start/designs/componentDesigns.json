@@ -972,6 +972,17 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-solar-farm-small",
+      "Name": "Solar Farm 70,000 m^2",
+      "TemplateId": "solar-farm",
+      "Properties": [
+        { "Key": "Area", "Value": 70000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-local-construction-site-2",
       "Name": "Construction Office Level 2",
       "TemplateId": "local-construction-site",
