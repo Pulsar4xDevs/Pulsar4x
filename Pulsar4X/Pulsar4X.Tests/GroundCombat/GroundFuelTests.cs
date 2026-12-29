@@ -116,6 +116,78 @@ public class GroundFuelTests
         Assert.That(Hull("LengthM", 2.4).Long, Is.GreaterThan(Hull("LengthM", 0.82).Long + 0.5));
     }
 
+    static readonly double[][] _unequal = { new[] { 0.82, 0.76, 0.63 }, new[] { 1.6, 0.76, 0.63 }, new[] { 0.4, 0.76, 0.3 } };
+
+    /// <summary>A plain tank with three fuel tanks: the first as it comes, the second long and the third small.</summary>
+    static GroundDesignSpec Unequal(string name) => Spec(name, ("combustion-engine", "", 0), ("fuel-tank", "LengthM.2", 1.6), ("fuel-tank", "LengthM.3", 0.4), ("fuel-tank", "HeightM.3", 0.3)) with
+        { Components = _bare.Concat(new[] { "combustion-engine", "fuel-tank", "fuel-tank", "fuel-tank" }).ToList() };
+
+    static double[][] TankSizes(GroundDesignBlueprint design, ModDataStore data) => design.PartsIn(data).Where(p => p.Kind == GroundComponentKind.FuelTank).Select(p => p.SizeM).ToArray();
+
+    [Test]
+    public void EachFuelTank_HasASizeOfItsOwn_AndTheTotalsAddUp()
+    {
+        var design = GroundDesigner.Draft(Unequal("Unequal"), _data, "unequal", 1);
+        var parts = design.PartsIn(_data).ToList();
+        var tanks = parts.Where(p => p.Kind == GroundComponentKind.FuelTank).ToList();
+        Assert.That(TankSizes(design, _data), Is.EqualTo(_unequal));
+        var kg = _unequal.Select(m => Math.Round(m[0] * m[1] * m[2] * 840 / 1.1)).ToArray();
+        Assert.That(tanks.Select(t => t.FuelKg), Is.EqualTo(kg));
+        // The room of each in the hull and in the damage engine.
+        var modules = GroundSceneBuilder.Build(design, _data).Scene.Modules!;
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.That(tanks[i].MassKg, Is.EqualTo(1.05 * kg[i]).Within(0.051));
+            var room = modules.Single(m => m.SlotId == "fuel-tank." + (i + 1));
+            Assert.That((room.MassKg, room.VolumeM3), Is.EqualTo((tanks[i].MassKg, _unequal[i][0] * _unequal[i][1] * _unequal[i][2])).Within(0.001));
+        }
+
+        // What is to be made, against the same with all as they come: besides the hull only the tanks differ.
+        var alike = GroundDesigner.Draft(Unequal("Alike") with { Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>>() }, _data, "alike", 1);
+        double Kit(GroundDesignBlueprint of) => ArmyRaising.CostOf(of, _data).KitKg - of.CustomHull!.Hull.MassKg;
+        Assert.That(Kit(design) - Kit(alike), Is.EqualTo(tanks.Sum(t => t.MassKg) - 3 * _data.GroundComponents["fuel-tank"].MassKg).Within(0.01));
+
+        // Raised, on the march and filled up. What is more than it needs for itself is for others.
+        static double All(IEnumerable<GroupState> groups) => groups.Sum(g => g.Ammo[ClashRunner.Fuel] + g.Ammo[ClashRunner.CargoFuel]);
+        var world = new ArmyTests.World(_start);
+        var home = world.Colony("Red home");
+        string saved = GroundDesigner.Save(world.Game, home.FactionOwnerID, Unequal("Unequal"), out string problem) ?? throw new AssertionException(problem);
+        string group = GroundFormations.Save(world.Game, home.FactionOwnerID, new GroundGroupSpec("", "Two", new Dictionary<string, int> { [saved] = 2 }), out _)!;
+        var army = Out(world, (group, 1));
+        var runner = world.Game.GroundCombat.Runner;
+        double full = 2 * kg.Sum(), burns = 2 * GroundPropulsion.BurnOf(parts);
+        Assert.That(All(Army(army).Groups), Is.EqualTo(full).Within(1));
+        Assert.That(GroundFuel.KmLeft(Army(army).Groups, runner), Is.EqualTo(full / burns).Within(0.5));
+        Assert.That(All(GroundFuel.Burn(Army(army).Groups, runner, 50)), Is.EqualTo(full - 50 * burns).Within(3));
+        Fill(army, ClashRunner.Fuel, 10);
+        Fill(army, ClashRunner.CargoFuel, 0);
+        var fuel = world.Game.Factions[home.FactionOwnerID].Need<FactionInfoDB>().Data.CargoGoods.GetAny(GroundArmyUpkeep.CampaignFuelId)!;
+        CargoTransferProcessor.AddRemoveCargoMass(home, fuel, 10_000);
+        GroundFuel.Restock(Army(army), home);
+        Assert.That(All(Army(army).Groups), Is.EqualTo(full).Within(1));
+    }
+
+    [Test]
+    public void TheSizeOfEachTank_IsSaved_AndASaveFromBeforeKeepsTheOneOfAll()
+    {
+        var world = new ArmyTests.World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        string Own(GroundDesignSpec spec) => GroundDesigner.Save(world.Game, red, spec, out string problem) ?? throw new AssertionException(problem);
+        string unequal = Own(Unequal("Unequal"));
+        string shared = Own(Unequal("Shared") with { Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["fuel-tank"] = new Dictionary<string, double> { ["LengthM"] = 1.2 } } });
+        var data = Game.Load(new System.IO.MemoryStream(ArmyTests.Save(world.Game))).StartingGameData;
+        Assert.That(TankSizes(data.GroundDesigns[unequal], data), Is.EqualTo(_unequal));
+
+        // The template of a save from before says nothing of each.
+        var json = JObject.Parse(Game.Save(world.Game));
+        var template = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null)["GroundKitTemplates"]!["fuel-tank"]!;
+        foreach (var property in template["Properties"]!.Take(3))
+            Assert.That(((JObject)property).Remove("Each"), Is.True);
+        data = GameSetup.LoadSaveJson(json.ToString()).Item1.StartingGameData;
+        Assert.That(TankSizes(data.GroundDesigns[shared], data), Is.EqualTo(Enumerable.Repeat(new[] { 1.2, 0.76, 0.63 }, 3)));
+        Assert.That(data.GroundKitTemplates["fuel-tank"].Properties.Where(p => p.Each).Select(p => p.Id), Is.EqualTo(new[] { "LengthM", "WidthM", "HeightM" }), "and each can have its own now");
+    }
+
     // ----- old saves -----
 
     /// <summary>What the engines were in the game data when the fuel was in them.</summary>

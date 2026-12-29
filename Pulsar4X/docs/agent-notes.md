@@ -18,6 +18,19 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/per-tank-size`. Kept as the postures of the crew are: [how it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundFuelTests` (`EachFuelTank_*`, `TheSizeOfEachTank_*`) and `ArmyTests.TheSizeOfOneFuelTank_*`. No new game is needed. Defaults chosen:
+
+1. Length, width and height in the Inspect tab are those of the tank that is picked. *Has oxygen in it* and *Carries fuel for others* still go for every tank of that kind.
+2. One button, *The same for all*, gives all three sizes to every tank of that kind.
+3. With more than one tank, *Start from...* and *As it comes* change only the size of the one that is picked. With a single one they set everything, as before.
+4. A new tank has the size of all: the one last given with *The same for all*, or that of the older design, and else the usual one. When one is taken out the others keep theirs; *-* takes out the last one.
+5. Designs and saves from before keep their one size for every tank.
+6. With *Keep parts in place* only the tank that is resized changes, up from the same floor, and overlaps turn red as before.
+7. In battle a tank that is holed loses an even share of the vehicle's fuel (`ClashState.Leak`), also when the tanks are not alike: the duel tables do not say which one was hit.
+8. The ground designer has no undo, so there was nothing to do for it.
+
 ### Gun mounts for land vehicles, in place of Turret/Casemate (built, not played)
 
 2026-12-29, branch `feat/gun-mount`. [How it is built](design/ground-combat-tables.md#hulls) and [how it fights](design/ground-combat-clash.md#gun-mounts). Checked by `GroundGunMountTests`, `GunMountClashTests` and `ArmyTests.TheGunMount_IsSetAndMovedAsAWhole_AndSavedWithTheDesign`. No new game is needed. Defaults chosen:
@@ -217,7 +230,7 @@ Even battles hardly change (40 each, coarse duel tables): the attacker of a fron
 5. All fuel is as diesel was. Aircraft engines are unchanged.
 6. Old saves and profiles (`GroundTankShape`): a tank keeps its kilograms and gets the size that it had with them, to a tenth of a millimetre. A petrol tank keeps its kilograms too, so it gets 11 % smaller, its hull is wrapped anew, and the vehicle goes 30 % further.
 7. A design in a profile says `TanksBySize` when its tanks are set by size. One that does not is converted when it is read; the file changes only when the design is saved again.
-8. What is set on a tank goes for every copy of it on the design, as for all parts.
+8. What is set on a tank goes for every copy of it on the design, as for all parts. (Since `feat/per-tank-size` each has a size of its own.)
 
 Found on the way: an engine that kept its tank, for a design from before parts were adjusted, was copied under a longer name (`with-tank-with-tank-...`) at each load (fixed).
 

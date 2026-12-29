@@ -629,9 +629,9 @@
       "Kind": "Fitting",
       "Description": "Fuel for the engine or the fuel cell of a vehicle, or for other vehicles. Several can be on one vehicle, and each is hit by itself: a tank that is holed loses what was in it.",
       "Properties": [
-        { "Id": "LengthM", "Name": "Length", "Unit": "m", "Description": "Along the vehicle. The larger the tank, the more fuel is in it, which counts in its weight.", "Min": 0.2, "Max": 2.4, "Step": 0.01, "Default": 0.82 },
-        { "Id": "WidthM", "Name": "Width", "Unit": "m", "Description": "Across the vehicle. A tank that is wider than the rest makes the hull wider.", "Min": 0.2, "Max": 1.8, "Step": 0.01, "Default": 0.76 },
-        { "Id": "HeightM", "Name": "Height", "Unit": "m", "Description": "A tank that is higher than the rest makes the hull higher.", "Min": 0.2, "Max": 1.2, "Step": 0.01, "Default": 0.63 },
+        { "Id": "LengthM", "Name": "Length", "Unit": "m", "Description": "Along the vehicle. The larger the tank, the more fuel is in it, which counts in its weight.", "Min": 0.2, "Max": 2.4, "Step": 0.01, "Default": 0.82, "Each": true },
+        { "Id": "WidthM", "Name": "Width", "Unit": "m", "Description": "Across the vehicle. A tank that is wider than the rest makes the hull wider.", "Min": 0.2, "Max": 1.8, "Step": 0.01, "Default": 0.76, "Each": true },
+        { "Id": "HeightM", "Name": "Height", "Unit": "m", "Description": "A tank that is higher than the rest makes the hull higher.", "Min": 0.2, "Max": 1.2, "Step": 0.01, "Default": 0.63, "Each": true },
         { "Id": "OwnOxygen", "Name": "Has oxygen in it", "Description": "Its engine runs anywhere, on airless worlds too, when all of its tanks have oxygen. The oxygen shares the tank with the fuel and weighs 3.4 times as much, so the same tank is a little heavier and goes about a quarter as far.", "Default": 0, "Toggle": true },
         { "Id": "ForOthers", "Name": "Carries fuel for others", "Description": "What is in it goes to the other vehicles of the army, in battle and on the march. Its own engine needs another tank.", "Default": 0, "Toggle": true }
       ],

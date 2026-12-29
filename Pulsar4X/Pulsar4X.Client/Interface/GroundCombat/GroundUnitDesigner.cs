@@ -758,8 +758,11 @@ internal sealed class GroundUnitDesigner
     {
         // One of several can have a setting of its own: the one that is picked.
         var picked = Placed;
-        bool alone = picked != null && fitting.Properties.All(p => p.Each);
-        DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for " + (alone ? "the one that is picked. Pick another in the picture or in the list above." : "every " + part.Name + " of it."));
+        var own = fitting.Properties.Where(p => picked != null && p.Each).ToList();
+        // Of several, only the picked one is reset or gets a preset, and what all share stays.
+        bool alone = own.Count > 0 && (own.Count == fitting.Properties.Count || count > 1);
+        DisplayHelpers.Header("On this unit", fitting.Description + "\nWhat is set here is saved with the design, and goes for " + (own.Count == 0 ? "every " + part.Name + " of it."
+            : (own.Count == fitting.Properties.Count ? "" : "every " + part.Name + " of it, but for " + string.Join(", ", own.Select(p => p.Name.ToLowerInvariant())) + ": those are of ") + "the one that is picked. Pick another in the picture or in the list above."));
         if (fitting.PairOnly || fitting.CountName != "")
         {
             Kit.Label(fitting.CountName != "" ? fitting.CountName : "Length: " + (_stats.Fitted.FirstOrDefault(f => f.Id == part.Id)?.Text ?? ""));
@@ -774,8 +777,10 @@ internal sealed class GroundUnitDesigner
             ItemDrawn?.Invoke("fitting-count");
         }
         var values = _fittings.GetValueOrDefault(part.Id);
-        // An engine comes with values of its own.
-        var properties = fitting.Properties.Select(p => p with { Default = part.TemplateValues.GetValueOrDefault(p.Id, p.Default) }).ToList();
+        var properties = PropertiesOf(part, fitting);
+        int? NumberFor(GroundKitPropertyView property) => property.Each ? picked?.Place.Number : null;
+        double Now(GroundKitPropertyView property) => ValueOf(values, property, NumberFor(property) ?? 0);
+        var each = properties.Where(p => NumberFor(p) != null).ToList();
         if (fitting.Presets.Count > 0)
         {
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
@@ -786,18 +791,17 @@ internal sealed class GroundUnitDesigner
                 foreach (var preset in fitting.Presets)
                 {
                     if (ImGui.Selectable(preset.Name))
-                        foreach (var (property, usual) in properties.Zip(fitting.Properties))
-                            SetFitting(part.Id, property, preset.Values.GetValueOrDefault(property.Id, usual.Default));
+                        foreach (var (property, usual) in properties.Zip(fitting.Properties).Where(p => !alone || p.First.Each))
+                            SetFitting(part.Id, property, preset.Values.GetValueOrDefault(property.Id, usual.Default), NumberFor(property));
                     ItemDrawn?.Invoke("fitting-preset-" + preset.Name);
                 }
                 ImGui.EndCombo();
             }
         }
-        int? NumberFor(GroundKitPropertyView property) => property.Each ? picked?.Place.Number : null;
-        double Now(GroundKitPropertyView property) => ValueOf(values, property, NumberFor(property) ?? 0);
         foreach (var property in properties)
         {
             double value = Now(property), now = value;
+            string label = property.Name + (NumberFor(property) != null && count > 1 ? " of the " + _hull.NameOf(picked!).ToLowerInvariant() : "");
             if (property.Toggle)
             {
                 bool on = value != 0;
@@ -808,7 +812,7 @@ internal sealed class GroundUnitDesigner
             }
             else if (property.Options.Count > 0)
             {
-                Kit.Label(property.Name + (NumberFor(property) != null && count > 1 ? " of the " + _hull.NameOf(picked!).ToLowerInvariant() : ""));
+                Kit.Label(label);
                 Kit.Tip(property.Description);
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
                 int chosen = (int)value;
@@ -818,7 +822,7 @@ internal sealed class GroundUnitDesigner
             }
             else
             {
-                Kit.Label(property.Name);
+                Kit.Label(label);
                 Kit.Tip(property.Description);
                 ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
                 double slides = value;
@@ -832,21 +836,23 @@ internal sealed class GroundUnitDesigner
             GroundLocks.Note(property, now);
             if (now != value)
                 SetFitting(part.Id, property, now, NumberFor(property));
-            if (NumberFor(property) != null && count > 1)
+            // One button under the last of what each has for itself.
+            if (count > 1 && each.Count > 0 && property == each[^1])
             {
-                ImGui.BeginDisabled(Enumerable.Range(1, count).All(n => ValueOf(values, property, n) == value));
+                ImGui.BeginDisabled(each.All(p => Enumerable.Range(1, count).All(n => ValueOf(values, p, n) == Now(p))));
                 if (ImGui.Button("The same for all##fitting-all-" + property.Id))
-                    SetFitting(part.Id, property, value);
+                    foreach (var one in each)
+                        SetFitting(part.Id, one, Now(one));
                 ImGui.EndDisabled();
                 ItemDrawn?.Invoke("fitting-all-" + property.Id);
                 Kit.Tip($"Gives every {part.Name} of this unit what this one has, and those that you add later too.");
             }
         }
-        ImGui.BeginDisabled(alone ? properties.All(p => Now(p) == p.Default) : values is not { Count: > 0 });
+        ImGui.BeginDisabled(alone ? each.All(p => Now(p) == p.Default) : values is not { Count: > 0 });
         if (ImGui.Button("As it comes##fitting-reset"))
         {
             if (alone)
-                foreach (var property in properties)
+                foreach (var property in each)
                     SetFitting(part.Id, property, property.Default, NumberFor(property));
             else
                 _fittings.Remove(part.Id);
@@ -855,6 +861,10 @@ internal sealed class GroundUnitDesigner
         ItemDrawn?.Invoke("fitting-reset");
         ImGui.Spacing();
     }
+
+    /// <summary>What can be set on a part, with what it comes with: an engine and a large fuel tank have values of their own.</summary>
+    static List<GroundKitPropertyView> PropertiesOf(GroundComponentView part, GroundKitTemplateView fitting)
+        => fitting.Properties.Select(p => p with { Default = part.TemplateValues.GetValueOrDefault(p.Id, p.Default) }).ToList();
 
     /// <summary>What is as it comes is not kept, so that a design with nothing set is the same as one that was never touched.</summary>
     /// <param name="number">For only that one of the part, from 1. Null: for all, also for those that had a value of their own.</param>
@@ -883,15 +893,17 @@ internal sealed class GroundUnitDesigner
     static List<string> OwnKeys(Dictionary<string, double> values, GroundKitPropertyView property)
         => values.Keys.Where(k => GroundDesignSpec.NumberIn(k) > 0 && k.StartsWith(property.Id + ".", StringComparison.Ordinal)).ToList();
 
-    /// <summary>What is set on a part, for the list of parts: "posture reclining", or "posture 1 reclining, 3 sitting" when they are not alike.</summary>
+    /// <summary>What is set on a part, for the list of parts: "posture reclining", or "posture 1 reclining, 3 sitting" and "length 0.82 / 1.2 m" when they are not alike.</summary>
     IEnumerable<string> Settings(GroundComponentView part, GroundKitTemplateView fitting, int count)
     {
         if (!_fittings.TryGetValue(part.Id, out var values))
             yield break;
-        foreach (var property in fitting.Properties)
+        foreach (var property in PropertiesOf(part, fitting))
             if (property.Options.Count > 0 && OwnKeys(values, property).Count > 0)
                 yield return property.Name.ToLowerInvariant() + " " + string.Join(", ", Enumerable.Range(1, count).GroupBy(n => (int)ValueOf(values, property, n)).OrderBy(g => g.Key)
                     .Select(g => $"{g.Count()} {property.Options[Math.Clamp(g.Key, 0, property.Options.Count - 1)].ToLowerInvariant()}"));
+            else if (OwnKeys(values, property).Count > 0)
+                yield return $"{property.Name.ToLowerInvariant()} {string.Join(" / ", Enumerable.Range(1, count).Select(n => ValueOf(values, property, n).ToString("0.##")))} {property.Unit}".TrimEnd();
             else if (values.TryGetValue(property.Id, out double value))
                 yield return Setting(property, value);
     }

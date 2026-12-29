@@ -251,7 +251,7 @@ the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`):
 For a time the shortest track had 5 road wheels and was among the components once. Saves from then get 4 more of it (`GroundFittings.Recounted`), and so do designs in a profile that do not say `CountsRoadWheels`: every design keeps its length.
 
 **One of several.** Where a property says `Each`, one of a part can have a value of its own. `Fittings` keeps it under the property and its number (`GroundDesignSpec.OwnKey`: `Posture.2` for the second), beside the value of all the others (`Posture`), and only
-where it differs from that. A part that comes in pairs cannot have it. Only the crew does.
+where it differs from that. A part that comes in pairs cannot have it. The crew has it for its posture, and fuel tanks for their length, width and height; what else is set on a tank goes for all of that kind.
 
 **Posture.** Of each of the crew. It changes the room that one takes and nothing else, no weight, hit points or skill: 1.70 m long and 0.95 m high reclining, 0.85 and 1.20 sitting, 0.55 and 1.85 standing,
 all 0.50 m wide. The hull follows, and with it what it weighs and how well it is seen. Sitting is what they come with (`CrewPosture`), and what a design without a posture has. A design from when all had one posture has just `Posture`, and keeps it for all. The stations and the benches were smaller before

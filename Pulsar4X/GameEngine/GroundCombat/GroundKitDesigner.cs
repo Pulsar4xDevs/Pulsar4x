@@ -283,7 +283,7 @@ public static class GroundKitDesigner
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
-    /// of blades, a crew of which each has a posture, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).

@@ -189,18 +189,18 @@ internal static class GroundFittings
             var power = FormulasOf(part, template, 1, values);
             return ("", template.Stats.Take(1).Select(s => new GroundStatView("Fitting", s.Name, power.Text(s.Text))).Concat(GroundKitDesigner.Facts(Fitted(part, template, 1, values), data).Skip(1)).ToList());
         }
-        // Those that are alike together: "1 reclining: ...", "3 sitting: ...".
-        var kinds = ValuesOfEach(template, values, count).GroupBy(v => string.Join(", ", template.Properties.Where(p => p.Each).Select(p => InWords(p, ValueOf(part, p, v)))))
-            .Select(g => (Named: $"{g.Count()} {g.Key}", Formulas: FormulasOf(part, template, count, g.First()))).ToList();
+        // Those that are alike together: "1 reclining: ...", "3 sitting: ...". Those that are set by numbers go by which they are: "No. 1, 3: ...".
+        var each = template.Properties.Where(p => p.Each).ToList();
+        bool inWords = each.All(p => p.Options.Count > 0);
+        var kinds = ValuesOfEach(template, values, count).Select((v, i) => (Values: v, Number: i + 1))
+            .GroupBy(v => string.Join(", ", each.Select(p => ValueOf(part, p, v.Values) is var set && inWords ? p.Options[(int)set].ToLowerInvariant() : set.ToString("R", CultureInfo.InvariantCulture))))
+            .Select(g => (Named: inWords ? $"{g.Count()} {g.Key}" : "No. " + string.Join(", ", g.Select(v => v.Number)), Formulas: FormulasOf(part, template, count, g.First().Values))).ToList();
         if (kinds.Count > 1)
             return ("", template.Stats.Select(s => new GroundStatView("Fitting", s.Name, string.Join("\n", kinds.Where(k => k.Formulas.Holds(s.When)).Select(k => $"{k.Named}: {k.Formulas.Text(s.Text)}")))).Where(s => s.Value != "").ToList());
         var formulas = template.Pair is { } pair ? FormulasOf(part, template, Within(pair, count), values) : kinds[0].Formulas;
         return (template.Pair == null ? "" : formulas.Text(template.Pair.Text),
             template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Fitting", s.Name, formulas.Text(s.Text))).ToList());
     }
-
-    static string InWords(GroundKitPropertyBlueprint property, double value)
-        => property.Options.Count > 0 ? property.Options[(int)value].ToLowerInvariant() : FormattableString.Invariant($"{value:0.##} {property.Unit}").TrimEnd();
 
     /// <summary>The settings that a design can have, each brought to what it can be: those of its own components that are not as they come.</summary>
     public static Dictionary<string, Dictionary<string, double>> Within(IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> asked, IReadOnlyCollection<string> components, ModDataStore data)
