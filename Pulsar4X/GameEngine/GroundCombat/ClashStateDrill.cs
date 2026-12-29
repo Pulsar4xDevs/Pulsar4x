@@ -119,9 +119,9 @@ internal sealed partial class ClashState
     double Odds(Group g)
     {
         double ours = 0, theirs = 0;
-        foreach (var e in _groups)
+        foreach (var e in _bySide[1 - g.Side])
         {
-            if (e.Side == g.Side || !e.Holds || !e.Spotted)
+            if (!e.Holds || !e.Spotted)
                 continue;
             ours = Math.Max(ours, Firepower(g, e));
             if (Firepower(e, g) is > 0 and var threat)
@@ -136,8 +136,8 @@ internal sealed partial class ClashState
         if (count < 0)
         {
             count = 0;
-            foreach (var e in _groups)
-                if (e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length <= g.ReachM && Sees(g, e))
+            foreach (var e in _bySide[1 - g.Side])
+                if (e.InFight && e.Spotted && (e.At - g.At).Length <= g.ReachM && Sees(g, e))
                     count++;
         }
         return count;

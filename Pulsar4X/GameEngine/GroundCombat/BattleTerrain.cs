@@ -200,15 +200,22 @@ public sealed class BattleTerrain
         // As steep as this, and nothing of the other end is left to see.
         double hidesB = (groundB + tallB - eyeA) / distance, hidesA = (groundA + tallA - eyeB) / distance;
         int steps = (int)(distance / CellM) + 1;
+        // More than any rounding: what is lower than this cannot be steeper, and needs no division. This is where a large clash spends its time.
+        const double Slack = 1e-6;
         for (int i = 1; i < steps; i++)
         {
             double share = (double)i / steps;
             int cell = CellAt(a + line * share);
             if (cell == cellA || cell == cellB)
                 continue;
-            double top = HeightM[cell] + ObstacleM[cell], along = distance * share;
-            fromA = Math.Max(fromA, (top - eyeA) / along);
-            fromB = Math.Max(fromB, (top - eyeB) / (distance - along));
+            double top = HeightM[cell] + ObstacleM[cell], along = distance * share, riseA = top - eyeA, riseB = top - eyeB;
+            bool higherA = riseA > fromA * along - Slack, higherB = riseB > fromB * (distance - along) - Slack;
+            if (!higherA && !higherB)
+                continue;
+            if (higherA)
+                fromA = Math.Max(fromA, riseA / along);
+            if (higherB)
+                fromB = Math.Max(fromB, riseB / (distance - along));
             if (fromA >= hidesB && fromB >= hidesA)
                 return (0, 0);
         }
