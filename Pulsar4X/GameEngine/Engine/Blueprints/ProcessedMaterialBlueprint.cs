@@ -98,6 +98,23 @@ namespace Pulsar4X.Blueprints
         /// (<see cref="Pulsar4X.Industry.Sectors"/>).
         /// </summary>
         public string? ZeroG { get; set; }
+
+        /// <summary>
+        /// Optional. A further good that serves one of the colony's needs (docs/plans/tiered-civilian-goods.md): people take
+        /// the highest tier first (<see cref="Pulsar4X.Colonies.CivilianTiers"/>). Null for every other good, the plain needs included.
+        /// </summary>
+        public CivilianTierSpec? CivilianTier { get; set; }
+    }
+
+    /// <summary>Which colony need a tiered good serves, and how well.</summary>
+    public class CivilianTierSpec
+    {
+        /// <summary>The need's role name: "food", "consumer-goods", "medical-supplies" or "luxury-goods".</summary>
+        public string Need { get; set; } = "";
+        /// <summary>1 for a companion of the plain good (eaten after it), 2 and up for better goods.</summary>
+        public int Tier { get; set; } = 1;
+        /// <summary>Happiness multiplier on the need's 10 satisfaction points: 1.25 gives +2.5.</summary>
+        public double Multiplier { get; set; } = 1;
     }
 
     /// <summary>How a blended good keeps its share map.</summary>

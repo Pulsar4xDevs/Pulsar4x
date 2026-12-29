@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
+using Pulsar4X.Industry;
+using Pulsar4X.Playthrough;
+using Pulsar4X.Storage;
+using Pulsar4X.Technology;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>Tiered civilian goods (docs/plans/tiered-civilian-goods.md).</summary>
+[TestFixture]
+[NonParallelizable]
+public class CivilianTiersTests
+{
+    static readonly string[] Techs = { "tech-food-processing", "tech-consumer-design", "tech-luxury-craft", "tech-diagnostic-medicine", "tech-regenerative-therapy" };
+    static readonly string[] Needs = { ColonyNeeds.FoodId, ColonyNeeds.ConsumerGoodsId, ColonyNeeds.LuxuryId, ColonyNeeds.MedicalId };
+
+    Game _game = null!;
+    FactionInfoDB _info = null!;
+    Entity _earth = null!;
+    CargoStorageDB _storage = null!;
+
+    [SetUp]
+    public void Start()
+    {
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
+        _game = created.Game;
+        _game.Settings.EnforceSingleThread = true;
+        _info = created.Faction.TryGetDataBlob<FactionInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _earth = new NameResolver(_game, created.Faction).Colony(JToken.FromObject("Earth"));
+        _storage = _earth.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage : throw new KeyNotFoundException(nameof(CargoStorageDB));
+    }
+
+    void ResearchAll()
+    {
+        var data = _info.Data;
+        data.IncrementTechLevel("tech-industry-basics");
+        data.IncrementTechLevel("tech-life-sciences");
+        data.IncrementTechLevel("tech-agronomy");
+        foreach (var id in Techs)
+        {
+            Assert.That(data.Techs.ContainsKey(id), Is.True, id + " is open");
+            while (data.Techs[id].Level < data.Techs[id].MaxLevel)
+                data.IncrementTechLevel(id);
+        }
+        foreach (var good in data.CargoGoods.GetMaterialsList())
+            if (good.CivilianTier != null)
+                ResearchProcessor.RegisterConstructableDesign(_info, good);
+    }
+
+    ICargoable Good(string id) => _info.Data.CargoGoods.GetAny(id)!;
+    long Stock(string id) => _storage.GetUnitsStored(Good(id), false);
+    void SetStock(string id, long units)
+    {
+        long have = Stock(id);
+        if (have > units) _storage.RemoveCargoByUnit(Good(id), have - units);
+        else if (units > have) _storage.AddCargoByUnit(Good(id), units - have);
+    }
+    ColonyNeedsDB Db => _earth.TryGetDataBlob<ColonyNeedsDB>(out var db) ? db : throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+    void RunDays(int days)
+    {
+        var from = Db.LastDay?.AddDays(1) ?? _earth.StarSysDateTime;
+        for (int i = 0; i < days; i++)
+            ColonyNeeds.RunDay(_earth, from.AddDays(i));
+    }
+
+    [Test]
+    public void TheTiers_StartLocked_AndResearchOpensThem()
+    {
+        foreach (var need in Needs)
+        {
+            var tiers = CivilianTiers.Of(_earth, need);
+            Assert.That(tiers.Select(t => t.CivilianTier!.Tier).Distinct(), Is.SupersetOf(new[] { 2, 3 }), need);
+            foreach (var t in tiers)
+                Assert.That(_info.Data.CargoGoods.Contains(t.UniqueID), Is.False, t.UniqueID);
+        }
+        ResearchAll();
+        foreach (var need in Needs)
+            foreach (var t in CivilianTiers.Of(_earth, need))
+            {
+                Assert.That(_info.Data.CargoGoods.Contains(t.UniqueID), Is.True, t.UniqueID);
+                foreach (var input in t.ResourceCosts.Keys)
+                    Assert.That(_info.Data.CargoGoods.Contains(input), Is.True, $"{t.UniqueID} needs {input}");
+                Assert.That(t.ResourceCosts.Values.Sum(), Is.EqualTo(t.OutputAmount), t.UniqueID + " keeps its mass");
+            }
+    }
+
+    [Test]
+    public void TheFactory_MakesEveryTier()
+    {
+        ResearchAll();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+        var factory = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("manufacturing"));
+        var processor = new IndustryProcessor();
+        foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).OrderBy(g => g.CivilianTier!.Tier))
+        {
+            Assert.That(IndustryTools.LineAccepts(factory, good), Is.True, good.UniqueID);
+            foreach (var (input, amount) in good.ResourceCosts)
+                if (Stock(input) < amount)
+                    SetStock(input, amount);
+            long before = Stock(good.UniqueID);
+            var job = new IndustryJob(_info, good.UniqueID);
+            job.InitialiseJob(1, false);
+            factory.Jobs.Add(job);
+            for (int day = 0; day < 10 && job.NumberCompleted < 1; day++)
+            {
+                ColonyPowerProcessor.Recalc(_earth);
+                processor.ProcessEntity(_earth, 0);
+            }
+            Assert.That(Stock(good.UniqueID) - before, Is.EqualTo(good.OutputAmount), good.UniqueID);
+        }
+    }
+
+    [Test]
+    public void People_EatTheBestFoodFirst_AndFallBack()
+    {
+        ResearchAll();
+        Db.FarmsPaused = true;
+        long day = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(_earth));
+        SetStock("gourmet-cuisine", day / 4);
+        SetStock("prepared-meals", day / 4);
+        SetStock(ColonyNeeds.FoodId, day * 3);
+        SetStock("cultured-protein", day);
+        Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(day * 4 + 2 * (day / 4)));
+        RunDays(1);
+        Assert.That(Stock("gourmet-cuisine"), Is.Zero);
+        Assert.That(Stock("prepared-meals"), Is.Zero);
+        Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(day * 2 + 2 * (day / 4)));
+        Assert.That(Stock("cultured-protein"), Is.EqualTo(day), "a companion is eaten after plain Food");
+        SetStock(ColonyNeeds.FoodId, 0);
+        RunDays(1);
+        Assert.That(Stock("cultured-protein"), Is.Zero);
+        Assert.That(Db.ShortSince, Is.Null);
+    }
+
+    [Test]
+    public void TierTwo_AddsTwoAndAHalfPoints_ToTheBreakdown()
+    {
+        ResearchAll();
+        long month = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(_earth)) * 40;
+        SetStock("prepared-meals", month);
+        foreach (var (need, tier) in new[] { (ColonyNeeds.ConsumerGoodsId, "quality-goods"), (ColonyNeeds.LuxuryId, "fine-luxuries"), (ColonyNeeds.MedicalId, "advanced-medical-supplies") })
+        {
+            SetStock(need, 0);
+            SetStock(tier, (long)Math.Ceiling(ColonyNeeds.GoodsPerDay(_earth, need) * 30) + 10);
+        }
+        RunDays(31);
+        var parts = ColonyNeeds.Breakdown(_earth, Db).ToDictionary(p => p.Label, p => p.Delta);
+        foreach (var label in new[] { "Food quality", "Consumer goods quality", "Luxury goods quality", "Medical supplies quality" })
+            Assert.That(parts[label], Is.EqualTo(2.5), label);
+        Assert.That(Db.ConsumerMet, Is.True, "a tier meets the need");
+    }
+
+    [Test]
+    public void HalfTierThree_GivesHalfItsPoints_AndPlainGoodsGiveNone()
+    {
+        ResearchAll();
+        long want = (long)Math.Ceiling(ColonyNeeds.People(_earth) / 1000.0 * ColonyNeeds.WantPer1000(ColonyNeeds.ConsumerGoodsId));
+        SetStock("premium-goods", want / 2);
+        SetStock(ColonyNeeds.ConsumerGoodsId, want * 2);
+        RunDays(31);
+        Assert.That(Stock("premium-goods"), Is.Zero);
+        Assert.That(Stock(ColonyNeeds.ConsumerGoodsId), Is.EqualTo(want + want / 2));
+        Assert.That(Db.ConsumerTierBonus, Is.EqualTo(4.375 * (want / 2) / want).Within(1e-9));
+        var labels = ColonyNeeds.Breakdown(_earth, Db).Select(p => p.Label).ToList();
+        Assert.That(labels, Does.Contain("Consumer goods quality"));
+        Assert.That(labels, Does.Not.Contain("Food quality"));
+        Assert.That(labels, Does.Not.Contain("Medical supplies quality"));
+    }
+}

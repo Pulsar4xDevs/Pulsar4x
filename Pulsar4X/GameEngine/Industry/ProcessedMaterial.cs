@@ -41,6 +41,7 @@ namespace Pulsar4X.Industry
             ScrapShare = blueprint.ScrapShare;
             Sector = blueprint.Sector;
             ZeroG = blueprint.ZeroG;
+            CivilianTier = blueprint.CivilianTier;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>

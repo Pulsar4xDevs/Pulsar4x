@@ -70,6 +70,14 @@ namespace Pulsar4X.Colonies
         /// no fertiliser until resumed. One switch for the colony, as the food cap and the farms' output are the colony's.
         /// </summary>
         [JsonProperty] public bool FarmsPaused { get; internal set; }
+        /// <summary>Tiered food eaten since the last satisfaction tick: units x tier points, and the food needed.</summary>
+        [JsonProperty] public double MonthFoodTierPoints { get; internal set; }
+        [JsonProperty] public double MonthFoodNeeded { get; internal set; }
+        /// <summary>Last month's satisfaction points from tiered goods (<see cref="CivilianTiers"/>).</summary>
+        [JsonProperty] public double FoodTierBonus { get; internal set; }
+        [JsonProperty] public double ConsumerTierBonus { get; internal set; }
+        [JsonProperty] public double MedicalTierBonus { get; internal set; }
+        [JsonProperty] public double LuxuryTierBonus { get; internal set; }
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -86,6 +94,9 @@ namespace Pulsar4X.Colonies
             WaterPerPerson = db.WaterPerPerson; MonthWaterKg = db.MonthWaterKg; MonthPeopleDays = db.MonthPeopleDays;
             WaterPerPersonMonth = db.WaterPerPersonMonth;
             FarmsPaused = db.FarmsPaused;
+            MonthFoodTierPoints = db.MonthFoodTierPoints; MonthFoodNeeded = db.MonthFoodNeeded;
+            FoodTierBonus = db.FoodTierBonus; ConsumerTierBonus = db.ConsumerTierBonus;
+            MedicalTierBonus = db.MedicalTierBonus; LuxuryTierBonus = db.LuxuryTierBonus;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -157,7 +168,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>The cargo ids that play the <see cref="NeedIds"/> roles in <paramref name="entity"/>'s game.</summary>
         public static HashSet<string> NeedGoods(Entity entity)
-            => NeedIds.Select(role => Good(entity, role)).ToHashSet(StringComparer.Ordinal);
+            => NeedIds.Select(role => Good(entity, role)).Concat(CivilianTiers.AllIds(entity)).ToHashSet(StringComparer.Ordinal);
 
         /// <summary>The industry type farms grow food with, in the colony's game.</summary>
         public static string Agriculture(Entity colony) => CoreRoles.Id(colony, CoreIdKind.IndustryType, AgricultureId);
@@ -188,7 +199,7 @@ namespace Pulsar4X.Colonies
         public static double? GoodsDaysOfStock(Entity colony, string id)
         {
             double use = GoodsPerDay(colony, id);
-            return use > 0 ? Stock(colony, id) / use : null;
+            return use > 0 ? NeedStock(colony, id) / use : null;
         }
 
         /// <summary>Growth multiplier from goods: consumer met ×1.10; medical met ×1.10, missing ×0.75. 1 until checked.</summary>
@@ -268,8 +279,11 @@ namespace Pulsar4X.Colonies
         public static double? DaysOfStock(Entity colony, string id)
         {
             double use = Good(colony, id) == Good(colony, FoodId) ? FoodPerDay(colony) : WaterUsePerDay(colony);
-            return use > 0 ? Stock(colony, id) / use : null;
+            return use > 0 ? (Good(colony, id) == Good(colony, FoodId) ? NeedStock(colony, FoodId) : Stock(colony, id)) / use : null;
         }
+
+        /// <summary>A need's stock over all its tiers (role name): the plain good and its <see cref="CivilianTiers"/>.</summary>
+        public static long NeedStock(Entity colony, string need) => Stock(colony, need) + CivilianTiers.Stock(colony, need);
 
         /// <summary>
         /// Food or water a colony holds back: <see cref="HoldDays"/> of use off-world; on a habitable world, <see cref="WarnDays"/>
@@ -368,7 +382,9 @@ namespace Pulsar4X.Colonies
                 AirSeparation.RunDays(colony, 1);
                 FarmDays(colony, 1);
 
-                gotFood += Draw(colony, FoodId, people * FoodPerPersonPerDay);
+                gotFood += CivilianTiers.Draw(colony, FoodId, people * FoodPerPersonPerDay, out double foodPoints);
+                db.MonthFoodTierPoints += foodPoints;
+                db.MonthFoodNeeded += Math.Ceiling(people * FoodPerPersonPerDay);
                 double dayComfort = people * WaterPerPersonPerDay;
                 double dayWater = Draw(colony, WaterId, dayComfort);
                 // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
@@ -452,6 +468,8 @@ namespace Pulsar4X.Colonies
                 if (db.MonthPeopleDays > 0)
                     db.WaterPerPersonMonth = db.MonthWaterKg / db.MonthPeopleDays;
                 db.MonthWaterKg = db.MonthPeopleDays = 0;
+                db.FoodTierBonus = db.MonthFoodNeeded > 0 ? db.MonthFoodTierPoints / db.MonthFoodNeeded : 0;
+                db.MonthFoodTierPoints = db.MonthFoodNeeded = 0;
                 DrawGoods(colony, db, months);
                 db.SatisfactionTarget = Target(colony, db);
                 db.Satisfaction = Math.Clamp(db.Satisfaction + 0.2 * (db.SatisfactionTarget - db.Satisfaction), 0, 100);
@@ -470,14 +488,15 @@ namespace Pulsar4X.Colonies
             foreach (var id in GoodsIds)
             {
                 double need = people / 1000.0 * WantPer1000(id) * months;
-                double got = Draw(colony, id, need);
+                double got = CivilianTiers.Draw(colony, id, need, out double points);
                 bool met = got + 0.5 >= Math.Ceiling(need);
+                double tierBonus = met && need > 0 ? points / Math.Ceiling(need) : 0;
                 // What people replace they throw away (medical supplies are used up).
                 if (id != MedicalId)
                     PopulationScrap.Discard(colony, Good(colony, id), got);
-                if (id == ConsumerGoodsId) db.ConsumerMet = met;
-                else if (id == MedicalId) db.MedicalMet = met;
-                else db.LuxuryMet = met;
+                if (id == ConsumerGoodsId) { db.ConsumerMet = met; db.ConsumerTierBonus = tierBonus; }
+                else if (id == MedicalId) { db.MedicalMet = met; db.MedicalTierBonus = tierBonus; }
+                else { db.LuxuryMet = met; db.LuxuryTierBonus = tierBonus; }
             }
 
             // Spice: only once the owner has spice as cargo (researched Spice Harvesting); a bonus when met, nothing when short.
@@ -499,6 +518,11 @@ namespace Pulsar4X.Colonies
             if (db.ConsumerMet is bool c) parts.Add(c ? ("Consumer goods", ConsumerMetBonus) : ("Consumer goods short", ConsumerMissPenalty));
             if (db.MedicalMet is bool m) parts.Add(m ? ("Medical supplies", MedicalMetBonus) : ("Medical supplies short", MedicalMissPenalty));
             if (db.LuxuryMet is bool l) parts.Add(l ? ("Luxury goods", LuxuryMetBonus) : ("Luxury goods short", LuxuryMissPenalty));
+            // Tiered goods: the extra points of the better tiers people had last month.
+            if (!(db.ShortSince != null && db.FoodShort)) AddTier(parts, "Food quality", db.FoodTierBonus);
+            if (db.ConsumerMet == true) AddTier(parts, "Consumer goods quality", db.ConsumerTierBonus);
+            if (db.MedicalMet == true) AddTier(parts, "Medical supplies quality", db.MedicalTierBonus);
+            if (db.LuxuryMet == true) AddTier(parts, "Luxury goods quality", db.LuxuryTierBonus);
             var game = colony.Manager?.Game;
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
@@ -524,6 +548,12 @@ namespace Pulsar4X.Colonies
             if (colony.TryGetDataBlob<Pulsar4X.Weapons.ColonyStrikeDB>(out var struck) && struck.RecentlyStruck(colony.StarSysDateTime))
                 parts.Add(("Bombarded from orbit", Pulsar4X.Weapons.GroundStrike.BombardedSatisfaction));
             return parts;
+        }
+
+        static void AddTier(List<(string, double)> parts, string label, double bonus)
+        {
+            if (Math.Round(bonus, 1) is double points && points > 0)
+                parts.Add((label, points));
         }
 
         /// <summary>
@@ -619,7 +649,7 @@ namespace Pulsar4X.Colonies
         static double? MinDays(Entity colony, double needFood, double needWater)
         {
             double? best = null;
-            if (needFood > 0) best = Stock(colony, FoodId) / needFood;
+            if (needFood > 0) best = NeedStock(colony, FoodId) / needFood;
             if (needWater > 0) { double w = Stock(colony, WaterId) / needWater; best = best is double b ? Math.Min(b, w) : w; }
             return best;
         }
