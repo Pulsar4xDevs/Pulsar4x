@@ -18,6 +18,18 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Mixed groups ride in their own vehicles, soldiers walk 35 km a day, and the group builder shows the range (built, not played)
+
+2026-12-29, branch `fix/mixed-group-ride`. A group of soldiers and vehicles always walked. It now rides when its own vehicles seat all its soldiers and tow all its guns: [armies](design/ground-combat-battle.md#armies), checked by `TransportTests.AMixedGroup_...` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
+
+1. Only vehicles with an engine that can still drive count for a mixed group's seats, and it has to tow its own guns: a spare truck of another group does not make it ride.
+2. Seats that a mixed group has over take groups of soldiers, its own soldiers first. The same pairing is used in a clash, so there too such a group offers only the seats it has over.
+3. `MarchKmPerDay` is 35 (was 300), `MountedMarchKmPerDay` stays 600. Guns that nobody tows are dragged at 35. A saved game keeps the pace it was begun with.
+4. The range is that of full tanks and of the vehicle that runs out first (`GroundMarch.RangeKm`, the one place for it; it takes `FuelKg` and `FuelKgPerKm` added up over all parts of a design, so tanks as parts of their own would count by themselves). Days are at the group's own map travel speed. No line for a group without an engine, "unlimited" when no engine burns fuel, no line for aircraft.
+5. The wars in `ArmyTests.NewWorld` keep 300 km a day on foot (`QuickMarchKmPerDay`): their times and the passes of ships hang on it, and they test the fighting. `GroundMapMobilityTests` and `TransportTests` go by the pace of the game data.
+
+Left out: the range is only shown. A march on the map does not empty the tanks or end when they are empty; only battles burn that fuel, and the home colony gives a flat 50 kg a vehicle a day on campaign (`GroundArmyUpkeep`). The stock vehicles get 167 to 300 km, half a day or less at 600 km a day. The march of computer factions was not tuned to the slower pace: an army on foot now takes weeks to reach an enemy some hundred km away.
+
 ### In the designers the name is beside the save button (built, not played)
 
 2026-12-29, branch `feat/designer-header-layout`. Ground Units has no bar over all its width any more: the name, Save, the *For [planet]* picker and the state stand over the Design/Stats/Test Fire/Check tabs, so the sidebar and the 3D view begin right under the tabs of the panel. Ships and Stations, Ship Parts and Facilities, Ground Parts, and Ground Groups have the name on the row of their save button. `DesignerHeaderTests` checks it from 820 to 1920 pixels wide, and saves pictures when `DESIGNER_PICTURES` names a folder. Defaults chosen:

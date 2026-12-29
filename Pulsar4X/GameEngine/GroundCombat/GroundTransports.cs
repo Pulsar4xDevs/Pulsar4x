@@ -10,7 +10,7 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Who rides in what. A group of soldiers rides whole, in one group of vehicles whose <see cref="GroundComponentBlueprint.Seats"/> it finds
-/// room in, and several can share one. Nothing of it is stored: it follows from the groups each time, so a loaded army rides as it did.
+/// room in, and several can share one. On the march the soldiers of a group with vehicles ride in those, when all of them find a seat. Nothing of it is stored: it follows from the groups each time, so a loaded army rides as it did.
 /// </summary>
 public static class GroundTransports
 {
@@ -24,18 +24,20 @@ public static class GroundTransports
     public static int SeatsOf(GroupState g, ModDataStore data)
         => Living(g).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Sum(m => m.Count * Parts(m, data).Sum(c => c.Seats));
 
-    /// <summary>How many of a group have to walk when they do not ride: 0 for one with a vehicle or gun in it, which keeps its own pace.</summary>
+    /// <summary>How many of a group have to walk when they do not ride: 0 for one with a vehicle or gun in it, whose soldiers ride in its own vehicles or not at all.</summary>
     public static int OnFoot(GroupState g, ModDataStore data) => Living(g).All(m => IsPerson(m, data)) ? Living(g).Sum(m => m.Count) : 0;
 
     /// <summary>A group as the march sees it, by the members of it that are still in the fight.</summary>
     public static GroundMarchGroup MarchOf(GroupState g, ModDataStore data)
     {
         var living = Living(g).ToList();
-        return new GroundMarchGroup(g.Id, OnFoot(g, data), SeatsOf(g, data),
-            OnFoot(g, data) == 0 && living.Any(m => IsPerson(m, data)),
-            living.Where(m => !IsPerson(m, data)).Sum(m => (Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine) ? 1 : -1) * m.Count))
+        bool Drives(GroupMembers m) => Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine);
+        int people = living.Where(m => IsPerson(m, data)).Sum(m => m.Count);
+        bool mixed = people > 0 && OnFoot(g, data) == 0;
+        return new GroundMarchGroup(g.Id, OnFoot(g, data), SeatsOf(mixed ? g with { Members = living.Where(Drives).ToList() } : g, data), mixed ? people : 0,
+            living.Where(m => !IsPerson(m, data)).Sum(m => (Drives(m) ? 1 : -1) * m.Count))
         {
-            ExtraSeats = OnFoot(g, data) == 0 ? 0 : living.Sum(m => m.Count * (GroundPowerArmour.SeatsFor(data.GroundDesigns[m.DesignId], data) - 1)),
+            ExtraSeats = living.Where(m => IsPerson(m, data)).Sum(m => m.Count * (GroundPowerArmour.SeatsFor(data.GroundDesigns[m.DesignId], data) - 1)),
             ExtraPace = living.Where(m => IsPerson(m, data)).Select(m => GroundPowerArmour.PaceOf(Parts(m, data))).DefaultIfEmpty(1).Min() - 1,
         };
     }
@@ -48,8 +50,8 @@ public static class GroundTransports
         => GroundMarch.Pairs(groups.Select(g => MarchOf(g, data)).ToList(), can == null ? null : (a, b) => can(groups.First(g => g.Id == a), groups.First(g => g.Id == b)));
 
     /// <summary>
-    /// Whether nobody of an army has to walk: every group of soldiers has a transport, and there is a vehicle with an engine to tow each gun
-    /// without one. A group of soldiers and vehicles together walks.
+    /// Whether nobody of an army has to walk: every group of soldiers has a transport, there is a vehicle with an engine to tow each gun
+    /// without one, and every group of soldiers and vehicles together <see cref="GroundMarchGroup.RidesItself"/>.
     /// </summary>
     public static bool AllRide(IReadOnlyCollection<GroupState> groups, ModDataStore data)
         => GroundMarch.AllRide(groups.Select(g => MarchOf(g, data)).ToList());
@@ -59,14 +61,14 @@ public static class GroundTransports
         => GroundMarch.KmPerDay(groups.Select(g => MarchOf(g, data)).ToList(), rules.MarchKmPerDay, rules.MountedMarchKmPerDay);
 
     /// <summary>
-    /// Those who set an army's pace on the march, each kind once. Soldiers go on foot, at the pace on foot, unless their group has a transport:
-    /// then only the transport counts. Vehicles go on their running gear, at the mounted pace, and so do guns when there is a vehicle to tow each;
+    /// Those who set an army's pace on the march, each kind once. Soldiers go on foot, at the pace on foot, unless their group has a transport
+    /// or rides in its own vehicles: then only those count. Vehicles go on their running gear, at the mounted pace, and so do guns when there is a vehicle to tow each;
     /// when there is not, their crews drag them on foot. Over open and level ground the slowest of them goes at <see cref="KmPerDay"/>.
     /// </summary>
     internal static List<MarchMover> MoversOf(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
     {
         var march = groups.Select(g => MarchOf(g, data)).ToList();
-        var riding = GroundMarch.Pairs(march);
+        var riding = GroundMarch.Pairs(march).Keys.Concat(march.Where(g => g.RidesItself).Select(g => g.Id)).ToHashSet();
         bool towed = march.Sum(g => g.Tow) >= 0;
         var onFoot = new MarchMover(GroundMobility.Feet, rules.MarchKmPerDay);
         double mounted = rules.MountedMarchKmPerDay > 0 ? rules.MountedMarchKmPerDay : rules.MarchKmPerDay;
@@ -76,7 +78,7 @@ public static class GroundTransports
             {
                 if (IsPerson(m, data))
                 {
-                    if (!riding.ContainsKey(g.Id))
+                    if (!riding.Contains(g.Id))
                         movers.Add(new MarchMover(GroundMobility.Feet, rules.MarchKmPerDay * GroundPowerArmour.PaceOf(Parts(m, data))));
                     continue;
                 }

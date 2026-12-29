@@ -144,7 +144,7 @@ internal sealed class GroundFormationBuilder
     internal static string SpeedOf(GroundForcesView forces, GroundFormationView formation)
         => Speed(forces.Slowest(forces.GroupDesigns.Where(g => formation.AllGroups.ContainsKey(g.Id)).SelectMany(g => g.Units.Keys))?.SpeedMs);
 
-    /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 300 km a day".</summary>
+    /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 35 km a day".</summary>
     internal static string SpeedsOf(GroundForcesView forces, GroundGroupDesignView group)
         => group.Flies ? SpeedOf(forces, group) : Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
 
@@ -153,15 +153,15 @@ internal sealed class GroundFormationBuilder
 
     static string Both(string fight, string map) => fight.Length > 0 && map.Length > 0 ? $"{fight}, {map}" : fight + map;
 
-    /// <summary>How fast an army of these groups marches on the map, as "300 km a day"; empty for none.</summary>
+    /// <summary>How fast an army of these groups marches on the map, as "35 km a day"; empty for none.</summary>
     static string MapSpeed(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
         => groups.Count > 0 ? $"{GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0} km a day" : "";
 
     /// <summary>
     /// The line on the map travel of an army of these groups, with why it walks when it does: a group of soldiers with no transport that has
-    /// seats for all of it, a group of soldiers and vehicles together, or guns with no vehicle with an engine to tow them.
+    /// seats for all of it, a group of soldiers and vehicles whose vehicles have too few seats, or guns with no vehicle with an engine to tow them.
     /// </summary>
-    static string MapTravel(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
+    internal static string MapTravel(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
     {
         string line = $"Map travel: {MapSpeed(forces, groups)}";
         if (forces.MountedMarchKmPerDay > 0 && GroundMarch.AllRide(groups))
@@ -170,11 +170,33 @@ internal sealed class GroundFormationBuilder
         var why = new List<string>();
         if (groups.Where(g => g.OnFoot > 0 && !pairs.ContainsKey(g.Id)).Sum(g => g.OnFoot) is var walking && walking > 0)
             why.Add($"{walking} soldiers have no transport with seats for all of their group");
-        if (groups.Any(g => g.SoldiersAmongVehicles))
-            why.Add("a group of soldiers and vehicles together walks");
+        foreach (var g in groups.Where(g => g.SoldiersAmongVehicles > 0 && g.SeatsNeeded > g.Seats).DistinctBy(g => (g.SoldiersAmongVehicles, g.SeatsNeeded, g.Seats)))
+            why.Add($"{(groups.Count == 1 ? "its" : "in a group with vehicles")} {(g.SoldiersAmongVehicles == 1 ? "1 soldier needs" : $"{g.SoldiersAmongVehicles} soldiers need")} "
+                + $"{(g.SeatsNeeded == 1 ? "1 seat" : $"{g.SeatsNeeded} seats")} and its vehicles have {(g.Seats == 0 ? "none" : g.Seats)}");
         if (groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
             why.Add("there are guns with no vehicle with an engine to tow them");
+        else if (groups.Any(g => g.SoldiersAmongVehicles > 0 && g.Tow < 0))
+            why.Add("a group with soldiers has guns and too few vehicles with an engine of its own to tow them");
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
+    }
+
+    /// <summary>The line on how far an army of these groups, made of these unit designs, gets on full tanks. Empty when none of it has an engine: those on foot need no fuel.</summary>
+    internal static string Range(GroundForcesView forces, IEnumerable<string> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    {
+        if (GroundMarch.RangeKm(forces, units) is not { } km)
+            return "";
+        if (double.IsInfinity(km))
+            return "Range: unlimited, as its vehicles need no fuel.";
+        string days = $"{km / GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0.#}";
+        return $"Range: {km:N0} km, {(days == "0" ? "less than 0.1 days" : days == "1" ? "about 1 day" : $"about {days} days")} of fuel.";
+    }
+
+    static void DrawRange(GroundForcesView forces, IEnumerable<string> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    {
+        if (Range(forces, units, groups) is not { Length: > 0 } range)
+            return;
+        Kit.Wrapped(range, Kit.Text, Kit.SmallPx);
+        Kit.Tip("On full tanks across country, until the first of its vehicles runs out, and in days at its map travel speed. It does not stop a march on the map: only battles empty the tanks.");
     }
 
     /// <summary>What these units, so many of each design by id, have room for, in a sentence: soldiers in seats, and on vehicle decks vehicles and guns. Empty for nothing.</summary>
@@ -275,7 +297,11 @@ internal sealed class GroundFormationBuilder
             // As an army of all its groups, each as many times as it is in it.
             var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
             if (marching.Count > 0)
-                Kit.Wrapped(MapTravel(forces, GroundMarch.Of(forces, marching)), Kit.Text, Kit.SmallPx);
+            {
+                var army = GroundMarch.Of(forces, marching);
+                Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
+                DrawRange(forces, groups.SelectMany(g => g.Group!.Units.Keys), army);
+            }
             if (Carries(forces, groups.Select(g => (g.Group!, g.Count))) is { Length: > 0 } carries)
                 Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
             if (number > most)
@@ -283,7 +309,7 @@ internal sealed class GroundFormationBuilder
         }
         else
         {
-            Kit.Wrapped($"{people} of {forces.Raising.MostPeopleInGroup} soldiers, {vehicles} of {forces.Raising.MostVehiclesInGroup} vehicles and guns. It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
+            Kit.Wrapped($"{people} {(people == 1 ? "soldier" : "soldiers")} (up to {forces.Raising.MostPeopleInGroup}), {vehicles} {(vehicles == 1 ? "vehicle or gun" : "vehicles and guns")} (up to {forces.Raising.MostVehiclesInGroup}). It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
             if (forces.Slowest(_parts.Keys) is { } slowest)
             {
                 bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
@@ -298,7 +324,11 @@ internal sealed class GroundFormationBuilder
             if (forces.Designs.Any(d => d.Flies && _parts.ContainsKey(d.Id)))
                 Kit.Wrapped("It flies: it is raised at an airfield, needs nothing but aircraft in it, and marches with no army.", Kit.Text, Kit.SmallPx);
             else if (people + vehicles > 0)
-                Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);
+            {
+                var army = new[] { GroundMarch.Of(forces, _parts, 1) };
+                Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
+                DrawRange(forces, _parts.Keys, army);
+            }
             if (Carries(forces, _parts.Select(p => new KeyValuePair<string, long>(p.Key, p.Value))) is { Length: > 0 } carries)
                 Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         }

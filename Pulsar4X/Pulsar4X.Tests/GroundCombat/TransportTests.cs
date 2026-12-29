@@ -72,6 +72,43 @@ public class TransportTests
         Assert.That((GroundTransports.KmPerDay(three, data, rules), GroundTransports.KmPerDay(three.Append(trucks).ToList(), data, rules)), Is.EqualTo((rules.MarchKmPerDay, rules.MountedMarchKmPerDay)));
     }
 
+    /// <summary>A group with soldiers and vehicles goes by its own seats, at the paces of the game data.</summary>
+    [Test]
+    public void AMixedGroup_RidesWhenItsOwnVehiclesSeatAllItsSoldiers()
+    {
+        var data = Field.Data;
+        var rules = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle!;
+        Assert.That((rules.MarchKmPerDay, rules.MountedMarchKmPerDay), Is.EqualTo((35.0, 600.0)));
+        GroupState Mixed(int id, params (string Design, int Count)[] members)
+            => Group(id, "troop-carrier-squad") with { Members = members.Select(m => new GroupMembers(m.Design, GroundCondition.NoEffect, m.Count)).ToArray() };
+        double Pace(params GroupState[] groups) => GroundTransports.KmPerDay(groups, data, rules);
+        // Who sets the pace on the map goes by the same.
+        bool Walks(params GroupState[] groups) => GroundTransports.MoversOf(groups, data, rules).Any(m => m.Mobility == GroundMobility.Feet);
+
+        GroupState seated = Mixed(1, ("rifle-soldier", 10), ("troop-truck", 1)), crowded = Mixed(1, ("rifle-soldier", 11), ("troop-truck", 1)), section = Group(2, "rifle-section");
+        Assert.That((Pace(seated), Walks(seated)), Is.EqualTo((600.0, false)));
+        Assert.That((Pace(crowded), Walks(crowded)), Is.EqualTo((35.0, true)));
+        Assert.That((Pace(section), Walks(section)), Is.EqualTo((35.0, true)));
+
+        // Its own soldiers have the seats first; what is left takes another group, when all of that fits.
+        Assert.That((Pace(seated, section), Walks(seated, section)), Is.EqualTo((35.0, true)), "no seat is taken twice");
+        var roomy = Mixed(1, ("rifle-soldier", 10), ("troop-truck", 2));
+        Assert.That((Pace(roomy, section), Walks(roomy, section)), Is.EqualTo((600.0, false)));
+        Assert.That(GroundTransports.Pairs(new[] { roomy, section }, data), Is.EquivalentTo(new Dictionary<int, int> { [2] = 1 }));
+
+        // Each gun needs a vehicle of the group with an engine, and power armour more than one seat.
+        Assert.That(Pace(Mixed(1, ("rifle-soldier", 10), ("troop-truck", 1), ("anti-tank-gun", 1))), Is.EqualTo(600));
+        Assert.That(Pace(Mixed(1, ("rifle-soldier", 10), ("troop-truck", 1), ("anti-tank-gun", 2))), Is.EqualTo(35));
+        int suit = GroundPowerArmour.SeatsFor(data.GroundDesigns["sealed-power-armour"], data);
+        Assert.That(suit, Is.GreaterThan(1));
+        Assert.That(GroundTransports.AllRide(new[] { Mixed(1, ("sealed-power-armour", 10 / suit), ("troop-truck", 1)) }, data), Is.True);
+        Assert.That(GroundTransports.AllRide(new[] { Mixed(1, ("sealed-power-armour", 10 / suit + 1), ("troop-truck", 1)) }, data), Is.False);
+
+        // A wreck, or one that stands still, seats nobody.
+        foreach (var broken in new[] { GroundCondition.Out, GroundCondition.MobilityOut })
+            Assert.That(Pace(roomy with { Members = new[] { new GroupMembers("rifle-soldier", GroundCondition.NoEffect, 11), new GroupMembers("troop-truck", GroundCondition.NoEffect, 1), new GroupMembers("troop-truck", broken, 1) } }), Is.EqualTo(35));
+    }
+
     [TestCase("mechanised-company")]
     public void EverySectionOfTheCompaniesInTheGameData_HasASeat(string formation)
     {
