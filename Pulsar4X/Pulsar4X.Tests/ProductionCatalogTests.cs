@@ -50,15 +50,23 @@ public class ProductionCatalogTests
     [TestCase(PassiveFarmStatus.AtCap, 10, 3000, 60_000, "The store is full")]
     [TestCase(PassiveFarmStatus.Growing, 0, 0, 30_000, "The store holds steady")]
     public void AFarm_SaysWhatBecomesOfTheStore(string status, double grow, double eaten, long stock, string outlook)
-        => Assert.That(new ProductionPanel.FarmFigures(Farm(status, grow, stock, 60_000), eaten, grow).Outlook, Is.EqualTo(outlook));
+        => Assert.That(new ProductionPanel.FarmFigures(Farm(status, grow, stock, 60_000), eaten).Outlook, Is.EqualTo(outlook));
 
     [Test]
     public void AFarmsFigures_AreAllInOneUnit()
     {
-        var big = new ProductionPanel.FarmFigures(Farm(PassiveFarmStatus.Growing, 850, 30_000, 60_000), 0, 850);
+        var big = new ProductionPanel.FarmFigures(Farm(PassiveFarmStatus.Growing, 850, 30_000, 60_000), 0);
         Assert.That((big.AmountUnit(850), big.AmountUnit(30_000)), Is.EqualTo(("0.85 t", "30 t")));
-        var small = new ProductionPanel.FarmFigures(Farm(PassiveFarmStatus.Growing, 12, 300, 900), 0, 12);
+        var small = new ProductionPanel.FarmFigures(Farm(PassiveFarmStatus.Growing, 12, 300, 900), 0);
         Assert.That((small.AmountUnit(12), small.AmountUnit(900)), Is.EqualTo(("12 kg", "900 kg")));
+    }
+
+    [Test]
+    public void AColonysFarms_AreOneCard_WithTheirGrowthAddedUp()
+    {
+        var one = Farm(PassiveFarmStatus.Growing, 600, 5000, 60_000);
+        var all = ProductionPanel.Together(new[] { one, one with { CurrentPerDay = 300, MaxPerDay = 400 } });
+        Assert.That(all, Is.EqualTo(one with { CurrentPerDay = 900, MaxPerDay = 1300 }), "one store and one state, not two");
     }
 
     static PassiveFarmView Farm(string status, double grow, long stock, long cap)
@@ -90,6 +98,35 @@ public class ProductionCatalogTests
         Shot("farm-3-paused", 400, farmY);
         DockLayout.Wide = true;
         Shot("farm-4-wide", 1300, 1300);
+        DockLayout.Wide = false;
+        ProductionPanel.GetInstance().SetActive(false);
+    }
+
+    /// <summary>Pictures of a shipyard's card, idle, short of inputs and in a wide panel, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawYard()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
+        var (game, faction, colony) = LaunchPanelTests.Start();
+        using var screen = new HeadlessClient(game, faction.Id, height: 1400);
+        FunctionBar.GetInstance().SetActive();
+        ProductionPanel.GetInstance().Open(colony.Id, colony.Manager!.ManagerID);
+        void Shot(string name)
+        {
+            ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 1300);
+            screen.Client.Update();
+            screen.Frame(25);
+            screen.Save(Path.Combine(folder, name + ".png"));
+        }
+        Shot("yard-1");
+        var yard = screen.Client.Galaxy.GetSystem(colony.Manager!.ManagerID)!.GetEntity(colony.Id)!.GetView<IndustryView>()!.ProductionLines.First(l => l.IsShipyard);
+        var ship = yard.Constructibles.First(d => d.Costs.Any(c => c.Available < c.PerUnit));
+        screen.Client.SubmitCommandAsync(new QueueIndustryJobCommand(colony.Id, yard.Id, ship.DesignId, 1, false, false)).Wait();
+        game.TimePulse.Ticklength = TimeSpan.FromDays(1);
+        game.TimePulse.TimeStep();
+        Shot("yard-2-stuck");
+        DockLayout.Wide = true;
+        Shot("yard-3-wide");
         DockLayout.Wide = false;
         ProductionPanel.GetInstance().SetActive(false);
     }

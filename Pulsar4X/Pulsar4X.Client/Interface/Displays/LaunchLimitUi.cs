@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
@@ -103,6 +104,45 @@ public static class LaunchLimitUi
         ImGui.EndGroup();
         Tooltip(limit);
     }
+
+    /// <summary>
+    /// One yard's slip as a chip with the mass large: "Slip limit 85 t". <paramref name="limit"/> is the colony's limits with this
+    /// yard's slip, or null for a yard in orbit; pads that lift less are only named on hover. As tall as a button, to stand beside one.
+    /// </summary>
+    public static void DrawSlip(double slip_kg, LaunchLimitView? limit, bool brief = false)
+    {
+        const float pad = SlipPad;
+        string label = SlipLabel(brief);
+        float height = Kit.Measure(label, Kit.BodyPx).Y + 14;
+        string mass = Tonnes(slip_kg);
+        var labelSize = Kit.Measure(label, Kit.SmallPx);
+        var massSize = Kit.Measure(mass, Kit.TitlePx);
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(SlipWidth(slip_kg, brief), height);
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(at, at + size, Kit.U32(Kit.Alpha(Kit.Violet, 0.18f)), 7f);
+        dl.AddRect(at, at + size, Kit.U32(Kit.Alpha(Kit.Violet, 0.45f)), 7f, ImDrawFlags.None, 1f);
+        Kit.TextAt(at + new Vector2(pad, (height - labelSize.Y) / 2), label, Kit.Violet, Kit.SmallPx);
+        Kit.TextAt(at + new Vector2(pad + labelSize.X + 8, (height - massSize.Y) / 2), mass, Kit.Text, Kit.TitlePx);
+        ImGui.Dummy(size);
+        if (Kit.BeginBarTip("Heaviest ship this yard can build", mass))
+            Kit.EndBarTip(double.IsPositiveInfinity(slip_kg) ? "" : "For heavier ships, design a shipyard with a bigger slip.", PadsNote(limit));
+    }
+
+    const float SlipPad = 10;
+
+    static string SlipLabel(bool brief) => brief ? "Slip" : "Slip limit";
+
+    /// <summary>How wide <see cref="DrawSlip"/> is.</summary>
+    public static float SlipWidth(double slip_kg, bool brief = false)
+        => SlipPad * 2 + Kit.Measure(SlipLabel(brief), Kit.SmallPx).X + 8 + Kit.Measure(Tonnes(slip_kg), Kit.TitlePx).X;
+
+    /// <summary>What to know of the pads when they lift less than the yard builds, else empty.</summary>
+    public static string PadsNote(LaunchLimitView? limit)
+        => limit == null || Limiting(limit) != Cap.Pads ? ""
+            : limit.Pad_kg <= 0 ? "There is no launch pad here to launch it from."
+            : !limit.ReachesOrbit ? "The launch pads here cannot reach orbit."
+            : $"The launch pads here lift only {Pads(limit)}.";
 
     /// <summary>
     /// <see cref="Tip"/> drawn, for the item before it: the figure, the slip and the pads as bars against the most this world allows,

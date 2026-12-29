@@ -243,8 +243,10 @@ namespace Pulsar4X.Client
         private void Headlines(Place place)
         {
             var lines = place.Lines;
-            int working = lines.Count(l => l.Jobs.Any(Working));
-            int idle = lines.Count(l => l.Jobs.Count == 0);
+            // Farms take no jobs: they are neither working one nor idle.
+            var jobLines = lines.Where(l => l.Farm == null).ToList();
+            int working = jobLines.Count(l => l.Jobs.Any(Working));
+            int idle = jobLines.Count(l => l.Jobs.Count == 0);
             var waitingJobs = lines.SelectMany(l => l.Jobs.Where(Waiting)).ToList();
             var next = lines.SelectMany(l => Schedule(l).Select(s => (Line: l, Slot: s)))
                 .Where(x => !x.Slot.Waits && double.IsFinite(x.Slot.End) && x.Slot.Start <= 0.0001)
@@ -255,8 +257,8 @@ namespace Pulsar4X.Client
             int columns = avail >= 700 ? 4 : 2;
             float width = (avail - (columns - 1) * 10) / columns;
 
-            Kit.StatTile("kpi-lines", "Lines", lines.Count == 0 ? "none" : $"{working} of {lines.Count} working",
-                idle > 0 ? $"{idle} idle" : lines.Count > 0 ? "all busy" : "no production lines", working > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Bolt, width);
+            Kit.StatTile("kpi-lines", "Lines", jobLines.Count == 0 ? "none" : $"{working} of {jobLines.Count} working",
+                idle > 0 ? $"{idle} idle" : jobLines.Count > 0 ? "all busy" : lines.Count > 0 ? "only farms here" : "no production lines", working > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Bolt, width);
             Kit.Tip(PointsHelp);
             ImGui.SameLine(0, 10);
 

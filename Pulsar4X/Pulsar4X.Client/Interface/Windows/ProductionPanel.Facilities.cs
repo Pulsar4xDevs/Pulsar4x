@@ -34,9 +34,7 @@ namespace Pulsar4X.Client
             {
                 Kit.Eyebrow("Shipyards");
                 Kit.Small("A shipyard builds hulls up to its slip's mass. The launch pads that lift them to orbit are in Launch.", Kit.Faint);
-                if (industry.LaunchLimit is { OnSurface: true } limit)
-                    LaunchLimitUi.Draw(limit);
-                else if (industry.LaunchLimit != null)
+                if (industry.LaunchLimit is { OnSurface: false })
                     Kit.Small(LaunchLimitUi.NoSurfaceCap);
                 float avail = ImGui.GetContentRegionAvail().X;
                 int columns = Math.Max(1, (int)((avail + 10) / 260));

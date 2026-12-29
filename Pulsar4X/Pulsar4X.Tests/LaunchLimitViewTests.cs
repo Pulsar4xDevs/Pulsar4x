@@ -121,6 +121,7 @@ public class LaunchLimitViewTests
         Assert.That(LaunchLimitUi.Limiting(limit), Is.EqualTo(cap));
         Assert.That(LaunchLimitUi.SideBySide(limit), Is.EqualTo(text));
         Assert.That(LaunchLimitUi.Tip(limit), Does.Contain(text));
+        Assert.That(LaunchLimitUi.PadsNote(limit).Length > 0, Is.EqualTo(cap == LaunchLimitUi.Cap.Pads), "a yard names the pads only when they lift less");
         var smallYard = LaunchLimitUi.ForSlip(limit, 20_000);
         Assert.That(LaunchLimitUi.SideBySide(smallYard), Does.StartWith("Slip 20 t | "), "a yard's own slip in its header");
     }
