@@ -432,7 +432,7 @@ internal sealed partial class GroundCombatProjector
             Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
             g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
             g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
-            { RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
+            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
         var events = report.Events;
         GroundLogHit Hit(int index)

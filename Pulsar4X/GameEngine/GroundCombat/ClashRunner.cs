@@ -35,7 +35,8 @@ public sealed class ClashRunner
 
     /// <summary>A gun and the rounds it can fire that its design carries.</summary>
     /// <param name="ShareWithoutLoader">Of its rate of fire (<see cref="GroundCrewWork.ShareWithoutLoader"/>).</param>
-    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells, double ShareWithoutLoader);
+    /// <param name="SeenMm">The calibre by which its fire gives it away (<see cref="GroundFireReveal.CalibreMm"/>).</param>
+    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells, double ShareWithoutLoader, double SeenMm);
 
     /// <summary>One ground design as the clash needs it.</summary>
     /// <param name="Index">Its place among the designs this runner has met.</param>
@@ -318,7 +319,9 @@ public sealed class ClashRunner
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
             var weapons = guns.DistinctBy(g => g.UniqueID)
-                .Select(g => new Weapon(Fired(GroundGunMounts.Aimed(g, parts), SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList(), GroundCrewWork.ShareWithoutLoader(g, Crew))).ToList();
+                .Select(g => (Gun: g, Shells: g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList()))
+                .Select(g => new Weapon(Fired(GroundGunMounts.Aimed(g.Gun, parts), SkillOf(parts)), g.Shells, GroundCrewWork.ShareWithoutLoader(g.Gun, Crew),
+                    Clash.FireReveal is { } reveal ? GroundFireReveal.CalibreMm(g.Gun, g.Shells.Select(s => s.Round), reveal) : 0)).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
             // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.

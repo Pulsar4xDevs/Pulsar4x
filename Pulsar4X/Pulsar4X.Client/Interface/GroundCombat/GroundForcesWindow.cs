@@ -28,12 +28,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The orders on an army's card: the postures, and one that is none.</summary>
     static readonly string[] _orders = _postures.Append("Reinforce").ToArray();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
-    /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have, and what waits for research, is left out.</summary>
-    static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
     GroundFormationBuilder _builder = new();
-    /// <summary>The game whose groups are in the builder.</summary>
+    /// <summary>The game whose groups are in the builder and the forms.</summary>
     IGameClient? _client;
     readonly GroundFlatMap _map = new();
     /// <summary>What the army of the form has, of groups and of formations.</summary>
@@ -88,9 +86,19 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     GroundFormationBuilder Builder()
     {
-        if (_uiState.GameClient != _client)
-            (_client, _builder) = (_uiState.GameClient, new());
+        ForgetOtherGame();
         return _builder;
+    }
+
+    /// <summary>What was picked and built in another game is not for this one.</summary>
+    void ForgetOtherGame()
+    {
+        if (_uiState.GameClient == _client)
+            return;
+        (_client, _builder) = (_uiState.GameClient, new());
+        _groups.Clear();
+        _formations.Clear();
+        _airbases.Picked = "";
     }
 
     /// <summary>Puts a group in the builder, or a new one when the id is null, without showing this panel.</summary>
@@ -130,8 +138,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         // An army of this, and nothing else.
         bool formation = forces.Formations.Any(f => f.Id == id);
         _formations.Clear();
-        foreach (var group in forces.GroupDesigns)
-            _groups[group.Id] = 0;
+        _groups.Clear();
         (formation ? _formations : _groups)[id] = 1;
         Open(View.Raise);
     });
@@ -164,10 +171,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     void Content(IGameClient client, GroundForcesView forces)
     {
+        ForgetOtherGame();
         if (_raised)
         {
             _raised = false;
             _name = "";
+            _groups.Clear();
+            _formations.Clear();
             _view = View.Overview;
         }
         int view = (int)_view;
@@ -616,9 +626,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Wrapped($"You have no other army on {army.BodyName}.", Kit.Faint, Kit.SmallPx);
             return;
         }
-        int other = Pick("##reinforce", army.Others.OrderBy(o => o.Refusal.Length > 0).Select(o => (o.ArmyId, o.Name)).ToList(), _others.GetValueOrDefault(army.Id, army.ReinforcesId), 240);
-        _others[army.Id] = other;
-        string refusal = army.Others.First(o => o.ArmyId == other).Refusal;
+        int other = Pick("##reinforce", army.Others.OrderBy(o => o.Refusal.Length > 0).Select(o => (o.ArmyId, o.Name)).ToList(), _others.GetValueOrDefault(army.Id, army.ReinforcesId), 240, "pick an army");
+        if (other >= 0)
+            _others[army.Id] = other;
+        string refusal = other < 0 ? "Pick the army that it is to join." : army.Others.First(o => o.ArmyId == other).Refusal;
         ImGui.SameLine();
         if (Kit.Button("March and join", Kit.Tone.Primary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: refusal.Length == 0 && army.ReinforcesId != other))
         {
@@ -646,9 +657,6 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Empty("ground-no-home", Kit.Glyph.Globe, "Nowhere to raise an army", "You have no colony with a place on its planet.");
             return;
         }
-        if (_groups.Count == 0)
-            foreach (var design in forces.GroupDesigns.Where(d => d.Locked == ""))
-                _groups[design.Id] = _firstForce.GetValueOrDefault(design.Id);
         // One that was picked and then deleted or marked obsolete is not in the list to be taken out again.
         foreach (var gone in forces.GroupDesigns.Where(d => d.Deleted || d.Obsolete))
             _groups[gone.Id] = 0;
@@ -673,14 +681,20 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.EndCard();
 
         int most = forces.Raising.MostGroupsInArmy;
+        GroundDesignUi.HideStockBox("hide-stock-raise", GroundDesignUi.HideStockTip + "\nThose that the army has stay.");
         Kit.Eyebrow("Its formations");
-        // What waits for a tech that cannot be seen yet is left out, but one's own.
-        foreach (var formation in forces.Formations.Where(f => f.Yours || !forces.GroupDesigns.Any(g => g.OutOfSight && f.AllGroups.ContainsKey(g.Id))))
+        var formations = forces.Formations.Where(f => GroundDesignUi.Shown(f, forces) || _formations.GetValueOrDefault(f.Id) > 0).ToList();
+        if (formations.Count == 0 && GroundDesignUi.HideStock)
+            Kit.Wrapped($"You have no formation of your own. Untick {GroundDesignUi.HideStockLabel} to see the stock ones.", Kit.Faint, Kit.SmallPx);
+        foreach (var formation in formations)
             Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, formation), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations)), most,
                 forces.GroupDesigns.FirstOrDefault(d => d.Locked != "" && formation.AllGroups.GetValueOrDefault(d.Id) > 0)?.Locked ?? "");
         Kit.Eyebrow("Its other groups");
-        foreach (var design in forces.GroupDesigns.Where(d => d is { Deleted: false, Obsolete: false, OutOfSight: false, Flies: false }))
+        var others = forces.GroupDesigns.Where(d => d is { Obsolete: false, Flies: false } && (GroundDesignUi.Shown(d) || _groups.GetValueOrDefault(d.Id) > 0)).ToList();
+        if (others.Count == 0 && GroundDesignUi.HideStock)
+            Kit.Wrapped($"You have no group of your own to raise. Untick {GroundDesignUi.HideStockLabel} to see the stock ones.", Kit.Faint, Kit.SmallPx);
+        foreach (var design in others)
             Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""),
                 GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, design), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles"), most, design.Locked);
         if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
@@ -697,7 +711,9 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (GroundFormationBuilder.Carries(forces, chosen.Select(d => (d, (long)counts[d.Id]))) is { Length: > 0 } carries)
             Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         bool enough = true;
-        if (forces.Raising.Free)
+        if (size == 0)
+            Kit.Wrapped("No groups are picked yet. Pick a formation or a group above to see what it takes.", Kit.Muted, Kit.SmallPx);
+        else if (forces.Raising.Free)
             Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in {(forArmy == null ? "it" : "the new groups")}.", Kit.Success, Kit.SmallPx);
         else
         {
@@ -716,6 +732,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
                 Formations = forces.Formations.Where(f => _formations.GetValueOrDefault(f.Id) > 0).ToDictionary(f => f.Id, f => _formations[f.Id]),
                 ForArmyId = _forArmy,
             }, forArmy == null ? _goal : -1));
+        GroundUnitDesigner.ItemDrawn?.Invoke("raise-army");
         Kit.Tip(size == 0 ? "It needs at least one group." : has + size > most ? $"An army has at most {most} groups." : enough ? "" : $"{home.Name} does not have enough of what is red.");
         Kit.EndCard();
     }
@@ -727,6 +744,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         int count = locked == "" ? counts.GetValueOrDefault(id) : 0;
         ImGui.BeginDisabled(locked != "");
         Kit.Stepper("raise-" + id, ref count, 0, locked == "" ? most : 0);
+        GroundUnitDesigner.ItemDrawn?.Invoke("raise-" + id);
         ImGui.EndDisabled();
         counts[id] = count;
         ImGui.SameLine(0, 12);
@@ -764,10 +782,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
-    /// <summary>A list to pick one from; the first when what was picked is not in it.</summary>
-    internal static int Pick(string label, IReadOnlyList<(int Id, string Name)> from, int picked, float width)
+    /// <summary>A list to pick one from. When what was picked is not in it, the first; or with a text for <paramref name="none"/> that text, and -1.</summary>
+    internal static int Pick(string label, IReadOnlyList<(int Id, string Name)> from, int picked, float width, string? none = null)
     {
-        var now = from.FirstOrDefault(f => f.Id == picked, from[0]);
+        var now = from.FirstOrDefault(f => f.Id == picked, none == null ? from[0] : (Id: -1, Name: none));
         ImGui.SetNextItemWidth(width);
         if (ImGui.BeginCombo(label, now.Name))
         {

@@ -530,7 +530,7 @@ public static class GroundDesigner
             double sight = lookouts.Sight(optics, 0, crewRules);
             string From(double share) => $"{Math.Round(clash.SpotRangeM * share / 50) * 50:0} m";
             Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's", under: "How easy to spot");
-            Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}", brief: $"from {From(seen)}");
+            Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * GroundFireReveal.SpotShare(parts.Where(p => p.Kind == GroundComponentKind.Gun).Select(p => p.FireSeenShare).DefaultIfEmpty(1).Max(), clash))}", brief: $"from {From(seen)}");
             Add("Spotting", "Spotting range", $"{From(sight)} to a moving soldier" + (sight > 1 ? $", {100 * sight:0} % of plain eyes" : ", with plain eyes"), brief: From(sight));
             if (lookouts.Crew > 0 && optics > 1 && !lookouts.HasCommander(0) && crewRules.OpticsShareWithoutCommander < 1)
                 Add("Spotting", "Without a commander", $"its optics do {100 * crewRules.OpticsShareWithoutCommander:0} % of what they could, since nobody has the time to look through them. With one more of the crew it would spot a moving soldier from {From(optics * crewRules.CommanderSightShare)}", under: "Spotting range");

@@ -87,6 +87,10 @@ A vehicle has a [gunner's sight](ground-combat-clash.md#aim-and-sights) instead.
 | Bipod | 0.3 kg + 4 % of the gun | | aim x 0.7, rate of fire x 0.4 | | nothing |
 | Tripod | 4 kg + 30 % of the gun | | aim x 0.5, rate of fire x 0.2 | | nothing |
 
+**A suppressor** is for a weapon of up to 13 mm (`MostSuppressedMm`) that a soldier carries; others do not show it, and it does not count there. Its shooters are
+[given away by their fire](ground-combat-clash.md#given-away-by-fire) two fifths as often (`FireSeenShare` 0.4). It weighs 0.5 kg x (calibre / 5.5 mm)^1.7, so 0.5 kg for a rifle and 2.2 kg at 13 mm, costs 0.5 kg of
+precision parts, and each round suppresses 15 % less. Range, spread and rate of fire stay. Its weight does not count for whether a soldier can carry the weapon, so it never makes one a gun for vehicles.
+
 Spread is (14 x aim + 0.7 x rate of fire a minute) x optics, times the barrel's share. The place error is `Clash.PersonPlaceErrorM`: how far off
 shooters are about where a target lies: 5 m far off, and [less close by](ground-combat-clash.md#aim-and-sights). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
 Precision parts are cargo goods on top of those by weight (`ExtraGoods`). Fights inside have one chance to hit for all weapons, and take no
@@ -392,7 +396,7 @@ What a list of ground units, parts and groups leaves out. `GroundDesignUi` has t
   and armies that have it keep it. A group that a formation holds has to be taken out of that first. Stock designs cannot be deleted.
   - The entry goes even when another saved design was made with it. That one stays in the profile, and waits in a new game until there is something of the deleted name again. The question names those designs. Ship parts still keep their entry while a saved design has them.
   - With the profile library switched off nothing on disk is touched, and the question says that the design comes back in new games.
-- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
+- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. The form that raises an army has it too, and still shows what is picked for the army. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
 - **Waiting for research** (`GroundTech.Lack`), for parts, templates, their settings and hull materials:
 
 | The tech | Lists | Design | Raise |

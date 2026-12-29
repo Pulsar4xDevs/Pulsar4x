@@ -14,6 +14,8 @@ public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool 
     public int RidesIn { get; init; } = -1;
     /// <summary>The phase of its contact drill.</summary>
     public GroupDrill Drill { get; init; }
+    /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not: when its fire gave it away, and else 0, the start.</summary>
+    public double? FoundAt { get; init; }
 }
 
 /// <summary>
@@ -45,6 +47,8 @@ public static class ClashPlayback
         beats = Math.Max(beats, report.Events.Count == 0 ? 0 : report.Events[^1].Beat + 1);
         for (int beat = 0; beat < beats; beat++)
         {
+            for (int i = 0; i < now.Length; i++)
+                now[i] = now[i] with { FoundAt = null };
             foreach (var e in byBeat[beat])
                 switch (e)
                 {
@@ -62,7 +66,7 @@ public static class ClashPlayback
                         now[places[x.GroupId]] = now[places[x.GroupId]] with { Drill = x.Phase };
                         break;
                     case GroupSpotted x:
-                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Spotted = x.Seen };
+                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Spotted = x.Seen, FoundAt = x.Seen ? Math.Min(now[places[x.GroupId]].FoundAt ?? 1, x.At) : now[places[x.GroupId]].FoundAt };
                         break;
                     case GroupPressed x:
                         Change(x.GroupId, g => g with { Suppression = x.Suppression, Morale = x.Morale, DugIn = x.DugIn, Mood = x.Mood });
