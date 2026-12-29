@@ -18,6 +18,19 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The Stats tab of the unit designer shows short values, with the rest in popups (built, not played)
+
+2026-12-29, branch `feat/stats-tab-trim`. A click on a row with an arrow opens all that there is about it, and a chart shows the speed over each kind of ground in km/h. No game rule has changed. The engine's list of stats keeps its names and texts; the optional fields of `GroundStatView` (`Brief`, `Title`, `Place`, `Under`, `Repeats`, `Warns`) say how the tab has them, and `GroundStatSheet` in the client puts the rows together. A new stat without them gets a row of its own. Checked by `DesignerStatsTabTests`, whose `Pictures` test, run by name, writes pictures into the folder in `DESIGNER_PICTURES`. Defaults chosen:
+
+1. The section "On [planet]" is gone. Its figures are in the rows of Unit and Flight, which are for the planet that is picked; one row with the planet's name has its gravity and air.
+2. There is one speed on land, for the planet that is picked: 0 where the engine gets no oxygen, on water too. The usual speed is in the popup when it is another. Vehicles that also go on water have a second row for that.
+3. Merged besides: weight and weight there, power to weight (twice), engine and oxygen, lift, flight on Earth and there, and the crew with their jobs. What says the same again on a world like Earth is left out.
+4. The chart is of that same speed. There is none for aircraft and vessels, nor where the speed is 0.
+5. Warnings stay in the row, in yellow: too heavy, too small a power supply, no oxygen, cannot fly, no loader. What one more crew member would do stays in view too.
+6. Parts of the armour that are alike share a row. The ammunition of a gun is in the gun's popup, its number of rounds in the row. All technologies are one row.
+7. The popup of the speed says that about 10 kW a tonne is enough, that more adds nothing, and that the running gear sets the top speed, with the figures of the design.
+8. Test Fire, Resources Required, Inspect and the hull options are as they were.
+
 ### Fuel tanks of ground vehicles are set by length, width and height, and there is one fuel (built, not played)
 
 2026-12-29, branch `feat/fuel-tank-shape`. The *Holds* slider and the choice of diesel or petrol are gone: [fuel tanks](design/ground-kit-templates.md#fuel-tanks-and-power-supplies), checked by `GroundFuelTests`. Defaults chosen:

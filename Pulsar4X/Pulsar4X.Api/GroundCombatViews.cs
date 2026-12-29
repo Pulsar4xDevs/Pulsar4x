@@ -423,6 +423,21 @@ public sealed record GroundStatView(string Section, string Name, string Value)
 {
     /// <summary>More about it, for a tooltip; empty for none.</summary>
     public string Tip { get; init; } = "";
+
+    // How the Stats tab of the unit designer has it, which shows little at first and the rest in popups.
+
+    /// <summary>The value in a few words; empty when <see cref="Value"/> is short enough.</summary>
+    public string Brief { get; init; } = "";
+    /// <summary>Its name there; empty for <see cref="Name"/>.</summary>
+    public string Title { get; init; } = "";
+    /// <summary>The section that it is in there; empty for <see cref="Section"/>.</summary>
+    public string Place { get; init; } = "";
+    /// <summary>The title of the stat in whose popup it is; empty when it has a row of its own.</summary>
+    public string Under { get; init; } = "";
+    /// <summary>It says what the stat that it is <see cref="Under"/> says already, and is left out there.</summary>
+    public bool Repeats { get; init; }
+    /// <summary>Something is wrong or worse than it could be.</summary>
+    public bool Warns { get; init; }
 }
 
 /// <summary>What a design would be like. The price is that of one of it.</summary>
@@ -439,6 +454,10 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
     public string AmmoRoom { get; init; } = "";
     /// <summary>What has to be researched before it can be built, in a sentence. Empty for nothing. It can be saved all the same when there is no problem.</summary>
     public string NeedsResearch { get; init; } = "";
+    /// <summary>Its full speed on land in a fight, on the world that was asked for: 0 where its engine does not run. 0 for aircraft and vessels.</summary>
+    public double SpeedMs { get; init; }
+    /// <summary>How it fares over the ground; null for what does not go on land.</summary>
+    public GroundMobilityView? Mobility { get; init; }
 
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }

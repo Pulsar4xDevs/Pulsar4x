@@ -981,8 +981,7 @@ internal sealed class GroundUnitDesigner
     {
         if (worlds)
             TargetWorld(forces, ImGui.GetContentRegionAvail().X);
-        foreach (var section in _stats.Stats.GroupBy(s => s.Section))
-            Section(section.Key, section);
+        GroundStatSheet.Draw(_stats);
         if (_stats.Problem.Length > 0)
             return;
         DisplayHelpers.Header("Resources Required", "What one of it takes.");
@@ -999,7 +998,7 @@ internal sealed class GroundUnitDesigner
         var chosen = forces.Worlds.FirstOrDefault(w => w.Id == _world) ?? forces.Worlds[0];
         string Air(GroundWorldView w) => w.AirKgM3 <= 0 ? "no air" : $"air {w.AirKgM3:0.0##} kg/m\u00b3" + (w.OxygenKPa <= 0 ? ", no oxygen" : "");
         bool open = ImGui.BeginCombo("##designer-world", "For " + chosen.Name);
-        Kit.Tip("The planet or moon that the design is meant for. It changes the figures under \"On ...\" and nothing else: a unit can be sent anywhere, and what it meets there counts in its fights.");
+        Kit.Tip("The planet or moon that the design is meant for. It changes the figures in Stats and nothing else: a unit can be sent anywhere, and what it meets there counts in its fights.");
         if (open)
         {
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);

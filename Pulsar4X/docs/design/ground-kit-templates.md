@@ -427,7 +427,7 @@ Checked by `GroundDesignListTests`.
 - **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`, laid out as the ship designer is. On top is a bar with the name, whether
   the design can be saved, the planet it is for, and *Save*. The sidebar has the tabs *Parts* (a click on *+ Add* puts one in) and *Inspect* (the part that is picked: its place,
   ammunition and figures), and under them *All Ground Units* with *Create New Design* (soldier, vehicle or aircraft) and *Copy Design*. The picture is in the middle. On the right are the tabs *Design*
-  (arrangement, components and armour), *Stats*, *Test Fire* and *Check* (what is wrong, with links to parts that overlap, saving, and *Put it in a group*). Under 800 pixels the right side
+  (arrangement, components and armour), *Stats* (short values, the rest in a popup on a click, and a chart of the speed over each ground: `GroundStatSheet`), *Test Fire* and *Check* (what is wrong, with links to parts that overlap, saving, and *Put it in a group*). Under 800 pixels the right side
   and the picture share tabs, under 640 all of it is in tabs. A click on a saved design puts a copy on the table. *Mark obsolete* and *Delete...* are under the list, and in the menu of a right click on one's own.
   One's own comes with its name, and *Save* says *Overwrite* while the name is that of one's own.
   *Open Ground Unit Designer* in the Ground Forces panel leads to it.

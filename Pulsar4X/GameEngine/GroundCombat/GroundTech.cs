@@ -174,7 +174,7 @@ internal static class GroundTech
             int level = levels?.GetValueOrDefault(tech.Tech) ?? 0;
             string At(int l) => figure.Text(part.With(new Dictionary<string, int> { [tech.Tech] = l }));
             yield return new GroundStatView("Technology", $"{about.Name} {level}", $"{At(level)}" + (level > 0 ? $"; without it {At(0)}" : "") + (level < about.MaxLevel ? $". At level {level + 1}: {At(level + 1)}" : ". There is no more to learn"))
-                { Tip = about.Description };
+                { Tip = about.Description, Brief = $"{about.Name} {level}", Under = "Technology" };
         }
     }
 }
