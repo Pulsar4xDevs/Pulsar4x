@@ -183,6 +183,34 @@ public sealed record DamageReplayRecord(
         return new DamageReplayScene(scene.SceneHash, slice.WidthM, slice.HeightM, slice.ArmorOutlineM.ToList(), zones, materials);
     }
 
+    /// <summary>
+    /// <paramref name="replay"/> with its model's solids knowing their zones (<see cref="ZoneSolid3D.ZoneId"/>) again, so that the
+    /// viewer can draw the parts' figures (<see cref="ShipPartFigures"/>). An engine that makes its own copies of the solids drops
+    /// that hint; it is taken from the solid of <paramref name="scene"/> in the same slot with the same form and size, the nearest one.
+    /// </summary>
+    public static DamageReplay? WithZones(DamageReplay? replay, ShipScene scene)
+    {
+        if (replay?.Model is not { } model || scene.Geometry3D is not { } geometry)
+            return replay;
+        var known = geometry.Modules.Where(m => m.Solid?.ZoneId != null).ToLookup(m => m.SlotId, m => m.Solid!);
+        var modules = model.Modules.Select(module => module.Solids == null || !known.Contains(module.SlotId) ? module : module with
+        {
+            Solids = module.Solids.Select(part => part.Solid.ZoneId != null ? part : part with
+            {
+                Solid = part.Solid with { ZoneId = ZoneOf(part.Solid, known[module.SlotId]) },
+            }).ToList(),
+        }).ToList();
+        return replay with { Model = model with { Modules = modules } };
+    }
+
+    static string? ZoneOf(ZoneSolid3D solid, IEnumerable<ZoneSolid3D> known)
+    {
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 0.01 * Math.Max(Math.Abs(a), Math.Abs(b));
+        static double Apart(Vec3d a, Vec3d b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) + (a.Z - b.Z) * (a.Z - b.Z);
+        return known.Where(k => k.Form == solid.Form && Same(k.LengthM, solid.LengthM) && Same(k.WidthM, solid.WidthM) && Same(k.HeightM, solid.HeightM))
+            .MinBy(k => Apart(k.CenterM, solid.CenterM))?.ZoneId;
+    }
+
     /// <summary>A hit as the viewer draws it.</summary>
     public static DamageReplayImpact ImpactOf(DamageEvent hit) => new(hit switch
     {
