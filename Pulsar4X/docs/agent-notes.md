@@ -18,6 +18,33 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Battles are fought in steps of a minute while the sides are in contact (built, not played)
+
+2026-12-29, branch `feat/adaptive-battle-steps`. [What counts how in a step](design/ground-combat-clash.md#steps-of-a-beat), in `Clash.Steps` of `groundCombat.json`. Checked by `ClashStepTests`. Defaults chosen:
+
+1. Five steps a beat (`PerBeat`), for all groups on the field at once. The beat of 5 minutes and the 48 beats of a clash stay, and so do all events by beat.
+2. Contact is a shot or hit, or a spotted enemy within 2000 m (`WithinM`), and lasts 2 beats longer (`HoldBeats`).
+3. Suppression counts 0.6 in steps (`SuppressionShare`), as it tells within the beat now. 0.5, 0.7, 0.8 and 1 were tried: with all of it an attack at two to one succeeds in 59 % instead of 95 %.
+4. Strikes, calls for them and aircraft stay at the start of a beat, and the objective is taken at its end. A truck serves one group a beat.
+5. Attackers near an enemy still wait every other beat, not every other step.
+6. A saved game keeps the rules it was begun with, so it goes on in whole beats, with the same results as before.
+7. Tests that check a rule for a whole beat, or go by where groups are at the end of each, use `ClashTestField.InWholeBeats()`. The limit of `ClashTests.C5` is 150 ms instead of 50.
+
+Balance shifts a little, and a clash costs a quarter fewer casualties; a battle as many as before. The table is under [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+
+Time in Release with DamageSim3D's tables, median, before and after; 76 to 95 % of the beats of these fights are in steps:
+
+| Fight | Before | After | Beats in steps |
+|---|---|---|---|
+| 24 groups, frontal | 4.8 ms | 16.5 ms | 95 % |
+| 24 groups, pin and flank | 5.0 ms | 17.1 ms | 90 % |
+| 24 groups, meeting | 4.1 ms | 11.3 ms | 76 % |
+| 120 groups (C5) | 42 ms, 18 MB | 76 ms, 34 MB | 81 % |
+
+A report has about twice as many events and is 2.0 to 2.5 times as long (24 groups; with 120 it is a little shorter). Two things were made faster on the way: how far a group's guns reach is kept (`ReachM`), and `Stuck` has no lambda.
+For a later pass, by their share of the time: line of sight (`Look`, `BattleTerrain.Shown`), 18 to 26 %; `Fire` with `BestRound` for every target, 14 to 22 % in the fights of 24;
+`Spot`, 10 to 14 %; `Drift`, which goes over all 9600 cells of both kinds of smoke in each step, 11 to 14 %; and the pairs of groups in `Decide`, most of all `Clearance` for trucks, in large fights.
+
 ### Vehicles go faster when they are not advancing on the enemy, and power for their weight counts there and on the map (built, not played)
 
 2026-12-29, branch `feat/vehicle-speeds`. An advance keeps its pace (1.6 m/s): [in a fight](design/ground-combat-clash.md#faster-away-from-the-enemy), [on the map](design/ground-combat-battle.md#armies). The figures are in `groundCombat.json`, `Clash.Haste` and `Battle.MarchPower`. Checked by `GroundHasteTests`, `TransportTests` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
@@ -497,6 +524,8 @@ Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made 
 Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_TellsTheClashInWords`: nobody is "out of action" in the log of seed 3, `PinAndFlank`; the other seeds tried (1 to 6) have it. `BattleTests.D1_AnEvenBattleLasts3To6Clashes...`: some battle is not over, perhaps as in the note on seeds 315 and 622. Not run on ca800286e; but with all data of the air groups taken out, clashes of seeds 1 to 6 are the same to the byte, seed 3 too, so they most likely failed before. Not looked into further.
 
 ### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
+
+2026-12-29: the limit is 150 ms since battles are fought in steps, and it takes 76 ms in Release. In Debug it was not measured again.
 
 2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.
 

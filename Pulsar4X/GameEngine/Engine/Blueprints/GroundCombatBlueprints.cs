@@ -686,6 +686,8 @@ namespace Pulsar4X.Blueprints
         // ----- time and ending -----
         public int Beats { get; set; }
         public double BeatMinutes { get; set; }
+        /// <summary>When a beat is fought in shorter steps. Data from before there were any: never.</summary>
+        public GroundStepRulesBlueprint Steps { get; set; } = new();
         /// <summary>An attacker has the objective with a group within this distance of it that can fight, and no defender there who can.</summary>
         public double ObjectiveRadiusM { get; set; }
         /// <summary>No more groups of a side are on the map at once; the rest wait as reserves and enter when there is room, the steadiest first.</summary>
@@ -877,6 +879,25 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// The steps that a beat is fought in while the two sides are in contact: groups decide, move, spot and fire in each. The rules stay per beat, whatever the number,
+    /// and so do reports and their playback.
+    /// </summary>
+    public class GroundStepRulesBlueprint
+    {
+        /// <summary>1: a beat is always fought in one.</summary>
+        public int PerBeat { get; set; } = 1;
+        /// <summary>There is contact with a spotted enemy this near to a group, and after any shot from or at somebody on the ground.</summary>
+        public double WithinM { get; set; }
+        /// <summary>It lasts so many beats longer than that.</summary>
+        public int HoldBeats { get; set; }
+        /// <summary>
+        /// What the suppression by fire on the ground counts in a step, against a whole beat. In that a group that fire stops goes on to where it was going first; in a step it stops
+        /// at once, so with 1 the same fire would stop far more attacks.
+        /// </summary>
+        public double SuppressionShare { get; set; } = 1;
     }
 
     /// <summary>

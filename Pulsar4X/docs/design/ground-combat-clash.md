@@ -56,6 +56,38 @@ The body's surface has nothing smaller than some 100 km. It says what climate th
 
 Digging in goes from level 0 to 3 while a group holds still, helps only in the 90° arc in front, and is lost by moving or turning.
 
+### Steps of a beat
+
+While the sides are in contact, everybody fights each beat in `Clash.Steps.PerBeat` (5) steps, so of a minute each; otherwise a beat is one step of 5 minutes. A step goes through all of the
+list above, so that groups turn, hide, stop and shoot back within the beat. Tests: `ClashStepTests`.
+
+- **Contact** is a shot or a hit, by whatever weapon, or a spotted enemy within `WithinM` (2000 m) of a group of the other side that is in the fight. It is looked at when a beat begins and lasts
+  `HoldBeats` (2) beats longer, so that it does not go on and off.
+- **The beat stays the frame.** 48 of them are a clash; reinforcements, strikes, orders to observers, reports, playback and log go by them. `ClashReport.SteppedBeats` says how many were
+  fought in steps. In such a beat a group can have several `GroupMoved`; its shots with one round at one target from the same side are one `GroupFired`.
+- **All values in the data are per beat**, and mean the same with any number of steps:
+
+| What | In a step |
+|---|---|
+| Movement, digging, lying at the beach, what suppression, neighbours, trenches and steadiness do to morale | its share of the beat |
+| Rounds | its share, and what is left of a round is carried on. Each weapon begins the beat with a random part of one, so a gun with one round a beat fires exactly one |
+| The chance to be spotted | 1 - (1 - chance)^share |
+| Smoke | keeps `KeptPerBeat`^share. A burning vehicle adds as much as makes the same in the end |
+| Losses, and fire from the side and from behind | the cost of all in the beat so far, less what was paid already. So the shock is that of the beat |
+| Beats without fire (suppression falls, morale rises, rallying) | the time beyond the first quiet beat, so that single shots now and then hold a group down as long as before |
+| How far a target got away from shells | the way it really went in those seconds, up to a beat back |
+| Smoke of batteries, supplies and fuel handed over | once a beat for each, or up to the limit for a beat |
+| Strikes, calls for them, aircraft | in the first step |
+| Whether the objective is taken | in the last step |
+| Every other beat, attackers near an enemy wait | by the beat |
+
+- **Suppression** counts `SuppressionShare` (0.6) in steps. In a whole beat it only tells on the next one; in steps it tells after a minute, and at full strength an attack at two to one, which
+  should succeed, was pinned down in 41 % of the cases instead of 5 %.
+- **Fewer are hit in one clash**, by about a quarter: a tank that is knocked out in the first minute does not fire for the rest of the beat, nor draw fire that others are then spared. A battle
+  lasts longer for it (5.7 clashes instead of 5.0) and costs as much in all.
+- Data without `Steps`, such as saves from before there were any, fight whole beats exactly as before. So does `PerBeat` 1.
+- Fighting inside buildings has a clock of its own (`Interior`), which this does not touch.
+
 ## Spotting
 
 A group is seen with a chance of 1 minus its distance over a range. That range is `SpotRangeM` (1200 m) times:
@@ -158,7 +190,7 @@ The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by 
 
 - **Power** (`Haste.Power`, `GroundGoing.PowerShare`) multiplies the faster ones, not the advance. 1 is the power for full speed in an advance, about 10 kW a tonne. Half of
   it gives half the speed. Beyond it the speed grows with the square root (`Returns` 0.5), up to `Most` (1.5).
-- **Near an enemy** (`WaryWithinM`, 800 m) who is spotted or in line of sight, a group goes on at the pace of an advance for the rest of the beat. That is looked at after every
+- **Near an enemy** (`WaryWithinM`, 800 m) who is spotted or in line of sight, a group goes on at the pace of an advance for the rest of the step. That is looked at after every
   cell, so nobody can dash past him while he cannot fire. For a group that leaves or fetches supplies only enemies ahead count.
 - **Ground, climbs, damage and suppression** count as always, and for these groups where they are by then, as they cross many cells in a beat.
 - **Soldiers, pushed guns and vessels** have one pace, and so has a group with one of them in it. On water nothing changes.
@@ -192,7 +224,7 @@ The numbers are on the gun and in `Clash.IndirectFire`.
 - **It stays in the rear.** It starts `BehindLineM` (800 m) behind its army's line. In an attack it fires from its own side of the
   objective, never nearer to it than `StandOffM` (1500 m). It neither assaults nor flanks, and digs in where it stands.
 - **It shells any enemy its side has spotted**, in sight of it or not, from `MinRangeM` to `RangeM` (600 to 8000 m for the howitzer), and only when it
-  has not moved in the beat.
+  has not moved in the [step](#steps-of-a-beat).
 - **Each shell comes down by itself**, `ScatterM` (100 m) off in each direction by a normal spread, and does what a strike from orbit with
   its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D. A shell whose
   fragments reach further than its blast kills people that far, but counts by its `DugInShare` against those who are dug in, and stops vehicles
@@ -219,7 +251,7 @@ A group that is mostly observers never marches round a flank. In an attack it go
 
 Fire comes down where the target was when it was called for. For artillery that is `FireDirectionDelayS` (90 s) and the flight of the shell, its
 distance over the gun's `FlightSpeedMs` (250 m/s): 102 s at 3 km. For a strike from orbit it is one beat. So the aim point lies behind the
-target, on the straight line of its last beat and never before the start of it. A target that stood still is hit where it is.
+target, on the way of its last beat and never further back than that. A target that stood still is hit where it is.
 
 | Target on open lowland, at 3 km | Artillery, with an observer | Without | Strike from orbit, with an observer | Without |
 |---|---|---|---|---|
@@ -464,7 +496,7 @@ count as 0. This replaces slice 2's fixed limit of half the groups.
 
 ## The same seed gives the same clash
 
-In each step a group reads what all groups were at the start of it and writes only its own results. The results are then applied together
+In each [step](#steps-of-a-beat) a group reads what all groups were at the start of it and writes only its own results. The results are then applied together
 in order of group id. Every group has its own random stream for each beat, from the battle's seed, the clash's number, the beat and the
 group's number in the battle, never an entity id. A test runs the groups in reverse order and expects the same report.
 
@@ -478,7 +510,19 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms | 29 ms |
+| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 76 ms with steps (42 ms just before them) |
+
+[Steps of a beat](#steps-of-a-beat) moved the results on 29 December 2026. 200 seeds, and 100 even battles:
+
+| | Whole beats | In steps |
+|---|---|---|
+| Frontal: objective taken, out of action | 3.0 %, 10.6 and 1.8 | 2.5 %, 9.0 and 1.4 |
+| Pin and flank | 52.0 %, 6.7 and 7.6 | 42.0 %, 6.0 and 5.6 |
+| Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 |
+| Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 |
+| Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 |
+
+`ClashMeasurements` measures this and the times again; its tests run only by name.
 
 These are first values, set by trying them out. What was learnt on the way:
 

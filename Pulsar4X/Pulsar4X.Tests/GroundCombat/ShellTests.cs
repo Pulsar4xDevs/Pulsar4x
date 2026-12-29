@@ -35,7 +35,7 @@ public class ShellTests
     [Test]
     public void ATank_TakesTheShellForTheTarget([Values] bool coarse)
     {
-        var field = new ClashTestField(coarse);
+        var field = new ClashTestField(coarse).InWholeBeats();
         Assert.That(Fired(field, "tank-squad", 0), Is.All.EqualTo(Sabot), "at tanks, and the machine gun keeps quiet");
 
         // While there are enough of them: 15 fragmentation shells a tank last three beats.

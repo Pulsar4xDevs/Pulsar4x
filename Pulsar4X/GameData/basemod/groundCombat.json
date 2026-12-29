@@ -31,6 +31,7 @@
       "Clash": {
         "Beats": 48,
         "BeatMinutes": 5,
+        "Steps": { "PerBeat": 5, "WithinM": 2000, "HoldBeats": 2, "SuppressionShare": 0.6 },
         "ObjectiveRadiusM": 250,
         "MostGroupsPerSide": 60,
 

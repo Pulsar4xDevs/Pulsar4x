@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.GroundCombat;
@@ -77,8 +78,8 @@ public static class ClashLog
             var hits = beat.Where(e => e.Event is MemberHit { ByGroupId: >= 0 }).Select(e => (Hit: (MemberHit)e.Event, e.Index))
                 .GroupBy(h => (h.Hit.ByGroupId, h.Hit.GroupId, h.Hit.RoundId)).ToDictionary(h => h.Key, h => new Queue<int>(h.Select(x => x.Index)));
             // Which way each went, for those who go forwards or back: the two sides' retreats go opposite ways.
-            var ways = beat.Select(e => e.Event).OfType<GroupMoved>().Where(m => m.FromM != m.ToM)
-                .ToDictionary(m => m.GroupId, m => $" to the {Api.GroundCompass.Name(m.ToM.X - m.FromM.X, m.ToM.Y - m.FromM.Y)}");
+            var ways = beat.Select(e => e.Event).OfType<GroupMoved>().GroupBy(m => m.GroupId, (id, moves) => (Id: id, Way: moves.Last().ToM - moves.First().FromM)).Where(m => m.Way != Vec2d.Zero)
+                .ToDictionary(m => m.Id, m => $" to the {Api.GroundCompass.Name(m.Way.X, m.Way.Y)}");
             string Way(int group) => ways.GetValueOrDefault(group, "");
             bool Pursues(int group) => motions[beat.Key][places[group]] == Api.GroundMotion.Pursuing;
             string Results(IEnumerable<int> which) => ClashLog.Results(which.Select(i => (MemberHit)report.Events[i]), data);

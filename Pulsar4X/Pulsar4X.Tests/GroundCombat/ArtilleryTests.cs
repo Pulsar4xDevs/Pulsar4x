@@ -49,7 +49,7 @@ public class ArtilleryTests
     /// <summary>The same people without the gear.</summary>
     static ClashTestField WithoutObservers()
     {
-        var field = new ClashTestField(coarse: true);
+        var field = new ClashTestField(coarse: true).InWholeBeats();
         field.Data.GroundComponents["forward-observer-kit"].Observer = false;
         field.Renew();
         return field;
@@ -137,7 +137,7 @@ public class ArtilleryTests
     [Test]
     public void InAnAttack_ArtilleryStaysInTheRear_ObserversStopWhenTheySeeTheEnemy_AndNoShellIsAimedNearFriends()
     {
-        var field = new ClashTestField(coarse: true);
+        var field = new ClashTestField(coarse: true).InWholeBeats();
         // Sight by the ground alone, as the test works it out: since the stock infantry carry smoke grenades (b295851f7), sections pinned
         // in the open hide in smoke, and an observer that cannot see through it goes on (SmokeSpottingTests covers smoke and sight).
         field.Rules.Smoke.BlocksSightAt = 0;
@@ -225,7 +225,7 @@ public class ArtilleryTests
             var first = reports.SelectMany(r => Shelling(r).Where(s => !r.Events.OfType<GroupMoved>().Any(m => m.GroupId == Enemy && m.Beat <= s.Beat))).ToList();
             return (first.SelectMany(s => s.LandedM).Average(l => (l - EnemyAt).Length), first.Average(s => s.Rounds), reports.Average(r => Out(r, 1)));
         }
-        var with = Measure(new ClashTestField(coarse: true), true);
+        var with = Measure(new ClashTestField(coarse: true).InWholeBeats(), true);
         var without = Measure(WithoutObservers(), false);
         TestContext.Out.WriteLine(FormattableString.Invariant($"with an observer {with.OffM:0} m off, {with.Rounds:0.0} rounds a beat, {with.Out:0.0} of 10 out; without {without.OffM:0} m, {without.Rounds:0.0} rounds, {without.Out:0.0} out"));
         Assert.That(with.OffM, Is.LessThan(0.5 * without.OffM));
@@ -256,7 +256,7 @@ public class ArtilleryTests
     {
         (double BehindM, double ExpectedM, double HitsPerRound) Measure(bool moving, bool lag)
         {
-            var field = directed ? new ClashTestField(coarse: true) : WithoutObservers();
+            var field = directed ? new ClashTestField(coarse: true).InWholeBeats() : WithoutObservers();
             var gun = field.Data.GroundComponents["howitzer-105mm"];
             var rules = field.Rules.IndirectFire;
             if (!lag)
@@ -306,7 +306,7 @@ public class ArtilleryTests
         // Without scatter, and large enough to reach some of those who have gone half a beat's way.
         double Hits(bool directed, bool moving)
         {
-            var field = directed ? new ClashTestField(coarse: true) : WithoutObservers();
+            var field = directed ? new ClashTestField(coarse: true).InWholeBeats() : WithoutObservers();
             const int at = 8;
             int count = 0, hits = 0;
             for (int seed = 1; seed <= 40; seed++)
@@ -336,7 +336,7 @@ public class ArtilleryTests
     [Test]
     public void ShellsAreNotAimedNearFriends_WhomTheTargetHasJustLeft()
     {
-        var field = new ClashTestField(coarse: true);
+        var field = new ClashTestField(coarse: true).InWholeBeats();
         // Aimed at where it was at the start of the beat.
         (field.Rules.IndirectFire.FireDirectionDelayS, field.Rules.IndirectFire.ObservedLeadLagShare, field.Rules.ContactM) = (field.Rules.BeatMinutes * 60, 1, 0);
         double keep = field.Rules.Strike.DangerCloseM + field.Data.GroundComponents["howitzer-105mm"].ScatterM * field.Rules.IndirectFire.ObservedScatterShare;
@@ -361,7 +361,7 @@ public class ArtilleryTests
     [Test]
     public void WhatAnObserverSees_IsShelledAndStruckFirst_AndOnlyWhileTheObserverCanSeeIt()
     {
-        var field = new ClashTestField(coarse: true);
+        var field = new ClashTestField(coarse: true).InWholeBeats();
         // Sight by the ground and the wall alone: smoke the sections throw would hide the enemy from its watchers (see above).
         field.Rules.Smoke.BlocksSightAt = 0;
         // Another enemy, twice as many, watched by a section without the gear.
@@ -474,7 +474,7 @@ public class ArtilleryTests
             }
             return (directed, all);
         }
-        var with = Fight(new ClashTestField(coarse: true));
+        var with = Fight(new ClashTestField(coarse: true).InWholeBeats());
         var without = Fight(WithoutObservers());
         TestContext.Out.WriteLine($"{with.Directed} of {with.All} strikes directed; without the gear {without.Directed} of {without.All}");
         Assert.That(with.Directed, Is.GreaterThan(50));

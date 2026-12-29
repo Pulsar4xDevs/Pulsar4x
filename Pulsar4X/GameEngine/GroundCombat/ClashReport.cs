@@ -143,4 +143,6 @@ public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMi
     public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
     /// <summary>The air groups that could fly to it.</summary>
     public IReadOnlyList<ClashAirResult> Air { get; init; } = Array.Empty<ClashAirResult>();
+    /// <summary>How many of its beats were fought in steps (<see cref="Pulsar4X.Blueprints.GroundStepRulesBlueprint"/>).</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int SteppedBeats { get; init; }
 }

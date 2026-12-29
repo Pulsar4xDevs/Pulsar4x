@@ -160,7 +160,12 @@ public class TransportTests
                 }
                 var after = frames[end.Beat + 1].Single(g => g.State.Id == id);
                 Assert.That(after.RidesIn, Is.EqualTo(-1));
-                Assert.That((after.State.PositionM - frames[end.Beat + 1].Single(g => g.State.Id == 3).State.PositionM).Length, Is.LessThan(100), "beside the vehicles");
+                // Where the vehicles were then, before or after their move: later in the same beat each goes its own way.
+                var at = (end as GroupDismounted)?.AtM ?? ((GroupBailedOut)end).AtM;
+                int told = report.Events.ToList().IndexOf(end);
+                bool Moves(ClashEvent e) => e is GroupMoved { GroupId: 3 };
+                var places = report.Events.Take(told).Where(Moves).TakeLast(1).Concat(report.Events.Skip(told).Where(Moves).Take(1)).Cast<GroupMoved>();
+                Assert.That(places.Min(m => (m.ToM - at).Length), Is.LessThan(100), "beside the vehicles");
                 fought += report.Events.OfType<GroupFired>().Any(f => f.GroupId == id) ? 1 : 0;
             }
             supported += report.Events.OfType<GroupFired>().Any(f => f.GroupId == 3) ? 1 : 0;

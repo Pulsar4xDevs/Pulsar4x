@@ -54,6 +54,13 @@ sealed class ClashTestField
     /// <summary>For after a change of the rules.</summary>
     public void Renew() => Runner = NewRunner();
 
+    /// <summary>It fights whole beats, never in steps: for tests of what is ruled for a beat, or that go by where groups are at the end of each (ClashStepTests has the steps).</summary>
+    public ClashTestField InWholeBeats()
+    {
+        Rules.Steps = new();
+        return this;
+    }
+
     /// <summary>
     /// A field that is the same everywhere but for the seed's ridge across the middle, small folds, and patches of cover with open ground on both sides
     /// of the ridge. What the tests measure hangs on it, so it is not the ground that battles in the game get (<see cref="BattleTerrain.Generate"/>).

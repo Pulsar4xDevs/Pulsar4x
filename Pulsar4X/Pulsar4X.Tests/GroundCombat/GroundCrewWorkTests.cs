@@ -24,7 +24,7 @@ public class GroundCrewWorkTests
     [OneTimeSetUp]
     public void Vehicles()
     {
-        _field = new ClashTestField(coarse: true);
+        _field = new ClashTestField(coarse: true).InWholeBeats();
         var data = _field.Data;
         for (int crew = 1; crew <= 5; crew++)
         {
