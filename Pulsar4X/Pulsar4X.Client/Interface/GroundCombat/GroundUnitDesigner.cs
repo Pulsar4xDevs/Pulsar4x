@@ -135,6 +135,14 @@ internal sealed class GroundUnitDesigner
         if (_hull.JustPicked && (_hull.Picked?.Place.Component ?? _hull.Outside) is { Length: > 0 } picked)
             (_inspect, _showInspect) = (picked, true);
         _hull.JustPicked = false;
+        // Not in the middle of a drag either: the part in hand would be put back.
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete, false) && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
+            && !ImGui.IsAnyItemActive() && !ImGui.GetIO().WantTextInput && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup)
+            && OnTable(forces).FirstOrDefault(t => t.Component.Id == _inspect).Component is { } selected)
+        {
+            Remove(selected, forces);
+            Refresh(client, forces);
+        }
 
         var room = ImGui.GetContentRegionAvail();
         float gap = ImGui.GetStyle().ItemSpacing.X;
@@ -643,12 +651,28 @@ internal sealed class GroundUnitDesigner
         _hull.PickFirst(component);
     }
 
+    /// <summary>The part of the Inspect tab where it is picked in the hull; null when it has no place there.</summary>
+    GroundPlacedPartView? Placed => _hull.Picked is { } picked && picked.Place.Component == _inspect ? picked : null;
+
+    /// <summary>Takes the part of the Inspect tab off the table: of several, the one that is picked. A track goes as a whole.</summary>
+    void Remove(GroundComponentView part, GroundForcesView forces)
+    {
+        if (part.ComesWithGun)
+            ChangeAmmo(part.Id, -1);
+        else if (FittingOf(part, forces) is { PairOnly: true })
+            _parts.RemoveAll(p => p == part.Id);
+        else
+            _parts.Remove(part.Id);
+        if (Placed is { } placed)
+            _hull.TakeOut(placed.Place);
+    }
+
     /// <summary>The stats of a part, and of one on the table what can be done with it: where it stands in the hull, and the ammunition of a gun.</summary>
     void Inspect(GroundForcesView forces)
     {
         var table = OnTable(forces);
         var part = forces.Components.FirstOrDefault(c => c.Id == _inspect);
-        var placed = _hull.Picked is { } picked && picked.Place.Component == _inspect ? picked : null;
+        var placed = Placed;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
         if (ImGui.BeginCombo("##ground-unit-inspect", placed != null ? _hull.NameOf(placed) : part?.Name ?? "Pick a part"))
         {
@@ -673,17 +697,9 @@ internal sealed class GroundUnitDesigner
         if (count > 0)
         {
             if (Kit.Button("Remove##inspect-remove", Kit.Tone.Danger, px: Kit.SmallPx))
-            {
-                if (part.ComesWithGun)
-                    ChangeAmmo(part.Id, -1);
-                else if (FittingOf(part, forces) is { PairOnly: true })
-                    _parts.RemoveAll(p => p == part.Id);
-                else
-                    _parts.Remove(part.Id);
-                if (placed != null)
-                    _hull.TakeOut(placed.Place);
-            }
+                Remove(part, forces);
             ItemDrawn?.Invoke("inspect-remove");
+            Kit.Tip("Takes it off the design. Shortcut: Delete, also in the picture.");
         }
         else if (part.Kind != GroundPartKind.Hull && Fits(part) && !part.Deleted)
         {

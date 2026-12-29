@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using ImGuiNET;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -158,6 +160,102 @@ public partial class ArmyTests
         screen.Click("row-smoke-dischargers");
         Assert.That(screen.Items.Keys, Does.Contain("inspect-remove").And.Not.Contain("place-X"));
         CloseUnitDesigner(screen);
+    }
+
+    static void PressDelete(HeadlessClient screen, int frames = 1)
+    {
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.Delete, true);
+        screen.Frame(frames);
+        ImGui.GetIO().AddKeyEvent(ImGuiKey.Delete, false);
+        screen.Frame(2);
+    }
+
+    [Test]
+    public void TheDeleteKey_TakesOutThePickedPart_AsTheRemoveButtonDoes()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
+        var units = OpenUnitDesigner(screen, "tank");
+        var hull = Field<GroundHullEditor>(units, "_hull");
+        List<string> Parts() => Field<List<string>>(units, "_parts");
+        int Crew() => Parts().Count(p => p == "crewman");
+        int all = Parts().Count;
+        // The click gives it the focus.
+        screen.Click("tab-Design");
+        PressDelete(screen);
+        Assert.That(Parts(), Has.Count.EqualTo(all), "nothing is selected");
+
+        // The second of the crew goes, once however long the key is held, and the fourth, put by hand, is the third and stays.
+        hull.Pick("crewman.2");
+        var fourth = hull.Made!.Parts.Single(p => p.SlotId == "crewman.4").Place;
+        hull.Put(fourth);
+        screen.Frame(3);
+        PressDelete(screen, 60);
+        Assert.That((Crew(), hull.Made!.Parts.Count(p => p.Place.Component == "crewman")), Is.EqualTo((3, 3)));
+        Assert.That(hull.Spec.Places, Is.EqualTo(new[] { fourth with { Number = 3 } }));
+
+        // Not in a text field, with a list open, or without the focus.
+        screen.Click("name-bar");
+        Assert.That(ImGui.GetIO().WantTextInput, Is.True);
+        PressDelete(screen);
+        Assert.That(Crew(), Is.EqualTo(3), "in a text field");
+        screen.Click("tab-Parts");
+        screen.Click("category");
+        PressDelete(screen);
+        Assert.That(Crew(), Is.EqualTo(3), "with a list open");
+        screen.Click("category-All");
+        ImGui.SetWindowFocus(null);
+        PressDelete(screen);
+        Assert.That(Crew(), Is.EqualTo(3), "without the focus");
+
+        // All of a track, as with the button.
+        screen.Click("row-tank-track");
+        Assert.That(Parts().Count(p => p == "tank-track"), Is.GreaterThan(1));
+        PressDelete(screen);
+        Assert.That((Parts().Contains("tank-track"), Crew()), Is.EqualTo((false, 3)));
+        CloseUnitDesigner(screen);
+    }
+
+    [Test]
+    public void TheDeleteKey_TakesOutAPartThatWasClickedInThePicture()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        var before = GroundUnitDesigner.Picture;
+        var viewer = new GroundDesignViewer();
+        GroundUnitDesigner.Picture = viewer;
+        try
+        {
+            var units = OpenUnitDesigner(screen, "tank");
+            var hull = Field<GroundHullEditor>(units, "_hull");
+            viewer.Camera.SetView(90, 60);
+            screen.Frame(2);
+            var part = viewer.Shown!.Model.Modules.Single(m => m.SlotId == "tank-engine.1");
+            var middle = (part.Min + part.Max) * 0.5;
+            Assert.That(viewer.Camera.Project(new Vector3((float)middle.X, (float)middle.Y, (float)middle.Z), out var at, out _), Is.True);
+            screen.Click(at.X, at.Y);
+            screen.Frame(2);
+            Assert.That(hull.Picked?.SlotId, Is.EqualTo("tank-engine.1"));
+
+            PressDelete(screen);
+            Assert.That(Field<List<string>>(units, "_parts"), Does.Not.Contain("tank-engine"));
+            Assert.That(hull.Made!.Parts.Any(p => p.Place.Component == "tank-engine"), Is.False);
+
+            // Not while the mouse holds the picture: it may be dragging the part.
+            hull.Pick("crewman.1");
+            screen.Frame(2);
+            ImGui.GetIO().AddMouseButtonEvent(0, true);
+            screen.Frame();
+            PressDelete(screen);
+            Assert.That(Field<List<string>>(units, "_parts").Count(p => p == "crewman"), Is.EqualTo(4));
+            ImGui.GetIO().AddMouseButtonEvent(0, false);
+            screen.Frame(2);
+            CloseUnitDesigner(screen);
+        }
+        finally
+        {
+            GroundUnitDesigner.Picture = before;
+        }
     }
 
     /// <summary>The settings of a part on the unit, with the mouse, and into the design that is saved.</summary>

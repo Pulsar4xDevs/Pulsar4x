@@ -18,6 +18,15 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Delete takes out the selected part in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/delete-key-part`. The same code as *Remove* in the Inspect tab (`GroundUnitDesigner.Remove`). Checked by `ArmyTests.TheDeleteKey_*`. Defaults chosen:
+
+1. It goes for the part of the Inspect tab, whichever tab is open. Another of the same kind may be selected after it, as after the button.
+2. It does nothing while the mouse holds anything, or a part that is being dragged would be put back.
+3. Backspace is not bound.
+4. The only other Delete key is in the ship hull editor, which goes by the pointer and not by the focus. In the Design panel only one of the two is drawn. With the Ship Designer open in a window of its own, the pointer over its hull and the focus still on the ground designer, both would act. Left alone.
+
 ### Armies can be reinforced: one joins another, or new groups are added at a colony (built, not played)
 
 2026-12-29, branch `feat/reinforce-army`. [The rules](design/ground-combat-battle.md#reinforcing-an-army), in `Reinforcements`. Checked by `ReinforcementTests`. Defaults chosen:
