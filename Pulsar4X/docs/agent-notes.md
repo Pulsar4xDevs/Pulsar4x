@@ -57,6 +57,13 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
+2026-12-30, branch `feat/rival-training`: a ground training facility was asked for on both sides. Both had it from the first version, one *Ground Training Base* each: yours from Early Tech, the rival's from its own list. Checked by `BothTrainNewSoldiers_AndTheNeighbourRaisesASecondArmyFromThem`. Defaults chosen:
+
+1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
+2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
+3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
+4. The AI needed no change. It puts its first 200 in a garrison on day 15, trains 200 more and raises them as a *Strike Force* on day 51, then trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
+
 Seen, not changed: riflemen without troop carriers (those need Heavy Ordnance) take no food trucks, and arrive at the lowest morale after a month on foot. The rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 
 ### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
@@ -599,6 +606,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### A Ground Training Base trains without power or staff
+
+2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
 
 ### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
 
