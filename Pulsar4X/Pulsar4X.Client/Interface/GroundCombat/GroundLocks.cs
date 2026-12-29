@@ -27,6 +27,7 @@ internal static class GroundLocks
             bool locked = property.OutOfSightAt(i);
             if (ImGui.Selectable(property.Options[i] + (property.LockedAt(i) != "" ? GroundDesignUi.NeedsResearchTag : "") + "###option-" + i, i == chosen, locked ? ImGuiSelectableFlags.Disabled : ImGuiSelectableFlags.None) && i != chosen)
                 (chosen, changed) = (i, true);
+            GroundUnitDesigner.ItemDrawn?.Invoke("option-" + i);
         }
         ImGui.EndCombo();
         return changed;

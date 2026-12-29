@@ -18,6 +18,21 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Each of the crew has a posture of their own in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/per-crew-posture`. [How it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundCrewTests` and `ArmyTests.ThePostureOfOneOfTheCrew_*`. Defaults chosen:
+
+1. *Posture* in the Inspect tab is that of the crew member who is picked. *The same for all* gives it to all of them. The list of parts says "posture 1 reclining, 3 sitting".
+2. Sitting is still what they come with. A design from before keeps its one posture for all, and soldiers on benches always sit.
+3. A posture goes with the crew member's number and not with the job. When one is taken out, those after keep theirs. *-* takes out the last one.
+4. A new crew member has the posture of all: the one last given with *The same for all*, or that of the older design, and else sitting.
+5. *As it comes* seats only the one who is picked.
+6. With *Keep parts in place* nobody else moves. One who stands up does so from the same floor, and turns red when there is no room. Without it the parts are arranged anew, as before.
+7. It still changes only the room, and with it the hull: no skill, weight or hit points.
+8. The ground designer has no undo, so there was nothing to do for it.
+
+Fixed on the way: after *Copy Design* on an unchanged design no part could be picked until something was changed.
+
 ### "Keep parts in place" in the Ground Unit designer (built, not played)
 
 2026-12-29, branch `feat/lock-part-layout`. A checkbox under *Re-auto-place* in the Design tab. `GroundHullEditor.Show` gives each part a place in `Places` as soon as it is there; the automatic layout is unchanged. Checked by `ArmyTests.KeepPartsInPlace_*`. Defaults chosen:

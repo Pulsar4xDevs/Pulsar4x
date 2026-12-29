@@ -85,6 +85,8 @@ namespace Pulsar4X.Blueprints
         public bool Toggle { get; set; }
         /// <summary>A choice: the value is the place in this list, from 0.</summary>
         public List<string> Options { get; set; } = new();
+        /// <summary>For a fitting without a <see cref="GroundKitTemplateBlueprint.Pair"/>: each of the part on a unit can have a value of its own (<see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/>).</summary>
+        public bool Each { get; set; }
         /// <summary>What has to be researched before some of its values can be set.</summary>
         public List<GroundKitGateBlueprint> Gates { get; set; } = new();
     }

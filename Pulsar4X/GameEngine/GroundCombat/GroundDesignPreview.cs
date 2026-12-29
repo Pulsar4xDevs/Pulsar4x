@@ -103,9 +103,11 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     static Dictionary<string, GroundComponentBlueprint> FittedIn(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
     {
-        var parts = design.GearIn(data).DistinctBy(p => p.UniqueID).ToDictionary(p => p.UniqueID);
-        var fitted = target.Scene.Modules!.ToDictionary(m => m.SlotId, m => parts[m.DesignId]);
-        foreach (var part in parts.Values.Where(p => p.Outside))
+        // Each by its slot: two of the crew can have other postures.
+        var gear = design.GearIn(data).ToList();
+        var parts = gear.GroupBy(p => p.UniqueID).SelectMany(g => g.Select((p, i) => (Slot: $"{g.Key}.{i + 1}", Part: p))).ToDictionary(p => p.Slot, p => p.Part);
+        var fitted = target.Scene.Modules!.ToDictionary(m => m.SlotId, m => parts[m.SlotId]);
+        foreach (var part in gear.Where(p => p.Outside))
             fitted[part.UniqueID] = part;
         return fitted;
     }

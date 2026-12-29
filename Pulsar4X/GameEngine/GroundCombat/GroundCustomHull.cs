@@ -186,7 +186,7 @@ internal static class GroundCustomHull
             return $"{NameOf(pairs[0].A)} and {NameOf(pairs[0].B)} are in the same place" + (pairs.Count > 1 ? $", and {pairs.Count - 1} more pairs of parts" : "") + ". Move one of them.";
         return placed.FirstOrDefault(p => !Holds(hull.Hull.Hull!.Blocks, Box.At(p.CentreM, p.Component))) is { } outside ? $"{NameOf(outside)} sticks out of the armour." : null;
 
-        string NameOf(PlacedComponent p) => placed.Count(o => o.Component == p.Component) > 1 ? $"{p.Component.Name} {p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]}" : p.Component.Name;
+        string NameOf(PlacedComponent p) => placed.Count(o => o.Component.UniqueID == p.Component.UniqueID) > 1 ? $"{p.Component.Name} {p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]}" : p.Component.Name;
     }
 
     /// <summary>Whether a box is inside the blocks: all eight corners are, each in any of them.</summary>

@@ -87,7 +87,8 @@ internal static class GroundTech
 
     /// <summary>All that a faction has to research before it can build a component on a design, adjusted like this.</summary>
     /// <param name="fitted">What is set on the unit (<see cref="GroundDesignBlueprint.Fittings"/>); null for as it comes.</param>
-    public static IEnumerable<Lack> LacksOf(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId)
+    /// <param name="count">How many there are of it: each can have settings of its own.</param>
+    public static IEnumerable<Lack> LacksOf(GroundComponentBlueprint part, IReadOnlyDictionary<string, double>? fitted, Game game, int factionId, int count = 1)
     {
         if (Requires(part.NeedsTech, part.NeedsTechLevel, game, factionId) is { } itself)
             yield return itself;
@@ -98,8 +99,9 @@ internal static class GroundTech
             foreach (var making in LacksOf(madeFrom, p => GroundKitDesigner.ValueOf(p, part.TemplateValues), game, factionId))
                 yield return making;
         if (fitting != null)
-            foreach (var set in LacksOf(fitting, p => GroundFittings.ValueOf(part, p, fitted), game, factionId))
-                yield return set;
+            foreach (var values in GroundFittings.ValuesOfEach(fitting, fitted, count))
+                foreach (var set in LacksOf(fitting, p => GroundFittings.ValueOf(part, p, values), game, factionId))
+                    yield return set;
     }
 
     /// <summary>The first thing a faction has to research before it can build a component on a design, adjusted like this, in words; null when it can already.</summary>

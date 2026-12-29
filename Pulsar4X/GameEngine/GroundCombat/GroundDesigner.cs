@@ -213,7 +213,7 @@ public static class GroundDesigner
     {
         foreach (string id in design.Components.Distinct())
             if (game.StartingGameData.GroundComponents.TryGetValue(id, out var part))
-                foreach (var lack in GroundTech.LacksOf(part, design.Fittings?.GetValueOrDefault(id), game, factionId))
+                foreach (var lack in GroundTech.LacksOf(part, design.Fittings?.GetValueOrDefault(id), game, factionId, design.Components.Count(c => c == id)))
                     yield return lack with { Reason = $"{part.Name} cannot be built yet. {lack.Reason}." };
         if (design.CustomHull is { } hull && GroundTech.LackForHull(hull.Spec.Material, game, factionId) is { } plates)
             yield return plates with { Reason = $"A hull of {GroundDesignPreview.MaterialName(hull.Spec.Material)} cannot be built yet. {plates.Reason}." };

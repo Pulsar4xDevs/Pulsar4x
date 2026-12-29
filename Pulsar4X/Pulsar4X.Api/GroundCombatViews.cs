@@ -253,6 +253,8 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
 /// <param name="Log">Equal steps of the slider multiply the value.</param>
 public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options)
 {
+    /// <summary>Each of the part on a unit can have a value of its own (<see cref="GroundDesignSpec.OwnKey"/>).</summary>
+    public bool Each { get; init; }
     /// <summary>The values that wait for research, those that ask for most first.</summary>
     public IReadOnlyList<GroundKitLockView> Locks { get; init; } = Array.Empty<GroundKitLockView>();
 
@@ -408,9 +410,14 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>
     /// How its components are adjusted for it: by component id, and then by <see cref="GroundKitPropertyView.Id"/> of its <see cref="GroundComponentView.Fitting"/>.
-    /// All of one kind are alike. What is not here is as it comes.
+    /// All of one kind are alike, but for what one of them has under its <see cref="OwnKey"/>. What is not here is as it comes.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>What a value in <see cref="Fittings"/> is kept under that only one of several has, where the property allows it (<see cref="GroundKitPropertyView.Each"/>). The others have that of the property itself.</summary>
+    /// <param name="number">As <see cref="GroundPartPlace.Number"/>, from 1.</param>
+    public static string OwnKey(string property, int number) => $"{property}.{number}";
+    /// <summary>The number in an <see cref="OwnKey"/>; 0 for the value of all.</summary>
+    public static int NumberIn(string key) => key.IndexOf('.') is >= 0 and var dot && int.TryParse(key.AsSpan(dot + 1), out int number) ? number : 0;
     /// <summary>The world to say how it does on (<see cref="GroundForcesView.Worlds"/>); empty, the first of them. For the figures only: it is not saved with the design.</summary>
     public string World { get; init; } = "";
 }

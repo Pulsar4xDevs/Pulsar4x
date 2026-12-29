@@ -1531,9 +1531,9 @@
       "UniqueID": "fitting-crew",
       "Name": "Crew station",
       "Kind": "Fitting",
-      "Description": "How the crew are at their posts, set for all of them. It changes the room that each takes, and nothing else.",
+      "Description": "How each of the crew is at the post. It changes the room that one takes, and nothing else.",
       "Properties": [
-        {"Id": "Posture", "Name": "Posture", "Description": "Reclining is low and long, for a flat hull or a slim fuselage. Sitting is in between. Standing is short and tall: the hull or turret gets higher.", "Default": 1, "Options": ["Reclining", "Sitting", "Standing"]}
+        {"Id": "Posture", "Name": "Posture", "Description": "Reclining is low and long, for a flat hull or a slim fuselage. Sitting is in between. Standing is short and tall: the hull or turret gets higher.", "Default": 1, "Each": true, "Options": ["Reclining", "Sitting", "Standing"]}
       ],
       "Formulas": {
         "LengthM": "if(Posture = 0, 1.7, if(Posture = 2, 0.55, BaseLengthM))",

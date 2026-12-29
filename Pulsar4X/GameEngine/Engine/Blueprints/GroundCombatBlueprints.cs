@@ -574,7 +574,7 @@ namespace Pulsar4X.Blueprints
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
         /// <summary>
-        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>; what is not here is as it comes
+        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>, or by <see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/> for one of several; what is not here is as it comes
         /// (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Null for a design from before there was this, whose components are read one by one as they
         /// are listed: two tracks were a left and a right one then, and are one pair with more road wheels now.
         /// </summary>

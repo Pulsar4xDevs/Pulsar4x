@@ -214,7 +214,7 @@ make one's own from.
 ## Parts adjusted on the unit
 
 Most other parts are adjusted in the unit designer, where they are used: the tab *Inspect*, under *On this unit*. A component names the template in `Fitting`; its `Component` has only the figures that
-change. In formulas `BaseMassKg`, `BaseLengthM` and so on are those of the part as it comes, and `Count` is how many there are. The settings hold for all of one part on a unit, and are
+change. In formulas `BaseMassKg`, `BaseLengthM` and so on are those of the part as it comes, and `Count` is how many there are. The settings hold for all of one part on a unit, but for a property with `Each`, and are
 kept in `GroundDesignBlueprint.Fittings`, by part and property, only where they are not the default. `GroundFittings.GearIn` gives the parts of a design as it has them, and is what everything asks:
 the scene, the hull, duel tables, clashes, marches, costs and stats.
 
@@ -229,7 +229,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-marine-propeller`, `-marine-waterjet` | marine propeller; marine waterjet | diameter and pitch; pump size |
 | `fitting-hover-skirt`, `-thrust-fans` | hover skirt and lift fan; thrust fans | size of the lift fan; fan diameter |
 | `fitting-swim-drive` | swim drive | floats, size of the waterjets |
-| `fitting-crew` | crew member | posture: reclining, sitting or standing |
+| `fitting-crew` | crew member | posture of each: reclining, sitting or standing |
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-vehicle-deck` | vehicle deck | 10 to 120 t of vehicles and guns; only a vessel or a hovercraft can have it, and it must float, go and lie as deep as with a full deck |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
@@ -250,8 +250,11 @@ gives way (`Clash.SoftGround`, and `SoftWoods`) more of it is slower and less is
 the game data of a mod, its tracks are read as pairs (`GroundFittings.Renewed`): 1 or 2 become the pair of 6 wheels, 3 or 4 the one of 8, and two gun wheels one pair. Game data that mean two pairs of gun wheels say `"Fittings": {}`.
 For a time the shortest track had 5 road wheels and was among the components once. Saves from then get 4 more of it (`GroundFittings.Recounted`), and so do designs in a profile that do not say `CountsRoadWheels`: every design keeps its length.
 
-**Posture.** Of all the crew of a unit. It changes the room that each takes and nothing else, no weight, hit points or skill: 1.70 m long and 0.95 m high reclining, 0.85 and 1.20 sitting, 0.55 and 1.85 standing,
-all 0.50 m wide. The hull follows, and with it what it weighs and how well it is seen. Sitting is what they come with (`CrewPosture`), and what a design without a posture has. The stations and the benches were smaller before
+**One of several.** Where a property says `Each`, one of a part can have a value of its own. `Fittings` keeps it under the property and its number (`GroundDesignSpec.OwnKey`: `Posture.2` for the second), beside the value of all the others (`Posture`), and only
+where it differs from that. A part that comes in pairs cannot have it. Only the crew does.
+
+**Posture.** Of each of the crew. It changes the room that one takes and nothing else, no weight, hit points or skill: 1.70 m long and 0.95 m high reclining, 0.85 and 1.20 sitting, 0.55 and 1.85 standing,
+all 0.50 m wide. The hull follows, and with it what it weighs and how well it is seen. Sitting is what they come with (`CrewPosture`), and what a design without a posture has. A design from when all had one posture has just `Posture`, and keeps it for all. The stations and the benches were smaller before
 people were drawn on them. A design in a save from then keeps the old sizes (`GroundDesignBlueprint.SizesBefore`) and fights as it did; opened in the designer it gets the new ones. One in a profile gets them in the next
 game, and is arranged anew if its parts have become too near together.
 

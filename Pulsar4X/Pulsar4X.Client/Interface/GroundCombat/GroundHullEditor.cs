@@ -30,6 +30,8 @@ internal sealed class GroundHullEditor
     public GroundCustomHullSpec Spec { get; private set; } = new();
     /// <summary>The hull as the engine made it. Null: there is nothing in it.</summary>
     public GroundCustomHullView? Made { get; private set; }
+    /// <summary>How high each part was when it was last shown, by its component and number.</summary>
+    Dictionary<(string Component, int Number), double> _high = new();
     int _step = 2;
 
     /// <summary>The part that is picked, by its slot.</summary>
@@ -44,13 +46,13 @@ internal sealed class GroundHullEditor
     public double StepM => _stepsM[_step];
 
     /// <summary>A soldier is on the table.</summary>
-    public void StartWithout() => (On, Spec, _picked, Outside, Made) = (false, new(), "", "", null);
+    public void StartWithout() => (On, Spec, _picked, Outside, Made, _high) = (false, new(), "", "", null, new());
 
     /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
     public void Start(GroundCustomHullSpec? hull, bool flies, GroundForcesView forces)
     {
-        (On, Spec, _picked, Outside, Made) = (true, hull ?? new(), "", "", null);
+        (On, Spec, _picked, Outside, Made, _high) = (true, hull ?? new(), "", "", null, new());
         if (hull != null)
             return;
         // Plain steel is open to everybody, and in games from before there was aluminium.
@@ -63,21 +65,22 @@ internal sealed class GroundHullEditor
     /// <summary>What the engine made of it. The places of parts that were taken out go. True: parts that are to stay got their places, and it is to be made again with them.</summary>
     public bool Show(GroundCustomHullView? made)
     {
-        var before = Made;
+        var before = _high;
         Made = made;
+        _high = made?.Parts.ToDictionary(p => (p.Place.Component, p.Place.Number), p => p.SizeM[2]) ?? new();
         if (On && Spec.Places.Any(p => !IsThere(p)))
             Spec = Spec with { Places = Spec.Places.Where(IsThere).ToList() };
         if (!On || !Spec.KeepPlaces || made == null)
             return false;
         // One that got higher or lower still stands where it stood, or hangs where it hung under the floor. New ones stay where they were arranged.
-        var places = Spec.Places.Select(p => p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Higher(p.Component) / 2, 3) })
+        var places = Spec.Places.Select(p => p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Higher(p) / 2, 3) })
             .Concat(made.Parts.Select(p => p.Place).Where(p => !Spec.Places.Any(o => o.Component == p.Component && o.Number == p.Number))).ToList();
         if (places.SequenceEqual(Spec.Places))
             return false;
         Spec = Spec with { Places = places };
         return true;
 
-        double Higher(string component) => before?.Parts.FirstOrDefault(p => p.Place.Component == component) is { } old ? made.Parts.First(p => p.Place.Component == component).SizeM[2] - old.SizeM[2] : 0;
+        double Higher(GroundPartPlace place) => before.TryGetValue((place.Component, place.Number), out double old) ? _high[(place.Component, place.Number)] - old : 0;
         bool IsThere(GroundPartPlace place) => made != null && made.Parts.Any(p => p.Place.Component == place.Component && p.Place.Number == place.Number);
     }
 
@@ -98,7 +101,12 @@ internal sealed class GroundHullEditor
 
     /// <summary>That very part is taken out of the design: those of its kind after it move up a number, and stay where they are.</summary>
     public void TakeOut(GroundPartPlace place)
-        => Spec = Spec with { Places = Others(place).Select(p => p.Component == place.Component && p.Number > place.Number ? p with { Number = p.Number - 1 } : p).ToList() };
+    {
+        Spec = Spec with { Places = Others(place).Select(p => p with { Number = NumberNow(p.Component, p.Number) }).ToList() };
+        _high = _high.Where(h => h.Key != (place.Component, place.Number)).ToDictionary(h => (h.Key.Component, NumberNow(h.Key.Component, h.Key.Number)), h => h.Value);
+
+        int NumberNow(string component, int number) => component == place.Component && number > place.Number ? number - 1 : number;
+    }
 
     IEnumerable<GroundPartPlace> Others(GroundPartPlace place) => Spec.Places.Where(p => p.Component != place.Component || p.Number != place.Number);
 

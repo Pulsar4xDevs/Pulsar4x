@@ -277,13 +277,13 @@ public static class GroundKitDesigner
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t, Game game, int factionId) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)
-            { Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Lack.Reason) { InSight = l.Lack.InSight }).ToList() }).ToList(),
+            { Each = p.Each, Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Lack.Reason) { InSight = l.Lack.InSight }).ToList() }).ToList(),
         t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.LackOf(t, game, factionId)?.Reason ?? "", OutOfSight = GroundTech.LackOf(t, game, factionId) is { InSight: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
-    /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// of blades, a crew of which each has a posture, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
@@ -302,7 +302,7 @@ public static class GroundKitDesigner
                 continue;
             if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
                 before[id] = old.OldPair;
-            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id)) && template.CountName == had.CountName)
+            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && template.CountName == had.CountName)
                 continue;
             data.GroundKitTemplates[id] = template;
         }
