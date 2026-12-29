@@ -57,7 +57,8 @@ public abstract class SalvageTestBase
         var parts = starship.Components.Where(c => !c.design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>()
                                                    && c.design.UniqueID != "default-design-crew-quarters-1").ToList();
         parts.Add((_info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
-        _design = new ShipDesign(_info, "Starship", parts, starship.Armor);
+        // 30 Dec starter redesign: the stock Starship is unarmoured now; these tests damage armour plates, so the test hull keeps the old 13.
+        _design = new ShipDesign(_info, "Starship", parts, (starship.Armor.type, 13f));
         _shuttlebay = _info.ComponentDesigns["default-design-shuttlebay"];
     }
 
