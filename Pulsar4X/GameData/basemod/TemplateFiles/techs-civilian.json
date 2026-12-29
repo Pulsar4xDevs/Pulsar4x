@@ -4,16 +4,14 @@
     "Payload": {
       "UniqueID": "tech-diversified-farming",
       "Name": "Diversified Farming",
-      "Description": "Specialised farms for crops, fish, greens and cultured protein. Opens the Field, Fish, Hydroponic and Lab Farms. Needs Agronomy.",
+      "Description": "Fish and cultured protein beside crops and greens. Opens the Fish Farm and the Lab Farm. Needs Agronomy.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "field-farm",
           "fish-farm",
-          "hydroponic-farm",
           "lab-farm",
           "tech-food-processing"
         ]

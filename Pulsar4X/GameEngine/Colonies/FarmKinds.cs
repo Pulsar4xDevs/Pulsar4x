@@ -27,7 +27,7 @@ namespace Pulsar4X.Colonies
 
         public string AtbDescription() => Kind switch
         {
-            FarmKinds.Field => $"Grows Food as Crops: {FarmKinds.Suited:0.#}x on a habitable world, {FarmKinds.Unsuited:0.#}x elsewhere.",
+            FarmKinds.Field => "Grows Food as Crops on any world.",
             FarmKinds.Fish => $"Grows Food as Fish: {FarmKinds.Suited:0.#}x with open water, {FarmKinds.Unsuited:0.#}x elsewhere.",
             FarmKinds.Hydroponic => "Grows Food as Greens on any world.",
             _ => "Grows Food as Lab Protein on any world.",
@@ -41,7 +41,7 @@ namespace Pulsar4X.Colonies
     {
         public const string Field = "field", Hydroponic = "hydroponic", Fish = "fish", Lab = "lab";
         /// <summary>Facilities whose stock design the player gets on researching them.</summary>
-        public static readonly HashSet<string> GrantedTemplates = new(StringComparer.Ordinal) { "field-farm", "fish-farm", "hydroponic-farm", "lab-farm", "food-works" };
+        public static readonly HashSet<string> GrantedTemplates = new(StringComparer.Ordinal) { "fish-farm", "lab-farm", "food-works" };
         public const double Suited = 1.5, Unsuited = 0.5;
 
         /// <summary>A farm line's kind: the plain Farm and Prefab Farm are field farms, the Hydroponics Hall a hydroponic one.</summary>
@@ -51,7 +51,6 @@ namespace Pulsar4X.Colonies
         /// <summary>How well the colony's world suits a kind of farm.</summary>
         public static double Yield(Entity colony, string kind) => kind switch
         {
-            Field => ColonyNeeds.Habitable(colony) ? Suited : Unsuited,
             Fish => ColonyNeeds.HasLocalWater(colony) ? Suited : Unsuited,
             _ => 1,
         };
@@ -66,7 +65,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>A farm line's points a day, with its sector and its world's yield.</summary>
         public static double LinePoints(Entity colony, IndustryAbilityDB.ProductionLine line, int rate, IConstructableDesign? food)
-            => (food == null ? rate : rate * Sectors.PointFactor(line, food)) * (line.FarmKind == null ? 1 : Yield(colony, line.FarmKind));
+            => (food == null ? rate : rate * Sectors.PointFactor(line, food)) * Yield(colony, Of(line));
 
         /// <summary>Puts grown food into the store with the blend of the colony's farms, shared by their points. Returns kg added.</summary>
         internal static long Grow(Entity colony, IndustryAbilityDB industry, CargoStorageDB storage, ICargoable food, long kg)

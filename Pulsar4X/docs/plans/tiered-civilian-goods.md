@@ -41,16 +41,18 @@ The top consumer and luxury tiers take zero-G goods. Their techs do not open tho
 
 ### Farms
 
-We add four specialised farms, built on the Farm and Hydroponics Hall templates. Each grows Food of its own kind from 1 kg of water a kg, 2,000 kg a day at the standard size. The plain Farm and the Hydroponics Hall stay as they are and keep growing Food, so starting colonies and NPC supply are untouched.
+There are four kinds of farm. Every farm grows Food from 1 kg of water a kg and records its kind in the Food's blend. The Farm (and its freightable twin, the Prefab Farm) is the field farm and the Hydroponics Hall the hydroponic farm; both keep their ids and names. Only the Fish Farm and the Lab Farm are new.
 
-| Farm | Food | Yield | Power |
+| Farm | Kind | Yield | Power |
 |---|---|---|---|
-| Field Farm | Field Crops | 1.5x on a habitable world, 0.5x elsewhere | 0.5 kWh/kg |
+| Farm, Prefab Farm | Crops | 1x anywhere, 2,000 kg a day at the standard Farm size | 1 kWh/kg |
+| Hydroponics Hall | Greens | 1x anywhere, 3,000 kg a day at the standard size as a bio specialist | 0.8 kWh/kg |
 | Fish Farm | Fish | 1.5x with open water (hydrosphere 30 % or more on a habitable world), 0.5x elsewhere | 1 kWh/kg |
-| Hydroponic Farm | Hydroponic Greens | 1x anywhere | 1.5 kWh/kg |
 | Lab Farm | Lab Protein | 1x anywhere | 2 kWh/kg |
 
-All farms share the colony's food cap, which counts every kind and tier of food. Researching Diversified Farming gives the player a stock design of each farm.
+The Farm and the Hydroponics Hall keep exactly their old output and power. Luna Concord, Mars HQ and Ceres HQ start with Farms on worlds that are not habitable, and a 0.5x field yield there would leave Luna Concord short of food. Keeping them as they were means starting colonies and NPC blocs need no changes.
+
+All farms share the colony's food cap, which counts every tier of food. Researching Diversified Farming gives the player a stock design of the Fish Farm and the Lab Farm.
 
 ### Food Works
 
@@ -120,7 +122,7 @@ With Banquet Cuisine from four balanced kinds, the same colony gets +4.4 quality
 
 | Tech | Parent | Levels | Cost (RP) | Unlocks |
 |---|---|---|---|---|
-| Diversified Farming | Agronomy 1 | 1 | 1,000 | the four specialised farms |
+| Diversified Farming | Agronomy 1 | 1 | 1,000 | Fish Farm and Lab Farm |
 | Food Processing | Diversified Farming 1 | 2 | 1,000 / 2,000 | Food Works and Prepared Meals; Banquet Cuisine |
 | Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods |
 | Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Artisan Luxuries; Exquisite Luxuries |
@@ -135,7 +137,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 ## What we built
 
-- `TemplateFiles/civilianGoods.json` holds the eight goods, `TemplateFiles/civilianFacilities.json` the farms and the Food Works (their stock designs are in the Warp Tech Start designs), and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
+- `TemplateFiles/civilianGoods.json` holds the eight goods, `TemplateFiles/civilianFacilities.json` the Fish Farm, the Lab Farm and the Food Works (their stock designs are in the Warp Tech Start designs), and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
 - `FarmKinds` shares the farms' growth over their kinds.
 - `CivilianTiers` draws a need best tier first. `ColonyNeedsDB` keeps last month's bonus for each need.
 - The satisfaction breakdown shows "Food quality", "Consumer goods quality", "Medical supplies quality" and "Luxury goods quality".
@@ -145,6 +147,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 - Three tiers per category, counting the existing good as tier 1.
 - Every farm grows Food and records its kind in the blend.
+- The Farm and the Hydroponics Hall keep their old output and power.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
 - Days of stock and the farms' food cap count every tier of food.
 - The player queues each tier by hand, or with a stock rule's Make target.
@@ -159,6 +162,6 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 ## Open questions
 
-1. Should the plain Farm and the Hydroponics Hall become the field and hydroponic farms themselves, rather than sitting beside new ones?
+1. Should the field farm gain a bonus on habitable worlds, and should the Hydroponics Hall use more power than a Farm?
 2. Should a basic colony still reach the +5 % output bonus above 80 satisfaction, which now needs tiers or variety?
 3. Should medical tiers also improve growth and shortage deaths, beyond satisfaction?

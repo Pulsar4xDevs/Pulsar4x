@@ -147,16 +147,16 @@ public class CivilianTiersTests
     public void EachFarm_GrowsFoodOfItsKind_AndTheCapCountsItAll()
     {
         ResearchAll();
-        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1.5));
+        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1));
         Assert.That(FarmKinds.Yield(_earth, FarmKinds.Fish), Is.EqualTo(1.5));
         Assert.That(FarmKinds.Yield(_earth, FarmKinds.Lab), Is.EqualTo(1));
         var luna = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .First(c => c.Blob<Pulsar4X.Names.NameDB>().DefaultName == "Luna Concord");
-        Assert.That(FarmKinds.Yield(luna, FarmKinds.Field), Is.EqualTo(0.5));
+        Assert.That(FarmKinds.Yield(luna, FarmKinds.Field), Is.EqualTo(1));
         Assert.That(FarmKinds.Yield(luna, FarmKinds.Fish), Is.EqualTo(0.5));
 
-        Install("field-farm");
-        Install("hydroponic-farm");
+        Assert.That(_earth.Blob<IndustryAbilityDB>().ProductionLines.Values.Where(l => l.IndustryTypeRates.ContainsKey("agriculture")).Select(FarmKinds.Of), Is.All.EqualTo(FarmKinds.Field));
+        Install("hydroponics");
         Install("fish-farm");
         Install("lab-farm");
         SetStock(ColonyNeeds.FoodId, 0);
@@ -339,7 +339,7 @@ public class CivilianTiersTests
             }
             Assert.That(Stock(id), Is.GreaterThan(0), id);
         }
-        Assert.That(BlendMath.DistinctTypes(Blends.Of(_storage, Good("banquet-cuisine"))), Is.EqualTo(4));
+        Assert.That(FoodBlend.KindShares(Blends.Of(_storage, Good("banquet-cuisine"))).Keys, Is.EquivalentTo(new[] { FoodBlend.Crops, FoodBlend.Fish, FoodBlend.LabProtein }));
 
         RunDays(31);
         var labels = ColonyNeeds.Breakdown(_earth, Db).Select(p => p.Label).ToList();
