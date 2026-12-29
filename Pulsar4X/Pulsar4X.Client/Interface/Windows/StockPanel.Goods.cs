@@ -696,8 +696,7 @@ namespace Pulsar4X.Client
 
             Kit.Rule(10);
             Kit.Small("Drag a handle and let go, or double-click it to type. The yellow mark is what is held now. "
-                + (row.IsPassive ? $"{row.PassiveProducer}: follows Make with no industry head. " : "")
-                + "A bound set without its head waits until one is seated.", Kit.Faint);
+                + (row.IsPassive ? "Make needs no industry head here." : "A bound set without its head waits until one is seated."), Kit.Faint);
             ImGui.Dummy(new Vector2(0, 4));
             WarehouseTabDisplay.DrawOne(id, place.Cargo, row, _uiState, ref _warehouseRefusal);
             Kit.EndCard();
