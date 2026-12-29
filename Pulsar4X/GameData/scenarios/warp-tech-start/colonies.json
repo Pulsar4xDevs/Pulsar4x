@@ -1682,7 +1682,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -1774,6 +1774,8 @@
         {
           "CargoId": "food",
           "Role": "Sell",
+          "HoldDays": 120,
+          "GapPerDay": 500000,
           "OutputPerDayPerMillion": 6000
         },
         {
@@ -2236,7 +2238,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -2317,7 +2319,8 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 3000
+          "UsePerDayPerMillion": 3000,
+          "GapPerDay": 1997000
         },
         {
           "CargoId": "iron",
@@ -2810,7 +2813,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -2892,7 +2895,8 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 3000
+          "UsePerDayPerMillion": 3000,
+          "GapPerDay": 1997000
         },
         {
           "CargoId": "titanium",

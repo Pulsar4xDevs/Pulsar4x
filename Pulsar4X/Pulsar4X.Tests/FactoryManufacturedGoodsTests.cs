@@ -87,15 +87,15 @@ public class FactoryManufacturedGoodsTests
     [Test]
     public void EuroAndSino_StartWithTheirOwnFoodStock_InBothScenarios()
     {
-        // HoldDays 30 x UsePerDayPerMillion 3,000 at 1 million pop: Min 90,000. Since 2026-12-23 a bloc's people eat from
-        // stock (no Earth exemption), so each bloc starts with 15,000 t of food beside its farms, well above that Min.
+        // HoldDays 30 x UsePerDayPerMillion 3,000 at 1 million pop: 90,000. Since 2026-12-23 a bloc's people eat from
+        // stock (no Earth exemption), and since 2026-12-30 each bloc starts with 75,000 t of food, 150 days of its eating.
         foreach (var store in new[] { LoadWarp(), LoadEarly() })
         {
             foreach (var name in Buyers)
             {
                 var colony = store.Colonies.Values.Single(c => c.Name == name);
                 var food = colony.Cargo!.Single(c => c.Id == "food");
-                Assert.That(food.Amount, Is.EqualTo(15_000_000u), $"{store.ScenarioNamespace} {name}");
+                Assert.That(food.Amount, Is.EqualTo(75_000_000u), $"{store.ScenarioNamespace} {name}");
                 Assert.That(food.Amount, Is.GreaterThan(0));
                 var row = colony.Market!.Single(r => r.CargoId == "food");
                 Assert.That(row.HoldDays * row.UsePerDayPerMillion, Is.EqualTo(90_000));
