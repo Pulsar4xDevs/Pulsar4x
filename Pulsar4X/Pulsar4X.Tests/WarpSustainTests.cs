@@ -381,6 +381,48 @@ namespace Pulsar4X.Tests
             return energy;
         }
 
+        [TestCase(0.0)]
+        [TestCase(0.3)]
+        public void AWarpOpenedLate_KeepsThePlannedAngleBetweenExitAndHeading(double tilt)
+        {
+            var epoch = _starSys.StarSysDateTime;
+            var sol = TestingUtilities.BasicSol(_starSys);
+            var earth = AddOrbitingBody(sol, 5.972e24, 6_371_000, 1.0, epoch);
+            var mars = AddOrbitingBody(sol, 0.64174e24, 3_396_200, 1.524, epoch);
+            var faction = FactionFactory.CreateFaction(_game, "late-" + Guid.NewGuid().ToString("N"));
+            var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, epoch);
+            var ship = AddBody(
+                earthAbs + new Vector3(OrbitMath.LowOrbitRadius(earth), 0, 0),
+                MassVolumeDB.NewFromMassAndRadius_m(ShipMassKg, 20),
+                WarpBlob(DriveMps, coupling: 0, bleed: 0),
+                PowerBlob(epoch, PlantKw),
+                new ActionQueueDB(),
+                new NameDB("late-ship"));
+            ship.FactionOwnerID = faction.Id;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.SetParent(earth);
+            ship.SetDataBlob(OrbitDB.FromPosition(earth, ship, epoch));
+            OrbitProcessor.ProcessEntity(ship, epoch);
+
+            var departure = MoveMath.GetRelativeFutureState(ship, epoch).Velocity;
+            var square = MovePlanner.PlannedWarpExitOffset(ship, mars, departure);
+            var offset = new Vector3(square.X * Math.Cos(tilt) - square.Y * Math.Sin(tilt), square.X * Math.Sin(tilt) + square.Y * Math.Cos(tilt), 0);
+            var action = WarpMoveAction.CreateWarpOnly(ship, mars, epoch, offset);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            queue.Enqueue(action);
+
+            action.Execute(epoch + TimeSpan.FromMinutes(40));
+
+            Assert.IsTrue(ship.TryGetDataBlob<WarpMovingDB>(out var bubble), action.FailureMessage);
+            var saved = bubble!.SavedNewtonionVector;
+            Assert.Greater(Vector3.AngleBetween(departure, saved), 1, "precondition: the heading has turned");
+            Assert.That(Vector3.AngleBetween(saved, bubble.ExitPointrelative), Is.EqualTo(Vector3.AngleBetween(departure, offset)).Within(1e-6));
+            Assert.That(bubble.ExitPointrelative.Length(), Is.EqualTo(offset.Length()).Within(1e-3));
+            // The game is shared with the save and load test: leave no bubble behind.
+            ship.RemoveDataBlob<WarpMovingDB>();
+            queue.ActionList.Clear();
+        }
+
         /// <summary>
         /// Earth and Mars on the same side. The free cruise is the same leg with coupling 0.
         /// </summary>

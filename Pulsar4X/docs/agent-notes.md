@@ -56,6 +56,10 @@ Pursuit
 
 Known limits: on foot nobody catches anybody on foot, and vehicles do not catch vehicles as fast as they are, so such a pursuit ends without a shot. The field of a pursuit is another piece of ground than that of a usual battle at the same place. Tanks that run leave in the first beat, before anybody fires.
 
+### A surveyor starts its survey on an orbit through Venus after a paused drop-in (fixed)
+
+2026-12-30, branch `kepler/venus-arrival-20261230`. The warp's exit was planned against the ship's heading before two days of charging, so Surveyor I dropped in heading at Venus. `WarpMoveAction` now turns a warp-only exit with the heading when the bubble opens late. `MovePlanner.TryArrivalBurn` no longer holds an ellipse through the body: it raises the periapsis to the low orbit (or as high as the tank allows, at least a tenth of the low orbit's height above the surface), and fails for want of Δv when even that is out of reach. `EventPauseGeoSurveyTests` and `CaptureEllipseTests` check it.
+
 ### Hungry armies still fight, and the computer plans the food and fuel of its armies (built, not played)
 
 2026-12-30, branch `fix/ai-logistics`. Hunger took morale to 25, below the 30 at which an army gives up a battle, so a starving army ran from every one; and the computer turned it round again before it had recovered. How it works now: [fuel, food and water](design/ground-combat-battle.md#fuel-food-and-water) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Checked by `GroundFuelTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
@@ -900,10 +904,6 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 ### Two in a thousand even ground battles never end
 
 2026-12-24, job ground-combat-slice6. `ClashTestField.Battle` with seeds 315 and 622 is still going after 30 clashes: what is left of both armies keeps firing without hurting anybody, and any fire sets `GroundBattle.QuietClashes` back to 0. (It was four in a thousand; two came from groups that waited for ever for one that could not go on, fixed in `ClashState.MeanRemaining`.) A clash in which nobody is hurt could count as quiet, as it already does for strikes, but that changes the rule in [ground-combat-battle.md](design/ground-combat-battle.md).
-
-### A surveyor starts its survey on an orbit through Venus after a paused drop-in
-
-2026-12-27, job ada-ship-aerobraking-1227. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` fails at "circularise runs after unpause": the ship is left on e 0.976 with its periapsis 116 km from Venus's middle, the circularise is gone from the queue, and the survey is running. `MoveToPlan` seems to take that orbit for an arrival. It fails the same way with aerobraking switched off and with the mod data of 479df0f07. Not run on a clean 479df0f07.
 
 ### A ground-attack missile misses its colony by 26 m
 
