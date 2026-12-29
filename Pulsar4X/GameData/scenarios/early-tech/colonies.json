@@ -78,7 +78,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-solar-farm-small",
+          "Id": "default-design-solar-farm-6",
           "Amount": 1
         },
         {
@@ -514,7 +514,7 @@
         "default-design-refinery-site",
         "default-design-local-construction-site",
         "default-design-local-construction-site-2",
-        "default-design-solar-farm-small",
+        "default-design-solar-farm-6",
         "default-design-infrastructure-site",
         "default-design-warehouse-prefab",
         "default-design-naval-academy",

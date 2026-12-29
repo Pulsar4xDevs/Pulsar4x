@@ -972,11 +972,11 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-solar-farm-small",
-      "Name": "Solar Farm 70,000 m^2",
+      "UniqueId": "default-design-solar-farm-6",
+      "Name": "Solar Farm 6 MW",
       "TemplateId": "solar-farm",
       "Properties": [
-        { "Key": "Area", "Value": 70000 }
+        { "Key": "Area", "Value": 280000 }
       ]
     }
   },
