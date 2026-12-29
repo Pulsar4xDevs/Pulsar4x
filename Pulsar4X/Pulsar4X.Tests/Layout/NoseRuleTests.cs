@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -33,11 +34,17 @@ public class NoseRuleTests
         Assert.That(house.Ends.Nose, Is.EqualTo(HullEndShape.Rounded), "kept, even where it blocks the fore gun (Q3)");
         int houseErrors = design.LayoutProblems(data).Count(p => p.StartsWith("Error"));
 
+        // One layout, the long rounded one, where the fore gun and sensor have moved aft and leave the nose room: only the
+        // nose shape changes, so the nose's own reach is measured without the parts moving between layouts. Laid out again
+        // for each nose, the rounded nose pushes them aft, and the tips of those different layouts do not compare.
+        design.LayoutStyleOverrides = new LayoutStyle { Id = styleId, NoseShape = HullEndShape.Rounded, NoseFineness = 2 };
+        var single = design.Relayout(data);
+        design.LayoutStyleOverrides = null;
         double NoseTip(HullEndShape shape, double fineness)
         {
-            design.LayoutStyleOverrides = new LayoutStyle { Id = styleId, NoseShape = shape, NoseFineness = fineness };
-            var layout = design.Relayout(data);
-            Assert.That(layout.Ends.Nose, Is.EqualTo(shape), shape + ": the design's own nose is kept");
+            var layout = ShipDesignLayout.Recontour(design, single with { Ends = single.Ends with { Nose = shape, NoseFineness = fineness } }, data);
+            Assert.That(layout.Ends.Nose, Is.EqualTo(shape), shape + ": the nose asked for is wrapped");
+            Assert.That(layout.Slots.Select(s => (s.SlotId, s.RectM)), Is.EqualTo(single.Slots.Select(s => (s.SlotId, s.RectM))), "same layout");
             return layout.ArmorOutlineM.Bounds.MaxX;
         }
 
@@ -45,7 +52,15 @@ public class NoseRuleTests
         double rounded = NoseTip(HullEndShape.Rounded, 0.5);
         double blunt = NoseTip(HullEndShape.Blunt, 0.5);
         double longRounded = NoseTip(HullEndShape.Rounded, 2);
-        TestContext.Out.WriteLine($"nose tip x: cut {cut:0.00}, blunt {blunt:0.00}, rounded {rounded:0.00}, rounded 2.0 {longRounded:0.00} m");
+        TestContext.Out.WriteLine($"nose tip x on one layout: cut {cut:0.00}, blunt {blunt:0.00}, rounded {rounded:0.00}, rounded 2.0 {longRounded:0.00} m");
+        // The design's own choices are still kept when it is laid out again.
+        foreach (var (shape, fineness) in new[] { (HullEndShape.Cut45, 0.5), (HullEndShape.Blunt, 0.5), (HullEndShape.Rounded, 0.5), (HullEndShape.Rounded, 2.0) })
+        {
+            design.LayoutStyleOverrides = new LayoutStyle { Id = styleId, NoseShape = shape, NoseFineness = fineness };
+            Assert.That(design.Relayout(data).Ends.Nose, Is.EqualTo(shape), shape + ": the design's own nose is kept");
+        }
+        design.LayoutStyleOverrides = new LayoutStyle { Id = styleId, NoseShape = HullEndShape.Rounded, NoseFineness = 2 };
+        design.Relayout(data);
         Assert.That(blunt, Is.GreaterThan(cut), "a blunt nose runs past the cut");
         Assert.That(rounded, Is.GreaterThan(blunt), "a rounded one further");
         Assert.That(longRounded, Is.GreaterThan(rounded), "and fineness lengthens it");
