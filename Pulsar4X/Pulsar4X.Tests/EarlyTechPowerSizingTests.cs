@@ -294,7 +294,7 @@ public class EarlyTechPowerSizingTests
         double Idle(string designId) => power.Consumers.Single(c => c.DesignId == designId).Draw_kW;
 
         Assert.That(Working("default-design-research-lab"), Is.EqualTo(1_500).Within(1e-6));
-        Assert.That(Working(Factory), Is.EqualTo(1_500).Within(1e-6));
+        Assert.That(Working(Factory), Is.EqualTo(2 * 1_500).Within(1e-6), "two factories since 30 Dec 2026, 1.5 MW each");
         Assert.That(Working(Refinery), Is.EqualTo(3_000).Within(1e-6), "twice the factory");
         Assert.That(Working(Yard), Is.EqualTo(1_500).Within(1e-6), "in line with the factory");
         Assert.That(Working("default-design-spaceport"), Is.EqualTo(250).Within(1e-6));

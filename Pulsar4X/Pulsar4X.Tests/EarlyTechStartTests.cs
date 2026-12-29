@@ -296,7 +296,7 @@ public class EarlyTechStartTests
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var byDesign = colonyComponentInstancesDB.ComponentsByDesign;
-        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(1), "one installed factory in a fresh Earth start");
+        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(2), "two installed factories in a fresh Earth start");
         Assert.That(byDesign["default-design-refinery-site"], Has.Count.EqualTo(1), "one installed refinery in a fresh Earth start");
         Assert.That(byDesign["default-design-city-hall"], Has.Count.EqualTo(1), "one City Hall, with the logistics office in it");
         if (!colony.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var logistics)) throw new KeyNotFoundException(nameof(Pulsar4X.Logistics.LogiBaseDB));
