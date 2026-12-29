@@ -475,7 +475,7 @@ namespace Pulsar4X.Colonies
                 db.MonthWaterKg = db.MonthPeopleDays = 0;
                 db.FoodTierBonus = db.MonthFoodNeeded > 0 ? db.MonthFoodTierPoints / db.MonthFoodNeeded : 0;
                 db.MonthFoodTierPoints = db.MonthFoodNeeded = 0;
-                db.Diet = BlendMath.Cap(db.MonthDiet);
+                db.Diet = FoodBlend.Cap(db.MonthDiet);
                 db.MonthDiet = new Dictionary<string, double>();
                 DrawGoods(colony, db, months);
                 db.SatisfactionTarget = Target(colony, db);

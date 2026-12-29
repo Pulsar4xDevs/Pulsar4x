@@ -113,7 +113,7 @@ public class CivilianTiersTests
     {
         foreach (var food in CivilianTiers.Of(_earth, ColonyNeeds.FoodId))
         {
-            double farm = Embodied(food.UniqueID, m => m.UniqueID == ColonyNeeds.FoodId || FarmKinds.IsGrown(m) ? m.OutputAmount : 0);
+            double farm = Embodied(food.UniqueID, m => m.UniqueID == ColonyNeeds.FoodId ? m.OutputAmount : 0);
             Assert.That(farm, Is.EqualTo(1).Within(1e-9), food.UniqueID);
         }
     }
@@ -144,7 +144,7 @@ public class CivilianTiersTests
     }
 
     [Test]
-    public void EachFarm_GrowsItsOwnFood_AndTheCapCountsItAll()
+    public void EachFarm_GrowsFoodOfItsKind_AndTheCapCountsItAll()
     {
         ResearchAll();
         Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1.5));
@@ -162,13 +162,40 @@ public class CivilianTiersTests
         SetStock(ColonyNeeds.FoodId, 0);
         SetStock(ColonyNeeds.WaterId, 1_000_000);
         long grown = ColonyNeeds.FarmDays(_earth, 1);
-        foreach (var id in new[] { ColonyNeeds.FoodId, FarmKinds.CropsId, FarmKinds.GreensId, FarmKinds.FishId, FarmKinds.ProteinId })
-            Assert.That(Stock(id), Is.GreaterThan(0), id);
-        Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(grown));
-        Assert.That(Stock(FarmKinds.FishId) / (double)Stock(FarmKinds.ProteinId), Is.EqualTo(1.5).Within(0.01));
+        Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(grown));
+        var mix = Blends.Of(_storage, Good(ColonyNeeds.FoodId));
+        foreach (var kind in FoodBlend.Kinds)
+            Assert.That(mix.ContainsKey(FoodBlend.Tag(kind, "Earth HQ")), Is.True, kind);
+        Assert.That(mix["Fish from Earth HQ"] / mix["Lab Protein from Earth HQ"], Is.EqualTo(1.5).Within(0.01));
 
-        SetStock(FarmKinds.FishId, ColonyNeeds.FoodCap(_earth));
-        Assert.That(ColonyNeeds.FarmDays(_earth, 1), Is.Zero, "the cap counts every kind of food");
+        SetStock(ColonyNeeds.FoodId, 0);
+        SetStock("prepared-meals", ColonyNeeds.FoodCap(_earth));
+        Assert.That(ColonyNeeds.FarmDays(_earth, 1), Is.Zero, "the cap counts every tier of food");
+    }
+
+    [Test]
+    public void TheFoodBlend_KeepsEveryKind_UnderTheCap()
+    {
+        var many = new Dictionary<string, double>();
+        for (int i = 0; i < 12; i++)
+            many[FoodBlend.Tag(FoodBlend.Crops, "Colony " + i)] = 10;
+        many[FoodBlend.Tag(FoodBlend.Fish, "A")] = 0.1;
+        many[FoodBlend.Tag(FoodBlend.Fish, "B")] = 0.05;
+        many[FoodBlend.Tag(FoodBlend.Greens, "C")] = 0.1;
+        many[FoodBlend.Tag(FoodBlend.LabProtein, "D")] = 0.1;
+        var capped = FoodBlend.Cap(many);
+        Assert.That(capped.Count, Is.EqualTo(BlendMath.MaxEntries));
+        var kinds = FoodBlend.KindShares(capped);
+        Assert.That(kinds.Keys, Is.EquivalentTo(FoodBlend.Kinds));
+        Assert.That(kinds[FoodBlend.Fish], Is.EqualTo(FoodBlend.KindShares(many)[FoodBlend.Fish]).Within(1e-12));
+        Assert.That(FoodBlend.KindOf(Blends.StapleRations), Is.EqualTo(FoodBlend.Crops));
+
+        var food = Good(ColonyNeeds.FoodId);
+        SetStock(ColonyNeeds.FoodId, 100_000);
+        Blends.Set(_storage, food, new Dictionary<string, double> { [Blends.StapleRations] = 1 });
+        for (int i = 0; i < 10; i++)
+            Blends.Add(_storage, food, 500, new Dictionary<string, double> { ["Fish from A"] = 1 });
+        Assert.That(Blends.Of(_storage, food)["Fish from A"], Is.EqualTo(5000 / 105_000.0).Within(1e-9), "a trickle builds up");
     }
 
     [Test]
@@ -182,7 +209,7 @@ public class CivilianTiersTests
         var factory = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("manufacturing"));
         var works = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("food-processing"));
         var processor = new IndustryProcessor();
-        foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).Where(g => !FarmKinds.IsGrown(g)).OrderBy(g => g.CivilianTier!.Tier))
+        foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).OrderBy(g => g.CivilianTier!.Tier))
         {
             var line = CivilianTiers.IsFood(good) ? works : factory;
             Assert.That(IndustryTools.LineAccepts(line, good), Is.True, good.UniqueID);
@@ -213,17 +240,11 @@ public class CivilianTiersTests
         SetStock("banquet-cuisine", day / 4);
         SetStock("prepared-meals", day / 4);
         SetStock(ColonyNeeds.FoodId, day * 3);
-        SetStock("fish", day);
-        Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(day * 4 + 2 * (day / 4)));
+        Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(day * 3 + 2 * (day / 4)));
         RunDays(1);
         Assert.That(Stock("banquet-cuisine"), Is.Zero);
         Assert.That(Stock("prepared-meals"), Is.Zero);
-        Assert.That(Stock(ColonyNeeds.FoodId) + Stock("fish"), Is.EqualTo(day * 3 + 2 * (day / 4)));
-        Assert.That(Stock("fish"), Is.LessThan(day), "tier 1 foods are eaten side by side");
-        SetStock(ColonyNeeds.FoodId, 0);
-        SetStock("fish", day);
-        RunDays(1);
-        Assert.That(Stock("fish"), Is.Zero);
+        Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(day * 2 + 2 * (day / 4)));
         Assert.That(Db.ShortSince, Is.Null);
     }
 
@@ -233,11 +254,8 @@ public class CivilianTiersTests
         ResearchAll();
         Db.FarmsPaused = true;
         long day = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(_earth));
-        SetStock(ColonyNeeds.FoodId, 0);
-        SetStock(FarmKinds.CropsId, 1000);
-        Blends.Set(_storage, Good(FarmKinds.CropsId), new Dictionary<string, double> { ["A Crops"] = 0.5, ["B Crops"] = 0.5 });
-        SetStock(FarmKinds.FishId, 1000);
-        Blends.Set(_storage, Good(FarmKinds.FishId), new Dictionary<string, double> { ["C Fish"] = 1 });
+        SetStock(ColonyNeeds.FoodId, 1000);
+        Blends.Set(_storage, Good(ColonyNeeds.FoodId), new Dictionary<string, double> { ["Crops from A"] = 0.25, ["Crops from B"] = 0.25, ["Fish from C"] = 0.5 });
         var industry = _earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
@@ -252,11 +270,10 @@ public class CivilianTiersTests
             new IndustryProcessor().ProcessEntity(_earth, 0);
         }
         var mix = Blends.Of(_storage, Good("prepared-meals"));
-        Assert.That(mix["C Fish"], Is.EqualTo(0.5).Within(1e-6));
-        Assert.That(mix["A Crops"], Is.EqualTo(0.25).Within(1e-6));
+        Assert.That(mix["Fish from C"], Is.EqualTo(0.5).Within(1e-6));
+        Assert.That(mix["Crops from A"], Is.EqualTo(0.25).Within(1e-6));
 
-        SetStock(FarmKinds.CropsId, 0);
-        SetStock(FarmKinds.FishId, 0);
+        SetStock(ColonyNeeds.FoodId, 0);
         var kept = new Dictionary<string, double>(mix);
         SetStock("prepared-meals", day * 40);
         Blends.Set(_storage, Good("prepared-meals"), kept);

@@ -1,6 +1,6 @@
 # Tiered civilian goods
 
-Status: second pass built, 30 Dec 2026 (tests: `CivilianTiersTests`). A trial on its own branch.
+Status: third pass built, 30 Dec 2026 (tests: `CivilianTiersTests`). A trial on its own branch.
 
 ## What we want
 
@@ -24,8 +24,8 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 
 | Good | Tier | Inputs | Output | Points | kWh |
 |---|---|---|---|---|---|
-| Prepared Meals | food 2 | 500 Field Crops + 500 Fish | 1,000 | 5 | 500 |
-| Banquet Cuisine | food 3 | 500 Prepared Meals + 250 Hydroponic Greens + 250 Lab Protein | 1,000 | 5 | 500 |
+| Prepared Meals | food 2 | 1,000 Food | 1,000 | 5 | 500 |
+| Banquet Cuisine | food 3 | 500 Prepared Meals + 500 Food | 1,000 | 5 | 500 |
 | Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 | 25 | 200 |
 | Premium Goods | consumer 3 | 25 Quality Goods + 25 Zero-G Alloy | 50 | 100 | 500 |
 | Artisan Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 120 | 1000 |
@@ -33,7 +33,7 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 | Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 | 50 | 270 |
 | Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 100 | 500 |
 
-Combined food is made from the four farm foods below. Consumer and luxury goods combine with existing materials, so their batches keep the mass but add to the stock of that category.
+Combined food is made from the one Food pile. Consumer and luxury goods combine with existing materials, so their batches keep the mass but add to the stock of that category.
 
 A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard Food Works has 100 points a day), so food batches are large and cheap: 5 points per 1,000 kg.
 
@@ -41,7 +41,7 @@ The top consumer and luxury tiers take zero-G goods. Their techs do not open tho
 
 ### Farms
 
-We add four specialised farms, built on the Farm and Hydroponics Hall templates. Each grows its own tier 1 food from 1 kg of water a kg, 2,000 kg a day at the standard size. The plain Farm and the Hydroponics Hall stay as they are and keep growing Food, so starting colonies and NPC supply are untouched.
+We add four specialised farms, built on the Farm and Hydroponics Hall templates. Each grows Food of its own kind from 1 kg of water a kg, 2,000 kg a day at the standard size. The plain Farm and the Hydroponics Hall stay as they are and keep growing Food, so starting colonies and NPC supply are untouched.
 
 | Farm | Food | Yield | Power |
 |---|---|---|---|
@@ -91,11 +91,13 @@ The points are 10 x (multiplier - 1), weighted by the share of the need each tie
 
 ### Consumption
 
-People take the best tier in stock first and fall back to lower tiers for the rest. The tier 1 foods are eaten side by side, in proportion to their stock. The bonus is counted over the month and shows as its own line in the satisfaction breakdown, only while that need is met.
+People take the best tier in stock first and fall back to lower tiers for the rest. The bonus is counted over the month and shows as its own line in the satisfaction breakdown, only while that need is met.
 
 ### Food variety
 
-Tiers sit beside the food variety bonus. Each farm food carries a tag of its origin and kind, such as "Earth HQ Fish", so a new kind or a new origin each adds a type. Combined food keeps the blend of the ingredients it was made from. Variety is measured once, over all the food people ate last month (before the first month, over the whole store). The tier bonus rewards the preparation and variety rewards the range of ingredients, so the two add up and neither counts the other.
+Tiers sit beside the food variety bonus. There is one Food pile. Each entry of its blend names a kind (Crops, Greens, Fish, Lab Protein) and an origin, such as "Fish from Earth HQ", so a new kind or a new origin each adds a type. Colonies under 5,000 people grow the bare kind. Starting stock and the old default "Staple Rations" count as Crops with no origin, and older "Harvest" and "Hydroponics" tags count as Crops and Greens.
+
+A food blend keeps 8 entries. Each kind keeps its largest entry however small, so a new farm's daily trickle builds up instead of falling into "Other". Entries over the 8 join their own kind's largest entry, so no kind is lost. Combined food keeps the blend of the ingredients it was made from. Variety is measured once, over all the food people ate last month (before the first month, over the whole store). The tier bonus rewards the preparation and variety rewards the range of ingredients, so the two add up and neither counts the other.
 
 To keep the names apart from the blend grades (Fresh, Gourmet; Fine, Rare), the top food tier is Banquet Cuisine and the luxury tiers are Artisan Luxuries and Exquisite Luxuries.
 
@@ -118,7 +120,7 @@ With Banquet Cuisine from four balanced kinds, the same colony gets +4.4 quality
 
 | Tech | Parent | Levels | Cost (RP) | Unlocks |
 |---|---|---|---|---|
-| Diversified Farming | Agronomy 1 | 1 | 1,000 | the four specialised farms and their foods |
+| Diversified Farming | Agronomy 1 | 1 | 1,000 | the four specialised farms |
 | Food Processing | Diversified Farming 1 | 2 | 1,000 / 2,000 | Food Works and Prepared Meals; Banquet Cuisine |
 | Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods |
 | Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Artisan Luxuries; Exquisite Luxuries |
@@ -133,7 +135,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 ## What we built
 
-- `TemplateFiles/civilianGoods.json` holds the twelve goods, `TemplateFiles/civilianFacilities.json` the farms and the Food Works (their stock designs are in the Warp Tech Start designs), and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
+- `TemplateFiles/civilianGoods.json` holds the eight goods, `TemplateFiles/civilianFacilities.json` the farms and the Food Works (their stock designs are in the Warp Tech Start designs), and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
 - `FarmKinds` shares the farms' growth over their kinds.
 - `CivilianTiers` draws a need best tier first. `ColonyNeedsDB` keeps last month's bonus for each need.
 - The satisfaction breakdown shows "Food quality", "Consumer goods quality", "Medical supplies quality" and "Luxury goods quality".
@@ -142,9 +144,9 @@ We change no scenario's colonies. The new goods start locked for the player and 
 ## Defaults
 
 - Three tiers per category, counting the existing good as tier 1.
-- Specialised farms grow their own foods; the plain Farm and Hydroponics Hall keep growing Food.
+- Every farm grows Food and records its kind in the blend.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
-- Days of stock and the farms' food cap count every kind and tier of food.
+- Days of stock and the farms' food cap count every tier of food.
 - The player queues each tier by hand, or with a stock rule's Make target.
 - Scrap from tiered consumer and luxury goods is reckoned as the plain good's.
 

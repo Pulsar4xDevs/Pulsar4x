@@ -57,8 +57,7 @@ namespace Pulsar4X.Colonies
         }
 
         /// <summary>
-        /// Draws a need: tiers above 1 best first, then the tier 1 goods. Tier 1 foods are eaten in proportion to their
-        /// stock; other needs take the plain good first. Returns the units drawn; <paramref name="points"/> is the sum of
+        /// Draws a need: tiers above 1 best first, then the plain good. Returns the units drawn; <paramref name="points"/> is the sum of
         /// units x their tier points, so points / need is the weighted bonus. <paramref name="diet"/>, when given, gathers
         /// the blend of the food drawn.
         /// </summary>
@@ -81,37 +80,8 @@ namespace Pulsar4X.Colonies
             }
             if (left <= 0)
                 return got;
-            string plainId = ColonyNeeds.Good(colony, need);
-            var staples = new List<string> { plainId };
-            foreach (var good in goods)
-                if (good.CivilianTier!.Tier <= 1)
-                    staples.Add(good.UniqueID);
-            long held = 0;
-            foreach (var id in staples)
-                held += Held(known, storage, id);
-            if (held > left && Held(known, storage, plainId) < held)
-            {
-                long share = left;
-                foreach (var id in staples)
-                {
-                    long taken = Take(known, storage, id, Math.Min(left, (long)Math.Floor((double)share * Held(known, storage, id) / held)), diet);
-                    got += taken;
-                    left -= taken;
-                }
-            }
-            foreach (var id in staples)
-            {
-                if (left <= 0)
-                    break;
-                long taken = Take(known, storage, id, left, diet);
-                got += taken;
-                left -= taken;
-            }
-            return got;
+            return got + Take(known, storage, ColonyNeeds.Good(colony, need), left, diet);
         }
-
-        static long Held(CargoDefinitionsLibrary known, CargoStorageDB storage, string id)
-            => known.GetAny(id) is { } cargo ? storage.GetUnitsStored(cargo, false) : 0;
 
         static long Take(CargoDefinitionsLibrary known, CargoStorageDB storage, string id, long want, Dictionary<string, double>? diet)
         {
@@ -142,7 +112,7 @@ namespace Pulsar4X.Colonies
             foreach (var id in Of(colony, ColonyNeeds.FoodId).Select(g => g.UniqueID).Prepend(ColonyNeeds.Good(colony, ColonyNeeds.FoodId)))
                 if (known.GetAny(id) is { } cargo && storage.GetUnitsStored(cargo, false) is long have && have > 0)
                     Gather(mix, Blends.Of(storage, cargo), have);
-            return BlendMath.Normalise(mix);
+            return FoodBlend.Cap(mix);
         }
 
         public const double MonotonyMax = 5;
@@ -161,7 +131,7 @@ namespace Pulsar4X.Colonies
             return -MonotonyMax * size * dull;
         }
 
-        /// <summary>True for a tiered or farm food.</summary>
+        /// <summary>True for a tiered food.</summary>
         public static bool IsFood(ICargoable? cargo) => cargo is ProcessedMaterial { CivilianTier.Need: ColonyNeeds.FoodId };
 
         /// <summary>Before a food job takes its inputs: each blended input's mix and what the job still needs of it.</summary>
@@ -187,7 +157,7 @@ namespace Pulsar4X.Colonies
                 long taken = before - (remaining.TryGetValue(id, out var left) ? left : 0);
                 if (taken <= 0)
                     continue;
-                job.InputBlend = BlendMath.Mix(job.InputBlend, job.InputBlendKg, mix, taken);
+                job.InputBlend = FoodBlend.Mix(job.InputBlend, job.InputBlendKg, mix, taken);
                 job.InputBlendKg += taken;
             }
         }

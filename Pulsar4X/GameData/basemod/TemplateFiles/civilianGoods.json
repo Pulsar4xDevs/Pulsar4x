@@ -2,133 +2,9 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
-      "UniqueID": "field-crops",
-      "Name": "Field Crops",
-      "Description": "Crops from a Field Farm. Counts as tier 1 food and goes into Prepared Meals.",
-      "CivilianTier": {
-        "Need": "food",
-        "Tier": 1,
-        "Multiplier": 1
-      },
-      "Blend": {
-        "Kind": "Origin",
-        "Default": {
-          "Field Crops": 1
-        }
-      },
-      "CargoTypeID": "general-storage",
-      "MassPerUnit": 1,
-      "VolumePerUnit": 0.002,
-      "ResourceCosts": {
-        "water": 1
-      },
-      "IndustryPointCosts": 1,
-      "EnergyCost": 0.5,
-      "IndustryTypeID": "agriculture",
-      "WealthCost": 0,
-      "OutputAmount": 1,
-      "Sector": "bio"
-    }
-  },
-  {
-    "Type": "ProcessedMaterial",
-    "Payload": {
-      "UniqueID": "hydroponic-greens",
-      "Name": "Hydroponic Greens",
-      "Description": "Greens from a Hydroponic Farm. Counts as tier 1 food and goes into Banquet Cuisine.",
-      "CivilianTier": {
-        "Need": "food",
-        "Tier": 1,
-        "Multiplier": 1
-      },
-      "Blend": {
-        "Kind": "Origin",
-        "Default": {
-          "Hydroponic Greens": 1
-        }
-      },
-      "CargoTypeID": "general-storage",
-      "MassPerUnit": 1,
-      "VolumePerUnit": 0.002,
-      "ResourceCosts": {
-        "water": 1
-      },
-      "IndustryPointCosts": 1,
-      "EnergyCost": 1.5,
-      "IndustryTypeID": "agriculture",
-      "WealthCost": 0,
-      "OutputAmount": 1,
-      "Sector": "bio"
-    }
-  },
-  {
-    "Type": "ProcessedMaterial",
-    "Payload": {
-      "UniqueID": "fish",
-      "Name": "Fish",
-      "Description": "Fish from a Fish Farm. Counts as tier 1 food and goes into Prepared Meals.",
-      "CivilianTier": {
-        "Need": "food",
-        "Tier": 1,
-        "Multiplier": 1
-      },
-      "Blend": {
-        "Kind": "Origin",
-        "Default": {
-          "Fish": 1
-        }
-      },
-      "CargoTypeID": "general-storage",
-      "MassPerUnit": 1,
-      "VolumePerUnit": 0.002,
-      "ResourceCosts": {
-        "water": 1
-      },
-      "IndustryPointCosts": 1,
-      "EnergyCost": 1,
-      "IndustryTypeID": "agriculture",
-      "WealthCost": 0,
-      "OutputAmount": 1,
-      "Sector": "bio"
-    }
-  },
-  {
-    "Type": "ProcessedMaterial",
-    "Payload": {
-      "UniqueID": "lab-protein",
-      "Name": "Lab Protein",
-      "Description": "Protein cultured in a Lab Farm. Counts as tier 1 food and goes into Banquet Cuisine.",
-      "CivilianTier": {
-        "Need": "food",
-        "Tier": 1,
-        "Multiplier": 1
-      },
-      "Blend": {
-        "Kind": "Origin",
-        "Default": {
-          "Lab Protein": 1
-        }
-      },
-      "CargoTypeID": "general-storage",
-      "MassPerUnit": 1,
-      "VolumePerUnit": 0.002,
-      "ResourceCosts": {
-        "water": 1
-      },
-      "IndustryPointCosts": 1,
-      "EnergyCost": 2,
-      "IndustryTypeID": "agriculture",
-      "WealthCost": 0,
-      "OutputAmount": 1,
-      "Sector": "bio"
-    }
-  },
-  {
-    "Type": "ProcessedMaterial",
-    "Payload": {
       "UniqueID": "prepared-meals",
       "Name": "Prepared Meals",
-      "Description": "Tier 2 food: Field Crops and Fish in equal parts. Feeds people as Food does, with up to +2.5 satisfaction.",
+      "Description": "Tier 2 food made from Food in a Food Works. Feeds people as Food does, with up to +2.5 satisfaction.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 2,
@@ -138,8 +14,7 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "field-crops": 500,
-        "fish": 500
+        "food": 1000
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 500,
@@ -149,7 +24,7 @@
       "Blend": {
         "Kind": "Origin",
         "Default": {
-          "Field Crops": 1,
+          "Crops": 1,
           "Fish": 1
         }
       }
@@ -160,7 +35,7 @@
     "Payload": {
       "UniqueID": "banquet-cuisine",
       "Name": "Banquet Cuisine",
-      "Description": "Tier 3 food: Prepared Meals with Lab Protein and Hydroponic Greens. Feeds people as Food does, with up to +4.4 satisfaction.",
+      "Description": "Tier 3 food: Prepared Meals and Food in equal parts. Feeds people as Food does, with up to +4.4 satisfaction.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 3,
@@ -171,8 +46,7 @@
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
         "prepared-meals": 500,
-        "lab-protein": 250,
-        "hydroponic-greens": 250
+        "food": 500
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 500,
@@ -182,10 +56,9 @@
       "Blend": {
         "Kind": "Origin",
         "Default": {
-          "Field Crops": 1,
+          "Crops": 1,
           "Fish": 1,
-          "Hydroponic Greens": 1,
-          "Lab Protein": 1
+          "Greens": 1
         }
       }
     }

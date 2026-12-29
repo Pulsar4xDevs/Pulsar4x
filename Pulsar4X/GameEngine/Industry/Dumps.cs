@@ -145,7 +145,8 @@ public static class Dumps
         if (keep > 0)
         {
             long before = db.Kg.GetValueOrDefault(good.UniqueID);
-            db.Blend[good.UniqueID] = BlendMath.Mix(before > 0 ? db.Blend.GetValueOrDefault(good.UniqueID) : null, before, mix, keep);
+            var was = before > 0 ? db.Blend.GetValueOrDefault(good.UniqueID) : null;
+            db.Blend[good.UniqueID] = Blends.IsFood(good) ? FoodBlend.Mix(was, before, mix, keep) : BlendMath.Mix(was, before, mix, keep);
             db.Kg[good.UniqueID] = before + keep;
         }
         return kg - keep;

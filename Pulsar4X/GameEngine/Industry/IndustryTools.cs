@@ -31,9 +31,6 @@ namespace Pulsar4X.Industry
             // A material no line makes on its own (oxygen comes from electrolysis) has no industry type.
             if (line == null || design == null || line.IndustryTypeRates == null || string.IsNullOrEmpty(design.IndustryTypeID))
                 return false;
-            // Fish, greens and lab protein grow on their farms (ColonyNeeds.FarmDays), never as a job.
-            if (Pulsar4X.Colonies.FarmKinds.IsGrown(design))
-                return false;
             if (design is ShipRefitDesign)
                 return IsShipyardLine(line);
             if (design is RecycleDesign)

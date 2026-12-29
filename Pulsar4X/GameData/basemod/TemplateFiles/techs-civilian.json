@@ -12,13 +12,9 @@
       "Unlocks": {
         "1": [
           "field-farm",
-          "field-crops",
           "fish-farm",
-          "fish",
           "hydroponic-farm",
-          "hydroponic-greens",
           "lab-farm",
-          "lab-protein",
           "tech-food-processing"
         ]
       }
