@@ -389,13 +389,14 @@ public class BatteryTests
     public void SaveRoundTrip_KeepsTheCharge_AndRefreshesDemandAndRatesOnLoad()
     {
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
-        // Fuel plants no longer charge the batteries (28 Dec 2026), so start the pack full; one day draws it
-        // only part way down.
+        // Fuel plants no longer charge the batteries (28 Dec 2026), so start the pack full. A whole day now empties
+        // a 100 t pack, so run only a quarter of a day to leave it part charged.
         ColonyPowerProcessor.FillBatteries(_earth);
-        ColonyPowerProcessor.RunDay(_earth);
+        ColonyPowerProcessor.RunDay(_earth, Day / 4);
         var power = Power;
         double stored = power.Stored_kJ;
         Assert.That(stored, Is.GreaterThan(0));
+        Assert.That(stored, Is.LessThan(power.StoreMax_kJ), "the pass drew the pack part way down");
         var satisfaction = new Dictionary<PowerTier, double>(power.TierSatisfaction);
         double demand = power.Demand_kW;
         // Stale saved state: an old save's demand and a ship from before battery rates.

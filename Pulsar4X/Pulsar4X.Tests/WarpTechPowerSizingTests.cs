@@ -17,11 +17,11 @@ using Pulsar4X.Industry;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Warp-start Earth HQ has the same starting installations as early-tech Earth HQ (one lab, factory, refinery,
-/// shipyard, three starter mines, five construction offices, a 250 kW spaceport), but it is a more developed
-/// start: the plant is sized so normal operation is covered with a sensible margin, not a deliberate squeeze.
-/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 10.5 MW
-/// at nameplate) with ~24 % margin, and leaves room to raise lab funding. The 350 t bank (68.1 MWh at the start's battery level 2) and a
+/// Warp-start Earth HQ has the same starting installations as early-tech Earth HQ (one lab, two factories, a refinery,
+/// a shipyard, three starter mines, five level-2 construction offices, a 250 kW spaceport), but it is a more developed
+/// start: the plant is sized so normal operation is covered with a margin, not a deliberate squeeze.
+/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 12.8 MW
+/// at nameplate) with ~8 % margin, and the lines working with the offices idle with ~15 %. The 350 t bank (68.1 MWh at the start's battery level 2) and a
 /// 730-day fissile reserve are kept in line with that plant. The Earth blocs still use the shared 75 MW plant.
 /// </summary>
 [TestFixture]
@@ -87,13 +87,13 @@ public class WarpTechPowerSizingTests
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(delivered, Is.EqualTo(13_800).Within(1e-6));
         Assert.That(power.Demand_kW, Is.LessThan(delivered));
-        Assert.That(power.Demand_kW, Is.InRange(3_800, 4_400), "day-1 is the same shape as early-tech: mines, water works and farms on, lines and lab idle");
+        Assert.That(power.Demand_kW, Is.InRange(4_200, 4_800), "day-1 is the same shape as early-tech: mines, water works and farms on, lines and lab idle");
 
         double potential = Potential_kW(power);
         TestContext.Out.WriteLine($"demand {power.Demand_kW:N1} kW, potential {potential:N1} kW, delivered {delivered:N1} kW");
         Assert.That(potential, Is.LessThan(delivered), "no squeeze: every starting load at nameplate is covered");
-        Assert.That(delivered - potential, Is.InRange(0.15 * delivered, 0.40 * delivered),
-            "a sensible margin (about 24 %) so funding or a new building does not immediately brown out");
+        Assert.That(delivered - potential, Is.InRange(0.05 * delivered, 0.40 * delivered),
+            "some margin (about 8 %) even with every load, the offices included, at nameplate");
     }
 
     [Test]
@@ -101,10 +101,10 @@ public class WarpTechPowerSizingTests
     {
         var (demand, delivered, _, research, industry) = Case(
             "default-design-factory-site", "default-design-refinery-site", "default-design-shipyard");
-        // About 10,090 kW, with some 640 kW of water works, farms, treatment and air (tiered water).
-        Assert.That(demand, Is.InRange(9_800, 10_400), "lab + factory + refinery + yard + working mines + idle offices + sensors");
+        // About 11,690 kW, with some 640 kW of water works, farms, treatment and air (tiered water).
+        Assert.That(demand, Is.InRange(11_400, 12_000), "lab + both factories + refinery + yard + working mines + idle offices + sensors");
         Assert.That(demand, Is.LessThan(delivered));
-        Assert.That(delivered - demand, Is.InRange(0.20 * delivered, 0.40 * delivered));
+        Assert.That(delivered - demand, Is.InRange(0.12 * delivered, 0.40 * delivered), "about 15 %");
         Assert.That(research, Is.EqualTo(1).Within(1e-9));
         Assert.That(industry, Is.EqualTo(1).Within(1e-9));
     }
@@ -166,18 +166,22 @@ public class WarpTechPowerSizingTests
         ColonyPowerProcessor.RefreshLab(lab);
     }
 
-    static void RunLine(Game game, Entity colony, string designId)
+    static void RunLine(Game game, Entity colony, string designId, int count = int.MaxValue)
     {
         if (!game.Factions[colony.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        var line = industry.ProductionLines
-            .First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
-        var types = line.IndustryTypeRates.Keys.ToHashSet();
-        var item = faction.IndustryDesigns.Values.First(d => types.Contains(d.IndustryTypeID) && faction.Data.EnergyPerPoint(d.IndustryTypeID) > 0);
-        var job = new IndustryJob(faction, item.UniqueID);
-        job.InitialiseJob(5, false);
-        line.Jobs.Add(job);
+        var lines = industry.ProductionLines
+            .Where(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Select(l => l.Value).ToList();
+        Assert.That(lines, Is.Not.Empty, designId);
+        foreach (var line in lines.Take(count))
+        {
+            var types = line.IndustryTypeRates.Keys.ToHashSet();
+            var item = faction.IndustryDesigns.Values.First(d => types.Contains(d.IndustryTypeID) && faction.Data.EnergyPerPoint(d.IndustryTypeID) > 0);
+            var job = new IndustryJob(faction, item.UniqueID);
+            job.InitialiseJob(5, false);
+            line.Jobs.Add(job);
+        }
     }
 
     static (double demand, double delivered, double bankDays, double research, double industry) Case(params string[] running)
