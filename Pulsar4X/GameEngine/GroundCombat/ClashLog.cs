@@ -39,7 +39,7 @@ public static class ClashLog
         {
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
             foreach (var a in report.Air.Where(a => report.Sides[a.Side] == side))
                 text.Append(culture, $"    {side.Name} {a.Name}: {a.Sorties} sorties; {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost\n");
         }
@@ -170,6 +170,9 @@ public static class ClashLog
                     case GroupResupplied x:
                         Tell($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {(x.FromGroupId == x.GroupId ? "its own supplies" : names[x.FromGroupId])}.");
                         break;
+                    case GroupRefuelled x:
+                        Tell(string.Create(culture, $"{names[x.GroupId]} gets {x.FuelKg} kg of fuel from {(x.FromGroupId == x.GroupId ? "its own tankers" : names[x.FromGroupId])}."));
+                        break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
                         break;
@@ -250,6 +253,7 @@ public static class ClashLog
             : (c & GroundCondition.Out) != 0 ? person ? "out of action" : "knocked out"
             : (c & GroundCondition.MobilityOut) != 0 ? person ? "hit in the legs" : "immobilised"
             : (c & GroundCondition.WeaponOut) != 0 ? person ? "hit in the arm" : "gun lost"
+            : (c & GroundCondition.TankOut) != 0 ? "fuel tank holed"
             : (c & GroundCondition.CrewHurt) != 0 ? person ? "wounded" : "crew hurt" : "without effect";
 
     static string Condition(GroupState g, ModDataStore data)

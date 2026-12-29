@@ -16,11 +16,17 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 public sealed class ClashRunner
 {
-    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in supply points: a point is a kilogram of ammunition, fuel or spare parts.</summary>
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in supply points: a point is a kilogram of ammunition, spare parts, food or water.</summary>
     public const string Supplies = "supplies";
 
     /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel in its vehicles, in kilograms. Without any they stand still.</summary>
     public const string Fuel = "fuel";
+
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel that it has for other groups, in kilograms.</summary>
+    public const string CargoFuel = "fuel-cargo";
+
+    /// <summary>Whether a key in <see cref="GroupState.Ammo"/> is a stock in kilograms, and not a round.</summary>
+    internal static bool IsStock(string key) => key is Supplies or Fuel or CargoFuel;
 
     /// <summary>One round as the clash needs it.</summary>
     /// <param name="Index">Its place among the rounds this runner has met.</param>
@@ -51,6 +57,10 @@ public sealed class ClashRunner
         public double AirSight { get; init; }
         /// <summary>The weight of vehicles and guns that it takes on its deck.</summary>
         public double DeckKg { get; init; }
+        /// <summary>The fuel that it has for others.</summary>
+        public double CargoFuelKg { get; init; }
+        /// <summary>How many fuel tanks it has.</summary>
+        public int Tanks { get; init; }
         /// <summary>What its crew can do at once.</summary>
         public GroundCrewWork CrewWork { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
@@ -150,7 +160,7 @@ public sealed class ClashRunner
         return null;
     }
 
-    /// <summary>What members carry when fresh: rounds by round id, and a truck's <see cref="Supplies"/>.</summary>
+    /// <summary>What members carry when fresh: rounds by round id, a truck's <see cref="Supplies"/>, their <see cref="Fuel"/> and a tanker's <see cref="CargoFuel"/>.</summary>
     public IReadOnlyDictionary<string, int> FullAmmo(IReadOnlyDictionary<string, int> members)
     {
         var ammo = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -163,6 +173,8 @@ public sealed class ClashRunner
                 ammo[Supplies] = ammo.GetValueOrDefault(Supplies) + (int)(count * piece.SuppliesKg);
             if (piece.FuelKg > 0)
                 ammo[Fuel] = ammo.GetValueOrDefault(Fuel) + (int)(count * piece.FuelKg);
+            if (piece.CargoFuelKg > 0)
+                ammo[CargoFuel] = ammo.GetValueOrDefault(CargoFuel) + (int)(count * piece.CargoFuelKg);
         }
         return ammo;
     }
@@ -217,17 +229,14 @@ public sealed class ClashRunner
     internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
         => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min() * GroundFloating.FanShare(parts);
 
-    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit.</summary>
+    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit. Less when a power supply is too small for its motors.</summary>
     internal static double HauledKg(IReadOnlyCollection<GroundComponentBlueprint> parts)
     {
         var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
         double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
         return engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity
-            : (engines.Sum(e => e.HaulsKg) + hull) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min();
+            : (engines.Sum(e => e.HaulsKg) + hull) * GroundPropulsion.PoweredShare(parts) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min();
     }
-
-    /// <summary>The oxygen in the air that a unit of these components needs to drive: that of its engine that needs most.</summary>
-    internal static double NeedsOxygenOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(c => c.NeedsOxygenKPa).Append(0).Max();
 
     /// <summary>A design with what a group's techs do for it (<see cref="GroupState.Techs"/>). It looks the same, and is hit the same.</summary>
     internal Piece PieceOf(string designId, IReadOnlyDictionary<string, int>? techs)
@@ -289,10 +298,12 @@ public sealed class ClashRunner
             if (GroundFloating.IsBoat(parts))
                 tall = Math.Max(0.5 * tall, tall - draft);
             double speed = SpeedOf(parts, target.IsPerson, Clash);
+            var (own, forOthers) = GroundPropulsion.FuelOf(parts, Rules.Battle?.OwnFuelKm ?? 0);
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
-                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
+                parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
-                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),

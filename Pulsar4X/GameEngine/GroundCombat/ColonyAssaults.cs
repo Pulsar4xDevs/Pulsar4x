@@ -185,6 +185,7 @@ public static class ColonyAssaults
             foreach (var (entity, its) in GroundArmies.FreeArmies(body).Where(a => which(a.Entity, a.Army) && IsAt(a.Entity, site, at)).ToList())
             {
                 SeaTransports.GivesUp(entity, at);
+                GroundFuel.Settle(its, at, body);
                 its.Groups = its.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
                 var fit = Fit(game, its.Groups, its.RouteStarted, at);
                 if (side == 0 && fit.Count == 0)

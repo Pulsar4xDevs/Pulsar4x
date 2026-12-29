@@ -22,6 +22,8 @@ namespace Pulsar4X.Blueprints
         Ammunition,
         /// <summary>The power pack or the actuators of power armour: it stands still without them, and its pilot is not hurt.</summary>
         Power,
+        /// <summary>A fuel tank of a vehicle: what was in it runs out (<see cref="Pulsar4X.GroundCombat.GroundCondition.TankOut"/>).</summary>
+        Fuel,
     }
 
     /// <summary>What a selectable ground component is: which bay takes it and what its loss means.</summary>
@@ -50,7 +52,7 @@ namespace Pulsar4X.Blueprints
         Lift,
         /// <summary>What an engine pushes a winged aircraft with (<see cref="GroundComponentBlueprint.Propulsion"/>).</summary>
         Propulsion,
-        /// <summary>The frame round a person that makes power armour (<see cref="Pulsar4X.GroundCombat.GroundPowerArmour"/>). This and all that follow are for power armour only.</summary>
+        /// <summary>The frame round a person that makes power armour (<see cref="Pulsar4X.GroundCombat.GroundPowerArmour"/>). This and those that follow, up to <see cref="WeaponMount"/>, are for power armour only.</summary>
         PoweredFrame,
         PowerPack,
         /// <summary>What moves the limbs of the frame: how much it carries, and its pace.</summary>
@@ -61,6 +63,10 @@ namespace Pulsar4X.Blueprints
         LifeSupport,
         /// <summary>Holds a gun that is too large for the hands.</summary>
         WeaponMount,
+        /// <summary>Of a vehicle: fuel for its own engine, or for others (<see cref="GroundComponentBlueprint.FuelForOthers"/>).</summary>
+        FuelTank,
+        /// <summary>Of a vehicle: a fuel cell or a reactor that gives an electric motor its power.</summary>
+        PowerSupply,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -365,15 +371,24 @@ namespace Pulsar4X.Blueprints
         public List<string> StandardLoad { get; set; } = new();
         /// <summary>Ammunition only: how many of its <see cref="Round"/>. One that has none is a crate of supplies, with a supply point for each kilogram of its mass.</summary>
         public int Rounds { get; set; }
-        /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
+        /// <summary>
+        /// Fuel tank: what it holds. The engine of an aircraft: the fuel that goes with it. The engine of a ground vehicle has none, unless it is from before tanks were parts of their own.
+        /// What an engine or a fuel cell burns across country, of diesel for one that takes it from a <see cref="GroundComponentKind.FuelTank"/>.
+        /// </summary>
         public double FuelKg { get; set; }
         public double FuelKgPerKm { get; set; }
+        /// <summary>Fuel tank only: how much of what is in it an engine burns, against diesel. More for petrol, and far more when oxygen shares the tank.</summary>
+        public double FuelBurnShare { get; set; } = 1;
+        /// <summary>Fuel tank only: there is oxygen in it, so that an engine that has only such tanks needs none from the air.</summary>
+        public bool OwnOxygen { get; set; }
+        /// <summary>Fuel tank only: what is in it is for other vehicles.</summary>
+        public bool FuelForOthers { get; set; }
         /// <summary>
         /// Engine only: the weight of a vehicle, itself included, that it drives at full speed. A heavier one is slower by as much
         /// (<see cref="Pulsar4X.GroundCombat.ClashRunner.SpeedOf"/>). 0: whatever it weighs.
         /// </summary>
         public double HaulsKg { get; set; }
-        /// <summary>Engine only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
+        /// <summary>Engine and fuel cell only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
         public double NeedsOxygenKPa { get; set; }
         /// <summary>Lift only: how it holds its aircraft up. A design with such a part is an aircraft (<see cref="Pulsar4X.GroundCombat.GroundFlight"/>).</summary>
         public GroundLiftKind Lift { get; set; }
@@ -441,7 +456,7 @@ namespace Pulsar4X.Blueprints
         public bool Outside { get; set; }
         /// <summary>Its unit is a forward observer: what it sees, guns in the rear and ships in orbit hit far better.</summary>
         public bool Observer { get; set; }
-        /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
+        /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, spare parts, food or water. Fuel is not among them: tankers bring that.</summary>
         public double SupplyPoints { get; set; }
         /// <summary>
         /// Equipment only: it makes its unit a medic, who can look after so many people. In a clash some of those who would die stay alive, but
@@ -495,9 +510,9 @@ namespace Pulsar4X.Blueprints
         public double LegM { get; set; }
         /// <summary>Walker legs: the weight that those of both sides carry, the vehicle with it. Actuators: the same for power armour, without its pilot. Weapon mount: that of its gun.</summary>
         public double CarriesKg { get; set; }
-        /// <summary>Power pack only: the power that it gives.</summary>
+        /// <summary>Power pack and power supply only: the power that it gives.</summary>
         public double PowerKw { get; set; }
-        /// <summary>A part of power armour only: the power that it needs.</summary>
+        /// <summary>A part of power armour, and an electric motor: the power that it needs.</summary>
         public double NeedsKw { get; set; }
         /// <summary>Powered frame only: the room between the pilot and the shell.</summary>
         public double StandoffM { get; set; }
@@ -1180,6 +1195,10 @@ namespace Pulsar4X.Blueprints
         public double TruckKmPerDay { get; set; }
         /// <summary>Share of its fuel that a vehicle burns in a day at the front, on top of what it drives in a clash.</summary>
         public double FuelShareADay { get; set; }
+        /// <summary>
+        /// A vehicle whose own tanks take it further than this has the rest for others, like a tanker (<see cref="Pulsar4X.GroundCombat.GroundPropulsion.FuelOf"/>). 0: it keeps all of it.
+        /// </summary>
+        public double OwnFuelKm { get; set; } = 500;
 
         // ----- what stays on the map -----
         /// <summary>Cover that a wreck and a crater add to their cell, and the most they can bring it to.</summary>
@@ -1195,6 +1214,15 @@ namespace Pulsar4X.Blueprints
         /// holds the whole army to the pace on foot. 0: there is no such march.
         /// </summary>
         public double MountedMarchKmPerDay { get; set; }
+        /// <summary>What a vehicle burns for a km on the map, against a km across country in a fight. 0: marches take no fuel.</summary>
+        public double MarchFuelShare { get; set; } = 1;
+        /// <summary>An army so near to a colony of its faction eats from its stock, and is filled up with fuel and supplies there.</summary>
+        public double ColonyReachKm { get; set; } = 25;
+        /// <summary>How long an army without food lives on what everybody carries.</summary>
+        public double RationDays { get; set; } = 3;
+        /// <summary>The morale that each day without food takes after that, and the floor that hunger alone brings nobody below.</summary>
+        public double HungerMoralePerDay { get; set; } = 10;
+        public double HungerMoraleFloor { get; set; } = 25;
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>

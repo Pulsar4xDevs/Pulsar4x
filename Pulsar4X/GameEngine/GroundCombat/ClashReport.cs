@@ -74,6 +74,9 @@ public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string Roun
 {
     /// <summary>The shot it was, or null for the blast of a strike, of a lobbed shell, or of any shell in a room.</summary>
     public HitShot? Shot { get; init; }
+    /// <summary>What ran out of a tank that it holed, of the group's <see cref="ClashRunner.Fuel"/> and of its <see cref="ClashRunner.CargoFuel"/>.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int FuelLostKg { get; init; }
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int CargoFuelLostKg { get; init; }
 }
 
 /// <summary>The group's state of mind and its digging after the beat, given only when one changed.</summary>
@@ -84,6 +87,9 @@ public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, str
     /// <summary>What it took of the truck's <see cref="ClashRunner.Supplies"/>.</summary>
     public int SuppliesKg { get; init; }
 }
+
+/// <summary>A tanker fills the tanks of a group beside it from its <see cref="ClashRunner.CargoFuel"/>.</summary>
+public sealed record GroupRefuelled(int Beat, int GroupId, int FromGroupId, int FuelKg) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);

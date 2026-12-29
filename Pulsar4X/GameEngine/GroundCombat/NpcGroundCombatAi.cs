@@ -25,6 +25,7 @@ namespace Pulsar4X.GroundCombat;
 /// - Defends colonies by default; sallies out to intercept an incoming hostile army only when clearly stronger (>= 1.25x).
 /// - Reinforces threatened sister colonies and counter-attacks to retake recently lost colonies on the same body.
 /// - Forms and sends offensive armies against land-reachable enemy colonies on the same body when at war.
+/// - Such an army is raised with troop carriers for all its riflemen, and with supply and fuel trucks, when the colony can pay for them: on foot it makes 35 km a day.
 /// - Sends an army over the sea to an enemy colony that no land leads to, one at a time, and raises the transport flotilla for it when there is none with room.
 /// </summary>
 public static class NpcGroundCombatAi
@@ -49,7 +50,7 @@ public static class NpcGroundCombatAi
     public const double SeaInvasionStrengthRatio = 1.25;
     /// <summary>An army looks for a way over the sea to so many colonies in one check, the nearest first.</summary>
     public const int SeaTargetsPerCheck = 3;
-    const string TransportGroup = "landing-ship-squad";
+    const string TransportGroup = "landing-ship-squad", CarrierGroup = "troop-carrier-squad", SupplyGroup = "supply-column", FuelGroup = "fuel-column";
 
     /// <summary>Estimates an army's relative combat strength from living personnel and kit tonnage.</summary>
     public static double EstimateStrength(IEnumerable<GroupState> groups, ModDataStore data)
@@ -590,11 +591,27 @@ public static class NpcGroundCombatAi
         // Shrink sections if colony stock can't cover full kit (still paying 100% normal costs).
         Dictionary<string, int>? groups = null;
         ArmyCost? cost = null;
-        for (int s = sections; s >= MinGarrisonSoldiers / 10; s--)
+        bool Researched(string id) => data.GroundGroups.TryGetValue(id, out var group) && GroundDesigner.NotResearched(group, game, faction.Id) == null;
+        IEnumerable<Dictionary<string, int>> Candidates()
         {
-            var candidate = new Dictionary<string, int> { ["rifle-section"] = s };
+            // One that is to march rides, with trucks for its food and fuel or else without, as long as that leaves it half of its riflemen.
+            int seats = offensive && Researched(CarrierGroup) ? GroundTransports.MarchOf(GroupState.Fresh(1, data.GroundGroups[CarrierGroup], 1, default, 0, 0, game.GroundCombat.Runner), data).SpareSeats : 0;
+            if (seats > 0)
+                foreach (var trucks in new[] { new[] { SupplyGroup, FuelGroup }.Where(Researched).ToArray(), Array.Empty<string>() })
+                    for (int s = sections; s >= Math.Max(MinGarrisonSoldiers / 10, (sections + 1) / 2); s--)
+                    {
+                        var riding = new Dictionary<string, int> { ["rifle-section"] = s, [CarrierGroup] = (10 * s + seats - 1) / seats };
+                        foreach (string truck in trucks)
+                            riding[truck] = 1;
+                        yield return riding;
+                    }
+            for (int s = sections; s >= MinGarrisonSoldiers / 10; s--)
+                yield return new Dictionary<string, int> { ["rifle-section"] = s };
+        }
+        foreach (var candidate in Candidates())
+        {
             var c = ArmyRaising.CostOf(candidate, data);
-            if (ArmyRaising.Refusal(colony, c, raising) == null)
+            if (c.People <= targetSoldiers && ArmyRaising.Refusal(colony, c, raising) == null)
             {
                 groups = candidate;
                 cost = c;

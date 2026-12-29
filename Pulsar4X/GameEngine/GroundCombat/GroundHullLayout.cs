@@ -58,6 +58,9 @@ internal sealed class GroundHullLayout
     /// <summary>A long part beside the hull, such as a track, against an axle under it.</summary>
     public static bool IsAxle(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.SizeM[1] > part.SizeM[0];
 
+    /// <summary>The engine, its fuel tanks and its power supply stand together.</summary>
+    static bool IsOfEngineRoom(GroundComponentBlueprint part) => part.Kind is GroundComponentKind.Engine or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply;
+
     /// <summary>The duct round the fan of a pod, over all, and how high it is.</summary>
     public static double DuctM(GroundComponentBlueprint pod) => 2.3 * pod.BladeM;
     public static double DuctHighM(GroundComponentBlueprint pod) => 0.34 * DuctM(pod);
@@ -190,7 +193,7 @@ internal sealed class GroundHullLayout
         var sides = gear.Except(axles).ToList();
         var guns = Those(p => p.Kind == GroundComponentKind.Gun).OrderBy(i => _parts[i].Secondary).ToList();
         var crew = Those(p => p.Kind == GroundComponentKind.Crew);
-        var engines = Those(p => p.Kind == GroundComponentKind.Engine);
+        var engines = Those(IsOfEngineRoom);
         var ammunition = Those(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0);
         var rest = Enumerable.Range(0, _parts.Count).Except(gear).Except(guns).Except(crew).Except(engines).Except(ammunition).ToList();
         var small = rest.Where(i => _parts[i].Kind != GroundComponentKind.Cargo && ClashRunner.SuppliesOf(_parts[i]) <= 0 && Long(i) * Wide(i) * High(i) <= LargeM3).ToList();
@@ -279,7 +282,7 @@ internal sealed class GroundHullLayout
         var drives = Those(p => p.Kind == GroundComponentKind.RunningGear);
         var guns = Those(p => p.Kind == GroundComponentKind.Gun).OrderBy(i => _parts[i].Secondary).ToList();
         var crew = Those(p => p.Kind == GroundComponentKind.Crew);
-        var engines = Those(p => p.Kind == GroundComponentKind.Engine);
+        var engines = Those(IsOfEngineRoom);
         var cargo = Those(p => p.Kind == GroundComponentKind.Cargo || p.Kind != GroundComponentKind.Ammunition && ClashRunner.SuppliesOf(p) > 0 || p.Kind == GroundComponentKind.Ammunition && p.Rounds == 0);
         var under = Enumerable.Range(0, _parts.Count).Except(drives).Except(guns).Except(crew).Except(engines).Except(cargo).ToList();
         var below = Enumerable.Range(0, _parts.Count).Except(guns).Except(crew).ToList();
@@ -350,7 +353,7 @@ internal sealed class GroundHullLayout
         _width = inside.Select(Wide).Append(FuselageM).Max();
         _height = inside.Select(High).Append(FuselageM).Max();
         List<int> Of(Func<GroundComponentBlueprint, bool> which) => inside.Where(i => which(_parts[i])).ToList();
-        var (nose, crew, engines) = (Of(p => p.Kind == GroundComponentKind.Gun), Of(p => p.Kind == GroundComponentKind.Crew), Of(p => p.Kind == GroundComponentKind.Engine));
+        var (nose, crew, engines) = (Of(p => p.Kind == GroundComponentKind.Gun), Of(p => p.Kind == GroundComponentKind.Crew), Of(IsOfEngineRoom));
         var ammunition = Of(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0);
         var rest = inside.Except(nose).Except(crew).Except(engines).Except(ammunition).ToList();
         double length = InARow(new[] { nose, crew, ammunition, rest, engines }.Select(c => (c, Pack(c, _height))));

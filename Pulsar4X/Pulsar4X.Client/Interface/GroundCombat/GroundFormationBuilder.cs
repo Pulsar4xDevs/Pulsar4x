@@ -180,23 +180,24 @@ internal sealed class GroundFormationBuilder
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
     }
 
-    /// <summary>The line on how far an army of these groups, made of these unit designs, gets on full tanks. Empty when none of it has an engine: those on foot need no fuel.</summary>
-    internal static string Range(GroundForcesView forces, IEnumerable<string> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    /// <summary>The line on how far an army of these groups, each of so many of each unit design, gets on full tanks and with its tankers. Empty when none of it has an engine: those on foot need no fuel.</summary>
+    internal static string Range(GroundForcesView forces, IReadOnlyCollection<(IReadOnlyDictionary<string, int> Units, long Count)> units, IReadOnlyCollection<GroundMarchGroup> groups)
     {
         if (GroundMarch.RangeKm(forces, units) is not { } km)
             return "";
         if (double.IsInfinity(km))
             return "Range: unlimited, as its vehicles need no fuel.";
         string days = $"{km / GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0.#}";
-        return $"Range: {km:N0} km, {(days == "0" ? "less than 0.1 days" : days == "1" ? "about 1 day" : $"about {days} days")} of fuel.";
+        double tankers = units.Sum(u => u.Count * u.Units.Sum(m => m.Value * (forces.Designs.FirstOrDefault(d => d.Id == m.Key)?.CargoFuelKg ?? 0)));
+        return $"Range: {km:N0} km, {(days == "0" ? "less than 0.1 days" : days == "1" ? "about 1 day" : $"about {days} days")} of fuel{(tankers > 0 ? $", with {tankers:N0} kg that its tankers bring" : "")}.";
     }
 
-    static void DrawRange(GroundForcesView forces, IEnumerable<string> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    static void DrawRange(GroundForcesView forces, IReadOnlyCollection<(IReadOnlyDictionary<string, int> Units, long Count)> units, IReadOnlyCollection<GroundMarchGroup> groups)
     {
         if (Range(forces, units, groups) is not { Length: > 0 } range)
             return;
         Kit.Wrapped(range, Kit.Text, Kit.SmallPx);
-        Kit.Tip("On full tanks across country, until the first of its vehicles runs out, and in days at its map travel speed. It does not stop a march on the map: only battles empty the tanks.");
+        Kit.Tip("On full tanks, until the first of its groups runs out, and in days at its map travel speed. The vehicles of a group share their fuel, and tankers fill up the others. Without fuel it goes on at the pace on foot, until a tanker or a colony of yours fills it up.");
     }
 
     /// <summary>What these units, so many of each design by id, have room for, in a sentence: soldiers in seats, and on vehicle decks vehicles and guns. Empty for nothing.</summary>
@@ -300,7 +301,7 @@ internal sealed class GroundFormationBuilder
             {
                 var army = GroundMarch.Of(forces, marching);
                 Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
-                DrawRange(forces, groups.SelectMany(g => g.Group!.Units.Keys), army);
+                DrawRange(forces, groups.Select(g => (g.Group!.Units, g.Count)).ToList(), army);
             }
             if (Carries(forces, groups.Select(g => (g.Group!, g.Count))) is { Length: > 0 } carries)
                 Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
@@ -327,7 +328,7 @@ internal sealed class GroundFormationBuilder
             {
                 var army = new[] { GroundMarch.Of(forces, _parts, 1) };
                 Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
-                DrawRange(forces, _parts.Keys, army);
+                DrawRange(forces, new[] { ((IReadOnlyDictionary<string, int>)_parts, 1L) }, army);
             }
             if (Carries(forces, _parts.Select(p => new KeyValuePair<string, long>(p.Key, p.Value))) is { Length: > 0 } carries)
                 Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);

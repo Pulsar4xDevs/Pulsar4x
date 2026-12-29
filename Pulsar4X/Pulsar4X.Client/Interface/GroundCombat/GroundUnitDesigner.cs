@@ -50,8 +50,8 @@ internal sealed class GroundUnitDesigner
         ("Weapons", Are(GroundPartKind.Gun)), ("Weapon Mounts", Are(GroundPartKind.WeaponMount)), (AmmunitionPart, Are(GroundPartKind.Ammunition)),
         ("Equipment", Are(GroundPartKind.Equipment, GroundPartKind.Sensor, GroundPartKind.LifeSupport)),
     };
-    static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Running Gear", c => Are(GroundPartKind.RunningGear)(c) || Are(GroundPartKind.Propulsion)(c) && c.ForWater)),
-        _aircraftParts = InVehicles(("Air Engines", c => Are(GroundPartKind.Engine)(c) && (ForTheAir(c) || c.Drive == GroundDrive.None)), ("Propeller Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c) && c.Drive != GroundDrive.None),
+    static readonly (string Title, Predicate<GroundComponentView> Has)[] _vehicleParts = InVehicles(("Ground Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c)), ("Fuel & Power", Are(GroundPartKind.FuelTank, GroundPartKind.PowerSupply)), ("Running Gear", c => Are(GroundPartKind.RunningGear)(c) || Are(GroundPartKind.Propulsion)(c) && c.ForWater)),
+        _aircraftParts = InVehicles(("Air Engines", c => Are(GroundPartKind.Engine)(c) && (ForTheAir(c) || c.Drive == GroundDrive.None)), ("Propeller Engines", c => Are(GroundPartKind.Engine)(c) && !ForTheAir(c) && c.Drive != GroundDrive.None), ("Fuel & Power", Are(GroundPartKind.FuelTank, GroundPartKind.PowerSupply)),
             ("Propellers & Exhausts", c => Are(GroundPartKind.Propulsion)(c) && !c.ForWater), ("Lift", Are(GroundPartKind.Lift)));
 
     static (string, Predicate<GroundComponentView>)[] InVehicles(params (string, Predicate<GroundComponentView>)[] movedBy) => movedBy.Prepend(("Crew", Are(GroundPartKind.Crew))).Concat(new[]
@@ -577,7 +577,7 @@ internal sealed class GroundUnitDesigner
     static string Mass(double kg) => kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.##} t";
 
     /// <summary>It is for a soldier, for power armour, or for a vehicle or an aircraft, as what is on the table is.</summary>
-    bool Fits(GroundComponentView c) => _powered ? c.ForPowerArmour : c.ForSoldiers == Soldier && c.Kind < GroundPartKind.PoweredFrame;
+    bool Fits(GroundComponentView c) => _powered ? c.ForPowerArmour : c.ForSoldiers == Soldier && c.Kind is < GroundPartKind.PoweredFrame or GroundPartKind.FuelTank or GroundPartKind.PowerSupply;
 
     /// <summary>What is on the table in the place that a part would need; null when that is free, or the part is on the table itself.</summary>
     GroundComponentView? RivalOf(GroundComponentView part, GroundForcesView forces)
@@ -614,7 +614,7 @@ internal sealed class GroundUnitDesigner
             return false;
         if (component.ComesWithGun)
             return _stats.Ammo.SelectMany(a => a.Packs).Any(p => p.Id == component.Id && p.Count < p.Most);
-        return component.Kind is not (>= GroundPartKind.PoweredFrame or GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment) || component.SupplyPoints > 0 || !_parts.Contains(component.Id);
+        return component.Kind is GroundPartKind.FuelTank or GroundPartKind.PowerSupply || component.Kind is not (>= GroundPartKind.PoweredFrame or GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment) || component.SupplyPoints > 0 || !_parts.Contains(component.Id);
     }
 
     void Add(GroundComponentView component, GroundForcesView forces)

@@ -138,6 +138,10 @@ public static class GroundArmies
             army.GoesOnTo = to;
             return true;
         }
+        // On its way, but for what it takes along from the colony where it is.
+        GroundFuel.Settle(army, at, body);
+        if (GroundFuel.ColonyAt(entity, at) is { } depot)
+            GroundFuel.Restock(army, depot);
         SetOut(army, route, at, body);
         Plan(entity, at);
         return true;
@@ -148,6 +152,8 @@ public static class GroundArmies
     {
         var game = body.Manager.Game;
         var rules = RulesOf(game);
+        GroundFuel.Settle(army, at, body);
+        army.FuelPaidKm = 0;
         (army.Route, army.RouteStarted, army.KmPerDay) = (route, at, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, rules));
         army.Profile = null;
         if (!body.HasDataBlob<SystemBodyInfoDB>() || game.GroundCombat.Rules.Clash is not { } clash)
@@ -305,6 +311,8 @@ public static class GroundArmies
             next = arrives;
         if (SeaTransports.DoneAt(entity) is { } done && !(next < done))
             next = done;
+        if (GroundFuel.RunsDry(army, BodyOf(entity)) is { } dry && !(next < dry))
+            next = dry;
         if (next is not { } then)
             return;
         // Not in the second that is under way: the queue has passed it.
@@ -314,15 +322,19 @@ public static class GroundArmies
 
     /// <summary>
     /// An army that stands at a colony it could assault, with nothing planned, goes in when the clock runs: in a save from before soldiers
-    /// left their vehicles outside, one whose groups have both came there and stood.
+    /// left their vehicles outside, one whose groups have both came there and stood. One from before armies ate and burnt fuel has no
+    /// <see cref="GroundArmyDayProcessor"/> planned.
     /// </summary>
     internal static void AfterLoad(Game game)
     {
         SeaTransports.AfterLoad(game);
         foreach (var system in game.Systems)
             foreach (var entity in system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid).OrderBy(e => e.Id).ToList())
+            {
+                system.ManagerSubpulses.AddSystemInterupt(entity.Need<ArmyDB>());
                 if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
                     Plan(entity, system.StarSysDateTime);
+            }
     }
 
     /// <summary>The time has come that was planned for an army: it meets somebody, it is there, or it goes into a hostile colony.</summary>
@@ -367,9 +379,17 @@ public static class GroundArmies
         }
         if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
         {
+            GroundFuel.Settle(army, at, body);
             army.StandAt(army.Route[^1], at);
             if (army.Posture == ArmyPosture.Withdraw)
                 army.Posture = ArmyPosture.Defend;
+            if (GroundFuel.ColonyAt(entity, at) is { } depot)
+                GroundFuel.Restock(army, depot);
+        }
+        else if (GroundFuel.RunsDry(army, body) <= at)
+        {
+            GroundFuel.Settle(army, at, body);
+            GroundFuel.ChangePace(army, at, body);
         }
         Plan(entity, at);
     }
@@ -453,6 +473,7 @@ public static class GroundArmies
 
         army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
             ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, rules)) : null;
+        GroundFuel.Settle(army, at, body);
         double fromDeg;
         double marchedKm = army.MarchedKm(at, rules);
         if (army.Marching && marchedKm > rules.ContactKm)

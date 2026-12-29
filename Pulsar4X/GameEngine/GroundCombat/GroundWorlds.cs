@@ -55,7 +55,7 @@ internal static class GroundWorlds
         string section = "On " + world.Name;
         GroundStatView Row(string name, string value, string tip = "") => new(section, name, value) { Tip = tip };
         var on = world.Is;
-        double gravity = on.GravityMs2 / FlightWorld.Earth.GravityMs2, kg = parts.Sum(p => p.MassKg), needs = ClashRunner.NeedsOxygenOf(parts);
+        double gravity = on.GravityMs2 / FlightWorld.Earth.GravityMs2, kg = parts.Sum(p => p.MassKg), needs = GroundPropulsion.NeedsOxygenOf(parts);
         yield return Row("World", $"{on.GravityMs2:0.0#} m/s², {gravity:0.##} of Earth's; " + (on.AirKgM3 > 0 ? $"air of {on.AirKgM3:0.###} kg/m³ with {on.OxygenKPa:0.#} kPa of oxygen" : "no air"));
         bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
         if (flies)

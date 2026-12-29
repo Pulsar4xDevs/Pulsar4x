@@ -18,7 +18,8 @@
         "Crew": 0.5,
         "Weapon": 0.3,
         "Mobility": 0.3,
-        "Ammunition": 1.0
+        "Ammunition": 1.0,
+        "Fuel": 0.4
       },
       "HurtAtDamage": 0.1,
       "CatastrophicAtShare": 0.5,
@@ -287,6 +288,7 @@
 
         "TruckKmPerDay": 400,
         "FuelShareADay": 0.15,
+        "OwnFuelKm": 500,
 
         "WreckCover": 0.1,
         "CraterCover": 0.05,
@@ -294,6 +296,11 @@
 
         "MarchKmPerDay": 35,
         "MountedMarchKmPerDay": 600,
+        "MarchFuelShare": 1,
+        "ColonyReachKm": 25,
+        "RationDays": 3,
+        "HungerMoralePerDay": 10,
+        "HungerMoraleFloor": 25,
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SupplyCutKm": 20,
@@ -322,6 +329,8 @@
           "Lift": { "light-structure": 0.6, "precision-assembly": 0.4 },
           "Engine": { "precision-assembly": 0.4, "iron": 0.6 },
           "Gun": { "precision-assembly": 0.4, "iron": 0.6 },
+          "PowerSupply": { "precision-assembly": 0.4, "iron": 0.6 },
+          "FuelTank": { "precision-assembly": 0.02, "iron": 0.1 },
           "WornArmour": { "light-structure": 1 },
           "Ammunition": { "precision-assembly": 0.05, "iron": 0.95 },
           "Cargo": { "iron": 1 },
@@ -1195,11 +1204,10 @@
       "Name": "Tank engine",
       "Superseded": true,
       "Kind": "Engine",
-      "FuelKg": 500,
       "FuelKgPerKm": 3,
-      "MassKg": 1300,
+      "MassKg": 775,
       "HitPoints": 70,
-      "SizeM": [1.5, 1.1, 0.9],
+      "SizeM": [1.24, 0.91, 0.74],
       "Material": "steel",
       "Template": "combustion-engine",
       "TemplateValues": { "PowerKw": 420, "Fuel": 0, "FuelKg": 500, "Casing": 1 }
@@ -1597,11 +1605,10 @@
       "Name": "Troop carrier engine",
       "Superseded": true,
       "Kind": "Engine",
-      "FuelKg": 300,
       "FuelKgPerKm": 1.2,
-      "MassKg": 800,
+      "MassKg": 485,
       "HitPoints": 50,
-      "SizeM": [1.0, 0.95, 0.8],
+      "SizeM": [0.78, 0.75, 0.63],
       "Material": "steel",
       "Template": "combustion-engine",
       "TemplateValues": { "PowerKw": 180, "Fuel": 0, "FuelKg": 300, "Casing": 1.1 }
@@ -1657,11 +1664,10 @@
       "Name": "Truck engine",
       "Superseded": true,
       "Kind": "Engine",
-      "FuelKg": 150,
       "FuelKgPerKm": 0.5,
-      "MassKg": 600,
+      "MassKg": 442.5,
       "HitPoints": 40,
-      "SizeM": [1.0, 0.8, 0.8],
+      "SizeM": [0.88, 0.71, 0.71],
       "Material": "steel",
       "Template": "combustion-engine",
       "TemplateValues": { "PowerKw": 80, "Fuel": 0, "FuelKg": 150, "Casing": 1.2 }
@@ -1675,13 +1681,12 @@
       "Template": "combustion-engine",
       "TemplateValues": { "PowerKw": 200, "Fuel": 0, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
       "Kind": "Engine",
-      "FuelKg": 300,
       "FuelKgPerKm": 1.314,
       "HaulsKg": 20000,
       "NeedsOxygenKPa": 8,
-      "MassKg": 835,
+      "MassKg": 520,
       "HitPoints": 48,
-      "SizeM": [1.07, 0.97, 0.81],
+      "SizeM": [0.87, 0.79, 0.66],
       "Material": "steel"
     }
   },
@@ -1693,13 +1698,12 @@
       "Template": "gas-turbine",
       "TemplateValues": { "PowerKw": 400, "ExchangerPercent": 0, "FuelKg": 500, "OwnOxygen": 0, "Casing": 1 },
       "Kind": "Engine",
-      "FuelKg": 500,
       "FuelKgPerKm": 4.114,
       "HaulsKg": 40000,
       "NeedsOxygenKPa": 8,
-      "MassKg": 1035,
-      "HitPoints": 57,
-      "SizeM": [1.2, 1.09, 0.91],
+      "MassKg": 510,
+      "HitPoints": 46,
+      "SizeM": [0.92, 0.84, 0.7],
       "Material": "steel"
     }
   },
@@ -1711,13 +1715,91 @@
       "Template": "electric-drive",
       "TemplateValues": { "Source": 0, "PowerKw": 200, "FuelKg": 200, "OwnOxygen": 0, "Casing": 1 },
       "Kind": "Engine",
-      "FuelKg": 200,
-      "FuelKgPerKm": 0.743,
+      "NeedsKw": 200,
       "HaulsKg": 20000,
-      "NeedsOxygenKPa": 4,
-      "MassKg": 870,
+      "MassKg": 210,
       "HitPoints": 34,
-      "SizeM": [1.05, 0.96, 0.8],
+      "SizeM": [0.58, 0.53, 0.44],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "fuel-tank",
+      "Name": "Fuel tank",
+      "Fitting": "fuel-tank",
+      "TemplateValues": { "FuelKg": 300, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "Kind": "FuelTank",
+      "FuelKg": 300,
+      "MassKg": 315,
+      "HitPoints": 23,
+      "SizeM": [0.83, 0.75, 0.63],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "small-fuel-tank",
+      "Name": "Small fuel tank",
+      "Superseded": true,
+      "Fitting": "fuel-tank",
+      "TemplateValues": { "FuelKg": 150, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "Kind": "FuelTank",
+      "FuelKg": 150,
+      "MassKg": 157.5,
+      "HitPoints": 16,
+      "SizeM": [0.66, 0.6, 0.5],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "large-fuel-tank",
+      "Name": "Large fuel tank",
+      "Superseded": true,
+      "Fitting": "fuel-tank",
+      "TemplateValues": { "FuelKg": 500, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "Kind": "FuelTank",
+      "FuelKg": 500,
+      "MassKg": 525,
+      "HitPoints": 31,
+      "SizeM": [0.98, 0.89, 0.75],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tanker-tank",
+      "Name": "Tanker tank",
+      "Fitting": "fuel-tank",
+      "TemplateValues": { "FuelKg": 2000, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 1 },
+      "Kind": "FuelTank",
+      "FuelKg": 2000,
+      "FuelForOthers": true,
+      "MassKg": 2100,
+      "HitPoints": 60,
+      "SizeM": [1.74, 1.58, 0.95],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "power-supply",
+      "Name": "Power supply",
+      "Fitting": "power-supply",
+      "TemplateValues": { "Source": 0, "PowerKw": 200, "Casing": 1 },
+      "Kind": "PowerSupply",
+      "PowerKw": 200,
+      "FuelKgPerKm": 0.743,
+      "NeedsOxygenKPa": 4,
+      "MassKg": 450,
+      "HitPoints": 29,
+      "SizeM": [0.84, 0.76, 0.64],
       "Material": "steel"
     }
   },
@@ -2478,8 +2560,21 @@
       "UniqueID": "supply-truck",
       "Name": "Basic Supply Truck",
       "Components": [
-        "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate",
+        "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "crewman", "crewman", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate",
         "ammunition-crate", "ammunition-crate"
+      ],
+      "CustomHull": {
+        "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
+      }
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "fuel-truck",
+      "Name": "Basic Fuel Truck",
+      "Components": [
+        "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "crewman", "crewman", "tanker-tank"
       ],
       "CustomHull": {
         "Spec": { "Engine": "Front", "Material": "steel", "FrontMm": 4, "SidesMm": 4, "RearMm": 4, "RoofMm": 4, "BellyMm": 5, "FrontSlopeDeg": 15 }
@@ -2492,7 +2587,7 @@
       "UniqueID": "troop-carrier",
       "Name": "Basic Armoured Personnel Carrier",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "carrier-engine", "light-track", "light-track", "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench",
+        "autocannon-30mm", "crewman", "crewman", "carrier-engine", "fuel-tank", "light-track", "light-track", "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench",
         "troop-bench", "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2506,7 +2601,7 @@
       "UniqueID": "tank",
       "Name": "Basic Tank",
       "Components": [
-        "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track", "shell-rack-75mm-sabot", "shell-rack-75mm-sabot",
+        "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "shell-rack-75mm-sabot", "shell-rack-75mm-sabot",
         "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2520,7 +2615,7 @@
       "UniqueID": "self-propelled-howitzer",
       "Name": "Basic Self-Propelled Artillery",
       "Components": [
-        "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track", "shell-box-105mm-howitzer",
+        "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "shell-box-105mm-howitzer",
         "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer"
       ],
       "CustomHull": {
@@ -2534,7 +2629,7 @@
       "UniqueID": "anti-air-vehicle",
       "Name": "Basic Anti-Air Vehicle",
       "Components": [
-        "surface-to-air-launcher", "crewman", "crewman", "truck-engine", "truck-axle", "truck-axle", "surface-to-air-missiles", "surface-to-air-missiles",
+        "surface-to-air-launcher", "crewman", "crewman", "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "surface-to-air-missiles", "surface-to-air-missiles",
         "air-search-radar"
       ],
       "CustomHull": {
@@ -2576,7 +2671,7 @@
       "UniqueID": "patrol-boat",
       "Name": "Basic Patrol Boat",
       "Components": [
-        "autocannon-30mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "marine-waterjet", "shell-box-30mm-ap", "shell-box-30mm-he", "shell-box-30mm-he",
+        "autocannon-30mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "fuel-tank", "marine-waterjet", "shell-box-30mm-ap", "shell-box-30mm-he", "shell-box-30mm-he",
         "machine-gun-belts", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2590,7 +2685,7 @@
       "UniqueID": "gunboat",
       "Name": "Basic Gunboat",
       "Components": [
-        "tank-gun-75mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "crewman", "crewman", "tank-engine", "marine-propeller", "marine-propeller", "shell-rack-75mm-sabot",
+        "tank-gun-75mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "marine-propeller", "marine-propeller", "shell-rack-75mm-sabot",
         "shell-rack-75mm-he", "shell-rack-75mm-he", "shell-rack-75mm-frag", "machine-gun-belts", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2604,7 +2699,7 @@
       "UniqueID": "landing-ship",
       "Name": "Basic Landing Ship",
       "Components": [
-        "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "combustion-engine", "marine-propeller", "marine-propeller", "machine-gun-belts", "vehicle-deck",
+        "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "combustion-engine", "fuel-tank", "fuel-tank", "marine-propeller", "marine-propeller", "machine-gun-belts", "vehicle-deck",
         "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench", "troop-bench"
       ],
       "CustomHull": {
@@ -2618,7 +2713,7 @@
       "UniqueID": "hovercraft",
       "Name": "Basic Hovercraft",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "combustion-engine", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "scout-optics", "troop-bench",
+        "autocannon-30mm", "crewman", "crewman", "combustion-engine", "fuel-tank", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "scout-optics", "troop-bench",
         "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2632,7 +2727,7 @@
       "UniqueID": "amphibious-carrier",
       "Name": "Basic Amphibious Infantry Fighting Vehicle",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "crewman", "carrier-engine", "truck-axle", "truck-axle", "truck-axle", "swim-drive", "shell-box-30mm-ap", "shell-box-30mm-he",
+        "autocannon-30mm", "crewman", "crewman", "crewman", "carrier-engine", "fuel-tank", "truck-axle", "truck-axle", "truck-axle", "swim-drive", "shell-box-30mm-ap", "shell-box-30mm-he",
         "troop-bench", "troop-bench", "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2686,6 +2781,14 @@
       "UniqueID": "supply-column",
       "Name": "supply column",
       "Members": { "supply-truck": 4 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "fuel-column",
+      "Name": "fuel column",
+      "Members": { "fuel-truck": 2 }
     }
   },
   {
@@ -2845,7 +2948,7 @@
     "Payload": {
       "UniqueID": "artillery-support",
       "Name": "Artillery support",
-      "Groups": { "self-propelled-battery": 2, "supply-column": 1 }
+      "Groups": { "self-propelled-battery": 2, "supply-column": 1, "fuel-column": 1 }
     }
   },
   {
@@ -2877,7 +2980,7 @@
     "Payload": {
       "UniqueID": "mixed-battalion",
       "Name": "Mixed battalion",
-      "Groups": { "supply-column": 2 },
+      "Groups": { "supply-column": 2, "fuel-column": 1 },
       "Formations": { "rifle-company": 2, "tank-company": 1 }
     }
   },

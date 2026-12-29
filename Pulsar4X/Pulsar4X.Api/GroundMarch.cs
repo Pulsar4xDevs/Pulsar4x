@@ -19,12 +19,14 @@ public readonly record struct GroundMarchGroup(int Id, int OnFoot, int Seats, in
     public int ExtraSeats { get; init; }
     /// <summary>How much faster (above 0) or slower than soldiers its people go when they walk: 0.2 for a fifth faster.</summary>
     public double ExtraPace { get; init; }
+    /// <summary>Its vehicles have run out of fuel: nobody rides in them, and they go no faster than those on foot.</summary>
+    public bool Dry { get; init; }
     /// <summary>The seats for all its soldiers: in a transport, or in its own vehicles when it has some.</summary>
     public int SeatsNeeded => OnFoot + SoldiersAmongVehicles + ExtraSeats;
     /// <summary>It has soldiers and vehicles together, and rides by itself: its vehicles have seats for all its soldiers, and tow all in it without an engine.</summary>
-    public bool RidesItself => SoldiersAmongVehicles > 0 && SeatsNeeded <= Seats && Tow >= 0;
+    public bool RidesItself => SoldiersAmongVehicles > 0 && SeatsNeeded <= Seats && Tow >= 0 && !Dry;
     /// <summary>The seats that are left for other groups: its own soldiers come first.</summary>
-    public int SpareSeats => SoldiersAmongVehicles > 0 ? Math.Max(0, Seats - SeatsNeeded) : Seats;
+    public int SpareSeats => Dry ? 0 : SoldiersAmongVehicles > 0 ? Math.Max(0, Seats - SeatsNeeded) : Seats;
 }
 
 /// <summary>
@@ -61,6 +63,8 @@ public static class GroundMarch
     public static bool AllRide(IReadOnlyCollection<GroundMarchGroup> groups)
     {
         var pairs = Pairs(groups);
+        if (groups.Any(g => g.Dry))
+            return false;
         int tow = 0;
         foreach (var g in groups)
         {
@@ -84,8 +88,8 @@ public static class GroundMarch
             return mountedMarchKmPerDay;
         var riding = Pairs(groups);
         var walks = groups.Where(g => g.OnFoot > 0 && !riding.ContainsKey(g.Id) || g.SoldiersAmongVehicles > 0 && !g.RidesItself).Select(g => g.ExtraPace).ToList();
-        // Guns that nobody tows are dragged at the pace of soldiers.
-        if (walks.Count == 0 || groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
+        // Guns that nobody tows and vehicles without fuel are dragged at the pace of soldiers.
+        if (walks.Count == 0 || groups.Any(g => g.Dry) || groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
             walks.Add(0);
         return marchKmPerDay * (1 + walks.Min());
     }
@@ -119,10 +123,38 @@ public static class GroundMarch
     }
 
     /// <summary>
-    /// How far these units, by the ids of their designs, get on full tanks, in km: as far as the vehicle that runs out first. Infinite when no engine
-    /// of theirs burns fuel, as with micro-reactors; null when none of them has an engine. What a design has in its tanks and burns is added up over
-    /// all its parts, whichever of them it is in.
+    /// How far an army of these groups, each of so many of each unit design by id, gets on full tanks and with the fuel of its tankers, in km: until the first group runs dry. The vehicles
+    /// of a group share their fuel. Infinite when no engine burns fuel, as with micro-reactors; null when none of them has an engine.
     /// </summary>
-    public static double? RangeKm(GroundForcesView forces, IEnumerable<string> units)
-        => forces.Designs.Where(d => d.HasEngine && units.Contains(d.Id)).Min(d => (double?)(d.FuelKgPerKm > 0 ? d.FuelKg / d.FuelKgPerKm : double.PositiveInfinity));
+    public static double? RangeKm(GroundForcesView forces, IEnumerable<(IReadOnlyDictionary<string, int> Units, long Count)> groups)
+    {
+        var tanks = new List<(double FuelKg, double KgPerKm)>();
+        double cargo = 0;
+        bool driven = false;
+        foreach (var (units, count) in groups)
+        {
+            var members = units.Where(u => u.Value > 0).Select(u => (Design: forces.Designs.FirstOrDefault(d => d.Id == u.Key), Number: u.Value)).Where(m => m.Design != null).ToList();
+            driven |= members.Any(m => m.Design!.HasEngine);
+            cargo += count * members.Sum(m => m.Number * m.Design!.CargoFuelKg);
+            // Groups of one kind run dry together.
+            tanks.Add((count * members.Sum(m => m.Number * m.Design!.FuelKg), count * members.Sum(m => m.Number * m.Design!.FuelKgPerKm)));
+        }
+        return driven ? SharedRangeKm(tanks, cargo) : null;
+    }
+
+    /// <summary>How far groups get until the first runs dry when tankers with so much fuel fill up those that get the least far. Infinite when none burns any.</summary>
+    /// <param name="groups">What is in the tanks of each, and what it burns for a km.</param>
+    public static double SharedRangeKm(IEnumerable<(double FuelKg, double KgPerKm)> groups, double cargoKg)
+    {
+        double fuel = cargoKg, burns = 0, km = double.PositiveInfinity;
+        // All that the tankers have to help go equally far, and the next one helps itself when that is further.
+        foreach (var g in groups.Where(g => g.KgPerKm > 0).OrderBy(g => g.FuelKg / g.KgPerKm))
+        {
+            if (km <= g.FuelKg / g.KgPerKm)
+                break;
+            (fuel, burns) = (fuel + g.FuelKg, burns + g.KgPerKm);
+            km = fuel / burns;
+        }
+        return km;
+    }
 }

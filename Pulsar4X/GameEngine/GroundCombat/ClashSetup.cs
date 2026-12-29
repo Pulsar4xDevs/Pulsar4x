@@ -68,6 +68,9 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
     /// <summary>The levels of the techs that its faction had when it went into the fight (<see cref="GroundTech"/>). Null for none.</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public IReadOnlyDictionary<string, int>? Techs { get; init; }
 
+    /// <summary>For how many days it has been without food, those on carried rations with them (<see cref="GroundRations"/>).</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double HungryDays { get; init; }
+
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
         => new(id, group.UniqueID, companyId, at, facingDeg,

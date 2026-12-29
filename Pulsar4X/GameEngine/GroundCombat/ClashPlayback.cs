@@ -66,6 +66,7 @@ public static class ClashPlayback
                         Change(x.GroupId, g => g with
                         {
                             Members = Sorted(g.Members.Append(new GroupMembers(x.DesignId, x.Before, -1)).Append(new GroupMembers(x.DesignId, x.After, 1))),
+                            Ammo = new[] { (Of: ClashRunner.Fuel, Kg: x.FuelLostKg), (Of: ClashRunner.CargoFuel, Kg: x.CargoFuelLostKg) }.Where(f => f.Kg > 0).Aggregate(g.Ammo, (ammo, f) => Add(ammo, f.Of, -f.Kg)),
                         });
                         break;
                     case GroupFired x:
@@ -83,6 +84,10 @@ public static class ClashPlayback
                     case GroupResupplied x:
                         Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.RoundId, x.Rounds) });
                         Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Supplies, -x.SuppliesKg) });
+                        break;
+                    case GroupRefuelled x:
+                        Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.CargoFuel, -x.FuelKg) });
+                        Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Fuel, x.FuelKg) });
                         break;
                     case GroupWithdrew x:
                         Change(x.GroupId, g => g with { Withdrawn = true });

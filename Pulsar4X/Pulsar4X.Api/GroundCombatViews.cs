@@ -118,13 +118,17 @@ public enum GroundPartKind
     Lift,
     /// <summary>A propeller or a jet exhaust.</summary>
     Propulsion,
-    /// <summary>With it a person is power armour. This and all that follow are for power armour only.</summary>
+    /// <summary>With it a person is power armour. This and those that follow, up to <see cref="WeaponMount"/>, are for power armour only.</summary>
     PoweredFrame,
     PowerPack,
     Actuators,
     PoweredShell,
     LifeSupport,
     WeaponMount,
+    /// <summary>Fuel for the engine of a vehicle, or for other vehicles.</summary>
+    FuelTank,
+    /// <summary>What gives an electric motor its power.</summary>
+    PowerSupply,
 }
 
 /// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
@@ -200,6 +204,12 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public IReadOnlyList<string> Covers { get; init; } = Array.Empty<string>();
     /// <summary>It moves a unit on water.</summary>
     public bool ForWater { get; init; }
+    /// <summary>An engine or a fuel cell that burns fuel from a tank beside it.</summary>
+    public bool BurnsFuel { get; init; }
+    /// <summary>An electric motor, which needs a power supply.</summary>
+    public bool NeedsPower { get; init; }
+    /// <summary>A tank whose fuel is for other vehicles.</summary>
+    public bool ForOthers { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
     public bool Superseded { get; init; }
     /// <summary>Why the faction cannot build it yet: the research that it lacks. Empty when it can. A design can have it all the same, unless it is <see cref="OutOfSight"/>.</summary>
@@ -359,6 +369,8 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     /// <summary>What its tanks hold, and what it burns for a kilometre across country; both 0 for one that needs no fuel.</summary>
     public double FuelKg { get; init; }
     public double FuelKgPerKm { get; init; }
+    /// <summary>The fuel that it has for other vehicles.</summary>
+    public double CargoFuelKg { get; init; }
     /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
     public string Locked { get; init; } = "";
     /// <summary>As <see cref="GroundComponentView.OutOfSight"/>, for any part of it.</summary>

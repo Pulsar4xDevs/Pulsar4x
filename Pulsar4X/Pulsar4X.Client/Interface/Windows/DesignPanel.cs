@@ -170,7 +170,7 @@ namespace Pulsar4X.Client
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
             var units = forces.Designs.Where(GroundDesignUi.Shown).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Template.Length > 0 && GroundDesignUi.Shown(c) && (c.Yours || c.Kind != GroundPartKind.Engine)).ToList();
+            var kit = forces.Components.Where(c => c.Template.Length > 0 && GroundDesignUi.Shown(c) && (c.Yours || c.Kind is not (GroundPartKind.Engine or GroundPartKind.FuelTank or GroundPartKind.PowerSupply))).ToList();
             var groups = forces.GroupDesigns.Where(GroundDesignUi.Shown).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
@@ -581,7 +581,7 @@ namespace Pulsar4X.Client
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground parts of your own yet" : "No ground part matches",
-                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is. Engines are set up on the unit itself.",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is. Engines, fuel tanks and power supplies are set up on the unit itself.",
                         all.Count == 0 && forces.Reason.Length == 0 ? "New ground part" : null))
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;
