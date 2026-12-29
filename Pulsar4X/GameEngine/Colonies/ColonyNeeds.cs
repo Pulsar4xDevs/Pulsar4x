@@ -126,8 +126,8 @@ namespace Pulsar4X.Colonies
         public const double WaterShortPerPerson = 4.0;
         /// <summary>The most a person takes a day, kg (gardens, baths, pools); the plenty bonus tops out here.</summary>
         public const double WaterMostPerPerson = 200.0;
-        /// <summary>Satisfaction: rationed (4-10 kg) −10; plenty above 10 kg up to +10 at 200 kg, on a log scale.</summary>
-        public const double WaterRationedPenalty = -10, WaterPlentyMaxBonus = 10;
+        /// <summary>Satisfaction: rationed (4-10 kg) −10; plenty above 10 kg up to +6 at 200 kg, on a log scale.</summary>
+        public const double WaterRationedPenalty = -10, WaterPlentyMaxBonus = 6;
         public const double StartSatisfaction = 60;
         public const int WarnDays = 30;
         public const int DeclineDay = 30;
@@ -154,10 +154,10 @@ namespace Pulsar4X.Colonies
         /// pickers' and warehouse's "Colony Needs" filter keeps these (<see cref="NeedGoods"/>). Spice is a bonus only, not here.
         /// </summary>
         public static readonly string[] NeedIds = { FoodId, WaterId, ConsumerGoodsId, MedicalId, LuxuryId };
-        /// <summary>Satisfaction target adjustments: consumer met +10 / missing −10, medical +10 / −15, luxuries +10 / −5.</summary>
-        public const double ConsumerMetBonus = 10, ConsumerMissPenalty = -10;
-        public const double MedicalMetBonus = 10, MedicalMissPenalty = -15;
-        public const double LuxuryMetBonus = 10, LuxuryMissPenalty = -5;
+        /// <summary>Satisfaction target adjustments: consumer met +5 / missing −10, medical +5 / −15, luxuries +5 / −5.</summary>
+        public const double ConsumerMetBonus = 5, ConsumerMissPenalty = -10;
+        public const double MedicalMetBonus = 5, MedicalMissPenalty = -15;
+        public const double LuxuryMetBonus = 5, LuxuryMissPenalty = -5;
         /// <summary>Growth: consumer goods met ×1.10; medical met ×1.10, missing ×0.75.</summary>
         public const double ConsumerGrowth = 1.10, MedicalGrowth = 1.10, MedicalMissGrowth = 0.75;
         /// <summary>Medical met halves shortage deaths; luxuries met raise the colony's rank as a migration destination by 20 %.</summary>
@@ -526,7 +526,7 @@ namespace Pulsar4X.Colonies
             var game = colony.Manager?.Game;
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
-            // Food variety (slice 3): a colony that eats from its stores gains up to +10 for a varied pantry, with diminishing returns.
+            // Food variety (slice 3): a colony that eats from its stores gains up to +6 for a varied pantry, with diminishing returns.
             if (Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
                 && pantry.GetUnitsStored(food, false) > 0
                 && Math.Round(BlendMath.VarietyBonus(Blends.Of(pantry, food)), 1) is double variety && variety >= 0.5)
@@ -558,7 +558,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// Satisfaction from last month's water per person (above the short level): −10 while rationed under 10 kg, else up to
-        /// +10 at 200 kg, rising with the log of the amount (+5 at about 45 kg).
+        /// +6 at 200 kg, rising with the log of the amount (+3 at about 45 kg).
         /// </summary>
         public static double WaterBonus(double perPerson)
         {
@@ -568,7 +568,7 @@ namespace Pulsar4X.Colonies
             return WaterPlentyMaxBonus * Math.Clamp(plenty, 0, 1);
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30 (rationed −10, plenty up to +10, <see cref="WaterBonus"/>), consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), food variety up to +10, wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>Satisfaction target: 50, food short −20, water short −30 (rationed −10, plenty up to +6, <see cref="WaterBonus"/>), consumer +5 / −10, medical +5 / −15, luxuries +5 / −5, spice + a small setting (no penalty), food variety up to +6, wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 

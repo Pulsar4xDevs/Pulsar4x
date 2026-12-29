@@ -78,9 +78,9 @@ public class WaterTiersTests
         Assert.That(ColonyNeeds.WaterBonus(4), Is.EqualTo(ColonyNeeds.WaterRationedPenalty));
         Assert.That(ColonyNeeds.WaterBonus(9.5), Is.EqualTo(-10));
         Assert.That(ColonyNeeds.WaterBonus(10), Is.EqualTo(0).Within(1e-9));
-        Assert.That(ColonyNeeds.WaterBonus(45), Is.EqualTo(5).Within(0.1), "log scale: about halfway at 45 kg");
-        Assert.That(ColonyNeeds.WaterBonus(200), Is.EqualTo(10).Within(1e-9));
-        Assert.That(ColonyNeeds.WaterBonus(1000), Is.EqualTo(10).Within(1e-9), "capped at 200 kg");
+        Assert.That(ColonyNeeds.WaterBonus(45), Is.EqualTo(3).Within(0.1), "log scale: about halfway at 45 kg");
+        Assert.That(ColonyNeeds.WaterBonus(200), Is.EqualTo(6).Within(1e-9));
+        Assert.That(ColonyNeeds.WaterBonus(1000), Is.EqualTo(6).Within(1e-9), "capped at 200 kg");
     }
 
     [Test]

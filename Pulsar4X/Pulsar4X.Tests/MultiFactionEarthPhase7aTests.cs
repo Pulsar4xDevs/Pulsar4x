@@ -245,14 +245,14 @@ public class MultiFactionEarthPhase7aTests
         var t0 = mars.StarSysDateTime;
         Assert.That(Needs(mars).Satisfaction, Is.EqualTo(60));
         var t = RunDays(mars, t0, 31);
-        // Supplied, company wages paid, not overcrowded: 50 + 5, plus 30 for the three goods met (phase 7b).
-        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(85));
-        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(65).Within(1e-9));
+        // Supplied, company wages paid, not overcrowded: 50 + 5, plus 15 for the three goods met (phase 7b).
+        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(70));
+        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(62).Within(1e-9));
 
         SetStock(mars, "water", 0);
         RunDays(mars, t, 30);
-        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(55), "water short −30 (goods still met)");
-        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(65 + 0.2 * (55 - 65)).Within(1e-9));
+        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(40), "water short −30 (goods still met)");
+        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(62 + 0.2 * (40 - 62)).Within(1e-9));
         Assert.That(ColonyNeeds.GrowthFactor(mars), Is.EqualTo((0.5 + Needs(mars).Satisfaction / 100) * ColonyNeeds.GoodsGrowthFactor(mars)).Within(1e-9));
 
         Needs(mars).Satisfaction = 15;

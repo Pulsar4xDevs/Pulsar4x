@@ -60,6 +60,10 @@ Each tier costs more per kilogram than the one below, counting the inputs' own c
 | Advanced Medical Supplies | 7.8 | 34.5 |
 | Regenerative Medicine | 10.3 | 48.3 |
 
+### Room under the cap
+
+We keep the 0-100 scale and make room for the tiers by lowering the basic bonuses. Consumer goods, medical supplies and luxuries met give +5 each instead of +10. Plenty of water and food variety now top out at +6 instead of +10. Shortage penalties stay as they are. The tier bonuses keep their size: they are still reckoned on 10 points.
+
 ### Bonus
 
 We read x1.25 as a multiplier on a category's 10 satisfaction points. Food has no positive line, so we give it the same notional 10 points.

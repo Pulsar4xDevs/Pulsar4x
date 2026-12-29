@@ -166,7 +166,7 @@ public static class BlendMath
     // ---- food ----
 
     /// <summary>Morale bonus at full variety, satisfaction points (about +10 %).</summary>
-    public const double MaxVarietyBonus = 10;
+    public const double MaxVarietyBonus = 6;
     /// <summary>Scale of the diminishing return: most of the bonus by 3-5 balanced types.</summary>
     public const double VarietyScale = 1.5;
     /// <summary>A food type counts toward variety from this share.</summary>
@@ -190,8 +190,8 @@ public static class BlendMath
     }
 
     /// <summary>
-    /// Food variety morale bonus, satisfaction points: 10 x (1 - exp(-(E - 1) / 1.5)) with E the effective number of
-    /// types. One type gives 0; two balanced types about +4.9; three +7.4; four +8.6; five +9.3. Diminishing returns.
+    /// Food variety morale bonus, satisfaction points: 6 x (1 - exp(-(E - 1) / 1.5)) with E the effective number of
+    /// types. One type gives 0; two balanced types about +2.9; three +4.4; four +5.2; five +5.6. Diminishing returns.
     /// </summary>
     public static double VarietyBonus(IReadOnlyDictionary<string, double> mix)
     {
