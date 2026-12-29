@@ -286,7 +286,7 @@ public class MultiFactionEarthPhase7aTests
                 if (!Named(name).TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB2)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
                 var row = colonyMarketPolicyDB2.Rows["food"];
                 Assert.That(row.UsePerDay, Is.EqualTo(3000).Within(1e-9), name);
-                Assert.That(row.Min, Is.EqualTo(90_000), name);
+                Assert.That(row.Min, Is.EqualTo(60_000_000), name + ": 120 days of its eating held back");
                 Assert.That(row.BidFactor, Is.EqualTo(0.75), name);
                 // The bid is 0.75 x the 5.94 ask when supplied; a bloc that starts below its reorder point is short, and
                 // a short row bids at least the seed ask (NPC trade fixes: premium floor 1 / bid factor).

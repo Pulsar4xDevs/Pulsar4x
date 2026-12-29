@@ -264,7 +264,7 @@ namespace Pulsar4X.Client
                     Kit.BarTipRow($"{kind.Count()} x {kind.Key}", food.AmountUnit(grows) + " a day", Share(grows), faint: true);
                 }
             Kit.BarTipRow("People eat", food.AmountUnit(food.Eaten) + " a day", Share(food.Eaten), food.RunsDown ? Kit.Warning : null);
-            Kit.EndBarTip(food.Advice, $"Farms stop at {food.AmountUnit(farm.FoodCap)} in store. A Make target in the {farm.FoodName} stock rule changes that.");
+            Kit.EndBarTip(food.Advice, $"Farms stop at {food.AmountUnit(farm.FoodCap)} in store. They stop at the Make target in the {farm.FoodName} stock rule.");
         }
 
         /// <summary>The farms' figures in one unit, tonnes or kilograms by the size of the store, and what they mean for the colony.</summary>

@@ -301,11 +301,9 @@ namespace Pulsar4X.Client
             yield return SettleFrames;
             Check(ComponentDesignWindow.SelectTemplate("hull-body"), "the hull section is on offer");
             yield return SettleFrames;
-            ComponentDetailPreview.AutotestShow3D = true;
             foreach (int w in Shoot("17-component"))
                 yield return w;
             Check(ComponentDesignDisplay.GetInstance().AutotestDesigner!.ComponentDesignProperties["Diameter"].MaxValue == 9, "9 m is the widest there is");
-            ComponentDetailPreview.AutotestShow3D = false;
             ComponentDesignWindow.GetInstance().SetActive(false);
             designer.SetActive();
             yield return SettleFrames;
@@ -348,10 +346,8 @@ namespace Pulsar4X.Client
                 yield return 6;
                 foreach (var (name, value) in sizes)
                     ComponentDesignDisplay.GetInstance().AutotestDesigner!.ComponentDesignProperties[name].SetValueFromInput(value);
-                ComponentDetailPreview.AutotestShow3D = true;
                 foreach (int w in Shoot("20-" + template))
                     yield return w;
-                ComponentDetailPreview.AutotestShow3D = false;
                 var known = info.ComponentDesigns.Keys.ToHashSet();
                 foreach (int w in Click(Centre("component-save")))
                     yield return w;

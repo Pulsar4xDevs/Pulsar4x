@@ -93,7 +93,6 @@ namespace Pulsar4X.Client
             // ---- a, b: the designers' Power Source dropdown ----
             ComponentDesignWindow.GetInstance().SetActive();
             yield return SettleFrames;
-            ComponentDetailPreview.AutotestShow3D = false;
             foreach (var (template, tag) in new[] { ("local-construction", "a-office"), ("infrastructure", "b-infra") })
             {
                 if (!ComponentDesignWindow.SelectTemplate(template))

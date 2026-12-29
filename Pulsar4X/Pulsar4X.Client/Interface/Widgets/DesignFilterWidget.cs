@@ -114,6 +114,15 @@ public sealed class DesignFilterWidget
     public List<T> Filter<T>(IReadOnlyList<T> items, Func<T, DesignFilterEntry> describe)
     {
         Sanitize(items, describe);
+        return Matching(items, describe);
+    }
+
+    /// <summary>
+    /// The items that pass the filters as they stand, without resetting a selection these items lack: for one of several lists
+    /// that share the filter. With <paramref name="ignoreCategory"/> the category is not applied.
+    /// </summary>
+    public List<T> Matching<T>(IReadOnlyList<T> items, Func<T, DesignFilterEntry> describe, bool ignoreCategory = false)
+    {
         if (items == null || items.Count == 0)
             return new List<T>();
 
@@ -125,7 +134,7 @@ public sealed class DesignFilterWidget
             var entry = describe(item);
             if (HideObsolete && entry.IsObsolete)
                 continue;
-            if (!IsAll(SelectedCategory) && !entry.HasCategory(SelectedCategory))
+            if (!ignoreCategory && !IsAll(SelectedCategory) && !entry.HasCategory(SelectedCategory))
                 continue;
             if (!IsAll(SelectedType) && !EqualsIgnoreCase(entry.Type, SelectedType))
                 continue;

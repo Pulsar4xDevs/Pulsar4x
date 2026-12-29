@@ -2175,6 +2175,9 @@ namespace Pulsar4X.Engine.Api
             var info = colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner) ? owner : null;
             var needGoods = ColonyNeeds.NeedGoods(colony);
             var rows = new List<StockRuleView>();
+            bool playerRules = Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colony);
+            var passive = playerRules ? Pulsar4X.Logistics.PassiveStock.Producers(colony) : null;
+            var recommended = playerRules && db.Rules.Values.Any(r => !r.AdminSet) ? Pulsar4X.Logistics.WarehouseAdmin.Cached(colony) : null;
             foreach (var rule in db.Rules.Values)
             {
                 var item = Pulsar4X.Logistics.StockRules.Item(colony, rule.CargoId);
@@ -2195,6 +2198,11 @@ namespace Pulsar4X.Engine.Api
                     ListingState = ListingStateOf(colony, rule),
                     MaxAllowedMin = Pulsar4X.Logistics.StockRules.MaxAllowedMin(colony, rule.CargoId),
                     AdminSet = rule.AdminSet,
+                    CanResetToAdmin = playerRules && !rule.AdminSet,
+                    Recommended = !rule.AdminSet && recommended != null && recommended.TryGetValue(rule.CargoId, out var rec)
+                        ? new StockRecommendationView(rec.MarketMin, rec.IndustryMin, rec.IndustryMax, rec.MarketMax) : null,
+                    PassiveProducer = passive != null && passive.TryGetValue(rule.CargoId, out var producer) ? producer.Name : "",
+                    PassivePaused = passive != null && passive.ContainsKey(rule.CargoId) && Pulsar4X.Logistics.PassiveStock.Paused(colony, rule.CargoId),
                     SlotScore = colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>(out var slotPolicy)
                         && slotPolicy.Rows.TryGetValue(rule.CargoId, out var slotRow) ? slotRow.SlotScore : null,
                 });
@@ -3186,6 +3194,9 @@ namespace Pulsar4X.Engine.Api
                     ? new Dictionary<string, long>(Pulsar4X.Industry.ProductionOutput.LastMonth(industryDB, holder.StarSysDateTime))
                     : new Dictionary<string, long>(),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
+                PassiveProducers = isColony && Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(holder)
+                    ? Pulsar4X.Logistics.PassiveStock.Producers(holder).ToDictionary(p => p.Key, p => p.Value.Name, StringComparer.Ordinal)
+                    : new Dictionary<string, string>(),
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,

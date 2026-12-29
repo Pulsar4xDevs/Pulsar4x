@@ -391,6 +391,10 @@ public static class StockRules
         return hold;
     }
 
+    /// <summary>True for an administrator rule with no Sell under <see cref="UsesPlayerStockRules"/>: its automatic market row only buys.</summary>
+    internal static bool AdminSellsNothing(Entity colony, MarketPolicyRow row, string cargoId)
+        => row.AutoPriced && Get(colony, cargoId) is { AdminSet: true, Max: null } && UsesPlayerStockRules(colony);
+
     /// <summary>
     /// With the market managed, an item with a Max or a MarketMin and no market row gets an auto-priced row (the good's
     /// seed ask), so its surplus is listed. A MarketMin gives the market's own row the seed bid if it has none; the market
@@ -608,17 +612,36 @@ public static class StockRules
     public static bool AdminManagesWarehouse(Entity colony)
         => colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.AdminManages is bool set ? set : !IsPlayerColony(colony);
 
-    /// <summary>Turns the warehouse admin on or off for the colony. Turning it on runs it on the next pass. Null on success.</summary>
+    /// <summary>Turns the warehouse admin on or off for the colony. Turning it on runs it at once under <see cref="UsesPlayerStockRules"/>, else on the next pass. Null on success.</summary>
     public static string? SetAdminManagesWarehouse(Entity colony, bool enabled)
     {
         if (!colony.HasDataBlob<ColonyInfoDB>())
             return "The warehouse administrator belongs to a colony.";
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db))
             colony.SetDataBlob(db = new ColonyStockRulesDB());
-        if (enabled && db.AdminManages != true)
+        bool starting = enabled && db.AdminManages != true;
+        if (starting)
             db.LastAdminPass = null;
         db.AdminManages = enabled;
+        // The player's administrator picks its targets at once, so they show while the game is paused.
+        if (starting && UsesPlayerStockRules(colony))
+            ManageWarehousePlan.Run(colony, colony.StarSysDateTime, force: true);
         return null;
+    }
+
+    /// <summary>
+    /// The one gate for the stock rule improvements (docs/plans/stock-rules-qol.md): the wider warehouse administrator and
+    /// passive producers that stop at Make. Player colonies only for now; widen it here.
+    /// </summary>
+    public static bool UsesPlayerStockRules(Entity colony)
+        => colony.HasDataBlob<ColonyInfoDB>() && IsPlayerColony(colony);
+
+    /// <summary>Where a passive producer of the item stops: its Make, on a colony under <see cref="UsesPlayerStockRules"/>. Null = no Make, today's behaviour.</summary>
+    public static long? PassiveCap(Entity colony, string cargoId)
+    {
+        if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || !db.Rules.TryGetValue(cargoId, out var rule) || rule.Min is not long make)
+            return null;
+        return UsesPlayerStockRules(colony) ? make : null;
     }
 
     /// <summary>True for a colony of the local human player (false for every colony when no player is set).</summary>

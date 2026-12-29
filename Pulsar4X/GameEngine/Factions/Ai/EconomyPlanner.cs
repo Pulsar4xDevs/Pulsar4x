@@ -46,8 +46,18 @@ namespace Pulsar4X.Factions.Ai
             return materialsIn ? FactionAiSettings.CanFinish : FactionAiSettings.CanStart;
         }
 
+        /// <summary>The colony has a construction site with nothing queued, and no prefab is being made for it.</summary>
         static bool SiteIdle(Entity colony)
-            => colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.PointsPerDay > 0 && site.BuildQueue.Count == 0;
+        {
+            if (!colony.TryGetDataBlob<LocalConstructionDB>(out var site) || site.PointsPerDay <= 0 || site.BuildQueue.Count > 0)
+                return false;
+            return !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
+                || !industry.ProductionLines.Values.Any(l => l.Jobs.Any(j => j.InstallOn != null));
+        }
+
+        /// <summary>A crate of this prefab is in the warehouse, so putting it up needs no materials and no line.</summary>
+        static bool HasCrate(Entity colony, ComponentDesign design)
+            => LocalConstructionJob.IsCrate(design) && FacilityUpgrade.FreeCrate(colony, design) != null;
 
         public void Plan(FactionAiContext ctx)
         {
@@ -120,7 +130,11 @@ namespace Pulsar4X.Factions.Ai
 
             // On Earth the Water Works keep the farms watered, so a short pantry there gets a farm whatever the water stock.
             double supplyDays = FactionMemory.FoodWaterDays(ctx, colony);
-            if (cs.FoodDays < supplyDays && (cs.Habitable || cs.WaterDays >= supplyDays))
+            // Farms stop at the colony's food cap. Where they feed the colony, a store near that cap is full however few days it holds.
+            double foodDays = supplyDays;
+            if (cs.FoodPerDay > 0 && ColonyNeeds.FarmPoints(colony) >= cs.FoodPerDay)
+                foodDays = Math.Min(supplyDays, ColonyNeeds.FoodCap(colony) / cs.FoodPerDay * FactionAiSettings.FoodCapShare);
+            if (cs.FoodDays < foodDays && (cs.Habitable || cs.WaterDays >= supplyDays))
             {
                 // A Hydroponics Hall grows half as much again as a farm its size; the farm is there for a colony that cannot run one.
                 if (FactionAiTools.DesignOfTemplate(info, "hydroponics") is { } hall)
@@ -162,7 +176,7 @@ namespace Pulsar4X.Factions.Ai
                     ctx.Note("skip", $"{design.Name}: {refusal}", colony.Id);
                     continue;
                 }
-                if (!LocalConstructionJob.IsSiteOnly(design) && FactionAiTools.LineFor(colony, design) == null)
+                if (!LocalConstructionJob.IsSiteOnly(design) && !HasCrate(colony, design) && FactionAiTools.LineFor(colony, design) == null)
                     continue;
                 return (design, why);
             }
@@ -223,19 +237,28 @@ namespace Pulsar4X.Factions.Ai
             if (LocalConstructionJob.IsSiteOnly(design))
                 result = ctx.Issue(colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID), $"build {design.Name}: {why}",
                     key: Key(colony, design));
-            else if (FactionAiTools.LineFor(colony, design) is { } line)
+            else if (HasCrate(colony, design))
+                result = ctx.Issue(colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID), $"install the stored {design.Name}: {why}",
+                    key: Key(colony, design));
+            else if (FactionAiTools.LineFor(colony, design) is not { } line)
+                return false;
+            else if (LocalConstructionJob.IsCrate(design) && ColonyAutomation.RunsIndustry(colony))
+                // The player's installation queue: the industry head has the crate made on the best line and mounts it.
+                result = ctx.Issue(colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID), $"make and install {design.Name}: {why}",
+                    key: Key(colony, design));
+            else
                 result = ctx.Issue(colony, new QueueIndustryJobCommand(colony.Id, line, design.UniqueID, 1, false, AutoInstall: true),
                     $"make and install {design.Name}: {why}", key: Key(colony, design));
-            else
-                return false;
             return result?.Accepted == true;
         }
 
         /// <summary>Resource → units still missing for one more <paramref name="design"/>, after what queued site jobs need.</summary>
         static Dictionary<string, long> Shortfall(FactionAiContext ctx, Entity colony, ComponentDesign design)
         {
-            var queued = FactionAiTools.SiteNeeds(colony);
             var shortfall = new Dictionary<string, long>(StringComparer.Ordinal);
+            if (HasCrate(colony, design))
+                return shortfall;
+            var queued = FactionAiTools.SiteNeeds(colony);
             foreach (var (id, amount) in FactionAiTools.BuildNeeds(ctx.Info, colony, design))
             {
                 if (amount <= 0)

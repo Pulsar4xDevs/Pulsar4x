@@ -127,6 +127,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ClearStockRuleCommand)] = TranslateClearStockRule,
                 [typeof(SetStockRangeCommand)] = TranslateSetStockRange,
                 [typeof(SetAdminManagesWarehouse)] = TranslateSetAdminManagesWarehouse,
+                [typeof(ResetStockRuleToAdminCommand)] = TranslateResetStockRuleToAdmin,
                 [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
                 [typeof(SetShipPowerPriorityCommand)] = TranslateSetShipPowerPriority,
                 [typeof(SetSurfaceLinkCommand)] = TranslateSetSurfaceLink,
@@ -2945,22 +2946,32 @@ namespace Pulsar4X.Engine.Api
         private CommandResult TranslateSetStockRule(Entity faction, Entity commanded, GameCommand command)
         {
             var set = (SetStockRuleCommand)command;
-            var refusal = Pulsar4X.Logistics.StockRules.Set(commanded, set.CargoId, set.Min, set.Max);
-            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+            return StockRuleResult(commanded, Pulsar4X.Logistics.StockRules.Set(commanded, set.CargoId, set.Min, set.Max));
         }
 
         private CommandResult TranslateSetStockRange(Entity faction, Entity commanded, GameCommand command)
         {
             var set = (SetStockRangeCommand)command;
-            var refusal = Pulsar4X.Logistics.StockRules.SetRange(commanded, set.CargoId, set.MarketMin, set.IndustryMin, set.IndustryMax, set.MarketMax);
-            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+            return StockRuleResult(commanded, Pulsar4X.Logistics.StockRules.SetRange(commanded, set.CargoId, set.MarketMin, set.IndustryMin, set.IndustryMax, set.MarketMax));
         }
 
         private CommandResult TranslateSetAdminManagesWarehouse(Entity faction, Entity commanded, GameCommand command)
         {
             var set = (SetAdminManagesWarehouse)command;
-            var refusal = Pulsar4X.Logistics.StockRules.SetAdminManagesWarehouse(commanded, set.Enabled);
-            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+            return StockRuleResult(commanded, Pulsar4X.Logistics.StockRules.SetAdminManagesWarehouse(commanded, set.Enabled));
+        }
+
+        private CommandResult TranslateResetStockRuleToAdmin(Entity faction, Entity commanded, GameCommand command)
+            => StockRuleResult(commanded, Pulsar4X.Logistics.WarehouseAdmin.Reset(commanded, ((ResetStockRuleToAdminCommand)command).CargoId));
+
+        // A changed Make may pause or resume a passive producer, and with it that producer's power draw.
+        private static CommandResult StockRuleResult(Entity commanded, string? refusal)
+        {
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            if (Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(commanded))
+                Pulsar4X.Energy.ColonyPowerProcessor.RefreshIfIdleStateChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         // A direct write, like the stock rules: the order only changes who gets the power.
@@ -3020,7 +3031,7 @@ namespace Pulsar4X.Engine.Api
             if (refusal != null)
                 return CommandResult.Reject(refusal);
             Pulsar4X.Logistics.StockRules.Clear(commanded, clear.CargoId);
-            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            return StockRuleResult(commanded, null);
         }
 
         // A ship bridge is not a colony chair. Extra posts are not listed.
