@@ -306,7 +306,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
                 "Different settings will determine the statistics and capabilities\n" +
                 "of a weapon, and whether a soldier can carry it.");
             Presets(template);
-            foreach (var property in template.Properties)
+            foreach (var property in template.Properties.Where(p => !stats.Hidden.Contains(p.Id)))
             {
                 ImGui.PushID(property.Id);
                 Property(property);

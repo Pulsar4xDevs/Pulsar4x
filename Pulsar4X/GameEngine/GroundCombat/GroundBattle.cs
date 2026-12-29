@@ -26,8 +26,8 @@ public sealed class BattleArmy
     public string Name { get; init; } = "";
     /// <summary>0 or 1.</summary>
     public int Side { get; init; }
-    /// <summary>Where it comes from as seen from the battlefield, and so the edge of the map it enters over: 0 is east, 90 north.</summary>
-    public double FromDeg { get; init; }
+    /// <summary>Where it comes from as seen from the battlefield, and so the edge of the map it enters over: 0 is east, 90 north. Not the way it marched when that is too near to the enemy.</summary>
+    public double FromDeg { get; set; }
     public DateTime Arrives { get; init; }
     /// <summary>Groups with guns that it brought. Its morale is counted over them.</summary>
     public int Brought { get; init; }
@@ -151,7 +151,7 @@ public sealed class GroundBattle
 
     /// <summary>
     /// An army comes to the battle at <paramref name="at"/>. Before the window it stands on its start line; during it, it enters on the beat
-    /// of its time, over the edge that it comes from.
+    /// of its time, over the edge that it comes from. When that is too near to the enemy it gets another one (<see cref="Deploy"/>).
     /// </summary>
     /// <param name="dugIn">For a defender who was here first and has had time to dig: it holds the objective, or in a landing the shore.</param>
     /// <param name="flotilla">It brings the army that lands.</param>
@@ -166,12 +166,102 @@ public sealed class GroundBattle
             Brought = groups.Count(g => Armed(g, runner)),
             Groups = groups.Select((g, i) => g with { Id = number * 1000 + i + 1, DugIn = dugIn, Withdrawn = false, Action = GroupAction.Hold }).ToList(),
         };
-        FormUp(army, army.Groups.Select(g => g.Id).ToHashSet(), runner);
+        Deploy(army, runner);
+        Face(army);
+        // Those who were placed before their first enemy was did not know yet where he would stand.
+        if (ClashIndex == 0 && !WindowOpen && !Present(side).Any())
+            foreach (var enemy in Present(1 - side))
+                Face(enemy, army.Groups.Select(g => g.PositionM).ToList());
         Armies.Add(army);
-        Notes.Add(new BattleNote(at, FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Api.GroundCompass.Name(fromDeg)} with {groups.Count} groups.")));
+        Notes.Add(new BattleNote(at, FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Api.GroundCompass.Name(army.FromDeg)} with {groups.Count} groups.")));
         if (WindowOpen)
             army.Plan = ComesAshore && side != Landing!.Side ? ClashPlan.Hold : ClashPlan.Frontal;
         return army;
+    }
+
+    /// <summary>Where the enemies of a side are, but for those who are out of it or have left the field.</summary>
+    List<Vec2d> EnemiesOf(int side) => Present(1 - side).SelectMany(a => a.Groups).Where(g => !g.Withdrawn && Living(g).Any()).Select(g => g.PositionM).ToList();
+
+    /// <summary>From an army to the enemy, between the two groups that are nearest to each other.</summary>
+    internal double GapM(BattleArmy army)
+    {
+        var enemies = EnemiesOf(army.Side);
+        return army.Groups.Where(g => Living(g).Any()).SelectMany(g => enemies.Select(e => (e - g.PositionM).Length)).DefaultIfEmpty(double.PositiveInfinity).Min();
+    }
+
+    /// <summary>
+    /// Places an army that has not fought here yet, no nearer to the enemy than <see cref="GroundBattleRulesBlueprint.LeastDeploymentGapM"/>. When that is too near on the way it
+    /// comes, it stands on its start line instead of at the objective, or comes over a side, a corner or the other edge: the first of them that is far enough. Groups for which none
+    /// is go to the nearest place that is. In a landing the sea and the shore are where they are, so there only the last is done.
+    /// </summary>
+    void Deploy(BattleArmy army, ClashRunner runner)
+    {
+        double leastM = RulesOf(runner).LeastDeploymentGapM, from = army.FromDeg;
+        var fresh = army.Groups.ToList();
+        var all = fresh.Select(g => g.Id).ToHashSet();
+        bool late = army.Arrives > WindowOpens;
+        double Try(double fromDeg, bool mayPost)
+        {
+            army.FromDeg = fromDeg;
+            army.Groups = fresh.ToList();
+            FormUp(army, all, runner, mayPost);
+            for (int i = 0; late && i < army.Groups.Count; i++)
+                if (army.CarriedBy == 0 || !NeedsCraft(army.Groups[i], runner))
+                    army.Groups[i] = army.Groups[i] with { PositionM = EntryPlace(army, army.Groups[i], i, army.Groups.Count, runner) };
+            return GapM(army);
+        }
+
+        double gap = Try(from, true);
+        if (gap < leastM && !ComesAshore)
+        {
+            var best = (Gap: gap, FromDeg: from, MayPost: true);
+            foreach (double turn in new[] { 0.0, 90, 135, 180 })
+            {
+                foreach (double way in new[] { from + turn, from - turn })
+                    if (Try(way, false) is var here && here > best.Gap)
+                        best = (here, way, false);
+                if (best.Gap >= leastM)
+                    break;
+            }
+            gap = Try(best.FromDeg, best.MayPost);
+        }
+        // Those who come during the clash get their place when they do, since the enemy will have moved (ClashSetup.EntryGapM).
+        if (gap >= leastM || late)
+            return;
+        var enemies = EnemiesOf(army.Side);
+        for (int i = 0; i < army.Groups.Count; i++)
+        {
+            var g = army.Groups[i];
+            var open = ComesAshore && army.Side == Landing!.Side && NeedsCraft(g, runner) ? Terrain.NavigableCells(0)
+                : GroundGoing.OpenTo(Living(g).Select(m => runner.PieceOf(m.DesignId)), Terrain, runner.Clash) is { } own && own.Contains(true) ? own : Terrain.OpenCells(runner.Clash);
+            army.Groups[i] = g with { PositionM = Terrain.Apart(g.PositionM, open, enemies, leastM) };
+        }
+    }
+
+    /// <summary>Turns an army that has just been placed towards the enemy, when he is not in front of it.</summary>
+    /// <param name="enemies">Where he is, when not all of him has joined yet.</param>
+    void Face(BattleArmy army, List<Vec2d>? enemies = null)
+    {
+        const double inFrontDeg = 30;
+        enemies ??= EnemiesOf(army.Side);
+        if (ComesAshore || enemies.Count == 0 || army.Groups.Count == 0)
+            return;
+        Vec2d Middle(IReadOnlyCollection<Vec2d> of) => of.Aggregate(Vec2d.Zero, (sum, p) => sum + p) * (1.0 / of.Count);
+        double Towards(Vec2d from, Vec2d to) => Math.Atan2(to.Y - from.Y, to.X - from.X) * 180 / Math.PI;
+        var enemy = Middle(enemies);
+        double off = Towards(Middle(army.Groups.Select(g => g.PositionM).ToList()), enemy) - army.Groups[0].FacingDeg;
+        if (Math.Abs(Math.IEEERemainder(off, 360)) > inFrontDeg)
+            army.Groups = army.Groups.Select(g => g with { FacingDeg = Towards(g.PositionM, enemy) }).ToList();
+    }
+
+    /// <summary>Where a group of an army that comes during a clash enters: in a row along the edge that the army comes over.</summary>
+    /// <param name="i">Its number in the row, of <paramref name="count"/>.</param>
+    Vec2d EntryPlace(BattleArmy army, GroupState g, int i, int count, ClashRunner runner)
+    {
+        var home = HomeOf(army, runner.Clash);
+        var ahead = ObjectiveM - home;
+        var aside = new Vec2d(-ahead.Y, ahead.X) * (1 / Math.Max(1, ahead.Length));
+        return PlaceFor(g, home + aside * ((i - (count - 1) / 2.0) * 100), ahead * (-1 / Math.Max(1, ahead.Length)), army, runner);
     }
 
     static bool IsBoat(GroupState g, ClashRunner runner) => g.Members.Any(m => runner.PieceOf(m.DesignId).Mobility == GroundMobility.Boat);
@@ -220,10 +310,11 @@ public sealed class GroundBattle
     /// and artillery at the back. A defender stands in front of the objective, towards the enemy; when that comes from the sea, behind the beach. Those who are
     /// still aboard have their place in the line at sea, whatever craft they are in.
     /// </summary>
-    void FormUp(BattleArmy army, IReadOnlySet<int> which, ClashRunner runner)
+    /// <param name="mayPost">False for a defender who cannot get to the objective, and stands on the start line.</param>
+    void FormUp(BattleArmy army, IReadOnlySet<int> which, ClashRunner runner, bool mayPost = true)
     {
         var rules = RulesOf(runner);
-        bool posted = army.Posture == ArmyPosture.Defend && army.Groups.Any(g => g.DugIn > 0);
+        bool posted = mayPost && army.Posture == ArmyPosture.Defend && army.Groups.Any(g => g.DugIn > 0);
         double towardsHome = army.FromDeg;
         if (posted)
         {
@@ -281,6 +372,14 @@ public sealed class GroundBattle
         if (ClashIndex > 0)
             foreach (var army in Armies.Where(a => !a.Gone))
                 Night(army, runner);
+        // The enemy has moved in the night: those who came before it and have not fought yet keep clear of him again.
+        foreach (var army in Armies.Where(a => ClashIndex > 0 && !a.Gone && a.CarriedBy == 0 && !Reports.Any(r => r.Sides[a.Side].Start.Any(g => g.Id / 1000 == a.Number))))
+            if (GapM(army) < RulesOf(runner).LeastDeploymentGapM)
+            {
+                army.Groups = army.Groups.Select(g => g with { DugIn = 0 }).ToList();
+                Deploy(army, runner);
+                Face(army);
+            }
 
         foreach (var army in Armies.Where(a => !a.Gone && !a.Leaving))
         {
@@ -348,14 +447,12 @@ public sealed class GroundBattle
                 if (army.Arrives > WindowOpens)
                 {
                     int beat = Math.Clamp(BeatOf(army.Arrives), 1, runner.Clash.Beats - 1);
-                    var ahead = ObjectiveM - home;
-                    var aside = new Vec2d(-ahead.Y, ahead.X) * (1 / Math.Max(1, ahead.Length));
                     for (int i = 0; i < fit.Count; i++)
                     {
                         // They come in with their craft.
                         if (aboard.Any(r => r.GroupId == fit[i].Id))
                             continue;
-                        fit[i] = fit[i] with { PositionM = PlaceFor(fit[i], home + aside * ((i - (fit.Count - 1) / 2.0) * 100), ahead * (-1 / Math.Max(1, ahead.Length)), army, runner) };
+                        fit[i] = fit[i] with { PositionM = EntryPlace(army, fit[i], i, fit.Count, runner) };
                         enters[fit[i].Id] = beat;
                     }
                 }
@@ -394,7 +491,7 @@ public sealed class GroundBattle
             }
         }
 
-        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air });
+        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air, EntryGapM = RulesOf(runner).LeastDeploymentGapM });
         Air = new();
         Reports.Add(report);
         foreach (var end in report.Sides.SelectMany(s => s.End))

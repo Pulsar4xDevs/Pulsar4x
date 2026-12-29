@@ -28,6 +28,10 @@ public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool BySmoke { get; init; }
     /// <summary>The air group that found it, when nobody on the ground did.</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? ByAirId { get; init; }
+    /// <summary>It gave itself away: those it fired at saw where that came from.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool ByFire { get; init; }
+    /// <summary>For that, when in the beat it was, 0 to 1.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double At { get; init; }
 }
 
 /// <summary>A move, or a turn on the spot.</summary>

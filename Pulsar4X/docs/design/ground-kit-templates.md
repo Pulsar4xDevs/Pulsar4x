@@ -75,8 +75,9 @@ A weapon makes its own rounds and their packs, as the others do. The stock packs
 that moves or is suppressed fires half of it, a pinned one a quarter. Inside, a weapon fires `Interior.FireRateFactor` (6) times as fast. The
 line *Limit of the loading* only says how far the slider may go with that loading and those cartridges.
 
-**Optics and support** are for a weapon that a soldier carries. A vehicle or carriage aims and steadies its gun already, so there they do and weigh
-nothing. The defaults, iron sights and no support, change nothing.
+**Optics and support** are for a weapon that a soldier carries. A gun that is too heavy or kicks too hard for one, or a howitzer, does not show them, and what is set
+for them does not count (the property's `When`): no weight, no goods, no effect. If only the scope or tripod makes it too heavy, they stay in view to be taken off, and do and weigh nothing.
+A vehicle has a [gunner's sight](ground-combat-clash.md#aim-and-sights) instead. The defaults, iron sights and no support, change nothing.
 
 | | Weight | Precision parts | Spread | Place error | On the move |
 |---|---|---|---|---|---|
@@ -86,8 +87,12 @@ nothing. The defaults, iron sights and no support, change nothing.
 | Bipod | 0.3 kg + 4 % of the gun | | aim x 0.7, rate of fire x 0.4 | | nothing |
 | Tripod | 4 kg + 30 % of the gun | | aim x 0.5, rate of fire x 0.2 | | nothing |
 
+**A suppressor** is for a weapon of up to 13 mm (`MostSuppressedMm`) that a soldier carries; others do not show it, and it does not count there. Its shooters are
+[given away by their fire](ground-combat-clash.md#given-away-by-fire) two fifths as often (`FireSeenShare` 0.4). It weighs 0.5 kg x (calibre / 5.5 mm)^1.7, so 0.5 kg for a rifle and 2.2 kg at 13 mm, costs 0.5 kg of
+precision parts, and each round suppresses 15 % less. Range, spread and rate of fire stay. Its weight does not count for whether a soldier can carry the weapon, so it never makes one a gun for vehicles.
+
 Spread is (14 x aim + 0.7 x rate of fire a minute) x optics, times the barrel's share. The place error is `Clash.PersonPlaceErrorM`: how far off
-shooters are about where a target lies (5 m). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
+shooters are about where a target lies: 5 m far off, and [less close by](ground-combat-clash.md#aim-and-sights). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
 Precision parts are cargo goods on top of those by weight (`ExtraGoods`). Fights inside have one chance to hit for all weapons, and take no
 notice of either.
 
@@ -235,6 +240,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-supplies` | supply pack, rack and crate | capacity |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
 | `fitting-optics` | periscope, scout optics, observer kit, fire-direction suite, reconnaissance cameras, air search radar | aperture, thermal channel |
+| `fitting-gun-sight` | gunner's sight, one on a vehicle or vessel with a gun | aperture: larger aims better and weighs more |
 | the [engine templates](#the-engine-templates) | every engine, those that a player made before too | all that they have |
 | `fitting-propeller`, `-jet-exhaust` | propeller; jet exhaust | diameter and 2 to 6 blades; nozzle width and afterburner |
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |
@@ -390,7 +396,7 @@ What a list of ground units, parts and groups leaves out. `GroundDesignUi` has t
   and armies that have it keep it. A group that a formation holds has to be taken out of that first. Stock designs cannot be deleted.
   - The entry goes even when another saved design was made with it. That one stays in the profile, and waits in a new game until there is something of the deleted name again. The question names those designs. Ship parts still keep their entry while a saved design has them.
   - With the profile library switched off nothing on disk is touched, and the question says that the design comes back in new games.
-- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
+- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. The form that raises an army has it too, and still shows what is picked for the army. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
 - **Waiting for research** (`GroundTech.Lack`), for parts, templates, their settings and hull materials:
 
 | The tech | Lists | Design | Raise |

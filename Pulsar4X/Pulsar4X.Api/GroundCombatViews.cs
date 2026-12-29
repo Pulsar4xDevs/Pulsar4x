@@ -295,6 +295,8 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
     /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
     public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
+    /// <summary>The properties that this one cannot have, by <see cref="GroundKitPropertyView.Id"/>, such as the scope of a gun that no soldier can carry. What is set for them counts for nothing, and they are not to be shown.</summary>
+    public IReadOnlyList<string> Hidden { get; init; } = Array.Empty<string>();
     /// <summary>As <see cref="GroundDesignStats.NeedsResearch"/>.</summary>
     public string NeedsResearch { get; init; } = "";
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
@@ -885,6 +887,8 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
     public int RidesIn { get; init; } = -1;
     /// <summary>How many soldiers sit in it.</summary>
     public int Passengers { get; init; }
+    /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not in that beat. More than 0 when its fire gave it away.</summary>
+    public double? FoundAt { get; init; }
 }
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>

@@ -30,15 +30,16 @@ public class ClashTests
     }
 
     /// <summary>One number from the clash of each seed.</summary>
-    static double[] Each(ClashTestField field, Func<int, ClashSetup> setup, Func<ClashReport, double> result)
+    static double[] Each(ClashTestField field, Func<int, ClashSetup> setup, Func<ClashReport, double> result, int seeds = Seeds)
     {
-        var results = new double[Seeds];
-        Parallel.For(0, Seeds, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => results[i] = result(field.Runner.Run(setup(i + 1))));
+        var results = new double[seeds];
+        Parallel.For(0, seeds, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i => results[i] = result(field.Runner.Run(setup(i + 1))));
         return results;
     }
 
+    /// <summary>Of 1000: with 200 the limit of C2 is within the luck of the draw.</summary>
     static double Taken(ClashTestField field, ClashPlan plan)
-        => Each(field, seed => field.Attack(seed, plan), r => r.Sides[0].ObjectiveBeat != null ? 1 : 0).Average();
+        => Each(field, seed => field.Attack(seed, plan), r => r.Sides[0].ObjectiveBeat != null ? 1 : 0, 1000).Average();
 
     [Test]
     public void C1_PinningAndFlanking_TakesTheObjectiveMoreOftenThanAFrontalAttack_AndC2_MostOfThatIsSuppression()

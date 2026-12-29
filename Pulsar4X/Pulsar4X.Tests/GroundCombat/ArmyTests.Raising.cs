@@ -187,7 +187,7 @@ public partial class ArmyTests
         TestContext.Out.WriteLine(string.Join("; ", heavy) + "\n" + string.Join("; ", light));
         double Percent(string value) => double.Parse(value[..value.IndexOf(' ')]);
         Assert.That(Percent(light["Visibility"]), Is.LessThan(Percent(heavy["Visibility"])));
-        Assert.That((heavy["Spotting range"], light["Spotting range"]), Is.EqualTo(("1200 m to a moving soldier, with plain eyes", "2050 m to a moving soldier, 170 % of plain eyes")));
+        Assert.That((heavy["Spotting range"], light["Spotting range"]), Is.EqualTo(("1400 m to a moving soldier, 115 % of plain eyes", "2350 m to a moving soldier, 196 % of plain eyes")));
     }
 
     [Test]

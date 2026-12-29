@@ -79,8 +79,25 @@ Arrivals and contacts are worked out to the second and booked as interrupts, not
 of another time is out of date and does nothing. Any change of an army books again.
 
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
-enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
+enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
+
+### Where armies deploy
+
+Tests in `DeploymentTests`. `GroundArmies.WaysIn` settles the ways of the two armies that begin a battle before either is placed:
+
+| How they met | Ways in |
+|---|---|
+| Both marched, from ways at least 90° apart | as they marched |
+| Both marched, from ways up to 45° apart: one has caught the other | the one behind as it marched, the one ahead over the opposite edge |
+| Both marched, from ways 45° to 90° apart | the one behind as it marched, the one ahead turned until it is 90° from it |
+| One stood there | the other as it marched; the one that stood has its home behind it, or the opposite edge when the enemy comes from there |
+
+Who is ahead goes by where they are on the map, and by the pace, the slower one ahead, when they are level. A landing comes from the sea, and whoever holds the shore is on the land side.
+
+Then `GroundBattle.Deploy` places each army that joins, also later, and measures from its groups to those of the enemy. Nobody is placed nearer than `Battle.LeastDeploymentGapM` (1,000 m) in `groundCombat.json`. When somebody
+would be, the army takes the first of these that is far enough: its start line instead of the objective, a side (90°), a corner (135°), the opposite edge. Groups that are still too near go to the nearest place that is not. An army that waits
+overnight for its first clash is checked again in the morning. One that comes during a clash enters over its edge, further along it when the enemy is near by then (`ClashSetup.EntryGapM`). An army turns to the enemy when he is more than 30° off its front.
 
 ### Reinforcing an army
 
@@ -303,7 +320,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Smoke** lies on the map as grey clouds, with its thickness under the pointer. The log says who lays it and for whom, who hides in it and why, and who is lost from sight in it. A red line is a laser, fainter towards its target the less of it gets there. An arrow
   from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
-  in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
+  in which one's own side first spots it, or from the moment in it when [its fire gives it away](ground-combat-clash.md#given-away-by-fire). Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
 - **Forwards or back.** Each army falls back to the edge it came over, so the two sides retreat opposite ways. An advance after a retreating
   enemy goes the same way on the map as he does, which looked as if both sides fled together. So the edges have a band in the side's colour

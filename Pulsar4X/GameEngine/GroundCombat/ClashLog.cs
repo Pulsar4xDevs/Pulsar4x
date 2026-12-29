@@ -134,6 +134,9 @@ public static class ClashLog
                     case GroupMoved x when Pursues(x.GroupId) && pursuing.Add(x.GroupId):
                         Tell($"{names[x.GroupId]} pursues the enemy{Way(x.GroupId)}.");
                         break;
+                    case GroupSpotted { Seen: true, ByFire: true } x:
+                        Tell($"{names[x.GroupId]} gives itself away by its fire, and is spotted.");
+                        break;
                     case GroupSpotted { Seen: true } x:
                         Tell($"{names[x.GroupId]} is spotted{(x.ByAirId is { } scouts ? $" from the air by {flights[scouts]}" : "")}.");
                         break;

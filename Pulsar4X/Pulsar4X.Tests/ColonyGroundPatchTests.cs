@@ -277,6 +277,66 @@ public class ColonyGroundPatchTests
     }
 
     [Test]
+    public void APatchBuiltAheadOfTime_IsTheOneAskedFor_UnlessTheLayoutChangedMeanwhile()
+    {
+        var cache = new ColonyGroundPatchCache();
+        var view = TwoLots();
+        cache.Prewarm(1, view, SpaceportStyle.Runway, Slope());
+        Assert.That(cache.Builds, Is.EqualTo(0), "not asked for yet");
+        var ground = Slope();
+        cache.Prewarm(2, view, SpaceportStyle.Runway, ground);
+        var ahead = cache.Get(2, view, SpaceportStyle.Runway, ground);
+        var now = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
+        Assert.That(ahead.Mesh.Points, Is.EqualTo(now.Mesh.Points));
+        Assert.That(ahead.Mesh.Parts, Is.EqualTo(now.Mesh.Parts));
+        Assert.That(ahead.Palette, Is.EqualTo(now.Palette));
+        Assert.That(cache.Get(2, view, SpaceportStyle.Runway, ground), Is.SameAs(ahead));
+
+        var grown = TwoLots(tanks: 3);
+        Assert.That(cache.Get(1, grown, SpaceportStyle.Runway, ground).Revision, Is.EqualTo(ColonyGroundPatchBuilder.Revision(grown)), "not the one built for the layout before");
+    }
+
+    [Test]
+    public void TheDrawnPatch_IsKeptWhileNothingChanges_AndLeavesOutOnlyWhatIsOffTheWindow()
+    {
+        var patch = ColonyGroundPatchBuilder.Build(TwoLots());
+        double s = Math.Sin(38 * Math.PI / 180), c = Math.Cos(38 * Math.PI / 180), r = 6.4e6;
+        var frame = new ColonySurfaceFrame(new Vector3(0, c, s), new Vector3(1, 0, 0), new Vector3(0, s, -c), r);
+        const int w = 400, h = 300;
+        const double ppm = 12;
+        var eye = new SurfaceEye(frame.Up * r, 150);
+        var all = new ColonyPatchRenderer();
+        var windowed = new ColonyPatchRenderer();
+        // The site in the middle of the window, near enough that much of the patch is outside it.
+        void Build(ColonyPatchRenderer to, double cx, int viewW, int viewH)
+            => to.Build(patch, frame, cx, h / 2 + c * r * ppm, ppm, (0, 0, 1), (180, 120, 90), 1f, true, eye, viewW, viewH);
+        Build(all, w / 2, 0, 0);
+        Build(windowed, w / 2, w, h);
+
+        static bool Touches(ReadOnlySpan<SDL3.SDL.Vertex> t)
+            => Math.Min(t[0].Position.X, Math.Min(t[1].Position.X, t[2].Position.X)) <= w && Math.Max(t[0].Position.X, Math.Max(t[1].Position.X, t[2].Position.X)) >= 0
+                && Math.Min(t[0].Position.Y, Math.Min(t[1].Position.Y, t[2].Position.Y)) <= h && Math.Max(t[0].Position.Y, Math.Max(t[1].Position.Y, t[2].Position.Y)) >= 0;
+        static List<string> Seen(ColonyPatchRenderer from)
+        {
+            var seen = new List<string>();
+            for (int t = 0; t < from.Vertices.Length; t += 3)
+                if (Touches(from.Vertices.Slice(t, 3)))
+                    seen.Add(string.Join(' ', from.Vertices.Slice(t, 3).ToArray().Select(v => $"{v.Position.X},{v.Position.Y},{v.TexCoord.X},{v.TexCoord.Y},{v.Color.R}")));
+            seen.Sort(StringComparer.Ordinal);
+            return seen;
+        }
+        Assert.That(Seen(windowed), Is.EqualTo(Seen(all)).And.Not.Empty);
+        Assert.That(windowed.Vertices.Length, Is.LessThan(all.Vertices.Length));
+
+        var before = windowed.Vertices.ToArray();
+        Build(windowed, w / 2, w, h);
+        Assert.That(windowed.LastReused, Is.True);
+        Assert.That(windowed.Vertices.ToArray(), Is.EqualTo(before));
+        Build(windowed, w / 2 + 1, w, h);
+        Assert.That(windowed.LastReused, Is.False, "moved a pixel");
+    }
+
+    [Test]
     public void ThePatch_FadesInWithItsSizeOnScreen_AndTheMarkerOut()
     {
         Assert.That(ColonyGroundPatchFade.Alpha(double.NaN), Is.EqualTo(0));

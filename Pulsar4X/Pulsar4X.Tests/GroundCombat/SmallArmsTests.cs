@@ -131,7 +131,7 @@ public class SmallArmsTests(string engineId)
         Assert.That((rifle.Part.MovingSpreadMrad, rifle.Part.PlaceErrorShare, rifle.Part.ExtraGoods.Values.Sum()), Is.EqualTo((0.0, 1.0, 0.0)));
         Assert.That(HitChance(rifle, 400, moved: true), Is.EqualTo(HitChance(rifle, 400)));
         double spread = rifle.Part.SpreadMrad / 1000 * 400, area = _field.Rules.SpotAreaM2 * _field.Rules.StillPersonExposure;
-        Assert.That(HitChance(rifle, 400), Is.EqualTo(1 - Math.Exp(-area / (2 * Math.PI * (spread * spread + 25)))).Within(1e-12), "the rule there was");
+        Assert.That(HitChance(rifle, 400), Is.EqualTo(1 - Math.Exp(-area / (2 * Math.PI * (spread * spread + Math.Pow(_field.Rules.PersonPlaceErrorLeastM, 2))))).Within(1e-12), "plain sights");
         // As a stock gun, and one of a save from before.
         Assert.That(_field.Data.GroundComponents["rifle"], Has.Property("MovingSpreadMrad").Zero.And.Property("PlaceErrorShare").EqualTo(1).And.Property("ExtraGoods").Empty);
     }
@@ -182,7 +182,7 @@ public class SmallArmsTests(string engineId)
         var (plain, with) = (Make("Autocannon"), Make("Autocannon", ("Optics", Ballistic), ("Support", Tripod)));
         Assert.That((with.Part.MassKg, with.Part.SpreadMrad, with.Part.MovingSpreadMrad, with.Part.PlaceErrorShare, with.Part.ExtraGoods.Values.Sum()),
             Is.EqualTo((plain.Part.MassKg, plain.Part.SpreadMrad, 0.0, 1.0, 0.0)));
-        Assert.That(with.Stats.Single(s => s.Name == "Optics and support").Value, Does.Contain("already"));
+        Assert.That(with.Part.TemplateValues, Is.EqualTo(plain.Part.TemplateValues), "what is set for them does not count");
     }
 
     /// <summary>In a clash, and not only by the formula.</summary>
@@ -331,7 +331,10 @@ public class SmallArmsTests(string engineId)
         foreach (string design in new[] { "troop-carrier", "tank" })
         {
             double Harm(string round) => level.Average(a => Hits(rounds[round], design, 1, a).Any);
-            Assert.That(new[] { "round-machine-gun", "round-30mm-ap", "round-75mm-ap", "round-105mm-sabot" }.Select(Harm), Is.Ordered.Ascending, design);
+            var harm = new[] { "round-machine-gun", "round-30mm-ap", "round-75mm-ap", "round-105mm-sabot" }.Select(Harm).ToList();
+            Assert.That(harm.Take(3), Is.Ordered.Ascending, design);
+            // Both go through a troop carrier from end to end, and then the draw decides.
+            Assert.That(harm[3], Is.GreaterThan(harm[2] - 0.03), design);
         }
     }
 

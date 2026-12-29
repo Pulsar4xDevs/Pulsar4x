@@ -11,7 +11,7 @@ namespace Pulsar4X.Client;
 /// <summary>The air view of Ground Forces: each airfield with its air groups, how far and how soon they fly, and the form that raises another.</summary>
 internal sealed class GroundAirbases
 {
-    /// <summary>The group design that the forms have picked.</summary>
+    /// <summary>The group design that the forms have picked; empty for none yet.</summary>
     public string Picked { get; set; } = "";
     /// <summary>By colony, the name typed in for a new group. By colony and number, the base picked for one to go to.</summary>
     readonly Dictionary<int, string> _names = new();
@@ -97,7 +97,14 @@ internal sealed class GroundAirbases
             _names[airbase.ColonyId] = name;
 
         var designs = airbase.Offers.Select(o => (Offer: o, Design: forces.GroupDesigns.First(d => d.Id == o.GroupDesignId))).ToList();
-        int picked = GroundForcesWindow.Pick("Aircraft", designs.Select((d, i) => (i, $"{d.Design.Members} x {d.Design.Name}{(d.Design.Yours ? " (yours)" : "")}")).ToList(), Math.Max(0, designs.FindIndex(d => d.Design.Id == Picked)), 240);
+        int picked = GroundForcesWindow.Pick("Aircraft", designs.Select((d, i) => (i, $"{d.Design.Members} x {d.Design.Name}{(d.Design.Yours ? " (yours)" : "")}")).ToList(), designs.FindIndex(d => d.Design.Id == Picked), 240, "pick an aircraft");
+        if (picked < 0)
+        {
+            Kit.Wrapped("Pick an aircraft to see what it takes.", Kit.Muted, Kit.SmallPx);
+            Kit.Button("Raise the air group", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: false);
+            Kit.EndCard();
+            return;
+        }
         var (offer, design) = designs[picked];
         Picked = design.Id;
         Kit.Small(Task(offer.Role, offer.Band));

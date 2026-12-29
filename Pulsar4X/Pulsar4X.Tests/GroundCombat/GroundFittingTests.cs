@@ -230,6 +230,7 @@ public class GroundFittingTests
     [TestCase("troop-carrier", "smoke-dischargers", "Salvos", 3)]
     [TestCase("tank", "shell-rack-75mm-sabot", "FillPercent", 150)]
     [TestCase("anti-air-vehicle", "air-search-radar", "AperturePercent", 150)]
+    [TestCase("tank", "gun-sight", "AperturePercent", 150)]
     [TestCase("fighter-jet", "swept-wing", "SpanPercent", 120)]
     [TestCase("attack-jet", "aircraft-wing", "ChordPercent", 120)]
     [TestCase("attack-rotorcraft", "main-rotor", "Blades", 6)]
@@ -247,6 +248,7 @@ public class GroundFittingTests
             "smoke-dischargers" => p => p.SelfSmokeCharges,
             "shell-rack-75mm-sabot" => p => p.Rounds,
             "air-search-radar" => p => p.SpotsShare,
+            "gun-sight" => p => 1 - p.PlaceErrorShare,
             _ => p => p.LiftKg,
         };
         Assert.That(Of(after, changed), Is.GreaterThan(Of(before, changed)));

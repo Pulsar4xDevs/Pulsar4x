@@ -159,6 +159,8 @@ public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain 
     public StrikeSource? Strikes { get; init; }
     /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
     public double? OxygenKPa { get; init; }
+    /// <summary>Those who come during the clash enter no nearer than this to an enemy on the map (<see cref="Pulsar4X.Blueprints.GroundBattleRulesBlueprint.LeastDeploymentGapM"/>).</summary>
+    public double EntryGapM { get; init; }
     /// <summary>The air groups that fly to it.</summary>
     public IReadOnlyList<ClashAir> Air { get; init; } = Array.Empty<ClashAir>();
 }

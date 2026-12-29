@@ -87,6 +87,8 @@ namespace Pulsar4X.Blueprints
         public List<string> Options { get; set; } = new();
         /// <summary>For a fitting without a <see cref="GroundKitTemplateBlueprint.Pair"/>: each of the part on a unit can have a value of its own (<see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/>).</summary>
         public bool Each { get; set; }
+        /// <summary>Of a weapon: a formula that says when this can be set at all. When it is not so, the designer does not show it and it counts as its <see cref="Default"/>. It must not hang on a property that has one itself. Empty: always.</summary>
+        public string When { get; set; } = "";
         /// <summary>What has to be researched before some of its values can be set.</summary>
         public List<GroundKitGateBlueprint> Gates { get; set; } = new();
     }

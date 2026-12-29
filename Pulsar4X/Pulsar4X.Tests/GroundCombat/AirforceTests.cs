@@ -578,6 +578,7 @@ public partial class AirforceTests
         var forces = GroundForcesWindow.GetInstance();
         forces.Open(GroundForcesWindow.View.Air);
         screen.Frame(3);
+        Assert.That(((GroundAirbases)typeof(GroundForcesWindow).GetField("_airbases", HeadlessClient.Any)!.GetValue(forces)!).Picked, Is.Empty, "the player picks the aircraft");
         if (pictures != null)
             screen.Save(Path.Combine(pictures, "airfield.png"));
         forces.SetActive(false);

@@ -61,7 +61,7 @@ namespace Pulsar4X.Client.Rendering
             void Raw(ColonyTile tile, Func<float, float, Ink> at)
             {
                 var t = ColonyTextureAtlas.Tile(tile);
-                Parallel.For(0, t.Height, j =>
+                Parallel.For(0, t.Height, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, j =>
                 {
                     for (int i = 0; i < t.Width; i++)
                     {

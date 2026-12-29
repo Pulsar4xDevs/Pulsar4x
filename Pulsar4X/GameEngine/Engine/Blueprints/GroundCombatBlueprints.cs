@@ -353,12 +353,18 @@ namespace Pulsar4X.Blueprints
         /// <summary>
         /// Gun only: how far off its shooters are about where a target is that they hardly see, against plain sights
         /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorM"/>). Less than 1 for a scope, and only from a halt.
+        /// Equipment with less than 1 is a gunner's sight: it does the same for all guns of its vehicle (<see cref="Pulsar4X.GroundCombat.GroundGunMounts.IsSight"/>).
         /// </summary>
         public double PlaceErrorShare { get; set; } = 1;
         /// <summary>Kilograms of cargo goods that it takes on top of those that its weight does (<see cref="GroundRaisingRulesBlueprint.GoodsPerKg"/>): for fine work that weighs little.</summary>
         public Dictionary<string, double> ExtraGoods { get; set; } = new();
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
+        /// <summary>
+        /// Gun only: how much its fire gives its shooters away, against the same gun without a suppressor: of the chance that those who are fired at spot them
+        /// (<see cref="GroundFireRevealRulesBlueprint"/>), and of what <see cref="GroundClashRulesBlueprint.FiringSpotShare"/> adds.
+        /// </summary>
+        public double FireSeenShare { get; set; } = 1;
         /// <summary>
         /// Gun only: for guided missiles, the ways they can be flown at a target. In each beat the crew takes the one worth most against it. Empty
         /// for everything that flies straight.
@@ -822,6 +828,8 @@ namespace Pulsar4X.Blueprints
         public double StillSpotShare { get; set; }
         /// <summary>For a group that fired in the beat before.</summary>
         public double FiringSpotShare { get; set; }
+        /// <summary>The chance that those who are fired at spot the shooters by that. Null, as in data from before there was this: none, only <see cref="FiringSpotShare"/> at the next look.</summary>
+        public GroundFireRevealRulesBlueprint? FireReveal { get; set; }
         /// <summary>How much of a standing person can be hit while they cross open ground, in rushes.</summary>
         public double MovingPersonExposure { get; set; }
         /// <summary>And while they stay in one place, lying or kneeling.</summary>
@@ -830,9 +838,12 @@ namespace Pulsar4X.Blueprints
         public double PinnedPersonExposure { get; set; }
         /// <summary>
         /// How far wrong shooters are (one sigma) about where in the smoke and grass each person of a group is. It adds to the gun's own
-        /// spread, so that even the best gun seldom picks off single people.
+        /// spread, so that even the best gun seldom picks off single people far away. This is at <see cref="PersonPlaceErrorFullAtM"/> and beyond.
         /// </summary>
         public double PersonPlaceErrorM { get; set; }
+        /// <summary>Nearer than this the error shrinks evenly with the distance, down to <see cref="PersonPlaceErrorLeastM"/>. 0: it is the same at any distance, as in data from before.</summary>
+        public double PersonPlaceErrorFullAtM { get; set; }
+        public double PersonPlaceErrorLeastM { get; set; }
         public double VehiclePlaceErrorM { get; set; }
         /// <summary>Fire of a group that moved this beat.</summary>
         public double MovingFireShare { get; set; }
@@ -892,6 +903,26 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How aimed fire gives away who fires: the chance that a group spots another that fires at it for a whole beat at its full rate. It grows with the calibre and falls
+    /// with the distance. Less fire is a smaller chance, by the rounds and not by the number of volleys, so that it does not matter in how many steps a beat is fought.
+    /// </summary>
+    public class GroundFireRevealRulesBlueprint
+    {
+        /// <summary>For a gun of this calibre, <see cref="Chance"/> is the chance from close by, and at <see cref="FallsOffM"/> some 37 % of that is left (e to the minus one).</summary>
+        public double ReferenceMm { get; set; } = 20;
+        public double Chance { get; set; }
+        /// <summary>The chance from close by grows with the calibre to this power, up to <see cref="MostChance"/>.</summary>
+        public double ChancePower { get; set; }
+        public double MostChance { get; set; } = 1;
+        public double FallsOffM { get; set; }
+        /// <summary>The distance at which it falls off grows with the calibre to this power.</summary>
+        public double FallsOffPower { get; set; }
+        /// <summary>A laser, without flash or bang, gives itself away like a gun of this calibre when its pulse has <see cref="LaserKJ"/>. As with shells the calibre goes by the cube root of the energy.</summary>
+        public double LaserMm { get; set; }
+        public double LaserKJ { get; set; } = 100;
     }
 
     /// <summary>
@@ -1282,6 +1313,11 @@ namespace Pulsar4X.Blueprints
         public double StartLineM { get; set; }
         /// <summary>How far in front of the objective a defender does.</summary>
         public double PostedM { get; set; }
+        /// <summary>
+        /// No group is deployed nearer than this to one of the enemy, whichever ways the armies come from (<see cref="Pulsar4X.GroundCombat.GroundBattle.Join"/>).
+        /// Data and saves from before there was this get this number.
+        /// </summary>
+        public double LeastDeploymentGapM { get; set; } = 1000;
         public double GroupSpacingM { get; set; }
         /// <summary>An army with orders to attack does so on days when its strength is at least this share of the enemy's.</summary>
         public double AttackAtStrength { get; set; }
@@ -1409,6 +1445,8 @@ namespace Pulsar4X.Blueprints
         public double MovingArcDeg { get; set; } = 200;
         /// <summary>How far a crew with a commander spots, against the same without.</summary>
         public double CommanderSightShare { get; set; } = 1.15;
+        /// <summary>What is left without a commander of all that the optics of a vehicle add to plain eyes, since nobody has the time to look through them. 1: all of it, as in data from before.</summary>
+        public double OpticsShareWithoutCommander { get; set; } = 1;
         /// <summary>A gun that is loaded by hand fires at its full rate without a loader up to this calibre, in millimetres.</summary>
         public double LightGunMm { get; set; } = 40;
         /// <summary>And at <see cref="BigGunFireShare"/> of it at this one. Between the two, and past them, it falls evenly, but never under <see cref="LeastFireShare"/>.</summary>

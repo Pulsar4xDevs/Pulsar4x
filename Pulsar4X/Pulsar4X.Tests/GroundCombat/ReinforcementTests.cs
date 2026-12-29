@@ -242,6 +242,7 @@ public class ReinforcementTests
                 screen.Save(Path.Combine(folder, picture + ".png"));
         }
         Look(GroundForcesWindow.View.Overview, "army-cards");
+        Assert.That((Dictionary<int, int>)typeof(GroundForcesWindow).GetField("_others", HeadlessClient.Any)!.GetValue(window)!, Is.EquivalentTo(new Dictionary<int, int> { [column.Id] = guard.Id }), "the one under way has its army, and none is picked for the other");
         typeof(GroundForcesWindow).GetField("_forArmy", HeadlessClient.Any)!.SetValue(window, guard.Id);
         Look(GroundForcesWindow.View.Raise, "raise-for-army");
         Assert.That(typeof(GroundForcesWindow).GetField("_forArmy", HeadlessClient.Any)!.GetValue(window), Is.EqualTo(guard.Id), "it can be picked at its colony");

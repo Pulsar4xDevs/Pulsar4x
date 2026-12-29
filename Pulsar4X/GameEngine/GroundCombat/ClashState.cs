@@ -100,6 +100,15 @@ internal sealed partial class ClashState
         public double HeldFireBeats = 1000;
         /// <summary>It fired within the last beat.</summary>
         public bool Fired => HeldFireBeats < 1 - Tiny;
+        /// <summary>How much its fire of the last beat shows (<see cref="GroundComponentBlueprint.FireSeenShare"/>), by the gun that shows most, and how many beats ago that one fired.</summary>
+        public double FireSeen = 1, FireSeenBeats = 1000;
+        /// <summary>The same for its fire in this step.</summary>
+        public double FireSeenNow;
+        /// <summary>By gun, how much it has given itself away in this beat, as minus the logarithm of the chance that nobody saw it; and how much is enough for this beat's roll.</summary>
+        public readonly Dictionary<string, double> GivenAway = new();
+        public double GivenAwayAt;
+        /// <summary>The enemy it fired at in this step who saw where that came from, and when in the step, 0 to 1.</summary>
+        public (Group By, double At)? Revealed;
         public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
         public GroupAction Action;
         public bool OnMap, Withdrawn, Moved, Spotted, SpottedChanged;
@@ -542,6 +551,12 @@ internal sealed partial class ClashState
                 g.Random = new Pcg32Random(SeedTree.Derive(beat, "group", g.Start.Id));
                 g.LostInBeat = g.Incoming = g.Flanking = g.FromBehind = g.Screened = 0;
                 g.Due.Clear();
+                if (_rules.FireReveal != null)
+                {
+                    // One roll for the whole beat, however many volleys there are in it.
+                    g.GivenAway.Clear();
+                    g.GivenAwayAt = -Math.Log(1 - new Pcg32Random(SeedTree.Derive(beat, "reveal", g.Start.Id)).NextDouble());
+                }
             }
             _firedAt.Clear();
 
@@ -688,6 +703,8 @@ internal sealed partial class ClashState
                 g.Moved = true;
                 if (g.EntersAt < _beat)
                     g.At = g.HomeM;
+                // The enemy may have come up to that edge since: then further along it.
+                g.At = _terrain.Apart(g.At, g.Open, _groups.Where(e => e.Side != side && e.InFight && e.Alive.Count > 0).Select(e => e.At).ToList(), _setup.EntryGapM, onEdge: true);
                 g.ToldPlace = (g.At, g.Facing);
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
@@ -1699,7 +1716,7 @@ internal sealed partial class ClashState
 
     /// <summary>From how far plain eyes find a group as it is now, when nothing is in the way.</summary>
     double SpottedFromM(Group g) => _rules.SpotRangeM * g.Visibility * (g.Moved ? 1 : _rules.StillSpotShare)
-        * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
+        * (g.Fired ? GroundFireReveal.SpotShare(g.FireSeen, _rules) : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
 
     static int CrewHurt(Group g, int member) => (g.Conditions[member] & GroundCondition.CrewHurt) != 0 ? 1 : 0;
 
@@ -1723,8 +1740,7 @@ internal sealed partial class ClashState
                 // While part of them move, the others look all round.
                 if (g.Moved && g.Moving >= 1 && piece.CrewWork.MovingArcDeg(hurt, _runner.Crew) is < 360 and var arc && Dot(way, g.Facing) < Math.Cos(arc / 2 * Math.PI / 180) * way.Length)
                     continue;
-                if (piece.CrewWork.HasCommander(hurt))
-                    sight *= _runner.Crew.CommanderSightShare;
+                sight = piece.CrewWork.Sight(sight, hurt, _runner.Crew);
             }
             best = Math.Max(best, sight);
         }
@@ -2104,6 +2120,8 @@ internal sealed partial class ClashState
         g.Shots.Clear();
         g.Hits.Clear();
         g.Shells.Clear();
+        g.Revealed = null;
+        g.FireSeenNow = 0;
         // On the march round the flank a group that has not been found keeps quiet.
         if (!g.Holds || (g.Action == GroupAction.Flank && !g.Spotted))
             return;
@@ -2360,6 +2378,30 @@ internal sealed partial class ClashState
             at.View switch { 2 => GroundAspect.Side, 3 => GroundAspect.Rear, 4 => GroundAspect.Roof, _ => GroundAspect.Front }, at.View == 1 ? GroundExposure.HullDown : GroundExposure.Open,
             Math.Exp(-at.Slowing) * round.MuzzleSpeedMs, suppression) { Profile = at.Profile, BeamShare = round.Beam == null ? null : Math.Exp(-at.Slowing) });
         g.Ammo[round.UniqueID] -= rounds;
+        g.FireSeenNow = Math.Max(g.FireSeenNow, gun.FireSeenShare);
+        GiveAway(g, shooter, weapon, target, range, rounds);
+    }
+
+    /// <summary>
+    /// Those who are fired at may see where it comes from (<see cref="GroundFireRevealRulesBlueprint"/>), when they look that way and neither ground nor smoke is between. The chance
+    /// of a beat goes by the rounds fired in it, against what as many guns fire at their full rate. Of several kinds of gun the one that shows most counts.
+    /// </summary>
+    void GiveAway(Group g, ClashRunner.Piece shooter, ClashRunner.Weapon weapon, Group target, double range, int rounds)
+    {
+        if (_rules.FireReveal is not { } rules || g.Spotted || SightTo(target, g) <= 0 || !Sees(target, g))
+            return;
+        int guns = 0;
+        foreach (int m in g.Alive)
+            if (g.Pieces[m] == shooter && Usable(g.Conditions[m]))
+                guns++;
+        double chance = GroundFireReveal.Chance(weapon.SeenMm, weapon.Gun.FireSeenShare, range, rules) * GroundBeams.Share(_rules.Smoke.SightShare, Haze(target, g));
+        double before = g.GivenAway.GetValueOrDefault(weapon.Gun.UniqueID), more = -Math.Log(1 - chance) * rounds / (guns * weapon.Gun.RoundsPerBeat);
+        g.GivenAway[weapon.Gun.UniqueID] = before + more;
+        if (more <= 0 || before + more <= g.GivenAwayAt)
+            return;
+        double at = Math.Clamp((g.GivenAwayAt - before) / more, 0, 1);
+        if (g.Revealed is not { } sooner || at < sooner.At)
+            g.Revealed = (target, at);
     }
 
     /// <summary>
@@ -2437,6 +2479,7 @@ internal sealed partial class ClashState
             round.Burst == null ? 0 : GroundBursts.LobbedRadiusM(round.Burst, _rules), _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * SuppressionScale));
         g.Ammo[round.UniqueID] -= rounds;
         g.LaidOn = target.At;
+        g.FireSeenNow = 1;
     }
 
     /// <summary>The round of those left (<see cref="Load"/>) that is worth most against one of a group's <see cref="Group.Kinds"/>, and what one of it can be expected to do there: 0 when none does anything.</summary>
@@ -2548,9 +2591,13 @@ internal sealed partial class ClashState
     internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules, double leadM = 0)
     {
         double spread = (moved && gun.MovingSpreadMrad > 0 ? gun.MovingSpreadMrad : gun.SpreadMrad) / 1000 * range, pattern = round.PatternMrad / 1000 * range;
-        double place = (person ? rules.PersonPlaceErrorM : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
+        double place = (person ? PersonPlaceErrorM(range, rules) : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
         return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern + leadM * leadM)));
     }
+
+    /// <summary>How far wrong shooters with plain sights are, one sigma, about where a person is at this distance.</summary>
+    static double PersonPlaceErrorM(double range, GroundClashRulesBlueprint rules)
+        => rules.PersonPlaceErrorFullAtM <= 0 ? rules.PersonPlaceErrorM : Math.Max(rules.PersonPlaceErrorLeastM, rules.PersonPlaceErrorM * Math.Min(1, range / rules.PersonPlaceErrorFullAtM));
 
     /// <summary>How many pellets of a cartridge hit a target that shows this area when it is in the middle of the pattern: at least 1, and all of them close by.</summary>
     internal static double PelletsOn(GroundRoundBlueprint round, double areaM2, double range)
@@ -2599,6 +2646,9 @@ internal sealed partial class ClashState
         foreach (var g in _groups)
         {
             g.HeldFireBeats = g.Shots.Count > 0 || g.Shells.Count > 0 ? 0 : g.HeldFireBeats + _share;
+            g.FireSeenBeats += _share;
+            if (g.HeldFireBeats == 0 && (g.FireSeenNow >= g.FireSeen || g.FireSeenBeats >= 1 - Tiny))
+                (g.FireSeen, g.FireSeenBeats) = (g.FireSeenNow, 0);
             if (g.HeldFireBeats == 0)
                 _contactAt = _beat;
             double most = 0;
@@ -2635,6 +2685,12 @@ internal sealed partial class ClashState
                 _shelled[1 - g.Side] = true;
             }
         }
+        foreach (var g in _groups)
+            if (g.Revealed is { } seen)
+            {
+                (g.Spotted, g.SeenBy) = (true, seen.By);
+                _events.Add(new GroupSpotted(_beat, g.Start.Id, true) { ByFire = true, At = (_step + seen.At) / _steps });
+            }
         BailOut(_struckLost);
         for (int i = 0; i < _groups.Length; i++)
         {

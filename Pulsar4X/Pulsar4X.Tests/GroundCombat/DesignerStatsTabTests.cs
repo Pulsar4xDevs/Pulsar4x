@@ -81,7 +81,7 @@ public class DesignerStatsTabTests
         foreach (string design in new[] { "supply-truck", "tank", "gunboat", "rifle-soldier" })
             TestContext.Out.WriteLine($"{design}: {string.Join("; ", Rows(design))}");
         var view = server.GetGroundForces(session).Designs.Single(d => d.Id == "tank");
-        Assert.That(Rows("tank"), Is.EqualTo(new[] { "Dash speed: 30.3 km/h", $"Map speed: {GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank"):0} km a day" }));
+        Assert.That(Rows("tank"), Is.EqualTo(new[] { "Dash speed: 29.4 km/h", $"Map speed: {GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank"):0} km a day" }));
         var speed = All("tank").Single(r => r.Title == "Speed in a fight");
         Assert.That(speed.Lines.Select(l => l.Name), Is.EqualTo(new[] { "Away from the enemy", "Supply runs" }));
         Assert.That((speed.Lines[0].Value, speed.Lines[1].Value), Is.EqualTo(($"{view.WithdrawMs * 3.6:0.0} km/h when it withdraws, {view.FlankMs * 3.6:0.0} km/h round a flank while nobody has spotted it", $"{view.SupplyMs * 3.6:0.0} km/h on the way to supplies and back, and as a truck behind the line")));

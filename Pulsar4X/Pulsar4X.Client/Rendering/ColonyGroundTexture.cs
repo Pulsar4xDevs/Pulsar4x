@@ -42,7 +42,7 @@ namespace Pulsar4X.Client.Rendering
             var pixels = new byte[4 * size * size];
             var far = new Vector3(planet.r, planet.g, planet.b) / 255f;
             double texel = 2 * halfM / size;
-            Parallel.For(0, size, row =>
+            Parallel.For(0, size, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, row =>
             {
                 double north = halfM - (row + 0.5) * texel;
                 for (int column = 0; column < size; column++)

@@ -73,6 +73,11 @@ namespace Pulsar4X.Client
             _cloudTiles = old._cloudTiles;
             old._cloudTiles = null;
             _groundShownAt = old._groundShownAt;
+            // The ground as last built, and where its water and clouds are: worked out again only where the view of it has changed.
+            _patch = old._patch;
+            old._patch = null;
+            _waterAt = old._waterAt;
+            _coverAt = old._coverAt;
         }
 
         /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
@@ -640,7 +645,7 @@ namespace Pulsar4X.Client
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
-                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye);
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye, viewW, viewH);
                         drawer.Draw(renderer);
                     }
                 }

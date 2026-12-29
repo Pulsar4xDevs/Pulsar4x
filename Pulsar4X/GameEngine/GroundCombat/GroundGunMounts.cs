@@ -27,7 +27,21 @@ internal static class GroundGunMounts
     /// <summary>Its gun is in the hull itself, and not in a turret.</summary>
     public static bool IsCasemate(GroundGunMount mount, GroundCustomHullRulesBlueprint rules) => mount.ArcDeg <= rules.CasemateArcDeg;
 
-    /// <summary>Which of the parts are on the mount: the guns, and the crew that its designer chose. Without a choice the first of the crew drives, and the next ones are at the gun.</summary>
+    /// <summary>What a gunner aims through: it makes all guns of its vehicle hit better, and does nothing for spotting.</summary>
+    public static bool IsSight(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.Equipment && part.PlaceErrorShare < 1;
+
+    /// <summary>A gun as a unit with these parts aims it. Of its own sights and those of the vehicle the better ones count.</summary>
+    public static GroundComponentBlueprint Aimed(GroundComponentBlueprint gun, IEnumerable<GroundComponentBlueprint> parts)
+    {
+        double share = parts.Where(IsSight).Select(p => p.PlaceErrorShare).Append(1).Min();
+        if (share >= gun.PlaceErrorShare)
+            return gun;
+        gun = gun.Copy();
+        gun.PlaceErrorShare = share;
+        return gun;
+    }
+
+    /// <summary>Which of the parts are on the mount: the guns with their sight, and the crew that its designer chose. Without a choice the first of the crew drives, and the next ones are at the gun.</summary>
     public static HashSet<int> PartsOn(GroundGunMount mount, IReadOnlyList<GroundComponentBlueprint> parts)
     {
         var numbers = GroundCustomHull.Numbers(parts);
@@ -39,7 +53,7 @@ internal static class GroundGunMounts
             crew.Clear();
         else
             crew = crew.Skip(parts.Any(p => p.Kind == GroundComponentKind.Engine) ? 1 : 0).Take(MostAtTheGun).ToList();
-        return guns.Concat(crew).ToHashSet();
+        return guns.Concat(crew).Concat(Enumerable.Range(0, parts.Count).Where(i => IsSight(parts[i]))).ToHashSet();
     }
 
     /// <summary>

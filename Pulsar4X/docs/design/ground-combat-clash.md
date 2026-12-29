@@ -96,12 +96,92 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
   `SpottedShare` of its components: less than 1 for a low hull, more for a tall one. So the anti-tank gun is at 1.5, the light scout tank
   1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
 - **the sight of who looks.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25, scout optics 1.7, a forward observer
-  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts.
-- 0.5 for standing still, 2.5 for having fired, and less in cover;
+  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts. On a vehicle they are [for its commander](#aim-and-sights).
+- 0.5 for standing still, 2.5 for having fired within the last beat (`FiringSpotShare`; 1.6 with a [suppressor](#given-away-by-fire)), and less in cover;
 - what [smoke](#smoke-and-sight) on the way leaves of it.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
 A vehicle on the move may look only ahead, by [how many crew it has](#crew).
+
+### Given away by fire
+
+A group that fires aimed shots may be spotted at once by those it fires at, without waiting for the next look (`Clash.FireReveal`, `GroundFireReveal`, `ClashState.GiveAway`). The chance for a beat at
+the full rate of fire is
+
+    min(MostChance, Chance x (mm / ReferenceMm)^ChancePower) x exp(-distance / (FallsOffM x (mm / ReferenceMm)^FallsOffPower)) x FireSeenShare
+
+| Chance in a beat, % (in brackets: in one minute of it) | 100 m | 300 m | 600 m | 1000 m | 2000 m |
+|---|---|---|---|---|---|
+| Rifle, 5.56 mm | 36 (9) | 28 (6) | 19 (4) | 12 (2) | 3 (1) |
+| The same with a suppressor | 14 (3) | 11 (2) | 8 (2) | 5 (1) | 1 (0) |
+| Machine gun, 7.62 mm | 40 (10) | 32 (8) | 23 (5) | 15 (3) | 5 (1) |
+| 20 mm | 56 (15) | 49 (13) | 40 (10) | 31 (7) | 16 (3) |
+| Tank gun, 75 mm | 86 (33) | 80 (28) | 73 (23) | 63 (18) | 45 (11) |
+| Tank gun, 105 mm | 92 (40) | 87 (34) | 80 (27) | 71 (22) | 53 (14) |
+| Laser rifle, 100 kJ | 32 (7) | 24 (5) | 15 (3) | 8 (2) | 2 (0) |
+| Laser cannon, 12 MJ | 56 (15) | 49 (13) | 40 (10) | 31 (7) | 16 (3) |
+| Railgun, 60 mm | 80 (28) | 74 (24) | 66 (20) | 57 (15) | 39 (9) |
+
+- **One roll for each group and beat.** The rounds fired add up against that roll, so it does not matter how many volleys or [steps](#steps-of-a-beat) they come in: 600 ambushes with an anti-tank gun gave
+  62 % in one step (63 % by the rule) and 61 % in five (60 %). Who fires at half the rate gives itself away less. Of several kinds of gun the one that shows most counts, and how many guns the group has does not.
+- **Those fired at must be able to see it**: they look that way, no hill is between, and smoke lets some of it through. The cover of the shooter does not count. The whole side then knows of it, and it
+  stays spotted by the usual rule, as long as somebody sees it.
+- **Lobbed shells give nobody away**, nor does what aircraft and fights inside do.
+- **The usual look goes on as before**, with its 2.5 for having fired: the roll is for the moment of the shot, the look for the search after it.
+- **What counts as calibre:** the bore; for a railgun the distance between its rails; for a missile its diameter. A laser has no bang and next to no flash: 4 mm at 100 kJ, more by the cube root of its energy (`LaserMm`, `LaserKJ`).
+- **A suppressor** (`FireSeenShare` 0.4) leaves two fifths of the chance, and of what firing adds to the next look: 1.6 instead of 2.5. [What it costs](ground-kit-templates.md#small-arms).
+- Data without `FireReveal` fight as before. Old saves get it when they are loaded.
+
+What it does, 30 December 2026, the same build without and with the rule (200 seeds each; 100 even battles). "Unseen" is how long the groups of the attacker and the defender, added up, fire in beats that begin and end without
+the other side seeing them:
+
+| | Without | With | With, and all rifles suppressed |
+|---|---|---|---|
+| Frontal: objective taken; out of action | 0.0 %; 11.2 and 1.6 | 1.0 %; 10.9 and 1.7 | 1.0 %; 11.9 and 1.8 |
+| Its first defender spotted; unseen | 7.6 min; 100 and 198 min | 6.3 min; 86 and 157 min | 6.3 min; 104 and 223 min |
+| Pin and flank: objective taken; out of action | 37.0 %; 9.5 and 6.3 | 32.5 %; 9.7 and 6.0 | 37.0 %; 9.4 and 6.5 |
+| Its first defender spotted; unseen | 13.2 min; 58 and 150 min | 12.3 min; 43 and 115 min | 12.3 min; 51 and 178 min |
+| Two armies that meet: out of action | 10.7 and 11.4 | 10.6 and 11.3 | 10.8 and 11.6 |
+| First Red group spotted; unseen | 40.8 min; 78 and 75 min | 40.8 min; 59 and 59 min | 40.8 min; 67 and 66 min |
+| Firing lasts, in the three | 233, 226, 161 min | 232, 226, 163 min | 234, 226, 165 min |
+| Even battles: clashes, won by Red and Blue, out in all | 3.57, 54 and 43, 34.8 | 3.51, 54 and 45, 34.1 | 3.45, 58 and 40, 34.7 |
+
+On 800 other seeds pin and flank takes the objective in 30.9 % instead of 33.9 %, and C2 is 13.6 points against at most 15.1 (without: 14.6 against 16.4). On seeds 1 to 200 alone C2 is over its limit,
+17.5 against 15.8, so C1 and C2 now go by 1000 seeds.
+
+A landing that was sunk by tanks it never saw (a save of Jon's, 200 re-rolls):
+
+| | Without | With |
+|---|---|---|
+| Some of the guard ever spotted | 181 | 200 |
+| In or before the beat of the first hit | 95 | 199 |
+| Groups of the guard spotted; the first after | 4.0; 5.0 min | 5.5; 3.4 min |
+| The landing side fires back | 67 | 67 |
+| The landing fails; lost of 67 | 200; 65.2 | 200; 65.2 |
+
+## Aim and sights
+
+A round hits by the spread of its gun and by how far wrong the shooter is about where the target is (`ClashState.HitChance`). About people that error is `PersonPlaceErrorM` (5 m) from
+`PersonPlaceErrorFullAtM` (1000 m) on. Nearer it shrinks evenly with the distance, down to `PersonPlaceErrorLeastM` (3.5 m, so from 700 m in). About vehicles it is 0.5 m at any distance.
+The bursts of shells do not depend on it. Lower least errors were tried: with 2.5 m the median of test C3 is 20 % out and C2 fails as well.
+
+Vehicles and vessels have two kinds of optics:
+
+- **For the gunner: `gun-sight`**, on the gun mount. It halves the error (`PlaceErrorShare` 0.5) for all guns of the vehicle, about people and vehicles, but only from a halt. Of a gun's own
+  share and that of the sight the better one counts. It does nothing for spotting. Without one a vehicle aims as with plain sights.
+- **For the commander: periscope and scout optics.** They do nothing for aiming. A [commander](#crew) gets all of them, and 15 % on top. Without one, or once the commander is lost, they do half of
+  what they add to plain eyes (`OpticsShareWithoutCommander`). A commander without optics has plain eyes and the 15 %.
+
+Per round at riflemen who lie still in the open, 200 clashes each (three vehicles with a 20 mm gun each; armour-piercing and fragmentation), 30 December 2026:
+
+| | Before | Now | Now, with a gunner's sight |
+|---|---|---|---|
+| Rifle, 30 m | 0.116 % | 0.247 % | |
+| Rifle, 300 m | 0.069 % | 0.096 % | |
+| 20 mm vehicle gun, 300 m | 0.195 % | 0.291 % | 0.775 % |
+| 20 mm vehicle gun, 1600 m | 0.163 % | 0.163 % | 0.215 % |
+
+Checked by `GroundAimTests`.
 
 ## Crew
 
@@ -522,7 +602,8 @@ kit designer alike:
 
 In a room the walls add to the blast: see [shells inside](ground-combat-interiors.md#shells-that-burst-inside).
 
-Nine tanks on four rifle sections for half an hour: with solid shot 0.18 people out in the open and 0.05 dug in to level 2, with shells 1.09 and 0.31.
+Nine tanks on four rifle sections for half an hour: with solid shot 0.50 people out in the open and 0.31 dug in to level 2, with shells 1.29 and 0.75
+(0.18 and 0.05, and 1.09 and 0.31, before the tank had a [gunner's sight](#aim-and-sights)).
 
 ## Medics and mechanics
 
@@ -591,6 +672,18 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 | 95.0 %, 6.9 and 7.1 | 82.5 %, 7.3 and 7.0 |
 | Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 | 61.5 %, 6.0 and 6.1 | 65.5 %, 6.7 and 7.3 |
 | Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 | 5.83, 43 and 51, 25.3 | 4.63, 57 and 42, 24.3 |
+
+With the [aim by distance and the sights](#aim-and-sights), 30 December 2026, just before and after. After, the stock vehicles have sights and commanders:
+
+| | Before | After |
+|---|---|---|
+| Frontal: objective taken, out of action | 1.0 %, 8.9 and 1.5 | 0.0 %, 11.2 and 1.6 |
+| Pin and flank | 41.0 %, 6.4 and 5.5 | 37.0 %, 9.5 and 6.3 |
+| Frontal, two to one | 85.5 %, 7.6 and 7.4 | 90.5 %, 9.5 and 14.3 |
+| Two armies that meet | 60.0 %, 7.0 and 6.6 | 59.5 %, 10.7 and 11.4 |
+| Even battles: clashes, won by Red and Blue, out in all | 4.36, 48 and 52, 24.0 | 3.57, 54 and 43, 34.8 |
+
+C3 is then 14.0 % in the median, and C2 16.5 points against at most 18.5 (seeds 1 to 200; 14.0 %, and 14.6 against 16.4, on 800 others).
 
 How long groups that fight are in each phase of the drill, in per cent (the rest of the time they are not in contact):
 

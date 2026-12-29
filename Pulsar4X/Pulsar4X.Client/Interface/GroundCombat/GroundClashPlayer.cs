@@ -36,7 +36,7 @@ public sealed class GroundClashPlayer
     /// <summary>The side whose eyes the clash is seen with: of the other, only what this one had spotted. Null shows all units.</summary>
     public int? SeenBy { get; set; }
 
-    /// <summary>By frame and group, the last frame up to then in which the enemy knew where the group was, or -1.</summary>
+    /// <summary>By frame and group, the last frame up to then in which the enemy knew where the group was, or found it in the beat before, or -1.</summary>
     readonly int[][] _lastSpotted;
 
     public GroundClashPlayer(GroundClashView clash)
@@ -44,7 +44,7 @@ public sealed class GroundClashPlayer
         Clash = clash;
         _lastSpotted = new int[clash.Frames.Count][];
         for (int frame = 0; frame < _lastSpotted.Length; frame++)
-            _lastSpotted[frame] = clash.Frames[frame].Select((g, i) => g.Spotted ? frame : frame > 0 ? _lastSpotted[frame - 1][i] : -1).ToArray();
+            _lastSpotted[frame] = clash.Frames[frame].Select((g, i) => g.Spotted || g.FoundAt != null ? frame : frame > 0 ? _lastSpotted[frame - 1][i] : -1).ToArray();
     }
 
     /// <summary>The beat whose fire and events are shown.</summary>
@@ -98,26 +98,33 @@ public sealed class GroundClashPlayer
     public int Passengers(int group) => IsEnemy(group) ? 0 : Clash.Frames[(int)Math.Ceiling(At)][group].Passengers;
 
     /// <summary>
-    /// The frame a group is shown as in a beat: the beat's first, or for an enemy out of sight the one it was last seen in. Null for an
-    /// enemy that had not been seen yet. One spotted during the beat is seen from its start, or it would be fired at before it is there.
+    /// The frame a group is shown as under the playhead: the beat's first, or for an enemy out of sight the one it was last seen in. Null for an
+    /// enemy that had not been seen yet. One spotted during the beat is seen from its start, or it would be fired at before it is there, but one that
+    /// its own fire gives away only from then on.
     /// </summary>
-    int? KnownFrame(int group, int frame)
+    (int Frame, bool InSight)? Known(int group)
     {
-        if (!IsEnemy(group))
-            return frame;
-        int seen = _lastSpotted[Math.Min(frame + 1, Clash.Beats)][group];
-        return seen < 0 ? null : Math.Min(seen, frame);
+        int frame = (int)At;
+        if (!IsEnemy(group) || !Hidden(group, frame))
+            return (frame, true);
+        int seen = _lastSpotted[frame][group];
+        return seen < 0 ? null : (seen, false);
     }
 
+    /// <summary>An enemy that nobody sees in a beat, or not yet where the playhead is in it.</summary>
+    public bool Hidden(int group, int beat)
+        => IsEnemy(group) && !Clash.Frames[beat][group].Spotted
+            && (beat >= Clash.Beats || Clash.Frames[beat + 1][group] is var next && (next.FoundAt is { } found ? At - beat < found : !next.Spotted));
+
     /// <summary>The state of a group at the last whole beat, or when it was last seen; null when it had not been seen yet.</summary>
-    public GroundGroupFrame? State(int group) => KnownFrame(group, (int)At) is { } frame ? Clash.Frames[frame][group] : null;
+    public GroundGroupFrame? State(int group) => Known(group) is { } known ? Clash.Frames[known.Frame][group] : null;
 
     /// <summary>Whether a group goes forwards or back in the beat under the playhead, or did when it was last seen.</summary>
     public GroundMotion Motion(int group)
     {
         int frame = (int)At;
-        return KnownFrame(group, frame) is not { } known ? GroundMotion.None
-            : Clash.Frames[known < frame ? known : Math.Min(frame + 1, Clash.Beats)][group].Motion;
+        return Known(group) is not { } known ? GroundMotion.None
+            : Clash.Frames[known.InSight ? Math.Min(frame + 1, Clash.Beats) : known.Frame][group].Motion;
     }
 
     /// <summary>
@@ -154,12 +161,12 @@ public sealed class GroundClashPlayer
         var next = Clash.Frames[Math.Min(frame + 1, Clash.Beats)];
         for (int i = 0; i < now.Count; i++)
         {
-            if (KnownFrame(i, frame) is not { } known)
+            if (Known(i) is not { } known)
                 continue;
             GroundGroupFrame a = now[i], b = next[i];
-            if (known < frame)
+            if (!known.InSight)
             {
-                var last = Clash.Frames[known][i];
+                var last = Clash.Frames[known.Frame][i];
                 if (last.OnMap)
                     shown.Add(new ShownGroup(i, last, last.XM, last.YM, last.FacingDeg, 0.4f, true));
             }
@@ -227,8 +234,8 @@ public sealed class GroundClashPlayer
         return bands;
     }
 
-    /// <summary>An enemy that is out of sight in a beat.</summary>
-    public bool Unseen(int group, int beat) => IsEnemy(group) && !Clash.Frames[beat][group].Spotted && !Clash.Frames[beat + 1][group].Spotted;
+    /// <summary>An enemy that is out of sight in a beat, all of it.</summary>
+    public bool Unseen(int group, int beat) => IsEnemy(group) && !Clash.Frames[beat][group].Spotted && !Clash.Frames[beat + 1][group].Spotted && Clash.Frames[beat + 1][group].FoundAt == null;
 
     /// <summary>What the log says in a line, or null when the side that looks on knows nothing of it.</summary>
     public string? LineText(GroundLogLine line)

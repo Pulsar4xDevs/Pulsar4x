@@ -14,7 +14,7 @@ namespace Pulsar4X.GroundCombat;
 /// <item>The hull is a row of compartments on a floor at height 0: with the engine at the back, driver, fighting compartment, cargo and engine from
 /// front to back; with it in front, engine, driver, fighting compartment and cargo. Each is as short as its parts allow.</item>
 /// <item>In a turret the gun stands on the deck in the middle, with the machine gun and the crew of the mount beside it, sunk a little into the
-/// hull. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
+/// hull, and the sight on top of it. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
 /// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
 /// under them, rotors and beating wings on top with the stores under the belly, thrusters under both sides with the stores inside, and pods with fans beside it.</item>
@@ -115,6 +115,10 @@ internal sealed class GroundHullLayout
             layout.Vessel();
         else
             layout.Vehicle();
+        // A sight goes with a gun that the player moved.
+        if (Enumerable.Range(0, parts.Count).Where(i => parts[i].Kind == GroundComponentKind.Gun).OrderBy(i => parts[i].Secondary).Select(i => (int?)i).FirstOrDefault() is { } gun && put[gun] is { } moved)
+            foreach (int i in layout.Those(GroundGunMounts.IsSight))
+                layout._at[i] += moved - layout._at[gun];
         var at = layout._at.Select((p, i) => put[i] ?? new Vec3d(Math.Round(p.X, 3), Math.Round(p.Y, 3), Math.Round(p.Z, 3))).ToList();
         // The player's first: the others make room for them, in their order.
         var settled = Enumerable.Range(0, parts.Count).Where(i => put[i] != null).Select(i => Box.At(at[i], parts[i])).ToList();
@@ -202,7 +206,9 @@ internal sealed class GroundHullLayout
         var crew = Those(p => p.Kind == GroundComponentKind.Crew);
         var engines = Those(IsOfEngineRoom);
         var ammunition = Those(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0);
-        var rest = Enumerable.Range(0, _parts.Count).Except(gear).Except(guns).Except(crew).Except(engines).Except(ammunition).ToList();
+        // On the main gun, wherever that comes to stand.
+        var sights = guns.Count > 0 ? Those(GroundGunMounts.IsSight) : new();
+        var rest = Enumerable.Range(0, _parts.Count).Except(gear).Except(guns).Except(crew).Except(engines).Except(ammunition).Except(sights).ToList();
         var small = rest.Where(i => IsSmall(_parts[i])).ToList();
         var cargo = rest.Except(small).ToList();
         bool front = _spec.Engine == GroundEnginePlace.Front || _spec.Engine == GroundEnginePlace.Auto && cargo.Count > 0;
@@ -252,6 +258,8 @@ internal sealed class GroundHullLayout
         var row = new List<(List<int>, double)> { (forward, Pack(forward, _height)), (fighting, fightingM), (behindThem, Pack(behindThem, _height)), (cargo, Pack(cargo, _height)) };
         row.Insert(front ? 0 : row.Count, engineRoom);
         double length = InARow(row);
+        foreach (int i in sights)
+            _at[i] = _at[guns[0]] + new Vec3d((Long(i) - Long(guns[0])) / 2, 0, (High(guns[0]) + High(i)) / 2 + Gap);
         // Who reaches up to the gun is beside its barrel, not under it.
         if (turret)
             foreach (int i in forward.Where(i => _parts[i].Kind == GroundComponentKind.Crew && High(i) > _height))
