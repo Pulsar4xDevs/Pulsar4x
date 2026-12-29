@@ -46,7 +46,7 @@
     "Payload": {
       "UniqueID": "tech-luxury-craft",
       "Name": "Luxury Craft",
-      "Description": "How many kinds of luxury goods can be combined. Level 1 opens Fine Luxuries; level 2 opens Rare Luxuries. Needs Industrial Base.",
+      "Description": "How many kinds of luxury goods can be combined. Level 1 opens Artisan Luxuries; level 2 opens Exquisite Luxuries. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 2,
       "DataFormula": "1",

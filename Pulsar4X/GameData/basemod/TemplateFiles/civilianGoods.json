@@ -132,7 +132,7 @@
     "Payload": {
       "UniqueID": "premium-goods",
       "Name": "Premium Goods",
-      "Description": "Tier 3 consumer goods: Quality Goods and Control Units in equal parts. Up to +4.4 satisfaction.",
+      "Description": "Tier 3 consumer goods: Quality Goods and Zero-G Alloy in equal parts. Up to +4.4 satisfaction.",
       "CivilianTier": {
         "Need": "consumer-goods",
         "Tier": 3,
@@ -143,9 +143,9 @@
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
         "quality-goods": 25,
-        "control-unit": 25
+        "zero-g-alloy": 25
       },
-      "IndustryPointCosts": 50,
+      "IndustryPointCosts": 100,
       "EnergyCost": 500,
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
@@ -156,7 +156,7 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "fine-luxuries",
-      "Name": "Fine Luxuries",
+      "Name": "Artisan Luxuries",
       "Description": "Tier 2 luxury goods: Luxury Goods and Titanium in equal parts. Up to +2.5 satisfaction.",
       "CivilianTier": {
         "Need": "luxury-goods",
@@ -181,8 +181,8 @@
     "Type": "ProcessedMaterial",
     "Payload": {
       "UniqueID": "rare-luxuries",
-      "Name": "Rare Luxuries",
-      "Description": "Tier 3 luxury goods: Fine Luxuries and Precision Assemblies in equal parts. Up to +4.4 satisfaction.",
+      "Name": "Exquisite Luxuries",
+      "Description": "Tier 3 luxury goods: Artisan Luxuries and Zero-G Crystal in equal parts. Up to +4.4 satisfaction.",
       "CivilianTier": {
         "Need": "luxury-goods",
         "Tier": 3,
@@ -193,7 +193,7 @@
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
         "fine-luxuries": 10,
-        "precision-assembly": 10
+        "zero-g-crystal": 10
       },
       "IndustryPointCosts": 120,
       "EnergyCost": 1200,

@@ -29,15 +29,17 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 | Prepared Meals | food 2 | 500 Food + 500 Cultured Protein | 1,000 | 5 | 500 |
 | Gourmet Cuisine | food 3 | 500 Prepared Meals + 500 Fresh Produce | 1,000 | 5 | 500 |
 | Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 | 25 | 200 |
-| Premium Goods | consumer 3 | 25 Quality Goods + 25 Control Units | 50 | 50 | 500 |
-| Fine Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 120 | 1000 |
-| Rare Luxuries | luxury 3 | 10 Fine Luxuries + 10 Precision Assemblies | 20 | 120 | 1200 |
+| Premium Goods | consumer 3 | 25 Quality Goods + 25 Zero-G Alloy | 50 | 100 | 500 |
+| Artisan Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 120 | 1000 |
+| Exquisite Luxuries | luxury 3 | 10 Artisan Luxuries + 10 Zero-G Crystal | 20 | 120 | 1200 |
 | Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 | 50 | 270 |
 | Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 100 | 500 |
 
 Food has no second edible good today, so we add two companion foods. They count as tier 1 food. We make them from plain Food, kilogram for kilogram, so every kilogram of tiered food traces back to the farms and the whole chain keeps the total food flat. The fertiliser in Fresh Produce adds no edible mass. Consumer and luxury goods combine with existing materials that every start already has, so their batches keep the mass but add to the stock of that category.
 
 A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard factory has 100 manufacturing points a day), so food batches are large and cheap: 5 points per 1,000 kg.
+
+The top consumer and luxury tiers take zero-G goods. Their techs do not open those: the player also researches Orbital Industry (4,000 RP, after Industrial Base) for Zero-G Alloy and the Zero-G Module, and Zero-G Crystal Growth (3,000 RP, after Orbital Industry) for Zero-G Crystal. Both goods are made on a zero-G line in orbit.
 
 ### Cost per kilogram
 
@@ -50,10 +52,10 @@ Each tier costs more per kilogram than the one below, counting the inputs' own c
 | Gourmet Cuisine | 1.036 | 2.9 |
 | Consumer Goods | 2.7 | 12.6 |
 | Quality Goods | 4.2 | 19.3 |
-| Premium Goods | 5.3 | 25.5 |
+| Premium Goods | 5.1 | 32.3 |
 | Luxury Goods | 7.0 | 62.0 |
-| Fine Luxuries | 9.5 | 81.8 |
-| Rare Luxuries | 12.1 | 106.9 |
+| Artisan Luxuries | 9.5 | 81.8 |
+| Exquisite Luxuries | 12.8 | 121.3 |
 | Medical Supplies | 6.3 | 30.3 |
 | Advanced Medical Supplies | 7.8 | 34.5 |
 | Regenerative Medicine | 10.3 | 48.3 |
@@ -82,7 +84,7 @@ Tiers sit beside the food variety bonus. Variety rewards where plain food comes 
 |---|---|---|---|---|
 | Food Processing | Agronomy 1 | 2 | 1,000 / 2,000 | Cultured Protein and Prepared Meals; Fresh Produce and Gourmet Cuisine |
 | Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods |
-| Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Fine Luxuries; Rare Luxuries |
+| Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Artisan Luxuries; Exquisite Luxuries |
 | Diagnostic Medicine | Life Sciences 1 | 1 | 1,500 | Advanced Medical Supplies, Regenerative Therapy |
 | Regenerative Therapy | Diagnostic Medicine 1 | 1 | 3,000 | Regenerative Medicine |
 

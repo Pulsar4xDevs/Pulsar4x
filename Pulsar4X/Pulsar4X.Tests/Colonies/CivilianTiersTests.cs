@@ -45,6 +45,8 @@ public class CivilianTiersTests
         data.IncrementTechLevel("tech-industry-basics");
         data.IncrementTechLevel("tech-life-sciences");
         data.IncrementTechLevel("tech-agronomy");
+        data.IncrementTechLevel("tech-orbital-industry");
+        data.IncrementTechLevel("tech-zero-g-crystals");
         foreach (var id in Techs)
         {
             Assert.That(data.Techs.ContainsKey(id), Is.True, id + " is open");
