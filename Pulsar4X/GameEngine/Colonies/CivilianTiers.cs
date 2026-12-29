@@ -134,6 +134,37 @@ namespace Pulsar4X.Colonies
         /// <summary>True for a tiered food.</summary>
         public static bool IsFood(ICargoable? cargo) => cargo is ProcessedMaterial { CivilianTier.Need: ColonyNeeds.FoodId };
 
+        /// <summary>The share of the ingredients a kind of food needs to count toward a tier's mix.</summary>
+        public const double KindShare = 0.10;
+
+        /// <summary>
+        /// Why a food tier cannot be made here now: its ingredients hold too few kinds of food. Empty when it can. A job's
+        /// inputs already taken count with what it still needs from the store.
+        /// </summary>
+        public static string MixBlock(Entity colony, IConstructableDesign? design, IndustryJob? job = null)
+        {
+            if (design is not ProcessedMaterial { CivilianTier: { Need: ColonyNeeds.FoodId, Kinds: > 0 } spec } food || !Owner(colony, out var known, out var storage))
+                return "";
+            var mix = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (job?.InputBlend is { Count: > 0 } taken)
+                Gather(mix, taken, job.InputBlendKg);
+            IDictionary<string, long> need = job?.ResourcesRequiredRemaining ?? food.ResourceCosts;
+            foreach (var (id, kg) in need)
+            {
+                if (kg <= 0 || known.GetAny(id) is not { } input || !Blends.IsBlended(input))
+                    continue;
+                if (storage.GetUnitsStored(input, false) <= 0)
+                    return ""; // short of the input itself, which the job already says
+                Gather(mix, Blends.Of(storage, input), kg);
+            }
+            var kinds = FoodBlend.KindShares(mix);
+            int have = kinds.Values.Count(s => s >= KindShare - 1e-9);
+            if (have >= spec.Kinds)
+                return "";
+            string now = string.Join(", ", kinds.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value * 100:0}%"));
+            return $"Needs {spec.Kinds} kinds of food at {KindShare * 100:0}% each (now {now})";
+        }
+
         /// <summary>Before a food job takes its inputs: each blended input's mix and what the job still needs of it.</summary>
         internal static List<(string Id, Dictionary<string, double> Mix, long Before)>? BeforeTake(Entity colony, CargoStorageDB storage,
             IConstructableDesign design, IDictionary<string, long> remaining)

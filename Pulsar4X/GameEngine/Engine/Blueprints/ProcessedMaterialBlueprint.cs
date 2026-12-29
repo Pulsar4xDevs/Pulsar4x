@@ -115,6 +115,8 @@ namespace Pulsar4X.Blueprints
         public int Tier { get; set; } = 1;
         /// <summary>Happiness multiplier on the need's 10 satisfaction points: 1.25 gives +2.5.</summary>
         public double Multiplier { get; set; } = 1;
+        /// <summary>Food only: how many kinds of food its ingredients must hold before it is made. 0 for none.</summary>
+        public int Kinds { get; set; }
     }
 
     /// <summary>How a blended good keeps its share map.</summary>

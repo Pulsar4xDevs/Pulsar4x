@@ -24,8 +24,8 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 
 | Good | Tier | Inputs | Output | Points | kWh |
 |---|---|---|---|---|---|
-| Prepared Meals | food 2 | 1,000 Food | 1,000 | 5 | 500 |
-| Banquet Cuisine | food 3 | 500 Prepared Meals + 500 Food | 1,000 | 5 | 500 |
+| Prepared Meals | food 2 | 1,000 Food (two kinds) | 1,000 | 5 | 500 |
+| Banquet Cuisine | food 3 | 500 Prepared Meals + 500 Food (three kinds) | 1,000 | 5 | 500 |
 | Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 | 25 | 200 |
 | Premium Goods | consumer 3 | 25 Quality Goods + 25 Zero-G Alloy | 50 | 100 | 500 |
 | Artisan Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 120 | 1000 |
@@ -57,6 +57,15 @@ All farms share the colony's food cap, which counts every tier of food. Research
 ### Food Works
 
 Combining food needs a Food Works, a site-built facility with its own `food-processing` line: 100 points a day at the standard size, enough for 20,000 kg of combined food a day. Factories cannot make combined food. Researching Food Processing gives the player a stock design.
+
+### The food mix
+
+A kind of food counts toward a tier when it makes up at least 10 % of the ingredients, whatever its origin.
+
+- Prepared Meals needs two kinds in the Food pile.
+- Banquet Cuisine needs three kinds across its Prepared Meals and Food together.
+
+A queued job whose mix falls short waits in the queue and takes no food. The jobs behind it on the line carry on, and it resumes by itself once the mix is right. The player sees why on the job in the production panel, for example "Needs 2 kinds of food at 10% each (now Crops 95%, Fish 5%)", and on the recipe before queueing it.
 
 ### Cost per kilogram
 
@@ -109,7 +118,7 @@ A large colony tires of one food. The penalty is -5 x size x dullness. Size grow
 
 ### Worked example
 
-A colony of 100,000 people eats only Prepared Meals made from its own Field Crops and Fish, two balanced types.
+A colony of 100,000 people eats only Prepared Meals made from its own Crops and Fish, two balanced types.
 
 - Food quality: +2.5
 - Food variety: 6 x (1 - exp(-1 / 1.5)) = +2.9
@@ -148,6 +157,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 - Three tiers per category, counting the existing good as tier 1.
 - Every farm grows Food and records its kind in the blend.
 - The Farm and the Hydroponics Hall keep their old output and power.
+- A kind of food counts toward a tier's mix from 10 %. A job short of kinds waits and resumes by itself.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
 - Days of stock and the farms' food cap count every tier of food.
 - The player queues each tier by hand, or with a stock rule's Make target.

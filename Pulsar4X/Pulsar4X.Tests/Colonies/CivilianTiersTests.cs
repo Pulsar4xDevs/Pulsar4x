@@ -72,6 +72,8 @@ public class CivilianTiersTests
         if (have > units) _storage.RemoveCargoByUnit(Good(id), have - units);
         else if (units > have) _storage.AddCargoByUnit(Good(id), units - have);
     }
+    void Mix(string id, params (string Tag, double Share)[] mix) => Blends.Set(_storage, Good(id), mix.ToDictionary(m => m.Tag, m => m.Share));
+    ProductionLineView LineView(string lineId) => new GameProjector(_game).ProjectEntity(_earth, _info.OwningEntity!.Id).GetView<IndustryView>()!.ProductionLines.First(l => l.Id == lineId);
     ColonyNeedsDB Db => _earth.TryGetDataBlob<ColonyNeedsDB>(out var db) ? db : throw new KeyNotFoundException(nameof(ColonyNeedsDB));
     void RunDays(int days)
     {
@@ -218,6 +220,9 @@ public class CivilianTiersTests
             foreach (var (input, amount) in good.ResourceCosts)
                 if (Stock(input) < amount)
                     SetStock(input, amount);
+            if (line == works)
+                foreach (var input in good.ResourceCosts.Keys)
+                    Mix(input, ("Crops from A", 1), ("Fish from A", 1), ("Greens from A", 1));
             long before = Stock(good.UniqueID);
             var job = new IndustryJob(_info, good.UniqueID);
             job.InitialiseJob(1, false);
@@ -328,8 +333,13 @@ public class CivilianTiersTests
             l.Jobs.Clear();
         var works = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey("food-processing"));
         var translator = new CommandTranslator(_game);
+        var grown = new Dictionary<string, double>(Blends.Of(_storage, Good(ColonyNeeds.FoodId)));
+        Mix(ColonyNeeds.FoodId, (Blends.StapleRations, 1));
+        Assert.That(LineView(works.Key).Constructibles.Single(c => c.DesignId == "prepared-meals").WaitReason, Does.StartWith("Needs 2 kinds of food"));
+        Blends.Set(_storage, Good(ColonyNeeds.FoodId), grown);
         foreach (var id in new[] { "prepared-meals", "banquet-cuisine" })
         {
+            Assert.That(LineView(works.Key).Constructibles.Single(c => c.DesignId == id).WaitReason, Is.Empty, id);
             var result = translator.Translate(_info.OwningEntity!, _earth, new QueueIndustryJobCommand(_earth.Id, works.Key, id, 2, false, false));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
             for (int day = 0; day < 10 && Stock(id) == 0; day++)
@@ -345,6 +355,42 @@ public class CivilianTiersTests
         var labels = ColonyNeeds.Breakdown(_earth, Db).Select(p => p.Label).ToList();
         Assert.That(labels, Does.Contain("Food quality"));
         Assert.That(labels, Does.Contain("Food variety"));
+    }
+
+    [Test]
+    public void AFoodJob_WaitsForItsMix_AndSaysWhy()
+    {
+        ResearchAll();
+        var industry = _earth.Blob<IndustryAbilityDB>();
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+        Install("food-works");
+        var (lineId, works) = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey("food-processing"));
+        SetStock(ColonyNeeds.FoodId, 5000);
+        Mix(ColonyNeeds.FoodId, (Blends.StapleRations, 0.5), ("Crops from A", 0.45), ("Fish from A", 0.05));
+        var job = new IndustryJob(_info, "prepared-meals");
+        job.InitialiseJob(2, false);
+        works.Jobs.Add(job);
+        Assert.That(LineView(lineId).Jobs.Single().WaitReason, Is.EqualTo("Needs 2 kinds of food at 10% each (now Crops 95%, Fish 5%)"), "shown before the next pass");
+        ColonyPowerProcessor.Recalc(_earth);
+        new IndustryProcessor().ProcessEntity(_earth, 0);
+        Assert.That(job.NumberCompleted, Is.Zero);
+        Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(5000), "a waiting job takes no food");
+        Assert.That(works.Jobs, Does.Contain(job));
+
+        Mix(ColonyNeeds.FoodId, (Blends.StapleRations, 0.9), ("Fish from A", 0.1));
+        for (int i = 0; i < 5 && job.NumberCompleted < 2; i++)
+        {
+            ColonyPowerProcessor.Recalc(_earth);
+            new IndustryProcessor().ProcessEntity(_earth, 0);
+        }
+        Assert.That(job.NumberCompleted, Is.EqualTo(2), "it carries on once the mix is right");
+
+        var banquet = _info.IndustryDesigns["banquet-cuisine"];
+        Assert.That(CivilianTiers.MixBlock(_earth, banquet), Does.StartWith("Needs 3 kinds of food"));
+        Mix(ColonyNeeds.FoodId, ("Greens from A", 1));
+        Mix("prepared-meals", ("Crops from A", 0.5), ("Fish from A", 0.5));
+        Assert.That(CivilianTiers.MixBlock(_earth, banquet), Is.Empty);
     }
 
     [Test]

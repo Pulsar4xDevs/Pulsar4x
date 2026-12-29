@@ -4,11 +4,12 @@
     "Payload": {
       "UniqueID": "prepared-meals",
       "Name": "Prepared Meals",
-      "Description": "Tier 2 food made from Food in a Food Works. Feeds people as Food does, with up to +2.5 satisfaction.",
+      "Description": "Tier 2 food made in a Food Works from Food that holds two kinds of food, each at least 10%. Feeds people as Food does, with up to +2.5 satisfaction.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 2,
-        "Multiplier": 1.25
+        "Multiplier": 1.25,
+        "Kinds": 2
       },
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
@@ -35,11 +36,12 @@
     "Payload": {
       "UniqueID": "banquet-cuisine",
       "Name": "Banquet Cuisine",
-      "Description": "Tier 3 food: Prepared Meals and Food in equal parts. Feeds people as Food does, with up to +4.4 satisfaction.",
+      "Description": "Tier 3 food: Prepared Meals and Food in equal parts, holding three kinds of food between them, each at least 10%. Feeds people as Food does, with up to +4.4 satisfaction.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 3,
-        "Multiplier": 1.4375
+        "Multiplier": 1.4375,
+        "Kinds": 3
       },
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,

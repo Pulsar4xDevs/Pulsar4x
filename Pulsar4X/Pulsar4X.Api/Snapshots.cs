@@ -3172,6 +3172,9 @@ public sealed record ConstructibleItemView(
     public double ZeroGPointsGain { get; init; }
     public double ZeroGScrapShare { get; init; } = 1;
 
+    /// <summary>Why a job for it would wait though its inputs are here, e.g. a food tier short of kinds of food. Empty otherwise.</summary>
+    public string WaitReason { get; init; } = "";
+
     /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
     public string AutoInstallReason { get; init; } = "";
 

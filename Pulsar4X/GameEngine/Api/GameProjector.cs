@@ -3520,7 +3520,9 @@ namespace Pulsar4X.Engine.Api
                     {
                         RemainingRequirements = requirements,
                         DesignId = job.Refit == null && job.Recycle == null ? job.ItemGuid : "",
-                        WaitReason = job.Refit == null && job.Recycle == null ? job.WaitReason ?? "" : "",
+                        WaitReason = job.Refit != null || job.Recycle != null ? ""
+                            : factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var made) && CivilianTiers.IsFood(made as ICargoable)
+                                ? CivilianTiers.MixBlock(entity, made, job) : job.WaitReason ?? "",
                         MissingInputs = ProjectMissingInputs(entity, industry, storage, factionInfo, job),
                         CrewRequired = factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var jobDesign) && jobDesign is ShipDesign jobShip
                             ? jobShip.CrewReq : 0,
@@ -3605,6 +3607,7 @@ namespace Pulsar4X.Engine.Api
                         ZeroG = Sectors.ZeroGOf(design) ?? "",
                         ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
                         ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
+                        WaitReason = CivilianTiers.MixBlock(entity, design),
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,

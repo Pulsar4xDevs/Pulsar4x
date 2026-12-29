@@ -307,6 +307,8 @@ namespace Pulsar4X.Client
                 return ObsoleteDesignUi.QueueRefusal;
             if (design.OverSlip)
                 return Gist(design.SlipReason); // the climb that sets it is on the yard
+            if (design.WaitReason.Length > 0)
+                return "The job will wait. " + design.WaitReason + ".";
             var missing = design.Costs.Where(c => c.Available < c.PerUnit).ToList();
             if (missing.Count == 0)
                 return design.Costs.Count == 0 ? "Needs no inputs." : "Everything for one is here.";
@@ -398,6 +400,8 @@ namespace Pulsar4X.Client
                     : cost.CanProduce ? "Make it here, bring it in, or buy it. The job waits for it, taking it as it arrives."
                     : "Nothing here can make it: bring it in or buy it. The job waits for it.", cost.ItemId, entityId);
             }
+            if (design.WaitReason.Length > 0)
+                Kit.Wrapped(design.WaitReason + ". The job will wait until the mix is right.", Kit.Warning, Kit.SmallPx, rightW);
             if (design.Automated)
                 Kit.Small(CrewRules.AutomatedState);
             else if (design.CrewRequired > 0)
