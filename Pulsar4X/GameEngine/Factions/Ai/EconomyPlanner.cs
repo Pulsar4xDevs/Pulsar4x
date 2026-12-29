@@ -130,7 +130,11 @@ namespace Pulsar4X.Factions.Ai
 
             // On Earth the Water Works keep the farms watered, so a short pantry there gets a farm whatever the water stock.
             double supplyDays = FactionMemory.FoodWaterDays(ctx, colony);
-            if (cs.FoodDays < supplyDays && (cs.Habitable || cs.WaterDays >= supplyDays))
+            // Farms stop at the colony's food cap. Where they feed the colony, a store near that cap is full however few days it holds.
+            double foodDays = supplyDays;
+            if (cs.FoodPerDay > 0 && ColonyNeeds.FarmPoints(colony) >= cs.FoodPerDay)
+                foodDays = Math.Min(supplyDays, ColonyNeeds.FoodCap(colony) / cs.FoodPerDay * FactionAiSettings.FoodCapShare);
+            if (cs.FoodDays < foodDays && (cs.Habitable || cs.WaterDays >= supplyDays))
             {
                 // A Hydroponics Hall grows half as much again as a farm its size; the farm is there for a colony that cannot run one.
                 if (FactionAiTools.DesignOfTemplate(info, "hydroponics") is { } hall)

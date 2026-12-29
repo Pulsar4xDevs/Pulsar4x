@@ -14,6 +14,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Factions.Ai;
 using Pulsar4X.Industry;
+using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Tests;
@@ -147,6 +148,76 @@ public class NpcLabsRemainingTests
         PlanEconomy(game, faction);
         Assert.That(Installs(colony), Is.Empty);
         Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue.Single().Instance, Is.SameAs(crate));
+    }
+
+    static FactionAiContext EconomyContext(Game game, Entity faction)
+    {
+        var info = faction.Blob<FactionInfoDB>();
+        var db = faction.Blob<FactionAiDB>();
+        var situation = FactionSituation.Build(game, faction, info, db, game.TimePulse.GameGlobalDateTime);
+        situation.RunwayWithoutLabs = FactionSituation.NoRunwayLimit;
+        situation.RunwayWithLabs = FactionSituation.NoRunwayLimit;
+        db.Builds.Clear();
+        db.Cooldowns.Clear();
+        foreach (var cs in situation.Colonies)
+        {
+            cs.MaxPopulation = 0; // no infrastructure ahead of the farm
+            cs.Colony.Blob<LocalConstructionDB>().BuildQueue.Clear();
+        }
+        db.Log.Clear();
+        return new FactionAiContext(game, faction, info, db, db.Profile, FactionAiDifficulty.Normal, situation, new Random(1))
+        {
+            Goal = FactionGoalType.Economy,
+            CommandsLeft = 50,
+        };
+    }
+
+    static bool WantsAFarm(FactionAiContext ctx)
+    {
+        new EconomyPlanner().Plan(ctx);
+        return ctx.Db.Log.Any(d => d.Reason.Contains("days of food"));
+    }
+
+    [TestCase(WarpTechStart)]
+    [TestCase(EarlyTech)]
+    public void TheEarthBlocs_StartWithFoodToSpare_AndDoNotChaseAFarm(string scenario)
+    {
+        var game = GameSetup.NewFromScenario("Data", scenario, 12345).Game;
+        FactionAi.Tick(game, game.TimePulse.GameGlobalDateTime);
+        foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
+        {
+            var faction = FactionAiTests.Faction(game, name);
+            var db = faction.Blob<FactionAiDB>();
+            Assert.That(db.Kind, Is.EqualTo(FactionAiProfileKind.BureaucraticBloc), name);
+            var colony = faction.Blob<FactionInfoDB>().Colonies.First();
+            double eat = ColonyNeeds.FoodPerDay(colony);
+            Assert.That(ColonyNeeds.Stock(colony, ColonyNeeds.FoodId) / eat, Is.GreaterThan(db.Profile.FoodWaterDays), name + " starts with a stockpile");
+            Assert.That(ColonyNeeds.FoodCap(colony) / eat, Is.GreaterThan(db.Profile.FoodWaterDays + 1), name + "'s farms keep it up");
+            Assert.That(colony.Blob<ColonyMarketPolicyDB>().Rows["food"].Min / eat, Is.GreaterThan(db.Profile.FoodWaterDays), name + " does not sell it");
+            Assert.That(ColonyNeeds.FarmPoints(colony), Is.GreaterThan(eat), name + "'s farms feed it");
+            Assert.That(WantsAFarm(EconomyContext(game, faction)), Is.False, name);
+        }
+    }
+
+    [Test]
+    public void AColonyItsFarmsFeed_WantsNoFarm_WhileItsStoreIsNearTheFarmsCap()
+    {
+        var game = FactionAiTests.NewGame(12345678);
+        var faction = FactionAiTests.Faction(game, "Americas Compact");
+        FactionAi.Attach(game, faction, FactionAiProfileKind.BureaucraticBloc);
+        var info = faction.Blob<FactionInfoDB>();
+        var colony = info.Colonies.First();
+        // The farms stop just above 30 days of eating, far below the bloc's 90.
+        StockRules.WriteAdminRule(colony, "food", null, 450_000, null, null);
+        var food = info.Data.CargoGoods.GetAny("food")!;
+        var storage = colony.Blob<CargoStorageDB>();
+        storage.RemoveCargoByUnit(food, storage.GetUnitsStored(food, false));
+        storage.AddCargoByUnit(food, ColonyNeeds.FoodCap(colony));
+        Assert.That(ColonyNeeds.DaysOfStock(colony, "food"), Is.LessThan(90));
+        Assert.That(WantsAFarm(EconomyContext(game, faction)), Is.False, "a full store");
+
+        storage.RemoveCargoByUnit(food, storage.GetUnitsStored(food, false) / 2);
+        Assert.That(WantsAFarm(EconomyContext(game, faction)), Is.True, "a store that is running down");
     }
 
     [TestCase(WarpTechStart)]

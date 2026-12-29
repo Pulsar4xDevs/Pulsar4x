@@ -39,6 +39,15 @@ We ran Warp Tech Start and Early Tech for 180 days (seed 12345, home system focu
 - **Companies lose money on trade.** After 180 days the three companies had 1.7 to 2.5 M of their 5 M left in Warp Tech Start and about 0.7 M in Early Tech. In Early Tech most of that went on hydrocarbons for the thermal plant. In Warp Tech Start the iron company kept buying food. We forced these charters, so there may have been no demand for their goods.
 - **Power holds.** Every NPC colony kept a positive power balance.
 
+## Food for the Earth blocs
+
+Jon asked on 30 Dec 2026 that the blocs start with enough food in stock and enough farms to keep it up.
+
+- **Why they were short.** Each bloc has a million people eating 500 t of food a day and started with 15,000 t, 30 days, against the 90 days the bloc's brain wants. Americas Compact's farms also stopped at about 31 days, because its food Make was sized from the 6 t a day it sells. Sino-Pacific Coalition and Euro Consortium had room to grow 180 days, but their spare 100 t a day filled that slowly, and their food row held back only 90 t from sale.
+- **Starting data** (Built). In Warp Tech Start and Early Tech each bloc starts with 75,000 t, 150 days. Its food row holds back 60,000 t, 120 days, through `GapPerDay`. Americas Compact's farms now grow up to 150 days and the other two up to 180. We left the farms, water and power as they were: the farms grow 600 to 605 t a day, the Water Works keep the water up, and the plants deliver 69 MW against a demand of about 22 MW. The player's starting colony is unchanged.
+- **The brain's farm threshold** (Built). Where a colony's farms feed it, `EconomyPlanner` wants another farm only below three quarters of the food those farms grow up to, if that is less than the profile's days. The farms themselves are unchanged.
+- **The same 180-day run again.** No bloc chased a farm. Americas Compact kept 143 days of food and the other two 169. Americas Compact and Sino-Pacific Coalition now waited for a second lab and Euro Consortium for an Electronics Fab, and none was built. Euro Consortium queued a tech on its first pass, the other two on their second. The companies ended with less money (1.3 to 1.9 M in Warp Tech Start), and the Early Tech steel company had no power at day 180.
+
 ## Open questions
 
 1. **Need-aligned research.** Jon said later. The brain now picks the cheapest tech with a bonus for the profile's categories. Should it pick techs from what the faction's goals need?
@@ -50,5 +59,5 @@ We ran Warp Tech Start and Early Tech for 180 days (seed 12345, home system focu
 7. **Expand.** What should Expand do beyond `CreateColonyCommand` on a surveyed body? Moving ships there is Kepler's area.
 8. **Unfocused systems.** Research, industry and construction run at a tenth of their rate in a system nobody watches (agent-notes). NPCs outside the home system grow slowly because of it.
 9. **Idle bloc labs.** Economy takes both of a bloc's commands. Should Research get a share of each pass?
-10. **Farms on Earth.** The blocs count 30 days of food in stock and so want a very large farm first. Is that what we want on Earth?
+10. **Farms on Earth.** The blocs now start fed. Their people grow about 3% every 90 days, so the farms will be outgrown in time. Should the blocs add smaller farms then instead of a whole City Farms?
 11. **Company running costs.** Should the kits' fuel and food be cheaper to keep up, or should the brain buy less of them? These numbers are Tweaker's.

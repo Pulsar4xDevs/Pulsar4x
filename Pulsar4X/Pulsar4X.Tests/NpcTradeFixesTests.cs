@@ -441,7 +441,7 @@ public class NpcTradeFixesTests
         var rule = StockRules.Get(amc, "food")!;
         Assert.That(rule.AdminSet, Is.True);
         Assert.That(rule.Max, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays)), "Sell: 30 days of output");
-        Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMakeDays)), "Make: 75 days of output");
+        Assert.That(rule.Min, Is.EqualTo(60_000_000), "Make: the 120 days of eating the blueprint holds back");
         // The farms stop at Make on top of the people's 30 days of food (since 2026-12-23 a bloc eats from stock).
         long own = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(amc) * ColonyNeeds.WarnDays);
         Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min!.Value + own));

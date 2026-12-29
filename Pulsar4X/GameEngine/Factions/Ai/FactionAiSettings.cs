@@ -80,6 +80,9 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>Laboratory Instruments kept on hand for each lab, kg: a month at 10 kg a day.</summary>
         public const long InstrumentsMakePerLab = 300;
 
+        /// <summary>A colony whose farms feed it wants another farm only below this share of the food its farms grow up to.</summary>
+        public const double FoodCapShare = 0.75;
+
         /// <summary>A colony at this share of its population cap wants more infrastructure.</summary>
         public const double InfrastructureFullShare = 0.9;
 
