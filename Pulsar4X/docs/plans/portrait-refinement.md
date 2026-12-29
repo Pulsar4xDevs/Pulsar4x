@@ -1,6 +1,6 @@
 # Portrait refinement: chin and neck blend
 
-Status: Built, tests pass, **not played** (30 Dec 2026). Waits on Jon's look at the preview. Delete once played.
+Status: Built, tests pass, **not played** (30 Dec 2026). The chin/neck shading is approved. Delete once played.
 
 ## What we were asked
 
@@ -26,9 +26,16 @@ File names, counts, `species.json` and palettes are unchanged, so a seed still g
 
 We chose to paint the shadow into the neck rather than draw one per head in the renderer. That keeps one code path and no new layer. The cost is that one shadow serves every head in a pack, and chin heights differ by about 14 px.
 
+## Approved shading and follow-up tweaks
+
+We approved the under-jaw shading as it stands: the same strength, painted into the neck art. We then made two follow-up tweaks.
+
+- We widened the two narrowest necks so they fill the civilian and candidate collars. Human neck `03` went from 50 px to 63 px across at y=160, and spacer neck `02` from 36 px to 52 px. Both flare a little toward the collar. The shadow was stretched with the neck, so its strength is unchanged.
+- We rounded off the flat chins on human head `06` and spacer head `02`. The chin keeps its height at the centre and the square corners curve up into the jaw.
+
 ## New art: options only
 
-We have not added any new art. These are options for Jon to pick from. Adding a variant to a folder changes which part a seed picks for that layer.
+We have not added any new art. These are options to pick from. Adding a variant to a folder changes which part a seed picks for that layer.
 
 1. **More human hair.** A bun, a pixie cut, a braided crown and tight coils, which the style guide lists as thin.
 2. **More human extras.** Earrings, an eyepatch, a mask or a breathing tube.
@@ -39,8 +46,6 @@ We have not added any new art. These are options for Jon to pick from. Adding a 
 
 ## Open questions
 
-- Is the shadow strength right, or should we make it lighter or darker?
-- Do we want a per-head shadow drawn by the renderer instead of one shared shadow per pack?
-- The narrowest necks (spacer `02`, human `03`) leave a gap of background beside the neck inside the civilian and candidate collars. Should we widen those necks?
-- Human head 06 and spacer head 02 have a flat-bottomed chin. Should we round them off?
+- Spacer necks `01` and `04` still leave some background beside the neck inside the civilian and candidate collars. Should we widen those too?
+- Human heads `02` and `05` and spacer heads `03` and `06` also have fairly broad chins. Should we round any of those?
 - Which of the new-art options, if any, should we do next?

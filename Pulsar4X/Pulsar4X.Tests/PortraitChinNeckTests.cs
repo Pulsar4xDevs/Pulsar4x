@@ -59,6 +59,47 @@ public class PortraitChinNeckTests
         }
     }
 
+    [TestCase("human", "03.png")]
+    [TestCase("human-spacer", "02.png")]
+    public void WidenedNecks_FillTheOpenCollars(string species, string neckFile)
+    {
+        string dir = PortraitPickerTests.FindShippedPortraitsDir()!;
+        byte[] neck = Decode(Path.Combine(dir, "species", species, "neck", neckFile));
+        byte[] civilian = Decode(Path.Combine(dir, "species", species, "uniform", "civilian.png"));
+        byte[] candidate = Decode(Path.Combine(dir, "species", species, "uniform", "candidate.png"));
+        Assert.That(CollarGap(neck, civilian), Is.EqualTo(0), "background shows inside the civilian collar");
+        Assert.That(CollarGap(neck, candidate), Is.LessThanOrEqualTo(40), "background shows inside the candidate collar");
+    }
+
+    [TestCase("human", "06.png")]
+    [TestCase("human-spacer", "02.png")]
+    public void RoundedChins_AreNotFlat(string species, string headFile)
+    {
+        string dir = PortraitPickerTests.FindShippedPortraitsDir()!;
+        byte[] head = Decode(Path.Combine(dir, "species", species, "head", headFile));
+        int chin = LowestOpaque(head, Centre);
+        int flat = Enumerable.Range(90, 76).Count(x => LowestOpaque(head, x) >= chin - 1);
+        Assert.That(flat, Is.LessThanOrEqualTo(24), $"{species} head {headFile} has a flat chin");
+    }
+
+    /// <summary>Pixels inside the collar opening, from y=180 to 199, that the neck leaves uncovered.</summary>
+    static int CollarGap(byte[] neck, byte[] uniform)
+    {
+        int gap = 0;
+        for (int y = 180; y < 200; y++)
+        {
+            if (Alpha(uniform, Centre, y) > 128)
+                continue;
+            int left = Centre, right = Centre;
+            while (left > 0 && Alpha(uniform, left, y) <= 128) left--;
+            while (right < Size - 1 && Alpha(uniform, right, y) <= 128) right++;
+            for (int x = left + 1; x < right; x++)
+                if (Alpha(neck, x, y) <= 128)
+                    gap++;
+        }
+        return gap;
+    }
+
     static (byte[][] Heads, byte[][] Necks) Load(string species)
     {
         string? dir = PortraitPickerTests.FindShippedPortraitsDir();
