@@ -88,6 +88,39 @@ public static class NpcGroundCombatAi
     /// <summary>The strength of an army of its own as the AI counts on it: without its supply and fuel columns, which make it no stronger.</summary>
     static double OwnStrength(ArmyDB army, ModDataStore data) => EstimateStrength(army.Groups.Where(g => g.GroupDesignId is not (SupplyGroup or FuelGroup)), data);
 
+    /// <summary>
+    /// What an army of the AI does on a day of a battle without an objective. One that was caught decides whether to run or to turn and fight. The others attack when they are clearly stronger, go
+    /// on with an attack that is not much weaker than the enemy, leave when it is hopeless, and else wait for him. Only its orders in the battle change, not what the army was sent out for.
+    /// </summary>
+    internal static void OrdersInTheOpen(GroundBattle battle, BattleArmy army, ClashRunner runner, DateTime at)
+    {
+        var rules = runner.Rules.Battle!;
+        var enemies = battle.Present(1 - army.Side).Where(a => !a.Leaving).ToList();
+        double enemy = GroundBattle.Might(enemies, runner), odds = enemy <= 0 ? double.PositiveInfinity : GroundBattle.Might(battle.Present(army.Side), runner) / enemy;
+        if (army.Caught)
+        {
+            var groups = army.Groups.Where(g => g.Mood != GroupMood.Broken).ToList();
+            if (groups.Count == 0)
+                return;
+            var armed = groups.Where(g => g.Members.Any(m => runner.PieceOf(m.DesignId).Weapons.Count > 0)).ToList();
+            double SpeedOf(IReadOnlyCollection<GroupState> of) => of.Count == 0 ? 0 : GroundTransports.KmPerDay(of, runner.Data, rules);
+            double theirs = enemies.SelectMany(a => a.Groups).Where(g => g.Mood != GroupMood.Broken).Select(g => SpeedOf(new[] { g })).DefaultIfEmpty(0).Max();
+            double ammo = armed.Select(g => runner.FullAmmo(g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))
+                .Where(r => !ClashRunner.IsStock(r.Key) && r.Value > 0).Select(r => (double)g.Ammo.GetValueOrDefault(r.Key) / r.Value).DefaultIfEmpty(1).Average()).DefaultIfEmpty(0).Average();
+            var (fights, why) = BattleTypes.FightOrRun(odds, theirs / Math.Max(1, SpeedOf(groups)), armed.Select(g => g.Morale).DefaultIfEmpty(0).Average(), ammo, groups.Any(g => g.HungryDays > rules.RationDays), rules.Types);
+            var orders = !fights ? ArmyPosture.Withdraw : odds >= rules.Types.AttacksAtStrength ? ArmyPosture.Attack : ArmyPosture.Defend;
+            bool news = battle.ClashIndex == 0 || orders != army.Posture;
+            army.Posture = orders;
+            if (news)
+                battle.Notes.Add(new BattleNote(at, $"{army.Name} of {battle.SideNames[army.Side]} {(fights ? "turns and fights" : "runs")}: {why}."));
+        }
+        else if (army.Posture != ArmyPosture.Withdraw)
+            // Whoever runs from it is worth going after, however strong he is.
+            army.Posture = odds >= rules.Types.AttacksAtStrength || battle.Type == GroundBattleType.Pursuit && enemies.All(e => e.Posture == ArmyPosture.Withdraw) ? ArmyPosture.Attack
+                : odds < rules.Types.HopelessBelowStrength ? ArmyPosture.Withdraw
+                : army.Posture == ArmyPosture.Attack && odds >= rules.AttackAtStrength ? ArmyPosture.Attack : ArmyPosture.Defend;
+    }
+
     /// <summary>Its morale is what it can be, and nobody is hungry.</summary>
     internal static bool Recovered(ArmyDB army, GroundBattleRulesBlueprint rules)
         => army.Groups.All(g => g.HungryDays <= 0) && army.Groups.Average(g => g.Morale) >= RecoveredAt * army.Groups.Average(g => GroundRations.MostMorale(g, rules));

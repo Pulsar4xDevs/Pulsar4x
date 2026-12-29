@@ -55,7 +55,7 @@ internal sealed partial class ClashState
         }
     }
 
-    bool Drills(Group g) => _rules.Drill != null && g.Holds && g.Task is Task.Hold or Task.Assault or Task.Flank or Task.Pin && !g.IsBoat && !g.Looks.Observer && !g.Looks.IsAntiAir
+    bool Drills(Group g) => _rules.Drill != null && g.Holds && g.Task is Task.Hold or Task.Assault or Task.Flank or Task.Pin or Task.Search && !g.IsBoat && !g.Looks.Observer && !g.Looks.IsAntiAir
         && g.FetchesFrom == null && !HasBrought(g) && !_terrain.Afloat(g.At);
 
     /// <summary>It is a transport whose soldiers are in it, or in the fight before it.</summary>
@@ -71,7 +71,7 @@ internal sealed partial class ClashState
     {
         // The shots are those of the step before.
         bool fires = g.Shots.Count > 0, over = Math.Min(g.HeldFireBeats, g.QuietBeats) * _rules.BeatMinutes >= rules.ContactLostMinutes - Tiny;
-        bool attacks = g.Task is Task.Assault or Task.Flank && !HasArrived(g);
+        bool attacks = g.Task == Task.Search || g.Task is Task.Assault or Task.Flank && !HasArrived(g);
         var stays = (g.Drill, "");
         switch (g.Drill)
         {
@@ -109,8 +109,10 @@ internal sealed partial class ClashState
     /// </summary>
     bool HasArrived(Group g) => g.Leg == g.Route.Length - 1 && Remaining(g) < (_rules.Drill != null && _objectiveBeat[g.Side] == null ? _terrain.CellM / 2 : _rules.ObjectiveRadiusM / 2);
 
-    /// <summary>An attacker halts for the whole of its firefight, and one who goes to a place to fire from only while it fires fast.</summary>
-    bool HaltsToFire(Group g) => g.Drill == GroupDrill.Firefight && (g.Task != Task.Pin || g.DrillMinutes < _rules.Drill!.FirefightMinutes - Tiny);
+    /// <summary>
+    /// An attacker halts for the whole of its firefight, and one who goes to a place to fire from only while it fires fast. Nobody halts for an enemy who runs from them before they are near.
+    /// </summary>
+    bool HaltsToFire(Group g) => g.Drill == GroupDrill.Firefight && !(g.Force.Plan == ClashPlan.Pursue && (g.Foe is not { } foe || foe.Withdrawn && (foe.At - g.At).Length > _rules.PinFromM)) && (g.Task != Task.Pin || g.DrillMinutes < _rules.Drill!.FirefightMinutes - Tiny);
 
     /// <summary>The enemy that it fires at keeps his head down or runs, and it does not.</summary>
     bool HasTheUpperHand(Group g) => _rules.Drill != null && !Suppressed(g) && g.HeldFireBeats < 1 - Tiny && g.Foe is { } foe && (Suppressed(foe) || foe.Mood >= GroupMood.Routing || !foe.InFight);

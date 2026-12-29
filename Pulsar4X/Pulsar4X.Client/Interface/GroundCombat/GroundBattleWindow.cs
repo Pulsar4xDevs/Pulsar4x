@@ -222,6 +222,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             Kit.Pill(battle.SideNames[side] + (side == battle.YourSide ? " (you)" : ""), GroundSymbols.Side(side, battle.YourSide));
         }
         ImGui.SameLine();
+        Kit.Pill(battle.Type.Name, Kit.Muted);
+        Kit.Tip(battle.Type.Goal);
+        ImGui.SameLine();
         Kit.Small(battle.State);
         if (_player?.Clash.Coarse == true)
         {
@@ -333,9 +336,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.U32(new Vector4(0.80f, 0.80f, 0.82f, 0.12f + 0.6f * smoke.Levels[i] / 100)), 12);
 
         HomeEdges(dl, clash, battle, At, scale);
-        var objective = At(clash.ObjectiveXM, clash.ObjectiveYM);
-        dl.AddCircle(objective, (float)clash.ObjectiveRadiusM * scale, Kit.U32(Kit.Alpha(Kit.Warning, 0.9f)), 48, 2);
-        Kit.DrawGlyph(dl, Kit.Glyph.Flag, objective, 20, Kit.U32(Kit.Warning));
+        if (clash.Type.HasObjective)
+        {
+            var objective = At(clash.ObjectiveXM, clash.ObjectiveYM);
+            dl.AddCircle(objective, (float)clash.ObjectiveRadiusM * scale, Kit.U32(Kit.Alpha(Kit.Warning, 0.9f)), 48, 2);
+            Kit.DrawGlyph(dl, Kit.Glyph.Flag, objective, 20, Kit.U32(Kit.Warning));
+        }
 
         var shown = player.Shown();
         // Groups that stand close together get their symbols side by side, each with a line to where it really is.
@@ -841,7 +847,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.Wrapped("The band on the map's edge is where a side came from, and where it falls back to.", Kit.Muted, Kit.SmallPx);
                 if (player.SeenBy != null)
                     Kit.Wrapped("A faint enemy is out of sight, and shown where it was last seen.", Kit.Muted, Kit.SmallPx);
-                Kit.Wrapped("The yellow ring is the objective. Click a symbol to see how the group is.", Kit.Muted, Kit.SmallPx);
+                Kit.Wrapped($"{clash.Type.Name}. {clash.Type.Goal}{(clash.Type.HasObjective ? " The yellow ring is the objective." : "")} Click a symbol to see how the group is.", Kit.Muted, Kit.SmallPx);
             }
             else if (player.State(_group) is not { } frame)
                 Kit.Wrapped("Your side has not seen this group yet.", Kit.Muted);

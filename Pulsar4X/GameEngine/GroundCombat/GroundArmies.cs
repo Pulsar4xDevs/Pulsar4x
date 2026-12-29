@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Impact;
@@ -456,13 +457,26 @@ public static class GroundArmies
         seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
         // The ground hangs on the place alone, so that a later battle there finds it again. The seed is for the fighting. A landing is fought on the coast.
         double? seaDeg = lands == null ? null : SeaTransports.SeaDeg(lands, site);
-        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!, seaDeg);
+        // Both ways are known before either is placed, and the type of the battle before anything changes.
+        var (firstWay, secondWay) = (WayOf(first, site, at), WayOf(second, site, at));
+        var (firstDeg, secondDeg, overtaken) = WaysIn(first, second, firstWay, secondWay, site, at);
+        var kind = BattleTypes.Of(StartOf(first, second, overtaken, lands != null, site, at));
+        int? caught = kind.Type == GroundBattleType.Pursuit ? CaughtOf(first, second, overtaken) : null;
+        if (caught is { } side)
+        {
+            // The pursuer keeps the way it came, and the one that was caught leaves on the other side.
+            double pursuerDeg = (side == 0 ? secondWay : firstWay).Deg ?? 180;
+            (firstDeg, secondDeg) = side == 0 ? (pursuerDeg + 180, pursuerDeg) : (pursuerDeg, pursuerDeg + 180);
+        }
+        var terrain = BattleTerrain.Generate(BodySurfaces.SurfaceFor(body), site.LatitudeDeg, site.LongitudeDeg, game.GroundCombat.Rules.Clash!, seaDeg,
+            caught == null ? null : Math.Max(rules.Types.PursuitFieldM, 3 * rules.LeastDeploymentGapM));
         string FactionName(Entity army) => game.Factions[army.FactionOwnerID].Need<NameDB>().DefaultName;
         var db = new GroundBattleDB
         {
             Site = site, Factions = new[] { first.FactionOwnerID, second.FactionOwnerID },
             Battle = new GroundBattle
             {
+                Type = kind.Type, CaughtSide = caught,
                 Seed = seed, AirDensityKgM3 = EntryAir.Of(body)?.SurfaceDensityKgM3 ?? 0, OxygenKPa = InteriorAtmosphere.Of(body, game.StartingGameData).OxygenKPa, Terrain = terrain, ObjectiveM = terrain.CrestM,
                 SideNames = new[] { FactionName(first), FactionName(second) }, WindowOpens = at, Landing = seaDeg is { } sea ? new BattleLanding(lands == first ? 0 : 1, sea) : null,
             },
@@ -473,17 +487,48 @@ public static class GroundArmies
             new NameDB($"Battle at {site.LatitudeDeg:0.0}, {site.LongitudeDeg:0.0}"), db,
             new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * radius, body),
         });
-        // Both ways are known before either is placed.
-        var (firstDeg, secondDeg) = WaysIn(first, second, site, at);
+        db.Battle.Notes.Add(new BattleNote(at, $"{kind.Name}. {kind.Goal}"));
         Enter(first, battle, 0, at, fromDeg: firstDeg);
         Enter(second, battle, 1, at, fromDeg: secondDeg);
-        Tell(battle, at, $"{first.Need<NameDB>().DefaultName} of {db.Battle.SideNames[0]} has met {second.Need<NameDB>().DefaultName} of {db.Battle.SideNames[1]}: a battle begins.");
+        Tell(battle, at, $"{first.Need<NameDB>().DefaultName} of {db.Battle.SideNames[0]} has met {second.Need<NameDB>().DefaultName} of {db.Battle.SideNames[1]}: a battle begins. {kind.Name}: {kind.Goal}");
         db.NextEvent = at;
         Goes(battle, at);
         foreach (var (other, _) in FreeArmies(body).ToList())
             Plan(other, at);
         return battle;
     }
+
+    /// <summary>What decides the type of a battle that two armies begin (<see cref="BattleTypes"/>).</summary>
+    static BattleStart StartOf(Entity first, Entity second, int? overtaken, bool landing, RoutePoint site, DateTime at)
+    {
+        var game = first.Manager.Game;
+        var rules = RulesOf(game);
+        var body = BodyOf(first);
+        double radius = RadiusM(body);
+        var armies = new[] { first.Need<ArmyDB>(), second.Need<ArmyDB>() };
+        return new BattleStart(landing,
+            first.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Any(c => c.IsValid && c.Need<ColonyInfoDB>().PlanetEntity == body && SiteOf(c) is { } colony
+                && LandRoutes.DistanceKm(site, colony, radius) <= rules.Types.NearColonyKm),
+            armies.Any(a => a.Crossing != null || SeaTransports.IsFlotilla(a.Groups, game.StartingGameData)),
+            armies.Any(a => DugInOf(a, rules, at) >= rules.Types.DugInLevel),
+            CaughtOf(first, second, overtaken));
+    }
+
+    /// <summary>
+    /// Which of two armies the other one has caught: the one that has orders to withdraw, when the other comes after it or has orders to attack, or the one that was overtaken on the march. When
+    /// both withdraw nobody goes after anybody.
+    /// </summary>
+    static int? CaughtOf(Entity first, Entity second, int? overtaken)
+    {
+        ArmyDB a = first.Need<ArmyDB>(), b = second.Need<ArmyDB>();
+        bool aLeaves = a.Posture == ArmyPosture.Withdraw, bLeaves = b.Posture == ArmyPosture.Withdraw;
+        static bool ComesAfter(ArmyDB army) => army.Marching || army.Posture == ArmyPosture.Attack;
+        return aLeaves && bLeaves ? null : aLeaves ? ComesAfter(b) ? 0 : null : bLeaves ? ComesAfter(a) ? 1 : null : overtaken;
+    }
+
+    /// <summary>How far an army that stood on the defence has dug in by now.</summary>
+    static double DugInOf(ArmyDB army, GroundBattleRulesBlueprint rules, DateTime at)
+        => army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
 
     /// <summary>
     /// Which way an army comes to a battle: the way it marched, or for one that stood there, where its home is, which it has behind it. Null when it has no road there. This
@@ -513,18 +558,17 @@ public static class GroundArmies
     /// Which ways two armies come to the battle that they begin. Two that marched much the same way do not share an edge of the map: when one has caught the other from behind, the
     /// one ahead gets the opposite edge, and when their ways met at an angle, the one ahead turns until it is square to the other.
     /// </summary>
-    static (double First, double Second) WaysIn(Entity first, Entity second, RoutePoint site, DateTime at)
+    /// <returns>With it the side that was caught from behind, if one was.</returns>
+    static (double First, double Second, int? Overtaken) WaysIn(Entity first, Entity second, (double? Deg, bool Marched) a, (double? Deg, bool Marched) b, RoutePoint site, DateTime at)
     {
-        const double behindDeg = 45;
-        var (a, b) = (WayOf(first, site, at), WayOf(second, site, at));
         if (!a.Marched && b.Marched)
-            return (Against(a.Deg, b.Deg!.Value), b.Deg.Value);
+            return (Against(a.Deg, b.Deg!.Value), b.Deg.Value, null);
         double aDeg = a.Deg ?? 180;
         if (!b.Marched)
-            return (aDeg, Against(b.Deg, aDeg));
+            return (aDeg, Against(b.Deg, aDeg), null);
         double bDeg = b.Deg!.Value, turn = Math.IEEERemainder(bDeg - aDeg, 360);
         if (Math.Abs(turn) >= 90)
-            return (aDeg, bDeg);
+            return (aDeg, bDeg, null);
 
         // How far each is back along the way that they came. When they are level the slower one counts as ahead.
         var rules = RulesOf(first.Manager.Game);
@@ -536,8 +580,9 @@ public static class GroundArmies
         }
         double further = BackKm(first) - BackKm(second);
         bool firstBehind = Math.Abs(further) > rules.ContactKm / 10 ? further > 0 : first.Need<ArmyDB>().Pace(rules) >= second.Need<ArmyDB>().Pace(rules);
-        double apart = Math.Abs(turn) <= behindDeg ? 180 : Math.Sign(turn) * 90;
-        return firstBehind ? (aDeg, aDeg + apart) : (bDeg - apart, bDeg);
+        bool overtaken = Math.Abs(turn) <= rules.Types.OvertakenWithinDeg;
+        double apart = overtaken ? 180 : Math.Sign(turn) * 90;
+        return firstBehind ? (aDeg, aDeg + apart, overtaken ? 1 : null) : (bDeg - apart, bDeg, overtaken ? 0 : null);
     }
 
     /// <summary>An army comes to a battle, from the way it marched, or another one when that is too near to the enemy (<see cref="GroundBattle.Join"/>).</summary>
@@ -559,7 +604,7 @@ public static class GroundArmies
             comesFrom = way.Marched || enemy == null ? way.Deg ?? 180 : Against(way.Deg, enemy.Value);
         }
         GroundFuel.Settle(army, at, body);
-        double dugIn = army.Marching || army.Posture != ArmyPosture.Defend ? 0 : rules.DugInByMorning * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
+        double dugIn = DugInOf(army, rules, at);
         Entity? cargo = null;
         if (db.Battle.Landing is { } landing)
         {
@@ -642,6 +687,10 @@ public static class GroundArmies
         {
             foreach (var army in battle.Armies.Where(a => !a.Gone))
                 army.RouteOpen = ArmyOf(army, entity) is { } its && SuppliesComeUp(its, at);
+            if (!battle.HasObjective && game.Settings.FactionAiEnabled)
+                foreach (var army in battle.Armies.Where(a => !a.Gone && !a.Leaving).OrderByDescending(a => a.Caught))
+                    if (ArmyOf(army, entity) is { } its && NpcGroundCombatAi.IsNpcGroundFaction(game, game.Factions[its.FactionOwnerID]))
+                        NpcGroundCombatAi.OrdersInTheOpen(battle, army, service.Runner, at);
             battle.OpenWindow(service.Runner);
             if (battle.WindowOpen)
                 Airfields.SendTo(entity, at);

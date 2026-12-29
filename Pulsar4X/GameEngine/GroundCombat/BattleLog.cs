@@ -15,7 +15,7 @@ public static class BattleLog
         var culture = CultureInfo.InvariantCulture;
         var battleRules = data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Battle!;
         var text = new StringBuilder();
-        text.Append(culture, $"{battle.SideNames[0]} against {battle.SideNames[1]}\n");
+        text.Append(culture, $"{battle.SideNames[0]} against {battle.SideNames[1]}: {BattleTypes.Of(battle.Type).Name}\n");
 
         var clashes = battle.Reports.Select((r, i) => (At: battle.Opened(i, battleRules), Text: Summary(r, data)));
         // Notes of the same moment were made before the window opened.

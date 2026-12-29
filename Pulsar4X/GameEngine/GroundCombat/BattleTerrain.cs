@@ -49,8 +49,9 @@ public sealed class BattleTerrain
     /// every battle at the same place has the same ground.
     /// </summary>
     /// <param name="seaDeg">For a landing: the ground is a coast, with open sea on this side of the objective (0 is east, 90 north) and a beach before it.</param>
-    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null)
-        => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules, seaDeg).Make();
+    /// <param name="squareM">For a field of this length and width instead of that in the rules. It is another field than the usual one there.</param>
+    public static BattleTerrain Generate(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null, double? squareM = null)
+        => new BattleTerrainMaker(surface, latitudeDeg, longitudeDeg, rules, seaDeg, squareM).Make();
 
     public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
 

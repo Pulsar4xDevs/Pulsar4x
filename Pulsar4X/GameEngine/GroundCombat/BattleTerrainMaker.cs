@@ -64,7 +64,7 @@ internal sealed class BattleTerrainMaker
     readonly Pcg32Random _depths;
     Vec2d _crest;
 
-    public BattleTerrainMaker(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null)
+    public BattleTerrainMaker(BodySurface surface, double latitudeDeg, double longitudeDeg, GroundClashRulesBlueprint rules, double? seaDeg = null, double? squareM = null)
     {
         (_surface, _rules, _seaDeg) = (surface, rules.Terrain, seaDeg);
         // In hundredths of a degree. 180 west is 180 east.
@@ -74,8 +74,8 @@ internal sealed class BattleTerrainMaker
         _noise = new SphereNoise((int)_random.NextUInt());
         _depths = new Pcg32Random(SeedTree.Derive(seed, "water-depth", 0));
 
-        _columns = (int)Math.Round(_rules.LengthM / _rules.CellM);
-        _rows = (int)Math.Round(_rules.WidthM / _rules.CellM);
+        _columns = (int)Math.Round((squareM ?? _rules.LengthM) / _rules.CellM);
+        _rows = (int)Math.Round((squareM ?? _rules.WidthM) / _rules.CellM);
         _cells = _columns * _rows;
         (_length, _width) = (_columns * _rules.CellM, _rows * _rules.CellM);
         (_height, _steep, _shore, _rim, _deep) = (new double[_cells], new double[_cells], new double[_cells], new double[_cells], new double[_cells]);

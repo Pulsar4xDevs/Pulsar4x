@@ -327,6 +327,16 @@ before them, and fighting inside buildings have no part in it. Each group decide
 - **The log** has a line when a group halts to fire, assaults, breaks off or reorganises, and why, in place of the line that it holds, advances or withdraws: about one line in 15.
 - Data without `Drill`, such as saves from before there was one, fight to the last shot as before.
 
+### Searching and pursuing
+
+For battles [without an objective](ground-combat-battle.md#battle-types) (`ClashSetup.HasObjective` false). Numbers: `Clash.Search`. Code: `ClashState.PlanSearch`, `Quarry`. Tests: `BattleTypeTests`.
+
+- **`Sweep`**: the groups go side by side over the field to its far end and back, `LaneM` (500 m) apart at the most. When they are too few for its width they take it in strips, on later days another one first. They wait for those who are behind. What cannot keep up, such as pushed guns, covers them from where it is.
+- **What they know** is only what their side has spotted, and where it last saw somebody until one of them has looked there. A group turns to such a place within `HuntWithinM` (2,000 m), and does not go far ahead of others who go there too. Then the [drill](#contact-drill) goes as for an attack.
+- **`Pursue`**: each group goes straight for the edge that the enemy runs to, at `FlankPace` and without waiting, and at anybody whom its side sees. It halts to fire only within `PinFromM` of one who runs, and soldiers stay in their transports until then.
+
+Measured on 6 x 6 km, 12 rifle sections (120 people) that run, 3 seeds: 6 tank squads fire after 10 to 15 minutes, put 16 to 33 people out, and 8 to 10 sections get away. 24 rifle sections never fire, and all get away in 50 to 65 minutes. 4 carriers with 8 sections put 8 to 16 out.
+
 ### Faster away from the enemy
 
 `VehicleSpeedMs` (1.6) is the careful pace of an advance, on average ([dashes](#dashes)). `Clash.Haste` says how many times that vehicles with an engine do otherwise. Tests: `GroundHasteTests`.

@@ -17,7 +17,7 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 internal sealed partial class ClashState
 {
-    enum Task { Hold, Assault, Flank, Pin, Supply, Artillery }
+    enum Task { Hold, Assault, Flank, Pin, Supply, Artillery, Search }
 
     sealed class Group
     {
@@ -114,6 +114,10 @@ internal sealed partial class ClashState
         public bool OnMap, Withdrawn, Moved, Spotted, SpottedChanged;
         /// <summary>The enemy that saw it last, whom it is worth asking first.</summary>
         public Group? SeenBy;
+        /// <summary>Where the enemy last saw it, until one of them has looked there again.</summary>
+        public Vec2d? SeenAt;
+        /// <summary>For one that searches, the enemy's place that it goes to, or null while it only looks.</summary>
+        public Vec2d? Hunts;
         /// <summary>Enemies would see it, but for the smoke between them.</summary>
         public bool BehindSmoke;
         /// <summary>The air group that has just found it, when nobody on the ground did.</summary>
@@ -430,6 +434,11 @@ internal sealed partial class ClashState
         if (armed.Count == 0)
             return;
 
+        if (plan is ClashPlan.Sweep or ClashPlan.Pursue)
+        {
+            PlanSearch(armed, force);
+            return;
+        }
         var middle = armed.Aggregate(Vec2d.Zero, (sum, g) => sum + g.At) * (1.0 / armed.Count);
         var objective = _setup.ObjectiveM;
         var ahead = Towards(middle, objective);
@@ -474,6 +483,99 @@ internal sealed partial class ClashState
             g.Task = g.Looks.Observer ? Task.Pin : Task.Assault;
             g.Route = new[] { OnMap(g, objective + left * (g.Looks.Observer ? Aside(g) : 0.3 * Aside(g))) };
         }
+    }
+
+    /// <summary>
+    /// The ways of an army that looks for the enemy. A pursuer goes straight on to the edge he runs for. In a sweep the groups go side by side along the map, from one end of it to the other; when
+    /// they are too few for its width they come back over the next strip, and so on for as long as the clash lasts. It knows no more than where the enemy's edge is.
+    /// </summary>
+    void PlanSearch(List<Group> armed, ClashForce force)
+    {
+        var ahead = Towards(force.HomeM, _setup.ObjectiveM);
+        foreach (var g in armed)
+        {
+            g.Task = Task.Search;
+            g.Route = new[] { g.At };
+        }
+        var movers = armed.Where(g => g.SpeedMs > _rules.PushedSpeedMs && !g.Looks.IsAntiAir).ToList();
+        if (force.Plan == ClashPlan.Pursue)
+        {
+            foreach (var g in movers)
+                g.Route = new[] { OnMap(g, _terrain.Edge(g.At, Degrees(ahead))) };
+            return;
+        }
+        // Those who cannot keep up cover the others from where they are.
+        foreach (var g in armed.Except(movers))
+            g.Task = Task.Pin;
+        if (movers.Count == 0)
+            return;
+
+        const double fromEndM = 200;
+        const int passes = 3;
+        bool along = Math.Abs(ahead.X) >= Math.Abs(ahead.Y);
+        double length = along ? _terrain.LengthM : _terrain.WidthM, width = along ? _terrain.WidthM : _terrain.LengthM;
+        double On(Vec2d p) => along ? p.X : p.Y;
+        double Across(Vec2d p) => along ? p.Y : p.X;
+        Vec2d At(double on, double across) => along ? new(on, across) : new(across, on);
+        movers = movers.OrderBy(g => Across(g.At)).ThenBy(g => g.Index).ToList();
+        int strips = Math.Max(1, (int)Math.Ceiling(width / (movers.Count * _rules.Search.LaneM) - Tiny));
+        double strip = width / strips, lane = strip / movers.Count, on = movers.Average(g => On(g.At)), across = movers.Average(g => Across(g.At));
+        // The nearest strip first; on later days it begins with another one.
+        var order = Enumerable.Range(0, strips).OrderBy(s => Math.Abs((s + 0.5) * strip - across)).ThenBy(s => s).ToList();
+        bool up = _setup.ClashIndex == 0 ? On(ahead) > 0 : on < length / 2;
+        for (int i = 0; i < movers.Count; i++)
+        {
+            var g = movers[i];
+            var route = new List<Vec2d>();
+            bool onwards = up;
+            for (int pass = 0; pass < Math.Max(passes, strips); pass++, onwards = !onwards)
+            {
+                double at = (order[(pass + _setup.ClashIndex) % strips] * movers.Count + i + 0.5) * lane, end = onwards ? length - fromEndM : fromEndM;
+                // They spread out on the way, and only then go straight on.
+                double begin = pass > 0 ? length - end : Math.Clamp(On(g.At) + (onwards ? 1 : -1) * Math.Abs(at - Across(g.At)), fromEndM, length - fromEndM);
+                route.Add(OnMap(g, At(begin, at)));
+                route.Add(OnMap(g, At(end, at)));
+            }
+            g.Route = route.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// The place a searching group goes to: the nearest enemy that its side sees, or where it last saw one. Those who can no longer fight or are leaving come after the others, but not for a pursuer. That one
+    /// does not go to where it saw somebody, who has run on since, but on to the edge.
+    /// </summary>
+    Vec2d? Quarry(Group g)
+    {
+        const double lessWorthM = 1000;
+        bool pursues = g.Force.Plan == ClashPlan.Pursue;
+        Vec2d? found = null;
+        double least = double.PositiveInfinity;
+        foreach (var e in _bySide[1 - g.Side])
+        {
+            if ((e.Spotted && e.OnMap ? e.At : e.Spotted || pursues ? (Vec2d?)null : e.SeenAt) is not { } at)
+                continue;
+            double distance = (at - g.At).Length;
+            if (!pursues && distance > _rules.Search.HuntWithinM)
+                continue;
+            distance += !pursues && (e.Withdrawn || e.Guns.Count == 0) ? lessWorthM : 0;
+            if (distance < least)
+                (least, found) = (distance, at);
+        }
+        return found;
+    }
+
+    /// <summary>It is well ahead of the others that go for the same enemy, who are on their way: together they are stronger.</summary>
+    bool AheadOfOthers(Group g, Vec2d quarry)
+    {
+        double sum = 0;
+        int count = 0;
+        foreach (var o in _bySide[g.Side])
+            if (o != g && o.Task == Task.Search && o.Holds && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked && o.FetchesFrom == null && o.Hunts is { } theirs && (theirs - quarry).Length <= _rules.Search.LaneM)
+            {
+                sum += (o.At - quarry).Length;
+                count++;
+            }
+        return count > 0 && (g.At - quarry).Length < sum / count - 2 * _rules.WaitForOthersM;
     }
 
     /// <summary>
@@ -746,7 +848,7 @@ internal sealed partial class ClashState
     {
         var rules = _rules.Transport;
         var inContact = came.Where(g => _groups.Any(e => e.Side != g.Side && e.OnMap && (e.At - g.At).Length < rules.DismountFromEnemyM)).ToHashSet();
-        foreach (var force in came.Where(g => g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank || g.Force.Plan == ClashPlan.Withdraw && _beat == 0).GroupBy(g => g.Force))
+        foreach (var force in came.Where(g => g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank or ClashPlan.Pursue || g.Force.Plan == ClashPlan.Withdraw && _beat == 0).GroupBy(g => g.Force))
         {
             var groups = force.Where(g => g.Task != Task.Artillery && g.Mood < GroupMood.Routing && !inContact.Contains(g)).ToDictionary(g => g.Start.Id);
             foreach (var (id, transport) in GroundTransports.Pairs(groups.Values.Select(g => g.Start).ToList(), _runner.Data,
@@ -796,12 +898,14 @@ internal sealed partial class ClashState
         if (by.Harmed || by.Suppression >= rules.DismountAtSuppression)
             return "the transport is under fire";
         double nearest = double.PositiveInfinity;
+        bool pursues = g.Force.Plan == ClashPlan.Pursue;
         foreach (var e in _groups)
-            if (e.Side != g.Side && e.InFight && e.Spotted)
-                nearest = Math.Min(nearest, (e.At - by.At).Length);
+            if (e.Side != g.Side && (e.InFight || pursues && e.OnMap) && e.Spotted)
+                // On foot nobody catches one who runs: they stay in until they can hit him.
+                nearest = Math.Min(nearest, (e.At - by.At).Length + (e.Withdrawn ? Math.Max(0, rules.DismountFromEnemyM - _rules.PinFromM) : 0));
         return by.Blocked || nearest <= rules.DismountFromEnemyM ? "the enemy is near"
-            : nearest <= rules.CoverFromEnemyM && _terrain.Cover[_terrain.CellAt(by.At)] >= rules.DismountInCover ? "there is cover here"
-            : (by.At - _setup.ObjectiveM).Length <= rules.DismountFromObjectiveM || Remaining(by) < _terrain.CellM ? "the objective is near" : "";
+            : !pursues && nearest <= rules.CoverFromEnemyM && _terrain.Cover[_terrain.CellAt(by.At)] >= rules.DismountInCover ? "there is cover here"
+            : _setup.HasObjective && (by.At - _setup.ObjectiveM).Length <= rules.DismountFromObjectiveM || Remaining(by) < _terrain.CellM ? _setup.HasObjective ? "the objective is near" : "the way ends here" : "";
     }
 
     /// <summary>After everyone has moved, those who ride are where their transports are, and those who get out stand beside them.</summary>
@@ -1328,12 +1432,12 @@ internal sealed partial class ClashState
         if (Loaded(g))
         {
             bool stops = g.Beached > 0 || g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
-            Act(g, stops ? GroupAction.Hold : g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance, stops ? null : g.Goal);
+            Act(g, stops ? GroupAction.Hold : g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance, stops ? null : g.Force.Plan == ClashPlan.Pursue ? Quarry(g) ?? g.Goal : g.Goal);
             return;
         }
         if (g.Task == Task.Supply)
         {
-            if (g.Brought.Count > 0 && ((g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM)))
+            if (g.Brought.Count > 0 && (_setup.HasObjective && (g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM)))
                 Act(g, GroupAction.Withdraw, g.Goal);
             else
                 KeepBack(g);
@@ -1374,6 +1478,18 @@ internal sealed partial class ClashState
             var post = OnMap(g, brought.At + Towards(threat ?? _setup.ObjectiveM, brought.At) * _rules.Transport.SupportBehindM);
             if ((post - g.At).Length > 2 * _terrain.CellM && !Suppressed(g) && g.Mood == GroupMood.Steady)
                 (action, goTo) = (GroupAction.Advance, post);
+        }
+        else if (g.Task == Task.Search)
+        {
+            bool pursues = g.Force.Plan == ClashPlan.Pursue;
+            g.Hunts = Quarry(g);
+            while (g.Leg < g.Route.Length - 1 && (g.Goal - g.At).Length < _terrain.CellM)
+                g.Leg++;
+            double left = Remaining(g);
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken || (Drills(g) ? HaltsToFire(g) : (_beat + g.Index) % 2 == 1 && SeesWithin(g, _rules.ContactM))
+                || !pursues && (g.Hunts is { } quarry ? AheadOfOthers(g, quarry) : left < MeanRemaining(g) - _rules.WaitForOthersM);
+            goTo = wait ? null : g.Hunts ?? (left < _terrain.CellM ? null : g.Goal);
+            action = goTo == null ? GroupAction.Hold : GroupAction.Advance;
         }
         else if (g.Task != Task.Hold)
         {
@@ -1465,7 +1581,7 @@ internal sealed partial class ClashState
                 g.FetchesFrom = !g.Holds || AmmoLeft(g) >= _rules.ResupplyBelow ? null : HandsOutTo(truck, g) ? truck : TruckFor(g);
             // One who attacks goes on from there, and one whose post the enemy has taken stays before him.
             if (g.FetchesFrom == null && g.LeftAt is { } left && (g.Blocked || (g.At - left).Length < _terrain.CellM
-                || g.Task != Task.Hold && Dot(g.At - left, Towards(_setup.ObjectiveM, g.Force.HomeM)) < 4 * _terrain.CellM))
+                || g.Task == Task.Search || g.Task != Task.Hold && Dot(g.At - left, Towards(_setup.ObjectiveM, g.Force.HomeM)) < 4 * _terrain.CellM))
                 g.LeftAt = null;
         }
         for (int side = 0; side < 2; side++)
@@ -1561,7 +1677,7 @@ internal sealed partial class ClashState
                 line = Math.Max(line, Depth(o.At));
         double post = double.IsNegativeInfinity(line) ? here : line + rules.BehindLineM;
         // Until an attacker has the objective, there may be somebody on it.
-        if (g.Force.Plan != ClashPlan.Hold && _objectiveBeat[g.Side] == null)
+        if (_setup.HasObjective && g.Force.Plan != ClashPlan.Hold && _objectiveBeat[g.Side] == null)
             post = Math.Max(post, _rules.ContactM + rules.ReachMarginM);
         post = Math.Min(post, home);
 
@@ -1794,6 +1910,13 @@ internal sealed partial class ClashState
             if (g.SpottedChanged)
                 _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted) { BySmoke = !g.Spotted && g.BehindSmoke, ByAirId = g.FoundBy });
             g.SpottedChanged = false;
+            if (g.Spotted)
+                // One that they saw go, or fall, is looked for no more.
+                g.SeenAt = g.OnMap ? g.At : null;
+            else if (g.SeenAt is { } last)
+                foreach (var e in _bySide[1 - g.Side])
+                    if (e.OnMap && (e.At - last).Length <= 2 * _terrain.CellM)
+                        g.SeenAt = null;
         }
     }
 
@@ -1940,7 +2063,7 @@ internal sealed partial class ClashState
             return rules.Possible;
         if (g.QuietBeats < 1 - Tiny)
             return rules.UnderFire;
-        if (g.Spotted || g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank && (g.At - _setup.ObjectiveM).Length <= rules.PossibleWithinM)
+        if (g.Spotted || g.Force.Plan == ClashPlan.Sweep || g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank && (g.At - _setup.ObjectiveM).Length <= rules.PossibleWithinM)
             return rules.Possible;
         foreach (var e in _bySide[1 - g.Side])
             if (e.InFight && e.Spotted && (e.At - g.At).Length <= rules.PossibleWithinM)
@@ -1971,12 +2094,14 @@ internal sealed partial class ClashState
         bool leaves = g.Withdrawn || g.Action is GroupAction.Rout or GroupAction.Withdraw;
         bool fetches = g.FetchesFrom != null || g.LeftAt != null || g.Task == Task.Supply && g.Action is GroupAction.FallBack or GroupAction.MoveUp;
         bool flanks = g.Action == GroupAction.Flank && g.Leg < g.Route.Length - 1 || g.Task == Task.Artillery;
-        double pace = leaves ? rules.WithdrawPace : fetches ? rules.SupplyPace : flanks ? rules.FlankPace : 1;
+        bool pursues = g.Force.Plan == ClashPlan.Pursue && g.Action == GroupAction.Advance;
+        double pace = leaves ? rules.WithdrawPace : fetches ? rules.SupplyPace : flanks || pursues ? rules.FlankPace : 1;
         // Soldiers, vessels and guns that are pushed go at one pace, and so does whoever is in a group with them.
         if (pace <= 1 || g.Wary || g.Kinds.Any(k => k.Piece.DriveMs <= 0))
             return 1;
         bool allRound = !leaves && !fetches;
-        g.Wary = allRound && g.Spotted;
+        // An enemy who runs sees those behind him, and does not fire.
+        g.Wary = allRound && !pursues && g.Spotted;
         var ahead = Towards(g.At, Next(g, g.GoTo!.Value));
         foreach (var e in _groups)
             if (!g.Wary && e.Side != g.Side && e.Holds && (e.At - g.At).Length < rules.WaryWithinM && (allRound || Dot(e.At - g.At, ahead) > 0))
@@ -2021,7 +2146,9 @@ internal sealed partial class ClashState
         (g.Facing, g.At, g.Moved, g.DugIn) = (Towards(g.At, goal), to, true, 0);
         g.WentMs += step;
         g.ToGoM = step < left || g.Around.Count > 1 ? g.ToGoM - step : 0;
-        if (g.Action != GroupAction.Rout && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
+        // One that has turned to an enemy goes on to him, also when it crosses its way.
+        bool hunts = g.Task == Task.Search && !g.Withdrawn && g.GoTo != g.Goal;
+        if (g.Action != GroupAction.Rout && !hunts && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
             g.GoTo = g.Route[++g.Leg];
     }
 
@@ -2243,7 +2370,7 @@ internal sealed partial class ClashState
         for (int side = 0; side < 2; side++)
         {
             var batteries = _groups.Where(g => g.Side == side && g.Holds && !g.Moved && g.Guns.Any(p => p.Weapons.Any(w => w.Gun.Indirect && SmokeShell(g, w) != null))).ToList();
-            var advancing = batteries.Count == 0 ? new() : _groups.Where(g => g.Side == side && g.Holds && g.Moved && (g.Task is Task.Assault or Task.Flank || Loaded(g)) && g.Action is GroupAction.Advance or GroupAction.Flank
+            var advancing = batteries.Count == 0 ? new() : _groups.Where(g => g.Side == side && g.Holds && g.Moved && (g.Task is Task.Assault or Task.Flank or Task.Search || Loaded(g)) && g.Action is GroupAction.Advance or GroupAction.Flank
                 && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover).ToList();
             if (advancing.Count == 0)
                 continue;
@@ -2791,7 +2918,7 @@ internal sealed partial class ClashState
             }
         }
         // Whoever has it when the beat is over.
-        for (int side = 0; side < 2 && _step == _steps - 1; side++)
+        for (int side = 0; side < 2 && _setup.HasObjective && _step == _steps - 1; side++)
         {
             if (_objectiveBeat[side] != null || _setup.Sides[side].Plan == ClashPlan.Hold)
                 continue;
@@ -2860,7 +2987,8 @@ internal sealed partial class ClashState
         var outwards = Towards(g.Force.HomeM, _setup.ObjectiveM);
         double reached = Dot(g.At, outwards);
         var back = new List<Vec2d>();
-        foreach (var point in g.Route.Take(g.Leg).Reverse())
+        // Whoever searched has been all over the field, and goes straight home.
+        foreach (var point in g.Route.Take(g.Task == Task.Search ? 0 : g.Leg).Reverse())
             if (Dot(point, outwards) < reached)
             {
                 back.Add(point);
