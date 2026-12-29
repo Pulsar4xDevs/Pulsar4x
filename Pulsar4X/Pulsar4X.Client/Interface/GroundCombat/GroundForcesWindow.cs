@@ -285,6 +285,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             }
             Kit.Label(battle.SideNames[side] + (side == battle.YourSide ? " (you)" : ""), GroundSymbols.Side(side, battle.YourSide), Kit.SmallPx);
         }
+        Kit.Wrapped($"{battle.Type.Name}. {battle.Type.Goal}", Kit.Muted, Kit.SmallPx);
         Kit.Wrapped(battle.State + ".", Kit.Text, Kit.SmallPx);
 
         if (battle.Clashes.Count == 0)

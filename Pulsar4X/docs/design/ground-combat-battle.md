@@ -86,6 +86,26 @@ Two hostile armies within 5 km begin a battle, or join the one that is there. Th
 enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
 
+### Battle types
+
+How a battle began decides what it is about. `BattleTypes.All` is the list in order, and the first type that fits is taken; `GroundArmies.StartOf` gathers what it goes by before the battle changes the armies. Numbers: `Battle.Types`. Tests: `BattleTypeTests`, `DeploymentTests`.
+
+| | Type | When | Goal |
+|---|---|---|---|
+| 1 | Battle for an objective | a landing, a flotilla, within `NearColonyKm` (10 km) of a colony, or an army dug in to `DugInLevel` (1) | the ground marked on the map |
+| 2 | Pursuit | one army has caught the other: that one has orders to withdraw and the other marches or attacks, or it was overtaken on the march (`OvertakenWithinDeg`, 45°) | get away over the far edge, or turn and fight; the other catches it |
+| 3 | Search and destroy | all others | find the enemy and beat him, or make him leave |
+
+To add a type, add it to `GroundBattleType` and in its place to `BattleTypes.All`. The type is saved with the battle. Saves from before there were types read as 1, so battles in them go on as they were and their replays stay the same.
+
+Without an objective nobody holds or takes one, and the maps, the 3D field and the log show none. The middle of the field is only where the line forms up.
+
+- **Orders.** *Attack* looks for the enemy, or goes after him when all of him leaves. *Defend* waits, in the best cover within `AmbushWithinM` (250 m). *Withdraw* leaves. Of two attackers the much weaker one (`AttackAtStrength`) waits.
+- **Computer armies** decide each day (`NpcGroundCombatAi.OrdersInTheOpen`): attack from `AttacksAtStrength`, withdraw below `HopelessBelowStrength`, else go on with an attack that is not much weaker, or wait. One that was caught runs or turns by strength, morale, ammunition, hunger and the speed of its pursuer (`BattleTypes.FightOrRun`). Players' orders are left alone.
+- **The end.** A side has no army left on the field; or `QuietClashesToEnd` (2) clashes without a shot in which somebody searched, and the one who searched has the field; or `QuietClashesWithoutSearch` (1) in which nobody did, and the stronger one has it; or `MostClashes` (10).
+
+The first note of a battle, the event and the battle's card say the type and its goal, and the playback has the type at the top.
+
 ### Where armies deploy
 
 Tests in `DeploymentTests`. `GroundArmies.WaysIn` settles the ways of the two armies that begin a battle before either is placed:
@@ -96,6 +116,8 @@ Tests in `DeploymentTests`. `GroundArmies.WaysIn` settles the ways of the two ar
 | Both marched, from ways up to 45° apart: one has caught the other | the one behind as it marched, the one ahead over the opposite edge |
 | Both marched, from ways 45° to 90° apart | the one behind as it marched, the one ahead turned until it is 90° from it |
 | One stood there | the other as it marched; the one that stood has its home behind it, or the opposite edge when the enemy comes from there |
+
+In a pursuit the pursuer always keeps the way it came, and the one that was caught has the opposite edge to leave by. It begins in the middle of a field of `PursuitFieldM` (6 km) a side, the pursuer `PursuerFromEdgeM` (200 m) from its own edge: some 3 km apart. Those who join later come over an edge as in any battle.
 
 Who is ahead goes by where they are on the map, and by the pace, the slower one ahead, when they are level. A landing comes from the sea, and whoever holds the shore is on the land side.
 
@@ -189,9 +211,23 @@ What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `Ser
 
 `ArmyRaising`; the numbers are `Raising` in the `GroundCombatRules`.
 
-- **Goods**, taken from the stock of the colony that raises it. Each kind of component takes some kilograms of cargo goods for each of its
-  own: hulls and tracks iron and structural steel, guns and engines iron and precision assembly, ammunition mostly iron, body armour light
-  structure. A tank squad is about 98 t.
+- **Goods**, taken from the stock of the colony that raises it, by weight. Kilograms of goods for each kilogram:
+
+  | What | Goods |
+  |---|---|
+  | Plates of a hull (`PlateGoodsPerKg`) | what they are made of: structural steel, armour steel, aluminium, carbon fibre or ceramic. Hard steel is paid in armour steel |
+  | Frames, running gear, benches and decks | structural steel |
+  | Guns | structural steel 0.6, precision assembly 0.4 |
+  | Engines | structural steel 0.55, precision assembly 0.3, fluid system 0.15 |
+  | Propellers, exhausts, turbopumps | light structure 0.4, structural steel 0.3, precision assembly 0.3 |
+  | Power supplies | structural steel 0.5, precision assembly 0.3, power harness 0.2 |
+  | Fuel tanks | structural steel 0.1, precision assembly 0.02; the first fuel in them is free |
+
+  The rest, such as ammunition, supplies and worn armour, is in the data (`GoodsPerKg`, and `ExtraGoods` of a component). A Basic Tank takes 22.9 t of armour steel, 9.8 t of structural steel,
+  0.8 t of precision assembly, 0.6 t of iron and 0.1 t of fluid system. Nothing stands in for a good that the colony lacks. The raise window shows each good that some unit takes.
+- **Where armour steel comes from.** The Warp Tech Earth and the three blocs of both starts begin with 80 t, for three tanks, and can make it. Sino-Pacific makes 1,500 kg a day for each million people and sells what it does not keep.
+  The Early Tech player researches Armour Steel, or buys it there.
+- **An old save** gets these prices when it is loaded (`ArmyRaising.AfterLoad`), and whoever knows armour steel can make it from then on. Its armies stay as they are, and no stock is added.
 - **People**, who leave the population. One army takes at most a tenth of them, and only those without work.
 - **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it neither marches nor fights. A march
   ordered meanwhile begins when it is ready (`ArmyDB.ReadyAt`).
@@ -208,6 +244,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **No army sets out without the food and fuel for its trip**: the way there, 3 days before the enemy colony, the way back, and 15 % on top. The way back does not count when the enemy colony has the stock to feed it for 30 days and to fill its tanks. For a
   sally, or help to a colony of its own, the way there is enough. Of the enemy colonies that it is strong enough for it takes the nearest that it can get to like this.
 - **An army for an attack** is raised with the supply and fuel columns for its trip, those that the trucks need themselves counted, and 20 % on top. It has as many rifle sections as the colony can pay with all that, and rides when it can have carriers.
+- **Armour steel** for its carriers: a colony with a Ground Training Base keeps enough for half of the soldiers that it houses, about 79 t (`PlatesToKeep`), once carriers are researched. The warehouse administrator makes it, or buys it when the start gives the colony a row to buy it (the Euro Consortium, which has no chromium or nickel), and sells only what is above that.
 - **An army at home that lacks trucks** gets them as a reinforcement. When the colony cannot pay for them, the army stays.
 
 ## Between clashes
@@ -225,7 +262,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **Reinforcements** that come before the window start on the map. Those that come during it enter in their beat. No more than 60 groups of
   a side are on the map; the rest wait.
 - An army whose will to fight is gone gives up the battle. After two clashes in which nobody fires or is hit, the side that holds the
-  objective has the field.
+  objective has the field. Battles [without an objective](#battle-types) have their own end.
 
 ## Strikes from orbit
 

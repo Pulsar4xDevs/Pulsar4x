@@ -7,9 +7,11 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Industry;
 using Pulsar4X.Modding;
 using Pulsar4X.People;
 using Pulsar4X.Storage;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.GroundCombat;
 
@@ -32,7 +34,7 @@ public static class ArmyRaising
         var parts = design.PartsIn(data).ToList();
         var goods = new SortedDictionary<string, double>(StringComparer.Ordinal);
         foreach (var part in parts)
-            foreach (var (good, kg) in GoodsOf(part, rules))
+            foreach (var (good, kg) in part.UniqueID == GroundCustomHull.HullId && design.CustomHull is { } hull ? GoodsOf(hull, rules) : GoodsOf(part, rules))
                 goods[good] = goods.GetValueOrDefault(good) + kg;
         return new ArmyCost(design.Species != "" ? 1 : parts.Count(p => p.Kind == GroundComponentKind.Crew), goods, parts.Where(p => p.Kind != GroundComponentKind.Crew).Sum(p => p.MassKg));
     }
@@ -49,6 +51,41 @@ public static class ArmyRaising
         foreach (var (good, kg) in part.ExtraGoods)
             goods[good] = goods.GetValueOrDefault(good) + kg;
         return goods;
+    }
+
+    /// <summary>Kilograms of each cargo good that a hull takes: its plates by what they are made of, and its frame and gun mount as a component of kind Hull.</summary>
+    static Dictionary<string, double> GoodsOf(GroundCustomHullBlueprint hull, GroundRaisingRulesBlueprint? rules)
+    {
+        if (rules == null || !rules.PlateGoodsPerKg.TryGetValue(hull.Spec.Material, out var plate))
+            return GoodsOf(hull.Hull, rules);
+        var goods = plate.ToDictionary(g => g.Key, g => g.Value * hull.PlatesKg);
+        foreach (var (good, share) in rules.GoodsPerKg.GetValueOrDefault(GroundComponentKind.Hull) ?? new())
+            goods[good] = goods.GetValueOrDefault(good) + share * Math.Max(0, hull.Hull.MassKg - hull.PlatesKg);
+        return goods;
+    }
+
+    /// <summary>All goods that some ground unit may take, with their names.</summary>
+    internal static SortedDictionary<string, string> GoodNames(GroundRaisingRulesBlueprint rules, ModDataStore data)
+    {
+        var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (string good in rules.GoodsPerKg.Values.Concat(rules.PlateGoodsPerKg.Values).Concat(data.GroundComponents.Values.Select(c => c.ExtraGoods)).SelectMany(g => g.Keys))
+            names[good] = data.ProcessedMaterials.GetValueOrDefault(good)?.Name ?? data.Minerals.GetValueOrDefault(good)?.Name ?? good;
+        return names;
+    }
+
+    /// <summary>A save from before plates had prices of their own gets the prices that its mods have now. The armies there are have been paid for.
+    /// Whoever knows how to make such plates can make them: the blocs knew armour steel, but had no recipe for it.</summary>
+    /// <param name="current">The rules of its mods as they are now.</param>
+    internal static void AfterLoad(Game game, GroundRaisingRulesBlueprint? current)
+    {
+        if (game.StartingGameData.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Raising is not { PlateGoodsPerKg.Count: 0 } rules || current is not { PlateGoodsPerKg.Count: > 0 })
+            return;
+        (rules.GoodsPerKg, rules.PlateGoodsPerKg) = (current.GoodsPerKg, current.PlateGoodsPerKg);
+        foreach (var faction in game.Factions.Values)
+            if (faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                foreach (string good in rules.PlateGoodsPerKg.Values.SelectMany(g => g.Keys).Distinct())
+                    if (!info.IndustryDesigns.ContainsKey(good) && info.Data.CargoGoods.GetAny(good) is ProcessedMaterial { IndustryTypeID.Length: > 0 } recipe)
+                        ResearchProcessor.RegisterConstructableDesign(info, recipe);
     }
 
     public static ArmyCost CostOf(GroundGroupBlueprint group, ModDataStore data) => Sum(group.Members.Select(m => (CostOf(data.GroundDesigns[m.Key], data), m.Value)));

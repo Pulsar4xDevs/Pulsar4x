@@ -124,6 +124,10 @@
           "Amount": 310000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 20000
         },
@@ -271,6 +275,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -1642,6 +1647,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -1843,6 +1852,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -2194,6 +2204,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -2376,6 +2390,11 @@
           "OutputPerDayPerMillion": 150
         },
         {
+          "CargoId": "armour-steel",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 1500
+        },
+        {
           "CargoId": "structural-steel",
           "Role": "Sell",
           "OutputPerDayPerMillion": 1500
@@ -2407,6 +2426,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -2757,6 +2777,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -2921,6 +2945,13 @@
           "UsePerDayPerMillion": 50
         },
         {
+          "CargoId": "armour-steel",
+          "Role": "Buy",
+          "HoldDays": 400,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 100
+        },
+        {
           "CargoId": "stainless-steel",
           "Role": "Buy",
           "HoldDays": 30,
@@ -2964,6 +2995,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",

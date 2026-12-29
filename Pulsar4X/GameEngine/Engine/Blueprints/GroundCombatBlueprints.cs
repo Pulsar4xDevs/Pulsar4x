@@ -901,8 +901,20 @@ namespace Pulsar4X.Blueprints
         public double HoverMostClimb { get; set; } = 0.2;
         public double HoverMostCover { get; set; } = 0.5;
 
+        /// <summary>How an army looks for an enemy, or chases one.</summary>
+        public GroundSearchRulesBlueprint Search { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>How a side goes over the field in a battle without an objective. Saves and data from before there were any get these numbers.</summary>
+    public class GroundSearchRulesBlueprint
+    {
+        /// <summary>The most that lies between two groups that sweep side by side. When there are too few for the whole field they go over it in several strips.</summary>
+        public double LaneM { get; set; } = 500;
+        /// <summary>A sweeping group turns to an enemy that its side sees, or to where it last saw one, when that is no further away than this.</summary>
+        public double HuntWithinM { get; set; } = 2000;
     }
 
     /// <summary>
@@ -1299,6 +1311,51 @@ namespace Pulsar4X.Blueprints
         public double MostMoraleSavedByMechanics { get; set; }
     }
 
+    /// <summary>
+    /// The types of battle (<see cref="Pulsar4X.GroundCombat.BattleTypes"/>): what decides which one a meeting becomes, and the rules of those without an objective. Saves and data from before
+    /// there were any get these numbers.
+    /// </summary>
+    public class GroundBattleTypeRulesBlueprint
+    {
+        // ----- which type -----
+        /// <summary>A battle this near to a colony is about the place, and has an objective.</summary>
+        public double NearColonyKm { get; set; } = 10;
+        /// <summary>So is one against an army that stood on the defence and is dug in to this level.</summary>
+        public double DugInLevel { get; set; } = 1;
+        /// <summary>Two armies on the march whose ways are no further apart than this: the one ahead was overtaken from behind.</summary>
+        public double OvertakenWithinDeg { get; set; } = 45;
+
+        // ----- search and destroy, and what follows a pursuit when nobody has got away -----
+        /// <summary>So many clashes in a row without a shot end it when nobody went to look for the enemy. When somebody did it takes <see cref="GroundBattleRulesBlueprint.QuietClashesToEnd"/>.</summary>
+        public int QuietClashesWithoutSearch { get; set; } = 1;
+        /// <summary>After so many clashes it is over in any case.</summary>
+        public int MostClashes { get; set; } = 10;
+        /// <summary>Those who wait for the enemy take the best cover within this distance before the first clash.</summary>
+        public double AmbushWithinM { get; set; } = 250;
+
+        // ----- pursuit -----
+        /// <summary>Length and width of the field, which is larger than others.</summary>
+        public double PursuitFieldM { get; set; } = 6000;
+        /// <summary>How far from its edge the pursuer starts.</summary>
+        public double PursuerFromEdgeM { get; set; } = 200;
+
+        // ----- what the AI does in them -----
+        /// <summary>It attacks when it has this much of the enemy's strength, and leaves when it has less than <see cref="HopelessBelowStrength"/>.</summary>
+        public double AttacksAtStrength { get; set; } = 1.25;
+        public double HopelessBelowStrength { get; set; } = 0.1;
+        /// <summary>Its army that was caught turns and fights with this much of the pursuer's strength.</summary>
+        public double TurnsAtStrength { get; set; } = 0.7;
+        /// <summary>With so much less when the fastest pursuers are <see cref="FasterBy"/> times as fast as it.</summary>
+        public double LessWhenSlower { get; set; } = 0.2;
+        public double FasterBy { get; set; } = 1.2;
+        /// <summary>And with so much more when it is hungry, its morale is lower than <see cref="WornBelowMorale"/> or it has less than <see cref="ShortOfAmmoBelow"/> of its ammunition.</summary>
+        public double MoreWhenWorn { get; set; } = 0.3;
+        public double WornBelowMorale { get; set; } = 50;
+        public double ShortOfAmmoBelow { get; set; } = 0.3;
+        /// <summary>With less than this share it always runs.</summary>
+        public double LeastAmmoToFight { get; set; } = 0.1;
+    }
+
     /// <summary>What happens between the clashes of a battle (<see cref="Pulsar4X.GroundCombat.GroundBattle"/>), and on the march to it.</summary>
     public class GroundBattleRulesBlueprint
     {
@@ -1326,6 +1383,9 @@ namespace Pulsar4X.Blueprints
         /// still broken count as 0.
         /// </summary>
         public double GivesUpBelowMorale { get; set; }
+
+        /// <summary>Which type a battle is, and what is special about those without an objective.</summary>
+        public GroundBattleTypeRulesBlueprint Types { get; set; } = new();
 
         // ----- a landing from the sea: whoever holds the shore. Data from before there were any landings under fire get these numbers -----
         /// <summary>How far behind the beach the defenders have their positions.</summary>
@@ -1463,6 +1523,11 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>By the kind of component, the kilograms of each cargo good that one kilogram of it takes. A kind that is not here costs nothing.</summary>
         public Dictionary<GroundComponentKind, Dictionary<string, double>> GoodsPerKg { get; set; } = new();
+        /// <summary>
+        /// By the particle material (PartMat id) of a hull's plates, the kilograms of each cargo good that one kilogram of plate takes. The rest of the hull, its frame and gun mount, goes by
+        /// <see cref="GoodsPerKg"/>, and so do plates of a material that is not here. Empty in saves from before 30 December 2026 (<see cref="Pulsar4X.GroundCombat.ArmyRaising.AfterLoad"/>).
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>> PlateGoodsPerKg { get; set; } = new();
         /// <summary>Days until even the lightest army is ready, and how many tonnes of arms and vehicles more can be made ready in a day.</summary>
         public double BaseDays { get; set; }
         public double KitTonnesPerDay { get; set; }

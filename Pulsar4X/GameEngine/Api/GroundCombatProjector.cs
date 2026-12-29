@@ -48,7 +48,7 @@ internal sealed partial class GroundCombatProjector
         var planetfall = _game.GroundCombat.Rules.Planetfall;
         var raising = _game.GroundCombat.Rules.Raising;
         var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
-        var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
+        var goodNames = raising == null ? new() : ArmyRaising.GoodNames(raising, data).ToDictionary(g => g.Key, g => known?.GetAny(g.Key)?.Name ?? g.Value);
         foreach (var system in _game.Systems.ToArray())
         {
             // Who stands on a body knows its colonies, seen by a sensor or not.
@@ -377,8 +377,11 @@ internal sealed partial class GroundCombatProjector
         var supporters = entity.Manager.GetAllEntitiesWithDataBlob<BattleSupportDB>()
             .Where(s => s.IsValid && s.FactionOwnerID == factionId && s.TryGetDataBlob<BattleSupportDB>(out var support) && support.BattleId == entity.Id).Select(s => s.GetName(factionId)).ToList();
         return new GroundBattleView(entity.Id, entity.GetName(factionId), systemId, body.Id, body.GetName(factionId), battle.SideNames.ToArray(), GroundArmies.SideOf(_game, fought, factionId),
-            battle.Over, state, battle.WindowOpen, battle.Over ? null : fought.NextEvent, clashes, battle.Notes.ToArray().Select(n => $"{n.At:yyyy-MM-dd HH:mm}  {n.Text}").ToList(), supporters);
+            battle.Over, state, battle.WindowOpen, battle.Over ? null : fought.NextEvent, clashes, battle.Notes.ToArray().Select(n => $"{n.At:yyyy-MM-dd HH:mm}  {n.Text}").ToList(), supporters) { Type = TypeOf(battle) };
     }
+
+    static GroundBattleTypeView TypeOf(GroundBattle battle)
+        => BattleTypes.Of(battle.Type) is var kind ? new(kind.Type, kind.Name, kind.Goal, kind.HasObjective) : GroundBattleTypeView.Unknown;
 
     /// <summary>The battle, when this faction has a side in it and the clash has been fought; else null with the reason.</summary>
     GroundBattleDB? Fought(int factionId, int battleId, int clash, out string reason)
@@ -456,7 +459,7 @@ internal sealed partial class GroundCombatProjector
                 { Observer = OnGround(s.Landing.ObserverId, places), AirObserver = InAir(s.Landing.ObserverId, report), Profile = s.Landing.Profile }).ToList(),
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
-            Homes = homes, Air = air, Sorties = sorties,
+            Type = TypeOf(battle), Homes = homes, Air = air, Sorties = sorties,
             Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data),
             BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),

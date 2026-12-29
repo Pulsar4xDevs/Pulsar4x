@@ -18,6 +18,44 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Armies are paid for in what they are made of (built, not played)
+
+2026-12-30, branch `feat/real-materials`. Hulls, tracks and guns were paid mostly in iron, whatever they were made of, and propellers, exhausts and turbopumps were free. How it works now: [what an army costs](design/ground-combat-battle.md#what-an-army-costs) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Prices are data (`GoodsPerKg` and `PlateGoodsPerKg` in `groundCombat.json`), good by good, so they can become recipes later. Checked by `GroundCustomHullTests`, `ArmyTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
+
+1. Plates cost their own weight in their own material. Hard steel has no good of its own and is paid in armour steel. A hull component without plates costs structural steel.
+2. The mixes of guns, engines, propulsion and power supplies are those in the design doc. Fuel tanks, benches, decks and the frames of aircraft went from iron to structural steel.
+3. Ammunition, supplies, worn armour and the parts of power armour cost what they did.
+4. Warp Tech Earth and the three blocs of both starts begin with 80 t of armour steel and its recipe. They knew the tech, but a start registers only the recipes that it lists.
+5. A computer colony keeps armour steel for carriers for half of its housed soldiers. That is in the warehouse administrator, which runs computer industry; nothing else in the planning changed.
+6. Two blocs lack chromium, and bid half the asking price for it, so they never got any. Sino-Pacific makes armour steel as it makes its other goods, 1,500 kg a day for each million people, without ores. The Euro Consortium uses 100 and keeps 400 days of that, bought.
+7. An old save gets the prices, the recipe and these two market rows. It gets no armour steel for nothing.
+
+Known limits: a computer faction that is no bloc must make its armour steel, and gets none when it has no chromium or nickel. The computer can raise more than before, since trucks cost steel and no longer iron, which its building work uses up.
+
+### Search and destroy, and pursuit: battles without an objective (built, not played)
+
+2026-12-30, branch `feat/search-destroy`. Two armies that met in the open and both held stood opposite each other until the battle ran out. How a battle began now gives it a type: [battle types](design/ground-combat-battle.md#battle-types), and [how a group searches or pursues](design/ground-combat-clash.md#searching-and-pursuing). Checked by `BattleTypeTests` and `DeploymentTests`. The numbers are in `groundCombat.json`, `Battle.Types` and `Clash.Search`. Defaults chosen:
+
+Which type
+
+1. The first that fits: a battle for an objective (a landing, a flotilla, within 10 km of a colony of either side or anybody's, or somebody dug in to level 1), then pursuit, then search and destroy. So one who is caught at a colony still fights for the objective.
+2. Caught is an army with orders to withdraw when the other one marches or has orders to attack, or one overtaken on the march by an enemy whose way is within 45° of its own. When both withdraw it is search and destroy.
+3. The type never changes during a battle. One from an older save, finished or not, is for an objective, as it was.
+
+Search and destroy
+
+4. Orders to attack mean to look for the enemy, orders to defend to wait for him in cover up to 250 m away. Of two attackers the one with less than 0.7 of the other's strength waits (the rule there was, `AttackAtStrength`).
+5. A player's orders are never changed. An army of the computer attacks from 1.25 times the enemy's strength, goes on with an attack from 0.7, leaves below 0.1, and else waits. It goes by the strength that the enemy really has, as it does on the map.
+6. A search is over after two clashes without a shot, and the side that searched has the field. When nobody searches it is over after one, and the stronger side has the field. After 10 clashes it is over in any case.
+
+Pursuit
+
+7. The field is 6 x 6 km. The army that was caught begins in the middle, the pursuer 200 m from the edge it came over, some 3 km apart. Later arrivals keep the 1 km of every deployment.
+8. A computer's army that was caught fights when it has at least 0.7 of the pursuer's strength; 0.2 less when the pursuer is 1.2 times as fast, 0.3 more when its morale is below 50, it is hungry or its ammunition is below 30 %. With less than 10 % of its ammunition it always runs. It decides again each day.
+9. Pursuers go each at its own best pace and fire on the move until they are 500 m from one who runs. Soldiers in transports stay in them until then.
+
+Known limits: on foot nobody catches anybody on foot, and vehicles do not catch vehicles as fast as they are, so such a pursuit ends without a shot. The field of a pursuit is another piece of ground than that of a usual battle at the same place. Tanks that run leave in the first beat, before anybody fires.
+
 ### Hungry armies still fight, and the computer plans the food and fuel of its armies (built, not played)
 
 2026-12-30, branch `fix/ai-logistics`. Hunger took morale to 25, below the 30 at which an army gives up a battle, so a starving army ran from every one; and the computer turned it round again before it had recovered. How it works now: [fuel, food and water](design/ground-combat-battle.md#fuel-food-and-water) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Checked by `GroundFuelTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
@@ -40,7 +78,7 @@ What the computer does
 11. An attack waits until the training course is over. With no hostile army on the body and none of its own, its first army is one for an attack, with trucks, and not a garrison.
 12. Over the sea it counts a march of at most 500 km before it raises a flotilla or looks for a way, and the forecast of the whole crossing before the order.
 
-Known limits: the computer's building work takes iron before the army does. Once that is gone it can pay no trucks and stays at home, as in the save this was found in. An army that is under way is not called back when a stronger guard turns up. Two armies that both hold and do not engage still stand opposite each other.
+Known limits: the computer's building work takes iron before the army does. Once that is gone it can pay no trucks and stays at home, as in the save this was found in. An army that is under way is not called back when a stronger guard turns up. Two armies that both hold at a colony, and do not engage, still stand opposite each other for two clashes; in the open the battle is over after one.
 
 ### Ship parts have figures, as ground parts do (built, not played)
 
@@ -697,6 +735,18 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
+
+2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
+
+### IndustryTiersTests.TheBlocs_SellDifferentThings: no bloc wants iron on day 40
+
+2026-12-30, job real-materials. Both starts. Sino-Pacific has exactly 115 t of iron then, its reorder point, so it bids for none that day; it does on others. The same without that job's armour steel rules. The test should look over some days.
+
+### Blocs never buy the ores of a job at half the asking price
+
+2026-12-30, job real-materials. A good that a colony needs for a job, with no `Buy` row in its start, gets an automatic bid of half the seed ask, and other blocs ask the whole. So in Warp Tech Sino-Pacific never gets chromium or hydrocarbons, and its stainless steel, plastic and armour steel jobs wait for ever (what it sells comes from its `Sell` rows). A colony also stops selling the inputs of a job that is stuck like this.
+
 ### A Ground Training Base trains without power or staff
 
 2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
@@ -782,6 +832,15 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 ### A round tank's widening steps down half a metre on when the next part is close
 
 2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
+
+### Four ground combat tests fail beside the battle types
+
+Seen 2026-12-30, job search-destroy, on 70fc1c71b with that job's change. All four are battles for an objective, whose code paths that job left as they were as far as reading shows; not run on the commit before.
+
+- `GroundCombatTestStartTests.AClashIsThereToPlayBack...`, both seeds: it now stops earlier than in the notes on the Dune Reserve, at "goes back towards its own edge" (line 60). One step of 106 goes the wrong way with the default seed.
+- `ClashTests.C1_..._AndC2_...`, on 1000 seeds: 15.9 points where 14.9 is the most.
+- `GroundHasteTests.OnTheMap_TheUsualTruckAndTankKeep600Km...`: the tank goes 588 km a day since it has a periscope and a sight, and the test wants 590 to 610.
+- `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 39 %, where 32 % is the most now.
 
 ### Three ArmyTests fail at d132bcd71
 

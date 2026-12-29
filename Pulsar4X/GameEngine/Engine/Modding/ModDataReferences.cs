@@ -166,6 +166,12 @@ namespace Pulsar4X.Modding
             foreach (var rules in data.GroundCombatRules.Values)
                 AddMissing(errors, rules, rules.GetType().Name, rules.CustomHull.MaterialTechs.Keys.ToList(),
                     nameof(rules.CustomHull.MaterialTechs), rules.CustomHull.Materials.Contains);
+            // An unknown good could never be paid.
+            foreach (var rules in data.GroundCombatRules.Values.Where(r => r.Raising != null))
+            {
+                AddMissing(errors, rules, rules.GetType().Name, rules.Raising!.GoodsPerKg.Values.SelectMany(g => g.Keys).ToList(), nameof(rules.Raising.GoodsPerKg), isGood);
+                AddMissing(errors, rules, rules.GetType().Name, rules.Raising.PlateGoodsPerKg.Values.SelectMany(g => g.Keys).ToList(), nameof(rules.Raising.PlateGoodsPerKg), isGood);
+            }
 
             // An NPC company kit's installations are component designs; its cargo is goods.
             foreach (var kit in data.NpcCompanyKits.Values)

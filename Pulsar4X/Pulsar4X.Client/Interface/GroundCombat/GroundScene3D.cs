@@ -364,6 +364,8 @@ internal sealed class GroundScene3D : GroundPainter3D
             var middle = (a + b) / 2 + inwards * 30;
             _notes.Add((_relief.On(middle.X, middle.Y, 40), band.Text));
         }
+        if (!_clash.Type.HasObjective)
+            return;
         var at = _relief.On((float)_clash.ObjectiveXM, (float)_clash.ObjectiveYM);
         float radius = (float)_clash.ObjectiveRadiusM;
         Ring(at, radius - 0.6f * _size, radius + 0.6f * _size, new Vector4(0.98f, 0.73f, 0.29f, 0.8f), 48);

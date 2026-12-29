@@ -106,6 +106,10 @@ public enum ClashPlan
     PinAndFlank,
     /// <summary>Everyone leaves the field.</summary>
     Withdraw,
+    /// <summary>Side by side over the whole field, and at the enemy where he is found.</summary>
+    Sweep,
+    /// <summary>After an enemy who leaves, each as fast as it can.</summary>
+    Pursue,
 }
 
 /// <summary>Part of a side with its own way home and its own plan: an army that came by its own road.</summary>
@@ -157,6 +161,8 @@ public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<
 public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain Terrain, double AirDensityKgM3, Vec2d ObjectiveM, IReadOnlyList<ClashSide> Sides)
 {
     public StrikeSource? Strikes { get; init; }
+    /// <summary>Both sides want <paramref name="ObjectiveM"/>. When not it is only the middle of the field, by which everybody finds their way.</summary>
+    public bool HasObjective { get; init; } = true;
     /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
     public double? OxygenKPa { get; init; }
     /// <summary>Those who come during the clash enter no nearer than this to an enemy on the map (<see cref="Pulsar4X.Blueprints.GroundBattleRulesBlueprint.LeastDeploymentGapM"/>).</summary>

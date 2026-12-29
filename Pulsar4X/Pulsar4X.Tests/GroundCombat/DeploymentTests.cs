@@ -8,6 +8,7 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.GroundCombat;
 
@@ -51,10 +52,13 @@ public class DeploymentTests
 
     static Vec2d Middle(BattleArmy army) => army.Groups.Aggregate(Vec2d.Zero, (sum, g) => sum + g.PositionM) * (1.0 / army.Groups.Count);
 
-    /// <summary>Battle 657 of the save groundTest1: both marched north, and the fast one caught the slow one. They stood on the south edge, 75 m from each other.</summary>
+    /// <summary>
+    /// Battle 657 of the save groundTest1: both marched north, and the fast one caught the slow one. They stood on the south edge, 75 m from each other. Now it is a pursuit: the one that was
+    /// caught begins in the middle.
+    /// </summary>
     [TestCase(true)]
     [TestCase(false)]
-    public void OneCaughtFromBehind_StandsOnTheOppositeEdge(bool redCatches)
+    public void OneCaughtFromBehind_StartsInTheMiddle_WithThePursuerAtItsEdge(bool redCatches)
     {
         var world = new ArmyTests.World(_realPace);
         Dictionary<string, int> tanks = new() { ["tank-squad"] = 6 }, foot = new() { ["rifle-section"] = 20 };
@@ -65,11 +69,12 @@ public class DeploymentTests
         var (battle, redArmy, blueArmy) = Meet(world);
         var (behind, caught) = redCatches ? (redArmy, blueArmy) : (blueArmy, redArmy);
         Assert.That(Between(behind.FromDeg, -90), Is.LessThan(5), "from the south, as it marched");
-        Assert.That(Between(caught.FromDeg, 90), Is.LessThan(5), "ahead of it, in the north");
+        Assert.That(Between(caught.FromDeg, 90), Is.LessThan(5), "and it leaves in the north");
+        Assert.That((battle.Type, caught.Caught, behind.Caught), Is.EqualTo((GroundBattleType.Pursuit, true, false)));
         Assert.That(battle.Armies.SelectMany(a => a.Groups).Select(g => g.DugIn), Is.All.Zero, "both were on the march");
-        Assert.That(behind.Groups.Max(g => g.PositionM.Y), Is.LessThan(battle.ObjectiveM.Y - 1000));
-        Assert.That(caught.Groups.Min(g => g.PositionM.Y), Is.GreaterThan(battle.ObjectiveM.Y + 1000));
-        Assert.That(battle.GapM(redArmy), Is.GreaterThan(3000), "the whole width of the map is between them");
+        Assert.That(behind.Groups.Max(g => g.PositionM.Y), Is.LessThan(500), "at the edge");
+        Assert.That(caught.Groups.Select(g => g.PositionM.Y - battle.ObjectiveM.Y), Has.All.InRange(-300, 1000), "in the middle and behind it");
+        Assert.That(battle.GapM(redArmy), Is.GreaterThan(2000));
     }
 
     /// <summary>Two that march to the same place, on ways that meet there at an angle.</summary>
@@ -87,7 +92,8 @@ public class DeploymentTests
         var red = Put(world, "Red home", "Red army", From(180), ArmyPosture.Attack);
         var blue = Put(world, "Blue home", "Blue army", From(180 + angleDeg), ArmyPosture.Attack);
         Assert.That(GroundArmies.March(red, goal) && GroundArmies.March(blue, goal), Is.True);
-        var (_, redArmy, blueArmy) = Meet(world);
+        var (battle, redArmy, blueArmy) = Meet(world);
+        Assert.That(battle.Type, Is.EqualTo(Math.Abs(angleDeg) <= 45 ? GroundBattleType.Pursuit : GroundBattleType.SearchAndDestroy));
         Assert.That(Between(redArmy.FromDeg, blueArmy.FromDeg), Is.EqualTo(apartDeg).Within(12));
         Assert.That(new[] { Between(redArmy.FromDeg, 180), Between(blueArmy.FromDeg, 180 + angleDeg) }.Min(), Is.LessThan(12), "one of them comes the way that it marched");
     }
@@ -104,8 +110,43 @@ public class DeploymentTests
         var (battle, redArmy, blueArmy) = Meet(world);
         Assert.That(Between(redArmy.FromDeg, 180), Is.LessThan(5));
         Assert.That(Between(blueArmy.FromDeg, 0), Is.LessThan(5));
+        Assert.That((battle.Type, battle.HasObjective), Is.EqualTo((GroundBattleType.Objective, true)), "it is about the colony");
         if (posture == ArmyPosture.Defend)
             Assert.That(blueArmy.Groups.Where(g => g.GroupDesignId == "rifle-section").Select(g => battle.ObjectiveM.X - g.PositionM.X), Has.All.InRange(0, 400), "it holds the objective");
+    }
+
+    /// <summary>Far from any colony one army stands, for so many hours or on its way out, and the other comes upon it.</summary>
+    [TestCase(ArmyPosture.Defend, 1, false, GroundBattleType.SearchAndDestroy)]
+    [TestCase(ArmyPosture.Attack, 13, false, GroundBattleType.SearchAndDestroy)]
+    [TestCase(ArmyPosture.Defend, 13, false, GroundBattleType.Objective)]
+    [TestCase(ArmyPosture.Withdraw, 1, true, GroundBattleType.Pursuit)]
+    [TestCase(ArmyPosture.Defend, 1, true, GroundBattleType.SearchAndDestroy)]
+    public void InTheOpen_TheTypeGoesByHowTheOneWhoIsFoundIs(ArmyPosture posture, double hours, bool marches, GroundBattleType type)
+    {
+        var world = new ArmyTests.World(_start);
+        var place = new RoutePoint(5, 21);
+        var blue = Put(world, "Blue home", "Blue army", place, posture);
+        var red = Put(world, "Red home", "Red army", new RoutePoint(5, 20.8), ArmyPosture.Attack);
+        world.Run(TimeSpan.FromHours(hours));
+        Assert.That(GroundArmies.March(red, place), Is.True);
+        // Across the way of the one that comes, so that neither is behind the other.
+        if (marches)
+            Assert.That(GroundArmies.March(blue, new RoutePoint(5, 19)), Is.True);
+        var (battle, redArmy, blueArmy) = Meet(world);
+        Assert.That(battle.Type, Is.EqualTo(type));
+        if (type == GroundBattleType.Pursuit)
+        {
+            Assert.That((blueArmy.Caught, blueArmy.Posture), Is.EqualTo((true, ArmyPosture.Withdraw)), "it keeps its orders");
+            Assert.That(Between(blueArmy.FromDeg, redArmy.FromDeg), Is.EqualTo(180).Within(1e-6));
+        }
+
+        // What the player is told of it.
+        var kind = BattleTypes.Of(type);
+        Assert.That(battle.Notes[0].Text, Does.StartWith(kind.Name).And.Contain(kind.Goal));
+        var view = new GroundCombatProjector(world.Game, new GroundInteriorProjector(world.Game)).Forces(world.Colony("Red home").FactionOwnerID).Battles.Single();
+        Assert.That((view.Type.Type, view.Type.Name, view.Type.Goal, view.Type.HasObjective), Is.EqualTo((type, kind.Name, kind.Goal, type == GroundBattleType.Objective)));
+        world.Run(TimeSpan.FromHours(5));
+        Assert.That(new GroundCombatProjector(world.Game, new GroundInteriorProjector(world.Game)).Clash(world.Colony("Red home").FactionOwnerID, view.Id, 0).Type, Is.EqualTo(view.Type));
     }
 
     // ----- those who come later -----

@@ -88,6 +88,39 @@ public static class NpcGroundCombatAi
     /// <summary>The strength of an army of its own as the AI counts on it: without its supply and fuel columns, which make it no stronger.</summary>
     static double OwnStrength(ArmyDB army, ModDataStore data) => EstimateStrength(army.Groups.Where(g => g.GroupDesignId is not (SupplyGroup or FuelGroup)), data);
 
+    /// <summary>
+    /// What an army of the AI does on a day of a battle without an objective. One that was caught decides whether to run or to turn and fight. The others attack when they are clearly stronger, go
+    /// on with an attack that is not much weaker than the enemy, leave when it is hopeless, and else wait for him. Only its orders in the battle change, not what the army was sent out for.
+    /// </summary>
+    internal static void OrdersInTheOpen(GroundBattle battle, BattleArmy army, ClashRunner runner, DateTime at)
+    {
+        var rules = runner.Rules.Battle!;
+        var enemies = battle.Present(1 - army.Side).Where(a => !a.Leaving).ToList();
+        double enemy = GroundBattle.Might(enemies, runner), odds = enemy <= 0 ? double.PositiveInfinity : GroundBattle.Might(battle.Present(army.Side), runner) / enemy;
+        if (army.Caught)
+        {
+            var groups = army.Groups.Where(g => g.Mood != GroupMood.Broken).ToList();
+            if (groups.Count == 0)
+                return;
+            var armed = groups.Where(g => g.Members.Any(m => runner.PieceOf(m.DesignId).Weapons.Count > 0)).ToList();
+            double SpeedOf(IReadOnlyCollection<GroupState> of) => of.Count == 0 ? 0 : GroundTransports.KmPerDay(of, runner.Data, rules);
+            double theirs = enemies.SelectMany(a => a.Groups).Where(g => g.Mood != GroupMood.Broken).Select(g => SpeedOf(new[] { g })).DefaultIfEmpty(0).Max();
+            double ammo = armed.Select(g => runner.FullAmmo(g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))
+                .Where(r => !ClashRunner.IsStock(r.Key) && r.Value > 0).Select(r => (double)g.Ammo.GetValueOrDefault(r.Key) / r.Value).DefaultIfEmpty(1).Average()).DefaultIfEmpty(0).Average();
+            var (fights, why) = BattleTypes.FightOrRun(odds, theirs / Math.Max(1, SpeedOf(groups)), armed.Select(g => g.Morale).DefaultIfEmpty(0).Average(), ammo, groups.Any(g => g.HungryDays > rules.RationDays), rules.Types);
+            var orders = !fights ? ArmyPosture.Withdraw : odds >= rules.Types.AttacksAtStrength ? ArmyPosture.Attack : ArmyPosture.Defend;
+            bool news = battle.ClashIndex == 0 || orders != army.Posture;
+            army.Posture = orders;
+            if (news)
+                battle.Notes.Add(new BattleNote(at, $"{army.Name} of {battle.SideNames[army.Side]} {(fights ? "turns and fights" : "runs")}: {why}."));
+        }
+        else if (army.Posture != ArmyPosture.Withdraw)
+            // Whoever runs from it is worth going after, however strong he is.
+            army.Posture = odds >= rules.Types.AttacksAtStrength || battle.Type == GroundBattleType.Pursuit && enemies.All(e => e.Posture == ArmyPosture.Withdraw) ? ArmyPosture.Attack
+                : odds < rules.Types.HopelessBelowStrength ? ArmyPosture.Withdraw
+                : army.Posture == ArmyPosture.Attack && odds >= rules.AttackAtStrength ? ArmyPosture.Attack : ArmyPosture.Defend;
+    }
+
     /// <summary>Its morale is what it can be, and nobody is hungry.</summary>
     internal static bool Recovered(ArmyDB army, GroundBattleRulesBlueprint rules)
         => army.Groups.All(g => g.HungryDays <= 0) && army.Groups.Average(g => g.Morale) >= RecoveredAt * army.Groups.Average(g => GroundRations.MostMorale(g, rules));
@@ -645,6 +678,30 @@ public static class NpcGroundCombatAi
         }
     }
 
+    /// <summary>
+    /// What a computer colony keeps for the plates of its troop carriers, kilograms by cargo id: enough for half of the soldiers that its Ground Training Base houses, the least that an army rides with.
+    /// Nothing else asks for armour steel, so without this it would never have any. Empty without a base, before carriers are researched, and while armies are free.
+    /// </summary>
+    internal static Dictionary<string, double> PlatesToKeep(Entity colony)
+    {
+        var keep = new Dictionary<string, double>();
+        if (colony.Manager?.Game is not { } game || game.GroundCombat.Rules.Raising is not { } raising || game.Settings.FreeArmies || !GroundTraining.HasBase(colony)
+            || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction) || !IsNpcGroundFaction(game, faction) || !Researched(CarrierGroup, game, faction))
+            return keep;
+        var data = game.StartingGameData;
+        var squad = data.GroundGroups[CarrierGroup];
+        int seats = SpareSeats(squad, game);
+        if (seats <= 0)
+            return keep;
+        var cost = ArmyRaising.CostOf(squad, data);
+        int squads = (GroundTraining.HousingCapacity(colony) / 2 + seats - 1) / seats;
+        foreach (string good in squad.Members.Keys.SelectMany(id => raising.PlateGoodsPerKg.GetValueOrDefault(data.GroundDesigns[id].CustomHull?.Spec.Material ?? "")?.Keys.ToArray() ?? Array.Empty<string>()))
+            keep[good] = squads * cost.Goods[good];
+        return keep;
+    }
+
+    static int SpareSeats(GroundGroupBlueprint carriers, Game game) => GroundTransports.MarchOf(GroupState.Fresh(1, carriers, 1, default, 0, 0, game.GroundCombat.Runner), game.StartingGameData).SpareSeats;
+
     static bool Researched(string id, Game game, Entity faction) => game.StartingGameData.GroundGroups.TryGetValue(id, out var group) && GroundDesigner.NotResearched(group, game, faction.Id) == null;
 
     /// <summary>
@@ -706,7 +763,7 @@ public static class NpcGroundCombatAi
         Dictionary<string, int>? groups = null;
         ArmyCost? cost = null;
         // One that is to march rides, as long as that leaves it half of its riflemen.
-        int seats = offensive && Researched(CarrierGroup, game, faction) ? GroundTransports.MarchOf(GroupState.Fresh(1, data.GroundGroups[CarrierGroup], 1, default, 0, 0, game.GroundCombat.Runner), data).SpareSeats : 0;
+        int seats = offensive && Researched(CarrierGroup, game, faction) ? SpareSeats(data.GroundGroups[CarrierGroup], game) : 0;
         int leastRiding = Math.Max(MinGarrisonSoldiers / 10, (sections + 1) / 2);
         bool CanPay(Dictionary<string, int> all) => ArmyRaising.CostOf(all, data) is var c && c.People <= targetSoldiers && ArmyRaising.Refusal(colony, c, raising) == null
             && all.Values.Sum() <= game.GroundCombat.Rules.Clash!.MostGroupsPerSide;

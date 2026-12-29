@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
@@ -48,6 +49,8 @@ public sealed class BattleArmy
     public bool Flotilla { get; init; }
     /// <summary>The <see cref="Number"/> of the flotilla that it is still aboard, or 0. They stay or leave together until it is ashore.</summary>
     public int CarriedBy { get; set; }
+    /// <summary>In a pursuit, the one that was caught: it begins in the middle of the field.</summary>
+    public bool Caught { get; init; }
 }
 
 /// <summary>A battle in which an army is landed from the sea.</summary>
@@ -77,11 +80,18 @@ public sealed record BattleNote(DateTime At, string Text);
 /// </summary>
 public sealed class GroundBattle
 {
+    /// <summary>Settled when it began, and never changed. A battle in a save from before there were types is for an objective.</summary>
+    public GroundBattleType Type { get; init; }
+    /// <summary>In a pursuit, the side whose first army was caught.</summary>
+    public int? CaughtSide { get; init; }
+    [JsonIgnore] public bool HasObjective => BattleTypes.Of(Type).HasObjective;
+
     public ulong Seed { get; init; }
     public double AirDensityKgM3 { get; init; }
     /// <summary>As <see cref="ClashSetup.OxygenKPa"/>.</summary>
     public double? OxygenKPa { get; init; }
     public BattleTerrain Terrain { get; init; } = new();
+    /// <summary>What both sides want, or in a battle without an objective only the middle of the field.</summary>
     public Vec2d ObjectiveM { get; init; }
     public IReadOnlyList<string> SideNames { get; init; } = Array.Empty<string>();
     /// <summary>Null for a battle in which nobody comes from the sea, as all in older saves.</summary>
@@ -163,7 +173,7 @@ public sealed class GroundBattle
         var army = new BattleArmy
         {
             Flotilla = flotilla, CarriedBy = carriedBy, Number = number, EntityId = entityId, Name = name, Side = side, FromDeg = fromDeg, Arrives = at, Posture = posture, RouteKm = routeKm,
-            Brought = groups.Count(g => Armed(g, runner)),
+            Brought = groups.Count(g => Armed(g, runner)), Caught = CaughtSide == side && Armies.All(a => a.Side != side),
             Groups = groups.Select((g, i) => g with { Id = number * 1000 + i + 1, DugIn = dugIn, Withdrawn = false, Action = GroupAction.Hold }).ToList(),
         };
         Deploy(army, runner);
@@ -173,9 +183,11 @@ public sealed class GroundBattle
             foreach (var enemy in Present(1 - side))
                 Face(enemy, army.Groups.Select(g => g.PositionM).ToList());
         Armies.Add(army);
-        Notes.Add(new BattleNote(at, FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Api.GroundCompass.Name(army.FromDeg)} with {groups.Count} groups.")));
+        Notes.Add(new BattleNote(at, army.Caught ? FormattableString.Invariant($"{name} of {SideNames[side]} is caught on its way with {groups.Count} groups. The far edge, where it can get away, is to the {Api.GroundCompass.Name(army.FromDeg)}.")
+            : FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Api.GroundCompass.Name(army.FromDeg)} with {groups.Count} groups.")));
         if (WindowOpen)
-            army.Plan = ComesAshore && side != Landing!.Side ? ClashPlan.Hold : ClashPlan.Frontal;
+            army.Plan = !HasObjective ? posture == ArmyPosture.Attack ? ClashPlan.Sweep : ClashPlan.Hold
+                : ComesAshore && side != Landing!.Side ? ClashPlan.Hold : ClashPlan.Frontal;
         return army;
     }
 
@@ -314,7 +326,7 @@ public sealed class GroundBattle
     void FormUp(BattleArmy army, IReadOnlySet<int> which, ClashRunner runner, bool mayPost = true)
     {
         var rules = RulesOf(runner);
-        bool posted = mayPost && army.Posture == ArmyPosture.Defend && army.Groups.Any(g => g.DugIn > 0);
+        bool posted = HasObjective && mayPost && army.Posture == ArmyPosture.Defend && army.Groups.Any(g => g.DugIn > 0);
         double towardsHome = army.FromDeg;
         if (posted)
         {
@@ -328,7 +340,7 @@ public sealed class GroundBattle
         var aside = new Vec2d(-home.Y, home.X);
         double behindWater = runner.Clash.Terrain.BeachWidthM + rules.ShorePostM;
         Vec2d Shore(Vec2d from) => Terrain.Waterline(from, Landing!.SeaDeg) + home * behindWater;
-        double ahead = atShore ? -(Shore(ObjectiveM) - ObjectiveM).Length : posted ? -rules.PostedM : rules.StartLineM;
+        double ahead = atShore ? -(Shore(ObjectiveM) - ObjectiveM).Length : posted ? -rules.PostedM : Type == GroundBattleType.Pursuit && ClashIndex == 0 ? AheadInPursuit(army, rules) : rules.StartLineM;
         var line = ObjectiveM + home * ahead;
         // Nobody stands further back than where the army leaves the map: the way home would lead towards the enemy.
         double room = (Terrain.Edge(ObjectiveM, towardsHome) - ObjectiveM).Length - Terrain.CellM - ahead;
@@ -350,6 +362,35 @@ public sealed class GroundBattle
                     Terrain.Trench[Terrain.CellAt(place)] = Math.Max(Terrain.Trench[Terrain.CellAt(place)], (int)dugIn);
                 army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = place, FacingDeg = towardsHome + 180, DugIn = dugIn };
             }
+    }
+
+    /// <summary>How far from the middle of the field an army begins a pursuit: at it when it was caught, and near its own edge when it comes after that one.</summary>
+    double AheadInPursuit(BattleArmy army, GroundBattleRulesBlueprint rules)
+        => army.Caught ? 0 : army.Side == CaughtSide ? rules.StartLineM : Math.Max(rules.StartLineM, (Terrain.Edge(ObjectiveM, army.FromDeg) - ObjectiveM).Length - rules.Types.PursuerFromEdgeM);
+
+    /// <summary>
+    /// Before the first clash, those who wait for the enemy go into the best cover near their place in the line, not nearer to him than anybody is deployed and not all into the same.
+    /// </summary>
+    void TakeCover(BattleArmy army, ClashRunner runner)
+    {
+        const double worthIt = 0.05, apartM = 100;
+        var rules = RulesOf(runner);
+        var enemies = EnemiesOf(army.Side);
+        var taken = new List<Vec2d>();
+        for (int i = 0; i < army.Groups.Count; i++)
+        {
+            var g = army.Groups[i];
+            if (!Living(g).Any() || !Armed(g, runner) || IsBoat(g, runner))
+                continue;
+            var open = GroundGoing.OpenTo(Living(g).Select(m => runner.PieceOf(m.DesignId)), Terrain, runner.Clash) ?? Terrain.OpenCells(runner.Clash);
+            double CoverAt(Vec2d p) => Terrain.Cover[Terrain.CellAt(p)];
+            var best = Enumerable.Range(0, open.Length).Where(c => open[c]).Select(Terrain.MiddleOf)
+                .Where(p => (p - g.PositionM).Length <= rules.Types.AmbushWithinM && CoverAt(p) >= CoverAt(g.PositionM) + worthIt
+                    && taken.All(t => (t - p).Length >= apartM) && enemies.All(e => (e - p).Length >= rules.LeastDeploymentGapM))
+                .OrderByDescending(CoverAt).ThenBy(p => (p - g.PositionM).Length).Select(p => (Vec2d?)p).FirstOrDefault() ?? g.PositionM;
+            taken.Add(best);
+            army.Groups[i] = g with { PositionM = best };
+        }
     }
 
     /// <summary>The place near a defender's in the line behind the beach from which it sees most of the water's edge before it, no nearer to that and where nobody else is.</summary>
@@ -404,14 +445,37 @@ public sealed class GroundBattle
             return;
 
         double[] strength = { Strength(0, runner), Strength(1, runner) };
+        double[] might = { Might(Present(0), runner), Might(Present(1), runner) };
         foreach (var army in Armies.Where(a => !a.Gone))
             army.Plan = army.Leaving ? ClashPlan.Withdraw
+                : !HasObjective ? OpenPlan(army, might, runner)
                 : ComesAshore ? army.Side == Landing!.Side ? ClashPlan.Frontal : ClashPlan.Hold
                 // Whoever has landed goes for the high ground behind the shore, also to defend what they have won.
                 : army.Posture == ArmyPosture.Defend && !(Landing?.Side == army.Side && Holder != army.Side) || strength[army.Side] < RulesOf(runner).AttackAtStrength * strength[1 - army.Side] ? ClashPlan.Hold
                 : ClashIndex > 0 && Holder == 1 - army.Side ? ClashPlan.PinAndFlank : ClashPlan.Frontal;
+        foreach (var army in Armies.Where(a => !HasObjective && ClashIndex == 0 && a.Plan == ClashPlan.Hold))
+            TakeCover(army, runner);
         WindowOpen = true;
     }
+
+    /// <summary>
+    /// What an army does where there is no objective. Orders to defend are to wait for the enemy. With orders to attack it goes to look for him, or after him when all of him leaves; the weaker
+    /// side waits when it is much weaker and the other one comes anyway.
+    /// </summary>
+    ClashPlan OpenPlan(BattleArmy army, double[] might, ClashRunner runner)
+    {
+        if (army.Posture != ArmyPosture.Attack)
+            return ClashPlan.Hold;
+        var enemies = Present(1 - army.Side).ToList();
+        if (enemies.All(e => e.Leaving))
+            return ClashPlan.Pursue;
+        bool strong = might[army.Side] >= RulesOf(runner).AttackAtStrength * might[1 - army.Side];
+        return strong || !enemies.Any(e => !e.Leaving && e.Posture == ArmyPosture.Attack) ? ClashPlan.Sweep : ClashPlan.Hold;
+    }
+
+    /// <summary>What armies are worth in the open, by the people and the kit of their groups with guns and by their morale, and not by how many groups that is as <see cref="Strength"/> has it. Those who leave count for nothing.</summary>
+    internal static double Might(IEnumerable<BattleArmy> armies, ClashRunner runner)
+        => NpcGroundCombatAi.EstimateStrength(armies.Where(a => !a.Leaving).SelectMany(a => a.Groups).Where(g => Armed(g, runner)), runner.Data);
 
     /// <summary>What a side has to fight with: its groups with guns, each by the share of it that is left and by its morale.</summary>
     double Strength(int side, ClashRunner runner)
@@ -491,7 +555,7 @@ public sealed class GroundBattle
             }
         }
 
-        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air, EntryGapM = RulesOf(runner).LeastDeploymentGapM });
+        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air, EntryGapM = RulesOf(runner).LeastDeploymentGapM, HasObjective = HasObjective });
         Air = new();
         Reports.Add(report);
         foreach (var end in report.Sides.SelectMany(s => s.End))
@@ -509,7 +573,7 @@ public sealed class GroundBattle
                 Holder = side;
             else if (report.Sides[side].WithdrewBeat != null && Holder == side)
                 Holder = null;
-        if (objective == ObjectiveM && sides.Count(s => s.Plan == ClashPlan.Hold) == 1)
+        if (HasObjective && objective == ObjectiveM && sides.Count(s => s.Plan == ClashPlan.Hold) == 1)
         {
             int defender = sides[0].Plan == ClashPlan.Hold ? 0 : 1;
             if (report.Sides[defender].WithdrewBeat == null && report.Sides[1 - defender].ObjectiveBeat == null)
@@ -525,7 +589,10 @@ public sealed class GroundBattle
         ClashIndex++;
         // A strike that hurts nobody does not keep a battle going.
         QuietClashes = report.Events.Any(e => e is GroupFired or GroupShelled or MemberHit) ? 0 : QuietClashes + 1;
-        if (!EndIfOneSideIsLeft(closes) && QuietClashes >= RulesOf(runner).QuietClashesToEnd)
+        bool ended = EndIfOneSideIsLeft(closes);
+        if (!ended && !HasObjective)
+            EndInTheOpen(sides, closes, runner);
+        else if (!ended && QuietClashes >= RulesOf(runner).QuietClashesToEnd)
         {
             Over = true;
             // The other had its days to take the objective back, and goes home.
@@ -534,6 +601,23 @@ public sealed class GroundBattle
         }
         WindowOpens = WindowOpens.AddHours(RulesOf(runner).HoursBetweenClashes);
         return report;
+    }
+
+    /// <summary>
+    /// Whether a battle without an objective is over though both sides are there: nobody has found the enemy, or it has gone on for long enough. The field is held by the side that looked for the
+    /// other; when both did or neither, by the stronger one, and among equals by the one that was there first.
+    /// </summary>
+    void EndInTheOpen(ClashSide[] sides, DateTime at, ClashRunner runner)
+    {
+        var rules = RulesOf(runner);
+        bool[] looked = sides.Select(s => s.Forces.Any(f => f.Plan is ClashPlan.Sweep or ClashPlan.Pursue)).ToArray();
+        bool searched = looked[0] || looked[1], quiet = QuietClashes >= (searched ? rules.QuietClashesToEnd : rules.Types.QuietClashesWithoutSearch);
+        if (!quiet && ClashIndex < rules.Types.MostClashes)
+            return;
+        Over = true;
+        Winner = quiet && looked[0] != looked[1] ? looked[0] ? 0 : 1 : Might(Present(0), runner) > Might(Present(1), runner) ? 0 : 1;
+        string why = !quiet ? $"Nobody has won it in {ClashIndex} clashes." : searched ? $"The enemy was not found in {QuietClashes} clashes." : "Neither side went to look for the other.";
+        Notes.Add(new BattleNote(at, $"{why} The battle is over, and {SideNames[Winner.Value]} holds the field."));
     }
 
     /// <summary>
