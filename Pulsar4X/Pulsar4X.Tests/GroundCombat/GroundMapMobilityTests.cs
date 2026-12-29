@@ -156,6 +156,8 @@ public class GroundMapMobilityTests
     public void TwoArmiesMeet_WhenAndWhereTheGroundLetsThem()
     {
         var world = new ArmyTests.World(Start);
+        // They would run dry on the way (GroundFuelTests); this is about the ground.
+        world.Game.GroundCombat.Rules.Battle!.MarchFuelShare = 0;
         ArmyDB red = Send(world, "Red home", "Trucks", ArmyTests.BlueSite, "supply-column"), blue = Send(world, "Blue home", "Walkers", ArmyTests.RedSite, "rifle-section");
         double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(world.Army("Trucks"))), km = red.Profile!.Km;
         // Sand from Red's colony to about the middle, and lowland from there to Blue's: made up, so that the sum can be done by hand.
@@ -184,6 +186,8 @@ public class GroundMapMobilityTests
     public void OnEarthsOwnGround_NoMeetingIsMissed_AndOneLongJumpIsManyShortSteps()
     {
         var world = new ArmyTests.World(Start);
+        // They would run dry on the way (GroundFuelTests); this is about the ground.
+        world.Game.GroundCombat.Rules.Battle!.MarchFuelShare = 0;
         // Each at its own paces, and the raiders come from the side.
         ArmyDB red = Send(world, "Red home", "Red army", ArmyTests.BlueSite, "troop-truck-group", "tank-squad"), blue = Send(world, "Blue home", "Blue army", ArmyTests.RedSite, "rifle-section", "supply-column");
         Send(world, "Blue north", "Blue raiders", new RoutePoint(2, 19), "tank-squad");

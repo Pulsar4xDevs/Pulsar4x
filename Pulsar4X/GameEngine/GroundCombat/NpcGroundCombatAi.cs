@@ -537,7 +537,7 @@ public static class NpcGroundCombatAi
         }
     }
 
-    static bool TryRaiseBudgetGarrison(Game game, Entity faction, FactionInfoDB info, Entity colony, GroundBattleRulesBlueprint rules, bool wartime, bool offensive = false)
+    internal static bool TryRaiseBudgetGarrison(Game game, Entity faction, FactionInfoDB info, Entity colony, GroundBattleRulesBlueprint rules, bool wartime, bool offensive = false)
     {
         var raising = game.GroundCombat.Rules.Raising;
         if (raising == null)

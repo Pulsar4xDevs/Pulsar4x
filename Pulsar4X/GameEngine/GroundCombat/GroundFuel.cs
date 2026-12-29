@@ -181,7 +181,8 @@ public class GroundArmyDayProcessor : IFullRateHotloopProcessor
     public void ProcessEntity(Entity entity, int deltaSeconds)
     {
         if (entity.Manager?.Game is { } game && game.GroundCombat.Rules.Battle != null)
-            GroundFuel.Day(entity, entity.Manager.StarSysDateTime);
+            // The clock of the system is still at the step before.
+            GroundFuel.Day(entity, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
     }
 
     public int ProcessManager(EntityManager manager, int deltaSeconds)
