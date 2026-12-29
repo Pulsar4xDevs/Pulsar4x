@@ -20,7 +20,7 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class LaunchPanelTests
 {
-    static (Game Game, Entity Faction, Entity Colony) Start()
+    internal static (Game Game, Entity Faction, Entity Colony) Start()
     {
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();

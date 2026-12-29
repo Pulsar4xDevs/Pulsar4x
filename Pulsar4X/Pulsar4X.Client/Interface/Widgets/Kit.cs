@@ -133,14 +133,16 @@ public static class Kit
 
     /// <summary>Text cut to <paramref name="width"/> with "..." when it does not fit, drawn at a point.</summary>
     public static void TextFit(Vector2 pos, string text, float width, Vector4 colour, float px = BodyPx)
+        => TextAt(pos, Fit(text, width, px), colour, px);
+
+    /// <summary>The text, cut with "..." when it is wider than <paramref name="width"/>.</summary>
+    public static string Fit(string text, float width, float px = BodyPx)
     {
-        if (Measure(text, px).X > width)
-        {
-            while (text.Length > 1 && Measure(text + "...", px).X > width)
-                text = text[..^1];
-            text = text.TrimEnd() + "...";
-        }
-        TextAt(pos, text, colour, px);
+        if (Measure(text, px).X <= width)
+            return text;
+        while (text.Length > 1 && Measure(text + "...", px).X > width)
+            text = text[..^1];
+        return text.TrimEnd() + "...";
     }
 
     /// <summary>A small line of at most <paramref name="width"/>: longer text is cut with "...", and whole on hover.</summary>
@@ -164,9 +166,10 @@ public static class Kit
 
     /// <summary>
     /// A drawn tooltip for the item before it: a small heading over the figure, then <see cref="BarTipRow"/>s and
-    /// <see cref="EndBarTip"/>. False, with nothing to end, when the pointer is not on the item.
+    /// <see cref="EndBarTip"/>. False, with nothing to end, when the pointer is not on the item. A <paramref name="figure"/> that is
+    /// a name wraps; <paramref name="about"/> is a line or two under it.
     /// </summary>
-    public static bool BeginBarTip(string heading, string figure, Vector4? figureColour = null)
+    public static bool BeginBarTip(string heading, string figure, Vector4? figureColour = null, float figurePx = HeroPx, string about = "")
     {
         if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort))
             return false;
@@ -176,8 +179,12 @@ public static class Kit
         ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
         ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + BarTipWidth);
         Small(heading);
-        Title(figure, HeroPx, figureColour);
+        Title(figure, figurePx, figureColour);
+        if (about.Length > 0)
+            Small(about);
+        ImGui.PopTextWrapPos();
         return true;
     }
 
@@ -185,8 +192,9 @@ public static class Kit
     public static void BarTipRow(string name, string value, float fraction, Vector4? mark = null, bool faint = false)
     {
         var p = ImGui.GetCursorScreenPos();
-        TextAt(p, name, mark ?? (faint ? Faint : Muted), SmallPx + 1);
-        TextAt(p + new Vector2(BarTipWidth - Measure(value, SmallPx + 1).X, 0), value, mark ?? (faint ? Faint : Text), SmallPx + 1);
+        float valueW = Measure(value, SmallPx + 1).X;
+        TextFit(p, name, BarTipWidth - valueW - 10, mark ?? (faint ? Faint : Muted), SmallPx + 1);
+        TextAt(p + new Vector2(BarTipWidth - valueW, 0), value, mark ?? (faint ? Faint : Text), SmallPx + 1);
         ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
         Bar(fraction, mark ?? (faint ? Faint : Teal), BarTipWidth, 5f);
     }

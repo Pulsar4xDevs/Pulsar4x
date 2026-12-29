@@ -39,7 +39,7 @@ namespace Pulsar4X.Client
                     if (_waitingOnly && !line.Jobs.Any(Waiting))
                         continue;
                     if (line.Farm is { } farm)
-                        FarmRow(place, line, farm);
+                        FarmCard(place, line, farm);
                     else
                         Lane(place, line);
                 }
@@ -102,7 +102,9 @@ namespace Pulsar4X.Client
             float upgradeW = line.UpgradeTargets.Count > 0 || line.UpgradeInProgress ? Kit.Measure("Upgrade", Kit.BodyPx).X + Kit.BodyPx + 32 : 0;
             float total = addW + (refitW > 0 ? refitW + 8 : 0) + (upgradeW > 0 ? upgradeW + 8 : 0);
             ImGui.SameLine(ImGui.GetWindowWidth() - total - 16);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 4);
+            // SameLine goes back to the top of the row, so each button is put at this height.
+            float buttonY = ImGui.GetCursorPosY() + 4;
+            ImGui.SetCursorPosY(buttonY);
             if (upgradeW > 0)
             {
                 if (Kit.Button($"Upgrade##up-{line.Id}", Kit.Tone.Ghost, Kit.Glyph.Up))
@@ -111,6 +113,7 @@ namespace Pulsar4X.Client
                     TutorialHighlight.Item("production-upgrade-open:" + line.Id);
                 Kit.Tip(line.UpgradeInProgress ? line.UpgradeReason : $"Replace {line.Name}'s facility with another design.");
                 ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(buttonY);
             }
             if (refitW > 0)
             {
@@ -120,6 +123,7 @@ namespace Pulsar4X.Client
                     TutorialHighlight.Item("production-refit:" + line.Id);
                 Kit.Tip("Change a ship in range to another design.");
                 ImGui.SameLine(0, 8);
+                ImGui.SetCursorPosY(buttonY);
             }
             bool add = Kit.Button($"Add job##add-{line.Id}", Kit.Tone.Primary, Kit.Glyph.Plus);
             if (TutorialHighlight.On)
@@ -158,50 +162,118 @@ namespace Pulsar4X.Client
             Kit.EndCard();
         }
 
-        const string FarmCapHelp = "Farms grow food on their own, up to the Food stock rule's Make target plus 30 days of eating.\n"
-            + "With no Make set they stop at the food row's Max, else at 180 days of use (at least 30 t).";
-
         /// <summary>
-        /// A farm line: one slim row, as farms grow food on their own and take no jobs. Pause or resume (the colony's farms),
-        /// the state, today's output against the line's capacity, and the food stock against the cap.
+        /// A farm line: farms grow food on their own and take no jobs. The state and what comes of it, Pause or Resume (the colony's
+        /// farms) on the right as a line's buttons are, then across the card today's growth against what it could be, and the food
+        /// in store against where the farms stop.
         /// </summary>
-        private void FarmRow(Place place, ProductionLineView line, PassiveFarmView farm)
+        private void FarmCard(Place place, ProductionLineView line, PassiveFarmView farm)
         {
-            if (!Kit.BeginCard("farm-" + line.Id, Kit.Success, padding: 8f))
+            if (!Kit.BeginCard("farm-" + line.Id, Kit.Success))
             {
                 Kit.EndCard();
                 return;
             }
-            float rowY = ImGui.GetCursorPosY();
+            const float header = 40, meters = 24, gap = 24, text = header + 12;
+            var at = ImGui.GetCursorScreenPos();
+            float width = ImGui.GetContentRegionAvail().X;
+            var food = new FarmFigures(farm, place.Entity.GetView<ColonyNeedsView>()?.FoodPerDay ?? 0,
+                place.Industry?.ProductionLines.Sum(l => l.Farm?.CurrentPerDay ?? 0) ?? farm.CurrentPerDay);
+            var colour = FarmStatusColour(farm.Status);
+
             bool resume = farm.Paused;
-            if (Kit.Button((resume ? "Resume" : "Pause") + "##farm-" + line.Id, resume ? Kit.Tone.Primary : Kit.Tone.Ghost,
-                    resume ? Kit.Glyph.Play : Kit.Glyph.Pause, height: 26, px: Kit.SmallPx))
+            string label = resume ? "Resume" : "Pause";
+            float buttonW = Kit.Measure(label, Kit.BodyPx).X + Kit.BodyPx + 32;
+            float textW = width - text - buttonW - 12;
+            Kit.IconTile(Kit.Glyph.Sun, Kit.Success, header);
+            float pillW = Kit.Measure(farm.Status, Kit.SmallPx).X + 16;
+            string name = Kit.Fit(line.Name, textW - pillW - 10, Kit.TitlePx);
+            Kit.TextAt(at + new Vector2(text, 1), name, Kit.Text, Kit.TitlePx);
+            ImGui.SetCursorScreenPos(at + new Vector2(text + Kit.Measure(name, Kit.TitlePx).X + 10, 1));
+            Kit.Pill(farm.Status, colour);
+            Kit.TextFit(at + new Vector2(text, 24), food.Outlook, textW, food.RunsDown ? Kit.Warning : Kit.Muted, Kit.SmallPx);
+
+            ImGui.SetCursorScreenPos(at + new Vector2(width - buttonW, (header - 32) / 2));
+            if (Kit.Button(label + "##farm-" + line.Id, resume ? Kit.Tone.Primary : Kit.Tone.Secondary, resume ? Kit.Glyph.Play : Kit.Glyph.Pause, buttonW, 32))
                 JobQueueRefusal.Submit(_uiState, new SetFarmsPausedCommand(place.Entity.Id, !resume), ref _fixRefusal);
-            Kit.Tip(resume ? $"Start the farms at {place.Name} growing food again."
-                : $"Stop the farms at {place.Name}: no food grown, no water or power used. Pauses every farm of the colony.");
+            bool onButton = ImGui.IsItemHovered();
+            Kit.Tip(resume ? $"Start every farm at {place.Name} again." : $"Stop every farm at {place.Name}.\nThey then use no water or power.");
 
-            ImGui.SameLine(0, 10);
-            ImGui.SetCursorPosY(rowY + 4);
-            Kit.Label(line.Name, Kit.Text, Kit.SmallPx);
-            ImGui.SameLine(0, 8);
-            ImGui.SetCursorPosY(rowY + 2);
-            Kit.Pill(farm.Status, FarmStatusColour(farm.Status));
-
-            ImGui.SameLine(0, 10);
-            ImGui.SetCursorPosY(rowY + 4);
-            Kit.Small($"{Mass(farm.CurrentPerDay)} / {Mass(farm.MaxPerDay)} a day");
-            Kit.Tip($"{farm.FoodName} grown on the next day against this line's capacity at full power, staff and room.");
-
-            ImGui.SameLine(0, 12);
-            ImGui.SetCursorPosY(rowY + 10);
-            float width = MathF.Max(60, MathF.Min(180, ImGui.GetContentRegionAvail().X - 140));
-            Kit.Bar(farm.FoodCap > 0 ? (float)((double)farm.FoodStock / farm.FoodCap) : 0, Kit.Success, width, 5f);
-            Kit.Tip(FarmCapHelp);
-            ImGui.SameLine(0, 8);
-            ImGui.SetCursorPosY(rowY + 4);
-            Kit.Small($"{Mass(farm.FoodStock)} of {Mass(farm.FoodCap)}", Kit.Faint);
-            Kit.Tip(FarmCapHelp);
+            float half = (width - gap) / 2;
+            var row = at + new Vector2(0, header + 12);
+            Meter(row, "Growing", $"{food.Amount(farm.CurrentPerDay)} of {food.AmountUnit(farm.MaxPerDay)} a day", farm.CurrentPerDay, farm.MaxPerDay, colour);
+            Meter(row + new Vector2(half + gap, 0), farm.FoodName + " in store", $"{food.Amount(farm.FoodStock)} of {food.AmountUnit(farm.FoodCap)}", farm.FoodStock, farm.FoodCap, Kit.Teal);
+            ImGui.SetCursorScreenPos(at);
+            ImGui.Dummy(new Vector2(width, header + 12 + meters));
             Kit.EndCard();
+            if (!onButton)
+                FarmTip(place, food);
+
+            void Meter(Vector2 p, string what, string value, double have, double full, Vector4 tone)
+            {
+                float valueW = Kit.Measure(value, Kit.SmallPx).X;
+                Kit.TextFit(p, what, half - valueW - 10, Kit.Faint, Kit.SmallPx);
+                Kit.TextAt(p + new Vector2(half - valueW, 0), value, Kit.Text, Kit.SmallPx);
+                Kit.DrawBar(ImGui.GetWindowDrawList(), p + new Vector2(0, 18), new Vector2(half, 6), full > 0 ? (float)(have / full) : 0, tone);
+            }
+        }
+
+        /// <summary>The whole card's tooltip: food grown against food eaten, the store, and what to do.</summary>
+        private static void FarmTip(Place place, FarmFigures food)
+        {
+            var farm = food.Farm;
+            if (!Kit.BeginBarTip($"{farm.FoodName} in store at {place.Name}", food.AmountUnit(farm.FoodStock), food.RunsDown ? Kit.Warning : null))
+                return;
+            // Growing and eating on one scale, so that the longer bar wins.
+            double most = Math.Max(food.AllGrow, Math.Max(food.Eaten, farm.MaxPerDay));
+            float Share(double kg) => most > 0 ? (float)(kg / most) : 0;
+            Kit.BarTipRow("This farm grows", food.AmountUnit(farm.CurrentPerDay) + " a day", Share(farm.CurrentPerDay));
+            if (food.AllGrow > farm.CurrentPerDay)
+                Kit.BarTipRow("All farms grow", food.AmountUnit(food.AllGrow) + " a day", Share(food.AllGrow));
+            Kit.BarTipRow("People eat", food.AmountUnit(food.Eaten) + " a day", Share(food.Eaten), food.RunsDown ? Kit.Warning : null);
+            Kit.EndBarTip(food.Advice, $"Farms stop at {food.AmountUnit(farm.FoodCap)} in store. A Make target in the {farm.FoodName} stock rule changes that.");
+        }
+
+        /// <summary>A farm's figures in one unit, tonnes or kilograms by the size of the store, and what they mean for the colony.</summary>
+        internal sealed record FarmFigures(PassiveFarmView Farm, double Eaten, double AllGrow)
+        {
+            bool Tonnes => Math.Max(Farm.FoodCap, Farm.MaxPerDay) >= 1000;
+
+            public string Amount(double kg)
+            {
+                double value = Tonnes ? kg / 1000 : kg;
+                return value.ToString(value >= 100 ? "N0" : value >= 1 ? "0.#" : value >= 0.1 ? "0.##" : "0.###");
+            }
+
+            public string AmountUnit(double kg) => Amount(kg) + (Tonnes ? " t" : " kg");
+
+            double Net => AllGrow - Eaten;
+
+            /// <summary>The people eat from the store faster than the farms fill it, and not because it is full.</summary>
+            public bool RunsDown => Farm.Status != PassiveFarmStatus.AtCap && Net < 0;
+
+            /// <summary>What happens to the store at this rate, in a few words.</summary>
+            public string Outlook
+            {
+                get
+                {
+                    if (Farm.Status == PassiveFarmStatus.AtCap)
+                        return "The store is full";
+                    if (RunsDown)
+                        return Farm.FoodStock > 0 ? $"{Farm.FoodName} runs out in {Days(Farm.FoodStock / -Net)}" : $"No {Farm.FoodName} left";
+                    return Net > 0 ? $"Store full in {Days(Math.Max(0, Farm.FoodCap - Farm.FoodStock) / Net)}" : "The store holds steady";
+                }
+            }
+
+            /// <summary>Why, and what to do about it.</summary>
+            public string Advice => Farm.Status switch
+            {
+                PassiveFarmStatus.Paused => "Paused farms use no water or power. Resume them to grow again.",
+                PassiveFarmStatus.NoPower => "Farms run on life support power, and there is none. Add power.",
+                PassiveFarmStatus.WaitingOnWater => "Short of water: farms use as much water as the food they grow.",
+                PassiveFarmStatus.AtCap => "The farms now only replace what is eaten.",
+                _ => RunsDown ? "People eat more than the farms grow. Build another farm or bring food in." : "Farms fill the store on their own. They need no jobs.",
+            };
         }
 
         static Vector4 FarmStatusColour(string status) => status switch

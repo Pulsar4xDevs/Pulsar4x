@@ -84,6 +84,9 @@ when), Industry head (the name or "Nobody" in yellow; click: Facilities).
   it** in the queue. An idle line is one slim dashed strip, "Refinery is idle · add a job".
   A line that repeats a recipe says "Practised: Plastic +5%" above its cards. A short job's tooltip and Job page say the
   bottleneck: the shortage, and making, spare stock and buying side by side.
+- A **farm** line has a card of its own (`FarmCard`), as farms take no jobs: name, state pill, what becomes of the store ("Store
+  full in about 15 days"), **Pause** on the right, and two bars across the card, today's growth and the food in store, all in
+  one unit. Hover anywhere on it for growing against eating and what to do.
 - **Installation queue** card: rate, state pill, **Open**, and the first four installations with bars and times.
 - **Facilities** tiles: Shipyards (slip, hulls waiting), Launch pads (free of total), Recycling (what could be taken apart).
   Launch pads opens the Launch window ([ui-launch-window.md](ui-launch-window.md)); the others open Facilities.
@@ -107,8 +110,9 @@ the outline id `<id>:<label>` (the switch is `prod-view:Lines|Schedule`).
 ### Add a job
 The line's icon and "Add a job to Factory" with its rate and queue length. Search, "Show obsolete" when any are, and chips:
 All, **Inputs on hand** (only what this place can start now), and one per category with its count. Then a **grid of design
-tiles**: name, kind, the time for one at this line's rate, and a dot with "inputs on hand" (green), "short: Plastic"
-(yellow) or "too big for the slip" (red). Choosing a tile opens the **configure card** under the grid (the grid then scrolls
+tiles**: name, kind, the time for one at this line's rate, and in the bottom right corner a dot with "inputs on hand" (green), "short: Plastic"
+(yellow) or "too big for the slip" (red). On hover (`DesignTip`): the first sentence of its description, up to six or seven
+inputs for one as bars with the short ones first, and what queueing it would wait for. Choosing a tile opens the **configure card** under the grid (the grid then scrolls
 on its own, so the card stays in view): description; **How many** stepper with 5 / 10 / 25 chips; **Keep making it
 (repeat)** and **Install it when done** toggles; **Needs for N** as bars of have against need, short ones in red; and the
 commit row: where it goes and how long, the head consequence when short ("nobody will queue what is short for you" in
