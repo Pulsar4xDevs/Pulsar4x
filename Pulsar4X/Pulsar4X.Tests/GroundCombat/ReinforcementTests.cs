@@ -174,7 +174,6 @@ public class ReinforcementTests
     {
         var world = new ArmyTests.World(_start);
         var home = world.Colony("Red home");
-        CargoTransferProcessor.AddRemoveCargoMass(home, world.Faction("Red home").Need<FactionInfoDB>().Data.CargoGoods.GetAny("iron")!, 100_000);
         var army = Put(world, ArmyTests.RedSite, "Guard", ArmyPosture.Defend, ("rifle-section", 1));
         var away = Put(world, Far, "Away", ArmyPosture.Defend, ("rifle-section", 1));
         var (made, session) = Client(world);
@@ -183,16 +182,16 @@ public class ReinforcementTests
         Assert.That((before.Armies.Single(a => a.Id == army.Id).TakesGroupsAtId, before.Armies.Single(a => a.Id == away.Id).TakesGroupsAtId), Is.EqualTo((home.Id, -1)));
         var groups = new Dictionary<string, int> { ["rifle-section"] = 2, ["tank-squad"] = 1 };
         CommandResult Raise(int forArmy, Dictionary<string, int> what) => server.SubmitCommand(session, new RaiseArmyCommand(home.Id, "", what, GroundPosture.Attack) { ForArmyId = forArmy });
-        double iron = ArmyRaising.StockKg(home, "iron");
+        double steel = ArmyRaising.StockKg(home, "armour-steel");
         int trained = GroundTraining.TrainedSoldiers(home);
         Assert.That(Raise(away.Id, groups).RejectionReason, Does.Contain("does not stand at"));
         Assert.That(Raise(army.Id, new() { ["rifle-section"] = 60 }).RejectionReason, Does.Contain("at most 60"));
-        Assert.That((ArmyRaising.StockKg(home, "iron"), GroundTraining.TrainedSoldiers(home)), Is.EqualTo((iron, trained)), "nothing was taken");
+        Assert.That((ArmyRaising.StockKg(home, "armour-steel"), GroundTraining.TrainedSoldiers(home)), Is.EqualTo((steel, trained)), "nothing was taken");
 
         var raised = Raise(army.Id, groups);
         Assert.That(raised.Accepted, Is.True, raised.RejectionReason);
         var cost = ArmyRaising.CostOf(groups, world.Game.StartingGameData);
-        Assert.That(iron - ArmyRaising.StockKg(home, "iron"), Is.EqualTo(cost.Goods["iron"]).Within(1));
+        Assert.That(steel - ArmyRaising.StockKg(home, "armour-steel"), Is.EqualTo(cost.Goods["armour-steel"]).Within(1));
         Assert.That(GroundTraining.TrainedSoldiers(home), Is.EqualTo(trained - cost.People));
         var musters = server.GetGroundForces(session).Armies.Single(a => a.Id.ToString() == raised.CommandId);
         Assert.That(musters.ReinforcesId, Is.EqualTo(army.Id));

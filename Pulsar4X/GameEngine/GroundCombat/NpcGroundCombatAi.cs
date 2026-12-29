@@ -645,6 +645,30 @@ public static class NpcGroundCombatAi
         }
     }
 
+    /// <summary>
+    /// What a computer colony keeps for the plates of its troop carriers, kilograms by cargo id: enough for half of the soldiers that its Ground Training Base houses, the least that an army rides with.
+    /// Nothing else asks for armour steel, so without this it would never have any. Empty without a base, before carriers are researched, and while armies are free.
+    /// </summary>
+    internal static Dictionary<string, double> PlatesToKeep(Entity colony)
+    {
+        var keep = new Dictionary<string, double>();
+        if (colony.Manager?.Game is not { } game || game.GroundCombat.Rules.Raising is not { } raising || game.Settings.FreeArmies || !GroundTraining.HasBase(colony)
+            || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction) || !IsNpcGroundFaction(game, faction) || !Researched(CarrierGroup, game, faction))
+            return keep;
+        var data = game.StartingGameData;
+        var squad = data.GroundGroups[CarrierGroup];
+        int seats = SpareSeats(squad, game);
+        if (seats <= 0)
+            return keep;
+        var cost = ArmyRaising.CostOf(squad, data);
+        int squads = (GroundTraining.HousingCapacity(colony) / 2 + seats - 1) / seats;
+        foreach (string good in squad.Members.Keys.SelectMany(id => raising.PlateGoodsPerKg.GetValueOrDefault(data.GroundDesigns[id].CustomHull?.Spec.Material ?? "")?.Keys.ToArray() ?? Array.Empty<string>()))
+            keep[good] = squads * cost.Goods[good];
+        return keep;
+    }
+
+    static int SpareSeats(GroundGroupBlueprint carriers, Game game) => GroundTransports.MarchOf(GroupState.Fresh(1, carriers, 1, default, 0, 0, game.GroundCombat.Runner), game.StartingGameData).SpareSeats;
+
     static bool Researched(string id, Game game, Entity faction) => game.StartingGameData.GroundGroups.TryGetValue(id, out var group) && GroundDesigner.NotResearched(group, game, faction.Id) == null;
 
     /// <summary>
@@ -706,7 +730,7 @@ public static class NpcGroundCombatAi
         Dictionary<string, int>? groups = null;
         ArmyCost? cost = null;
         // One that is to march rides, as long as that leaves it half of its riflemen.
-        int seats = offensive && Researched(CarrierGroup, game, faction) ? GroundTransports.MarchOf(GroupState.Fresh(1, data.GroundGroups[CarrierGroup], 1, default, 0, 0, game.GroundCombat.Runner), data).SpareSeats : 0;
+        int seats = offensive && Researched(CarrierGroup, game, faction) ? SpareSeats(data.GroundGroups[CarrierGroup], game) : 0;
         int leastRiding = Math.Max(MinGarrisonSoldiers / 10, (sections + 1) / 2);
         bool CanPay(Dictionary<string, int> all) => ArmyRaising.CostOf(all, data) is var c && c.People <= targetSoldiers && ArmyRaising.Refusal(colony, c, raising) == null
             && all.Values.Sum() <= game.GroundCombat.Rules.Clash!.MostGroupsPerSide;

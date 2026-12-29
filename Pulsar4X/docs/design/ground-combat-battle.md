@@ -189,9 +189,23 @@ What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `Ser
 
 `ArmyRaising`; the numbers are `Raising` in the `GroundCombatRules`.
 
-- **Goods**, taken from the stock of the colony that raises it. Each kind of component takes some kilograms of cargo goods for each of its
-  own: hulls and tracks iron and structural steel, guns and engines iron and precision assembly, ammunition mostly iron, body armour light
-  structure. A tank squad is about 98 t.
+- **Goods**, taken from the stock of the colony that raises it, by weight. Kilograms of goods for each kilogram:
+
+  | What | Goods |
+  |---|---|
+  | Plates of a hull (`PlateGoodsPerKg`) | what they are made of: structural steel, armour steel, aluminium, carbon fibre or ceramic. Hard steel is paid in armour steel |
+  | Frames, running gear, benches and decks | structural steel |
+  | Guns | structural steel 0.6, precision assembly 0.4 |
+  | Engines | structural steel 0.55, precision assembly 0.3, fluid system 0.15 |
+  | Propellers, exhausts, turbopumps | light structure 0.4, structural steel 0.3, precision assembly 0.3 |
+  | Power supplies | structural steel 0.5, precision assembly 0.3, power harness 0.2 |
+  | Fuel tanks | structural steel 0.1, precision assembly 0.02; the first fuel in them is free |
+
+  The rest, such as ammunition, supplies and worn armour, is in the data (`GoodsPerKg`, and `ExtraGoods` of a component). A Basic Tank takes 22.9 t of armour steel, 9.8 t of structural steel,
+  0.8 t of precision assembly, 0.6 t of iron and 0.1 t of fluid system. Nothing stands in for a good that the colony lacks. The raise window shows each good that some unit takes.
+- **Where armour steel comes from.** The Warp Tech Earth and the three blocs of both starts begin with 80 t, for three tanks, and can make it. Sino-Pacific makes 1,500 kg a day for each million people and sells what it does not keep.
+  The Early Tech player researches Armour Steel, or buys it there.
+- **An old save** gets these prices when it is loaded (`ArmyRaising.AfterLoad`), and whoever knows armour steel can make it from then on. Its armies stay as they are, and no stock is added.
 - **People**, who leave the population. One army takes at most a tenth of them, and only those without work.
 - **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it neither marches nor fights. A march
   ordered meanwhile begins when it is ready (`ArmyDB.ReadyAt`).
@@ -208,6 +222,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **No army sets out without the food and fuel for its trip**: the way there, 3 days before the enemy colony, the way back, and 15 % on top. The way back does not count when the enemy colony has the stock to feed it for 30 days and to fill its tanks. For a
   sally, or help to a colony of its own, the way there is enough. Of the enemy colonies that it is strong enough for it takes the nearest that it can get to like this.
 - **An army for an attack** is raised with the supply and fuel columns for its trip, those that the trucks need themselves counted, and 20 % on top. It has as many rifle sections as the colony can pay with all that, and rides when it can have carriers.
+- **Armour steel** for its carriers: a colony with a Ground Training Base keeps enough for half of the soldiers that it houses, about 79 t (`PlatesToKeep`), once carriers are researched. The warehouse administrator makes it, or buys it when the start gives the colony a row to buy it (the Euro Consortium, which has no chromium or nickel), and sells only what is above that.
 - **An army at home that lacks trucks** gets them as a reinforcement. When the colony cannot pay for them, the army stays.
 
 ## Between clashes

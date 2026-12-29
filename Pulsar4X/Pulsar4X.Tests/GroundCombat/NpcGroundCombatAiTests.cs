@@ -11,6 +11,7 @@ using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
+using Pulsar4X.Logistics;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.Storage;
@@ -269,6 +270,50 @@ public class NpcGroundCombatAiTests
         Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.ExceptionText ?? "");
     }
 
+    /// <summary>Nothing but the plates of its carriers asks for armour steel. The blocs start with enough and keep it. When it is gone two of them make it, and the third, without the ores, buys it.</summary>
+    [Test]
+    public void TheEarthBlocs_KeepArmourSteelForTheirCarriers_AndGetMoreWhenItIsGone()
+    {
+        var (game, player, earth, _, _) = CreateWarpWorld();
+        var blocs = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID != player.Id && c.Need<ColonyInfoDB>().PlanetEntity == earth.Need<ColonyInfoDB>().PlanetEntity && GroundTraining.HasBase(c)).ToList();
+        Assert.That(blocs, Has.Count.EqualTo(3));
+        Assert.That(ArmyRaising.StockKg(earth, "armour-steel"), Is.EqualTo(80_000));
+        Assert.That(NpcGroundCombatAi.PlatesToKeep(earth), Is.Empty, "the player's colony is the player's to run");
+        foreach (var bloc in blocs)
+        {
+            double keeps = NpcGroundCombatAi.PlatesToKeep(bloc)["armour-steel"];
+            TestContext.Out.WriteLine($"{bloc.GetDefaultName()} keeps {keeps:N0} kg");
+            Assert.That(keeps, Is.InRange(40_000, 80_000));
+            Assert.That(ArmyRaising.StockKg(bloc, "armour-steel"), Is.GreaterThanOrEqualTo(keeps));
+            if (bloc.GetDefaultName() != "Sino-Pacific Coalition") // it sells only what it has above its own
+                GroundArmyUpkeep.DrawByGoodId(bloc, "armour-steel", ArmyRaising.StockKg(bloc, "armour-steel"));
+            ManageWarehousePlan.Run(bloc, bloc.StarSysDateTime, force: true);
+            var rule = StockRules.Get(bloc, "armour-steel")!;
+            Assert.That(bloc.GetDefaultName() == "Euro Consortium" ? rule.MarketMin : rule.IndustryMin, Is.GreaterThanOrEqualTo(keeps), "made or bought up to it");
+            Assert.That(rule.Max, Is.EqualTo((long)Math.Ceiling(keeps)), "and only sold above it");
+        }
+        for (int day = 0; day < 30; day++)
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddDays(1));
+        foreach (var bloc in blocs)
+            TestContext.Out.WriteLine($"{bloc.GetDefaultName()} has {ArmyRaising.StockKg(bloc, "armour-steel"):N0} kg, with chromium {ArmyRaising.StockKg(bloc, "chromium"):N0}, nickel {ArmyRaising.StockKg(bloc, "nickel"):N0}, iron {ArmyRaising.StockKg(bloc, "iron"):N0}");
+        foreach (var bloc in blocs)
+            Assert.That(ArmyRaising.StockKg(bloc, "armour-steel"), Is.GreaterThan(bloc.GetDefaultName() == "Sino-Pacific Coalition" ? 79_000 : 1_000), bloc.GetDefaultName());
+
+        // A save from before the blocs traded in it gets the rows of the start.
+        foreach (var bloc in blocs.Where(b => b.GetDefaultName() != "Americas Compact"))
+        {
+            var rows = bloc.Need<ColonyMarketPolicyDB>().Rows;
+            var row = rows["armour-steel"];
+            Assert.That(BlocProductionMigration.Apply(bloc), Is.Zero, "a bloc that has it is left alone");
+            rows.Remove("armour-steel");
+            Assert.That(BlocProductionMigration.Apply(bloc), Is.EqualTo(1));
+            var again = rows["armour-steel"];
+            Assert.That((again.Ask, again.BidFactor, again.OutputPerDayPerMillion), Is.EqualTo((row.Ask, row.BidFactor, row.OutputPerDayPerMillion)), bloc.GetDefaultName());
+            Assert.That(again.Min, Is.EqualTo(row.Min).Within(0.05 * row.Min), "for the people it has now");
+        }
+    }
+
     static bool GoesTo(Entity army, Entity colony)
         => army.Need<ArmyDB>() is { Marching: true } db && LandRoutes.DistanceKm(db.Route[^1], GroundArmies.SiteOf(colony)!.Value, GroundArmies.RadiusM(GroundArmies.BodyOf(army))) < NpcGroundCombatAi.SameGoalToleranceKm;
 
@@ -319,6 +364,8 @@ public class NpcGroundCombatAiTests
         var army = Strike(colony);
         var db = army.Need<ArmyDB>();
         var rules = GroundArmies.RulesOf(game);
+        // No steel for a second army, which would take the enemy colony before this one has rested.
+        GroundArmyUpkeep.DrawByGoodId(colony, "structural-steel", ArmyRaising.StockKg(colony, "structural-steel"));
         Check(game, bloc);
         Assert.That(GoesTo(army, earth), Is.True);
         Days(game, 2);

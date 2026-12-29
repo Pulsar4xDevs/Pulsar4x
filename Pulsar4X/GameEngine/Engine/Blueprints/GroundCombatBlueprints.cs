@@ -1463,6 +1463,11 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>By the kind of component, the kilograms of each cargo good that one kilogram of it takes. A kind that is not here costs nothing.</summary>
         public Dictionary<GroundComponentKind, Dictionary<string, double>> GoodsPerKg { get; set; } = new();
+        /// <summary>
+        /// By the particle material (PartMat id) of a hull's plates, the kilograms of each cargo good that one kilogram of plate takes. The rest of the hull, its frame and gun mount, goes by
+        /// <see cref="GoodsPerKg"/>, and so do plates of a material that is not here. Empty in saves from before 30 December 2026 (<see cref="Pulsar4X.GroundCombat.ArmyRaising.AfterLoad"/>).
+        /// </summary>
+        public Dictionary<string, Dictionary<string, double>> PlateGoodsPerKg { get; set; } = new();
         /// <summary>Days until even the lightest army is ready, and how many tonnes of arms and vehicles more can be made ready in a day.</summary>
         public double BaseDays { get; set; }
         public double KitTonnesPerDay { get; set; }
