@@ -543,9 +543,11 @@ public static class GameSetup
         return AddHumanFaction(game, name, abbreviation, startingFunds, speciesId, colonyId, system, body);
     }
 
-    /// <summary>The same on any body of any built system (a newcomer's, see <see cref="Pulsar4X.Factions.NewcomerSpawner"/>).</summary>
+    /// <summary>The same on any body of any built system (a newcomer's, see <see cref="Pulsar4X.Factions.NewcomerSpawner"/>).
+    /// With <paramref name="startingPeople"/> the scientist and administrator are a new game's (the scientist's research bonus
+    /// included), as a player's new empire gets them.</summary>
     public static Entity AddHumanFaction(Game game, string name, string abbreviation, int startingFunds,
-        string speciesId, string colonyId, StarSystem system, Entity body)
+        string speciesId, string colonyId, StarSystem system, Entity body, bool startingPeople = false)
     {
         // Every id the founding takes comes from this game, whichever game was made last on this thread.
         using var scope = game.EnterScope();
@@ -567,8 +569,12 @@ public static class GameSetup
         ColonyFactory.CreateFromBlueprint(game, faction, species, system, body, colonyBlueprint);
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
 
-        CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateScientist(game));
-        CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateAdmin(game));
+        if (startingPeople) CreateStartingPeople(game, system, faction);
+        else
+        {
+            CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateScientist(game));
+            CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateAdmin(game));
+        }
 
         if (game.HasHumanFaction) game.AdditionalHumanFactionIds.Add(faction.Id);
         else game.LocalHumanFactionId = faction.Id;

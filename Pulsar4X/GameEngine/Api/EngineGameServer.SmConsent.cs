@@ -152,6 +152,8 @@ namespace Pulsar4X.Engine.Api
         {
             if (!Enum.IsDefined(action)) return new AdminSmRequestResult(false, "Unknown SM action.", null);
             var policy = _game.SmConsentPolicy;
+            // A host-only host plays no empire: watching (Observe) needs nobody's consent. Reveal and Edit still do.
+            if (_game.NewEmpires.HostOnly && action == SmActionKind.Observe) policy = policy with { Mode = SmConsentMode.None };
             SmVoteRecord vote;
             bool waiting;
             lock (_smLock)

@@ -43,6 +43,10 @@ public sealed record NewcomerSettings
     }
 }
 
+/// <summary>A start set aside for a new empire when the game began (<see cref="NewEmpireSpawn.Premades"/>): the star system's id and its
+/// homeworld's entity id. Saved in <see cref="Game.PremadeStarts"/>; taken off the list when an empire starts there.</summary>
+public sealed record PremadeStart(string SystemId, int BodyId);
+
 /// <summary>A newcomer's start, and how many jumps it is from the nearest player (null with nobody else about).</summary>
 public sealed record NewcomerSite(StarSystem System, Entity Body, int? Jumps);
 
@@ -105,7 +109,10 @@ public static class NewcomerSpawner
     /// Picks the start, building star systems as it looks: in the best star that has any, the rocky planet whose gravity the
     /// species likes best. Call it between steps (<see cref="MasterTimePulse.BetweenSteps"/>).
     /// </summary>
-    public static NewcomerSite FindSite(Game game, NewcomerSettings settings)
+    public static NewcomerSite FindSite(Game game, NewcomerSettings settings) => FindSite(game, settings, null);
+
+    /// <summary><see cref="FindSite(Game, NewcomerSettings)"/>, passing over the systems in <paramref name="skip"/> as well.</summary>
+    public static NewcomerSite FindSite(Game game, NewcomerSettings settings, IReadOnlySet<string>? skip)
     {
         using var scope = game.EnterScope();
         var galaxy = Galaxy(game);
@@ -118,7 +125,7 @@ public static class NewcomerSpawner
         foreach (int star in RankStars(game, settings))
         {
             var system = galaxy.Build(star);
-            if (IsClaimed(game, system)) continue;
+            if (IsClaimed(game, system) || skip?.Contains(system.ID) == true) continue;
             if (tried++ == MaxSystemsTried) break;
             Entity? best = null;
             double bestGap = double.MaxValue;
@@ -146,6 +153,44 @@ public static class NewcomerSpawner
         return (faction, site);
     }
 
+    /// <summary>Up to <paramref name="count"/> different starts, best first (fewer when the galaxy runs out). Builds systems as
+    /// <see cref="FindSite(Game, NewcomerSettings)"/> does. Call it between steps.</summary>
+    public static List<NewcomerSite> FindSites(Game game, NewcomerSettings settings, int count)
+    {
+        var sites = new List<NewcomerSite>();
+        var taken = new HashSet<string>();
+        while (sites.Count < count)
+        {
+            NewcomerSite site;
+            try { site = FindSite(game, settings, taken); }
+            catch (InvalidOperationException) { break; }
+            sites.Add(site);
+            taken.Add(site.System.ID);
+        }
+        return sites;
+    }
+
+    /// <summary>
+    /// Sets aside <paramref name="count"/> starts for new empires (<see cref="NewEmpireSpawn.Premades"/>): each planet is made a
+    /// homeworld now and its system is kept off every later search. Gives how many were set aside. Call it between steps.
+    /// </summary>
+    public static int ReservePremades(Game game, NewcomerSettings settings, int count)
+    {
+        if (!game.StartingGameData.SystemBodies.TryGetValue(settings.HomeworldId, out var homeworld))
+            throw new InvalidOperationException($"Unknown body '{settings.HomeworldId}'.");
+        int made = 0;
+        for (; made < count; made++)
+        {
+            NewcomerSite site;
+            try { site = FindSite(game, settings); }
+            catch (InvalidOperationException) { break; }
+            using (game.EnterScope())
+                SystemBodyFactory.MakeHomeworld(game, site.Body, homeworld);
+            game.PremadeStarts.Add(new PremadeStart(site.System.ID, site.Body.Id));
+        }
+        return made;
+    }
+
     static LazyGalaxy Galaxy(Game game)
         => game.Galaxy ?? throw new InvalidOperationException("This game has no galaxy to place a newcomer in.");
 
@@ -162,10 +207,11 @@ public static class NewcomerSpawner
     }
 
     /// <summary>Some faction, a player's or not, has a colony, a ship or a nest there, or a player has already found it: its planets are
-    /// no longer ours to change.</summary>
+    /// no longer ours to change. A start set aside for a new empire is passed over too.</summary>
     static bool IsClaimed(Game game, StarSystem system)
         => system.GetAllEntitiesWithDataBlob<PositionDB>().Any(e => game.Factions.ContainsKey(e.FactionOwnerID))
-            || Players(game).Any(p => game.Factions[p].TryGetDataBlob<FactionInfoDB>(out var info) && info.KnownSystems.Contains(system.ID));
+            || Players(game).Any(p => game.Factions[p].TryGetDataBlob<FactionInfoDB>(out var info) && info.KnownSystems.Contains(system.ID))
+            || game.PremadeStarts.Any(p => p.SystemId == system.ID);
 
     static Dictionary<int, int> JumpsFrom(GalaxyGraph graph, IEnumerable<int> starts)
     {

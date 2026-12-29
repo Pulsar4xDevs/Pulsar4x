@@ -740,7 +740,7 @@ namespace Pulsar4X.Engine.Api
             if (tp.PausedFactionIds().Any(_game.IsHumanFaction)) return true;
             int manual;
             lock (_pauseLock) manual = _manualPauser;
-            return manual >= 0 && manual != (HostFactionId ?? _game.LocalHumanFactionId);
+            return manual >= 0 && manual != _game.EffectiveHostFactionId;
         }
 
         // (Re)start the countdown from now for the stop in progress, replacing any earlier one.
@@ -789,7 +789,7 @@ namespace Pulsar4X.Engine.Api
         // (headless / tests). Everyone else may pause (if allowed) but not start, step or change speed.
         private bool IsHost(PlayerSession session)
             => _sessions.TryGetValue(session.SessionId, out var rec)
-               && (rec.IsSpaceMaster || rec.IsAdmin || !_game.HasHumanFaction || rec.FactionId == (HostFactionId ?? _game.LocalHumanFactionId));
+               && (rec.IsSpaceMaster || rec.IsAdmin || !_game.HasHumanFaction || rec.FactionId == _game.EffectiveHostFactionId);
 
         // Who stopped the clock by hand, and who has said they are ready to resume after an event halt.
         private readonly object _pauseLock = new();

@@ -157,6 +157,14 @@ namespace Pulsar4X.Engine.Api
             return (id, id is { } faction ? _tokens.GetOrCreate(faction) : null, refusal);
         }
 
+        /// <summary>Founds a player's new empire as the game's <see cref="Pulsar4X.Api.NewEmpirePolicy"/> says
+        /// (<see cref="EngineGameServer.StartNewEmpireAsync"/>) and mints its token, which opens its slot.</summary>
+        public async Task<Pulsar4X.Api.NewEmpireResult> StartNewEmpireAsync(Pulsar4X.Api.NewEmpireRequest? request)
+        {
+            var (id, refusal, system) = await _server.StartNewEmpireAsync(request).ConfigureAwait(false);
+            return new Pulsar4X.Api.NewEmpireResult(id, id is { } faction ? _tokens.GetOrCreate(faction) : null, refusal, system);
+        }
+
         /// <summary>What the lobby tells anyone: game name, slots, claimed. Also feeds the admin console's status.</summary>
         public LobbyInfo GetLobby() => Lobby();
 

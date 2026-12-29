@@ -205,12 +205,23 @@ namespace Pulsar4X.Engine
 
         public const int MaxSmLogEntries = 500;
 
+        /// <summary>Host-only and the rules for empires founded by joining players. Saved with the game like <see cref="TimePolicy"/>;
+        /// the default is the behaviour from before it existed (the host plays, nobody founds an empire).</summary>
+        [JsonProperty]
+        public Pulsar4X.Api.NewEmpirePolicy NewEmpires { get; set; } = new();
+
+        /// <summary>The starts set aside for new empires (<see cref="Pulsar4X.Api.NewEmpireSpawn.Premades"/>) not yet taken: each a star
+        /// system's id and the id of its homeworld. Saved.</summary>
+        [JsonProperty]
+        public List<Pulsar4X.Factions.PremadeStart> PremadeStarts { get; set; } = new();
+
         /// <summary>The faction whose player controls the clock, when set by the server host; otherwise the first human
         /// (<see cref="LocalHumanFactionId"/>). Not saved: a server sets it at start.</summary>
         [JsonIgnore]
         public int? HostFactionId { get; set; }
 
-        public int EffectiveHostFactionId => HostFactionId ?? LocalHumanFactionId;
+        /// <summary>The host's faction; -1 in a host-only game (<see cref="Pulsar4X.Api.NewEmpirePolicy.HostOnly"/>), where no faction is.</summary>
+        public int EffectiveHostFactionId => NewEmpires.HostOnly ? -1 : HostFactionId ?? LocalHumanFactionId;
 
         /// <summary>The existing human factions that vote under the Majority trigger, whether or not anyone is connected.</summary>
         private IEnumerable<int> VotingFactions()
@@ -331,6 +342,8 @@ namespace Pulsar4X.Engine
             // A save may say "TimePolicy": null, or carry a policy this build cannot run: both fall back to the defaults.
             if (TimePolicy == null || TimePolicy.Validate() != null) TimePolicy = new Pulsar4X.Api.TimePolicy();
             if (SmConsentPolicy == null || SmConsentPolicy.Validate() != null) SmConsentPolicy = new Pulsar4X.Api.SmConsentPolicy();
+            if (NewEmpires == null || NewEmpires.Validate() != null) NewEmpires = new Pulsar4X.Api.NewEmpirePolicy();
+            PremadeStarts ??= new();
             SmLog ??= new();
         }
 
