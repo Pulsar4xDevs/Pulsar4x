@@ -18,14 +18,29 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Fuel tanks of ground vehicles are set by length, width and height, and there is one fuel (built, not played)
+
+2026-12-29, branch `feat/fuel-tank-shape`. The *Holds* slider and the choice of diesel or petrol are gone: [fuel tanks](design/ground-kit-templates.md#fuel-tanks-and-power-supplies), checked by `GroundFuelTests`. Defaults chosen:
+
+1. Sliders in steps of 1 cm: length 0.2 to 2.4 m, width 0.2 to 1.8 m, height 0.2 to 1.2 m. As it comes 0.82 x 0.76 x 0.63 m, which is 300 kg. The largest holds 3959 kg, or 4713 kg with oxygen.
+2. It holds `volume / 1.1 x 840` kg, or `x 1000` with oxygen, to the kilogram: the figures of before. The stats say litres too. The size is that over all, and a tenth of it is wall and room above the fuel.
+3. Oxygen no longer changes the size of a tank but what it holds: 300 kg becomes 357 kg of the mix, of which engines burn 4.4 times as much, so it goes 27 % as far.
+4. Presets and stock: light truck 0.67 x 0.60 x 0.49 (150 kg), troop carrier 0.82 x 0.76 x 0.63 (300), tank 0.98 x 0.89 x 0.75 (500), tanker 1.79 x 1.54 x 0.95 (2000). Some are 1 to 5 cm off the old ones, so that whole centimetres give the same weight of fuel.
+5. All fuel is as diesel was. Aircraft engines are unchanged.
+6. Old saves and profiles (`GroundTankShape`): a tank keeps its kilograms and gets the size that it had with them, to a tenth of a millimetre. A petrol tank keeps its kilograms too, so it gets 11 % smaller, its hull is wrapped anew, and the vehicle goes 30 % further.
+7. A design in a profile says `TanksBySize` when its tanks are set by size. One that does not is converted when it is read; the file changes only when the design is saved again.
+8. What is set on a tank goes for every copy of it on the design, as for all parts.
+
+Found on the way: an engine that kept its tank, for a design from before parts were adjusted, was copied under a longer name (`with-tank-with-tank-...`) at each load (fixed).
+
 ### Ground vehicles have fuel tanks and power supplies as parts, armies burn fuel on the march, and soldiers eat (built, not played)
 
 2026-12-29, branch `feat/ground-fuel-supply`. [The parts, and how old designs are converted](design/ground-kit-templates.md#fuel-tanks-and-power-supplies); [fuel, food and water of armies](design/ground-combat-battle.md#fuel-food-and-water); [tankers in a clash](design/ground-combat-clash.md#supplies-in-a-clash). Checked by `GroundFuelTests`, `GroundKitEngineTests` and `GroundPartRules` through `ArmyTests`. Defaults chosen:
 
 Parts
 
-1. Fuel type and own oxygen are settings of the tank, and the engine's burn is multiplied by them: petrol 1.3, oxygen 4.4. An engine needs no air only when all of its tanks have oxygen.
-2. What an engine, a tank and a power supply weigh together is what the old engine weighed. New petrol vehicles weigh as diesel ones, since the engine no longer knows its fuel, so petrol is now only worse. Converted petrol engines keep their lighter weight.
+1. Own oxygen is a setting of the tank, and multiplies the engine's burn by 4.4. An engine needs no air only when all of its tanks have oxygen. (Petrol, 1.3, is gone since `feat/fuel-tank-shape`.)
+2. What an engine, a tank and a power supply weigh together is what the old engine weighed. Converted petrol engines keep their lighter weight.
 3. A power supply that is too small weakens the motors in proportion (`GroundPropulsion.PoweredShare`), and the stats say TOO SMALL. The design can still be saved.
 4. Each tank is a room of its own in the damage engine. A holed tank loses its share of the vehicle's fuel; the only one, or the second one, also stops the vehicle. It is repaired like a gun or a track.
 5. A tank marked *Carries fuel for others* is a tanker's. So is what a vehicle has in its own tanks beyond 500 km (`Battle.OwnFuelKm`). A vehicle with an engine still needs a tank that is its own.

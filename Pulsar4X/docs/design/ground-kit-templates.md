@@ -127,18 +127,19 @@ All have power and a casing that takes more hits for more weight. Fuel for a kil
 
 They are parts of their own (kind `Fitting`), in the list *Fuel & Power* of the unit designer. An engine that burns fuel needs a tank, and an electric drive a power supply. Aircraft engines still have their fuel in them.
 
-- **Fuel Tank**, 20 to 2000 kg, diesel or petrol, of which engines burn 30 % more. With **oxygen in it** an engine runs in a vacuum and goes less than a quarter as far; all tanks of the vehicle must have it. The weight counts the
-  full tank. Several can be on one vehicle, and each is hit by itself (`GroundPartRole.Fuel`). One that is **for others** makes the vehicle a tanker: see [supplies in a clash](ground-combat-clash.md#supplies-in-a-clash).
-- **Power Supply**, 30 to 1500 kW: a *fuel cell*, which needs a tank, goes about 1.8 times as far on the same fuel as a diesel, runs in thinner air and is easily damaged; or a *micro-reactor*, which needs neither fuel nor air, and
+- **Fuel Tank**, set by length (0.2 to 2.4 m), width (0.2 to 1.8 m) and height (0.2 to 1.2 m). It holds `volume / 1.1 x 840` kg of fuel, from under 10 kg to 4 t; the usual 0.82 x 0.76 x 0.63 m is 300 kg. There is one fuel for all
+  ground engines. With **oxygen in it** it holds `volume / 1.1 x 1000` kg of the two, an engine runs in a vacuum, and the same tank goes about a quarter as far; all tanks of the vehicle must have it. The weight counts the full tank. Several can be on one vehicle, and each is hit by itself (`GroundPartRole.Fuel`). One that is **for others** makes the vehicle a tanker: see [supplies in a clash](ground-combat-clash.md#supplies-in-a-clash).
+- **Power Supply**, 30 to 1500 kW: a *fuel cell*, which needs a tank, goes about 1.8 times as far on the same fuel as a combustion engine, runs in thinner air and is easily damaged; or a *micro-reactor*, which needs neither fuel nor air, and
   weighs from 3.6 t. When it gives less than the motors need they are weaker by as much, and the stats say so.
 - `FuelBurnShare` of a tank multiplies the `FuelKgPerKm` of the engine or fuel cell. `GroundPropulsion.BurnOf` adds it all up.
 - **Older saves and profiles** have the tank and the power supply in the engine. `GroundTankSplit` makes them parts when a game is loaded or a profile is read: the engine gets lighter and smaller by what they weigh and measure, and each
-  design gets them, so weight, fuel and range stay the same. The defaults are in the [notes](../agent-notes.md).
+  design gets them, so weight, fuel and range stay the same. For a time tanks were set by the kilogram and held diesel or petrol: `GroundTankShape` gives them the size that they had with as many kilograms, and the one fuel. The defaults are in the
+  [notes](../agent-notes.md).
 
 | 100 kW, with 150 kg of fuel in a tank | Weight | Burns | Range | Hit points |
 |---|---|---|---|---|
 | Stock truck engine | 600 kg | 0.5 kg/km | 300 km | 40 |
-| Diesel | 518 kg | 0.66 kg/km | 228 km | 33 |
+| Combustion engine | 518 kg | 0.66 kg/km | 228 km | 33 |
 | Gas turbine | 398 kg | 1.2 kg/km | 125 km | 28 |
 | Fuel cell | 538 kg | 0.37 kg/km | 404 km | 24 |
 
