@@ -19,6 +19,7 @@ public sealed class GroundRelief
     static readonly Vector3 _sun = Vector3.Normalize(new Vector3(-1, 1, 1.1f));
 
     readonly GroundMapView _map;
+    readonly GroundMapPaint _paint;
     readonly float _lowest, _cellM;
 
     public float LengthM { get; }
@@ -30,6 +31,7 @@ public sealed class GroundRelief
     public GroundRelief(GroundMapView map)
     {
         _map = map;
+        _paint = new GroundMapPaint(map);
         _cellM = (float)map.CellM;
         LengthM = (float)map.LengthM;
         WidthM = (float)map.WidthM;
@@ -67,6 +69,8 @@ public sealed class GroundRelief
 
     public Vector3 On(float x, float y, float above = 0) => new(x, y, HeightAt(x, y) + above);
 
+    public bool OnWater(float x, float y) => _map.DepthAt(x, y) > 0;
+
     /// <summary>Which way the ground faces, over a stretch of this many metres.</summary>
     public Vector3 Normal(float x, float y, float over)
         => Vector3.Normalize(new Vector3(HeightAt(x - over, y) - HeightAt(x + over, y), HeightAt(x, y - over) - HeightAt(x, y + over), 2 * over));
@@ -88,7 +92,7 @@ public sealed class GroundRelief
         return (At(c, r) * (1 - u) + At(c + 1, r) * u) * (1 - v) + (At(c, r + 1) * (1 - u) + At(c + 1, r + 1) * u) * v;
     }
 
-    /// <summary>The picture of the ground, south at the top: its kind, cover, trenches, craters, contours of 10 m and a grid of 1 km, in the sun.</summary>
+    /// <summary>The picture of the ground, south at the top: what <see cref="GroundMapPaint"/> paints, trenches, craters, contours of 10 m and a grid of 1 km, in the sun.</summary>
     public (Vector3[] Colours, int Width, int Height) Picture()
     {
         int width = _map.Columns * Texels, height = _map.Rows * Texels;
@@ -106,15 +110,7 @@ public sealed class GroundRelief
             {
                 float Height(int i, int j) => heights[Math.Clamp(j, 0, height - 1) * width + Math.Clamp(i, 0, width - 1)];
                 float east = (x + 0.5f) * texel, north = (y + 0.5f) * texel;
-                // The edges of the cells are frayed.
-                float frayed = cellM * 0.9f;
-                int column = Math.Clamp((int)((east + (Noise(east / 23, north / 23, 1) - 0.5f) * frayed) / cellM), 0, _map.Columns - 1);
-                int row = Math.Clamp((int)((north + (Noise(east / 23, north / 23, 2) - 0.5f) * frayed) / cellM), 0, _map.Rows - 1);
-                int cell = row * _map.Columns + column;
-                var colour = GroundMapRaster.Colour(_map.Ground[cell]) * 1.12f;
-                colour *= 0.82f + 0.22f * Noise(east / 160, north / 160, 3) + 0.14f * Noise(east / 30, north / 30, 4) + 0.08f * Noise(east / 7, north / 7, 5);
-                float cover = Math.Clamp(_map.Cover[cell], 0, 1);
-                colour = Vector3.Lerp(colour, Wooded(_map.Ground[cell]) ? new Vector3(0.13f, 0.20f, 0.10f) : colour * 0.62f, MathF.Min(1, cover * 1.1f));
+                var colour = _paint.At(east, north, 9) * 1.1f;
                 int own = Math.Min(_map.Rows - 1, (int)(north / cellM)) * _map.Columns + Math.Min(_map.Columns - 1, (int)(east / cellM));
                 if (_map.Trench[own] > 0)
                 {
@@ -123,9 +119,9 @@ public sealed class GroundRelief
                     colour = Vector3.Lerp(new Vector3(0.52f, 0.40f, 0.26f), colour, Math.Clamp((off - 8) / 3, 0, 1));
                     colour = Vector3.Lerp(new Vector3(0.13f, 0.10f, 0.07f), colour, Math.Clamp((off - 2.5f) / 2.5f, 0, 1));
                 }
-                for (int hole = Math.Min(3, _map.Craters[cell]) - 1; hole >= 0; hole--)
+                for (int hole = Math.Min(3, _map.Craters[own]) - 1; hole >= 0; hole--)
                 {
-                    float off = Vector2.Distance(new Vector2(east, north), new Vector2(column + 0.2f + 0.6f * Chance(cell, hole), row + 0.2f + 0.6f * Chance(cell, hole + 9)) * cellM);
+                    float off = Vector2.Distance(new Vector2(east, north), new Vector2(own % _map.Columns + 0.2f + 0.6f * Chance(own, hole), own / _map.Columns + 0.2f + 0.6f * Chance(own, hole + 9)) * cellM);
                     if (off < 13)
                         colour *= off < 9 ? 0.4f : 0.7f;
                 }
@@ -133,7 +129,8 @@ public sealed class GroundRelief
                 var normal = Vector3.Normalize(new Vector3(Height(x - 1, y) - Height(x + 1, y), Height(x, y - 1) - Height(x, y + 1), 2 * texel));
                 // As wide everywhere, however steep it is.
                 float lines = here / Steeper / (float)GroundMapRaster.ContourM, rise = MathF.Sqrt(1 / (normal.Z * normal.Z) - 1) * texel / Steeper / (float)GroundMapRaster.ContourM;
-                colour *= 1 - 0.3f * Math.Clamp(1.6f - MathF.Abs(lines - MathF.Round(lines)) / MathF.Max(rise, 0.004f), 0, 1);
+                if (_map.Ground[own] is not (SurfaceKind.Ocean or SurfaceKind.Lava))
+                    colour *= 1 - 0.3f * Math.Clamp(1.6f - MathF.Abs(lines - MathF.Round(lines)) / MathF.Max(rise, 0.004f), 0, 1);
                 if (x > 1 && y > 1 && (east % 1000 < 1.5f * texel || north % 1000 < 1.5f * texel))
                     colour = Vector3.Lerp(colour, new Vector3(0.85f, 0.9f, 1), 0.16f);
                 colours[y * width + x] = Vector3.Clamp(colour * Light(normal) * 1.08f, Vector3.Zero, Vector3.One);
@@ -171,6 +168,8 @@ public sealed class GroundRelief
             for (int i = 0; i < count && _map.Cover[cell] > 0.08f; i++)
             {
                 var at = corner + new Vector2(Chance(cell, 21 + i), Chance(cell, 31 + i)) * cellM;
+                if (_paint.Road(at.X, at.Y).Off < 20)
+                    continue;
                 float size = 0.75f + 0.6f * Chance(cell, 41 + i), turn = Chance(cell, 51 + i) * MathF.Tau;
                 if (Wooded(_map.Ground[cell]))
                     Cone(faces, On(at.X, at.Y), 8.5f * size, 27 * size, 6, turn, Vector3.Lerp(new(0.13f, 0.27f, 0.12f), new(0.24f, 0.34f, 0.13f), Chance(cell, 61 + i)));
@@ -187,8 +186,40 @@ public sealed class GroundRelief
                 }
             }
         }
+        for (int cell = 0; cell < _map.Ground.Length; cell++)
+            foreach (var strand in _paint.Decks(cell))
+                Bridge(faces, strand);
         Edges(faces);
         return faces;
+    }
+
+    /// <summary>The deck of a bridge along a line, just over the water, with a wall on each side.</summary>
+    void Bridge(List<(Vector3, Vector3, Vector3, Vector3)> faces, Vector2[] line)
+    {
+        const float half = 13, over = 5, wall = 9, thick = 2.5f;
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 colour)
+        {
+            float light = Light(Vector3.Normalize(Vector3.Cross(b - a, d - a)));
+            faces.Add((a, b, c, colour * light));
+            faces.Add((a, c, d, colour * light));
+        }
+        for (int i = 1; i < line.Length; i++)
+        {
+            Vector2 a = line[i - 1], b = line[i];
+            if (Vector2.Distance(a, b) < 0.1f)
+                continue;
+            var left = Vector2.Normalize(new Vector2(a.Y - b.Y, b.X - a.X));
+            Vector3 At(Vector2 p, float aside, float up) => new(p.X + left.X * aside, p.Y + left.Y * aside, HeightAt(p.X, p.Y) + up);
+            Vector3 stone = new(0.70f, 0.68f, 0.64f), dark = new(0.42f, 0.40f, 0.38f);
+            Quad(At(a, -half, over), At(b, -half, over), At(b, half, over), At(a, half, over), stone);
+            foreach (int side in new[] { -1, 1 })
+            {
+                float outside = side * half, inside = side * (half - thick);
+                Quad(At(a, outside, wall), At(a, inside, wall), At(b, inside, wall), At(b, outside, wall), stone * 1.15f);
+                Quad(At(a, outside, -2), At(b, outside, -2), At(b, outside, wall), At(a, outside, wall), dark);
+                Quad(At(a, inside, over), At(b, inside, over), At(b, inside, wall), At(a, inside, wall), dark * 1.2f);
+            }
+        }
     }
 
     static void Cone(List<(Vector3, Vector3, Vector3, Vector3)> faces, Vector3 foot, float radius, float height, int sides, float turn, Vector3 colour)

@@ -27,6 +27,12 @@ public class ArmyDB : BaseDataBlob
     /// <summary>How fast it goes over open and level ground, fixed when it sets out (<see cref="GroundTransports.KmPerDay"/>); 0 for the pace on foot.</summary>
     [JsonProperty] public double KmPerDay { get; internal set; }
 
+    /// <summary>How far along <see cref="Route"/> its vehicles have burnt fuel for (<see cref="GroundFuel.Settle"/>). Null in a save from before marches took fuel.</summary>
+    [JsonProperty] public double? FuelPaidKm { get; internal set; }
+
+    /// <summary>Until when its soldiers have eaten (<see cref="GroundFuel.Day"/>). Null before the first day.</summary>
+    [JsonProperty] public DateTime? FedAt { get; internal set; }
+
     /// <summary>
     /// How it gets on along <see cref="Route"/> over the ground there, fixed when it sets out (<see cref="GroundArmies.SetOut"/>). Null for one that
     /// stands, and for one that goes at <see cref="KmPerDay"/> all the way, as in a save or with data from before there was this.
@@ -49,6 +55,18 @@ public class ArmyDB : BaseDataBlob
     /// <summary>Where it was going when it came to the battle, or will go when it is ready.</summary>
     [JsonProperty] public RoutePoint? GoesOnTo { get; internal set; }
 
+    /// <summary>How it gets across the sea with a flotilla, from the order on until it is ashore (<see cref="SeaTransports"/>); null for one that needs none.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public SeaCrossing? Crossing { get; internal set; }
+
+    /// <summary>The army that this flotilla fetches or carries, or -1: the other end of its <see cref="Crossing"/>.</summary>
+    [JsonProperty] public int ServesId { get; internal set; } = -1;
+
+    /// <summary>The army that it is on its way to and becomes part of there, or will when it is ready (<see cref="Reinforcements"/>), or -1.</summary>
+    [JsonProperty] public int ReinforcesId { get; internal set; } = -1;
+
+    /// <summary>It is aboard a flotilla. It is wherever that is, on the same route, and meets nobody.</summary>
+    [JsonIgnore] public bool Aboard => Crossing is { Aboard: true };
+
     /// <summary>It has got away from a battle, and meets nobody before this.</summary>
     [JsonProperty] public DateTime NoContactBefore { get; internal set; }
 
@@ -63,7 +81,7 @@ public class ArmyDB : BaseDataBlob
     internal double Fastest(GroundBattleRulesBlueprint rules) => Profile?.Fastest() ?? Pace(rules);
 
     /// <summary>It stands at a place from a time on, and is on no road any more.</summary>
-    internal void StandAt(RoutePoint place, DateTime at) => (Route, RouteStarted, Profile) = (new() { place }, at, null);
+    internal void StandAt(RoutePoint place, DateTime at) => (Route, RouteStarted, Profile, FuelPaidKm) = (new() { place }, at, null, 0);
 
     /// <summary>How far along the route it is. Past the end it can be more than the route is long.</summary>
     internal double MarchedKm(DateTime at, GroundBattleRulesBlueprint rules)
@@ -90,7 +108,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
     };
 }
 

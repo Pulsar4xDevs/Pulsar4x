@@ -168,10 +168,10 @@ namespace Pulsar4X.Client
             var facilities = designs.Designs.Where(d => facilityTemplates.Contains(d.TemplateId)).ToList();
             var missiles = designs.MissileDesigns;
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
-            var units = forces.Designs.Where(d => d.Yours && !d.Deleted).ToList();
+            var units = forces.Designs.Where(GroundDesignUi.Shown).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Template.Length > 0 && !c.Deleted && (c.Yours || c.Kind != GroundPartKind.Engine)).ToList();
-            var groups = forces.GroupDesigns.Where(g => !g.Deleted).ToList();
+            var kit = forces.Components.Where(c => c.Template.Length > 0 && GroundDesignUi.Shown(c) && (c.Yours || c.Kind is not (GroundPartKind.Engine or GroundPartKind.FuelTank or GroundPartKind.PowerSupply))).ToList();
+            var groups = forces.GroupDesigns.Where(GroundDesignUi.Shown).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
             if (TutorialHighlight.Targets("design-new:component-design"))
@@ -225,7 +225,7 @@ namespace Pulsar4X.Client
             ImGui.PopStyleColor();
         }
 
-        /// <summary>Search, hiding obsolete designs, and the New button for the kind shown.</summary>
+        /// <summary>Search, hiding obsolete and stock designs, and the New button for the kind shown.</summary>
         private void Toolbar(ComponentDesignsSnapshot designs)
         {
             float searchW = MathF.Min(260, ImGui.GetContentRegionAvail().X * 0.4f);
@@ -239,22 +239,32 @@ namespace Pulsar4X.Client
             ImGui.PopStyleVar(3);
             ImGui.PopStyleColor(2);
             float rowY = ImGui.GetItemRectMin().Y;
-            // Ground units, their kit and groups are never marked obsolete.
-            if (_kind is not (Kind.GroundUnits or Kind.GroundKit or Kind.GroundGroups))
+            // The next switch, on a new row in a narrow panel.
+            void Beside(string switchLabel)
             {
-                ImGui.SameLine(0, 14);
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 5);
-                Kit.Toggle("##design-hide-obsolete", "Hide obsolete", ref _hideObsolete);
+                Kit.SameLineIfFits(44 + Kit.Measure(switchLabel, Kit.BodyPx).X, 14);
+                var at = ImGui.GetCursorScreenPos();
+                if (at.Y > rowY + 20)
+                    rowY = at.Y - 5;
+                ImGui.SetCursorScreenPos(new Vector2(at.X, rowY + 5));
+            }
+            Beside(ObsoleteDesignUi.HideLabel);
+            Kit.Toggle("##design-hide-obsolete", ObsoleteDesignUi.HideLabel, ref _hideObsolete);
+            if (_kind is Kind.GroundUnits or Kind.GroundKit or Kind.GroundGroups)
+            {
+                Beside(GroundDesignUi.HideStockLabel);
+                Kit.Toggle("##design-hide-stock", GroundDesignUi.HideStockLabel, ref GroundDesignUi.HideStock);
+                GroundUnitDesigner.ItemDrawn?.Invoke("overview-hide-stock");
+                Kit.Tip(GroundDesignUi.HideStockTip);
             }
 
             if (!string.IsNullOrEmpty(designs.ActiveProfileName) && _uiState.GameClient is { } profileClient)
             {
-                ImGui.SameLine(0, 14);
-                ImGui.SetCursorPosY(rowY + 5);
                 bool libOn = designs.ProfileLibraryEnabled;
                 string profileLabel = designs.PendingProfileDesignCount > 0 && libOn
                     ? $"Profile ({designs.PendingProfileDesignCount} locked)"
                     : "Profile library";
+                Beside(profileLabel);
                 if (Kit.Toggle("##design-profile-library", profileLabel, ref libOn))
                     _ = profileClient.SubmitCommandAsync(new SetFactionProfileLibraryEnabledCommand(profileClient.Session.FactionId, libOn));
                 Kit.Tip($"Active profile: {designs.ActiveProfileName}. When enabled, saved designs unlock as prerequisite techs are researched and new/edited designs auto-save to disk.");
@@ -486,7 +496,9 @@ namespace Pulsar4X.Client
                         took |= ImGui.IsItemHovered();
                         ImGui.SetCursorScreenPos(save);
                     }
-                    took |= DeleteAction(client, p.Id, p.Name, "Those already built, and the ships and facilities that have it, keep working.",
+                    string library = client.Galaxy?.ComponentDesigns is { ProfileLibraryEnabled: true, ActiveProfileName: { Length: > 0 } profile }
+                        ? $"\nIt leaves the design library of {profile} too, unless another design saved there has it." : "";
+                    took |= DeleteAction(client, p.Id, $"Delete {p.Name}? Those already built, and the ships and facilities that have it, keep working.{library}",
                         new DeleteComponentDesignCommand(client.Session.FactionId, p.Id), min, size);
                 }
                 Kit.EndTile(min, size);
@@ -496,8 +508,8 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Delete, in the top corner of a small tile, and then the question whether it is meant. True when it took the click.</summary>
-        /// <param name="keeps">What goes on without the design, for the tooltip of the question.</param>
-        private bool DeleteAction(IGameClient client, string id, string name, string keeps, GameCommand delete, Vector2 min, Vector2 size)
+        /// <param name="question">In full, for its tooltip.</param>
+        private bool DeleteAction(IGameClient client, string id, string question, GameCommand delete, Vector2 min, Vector2 size)
         {
             bool took = false, asked = _confirmDelete == id;
             var save = ImGui.GetCursorScreenPos();
@@ -520,9 +532,7 @@ namespace Pulsar4X.Client
                     _confirmDelete = null;
                     took = true;
                 }
-                string library = client.Galaxy?.ComponentDesigns is { ProfileLibraryEnabled: true, ActiveProfileName: { Length: > 0 } profile }
-                    ? $"\nIt leaves the design library of {profile} too, unless another design saved there has it." : "";
-                Kit.Tip($"Delete {name}? {keeps}{library}");
+                Kit.Tip(question);
             }
             else
             {
@@ -546,8 +556,9 @@ namespace Pulsar4X.Client
         {
             var medics = forces.Components.Where(c => c.MedicalCare > 0).Select(c => c.Id).ToHashSet();
             var mechanics = forces.Components.Where(c => c.RepairSkill > 0).Select(c => c.Id).ToHashSet();
-            string TypeOf(GroundDesignView d) => GroundUnitDesigner.KindOf(d) + (d.Components.Any(medics.Contains) ? ", medic" : "") + (d.Components.Any(mechanics.Contains) ? ", mechanic" : "");
-            var units = all.Where(d => Shown(d.Name, TypeOf(d), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
+            string TypeOf(GroundDesignView d) => (d.Yours ? "" : "Stock  ·  ") + GroundUnitDesigner.KindOf(d) + (d.Components.Any(medics.Contains) ? ", medic" : "") + (d.Components.Any(mechanics.Contains) ? ", mechanic" : "");
+            // One's own first, then those of the game data to begin one from.
+            var units = all.Where(d => Shown(d.Name, TypeOf(d), d.Obsolete)).OrderBy(d => !d.Yours).ThenBy(d => d.Obsolete).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
             if (units.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-units", Kit.Glyph.Army, all.Count == 0 ? "No ground units of your own yet" : "No ground unit matches",
@@ -557,9 +568,8 @@ namespace Pulsar4X.Client
                 return;
             }
             var names = forces.Components.Where(c => !c.ComesWithGun).ToDictionary(c => c.Id, c => c.Name);
-            GroundTiles("ground-unit-", units, u => u.Id, u => u.Name, TypeOf,
-                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit,
-                "Units already raised from it, and groups that have it, keep it.", (faction, id) => new DeleteGroundDesignCommand(faction, id));
+            GroundTiles(forces, GroundDesignKind.Unit, DesignTabs.GroundUnit, units.Select(u => new GroundTile(u.Id, u.Name, TypeOf(u),
+                string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), u.Yours, u.Obsolete, u.Locked)).ToList());
         }
 
         private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
@@ -567,17 +577,17 @@ namespace Pulsar4X.Client
             var templates = forces.KitTemplates.ToDictionary(t => t.Id, t => t.Name);
             string TypeOf(GroundComponentView c) => (c.Stock ? "Stock  ·  " : "") + templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
             // One's own first, then those of the game data to compare them with.
-            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(c => c.Stock).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
+            var kit = all.Where(c => Shown(c.Name, TypeOf(c), c.Obsolete)).OrderBy(c => c.Stock).ThenBy(c => c.Obsolete).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground parts of your own yet" : "No ground part matches",
-                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is. Engines are set up on the unit itself.",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is. Engines, fuel tanks and power supplies are set up on the unit itself.",
                         all.Count == 0 && forces.Reason.Length == 0 ? "New ground part" : null))
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;
             }
-            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit,
-                "Unit designs that have it, and the units raised from them, keep it.", (faction, id) => new DeleteGroundKitDesignCommand(faction, id), c => c.Yours);
+            GroundTiles(forces, GroundDesignKind.Part, DesignTabs.GroundKit, kit.Select(c => new GroundTile(c.Id, c.Name, TypeOf(c),
+                $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", c.Yours, c.Obsolete, c.Locked)).ToList());
         }
 
         private void GroundGroupTiles(GroundForcesView forces, IReadOnlyList<GroundGroupDesignView> all)
@@ -589,7 +599,7 @@ namespace Pulsar4X.Client
                 return (g.Yours ? "" : "Stock  ·  ") + (people == g.Members ? "Soldiers" : people == 0 ? "Vehicles or guns" : "Soldiers and vehicles");
             }
             // One's own first, then those of the game data to begin one from.
-            var groups = all.Where(g => Shown(g.Name, TypeOf(g), false)).OrderBy(g => !g.Yours).ThenBy(g => g.Name, StringComparer.CurrentCulture).ToList();
+            var groups = all.Where(g => Shown(g.Name, TypeOf(g), g.Obsolete)).OrderBy(g => !g.Yours).ThenBy(g => g.Obsolete).ThenBy(g => g.Name, StringComparer.CurrentCulture).ToList();
             if (groups.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-groups", Kit.Glyph.Person, all.Count == 0 ? "No ground groups yet" : "No ground group matches",
@@ -598,29 +608,55 @@ namespace Pulsar4X.Client
                     OpenDesigner(DesignTabs.GroundGroup, null);
                 return;
             }
-            GroundTiles("ground-group-", groups, g => g.Id, g => g.Name, TypeOf, g => GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, g), GroundFormationBuilder.Contents(forces, g)), DesignTabs.GroundGroup,
-                "It cannot be deleted while an army, a battle or a formation has it.", (faction, id) => new DeleteGroundFormationCommand(faction, id), g => g.Yours);
+            GroundTiles(forces, GroundDesignKind.Group, DesignTabs.GroundGroup, groups.Select(g => new GroundTile(g.Id, g.Name, TypeOf(g),
+                GroundFormationBuilder.WithSpeed(GroundFormationBuilder.SpeedsOf(forces, g), GroundFormationBuilder.Contents(forces, g)), g.Yours, g.Obsolete, g.Locked)).ToList());
         }
 
-        private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer,
-            string keeps, Func<int, string, GameCommand> delete, Func<T, bool>? canDelete = null)
+        /// <param name="Locked">The research that it waits for; empty for none.</param>
+        private sealed record GroundTile(string Id, string Name, string Type, string Text, bool Yours, bool Obsolete, string Locked);
+
+        private void GroundTiles(GroundForcesView forces, GroundDesignKind kind, string designer, List<GroundTile> items)
         {
             var (columns, w) = Grid(240);
             var size = new Vector2(w, 84);
             for (int i = 0; i < items.Count; i++)
             {
                 if (i % columns != 0) ImGui.SameLine(0, 10);
-                string its = idOf(items[i]), name = nameOf(items[i]);
-                bool clicked = Kit.BeginTile(id + its, size, out var min, out bool hovered), asked = _confirmDelete == its;
-                Kit.TextFit(min + new Vector2(14, 12), name, w - (hovered && !asked ? 54 : 28), Kit.Text);
-                Kit.TextFit(min + new Vector2(14, 34), typeOf(items[i]), w - 28, Kit.Faint, Kit.SmallPx);
-                if (!asked)
-                    Kit.TextFit(min + new Vector2(14, 56), textOf(items[i]), w - 28, Kit.Muted, Kit.SmallPx);
-                Kit.Tip($"{name}: {textOf(items[i])}\nClick to open it in the designer.");
-                bool took = (canDelete == null || canDelete(items[i])) && (hovered || asked) && _uiState.GameClient is { } client && DeleteAction(client, its, name, keeps, delete(client.Session.FactionId, its), min, size);
+                var t = items[i];
+                bool clicked = Kit.BeginTile($"ground-{kind}-{t.Id}", size, out var min, out bool hovered), asked = _confirmDelete == t.Id;
+                Kit.TextFit(min + new Vector2(14, 12), t.Name, w - (hovered && !asked ? 84 : 28), t.Obsolete ? Kit.Muted : Kit.Text);
+                if (asked)
+                    Kit.TextFit(min + new Vector2(14, 34), GroundDesignUi.InProfile(_uiState.GameClient?.Galaxy?.ComponentDesigns) ? "Also leaves the saved profile" : "Delete this design?", w - 28, Kit.Danger, Kit.SmallPx);
+                else
+                {
+                    Kit.TextFit(min + new Vector2(14, 34), t.Type + (t.Obsolete ? "  ·  obsolete" : ""), w - 28, Kit.Faint, Kit.SmallPx);
+                    Kit.TextFit(min + new Vector2(14, 56), t.Locked.Length > 0 ? GroundDesignUi.TechOf(t.Locked) : t.Text, w - 28, t.Locked.Length > 0 ? Kit.Warning : Kit.Muted, Kit.SmallPx);
+                }
+                Kit.Tip($"{t.Name}: {t.Text}\n{(t.Locked.Length > 0 ? t.Locked + "\n" : "")}Click to open it in the designer.");
+                bool took = false;
+                if (t.Yours && (hovered || asked) && _uiState.GameClient is { } client)
+                {
+                    if (!asked)
+                    {
+                        var save = ImGui.GetCursorScreenPos();
+                        ImGui.SetCursorScreenPos(min + new Vector2(w - 62, 8));
+                        if (Kit.IconButton("##ground-obsolete-" + t.Id, t.Obsolete ? Kit.Glyph.Recycle : Kit.Glyph.Box,
+                                t.Obsolete ? "Bring back into use" : "Mark obsolete. " + GroundDesignUi.ObsoleteTip(kind, false), null, 24))
+                        {
+                            var sent = client.SubmitCommandAsync(GroundDesignUi.ToggleObsolete(kind, client.Session.FactionId, t.Id, t.Obsolete));
+                            _refusal.Watch(0, sent);
+                            sent.ContinueWith(_ => GroundForcesSource.Refresh(), TaskContinuationOptions.ExecuteSynchronously);
+                            took = true;
+                        }
+                        took |= ImGui.IsItemHovered();
+                        ImGui.SetCursorScreenPos(save);
+                    }
+                    string question = asked ? GroundDesignUi.DeleteQuestion(kind, t.Id, t.Name, forces, client.Galaxy?.ComponentDesigns) : "";
+                    took |= DeleteAction(client, t.Id, question, GroundDesignUi.Delete(kind, client.Session.FactionId, t.Id), min, size);
+                }
                 Kit.EndTile(min, size);
                 if (clicked && !took)
-                    OpenDesigner(designer, its);
+                    OpenDesigner(designer, t.Id);
             }
         }
 

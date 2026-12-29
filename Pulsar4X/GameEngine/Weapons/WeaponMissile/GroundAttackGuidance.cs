@@ -47,6 +47,20 @@ public static class GroundAttackGuidance
     public const double TerminalAimM = 3;
     /// <summary>Seconds between course checks.</summary>
     public const double CourseCheckS = 5;
+    /// <summary>
+    /// A course check this long before the top of the air, or later, aims finely (<see cref="TerminalAimM"/>) rather than within
+    /// <see cref="CorrectAboveM"/>: the brake may still be running when the missile reaches the air, so the terminal reserve may never
+    /// take over.
+    /// </summary>
+    public const double LateCourseS = 120;
+    /// <summary>
+    /// A brake still running this long before the top of the air, or later, is stopped and the terminal reserve aims from then on
+    /// (<see cref="TerminalAimM"/>). Otherwise a brake that reaches the air unfinished leaves its coarse tilt (within
+    /// <see cref="CorrectAboveM"/>) as the last word on the aim. Tilting the brake itself to a fine aim kept it running to the air
+    /// and left the aim worse, so the brake keeps its coarse tilt.
+    /// </summary>
+    public const double LateBrakeAimS = 4;
+
     /// <summary>Share of the Δv the launch plan keeps back for course corrections (the rest of what it does not use is the brake).</summary>
     public const double ReserveShare = 0.1;
     /// <summary>
@@ -609,12 +623,13 @@ public static class GroundAttackGuidance
     /// (<see cref="BrakeDv"/>). <paramref name="terminal"/>: the brake is done; it may use all that is left, and nothing brakes.
     /// </summary>
     public static Vector3 Correction(Vector3 p, Vector3 v, Ground g, Motor m, double massKg, double dvLeftMs, out Fall fall, bool braking = false,
-        bool terminal = false)
+        bool terminal = false, bool fineAim = false)
     {
         // The brake still to come: none once only the terminal reserve is left.
         double Brake(double used) => terminal ? 0 : BrakeDv(dvLeftMs - used);
         double share = terminal ? 1 : 0.5;
-        double within = terminal ? TerminalAimM : CorrectAboveM;
+        // fineAim: aim as closely as the terminal reserve does, but keep the brake that is still to come.
+        double within = terminal || fineAim ? TerminalAimM : CorrectAboveM;
         fall = Predict(p, v, g, m, massKg, Brake(0), braking);
         if (fall.ComesDown && fall.MissM <= within)
             return Vector3.Zero;
@@ -708,7 +723,7 @@ public static class GroundAttackGuidance
         => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM)
         {
             Air = AirPath.For(design, g.Body, data),
-            Spin = Galaxy.BodyOrientation.Pole(g.Body) * Galaxy.BodyOrientation.SpinRate(g.Body),
+            Spin = Galaxy.BodyOrientation.InertialSpin(g.Body, g.Body.StarSysDateTime),
         };
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Game, System.Collections.Concurrent.ConcurrentDictionary<(int, int, string, DateTime?), (DateTime At, LaunchPlan? Plan)>> PlansByGame = new();

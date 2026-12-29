@@ -74,6 +74,8 @@ namespace Pulsar4X.Client
                 ("ColonyAssault", "Colony assault"),
                 ("ShipBoarding", "Ship boarding"),
                 ("Planetfall", "Planetfall"),
+                ("SeaTransport", "Sea transport"),
+                ("ArmyReinforcement", "Army reinforced"),
             }),
         };
 
@@ -157,7 +159,7 @@ namespace Pulsar4X.Client
                 or "PopulationLeft" or "BudgetDay" or "NpcCompanySpawned" or "NpcCompanyFolded" or "ThrumbroodHarvest" => Topic.Economy,
             "TargetHit" or "TargetMissed" or "TargetDestroyed" or "ShipDestroyed" or "CrewLosses" or "ContactGained" or "MissileShotDown"
                 or "TrackedContactAlert" or "ContactTrackLost" or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
-                or "DoomMeteorShower" or "GroundBattle" or "ColonyAssault" or "ShipBoarding" or "Planetfall" => Topic.Combat,
+                or "DoomMeteorShower" or "GroundBattle" or "ColonyAssault" or "ShipBoarding" or "Planetfall" or "SeaTransport" or "ArmyReinforcement" => Topic.Combat,
             "OfficerPromoted" or "CrewGraduated" => Topic.People,
             _ when type.Contains("Administrator", StringComparison.Ordinal) => Topic.People,
             _ => Topic.Other,

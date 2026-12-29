@@ -39,7 +39,7 @@ internal static class GroundCustomHull
         => parts.Where(p => p.Kind != GroundComponentKind.Hull && !p.Outside && p.SizeM.All(m => m > 0)).ToList();
 
     /// <summary>Which of its kind each part is, from 1.</summary>
-    static List<int> Numbers(IReadOnlyList<GroundComponentBlueprint> parts)
+    internal static List<int> Numbers(IReadOnlyList<GroundComponentBlueprint> parts)
     {
         var count = new Dictionary<string, int>();
         return parts.Select(p => count[p.UniqueID] = count.GetValueOrDefault(p.UniqueID) + 1).ToList();
@@ -58,9 +58,15 @@ internal static class GroundCustomHull
         var put = new Dictionary<(string, int), Vec3d>();
         foreach (var place in spec.Places)
             put[(place.Component, place.Number)] = new Vec3d(place.XM, place.YM, place.ZM);
-        var centres = GroundHullLayout.Arrange(parts, spec, parts.Select((p, i) => put.TryGetValue((p.UniqueID, numbers[i]), out var at) ? at : (Vec3d?)null).ToList());
+        var mount = GroundGunMounts.Of(spec, parts, rules);
+        bool casemate = mount != null && GroundGunMounts.IsCasemate(mount, rules);
+        var onMount = mount == null ? null : GroundGunMounts.PartsOn(mount, parts);
+        var wantedAt = parts.Select((p, i) => put.TryGetValue((p.UniqueID, numbers[i]), out var at) ? at : (Vec3d?)null).ToList();
+        var centres = GroundHullLayout.Arrange(parts, spec, casemate ? null : onMount, wantedAt);
+        if (mount is { Crew: null } && GroundGunMounts.AnotherDrives(parts, centres, wantedAt, onMount!))
+            centres = GroundHullLayout.Arrange(parts, spec, casemate ? null : onMount, wantedAt);
 
-        var blocks = GroundHullWrap.Round(parts, centres, spec);
+        var blocks = GroundHullWrap.Round(parts, centres, spec, onMount, casemate);
         var levels = blocks.SelectMany(b => b.Levels).ToList();
         double Middle(double low, double high) => Math.Round((low + high) / 2, 3);
         double[] middle =
@@ -80,14 +86,16 @@ internal static class GroundCustomHull
         double surface = faces.Sum(AreaM2), plates = faces.Sum(f => AreaM2(f) * PlateMm(spec, f.Zone) / 1000 * density);
         bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
         double frame = surface * (flies ? rules.AircraftFrameKgPerM2 : rules.FrameKgPerM2);
+        double mountKg = mount == null ? 0 : GroundGunMounts.WeightKg(mount, parts, rules);
         return new GroundCustomHullBlueprint
         {
-            Asked = spec, Spec = spec with { Places = parts.Select((p, i) => new GroundPartPlace(p.UniqueID, numbers[i], centres[i].X, centres[i].Y, centres[i].Z)).ToList() },
-            MiddleM = middle, PlatesKg = plates, SurfaceM2 = surface,
+            Asked = spec, Spec = spec with { Places = parts.Select((p, i) => new GroundPartPlace(p.UniqueID, numbers[i], centres[i].X, centres[i].Y, centres[i].Z)).ToList(),
+                Mounts = mount == null ? spec.Mounts : new[] { mount with { Crew = onMount!.Order().Where(i => parts[i].Kind == GroundComponentKind.Crew).Select(i => new GroundMountCrew(parts[i].UniqueID, numbers[i])).ToList() } } },
+            MiddleM = middle, PlatesKg = plates, MountKg = mountKg, SurfaceM2 = surface,
             InsideM3 = blocks.Sum(VolumeM3) - plates / density,
             Hull = new GroundComponentBlueprint
             {
-                UniqueID = HullId, Name = "Hull", Kind = GroundComponentKind.Hull, MassKg = Math.Round(plates + frame),
+                UniqueID = HullId, Name = "Hull", Kind = GroundComponentKind.Hull, MassKg = Math.Round(plates + frame + mountKg),
                 // Engines with a limit of their own bring it along.
                 HaulsKg = parts.Where(p => p.Kind == GroundComponentKind.Engine && p.HaulsKg <= 0).Sum(PowerKw) * rules.HaulsKgPerKw,
                 Hull = new GroundHullBlueprint
@@ -141,6 +149,8 @@ internal static class GroundCustomHull
             Material = rules.Materials.Contains(s.Material) && data.ParticleMaterials.ContainsKey(s.Material) ? s.Material : rules.Materials.First(data.ParticleMaterials.ContainsKey),
             FrontMm = Plate(s.FrontMm), SidesMm = Plate(s.SidesMm), RearMm = Plate(s.RearMm), RoofMm = Plate(s.RoofMm), BellyMm = Plate(s.BellyMm),
             FrontSlopeDeg = In(s.FrontSlopeDeg, 0, rules.MostSlopeDeg), ClearanceM = Math.Round(In(s.ClearanceM, 0, rules.MostClearanceM), 3),
+            // One is all that a vehicle can have so far.
+            Mounts = s.Mounts?.Take(1).Select(m => m with { ArcDeg = Math.Round(In(m.ArcDeg, rules.LeastArcDeg, 360)), Crew = m.Crew?.Distinct().ToList() }).ToList(),
             Places = s.Places.Select(p => p with { XM = Place(p.XM), YM = Place(p.YM), ZM = Place(p.ZM) }).ToList(),
         };
     }
@@ -163,10 +173,22 @@ internal static class GroundCustomHull
         var overlapping = Overlapping(placed).SelectMany(o => new[] { o.A, o.B }).ToHashSet();
         var put = asked.Places.Select(p => (p.Component, p.Number)).ToHashSet();
         var levels = hull.Hull.Hull!.Blocks.SelectMany(b => b.Levels).ToList();
-        return new GroundCustomHullView(placed.Select((p, i) => new GroundPlacedPartView(p.SlotId, p.Component.Name, hull.Spec.Places[i], p.Component.SizeM, put.Contains((p.Component.UniqueID, hull.Spec.Places[i].Number)), overlapping.Contains(p))).ToList(),
+        return new GroundCustomHullView(placed.Select((p, i) => new GroundPlacedPartView(p.SlotId, p.Component.Name, hull.Spec.Places[i], p.Component.SizeM, put.Contains((p.Component.UniqueID, hull.Spec.Places[i].Number)), overlapping.Contains(p)) { IsCrew = p.Component.Kind == GroundComponentKind.Crew }).ToList(),
             levels.Max(l => l.FrontM) - levels.Min(l => l.RearM),
             hull.Hull.Hull.Blocks.Max(b => b.CentreYM + b.Levels.Max(l => l.HalfWidthM)) - hull.Hull.Hull.Blocks.Min(b => b.CentreYM - b.Levels.Max(l => l.HalfWidthM)),
             levels.Max(l => l.ZM) - levels.Min(l => l.ZM), hull.Hull.MassKg);
+    }
+
+    /// <summary>The gun mount as it was built, or null when there is none.</summary>
+    public static GroundMountView? MountOf(GroundCustomHullBlueprint hull, IEnumerable<GroundComponentBlueprint> components, GroundCustomHullRulesBlueprint rules)
+    {
+        var parts = Inside(components);
+        if (GroundGunMounts.Of(hull.Spec, parts, rules) is not { } mount)
+            return null;
+        var numbers = Numbers(parts);
+        string SlotOf(int i) => $"{parts[i].UniqueID}.{numbers[i]}";
+        int gun = Enumerable.Range(0, parts.Count).Where(i => parts[i].Kind == GroundComponentKind.Gun).OrderBy(i => parts[i].Secondary).First();
+        return new(mount.ArcDeg, GroundGunMounts.IsCasemate(mount, rules), SlotOf(gun), GroundGunMounts.PartsOn(mount, parts).Order().Select(SlotOf).ToList(), hull.MountKg, rules.CasemateArcDeg, rules.LeastArcDeg);
     }
 
     static IEnumerable<(PlacedComponent A, PlacedComponent B)> Overlapping(IReadOnlyList<PlacedComponent> placed)
@@ -186,7 +208,7 @@ internal static class GroundCustomHull
             return $"{NameOf(pairs[0].A)} and {NameOf(pairs[0].B)} are in the same place" + (pairs.Count > 1 ? $", and {pairs.Count - 1} more pairs of parts" : "") + ". Move one of them.";
         return placed.FirstOrDefault(p => !Holds(hull.Hull.Hull!.Blocks, Box.At(p.CentreM, p.Component))) is { } outside ? $"{NameOf(outside)} sticks out of the armour." : null;
 
-        string NameOf(PlacedComponent p) => placed.Count(o => o.Component == p.Component) > 1 ? $"{p.Component.Name} {p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]}" : p.Component.Name;
+        string NameOf(PlacedComponent p) => placed.Count(o => o.Component.UniqueID == p.Component.UniqueID) > 1 ? $"{p.Component.Name} {p.SlotId[(p.SlotId.LastIndexOf('.') + 1)..]}" : p.Component.Name;
     }
 
     /// <summary>Whether a box is inside the blocks: all eight corners are, each in any of them.</summary>

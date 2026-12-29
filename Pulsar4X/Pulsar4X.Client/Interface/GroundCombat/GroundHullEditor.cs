@@ -14,7 +14,10 @@ namespace Pulsar4X.Client;
 /// </summary>
 internal sealed class GroundHullEditor
 {
-    static readonly string[] _styles = { "Turret", "Casemate" }, _engines = { "Auto", "Rear", "Front" }, _steps = { "1 cm", "5 cm", "10 cm", "50 cm" };
+    /// <summary>What the gun mount is called in the lists of parts, where the others have their component.</summary>
+    public const string MountId = "gun-mount";
+
+    static readonly string[] _engines = { "Auto", "Rear", "Front" }, _steps = { "1 cm", "5 cm", "10 cm", "50 cm" };
     static readonly double[] _stepsM = { 0.01, 0.05, 0.1, 0.5 };
     static readonly (string Name, string Tip, double Front, double Sides, double Rear, double Roof, double Belly)[] _armours =
     {
@@ -30,13 +33,23 @@ internal sealed class GroundHullEditor
     public GroundCustomHullSpec Spec { get; private set; } = new();
     /// <summary>The hull as the engine made it. Null: there is nothing in it.</summary>
     public GroundCustomHullView? Made { get; private set; }
+    /// <summary>How high each part was when it was last shown, by its component and number.</summary>
+    Dictionary<(string Component, int Number), double> _high = new();
     int _step = 2;
 
     /// <summary>The part that is picked, by its slot.</summary>
     string _picked = "";
-    public GroundPlacedPartView? Picked => On ? Made?.Parts.FirstOrDefault(p => p.SlotId == _picked) : null;
+    public GroundPlacedPartView? Picked => On && !MountPicked ? Made?.Parts.FirstOrDefault(p => p.SlotId == _picked) : null;
     /// <summary>The component that is picked when that is on the outside of the hull, which has no place to move it to: a propeller or an exhaust. Empty for none.</summary>
     public string Outside { get; private set; } = "";
+    /// <summary>The gun mount as it was made; null when it has none.</summary>
+    public GroundMountView? Mount => On ? Made?.Mount : null;
+    bool _mountPicked;
+    /// <summary>The whole gun mount is picked, and moves with all that is on it.</summary>
+    public bool MountPicked => _mountPicked && Mount != null;
+    /// <summary>The part that is taken hold of to move what is picked: that part, or the main gun of a mount.</summary>
+    public GroundPlacedPartView? Handle => MountPicked ? Made!.Parts.First(p => p.SlotId == Mount!.GunSlotId) : Picked;
+    public bool IsPicked(GroundPlacedPartView part) => MountPicked ? Mount!.SlotIds.Contains(part.SlotId) : part == Picked;
     /// <summary>One was picked in the picture, and is to be shown in the sidebar.</summary>
     public bool JustPicked { get; set; }
 
@@ -44,47 +57,104 @@ internal sealed class GroundHullEditor
     public double StepM => _stepsM[_step];
 
     /// <summary>A soldier is on the table.</summary>
-    public void StartWithout() => (On, Spec, _picked, Outside, Made) = (false, new(), "", "", null);
+    public void StartWithout() => (On, Spec, _picked, Outside, Made, _high) = (false, new(), "", "", null, new());
 
     /// <param name="hull">Null: a new one.</param>
     /// <param name="flies">With wings, rotors or thrusters: it could not carry a tank's armour.</param>
-    public void Start(GroundCustomHullSpec? hull, bool flies)
+    public void Start(GroundCustomHullSpec? hull, bool flies, GroundForcesView forces)
     {
-        (On, Spec, _picked, Outside, Made) = (true, hull ?? new(), "", "", null);
-        if (hull != null || !flies)
+        (On, Spec, _picked, Outside, Made, _high) = (true, hull ?? new(), "", "", null, new());
+        if (hull != null)
             return;
-        Spec = Spec with { Material = "steel" };
-        Armour(0);
+        // Plain steel is open to everybody, and in games from before there was aluminium.
+        string best = flies ? "aluminium" : Spec.Material;
+        Spec = Spec with { Material = forces.HullMaterials.Any(m => m.Id == best && m.Locked == "") ? best : "steel" };
+        if (flies)
+            Armour(0);
     }
 
-    /// <summary>What the engine made of it. The places of parts that were taken out go.</summary>
-    public void Show(GroundCustomHullView? made)
+    /// <summary>What the engine made of it. The places of parts that were taken out go. True: parts that are to stay got their places, and it is to be made again with them.</summary>
+    public bool Show(GroundCustomHullView? made)
     {
+        var before = _high;
         Made = made;
+        _high = made?.Parts.ToDictionary(p => (p.Place.Component, p.Place.Number), p => p.SizeM[2]) ?? new();
         if (On && Spec.Places.Any(p => !IsThere(p)))
             Spec = Spec with { Places = Spec.Places.Where(IsThere).ToList() };
+        if (!On || !Spec.KeepPlaces || made == null)
+            return false;
+        // One that got higher or lower still stands where it stood, or hangs where it hung under the floor. New ones stay where they were arranged.
+        var places = Spec.Places.Select(p => p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Higher(p) / 2, 3) })
+            .Concat(made.Parts.Select(p => p.Place).Where(p => !Spec.Places.Any(o => o.Component == p.Component && o.Number == p.Number))).ToList();
+        if (places.SequenceEqual(Spec.Places))
+            return false;
+        Spec = Spec with { Places = places };
+        return true;
 
+        double Higher(GroundPartPlace place) => before.TryGetValue((place.Component, place.Number), out double old) ? _high[(place.Component, place.Number)] - old : 0;
         bool IsThere(GroundPartPlace place) => made != null && made.Parts.Any(p => p.Place.Component == place.Component && p.Place.Number == place.Number);
     }
 
-    public void Pick(string slot) => (_picked, Outside, JustPicked) = (slot, "", true);
+    public void Pick(string slot) => (_picked, _mountPicked, Outside, JustPicked) = (slot, false, "", true);
 
-    public void PickOutside(string component) => (_picked, Outside, JustPicked) = ("", component, true);
+    public void PickOutside(string component) => (_picked, _mountPicked, Outside, JustPicked) = ("", false, component, true);
+
+    public void PickMount() => (_picked, _mountPicked, Outside) = ("", true, "");
 
     /// <summary>Picks the first part of a kind, or none when it is not in the hull. One of them that is picked already stays.</summary>
     public void PickFirst(string component)
     {
-        Outside = component;
+        (_mountPicked, Outside) = (false, component);
         if (Picked?.Place.Component != component)
             _picked = Made?.Parts.FirstOrDefault(p => p.Place.Component == component)?.SlotId ?? "";
     }
 
     /// <summary>Puts a part somewhere, where it stays.</summary>
-    public void Put(GroundPartPlace place) => Spec = Spec with { Places = Others(place).Append(place).ToList() };
+    public void Put(GroundPartPlace place)
+    {
+        HoldCrew();
+        Spec = Spec with { Places = Others(place).Append(place).ToList() };
+    }
+
+    /// <summary>Moves what is picked: a part, or the gun mount with all that is on it.</summary>
+    /// <param name="to">Where its <see cref="Handle"/> goes.</param>
+    public void MoveTo(GroundPartPlace to)
+    {
+        if (!MountPicked)
+        {
+            Put(to);
+            return;
+        }
+        var from = Handle!.Place;
+        foreach (var part in Made!.Parts.Where(IsPicked).Select(p => p.Place).ToList())
+            Put(part with { XM = Math.Round(part.XM + to.XM - from.XM, 3), YM = Math.Round(part.YM + to.YM - from.YM, 3), ZM = Math.Round(part.ZM + to.ZM - from.ZM, 3) });
+    }
+
+    /// <summary>What is picked finds its own place again.</summary>
+    void Release() => Spec = Spec with { Places = Spec.Places.Where(p => !Made!.Parts.Any(o => IsPicked(o) && o.Place.Component == p.Component && o.Place.Number == p.Number)).ToList() };
+
+    /// <summary>The mount as the player has it.</summary>
+    GroundGunMount Own => Spec.Mounts is [var own, ..] ? own : new() { ArcDeg = Mount!.ArcDeg };
+
+    IReadOnlyList<GroundMountCrew> CrewOnMount => Made!.Parts.Where(p => Mount!.SlotIds.Contains(p.SlotId) && p.IsCrew).Select(p => new GroundMountCrew(p.Place.Component, p.Place.Number)).ToList();
+
+    /// <summary>Once a part is moved, whoever is on the mount stays on it, wherever they go.</summary>
+    void HoldCrew()
+    {
+        if (Mount != null && Own.Crew == null)
+            Spec = Spec with { Mounts = new[] { Own with { Crew = CrewOnMount } } };
+    }
 
     /// <summary>That very part is taken out of the design: those of its kind after it move up a number, and stay where they are.</summary>
     public void TakeOut(GroundPartPlace place)
-        => Spec = Spec with { Places = Others(place).Select(p => p.Component == place.Component && p.Number > place.Number ? p with { Number = p.Number - 1 } : p).ToList() };
+    {
+        Spec = Spec with { Places = Others(place).Select(p => p with { Number = NumberNow(p.Component, p.Number) }).ToList() };
+        _high = _high.Where(h => h.Key != (place.Component, place.Number)).ToDictionary(h => (h.Key.Component, NumberNow(h.Key.Component, h.Key.Number)), h => h.Value);
+        if (Spec.Mounts is [{ Crew: { } crew } mount, ..])
+            Spec = Spec with { Mounts = new[] { mount with { Crew = crew.Where(c => c.Component != place.Component || c.Number != place.Number).Select(c => c with { Number = NumberNow(c.Component, c.Number) }).ToList() } } };
+
+        int NumberNow(string component, int number) => component == place.Component && number > place.Number ? number - 1 : number;
+    }
 
     IEnumerable<GroundPartPlace> Others(GroundPartPlace place) => Spec.Places.Where(p => p.Component != place.Component || p.Number != place.Number);
 
@@ -98,28 +168,71 @@ internal sealed class GroundHullEditor
 
     public void Arrangement()
     {
-        int style = (int)Spec.Style, engine = (int)Spec.Engine;
-        Kit.Small("Layout");
-        bool anew = Kit.Segmented("hull-style", ref style, _styles);
-        Kit.Tip("Turret: the main gun and its crew are on top of the hull. Casemate: the gun is in the front of the hull, which is lower. Arranges all parts anew.");
+        int engine = (int)Spec.Engine;
         Kit.Small("Engine");
-        anew |= Kit.Segmented("hull-engine", ref engine, _engines);
+        if (Kit.Segmented("hull-engine", ref engine, _engines))
+            Spec = Spec with { Engine = (GroundEnginePlace)engine, Places = Array.Empty<GroundPartPlace>() };
         Kit.Tip("Auto: in front when it carries people or cargo, who get out at the back, and otherwise at the rear. Arranges all parts anew.");
-        if (anew)
-            Spec = Spec with { Style = (GroundHullStyle)style, Engine = (GroundEnginePlace)engine, Places = Array.Empty<GroundPartPlace>() };
         ImGui.Spacing();
         if (Kit.Button("Re-auto-place##hull-arrange", enabled: Spec.Places.Count > 0, px: Kit.SmallPx))
             ArrangeAll();
         GroundUnitDesigner.ItemDrawn?.Invoke("re-auto-place");
         Kit.Tip(Spec.Places.Count == 0 ? "No part was moved by hand." : $"Arranges all parts anew, also the {Spec.Places.Count} that stay where they were put.");
+        bool keep = Spec.KeepPlaces;
+        if (ImGui.Checkbox("Keep parts in place##hull-keep", ref keep))
+            Spec = Spec with { KeepPlaces = keep };
+        GroundUnitDesigner.ItemDrawn?.Invoke("keep-places");
+        Kit.Tip("Parts stay where they are when others are added, taken out, resized or moved. A new part goes to a free place. You can still move parts yourself, and the hull is still wrapped round them.\n"
+            + "Parts that grow into one another turn red, and are not moved for you. Saved with the design. After you untick it, parts stay until Re-auto-place.");
         ImGui.Spacing();
     }
 
-    /// <summary>Where the picked part is, to be changed.</summary>
+    /// <summary>What the gun mount is, in a few words.</summary>
+    public string MountText => Mount is not { } mount ? "" : (mount.Casemate ? "Casemate" : "Turret") + (mount.ArcDeg >= 360 ? ", all round" : $", {mount.ArcDeg:0}° arc");
+
+    /// <summary>The settings of the gun mount: how far it turns, and who is on it.</summary>
+    public void MountSettings()
+    {
+        var mount = Mount!;
+        Kit.Wrapped("The guns are on it, and those of the crew that you choose. Moved as a whole, they all go with it.", Kit.Muted, Kit.SmallPx);
+        Kit.Small("Firing arc");
+        float arc = (float)mount.ArcDeg;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        bool turned = DotSlider.SliderFloat("##hull-arc", ref arc, (float)mount.LeastArcDeg, 360, "%.0f°", ImGuiSliderFlags.AlwaysClamp);
+        GroundUnitDesigner.ItemDrawn?.Invoke("mount-arc");
+        Kit.Tip($"How far the gun turns, to both sides together. Up to {mount.CasemateArcDeg:0}° it is a casemate, built into the hull, which is lower. Wider, it is a turret with armour of its own. "
+            + "For an enemy outside the arc the whole vehicle turns. A wider arc needs a heavier ring and drive, and the more so for a heavy gun.");
+        foreach (var (name, degrees) in new[] { ("Turret", 360.0), ("Limited turret", 120), ("Casemate", mount.CasemateArcDeg) })
+        {
+            if (name != "Turret")
+                Kit.SameLineIfFits(110);
+            if (Kit.Chip(name + "##hull-mount", mount.ArcDeg == degrees))
+                (arc, turned) = ((float)degrees, true);
+            GroundUnitDesigner.ItemDrawn?.Invoke("mount-" + name);
+        }
+        if (turned)
+            Spec = Spec with { Mounts = new[] { Own with { ArcDeg = Math.Round(arc) } } };
+        Kit.Wrapped($"{MountText}. Its bearing{(mount.Casemate ? "" : ", ring")} and drive weigh {mount.MassKg:0} kg.", Kit.Muted, Kit.SmallPx);
+        Kit.Small("Crew on it");
+        foreach (var one in Made!.Parts.Where(p => p.IsCrew))
+        {
+            bool on = mount.SlotIds.Contains(one.SlotId);
+            if (ImGui.Checkbox($"{NameOf(one)}##mount-{one.SlotId}", ref on))
+            {
+                var who = new GroundMountCrew(one.Place.Component, one.Place.Number);
+                Spec = Spec with { Mounts = new[] { Own with { Crew = on ? CrewOnMount.Append(who).ToList() : CrewOnMount.Where(c => c != who).ToList() } } };
+            }
+            GroundUnitDesigner.ItemDrawn?.Invoke("mount-" + one.SlotId);
+        }
+        Kit.Wrapped("The driver is one who is not on it. The others are gunner, loader and commander, in this order.", Kit.Muted, Kit.SmallPx);
+        ImGui.Spacing();
+    }
+
+    /// <summary>Where the picked part is, or the gun of the picked mount, to be changed.</summary>
     public void Place(GroundPlacedPartView part)
     {
         if (part.Overlaps)
-            Kit.Wrapped("Another part is in the same place. Move one of the two.", Kit.Danger, Kit.SmallPx);
+            Kit.Wrapped("Another part is in the same place. Move one of the two" + (part.Moved ? ", or let this one find a free place with \"Place it automatically\"." : "."), Kit.Danger, Kit.SmallPx);
         var (x, y, z) = (part.Place.XM, part.Place.YM, part.Place.ZM);
         bool Axis(string label, string tip, ref double at)
         {
@@ -134,25 +247,36 @@ internal sealed class GroundHullEditor
         moved |= Axis("Y, metres to the left", "From the middle.", ref y);
         moved |= Axis("Z, metres up", "From the floor.", ref z);
         if (moved)
-            Put(part.Place with { XM = x, YM = y, ZM = z });
+            MoveTo(part.Place with { XM = x, YM = y, ZM = z });
         Kit.Small("Step");
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
         ImGui.Combo("##hull-step", ref _step, _steps, _steps.Length);
         Kit.Tip("How far a part goes with each press of a button above, and along its arrows in the picture.");
         if (Kit.Button("Place it automatically##hull-release", enabled: part.Moved, px: Kit.SmallPx))
-            Spec = Spec with { Places = Others(part.Place).ToList() };
+            Release();
         GroundUnitDesigner.ItemDrawn?.Invoke("place-auto");
         Kit.Tip(part.Moved ? "Lets this part find its own place again. The other parts that you moved stay." : "It finds its own place already.");
         ImGui.Spacing();
     }
 
-    public string NameOf(GroundPlacedPartView part) => Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
+    public string NameOf(GroundPlacedPartView part) => part.Job != "" ? part.Job : Made!.Parts.Count(p => p.Place.Component == part.Place.Component) > 1 ? $"{part.Name} {part.Place.Number}" : part.Name;
 
     public void ArmourSliders(GroundForcesView forces)
     {
-        int material = Math.Max(0, forces.HullMaterials.ToList().FindIndex(m => m.Id == Spec.Material));
-        if (Kit.Segmented("hull-material", ref material, forces.HullMaterials.Select(m => char.ToUpperInvariant(m.Name[0]) + m.Name[1..]).ToArray()))
-            Spec = Spec with { Material = forces.HullMaterials[material].Id };
+        static string Named(string material) => char.ToUpperInvariant(material[0]) + material[1..];
+        var materials = forces.HullMaterials.Where(m => !m.OutOfSight || m.Id == Spec.Material).ToList();
+        foreach (var (id, name, locked, _) in materials)
+        {
+            if (id != materials[0].Id)
+                Kit.SameLineIfFits(120);
+            if (Kit.Chip(Named(name) + (locked == "" ? "" : GroundDesignUi.NeedsResearchTag) + "##hull-material-" + id, id == Spec.Material, colour: locked == "" ? null : Kit.Warning))
+                Spec = Spec with { Material = id };
+            GroundUnitDesigner.ItemDrawn?.Invoke("material-" + id);
+            Kit.Tip(locked);
+        }
+        foreach (var lacks in materials.Where(m => m.Locked != "").GroupBy(m => m.Locked))
+            Kit.Wrapped($"{string.Join(", ", lacks.Select(m => Named(m.Name)))}: {lacks.Key}", lacks.Any(m => m.Id == Spec.Material) ? Kit.Warning : Kit.Muted, Kit.SmallPx);
+        ImGui.Spacing();
         for (int i = 0; i < _armours.Length; i++)
         {
             if (i > 0)

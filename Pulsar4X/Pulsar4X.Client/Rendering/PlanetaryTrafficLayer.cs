@@ -270,7 +270,7 @@ namespace Pulsar4X.Client.Rendering
             if (colony?.GetView<ColonyView>() is not { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } site)
                 return null;
             var bodyAt = body.WorldPosition_m;
-            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>(), site.SpaceportStyle);
+            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>(), site.SpaceportStyle, colony.GetView<ColonyGroundView>());
             var ground = FerryGround.Of(bodyAt, body.SurfaceInWorld(lat, lon), pad);
             return InFrame(camera, ground.PadM - ground.CentreM, body.WorldRadiusM);
         }

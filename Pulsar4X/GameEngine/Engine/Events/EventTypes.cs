@@ -215,5 +215,15 @@ namespace Pulsar4X.Events
         /// <summary>A hostile ship is not where its ghost said it would be, and the ghost was dropped (<see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.DropGhost"/>).</summary>
         ContactTrackLost,
         #endregion
+
+        #region Sea transports (appended so saved ordinals stay put)
+        /// <summary>An army goes aboard a flotilla, goes ashore from it, is lost with it, or cannot cross the sea after all (<see cref="Pulsar4X.GroundCombat.SeaTransports"/>).</summary>
+        SeaTransport,
+        #endregion
+
+        #region Reinforcing armies (appended so saved ordinals stay put)
+        /// <summary>An army has joined another one, or cannot join it after all (<see cref="Pulsar4X.GroundCombat.Reinforcements"/>).</summary>
+        ArmyReinforcement,
+        #endregion
     }
 }

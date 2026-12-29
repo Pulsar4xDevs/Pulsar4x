@@ -18,6 +18,339 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/per-tank-size`. Kept as the postures of the crew are: [how it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundFuelTests` (`EachFuelTank_*`, `TheSizeOfEachTank_*`) and `ArmyTests.TheSizeOfOneFuelTank_*`. No new game is needed. Defaults chosen:
+
+1. Length, width and height in the Inspect tab are those of the tank that is picked. *Has oxygen in it* and *Carries fuel for others* still go for every tank of that kind.
+2. One button, *The same for all*, gives all three sizes to every tank of that kind.
+3. With more than one tank, *Start from...* and *As it comes* change only the size of the one that is picked. With a single one they set everything, as before.
+4. A new tank has the size of all: the one last given with *The same for all*, or that of the older design, and else the usual one. When one is taken out the others keep theirs; *-* takes out the last one.
+5. Designs and saves from before keep their one size for every tank.
+6. With *Keep parts in place* only the tank that is resized changes, up from the same floor, and overlaps turn red as before.
+7. In battle a tank that is holed loses an even share of the vehicle's fuel (`ClashState.Leak`), also when the tanks are not alike: the duel tables do not say which one was hit.
+8. The ground designer has no undo, so there was nothing to do for it.
+
+### Gun mounts for land vehicles, in place of Turret/Casemate (built, not played)
+
+2026-12-29, branch `feat/gun-mount`. [How it is built](design/ground-combat-tables.md#hulls) and [how it fights](design/ground-combat-clash.md#gun-mounts). Checked by `GroundGunMountTests`, `GunMountClashTests` and `ArmyTests.TheGunMount_IsSetAndMovedAsAWhole_AndSavedWithTheDesign`. No new game is needed. Defaults chosen:
+
+1. Every land vehicle with a gun has one mount, and gets it with its first gun: a turret that turns all round. All of its guns are on it. Aircraft, vessels and hovercraft have none and are as before.
+2. Up to 30° (`CustomHull.CasemateArcDeg`) it is a casemate, above that a turret; 10° is the least. The buttons set 360°, 120° and 30°. A limited turret looks like a full one and only weighs less.
+3. Without a choice the first of the crew drives and the next three are on the mount. A gun wider than 0.8 m has nobody beside it. The driver is always one who is not on the mount.
+4. The mount weighs 10 % of its guns, and up to 35 % more by its arc (`MountKgPerGunKg`, `RingKgPerGunKg`). That is part of the hull's weight, and costs goods as the hull does.
+5. The turret is round what is on the mount and nothing else. Other parts that stand above the deck get a low cover of their own.
+6. Older designs: *Turret* is 360°, *Casemate* 30°. Own designs keep their hull and weight until they are saved again; in battle their arc counts at once. All stock designs were *Turret*, so they turn all round, the towed anti-tank gun and the howitzer too.
+7. In battle, all of a vehicle's guns fire only within the arc, and on the move also only where the crew looks. Vehicles that stand still turn to the nearest enemy they can hurt when none is in the arc. Dug in they turn only as far as the position covers them.
+8. Beside soldiers in one group a halted vehicle has at least the old 180°, because the group does not turn for it. Artillery that lobs is not held back by the arc, and turns to where it fired. Fire at aircraft goes all round.
+9. Vehicles with a fixed hull from old data keep the 180° (`FireArcDeg`), as soldiers do.
+10. A turret has no armour thickness of its own: plates know only the side they face.
+11. The AI uses the stock groups and designs no vehicles, so it needed nothing.
+
+`ClashTests.C4` now looks at rifle sections alone when it fires from behind: tanks and anti-tank guns fire back at once, which they did not before.
+
+Later, not built: limits of weight and recoil, stronger mounts, more than one mount (`GroundCustomHullSpec.Mounts` is a list already).
+
+### Each of the crew has a posture of their own in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/per-crew-posture`. [How it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundCrewTests` and `ArmyTests.ThePostureOfOneOfTheCrew_*`. Defaults chosen:
+
+1. *Posture* in the Inspect tab is that of the crew member who is picked. *The same for all* gives it to all of them. The list of parts says "posture 1 reclining, 3 sitting".
+2. Sitting is still what they come with. A design from before keeps its one posture for all, and soldiers on benches always sit.
+3. A posture goes with the crew member's number and not with the job. When one is taken out, those after keep theirs. *-* takes out the last one.
+4. A new crew member has the posture of all: the one last given with *The same for all*, or that of the older design, and else sitting.
+5. *As it comes* seats only the one who is picked.
+6. With *Keep parts in place* nobody else moves. One who stands up does so from the same floor, and turns red when there is no room. Without it the parts are arranged anew, as before.
+7. It still changes only the room, and with it the hull: no skill, weight or hit points.
+8. The ground designer has no undo, so there was nothing to do for it.
+
+Fixed on the way: after *Copy Design* on an unchanged design no part could be picked until something was changed.
+
+### "Keep parts in place" in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/lock-part-layout`. A checkbox under *Re-auto-place* in the Design tab. `GroundHullEditor.Show` gives each part a place in `Places` as soon as it is there; the automatic layout is unchanged. Checked by `ArmyTests.KeepPartsInPlace_*`. Defaults chosen:
+
+1. Off at first, and saved with the design (`GroundCustomHullSpec.KeepPlaces`). Old designs load with it off.
+2. A part that is resized grows from its middle along and across, and up from where it stands (under the floor: down from where it hangs). If it then overlaps another, both turn red and neither is moved; *Place it automatically* finds a free place for that one alone.
+3. *Re-auto-place*, and another layout or engine place, still arrange everything anew. The parts then stay in their new places.
+4. After it is unticked the parts stay where they are until *Re-auto-place*, so nothing jumps. Which of them were moved by hand is not remembered apart.
+
+### Delete takes out the selected part in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/delete-key-part`. The same code as *Remove* in the Inspect tab (`GroundUnitDesigner.Remove`). Checked by `ArmyTests.TheDeleteKey_*`. Defaults chosen:
+
+1. It goes for the part of the Inspect tab, whichever tab is open. Another of the same kind may be selected after it, as after the button.
+2. It does nothing while the mouse holds anything, or a part that is being dragged would be put back.
+3. Backspace is not bound.
+4. The only other Delete key is in the ship hull editor, which goes by the pointer and not by the focus. In the Design panel only one of the two is drawn. With the Ship Designer open in a window of its own, the pointer over its hull and the focus still on the ground designer, both would act. Left alone.
+
+### Armies can be reinforced: one joins another, or new groups are added at a colony (built, not played)
+
+2026-12-29, branch `feat/reinforce-army`. [The rules](design/ground-combat-battle.md#reinforcing-an-army), in `Reinforcements`. Checked by `ReinforcementTests`. Defaults chosen:
+
+1. *Reinforce* is a fourth choice beside the postures on an army's card, but an order and no posture (`ArmyDB.ReinforcesId`). The army that is joined keeps its name, posture, orders and home.
+2. They join within 5 km of each other (`ContactKm`), and at once when they are that near already.
+3. When the other army moves, the way is worked out again at each event and once a day. When it is gone, the army stops where it is, within a day, and the log says so.
+4. Another posture or a march calls it off. With another posture the army stops where it is.
+5. Over land only, or over water for a flotilla. An army does not cross the sea for it by itself, and a flotilla and a land army do not join.
+6. Refused for either army while it is in a battle or assault, musters, or has to do with a crossing; for a target that is itself on its way to join another; and above 60 groups. The limit is looked at again on arrival, and then the army stays one of its own.
+7. When the other one is in a battle on arrival, the army fights in it by the usual rules. After a victory it still joins; after a defeat it goes home and does not.
+8. New groups for an army at a colony cost the same people, goods and time. They muster as "Reinforcements for ..." and join when they are ready, and follow the army when it has left. Free armies join at once.
+9. New groups share the time that the other army has stood there, so they count as dug in, and as rested before an assault or when they embark.
+10. An army of an old save joins nobody. Computer factions do not use any of this.
+
+### A clash takes half the time or less, with the same results
+
+2026-12-29, branch `feat/contact-drill`. 24 groups take 6 to 8 ms instead of 12 to 18, and 120 groups 69 ms instead of 189: lines of sight only when asked for, spotting that stops when it is settled, smoke by the cells that have some, and
+loops over one side only. No approximations; how that was checked, and what to keep to, is under [What a clash costs](design/ground-combat-clash.md#what-a-clash-costs). The limit of `ClashTests.C5` is 120 ms instead of 150.
+
+### Groups on contact win the firefight, then assault or break off, and reorganise (built, not played)
+
+2026-12-29, branch `feat/contact-drill`. [The rules](design/ground-combat-clash.md#contact-drill) are in `Clash.Drill` of `groundCombat.json`. Checked by `ClashDrillTests`. Defaults chosen:
+
+1. On contact a group halts and fires 1.5 times as fast for 3 minutes, for as much more ammunition. An attacker then goes on after 6 minutes at the most, unless it is suppressed.
+2. It assaults when the enemy it fires at is suppressed and its odds are at least 0.5, when its odds are 1.5 or better, or when it has fired for long enough.
+3. It breaks off at odds of 0.25 or worse, when it is also shaken, has lost 20 % since the contact or is still suppressed after 6 minutes. It goes back 400 m, once in a clash; the next time it leaves.
+4. After contact it reorganises for 5 minutes, at half pace and half fire. Only then does it fire fast again.
+5. Defenders fire fast and reorganise, but do not assault or break off. Groups that pin halt only while they fire fast.
+6. Trucks, artillery, observers, anti-aircraft guns, vessels, aircraft, transports with soldiers and fighting inside buildings have no part in it.
+7. The average pace of an advance goes by the threat: 1.1 with no contact likely, 1 when it is possible, 0.8 under fire, 1.5 on a suppressed enemy. 1.3 with no contact likely let vehicles leave pushed guns behind and cost attacks.
+8. With the drill, attackers no longer wait every other beat, and go on to their very place on the objective until their side has it.
+9. A saved game keeps the rules it was begun with, so it has no drill.
+
+Attacks at two to one succeed in 83 % instead of 95 %, a flank march in 40 % instead of 46 %, a frontal attack at even odds hardly ever as before, and a battle is shorter by a clash: [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+Groups neither all run nor all freeze; the phases are in a table there. Even battles lean a little to Red: 225 to 172 in 400, where without the drill it is about even. It does not come from the order of the groups (the
+reverse gives the same report); most likely from the ground of the test field, which is not the same on both sides. Not looked into.
+
+Median times before and after: 16.4 and 15.5 ms (24 groups, frontal), 17.0 and 18.3 (pin and flank), 11.4 and 12.2 (meeting), and 67 and 189 ms for 120 groups, which now fight in 79 % of the beats instead of 50 % and fire
+more than twice as much. The next change (above) brought that back to 69 ms.
+
+### Groups on land move in dashes while the rest of them cover (built, not played)
+
+2026-12-29, branch `feat/adaptive-battle-steps`. [The rules](design/ground-combat-clash.md#dashes) are in `Clash.Dash` of `groundCombat.json`. Checked by `ClashDashTests`, and the designer by `DesignerStatsTabTests`. Defaults chosen:
+
+1. All move when no contact is likely, half when it is possible and a third under fire. Contact is possible for a group that is spotted, has a known enemy within 1500 m, or attacks within 1500 m of the objective. Under fire is a shot at it within the last beat.
+2. A dash is 3 m/s for soldiers, and 30 km/h for a vehicle with 12.5 kW a tonne, the stock truck and tank. More power counts by its square root up to 30 kW a tonne.
+3. The pauses keep an advance at 0.8 and 1.6 m/s for those. A vehicle with more power now advances faster too, and one with less slower as before. The paces for withdrawing, flanking unseen and supply runs are untouched.
+4. Being hit goes by who is in a dash at a moment, fire by whose turn it is. Those whose turn it is fire a quarter; 0 gave about the same results.
+5. A dash is harder to hit by what shooters get wrong about its speed: a fifth of the way the target goes while the round flies.
+6. One vehicle alone moves in every other step (every third under fire). In a mixed group each kind runs as long as its own dash takes for the common pace, and with soldiers in it a group still does not hurry.
+7. Guns that are pushed, vessels, aircraft, anything on water, fighting inside buildings and the speed on the map are as they were.
+8. The Stats tab has a row *Dash speed*, for soldiers too. *Away from the enemy* and *Supply runs* are in the popup of the speed, which is the average of an advance.
+9. A saved game keeps the rules it was begun with, so it has no dashes.
+
+Balance against the steps alone is within chance, a little better for attackers (two to one 95 % instead of 91 %): [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+A clash takes some 7 to 17 % longer than with the steps alone: 19.0, 19.5 and 13.2 ms for 24 groups, 82 ms for 120.
+
+### Battles are fought in steps of a minute while the sides are in contact (built, not played)
+
+2026-12-29, branch `feat/adaptive-battle-steps`. [What counts how in a step](design/ground-combat-clash.md#steps-of-a-beat), in `Clash.Steps` of `groundCombat.json`. Checked by `ClashStepTests`. Defaults chosen:
+
+1. Five steps a beat (`PerBeat`), for all groups on the field at once. The beat of 5 minutes and the 48 beats of a clash stay, and so do all events by beat.
+2. Contact is a shot or hit, or a spotted enemy within 2000 m (`WithinM`), and lasts 2 beats longer (`HoldBeats`).
+3. Suppression counts 0.6 in steps (`SuppressionShare`), as it tells within the beat now. 0.5, 0.7, 0.8 and 1 were tried: with all of it an attack at two to one succeeds in 59 % instead of 95 %.
+4. Strikes, calls for them and aircraft stay at the start of a beat, and the objective is taken at its end. A truck serves one group a beat.
+5. Attackers near an enemy still wait every other beat, not every other step.
+6. A saved game keeps the rules it was begun with, so it goes on in whole beats, with the same results as before.
+7. Tests that check a rule for a whole beat, or go by where groups are at the end of each, use `ClashTestField.InWholeBeats()`. The limit of `ClashTests.C5` is 150 ms instead of 50.
+
+Balance shifts a little, and a clash costs a quarter fewer casualties; a battle as many as before. The table is under [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+
+Time in Release with DamageSim3D's tables, median, before and after; 76 to 95 % of the beats of these fights are in steps:
+
+| Fight | Before | After | Beats in steps |
+|---|---|---|---|
+| 24 groups, frontal | 4.8 ms | 16.5 ms | 95 % |
+| 24 groups, pin and flank | 5.0 ms | 17.1 ms | 90 % |
+| 24 groups, meeting | 4.1 ms | 11.3 ms | 76 % |
+| 120 groups (C5) | 42 ms, 18 MB | 76 ms, 34 MB | 81 % |
+
+A report has about twice as many events and is 2.0 to 2.5 times as long (24 groups; with 120 it is a little shorter). Two things were made faster on the way: how far a group's guns reach is kept (`ReachM`), and `Stuck` has no lambda.
+For a later pass, by their share of the time: line of sight (`Look`, `BattleTerrain.Shown`), 18 to 26 %; `Fire` with `BestRound` for every target, 14 to 22 % in the fights of 24;
+`Spot`, 10 to 14 %; `Drift`, which goes over all 9600 cells of both kinds of smoke in each step, 11 to 14 %; and the pairs of groups in `Decide`, most of all `Clearance` for trucks, in large fights.
+
+### An army's card says before the march whether it gets there (built, not played)
+
+2026-12-29, branch `feat/march-preview` (AT-167). Under *March* in the Overview stand the time and the way to the place that is picked, and whether fuel, food and water last: [the forecast](design/ground-combat-battle.md#the-forecast-of-a-march). No game rule has changed. Checked by `MarchForecastTests` and `SeaTransportTests.AForecast_...`, which give the order afterwards and compare. Defaults chosen:
+
+1. Green when it arrives with fuel and food, yellow when either runs out, red when it cannot go. *March* is off only when the order would be refused, and the second line then has the reason of the order. That includes a crossing for which no flotilla is there, free or large enough.
+2. The time counts from now: with the rest of the muster, and for a crossing with the wait for the flotilla and going aboard and ashore. Under two days it is in hours.
+3. Food runs out when the carried rations are gone too, as nobody is worse off before. The tooltip has both times.
+4. An army that walks anyway loses no time without fuel, and is told so. It is still yellow.
+5. A tank squad gets some km further than its tanks say: the daily refill reaches 25 km from the colony. The tooltip says so.
+6. Enemies on the way are not counted, and the tooltip says that and nothing more.
+7. It is worked out beside the frames, one at a time, and again after an order and every 5 s while the clock runs (30 s while it stands). A way over the sea takes 0.5 to 1 s, so it is looked for less often.
+
+Left out: the Map tab has no way to order a march, so there is nothing there to put it under. Nor does the list *Then marches to* of a new army have one.
+
+### Vehicles go faster when they are not advancing on the enemy, and power for their weight counts there and on the map (built, not played)
+
+2026-12-29, branch `feat/vehicle-speeds`. An advance keeps its pace (1.6 m/s): [in a fight](design/ground-combat-clash.md#faster-away-from-the-enemy), [on the map](design/ground-combat-battle.md#armies). The figures are in `groundCombat.json`, `Clash.Haste` and `Battle.MarchPower`. Checked by `GroundHasteTests`, `TransportTests` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
+
+In a fight
+
+1. Withdrawing and routing 3 times the pace of an advance, a flank march and artillery changing its place 3 times, supply runs 4 times (`WithdrawPace`, `FlankPace`, `SupplyPace`). Supply runs are vehicles on the way to a truck and back, and trucks that follow the line or fall back.
+2. Power multiplies these: in proportion below 10 kW a tonne, by the square root above it, and by no more than 1.5 (from 22.5 kW a tonne). It did nothing for an advance until there were dashes, see above.
+3. Within 800 m (`WaryWithinM`) of an enemy that is spotted or in sight, a group goes at the pace of an advance for the rest of the beat. This is looked at after each cell, so nobody drives past an enemy in one beat. For a group that leaves or fetches only enemies ahead count; on a flank march those all round do, and there a group that is spotted is slow too. The last leg of a flank march is an advance.
+4. A group with a soldier on foot, a gun without an engine or a vessel in it never goes faster. Neither does anything on water. Hovercraft on land do.
+
+On the map
+
+5. 600 km a day (`MountedMarchKmPerDay`) is now for 12.5 kW a tonne, the stock supply truck. The curve and its limit are those of a fight, so the most is 805. Never slower than on foot.
+6. An army goes at the pace of its slowest vehicle, and so does a towed gun. Hovercraft keep 600, as they cross the sea with the same figure, and vessels do not count. Computer armies use the same sums.
+7. The distance that the supply trucks of a battle cover in a night (400 km a day) is as it was.
+
+Data and saves
+
+8. Without the two entries everything is as before. A saved game keeps the rules it was begun with, so its old speeds too.
+
+Even battles hardly change (40 each, coarse duel tables): the attacker of a frontal attack takes the objective in 80 % (82 % before), with pinning and flanking in 35 % (30 %).
+
+### The Stats tab of the unit designer shows short values, with the rest in popups (built, not played)
+
+2026-12-29, branch `feat/stats-tab-trim`. A click on a row with an arrow opens all that there is about it, and a chart shows the speed over each kind of ground in km/h. No game rule has changed. The engine's list of stats keeps its names and texts; the optional fields of `GroundStatView` (`Brief`, `Title`, `Place`, `Under`, `Repeats`, `Warns`) say how the tab has them, and `GroundStatSheet` in the client puts the rows together. A new stat without them gets a row of its own. Checked by `DesignerStatsTabTests`, whose `Pictures` test, run by name, writes pictures into the folder in `DESIGNER_PICTURES`. Defaults chosen:
+
+1. The section "On [planet]" is gone. Its figures are in the rows of Unit and Flight, which are for the planet that is picked; one row with the planet's name has its gravity and air.
+2. There is one speed on land, for the planet that is picked: 0 where the engine gets no oxygen, on water too. The usual speed is in the popup when it is another. Vehicles that also go on water have a second row for that.
+3. Merged besides: weight and weight there, power to weight (twice), engine and oxygen, lift, flight on Earth and there, and the crew with their jobs. What says the same again on a world like Earth is left out.
+4. The chart is of that same speed. There is none for aircraft and vessels, nor where the speed is 0.
+5. Warnings stay in the row, in yellow: too heavy, too small a power supply, no oxygen, cannot fly, no loader. What one more crew member would do stays in view too.
+6. Parts of the armour that are alike share a row. The ammunition of a gun is in the gun's popup, its number of rounds in the row. All technologies are one row.
+7. The popup of the speed says that about 10 kW a tonne is enough for an advance, and that the running gear sets the top speed, with the figures of the design. What more power does came later (above).
+8. Test Fire, Resources Required, Inspect and the hull options are as they were.
+
+### Fuel tanks of ground vehicles are set by length, width and height, and there is one fuel (built, not played)
+
+2026-12-29, branch `feat/fuel-tank-shape`. The *Holds* slider and the choice of diesel or petrol are gone: [fuel tanks](design/ground-kit-templates.md#fuel-tanks-and-power-supplies), checked by `GroundFuelTests`. Defaults chosen:
+
+1. Sliders in steps of 1 cm: length 0.2 to 2.4 m, width 0.2 to 1.8 m, height 0.2 to 1.2 m. As it comes 0.82 x 0.76 x 0.63 m, which is 300 kg. The largest holds 3959 kg, or 4713 kg with oxygen.
+2. It holds `volume / 1.1 x 840` kg, or `x 1000` with oxygen, to the kilogram: the figures of before. The stats say litres too. The size is that over all, and a tenth of it is wall and room above the fuel.
+3. Oxygen no longer changes the size of a tank but what it holds: 300 kg becomes 357 kg of the mix, of which engines burn 4.4 times as much, so it goes 27 % as far.
+4. Presets and stock: light truck 0.67 x 0.60 x 0.49 (150 kg), troop carrier 0.82 x 0.76 x 0.63 (300), tank 0.98 x 0.89 x 0.75 (500), tanker 1.79 x 1.54 x 0.95 (2000). Some are 1 to 5 cm off the old ones, so that whole centimetres give the same weight of fuel.
+5. All fuel is as diesel was. Aircraft engines are unchanged.
+6. Old saves and profiles (`GroundTankShape`): a tank keeps its kilograms and gets the size that it had with them, to a tenth of a millimetre. A petrol tank keeps its kilograms too, so it gets 11 % smaller, its hull is wrapped anew, and the vehicle goes 30 % further.
+7. A design in a profile says `TanksBySize` when its tanks are set by size. One that does not is converted when it is read; the file changes only when the design is saved again.
+8. What is set on a tank goes for every copy of it on the design, as for all parts. (Since `feat/per-tank-size` each has a size of its own.)
+
+Found on the way: an engine that kept its tank, for a design from before parts were adjusted, was copied under a longer name (`with-tank-with-tank-...`) at each load (fixed).
+
+### Ground vehicles have fuel tanks and power supplies as parts, armies burn fuel on the march, and soldiers eat (built, not played)
+
+2026-12-29, branch `feat/ground-fuel-supply`. [The parts, and how old designs are converted](design/ground-kit-templates.md#fuel-tanks-and-power-supplies); [fuel, food and water of armies](design/ground-combat-battle.md#fuel-food-and-water); [tankers in a clash](design/ground-combat-clash.md#supplies-in-a-clash). Checked by `GroundFuelTests`, `GroundKitEngineTests` and `GroundPartRules` through `ArmyTests`. Defaults chosen:
+
+Parts
+
+1. Own oxygen is a setting of the tank, and multiplies the engine's burn by 4.4. An engine needs no air only when all of its tanks have oxygen. (Petrol, 1.3, is gone since `feat/fuel-tank-shape`.)
+2. What an engine, a tank and a power supply weigh together is what the old engine weighed. Converted petrol engines keep their lighter weight.
+3. A power supply that is too small weakens the motors in proportion (`GroundPropulsion.PoweredShare`), and the stats say TOO SMALL. The design can still be saved.
+4. Each tank is a room of its own in the damage engine. A holed tank loses its share of the vehicle's fuel; the only one, or the second one, also stops the vehicle. It is repaired like a gun or a track.
+5. A tank marked *Carries fuel for others* is a tanker's. So is what a vehicle has in its own tanks beyond 500 km (`Battle.OwnFuelKm`). A vehicle with an engine still needs a tank that is its own.
+6. Stock: the *Basic Fuel Truck* and the *fuel column* (2 trucks with 2000 kg each), in the artillery support and the mixed battalion, open to early-tech players.
+
+Old saves and profiles
+
+7. Conversion is at load (`GroundTankSplit`) and in the import of a profile. All tanks of a design are alike: two engines with other tanks each get the average.
+8. A design from before parts were adjusted on the unit keeps a hidden engine "with its tank", since its hull has no place for another part.
+9. An army that was on the road pays no fuel for the way it had already gone. A battle that was running can replay differently.
+
+March
+
+10. A km burns `FuelKgPerKm` of every vehicle that can drive, times `MarchFuelShare` (1). Vessels and hovercraft burn none on the map. Terrain does not change it.
+11. The vehicles of a group share their fuel. Tankers fill whoever would get the least far.
+12. As soon as one group is dry the whole army goes at 35 km a day, as an army keeps together.
+13. "At or next to" a colony is within 25 km (`ColonyReachKm`) of one of the same faction. Tanks, tankers and supply points are filled there before setting out, on arrival and once a day, from its hydrocarbons and at the price of ammunition. With *Free armies* it costs nothing. Allies give nothing.
+14. A new army has full tanks, which are not charged.
+15. The flat 50 kg a vehicle a day is gone. Iron and precision parts on campaign are as they were.
+
+Battle
+
+16. Trucks bring no fuel. Tankers fetch it in the night like trucks do supplies, over an open road and without a charge to the colony.
+17. In a clash a tanker fills groups within 100 m that have less than 40 %. It stays 600 m behind the line, and nobody goes back for fuel alone, so the front gets its fuel in the night. No fuel is burnt during a clash.
+
+Food and water
+
+18. 0.5 kg of food and 10 kg of water for each person and day (as a colony gives), 1 kg being 1 supply point. Twice that for soldiers who walk while the army marches.
+19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 25 (`HungerMoraleFloor`), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
+20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
+21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.
+
+Computer factions
+
+22. An army raised to attack gets troop carriers for all its riflemen, a supply column and a fuel column; without the trucks when they are not researched or cannot be paid; on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
+
+Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel, or count its range before it sets out. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
+
+### Mixed groups ride in their own vehicles, soldiers walk 35 km a day, and the group builder shows the range (built, not played)
+
+2026-12-29, branch `fix/mixed-group-ride`. A group of soldiers and vehicles always walked. It now rides when its own vehicles seat all its soldiers and tow all its guns: [armies](design/ground-combat-battle.md#armies), checked by `TransportTests.AMixedGroup_...` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
+
+1. Only vehicles with an engine that can still drive count for a mixed group's seats, and it has to tow its own guns: a spare truck of another group does not make it ride.
+2. Seats that a mixed group has over take groups of soldiers, its own soldiers first. The same pairing is used in a clash, so there too such a group offers only the seats it has over.
+3. `MarchKmPerDay` is 35 (was 300), `MountedMarchKmPerDay` stays 600. Guns that nobody tows are dragged at 35. A saved game keeps the pace it was begun with.
+4. The range is that of full tanks and of the vehicle that runs out first (`GroundMarch.RangeKm`, the one place for it; it takes `FuelKg` and `FuelKgPerKm` added up over all parts of a design, so tanks count by themselves; since `feat/ground-fuel-supply` tankers count too). Days are at the group's own map travel speed. No line for a group without an engine, "unlimited" when no engine burns fuel, no line for aircraft.
+5. The wars in `ArmyTests.NewWorld` keep 300 km a day on foot (`QuickMarchKmPerDay`): their times and the passes of ships hang on it, and they test the fighting. `GroundMapMobilityTests` and `TransportTests` go by the pace of the game data.
+
+Left out then, and done in the entry above: fuel on the march, and computer factions that ride. The stock vehicles get 167 to 300 km, half a day or less at 600 km a day.
+
+### In the designers the name is beside the save button (built, not played)
+
+2026-12-29, branch `feat/designer-header-layout`. Ground Units has no bar over all its width any more: the name, Save, the *For [planet]* picker and the state stand over the Design/Stats/Test Fire/Check tabs, so the sidebar and the 3D view begin right under the tabs of the panel. Ships and Stations, Ship Parts and Facilities, Ground Parts, and Ground Groups have the name on the row of their save button. `DesignerHeaderTests` checks it from 820 to 1920 pixels wide, and saves pictures when `DESIGNER_PICTURES` names a folder. Defaults chosen:
+
+1. In Ground Units the state is after the planet picker; what does not fit is cut with "...", and all of it is in the tooltip.
+2. Where the picture is a tab (a narrow panel), the planet picker stays in Stats, as before.
+3. Ship Parts, Facilities and Ground Parts keep their name and Save in *Finalize the Design* at the lower right, now on one row; Save goes under the name where there is no room.
+4. In Ships and Stations the state is at the left of the bar, then 3D Preview, Copy, the name and Save.
+5. The builder in the Ground Forces panel is the one of Ground Groups, so it has changed too. The missile designer, which has no tab, is as it was.
+
+### Unit designer: the only part of a needed kind is added, and rivals of a single part are hidden (built, not played)
+
+2026-12-29, branch `feat/ground-design-obsolete-research`. [Which class needs what, and what hides what](design/ground-kit-templates.md#parts-that-a-class-needs), checked by `GroundDesignListTests`. The rules stand in the client (`GroundPartRules`) beside those of `GroundDesigner.Problem`, `GroundPropulsion.Problem` and `GroundFloating.Problem`: a change to what a unit needs goes in both.
+
+### Ground designs: obsolete, deleted from the profile, stock hidden, and parts one step before their research (built, not played)
+
+2026-12-29, branch `feat/ground-design-obsolete-research`. A deleted ground design came back in new games because its profile entry was kept while another saved design used it. It now always leaves the profile, and *Mark obsolete* hides one without that. Also *Hide stock*, and designing with parts whose tech can be researched now: [the rules, with the defaults that were chosen](design/ground-kit-templates.md#obsolete-deleted-hidden-and-waiting-for-research), checked by `GroundDesignListTests`. Left out: ship parts keep the old rule for the profile, and the targets of *Test Fire* are not filtered.
+
+### The size of a vehicle's crew counts in a clash (built, not played)
+
+2026-12-29, branch `feat/vehicle-crew-workload`. One person drives or shoots, a big gun loaded by hand is slow without a loader, and only a commander sees all round on the move: [crew](design/ground-combat-clash.md#crew), with the defaults that were chosen, checked by `GroundCrewWorkTests`. `ClashTests.C1` gets 0.295 with it (open note below).
+
+### Power armour, a class of ground units between soldiers and vehicles (built, not played)
+
+2026-12-29, branch `feat/power-armour-class`. One person in a powered frame, with a power pack, actuators, shells, a weapon mount and life support; the Basic Light Exoskeleton and the Basic Sealed Power Armour, each with a squad, behind the techs Powered Exoskeletons and Power Armour (3 levels): [power armour](design/ground-combat-tables.md#power-armour), checked by `PowerArmourTests`. A game saved before this has its own mod data and so no power armour. Left out: battle scenes draw a trooper for it, no scenario starts with its techs, and a gun over 25 kg for the heavy mount is the player's own from the Ground Parts designer.
+
+### Landings under fire (built, not played)
+
+2026-12-29, branch `feat/contested-amphibious-landings`. An army that lands where an enemy holds the shore no longer walks ashore untouched: [landing under fire](design/ground-combat-battle.md#landing-under-fire), checked by `SeaTransportTests.Contested.cs` and `BattleTerrainTests.ACoast_...`. Left out: an army that has got ashore and is beaten there is not taken off again, and landing craft do not turn away from a beach with guns on it. For balance, look first at how easily tank guns sink the unarmoured landing ship.
+
+### Soldiers wear armour where it belongs, and stand as figures from outside (built, not played)
+
+2026-12-29, branch `feat/soldier-visuals-and-armour`. Helmets are on the skull, hard plates on the chest, and the brain is flatter: [armour on an area](design/ground-combat-tables.md). The cutaway and DamageSim3D drew and shot the stretches rightly all along; the data had plates from neck to feet. From outside a soldier is a posed figure in the armour of the design: [the picture](design/ground-kit-templates.md#the-picture-of-a-weapon-or-engine). `SmallArmsTests` puts plates all over the body, for it asks what rounds do to a plate.
+
+### Sea transports that fetch an army and take it across (built, not played)
+
+2026-12-29, branch `feat/sea-transports`. A vehicle deck for vessels and hovercraft, the Basic Landing Ship with its squad and the Transport flotilla, and armies that cross the sea aboard a flotilla by themselves or by hand: [across the sea](design/ground-combat-battle.md#across-the-sea), checked by `SeaTransportTests`. Going aboard and ashore takes hours, and computer factions invade over the sea, since `feat/sea-transport-ai-and-loading` (same day). Left out: a flotilla takes one army at a time, and a flotilla can only be sent to colonies, as every army. An army no longer walks over up to 3° of open sea to a place without land nodes near it (`RouteGrid.Nearest`).
+
+### Vessels, hovercraft and swimming vehicles (built, not played)
+
+2026-12-29, branch `feat/naval-units`. Depth of water on battle maps, marine propeller and waterjet, hover skirt and thrust fans, swim drive, four basic designs with a group each and the River Flotilla: [on water](design/ground-combat-clash.md#on-water), checked by `NavalUnitTests`. Its `Pictures` test writes pictures when it is run by name, into the folder in `NAVAL_UNIT_PICTURES`. Left out: ports and shipyards of their own, torpedoes and mines, submarines, waves and currents.
+
+Found on the way: `GroundDesignViewer.Exterior.At` took the wrong level at the very top of a hull, so engine slats floated over the front plate of land vehicles and the driver's hatch was missing (fixed).
+
+### The designer's camera went far too far from an aircraft Outside (fixed)
+
+2026-12-28, job fix-aircraft-camera-zoom. Going from Cutaway to Outside with Paint and Part models on moved the camera from 17 to 168 m from the fighter jet, and from 31 to 213 m from the attack helicopter; the tank stayed at 14.5 m. The round body takes the place of all the plates, so `GroundDesignViewer.ExteriorOf` gives a figure `gear.exterior.skin` without a face. `Put` gave it a box from `float.MaxValue` to `float.MinValue`, and `Frame` never found all its corners in the picture. `Put` now gives no box to a figure with no face, and the figure is still there for the paint. `ComeNear` in `ArmyTests.DesignerTiming.cs` is gone. `FromTheCutawayToTheOutside_TheCameraStaysNearAnAircraft` checks it.
+
+### The Ground Unit Designer was slow while a part was dragged (faster)
+
+2026-12-28, job designer-perf, measured in Release with `ArmyTests.TheUnitDesigner_Timing` (explicit). Mean milliseconds a frame while a part is dragged, before and after:
+
+| | fighter jet | attack helicopter | tank | walker |
+|---|---|---|---|---|
+| Outside | 324, 14.6 | 253, 12.3 | 67, 17.9 | 55, 11.5 |
+| Cutaway | 326, 7.4 | 245, 8.8 | 60, 11.2 | 57, 7.0 |
+
+Nearly all of it was `GroundDesigner.Stats`: `GroundAim.ShownM2` looked at every cell from every corner of the hull, and the scene was hashed though nobody asked for the hash. The cells are counted by the edges of the hull now, `GroundSceneBuilder.Unhashed` leaves the hashes out, and the figures and the painter use their lists again. Turning the camera was 2 to 5 ms and is little faster. The explicit pictures test in `ArmyTests.DesignerTiming.cs` writes pictures and digests to compare two builds; stats, plates, scenes and every pixel of eight units were the same. What is left in a drag Outside is mostly making the figures and painting them.
+
 ### The 3D playback of a large ground battle was slow while the camera moved (faster)
 
 2026-12-28, job ground-combat-3d-replay-opt, measured in Release on Jon's save of the attack on the Americas (40 groups, 48 beats, 120 x 80 cells) with `GroundReplayTiming` (explicit; `PULSAR_REPLAY_SAVE` names a save, which is only read). Mean milliseconds a picture, before and after:
@@ -226,6 +559,38 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A battle of vessels at a shore can end without a shot, and those who were there first win
+
+Seen 2026-12-29, branch feat/sea-transport-ai-and-loading. Two patrol boats beside a flotilla of four gunboats and four landing ships, at the landing place in the west of Madagascar: nobody fires in two clashes, so the battle ends for the side that holds the objective, the two patrol boats, and the flotilla goes home. The clash map there is probably mostly land and the vessels do not see each other; not looked into. If it is always so, one boat turns back an invasion.
+
+### Rifle plates weigh twice as much as chest plates and do the same
+
+2026-12-29, job soldier-visuals. Since hard plates are on the chest only, `rifle-plates` (9 kg) and `chest-plates` (4.1 kg) are both 6 mm of hard steel there; `heavy-plates` (15 kg) has arm plates over `heavy-chest-plates` (6 kg). The weights were left as they were: a balance choice. Also, armoured infantry now is hurt by about half of the rifle hits from ahead (52 %, was 7 %), though as few are put out by one (3 %).
+
+### An anti-materiel rifle harms a troop carrier's crew more often than its test allows
+
+2026-12-29, job soldier-visuals. `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot` on DamageSim3D: 41 % of the hits on the side harm, and the test wants 5 to 35 %. That job changed body plans and worn armour, which no vehicle's scene reads; not run on the commit before. The carrier's crew and benches have been moved since the range was set.
+### A colony's ground on the map: what is left
+
+2026-12-29, job colony-battle-terrain. The owner is sent the ground of each colony's site (`ColonyGroundView`, made by `BattleTerrain.Generate` as `GroundArmies.Contact` does, once per colony and place, in `GameProjector.ToColonyGroundView`), and the colony's patch stands on it (`ColonyGroundPatchBuilder.GroundGrid`): the colony on the battle's objective, a square of at least 1.5 km either way at the cells' spacing, its rise and fall and its colour fading into the planet from 60 % of the way out, each facility on a pad levelled into it. Left as it is:
+- Making the ground takes some 150 to 300 ms on the projector's thread the first time a colony is sent, and the patch some 25 to 60 ms (Release, 7,960 triangles for a small colony) the first time the map draws it; neither is moved off its thread.
+- The quickstart colony is so large that its ground is 80 by 80 squares, 100 m apart: 18,700 triangles in all. Its frame costs about four times the flat patch's.
+- The ground and its roads are always drawn before everything that stands on it, so at a low view a hill in front of a building does not hide it.
+- A colony whose ground has not come yet, or one of another faction, keeps the flat patch.
+- `ShipTexturePreviews.WriteColonyGroundSheet` (explicit) draws the quickstart colony on its ground, and on an Earth site by a river ("-wet").
+
+2026-12-29, job colony-terrain-textured. The colony fits its ground on the client only (`ColonyGroundFit.cs`, `SiteFit`); the engine's layout, and so the damage scene, is unchanged. A cell on water, its bank or ground steeper than `MaxPadSlope` moves on its own to the nearest dry, flat place off the roads and clear of the other pads that is not across water from its lots; a cell with no such place stays where it is. The runway moves off water and pads, north, east, west or south. The colony has streets along its layout's gaps and round its lots; the ground's roads stop at that ring and at pads, with a link from each cut end to a street. Bridges, and the road onto them, are kept. The ground is drawn from a texture baked from `GroundMapPaint.Ground` (`ColonyGroundBake`, `ColonyGroundTextures`): up to 2048 by 2048 texels, about 2.6 m each on the quickstart colony, baked in the background in 0.2 to 0.8 s, each corner lit by its own normal. Until the bake is ready, the ground is drawn in its old plain colours. Left as it is:
+- Moved cells take the nearest free place even where that is a street of the layout; that street is then cut there.
+- At a low view the baked ground has no mipmaps, so it can shimmer when zoomed far out (the patch has faded out by then).
+- The ground's light comes only from the mesh, every 50 to 100 m. Relief finer than that is not shaded.
+### The ground-attack missile misses from many colony sites
+
+2026-12-29, job coastal-colonies. The last predicted miss of the QA ground-attack missile (`MissileGuidanceDB.GroundMissM`, limit 6 m in `GroundAttackMissileTests`) depends on where on Earth the target stands. With `OrbitalStrikeQaStart`'s target placed at other sites, all else equal: 1.8 m at 11.40 S 54.69 W, 1.2 m at 18.39 N 105.86 E, 1.0 m at 19.67 N 73.62 E, 15.5 m at 2.96 S 79.79 W, 124 m at 8.35 N 50.26 E, 136 m at 13.49 S 24.89 E, 306 m at 16.50 S 39.86 E (a shore), 215 km at 18.39 N 53.45 E. In every miss `BrakeDone` was still false on the last tick seen, so the terminal reserve may never have corrected; but it was false in the 1.0 m hit too. Cause not found. Moving the target about 10 m from the first site (both angles rounded to four decimals) already gives 11 m. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` passed because its seed put the colony at the first site; since colonies are placed on ocean shores it stands at the 306 m one, and the test fails. Either mend the guidance, or keep the QA colony at exactly -11.404576686097364, -54.693446726881604 (a `ColonySites.Place` at the start of `OrbitalStrikeQaStart.Apply`; 1.8 m when probed so).
+
+### DestructionPercentIsAFraction fails on the sphere hull
+
+Seen 2026-12-29, job ground-tech-tree. `ComponentShapeTests.DestructionPercentIsAFraction`: the hit points to kill of the `hull-sphere` template are `Max(1, Floor([Mass] / 1000))`, which gives 4, and the test wants a share from 0 to 1. That job did not touch the template or the test; not run on the commit before.
+
 ### A colony's ground is in perspective, the planet under it is not
 
 2026-12-28, job ada-colony-surface-perspective. Close in on a pinned colony, the patch, its buildings, the planet's traffic and armies are seen from a true perspective eye over the ground in the middle of the window (`Camera.SurfaceEyeFrom`, `SurfaceEye`; full within a 4 km window, none from 40 km). The planet itself (`SpherePatch`, its detail tiles, clouds and air) and the map plane stay orthographic. So at a low elevation the patch narrows toward the horizon while the planet's ground round it does not, there is no sky over a horizon, and a colony far off on the same body is left out by the eye's horizon (`SurfaceEye.Faces`), not drawn small at it. Making `SpherePatch` cast its rays from the same eye would close this; not started. Also left as they were: the patch's texture level and the "under a pixel" trim cull go by the zoom, not by each piece's distance, and the ground pick takes the site's tangent plane, not the patch's bend to the sphere (2 cm 500 m out on Earth, 12 m on a 10 km moon). Tests: `ColonySurfacePerspectiveTests`.
@@ -266,7 +631,7 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 ### Three ArmyTests fail at d132bcd71
 
-Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. (Fixed 2026-12-28, job ada-devbranch-full-tests: a surveyor in warp, no orbit and no parent, with a stale SOI exit interrupt from before it warped; the processor now drops it as stale before it looks at the parent.) `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way; the other two are still open.
+Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. (Fixed 2026-12-28, job ada-devbranch-full-tests: a surveyor in warp, no orbit and no parent, with a stale SOI exit interrupt from before it warped; the processor now drops it as stale before it looks at the parent.) `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way. `TheWindows_...` passes since 2026-12-29: ImGui kept the places of windows in `imgui.ini` beside the tests, so a click missed after a test with a larger screen, and `HeadlessClient` now deletes that file.
 
 ### Five more ground combat tests fail at 80dde3fd5
 
@@ -280,15 +645,30 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 
+### BattleTerrainTests.InAClash_ATruckOnTheRoad fails
+
+Seen 29 December 2026, job contact-drill. On a road the truck goes 1.5 times as far in its first three moves as beside it, where the test wants `RoadSpeed`, 1.3. It is the same with `Clash.Drill` null, so it is older. Perhaps it leaves the map in the
+third move since vehicles withdraw faster; not looked into.
+
+### RetreatTests and D2 fail on the fixed test field
+
+Seen 28 December 2026, job proc-battle-maps. `RetreatTests.EachArmyOfABattle_GoesBackOverTheEdgeItCameBy`: in seed 4, clash 3, supply columns go 56 to 406 m straight along the edge of the map, 4 and 26 m of it away from home. `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 32 % where 28 % is the most. Both use the field of `ClashTestField`, which is the old one and has no water and no roads, so the new ground should have no part in it. Not run on the commit before.
+
 ### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0
 
 2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.
+
+### Nine ground tests fail since the crew have larger stations
+
+Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made the stations and benches larger, so the hull of the stock supply truck is heavier and its ground pressure 1.04 of the usual. Seven tests want exactly 1: `GroundMapMobilityTests.FeetWheelsAndTracks_TakeTheirOwnTime` (two on sand), `AMixedArmy_WaitsOnEachStretch...` and `TwoArmiesMeet...`, and `GroundMobilityTests.SoldiersTrucksAndTanks...` (sand), `EnoughCoverIsWoods...` and `AMixedGroup_GoesAtThePace...`. `Clash.Mobility.Wheels.PressureKPa` may only need the truck's new figure, which is a balance choice. `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the tank without its `Fittings`, so its tracks count one by one and have no place in the hull; the copy needs them (since 3b2cd609a). `ClashTests.C1_PinningAndFlanking...` gets 0.285 where it wants more than 0.3; its cause was not looked into. (It passes since the vehicle speeds of 2026-12-29; the other eight still fail.) Found from the code and the history, not run on the commit before.
 
 ### Two more ground combat tests fail beside the air groups
 
 Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_TellsTheClashInWords`: nobody is "out of action" in the log of seed 3, `PinAndFlank`; the other seeds tried (1 to 6) have it. `BattleTests.D1_AnEvenBattleLasts3To6Clashes...`: some battle is not over, perhaps as in the note on seeds 315 and 622. Not run on ca800286e; but with all data of the air groups taken out, clashes of seeds 1 to 6 are the same to the byte, seed 3 too, so they most likely failed before. Not looked into further.
 
 ### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
+
+2026-12-29: the limit is 120 ms, and it takes 69 ms in Release. In Debug it was not measured again.
 
 2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.
 
@@ -299,6 +679,10 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 ### One ship in support hardly matters in a ground battle
 
 2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Jon's decision (slice 6): leave it as it is.
+
+### GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight fails on the patrol boat
+
+2026-12-29, seen on `feat/ground-fuel-supply` and not caused by it. The Basic Patrol Boat (eaa276a78) has one armour-piercing and two high-explosive boxes for its 30 mm autocannon, and `StandardLoad` of that gun is one of each. The last assertion of the loop wants every stock design to have the standard load, except the two that it names. The gunboat has a load of its own too. Either those two boats join the exceptions, or they get the standard load.
 
 ### Two in a thousand even ground battles never end
 
@@ -702,3 +1086,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### Two UI tests only pass if an earlier test made a game on their thread
 
 2026-12-26, job ada-industry-tiers-1226. `OrdnanceSelectionListTests.EveryMissileDesign_GetsItsOwnRow_InOrder_WithNoNulls` and `ObsoleteDesignUiTests.ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt` make a design with no game current, so `Game.RequireCurrent` throws. Run alone they always fail; in a full run they pass or fail by test order. They need a game made in their setup.
+
+### PrefabFacilitiesTests.OutpostsStartOnCrates does not know the fluid tank farms
+
+Seen 2026-12-29, branch `feat/naval-units`, which touches no colonies. The test lists the crates of an outpost and does not expect `default-design-fluid-tank-farm` and `-5000`, which b1fbebb36 (water in fluid storage) put into the scenarios. The list in the test probably only needs the two; not run on an older commit.

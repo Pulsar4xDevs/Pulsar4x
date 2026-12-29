@@ -55,7 +55,7 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 
 - It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
   them from other factions.
-- A saved design never changes and cannot be deleted, because battles and old reports name it.
+- One saved under the name of one's own [overwrites it](ground-kit-templates.md#overwriting). Battles and old reports name their designs, so an old one that is in use stays as it was, off the lists.
 - The parts of a vehicle are arranged by what they are, whatever order they were picked in. A soldier's
   armour goes on in the order picked, the last one outermost.
 - `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has a crew, and one main gun and one machine gun
@@ -93,30 +93,32 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
 - **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5, and can be set to 2 to 10. A vehicle needs a gun,
-  supplies, seats or the gear of a medic or a mechanic, and the stats count its passengers.
+  supplies, seats, a vehicle deck or the gear of a medic or a mechanic, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, in the
   tab *Test Fire*, also shows a shot in the picture.
 
-Every component is there for everyone; nothing needs research, though research makes some better. To add one, write a `GroundComponent` in the mod data. There are
-tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
-and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
+Some components need [research](ground-kit-templates.md#what-needs-research), and research makes others better. To add one, write a `GroundComponent` in the mod data. There are
+tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets on the
+skull, vests on chest and belly (one of them on the arms too), hard plates on the chest (the heaviest with plates on the arms), and guards and plates for the arms, hips and legs.
 
-**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`): head, torso and limbs for a human. An area is one or more
-stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
-back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
-without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
+**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`). A human's, by height above the feet:
+head 1.68 to 1.80 m, face and neck with the top of the shoulders 1.42 to 1.68, chest 1.05 to 1.42, belly 0.95 to 1.05, arms 0.85 to 1.42, and legs with the hips below 0.95.
+An area is one or more stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
+back are chest and belly. Stretches begin and end at the body's `Stations`, because DamageSim3D armours whole facets. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
+without an area is on its zones over the whole length of the body, as a uniform is.
+A saved game keeps the body plan and the armour it was started with.
 
-One hit of a rifle with [lead ball](ground-kit-templates.md#small-arms) from ahead, share of the hits, each over the uniform. Torso plates are 6 mm and limb
+One hit of a rifle with [lead ball](ground-kit-templates.md#small-arms) from ahead, share of the hits, each over the uniform. Chest and rifle plates are 6 mm and limb
 plates 5 mm. Measured on DamageSim3D 0.13.0 (`DuelTableTests.ArmourOnAnArea_SavesWhatIsBehindIt` prints it):
 
 | Worn | Out of the fight | Cannot walk | Hurt or worse |
 |---|---|---|---|
-| Uniform only | 14 % | 28 % | 77 % |
-| Chest plates | 3 % | 30 % | 40 % |
-| Limb plates | 14 % | 0 % | 40 % |
-| Rifle plates (whole front and back) | 3 % | 0 % | 7 % |
+| Uniform only | 14 % | 29 % | 75 % |
+| Chest plates | 3 % | 30 % | 53 % |
+| Limb plates | 14 % | 0 % | 33 % |
+| Rifle plates | 3 % | 30 % | 52 % |
 
 - **Designed for.** In the bar on top the player picks a planet or moon (`GroundWorlds`): the faction's homeworld first, then its other worlds, an Earth-like
   world, a moon without air, and all it knows with solid ground. The section "On ..." says how the design does there. An aircraft: whether it flies, what it lifts
@@ -130,12 +132,18 @@ Every vehicle and aircraft has a hull of its own. The player picks parts and how
 they like, and `GroundHullWrap` puts the armour round it. In code and data it is called a custom hull. A new vehicle begins with medium armour, a new aircraft with a skin of 1.2 mm of steel.
 
 - **Arranging.** Tracks and wheels low at the flanks, driver in front, ammunition low in the middle, engine at the rear, or in front when it carries people or cargo.
-  With *Turret* the main gun and its crew are on top, over the ammunition, or on the floor with the ammunition behind them if they stand; a driver who reaches up to the gun is beside its barrel. With *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
+  With a turret the main gun and its crew are on top, over the ammunition, or on the floor with the ammunition behind them if they stand; a driver who reaches up to the gun is beside its barrel. With a casemate the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
   sides, bombs and missiles below. The same parts are always arranged in the same way.
 - **Moving.** A part is picked in the list or by a click in the picture, and moved in the tab *Inspect* with figures and step buttons, or with its arrows in the picture. X is to the
   front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the
-  design cannot be saved. *Re-auto-place* arranges everything anew, and so does another style. A saved design has all of its parts put in place.
-- **Armour.** The hull follows its parts at once: a body with a sloped front, a turret when something stands above the deck, and pods, wings and tail
+  design cannot be saved. *Re-auto-place* arranges everything anew. A saved design has all of its parts put in place.
+  With *Keep parts in place* (`GroundCustomHullSpec.KeepPlaces`, off at first, saved with the design) every part stays where it is through all edits, and a new one goes to a free place.
+- **Gun mount.** A land vehicle with a gun has one (`GroundGunMount` in `GroundCustomHullSpec.Mounts`, `GroundGunMounts`). Its guns are on it, and those of the crew that the
+  player chooses; one who is not on it drives. It is a row of its own in the list of parts. Picked there, its crew and *Firing arc* are set in *Inspect*, it is moved as a whole, and the arc is drawn as a fan in the picture.
+  Up to `CustomHull.CasemateArcDeg` it is built into the hull, and above that it is a turret with armour round what is on the mount and nothing else. The deck
+  goes by the parts that are not on the mount, so moving the gun a little changes the turret a little. Others that stand above the deck get a cover of their own.
+  Its bearing and drive weigh `MountKgPerGunKg` + `RingKgPerGunKg` × arc / 360° for each kg of gun, as part of the hull. `Mounts` is null in designs from before: then `Style` tells the arc.
+- **Armour.** The hull follows its parts at once: a body with a sloped front, the turret of a gun mount, and pods, wings and tail
   for aircraft. One of `CustomHull.Materials`, with a thickness for each side. The turret has the same thickness as the hull, because the damage
   engine's plates know the side they face (`HullZone`) and not the block they are on.
 - **Weight.** Surface times thickness times density, and a frame of 35 kg (aircraft 15 kg) for each m². The basic designs weigh
@@ -158,7 +166,7 @@ rules are in `GroundFormations`). Both show the same builder, with the same grou
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
   a sentence that says which way it goes round.
 - Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,
-  except what a formation holds and groups that an army or a battle still has. A changed one keeps its id, and in the faction profile it
+  except what a formation holds. An army or a battle that has a deleted group keeps it. A changed one keeps its id, and in the faction profile it
   takes the place of what it was, also under a new name. A group or formation of the game data begins a new one.
 
 ### The 3D view
@@ -171,6 +179,8 @@ The designer shows the design in 3D as the player puts it together (`GroundDesig
   fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
 - **Pulsar places the parts**, and the player can [move them](#hulls). The picture of a vehicle opens as a cutaway. A design with something wrong with it shows what does go in.
 - **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material, and the hull that is cut away stays as see-through lines), or see-through.
+  From outside a vehicle or aircraft is in its [paint](ground-kit-templates.md#parts-adjusted-on-the-unit) at first, without lines along its edges; the colours of the armour can be picked instead, on the bare plates.
+  So is a soldier, as a [figure](ground-kit-templates.md#the-picture-of-a-weapon-or-engine) with the weapon in hand; the cutaway keeps the body that is shot at.
   The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
   which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
   Under the pointer it lists the layers.
@@ -184,8 +194,8 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
 ## Scenes
 
 - **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
-  a helmet Bow. A zone runs most of the body's length. Armour on an area is sent as plates that begin and end somewhere along X
-  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so torso armour also guards the arms a
+  a helmet Bow. A zone runs most of the body's length; Bow begins at the shoulders. Armour on an area is sent as plates that begin and end somewhere along X
+  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so chest armour also guards the arms a
   little from ahead.
 - **Vehicles** face +X. The hull's shape is a list of `Blocks`: each a stack of flat rectangles, one above the other, that may differ in
   length, width and place. So a hull, a turret on it, a gun shield, or a cab and a bed, all with flat, sloped sides. `GroundHullShape` makes
@@ -209,6 +219,16 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
   | 75 mm armour-piercing, `troop-carrier` | 98 % | 62 % | 62 % |
   | 13 mm armour-piercing, `tank` | 0 % | 0 % | 0 % |
   | 105 mm sabot, `tank` | 99 % | 80 % | 79 % |
+
+### Power armour
+
+`GroundPowerArmour`. A design with a species and a part of the kind `PoweredFrame` is power armour. It takes the path of a person everywhere (fights, wounds, medics, seats), and the frame changes these:
+
+- **Body.** `GroundSceneBuilder.BodyOf` puts the shell round the body plan of the species: the stations grow by the frame's `StandoffM` and the thickest shell, the pilot stands 1:1 on 5 cm soles, and half the depth of the pack ahead of the middle. Shells (`PoweredShell`) are layers on the areas of the body, as worn armour is.
+- **Machines.** The pack behind the chest and an actuator behind each limb are parts of the scene with the role `Power`. One lost is `MobilityOut` at the share of `Mobility` in `LostAtDamage`, and never hurts the pilot.
+- **Rules of a design.** One frame, pack, set of actuators, mount and life support. The pack gives `PowerKw` for the `NeedsKw` of all parts. All of it, the frame too, weighs no more than the actuators' `CarriesKg`; there is no limit on the number of things carried. Life support needs a closed frame with a shell on every area. One weapon in the hands, and one gun of vehicles up to 120 kg on a mount that carries it. Worn armour does not fit under the shell.
+- **Pace.** The actuators' `PaceShare` goes on the pace of a person, on the march and in a fight.
+- **Transport.** The frame's `SeatsTaken`: 2 seats for the open one and 3 for the closed one, on land and at sea, and never the vehicle deck. In the hold of a ship the berth of a person and its own weight.
 
 ## Tables
 

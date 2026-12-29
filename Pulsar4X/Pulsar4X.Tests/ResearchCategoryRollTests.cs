@@ -36,7 +36,7 @@ public class ResearchCategoryRollTests
         ["tech-category-biology-genetics"] = 11, // + the infrastructure thermal techs, 20 Dec 2026
         ["tech-category-bureaucracy"] = 5,
         ["tech-category-defensive-systems"] = 3, // the war armours (steel, ceramic, composite), 27 Dec 2026
-        ["tech-category-ground-combat"] = 5, // field medicine, field repair, battlefield optics, battlefield smoke and crew drill, 28 Dec 2026
+        ["tech-category-ground-combat"] = 12, // field medicine, field repair, battlefield optics, battlefield smoke and crew drill, 28 Dec 2026; + heavy ordnance, atmospheric flight, vectored lift, legged locomotion and flapping-wing flight; + powered exoskeletons and power armour, 29 Dec 2026
     };
 
     [Test]

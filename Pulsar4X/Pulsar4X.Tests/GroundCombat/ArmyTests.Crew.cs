@@ -117,6 +117,131 @@ public partial class ArmyTests
         }
     }
 
+    /// <summary>In the designer: the one that is picked is set, and the others, their places and their figures stay as they are.</summary>
+    [Test]
+    public void ThePostureOfOneOfTheCrew_IsSetAlone_AndStaysWithThem()
+    {
+        BattleTests.FullField();
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
+        var before = GroundUnitDesigner.Picture;
+        var viewer = new GroundDesignViewer();
+        GroundUnitDesigner.Picture = viewer;
+        try
+        {
+            var units = OpenUnitDesigner(screen, "tank");
+            viewer.Looks = GroundDesignViewer.Look.Cutaway;
+            var hull = Field<GroundHullEditor>(units, "_hull");
+            GroundPlacedPartView Seat(int n) => hull.Made!.Parts.Single(p => p.SlotId == "crewman." + n);
+            // By the height of the room of each.
+            string Crew() => string.Concat(hull.Made!.Parts.Where(p => p.Place.Component == "crewman").OrderBy(p => p.Place.Number).Select(p => p.SizeM[2] switch { < 1 => 'r', < 1.5 => 's', _ => 'S' }));
+            void Set(int n, CrewPosture posture)
+            {
+                hull.Pick("crewman." + n);
+                screen.Frame(3);
+                screen.Click("fitting-Posture");
+                screen.Click("option-" + (int)posture);
+            }
+            // From front to back: a pillar under a post counts to its height.
+            float Long(int n) => Around(viewer.FiguresForTest["crewman." + n]) is var (low, high) ? high.X - low.X : 0;
+            Assert.That(Crew(), Is.EqualTo("ssss"));
+            float sits = Long(1);
+            Set(3, CrewPosture.Reclining);
+            Assert.That(Crew(), Is.EqualTo("ssrs"));
+            Assert.That((Long(1), Long(2), Long(4)), Is.EqualTo((sits, sits, sits)).Within(0.001));
+            Assert.That(Long(3), Is.GreaterThan(sits + 0.5));
+
+            // Nothing else moves while the parts are to stay, and who stands up does so from the same floor.
+            screen.Click("tab-Design");
+            screen.Click("keep-places");
+            var places = hull.Made!.Parts.ToDictionary(p => p.SlotId, p => p.Place);
+            double Floor(int n) => Seat(n).Place.ZM - Seat(n).SizeM[2] / 2;
+            double floor = Floor(2);
+            Set(2, CrewPosture.Standing);
+            Assert.That(Crew(), Is.EqualTo("sSrs"));
+            Assert.That(Long(2), Is.LessThan(sits - 0.2));
+            Assert.That(Floor(2), Is.EqualTo(floor).Within(0.001));
+            Assert.That(hull.Made!.Parts.Where(p => p.Place != places[p.SlotId]).Select(p => p.SlotId), Is.EqualTo(new[] { "crewman.2" }));
+
+            // Out with the first: the others stay as they are, where they are, and a new one is as they all were.
+            places = hull.Made!.Parts.ToDictionary(p => p.SlotId, p => p.Place);
+            hull.Pick("crewman.1");
+            screen.Frame(3);
+            screen.Click("inspect-remove");
+            Assert.That(Crew(), Is.EqualTo("Srs"));
+            for (int n = 1; n <= 3; n++)
+                Assert.That(Seat(n).Place, Is.EqualTo(places["crewman." + (n + 1)] with { Number = n }));
+            screen.Click("tab-Design");
+            screen.Click("more-crewman");
+            Assert.That(Crew(), Is.EqualTo("Srss"));
+            Set(4, CrewPosture.Reclining);
+            screen.Click("tab-Design");
+            screen.Click("less-crewman");
+            screen.Click("more-crewman");
+            Assert.That(Crew(), Is.EqualTo("Srss"), "somebody new");
+
+            // Saved, opened again and copied.
+            screen.Click("keep-places");
+            screen.Click("re-auto-place");
+            typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Mixed tank");
+            screen.Frame(3);
+            screen.Click("save-bar");
+            string saved = Field<string>(units, "_saved");
+            Assert.That(saved, Is.Not.Empty, Field<GroundDesignStats>(units, "_stats").Problem);
+            OpenUnitDesigner(screen, "fighter-jet");
+            OpenUnitDesigner(screen, saved);
+            Assert.That(Crew(), Is.EqualTo("Srss"));
+            screen.Click("copy-design");
+            Assert.That(Crew(), Is.EqualTo("Srss"));
+
+            // All of them as the one that is picked, and one back to how it comes.
+            hull.Pick("crewman.2");
+            screen.Frame(3);
+            screen.Click("fitting-all-Posture");
+            Assert.That(Crew(), Is.EqualTo("rrrr"));
+            screen.Click("fitting-reset");
+            Assert.That(Crew(), Is.EqualTo("rsrr"));
+        }
+        finally
+        {
+            GroundUnitDesigner.Picture = before;
+            CloseUnitDesigner(screen);
+        }
+    }
+
+    /// <summary>A picture to look at of a tank whose crew recline, sit and stand. Run by name.</summary>
+    [Test, Explicit("Writes a picture to look at.")]
+    public void PictureOfACrewInDifferentPostures()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "per-crew-posture-previews");
+        Directory.CreateDirectory(folder);
+        BattleTests.FullField();
+        var world = new World(NewWorld(retired: false));
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1920, 1080);
+        var before = GroundUnitDesigner.Picture;
+        var viewer = new GroundDesignViewer();
+        GroundUnitDesigner.Picture = viewer;
+        try
+        {
+            var units = OpenUnitDesigner(screen, "tank");
+            var posture = GroundForcesSource.Get(screen.Client).Fittings.Single(f => f.Id == "fitting-crew").Properties.Single();
+            units.SetFitting("crewman", posture, (double)CrewPosture.Reclining, 1);
+            units.SetFitting("crewman", posture, (double)CrewPosture.Standing, 2);
+            viewer.Looks = GroundDesignViewer.Look.Cutaway;
+            screen.Frame(2);
+            Field<GroundHullEditor>(units, "_hull").Pick("crewman.2");
+            screen.Frame(3);
+            viewer.Camera.SetView(70, 14);
+            screen.Frame(2);
+            screen.Save(Path.Combine(folder, "tank-crew-mixed.png"));
+        }
+        finally
+        {
+            GroundUnitDesigner.Picture = before;
+            CloseUnitDesigner(screen);
+        }
+    }
+
     /// <summary>Pictures to look at of the crew and the benches. Run by name.</summary>
     [TestCase("tank"), TestCase("fighter,carrier"), Explicit("Writes pictures to look at.")]
     public void PicturesOfTheCrew(string only)

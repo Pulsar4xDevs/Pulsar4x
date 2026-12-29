@@ -376,8 +376,8 @@ internal sealed partial class ClashState
                     double seen = rules.SpotRangeM * flying.Max(m => f.Pieces[m].Visibility) * g.Sight * (1 - haze);
                     if (range > Math.Min(gun.AirRangeM, seen))
                         continue;
-                    int guns = g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m]));
-                    double share = fireShare * (Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1) * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
+                    double guns = Crewed(g, piece, weapon);
+                    double share = fireShare * (Suppressed(g) ? _rules.SuppressedFireShare : 1) * FireMoving(g) * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
                     double ahead = Dot(Towards(at, g.At), heading);
                     int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
                     var aimedAt = f.Pieces[flying[random.Next(flying.Count)]];
@@ -391,7 +391,7 @@ internal sealed partial class ClashState
                         continue;
                     double fast = f.Air.SpeedMs / rules.TrackingMs;
                     double chance = gun.AirHitChance > 0 ? gun.AirHitChance
-                        : HitChance(view == 2 ? aimedAt.SideM2 : aimedAt.FrontM2, gun, round, range, person: false, g.Moved, _rules) / (1 + fast * fast);
+                        : HitChance(view == 2 ? aimedAt.SideM2 : aimedAt.FrontM2, gun, round, range, person: false, FireFromAHalt(g) < 0.5, _rules) / (1 + fast * fast);
                     int hits = Binomial(rounds, Math.Min(1, chance * bandShare) * (1 - (1 - _rules.Smoke.HitShare) * haze), random.NextDouble());
                     g.Ammo[round.UniqueID] -= rounds;
                     _events.Add(new AirFired(_beat, g.Start.Id, f.Air.Id, round.UniqueID, rounds, hits, range));
@@ -534,7 +534,7 @@ internal sealed partial class ClashState
         // What has been dug hides them from the side, and not from above.
         (double Roof, double Side) AreaOf(ClashRunner.Piece piece)
         {
-            double exposure = cover * (piece.IsPerson ? (target.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(target) ? _rules.PinnedPersonExposure : 1) : 1);
+            double exposure = cover * (piece.IsPerson ? PersonExposure(target, target.Moved && target.Dash != null ? Dashing(target, piece).Share : 0) : 1);
             return (piece.TopM2 * Math.Sin(dive) * exposure, (side == 2 ? piece.SideM2 : piece.FrontM2) * Math.Cos(dive) * exposure * _rules.DugInExposure[dugIn]);
         }
         double Chance(ClashRunner.Piece piece, GroundRoundBlueprint round)

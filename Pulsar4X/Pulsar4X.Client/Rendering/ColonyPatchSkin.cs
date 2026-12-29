@@ -41,18 +41,19 @@ namespace Pulsar4X.Client.Rendering
     /// </summary>
     public sealed class ColonyPatchSkin
     {
-        /// <summary>A solid: its look, plan (middle, half sides), foot and top, sides (4: a box), how much narrower its top is, seed, and
-        /// whether it goes without trims and roof units.</summary>
-        readonly record struct Solid(ColonyLook Look, double X, double Y, double HalfX, double HalfY, double Foot, double Top, int Sides, double Taper, uint Seed, bool Bare);
+        /// <summary>A solid: its look, plan (middle, half sides), foot and top, sides (4: a box), how much narrower its top is, seed,
+        /// whether it goes without trims and roof units, and whether it is laid over the ground (each triangle a top, however it slopes).</summary>
+        readonly record struct Solid(ColonyLook Look, double X, double Y, double HalfX, double HalfY, double Foot, double Top, int Sides, double Taper, uint Seed, bool Bare, bool Draped);
 
         readonly List<Solid> _of = new();
 
-        /// <summary>Dresses every triangle added to <paramref name="b"/> since the last call as one solid.</summary>
+        /// <summary>Dresses every triangle added to <paramref name="b"/> since the last call as one solid. A <paramref name="draped"/> one
+        /// lies over the rise and fall of the ground: each of its triangles is laid out as a top seen from above.</summary>
         public void Cover(ModelMeshBuilder b, ColonyLook look, double x = 0, double y = 0, double halfX = 1, double halfY = 1, double foot = 0, double top = 0,
-            int sides = 4, double taper = 1, uint seed = 0, bool bare = false)
+            int sides = 4, double taper = 1, uint seed = 0, bool bare = false, bool draped = false)
         {
             while (_of.Count < b.TriangleCount)
-                _of.Add(new Solid(look, x, y, halfX, halfY, foot, top, sides, taper, seed, bare));
+                _of.Add(new Solid(look, x, y, halfX, halfY, foot, top, sides, taper, seed, bare, draped));
         }
 
         /// <summary>A facility zone's look by what it is called, what it holds and its shape (<see cref="ColonyZoneView"/>).</summary>
@@ -130,7 +131,7 @@ namespace Pulsar4X.Client.Rendering
             var middle = (a + b + c) / 3;
             float nx = MathF.Abs(mesh.Normals[3 * t]), ny = MathF.Abs(mesh.Normals[3 * t + 1]);
             // Its corners all as high (the sides of a low, tapering solid face up nearly as much).
-            bool top = a.Z == b.Z && a.Z == c.Z, round = s.Sides != 4, dome = IsDome(s.Look);
+            bool top = s.Draped || a.Z == b.Z && a.Z == c.Z, round = s.Sides != 4, dome = IsDome(s.Look);
             float hx = (float)s.HalfX, hy = (float)s.HalfY, high = (float)(s.Top - s.Foot);
             // A shade of its own for every solid, a touch warmer or colder.
             float shade = 1 + 0.09f * (Share(s.Seed, 1) - 0.5f), warm = 0.03f * (Share(s.Seed, 2) - 0.5f);

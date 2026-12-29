@@ -151,16 +151,41 @@ namespace Pulsar4X.Client
                     slot += 2;
                 }
             }
+            // The items of each band, in their order: a band that looked through all of them would mostly find those of others.
             bool anyOpaque = false;
-            for (int i = 0; i < count && !anyOpaque; i++)
-                anyOpaque = items[i].Opaque && items[i].Depth && items[i].RowFrom < items[i].RowTo;
+            int bands = (h + BandRows - 1) / BandRows;
+            if (_bandFrom.Length < bands + 1)
+                _bandFrom = new int[bands + 1];
+            var bandFrom = _bandFrom;
+            Array.Clear(bandFrom);
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly var it = ref items[i];
+                if (it.RowFrom >= it.RowTo)
+                    continue;
+                anyOpaque |= it.Opaque && it.Depth;
+                for (int band = it.RowFrom / BandRows; band <= (it.RowTo - 1) / BandRows; band++)
+                    bandFrom[band]++;
+            }
+            // Each to where its band ends; filled from the last item back, it comes to where the band begins.
+            for (int band = 1; band <= bands; band++)
+                bandFrom[band] += bandFrom[band - 1];
+            if (_bandItems.Length < bandFrom[bands])
+                _bandItems = new int[bandFrom[bands]];
+            var bandItems = _bandItems;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                ref readonly var it = ref items[i];
+                if (it.RowFrom < it.RowTo)
+                    for (int band = it.RowFrom / BandRows; band <= (it.RowTo - 1) / BandRows; band++)
+                        bandItems[--bandFrom[band]] = i;
+            }
             FrameStages.Add("raster.setup", stage);
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
 
             uint* pixels = _pixels;
             float* nearest = _nearest;
             var dots = _dots;
-            int bands = (h + BandRows - 1) / BandRows;
             var options = new ParallelOptions { MaxDegreeOfParallelism = threads };
             Parallel.For(0, bands, options, band =>
             {
@@ -172,20 +197,20 @@ namespace Pulsar4X.Client
                     if (anyOpaque)
                         new Span<float>(nearest + y * w, w).Clear();
                 }
+                var here = bandItems.AsSpan(bandFrom[band], bandFrom[band + 1] - bandFrom[band]);
                 if (anyOpaque)
                 {
-                    for (int i = 0; i < count; i++)
+                    foreach (int i in here)
                     {
                         ref var it = ref items[i];
-                        if (it.Opaque && it.Depth && it.RowFrom < y1 && it.RowTo > y0)
+                        if (it.Opaque && it.Depth)
                             Paint(ref it, pixels, nearest, w, Math.Max(y0, it.RowFrom), Math.Min(y1, it.RowTo), true, false);
                     }
                 }
-                for (int i = 0; i < count; i++)
+                foreach (int i in here)
                 {
                     ref var it = ref items[i];
-                    if (it.RowFrom < y1 && it.RowTo > y0)
-                        Paint(ref it, pixels, nearest, w, Math.Max(y0, it.RowFrom), Math.Min(y1, it.RowTo), false, anyOpaque);
+                    Paint(ref it, pixels, nearest, w, Math.Max(y0, it.RowFrom), Math.Min(y1, it.RowTo), false, anyOpaque);
                 }
                 foreach (var dot in dots)
                     Dot(pixels, w, y0, y1, dot.A.X - ox, dot.A.Y - oy, dot.Size, dot.Col);
@@ -197,6 +222,8 @@ namespace Pulsar4X.Client
         }
 
         int[] _slotOf = Array.Empty<int>();
+        // The items that each band of rows has in it, one band after the other, and where in that list each begins.
+        int[] _bandItems = Array.Empty<int>(), _bandFrom = Array.Empty<int>();
 
         /// <summary>Sets up the triangle (corners in canvas pixels, their depths: 0 for none) as <paramref name="it"/>.</summary>
         static void Setup(ref Item it, float ax, float ay, float bx, float by, float cx, float cy, float da, float db, float dc, uint col, int height)

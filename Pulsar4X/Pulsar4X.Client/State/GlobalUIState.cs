@@ -89,6 +89,9 @@ namespace Pulsar4X.Client
         internal void ActivateGameUI(GameActivation activation)
         {
             Rendering.MapDisplayClock.Shared.Reset();
+            // The last game's colony patches and their baked grounds (and those textures) are let go.
+            Rendering.ColonyGroundPatchCache.Shared.Clear();
+            Rendering.ColonyGroundTextures.Shared.Clear();
             SetActiveSystem(activation.SystemId);
             if (activation.CameraPositionM is { } cameraPos)
                 Camera.CenterOnPosition(cameraPos.X, cameraPos.Y, cameraPos.Z);

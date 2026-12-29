@@ -877,6 +877,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -1375,6 +1380,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -1851,6 +1861,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",

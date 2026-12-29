@@ -10,7 +10,11 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>Some of an army that goes over the ground by itself on the march (<see cref="GroundTransports.MoversOf"/>).</summary>
 /// <param name="KmPerDay">Its pace over open and level ground.</param>
 /// <param name="Pressure">On the ground, against what is usual for what it goes on (<see cref="GroundGoing.PressureOf"/>).</param>
-public readonly record struct MarchMover(GroundMobility? Mobility, double KmPerDay, double Pressure = 1);
+public readonly record struct MarchMover(GroundMobility? Mobility, double KmPerDay, double Pressure = 1)
+{
+    /// <summary>The share of that pace that it has on water; 0 for what cannot go on it.</summary>
+    public double OnWater { get; init; }
+}
 
 /// <summary>How long an army takes, from where it set out, for so many km of its route.</summary>
 public readonly record struct MarchPoint(double Km, double Days);
@@ -98,12 +102,14 @@ public sealed record MarchProfile(IReadOnlyList<MarchPoint> Points, string Slowe
                 height = ahead;
                 var kind = ground(LandRoutes.Between(from, to, (i - 0.5) / steps)).Kind;
                 // The route goes over water only where it is narrow enough for a ford or a bridge, or at a colony on the shore.
+                bool wet = kind == SurfaceKind.Ocean && movers.All(m => m.OnWater > 0);
                 if (rules.GroundSpeed.GetValueOrDefault(kind, 1) <= 0)
                     kind = SurfaceKind.Lowland;
-                double Pace(MarchMover m, double up) => m.KmPerDay * Math.Max(LeastShare, GroundGoing.Share(m.Mobility, kind, 0, up, rules, m.Pressure));
+                // Where its way ends ashore, a vessel is on a river there.
+                double Pace(MarchMover m, double up) => m.KmPerDay * (wet || m.Mobility == GroundMobility.Boat ? m.OnWater : Math.Max(LeastShare, GroundGoing.Share(m.Mobility, kind, 0, up, rules, m.Pressure)));
                 var slowest = movers.MinBy(m => Pace(m, climb));
                 double level = km / Pace(slowest, 0), days = km / Pace(slowest, climb);
-                Lose(kind == SurfaceKind.SeaIce ? "by sea ice" : "by " + kind.ToString().ToLowerInvariant(), level - km / kmPerDay);
+                Lose(wet ? "by water" : kind == SurfaceKind.SeaIce ? "by sea ice" : "by " + kind.ToString().ToLowerInvariant(), level - km / kmPerDay);
                 Lose("uphill", days - level);
                 points.Add(new(i == steps ? startKm + legKm : startKm + km * i, points[^1].Days + days));
             }

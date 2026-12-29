@@ -40,7 +40,7 @@ public class GroundPropulsionTests
     static readonly string[] _jet = { "jet-engine", "jet-exhaust" };
 
     GroundDesignBlueprint PropPlane(params (string Part, string Property, double Value)[] values)
-        => Unit("attack-jet", _jet, new[] { "combustion-engine", "propeller" }, values.Prepend(("combustion-engine", "FuelKg", 600)).Prepend(("combustion-engine", "PowerKw", 1200)).ToArray());
+        => Unit("attack-jet", _jet, new[] { "combustion-engine", "fuel-tank", "propeller" }, values.Prepend(("fuel-tank", "LengthM", 1.64)).Prepend(("combustion-engine", "PowerKw", 1200)).ToArray());
 
     FlightRating OnEarth(GroundDesignBlueprint design)
     {
@@ -64,11 +64,12 @@ public class GroundPropulsionTests
         string power = new[] { "PowerKw", "ShaftKw", "ThrustKn" }.Single(stock.TemplateValues.ContainsKey);
         var strong = With(new() { [power] = 2 * stock.TemplateValues[power] });
         Assert.That(strong.MassKg, Is.GreaterThan(stock.MassKg));
-        Assert.That(strong.FuelKgPerKm, Is.GreaterThan(1.5 * stock.FuelKgPerKm));
+        Assert.That((strong.FuelKgPerKm, strong.NeedsKw), id == "electric-drive" ? Is.EqualTo((0.0, 2 * stock.NeedsKw)) : Is.GreaterThan((1.5 * stock.FuelKgPerKm, 0.0)));
         Assert.That(strong.SizeM.Aggregate((a, b) => a * b), Is.GreaterThan(stock.SizeM.Aggregate((a, b) => a * b)));
         Assert.That(strong.TemplateValues[power], Is.EqualTo(2 * stock.TemplateValues[power]));
-        var full = With(new() { ["FuelKg"] = 2 * stock.TemplateValues["FuelKg"] });
-        Assert.That(full.FuelKg, Is.EqualTo(2 * stock.FuelKg).Within(1).Percent);
+        // That of an aircraft has its fuel in it.
+        if (stock.FuelKg > 0)
+            Assert.That(With(new() { ["FuelKg"] = 2 * stock.TemplateValues["FuelKg"] }).FuelKg, Is.EqualTo(2 * stock.FuelKg).Within(1).Percent);
     }
 
     [TestCase("fighter-jet"), TestCase("attack-jet")]
@@ -104,7 +105,7 @@ public class GroundPropulsionTests
         var turboprop = OnEarth(Unit("attack-jet", new[] { "jet-exhaust" }, new[] { "propeller" }, ("propeller", "DiameterM", 4), ("propeller", "Blades", 5)));
         Assert.That(turboprop.SpeedMs, Is.LessThan(jet.SpeedMs));
         Assert.That(turboprop.RadiusKm, Is.GreaterThan(1.3 * jet.RadiusKm));
-        OnEarth(Unit("attack-jet", _jet, new[] { "gas-turbine", "propeller", "propeller" }, ("gas-turbine", "PowerKw", 2000), ("gas-turbine", "FuelKg", 800)));
+        OnEarth(Unit("attack-jet", _jet, new[] { "gas-turbine", "fuel-tank", "propeller", "propeller" }, ("gas-turbine", "PowerKw", 2000), ("fuel-tank", "LengthM", 2.19)));
         OnEarth(Unit("attack-jet", _jet, new[] { "turboshaft-engine", "propeller" }, ("turboshaft-engine", "ShaftKw", 2500)));
     }
 
@@ -137,7 +138,7 @@ public class GroundPropulsionTests
     [TestCase("attack-jet", "", "propeller", "Its engines turn a Propeller or blow out of a Jet exhaust, and not both. Take one of the two off.")]
     [TestCase("attack-rotorcraft", "turboshaft-engine", "", "It has no engine. Add a Turboshaft engine to turn its rotor.")]
     [TestCase("attack-rotorcraft", "turboshaft-engine", "jet-engine", "The Jet engine does not turn a rotor. Put a Turboshaft engine in its place.")]
-    [TestCase("tank", "", "propeller", "The Propeller is for an aircraft with wings: tracks and wheels move a vehicle.")]
+    [TestCase("tank", "", "propeller", "The Propeller is for an aircraft with wings: tracks, wheels and legs move a vehicle.")]
     public void WhatIsMissing_IsSaidInPlainWords(string design, string without, string with, string problem)
         => Assert.That(GroundDesigner.Problem(Unit(design, without.Split(','), with.Split(',', StringSplitOptions.RemoveEmptyEntries)), 1, _data), Is.EqualTo(problem));
 

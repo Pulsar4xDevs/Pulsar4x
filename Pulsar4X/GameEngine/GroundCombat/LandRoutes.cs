@@ -11,15 +11,23 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>A place on a body's turning surface, as a colony's site is given (<see cref="ColonySites"/>).</summary>
 public readonly record struct RoutePoint(double LatitudeDeg, double LongitudeDeg);
 
+/// <summary>What an army can go over on a body's surface (<see cref="GroundTransports.GoesOver"/>).</summary>
+public enum RouteOver
+{
+    Land,
+    /// <summary>Vessels: over the sea, and up the rivers to a place near it.</summary>
+    Water,
+    /// <summary>Hovercraft and vehicles that swim.</summary>
+    LandAndWater,
+}
+
 /// <summary>
 /// Ways over land on a body's surface, as points joined by great circles: straight there when nothing is in the way, else round the seas and
-/// lava that nobody can cross (<see cref="GroundClashRulesBlueprint.GroundSpeed"/> 0). The same surface and ends give the same route.
+/// lava that nobody can cross (<see cref="GroundClashRulesBlueprint.GroundSpeed"/> 0). Armies that float go over the sea in the same way.
+/// The same surface and ends give the same route.
 /// </summary>
 public static class LandRoutes
 {
-    /// <summary>A straight stretch is looked at this often. Narrower water has a ford or a bridge.</summary>
-    const double LookEveryKm = 25;
-
     static RoutePoint PointOf(Vector3 up) => new(Math.Asin(Math.Clamp(up.Z / up.Length(), -1, 1)) * 180 / Math.PI, Math.Atan2(up.Y, up.X) * 180 / Math.PI);
     static Vector3 Up(RoutePoint p) => ColonySites.Up(p.LatitudeDeg, p.LongitudeDeg);
     static double Angle(Vector3 a, Vector3 b) => Math.Atan2(Vector3.Cross(a, b).Length(), Vector3.Dot(a, b));
@@ -76,37 +84,84 @@ public static class LandRoutes
         return rest;
     }
 
-    /// <summary>The route between two places, both of them on it, or null when no land joins them.</summary>
-    public static List<RoutePoint>? Find(BodySurface surface, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules)
-    {
-        double radius = surface.Params.RadiusM;
-        bool Land(RoutePoint p) => rules.Clash!.GroundSpeed.GetValueOrDefault(surface.Sample(p.LatitudeDeg, p.LongitudeDeg).Kind, 1) > 0;
-        // The ends themselves are where they are: a colony may stand on the shore.
-        bool Straight(RoutePoint a, RoutePoint b)
-        {
-            int steps = (int)Math.Ceiling(DistanceKm(a, b, radius) / LookEveryKm);
-            return Enumerable.Range(1, Math.Max(0, steps - 1)).All(i => Land(Between(a, b, (double)i / steps)));
-        }
-        if (Straight(from, to))
-            return new List<RoutePoint> { from, to };
+    /// <summary>The route between two places, both of them on it, or null when no land joins them, or no water for an army that needs that.</summary>
+    public static List<RoutePoint>? Find(BodySurface surface, RoutePoint from, RoutePoint to, GroundCombatRulesBlueprint rules, RouteOver over = RouteOver.Land)
+        => new RouteGrid(surface, rules).Find(from, to, over);
+}
 
-        double grid = rules.Battle!.RouteGridDeg;
-        int rows = (int)Math.Round(180 / grid), columns = (int)Math.Round(360 / grid);
-        RoutePoint Node(int n) => new(-90 + (n / columns + 0.5) * grid, -180 + (n % columns + 0.5) * grid);
-        var land = new bool?[rows * columns];
-        bool IsLand(int n) => land[n] ??= Land(Node(n));
-        IEnumerable<int> Round(int n, int reach)
-            => from down in Enumerable.Range(-reach, 2 * reach + 1)
-               from along in Enumerable.Range(-reach, 2 * reach + 1)
-               let row = n / columns + down
-               where (down != 0 || along != 0) && row >= 0 && row < rows
-               select row * columns + (n % columns + along + columns) % columns;
-        int? Nearest(RoutePoint p)
-        {
-            int own = Math.Clamp((int)((p.LatitudeDeg + 90) / grid), 0, rows - 1) * columns + ((int)Math.Floor((p.LongitudeDeg + 180) / grid) % columns + columns) % columns;
-            return Round(own, 3).Append(own).Where(IsLand).Select(n => (int?)n).MinBy(n => (DistanceKm(p, Node(n!.Value), radius), n));
-        }
-        if (Nearest(from) is not { } start || Nearest(to) is not { } goal)
+/// <summary>
+/// The grid on which ways are looked for (<see cref="GroundBattleRulesBlueprint.RouteGridDeg"/>). It keeps what it has seen of the surface, for
+/// several looks at the same one.
+/// </summary>
+internal sealed class RouteGrid
+{
+    /// <summary>A straight stretch is looked at this often. Narrower water has a ford or a bridge.</summary>
+    const double LookEveryKm = 25;
+
+    readonly BodySurface _surface;
+    readonly GroundCombatRulesBlueprint _rules;
+    readonly double _grid;
+    readonly int _rows, _columns;
+    readonly SurfaceKind?[] _kinds;
+    public double RadiusM { get; }
+
+    public RouteGrid(BodySurface surface, GroundCombatRulesBlueprint rules)
+    {
+        (_surface, _rules, _grid, RadiusM) = (surface, rules, rules.Battle!.RouteGridDeg, surface.Params.RadiusM);
+        (_rows, _columns) = ((int)Math.Round(180 / _grid), (int)Math.Round(360 / _grid));
+        _kinds = new SurfaceKind?[_rows * _columns];
+    }
+
+    public double Km(RoutePoint a, RoutePoint b) => LandRoutes.DistanceKm(a, b, RadiusM);
+    public IEnumerable<int> Nodes => Enumerable.Range(0, _kinds.Length);
+    public RoutePoint Node(int n) => new(-90 + (n / _columns + 0.5) * _grid, -180 + (n % _columns + 0.5) * _grid);
+
+    SurfaceKind KindAt(RoutePoint p) => _surface.Sample(p.LatitudeDeg, p.LongitudeDeg).Kind;
+    bool Open(SurfaceKind kind, RouteOver over) => kind == SurfaceKind.Ocean ? over != RouteOver.Land : over != RouteOver.Water && _rules.Clash!.GroundSpeed.GetValueOrDefault(kind, 1) > 0;
+    public bool Open(int n, RouteOver over) => Open(_kinds[n] ??= KindAt(Node(n)), over);
+    public bool OpenBetween(int a, int b, RouteOver over) => Open(KindAt(LandRoutes.Between(Node(a), Node(b), 0.5)), over);
+    public bool IsSea(RoutePoint p) => KindAt(p) == SurfaceKind.Ocean;
+    public bool IsLand(RoutePoint p) => Open(KindAt(p), RouteOver.Land);
+
+    // The ends themselves are where they are: a colony may stand on the shore.
+    IEnumerable<bool> Looks(RoutePoint a, RoutePoint b, RouteOver over)
+    {
+        int steps = (int)Math.Ceiling(Km(a, b) / LookEveryKm);
+        return Enumerable.Range(1, Math.Max(0, steps - 1)).Select(i => Open(KindAt(LandRoutes.Between(a, b, (double)i / steps)), over));
+    }
+    bool Straight(RoutePoint a, RoutePoint b, RouteOver over) => Looks(a, b, over).All(open => open);
+
+    /// <summary>The nodes round one, up to so many away.</summary>
+    public IEnumerable<int> Round(int n, int reach)
+        => from down in Enumerable.Range(-reach, 2 * reach + 1)
+           from along in Enumerable.Range(-reach, 2 * reach + 1)
+           let row = n / _columns + down
+           where (down != 0 || along != 0) && row >= 0 && row < _rows
+           select row * _columns + (n % _columns + along + _columns) % _columns;
+
+    /// <summary>The nodes round a place, the one whose cell it is in among them.</summary>
+    public IEnumerable<int> Near(RoutePoint p, int reach)
+    {
+        int own = Math.Clamp((int)((p.LatitudeDeg + 90) / _grid), 0, _rows - 1) * _columns + ((int)Math.Floor((p.LongitudeDeg + 180) / _grid) % _columns + _columns) % _columns;
+        return Round(own, reach).Append(own);
+    }
+
+    /// <summary>The nearest node from which a place is reached. On land none counts that has open sea in between: that is another shore.</summary>
+    public int? Nearest(RoutePoint p, RouteOver over)
+        => Near(p, 3).Where(n => Open(n, over)).OrderBy(n => (Km(p, Node(n)), n)).Where(n => over != RouteOver.Land || !HasOpenSea(p, Node(n))).Select(n => (int?)n).FirstOrDefault();
+
+    /// <summary>Two looks in a row at a straight stretch find water.</summary>
+    bool HasOpenSea(RoutePoint a, RoutePoint b)
+    {
+        var wet = Looks(a, b, RouteOver.Water).ToList();
+        return wet.Zip(wet.Skip(1), (one, next) => one && next).Any(both => both);
+    }
+
+    public List<RoutePoint>? Find(RoutePoint from, RoutePoint to, RouteOver over)
+    {
+        if (Straight(from, to, over))
+            return new List<RoutePoint> { from, to };
+        if (Nearest(from, over) is not { } start || Nearest(to, over) is not { } goal)
             return null;
 
         var cost = new Dictionary<int, double> { [start] = 0 };
@@ -120,14 +175,14 @@ public static class LandRoutes
                 continue;
             foreach (int next in Round(here, 1))
             {
-                if (done.Contains(next) || !IsLand(next) || !Land(Between(Node(here), Node(next), 0.5)))
+                if (done.Contains(next) || !Open(next, over) || !OpenBetween(here, next, over))
                     continue;
-                double there = cost[here] + DistanceKm(Node(here), Node(next), radius);
+                double there = cost[here] + Km(Node(here), Node(next));
                 if (cost.TryGetValue(next, out double known) && known <= there)
                     continue;
                 cost[next] = there;
                 cameFrom[next] = here;
-                open.Enqueue(next, (there + DistanceKm(Node(next), Node(goal), radius), next));
+                open.Enqueue(next, (there + Km(Node(next), Node(goal)), next));
             }
         }
         if (!cost.ContainsKey(goal))
@@ -142,13 +197,18 @@ public static class LandRoutes
         }
         steps.Add(from);
         steps.Reverse();
-        // Pulled straight: from each point on to the furthest one that nothing hides.
-        var route = new List<RoutePoint> { from };
+        return Pulled(steps, over);
+    }
+
+    /// <summary>A way pulled straight: from each point on to the furthest one that nothing hides.</summary>
+    public List<RoutePoint> Pulled(IReadOnlyList<RoutePoint> steps, RouteOver over)
+    {
+        var route = new List<RoutePoint> { steps[0] };
         for (int i = 0; i < steps.Count - 1;)
         {
             int furthest = i + 1;
             for (int j = steps.Count - 1; j > i + 1; j--)
-                if (Straight(steps[i], steps[j]))
+                if (Straight(steps[i], steps[j], over))
                 {
                     furthest = j;
                     break;

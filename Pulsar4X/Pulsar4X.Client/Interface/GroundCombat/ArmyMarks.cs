@@ -51,6 +51,9 @@ internal sealed class ArmyMarks
     public static string Tip(ArmyTrack track)
         => $"{track.Army.Name}\n{MissionName(track.Army.Mission)}: it {(track.Army.BattleId >= 0 ? "is " : "")}{track.Army.Doing}.\n{(track.Army.Going.Length > 0 ? track.Army.Going + "\n" : "")}{track.Army.Fit} of {track.Army.Strength} fit";
 
+    /// <summary>The name beside an icon, and how long the army or flotilla is still busy with going aboard or ashore.</summary>
+    internal static string Label(GroundArmyView army) => army.BoardingEnds == null ? army.Name : $"{army.Name} ({army.Ferry})";
+
     public void Clear()
     {
         _armies.Clear();
@@ -174,11 +177,13 @@ internal sealed class ArmyMarks
             var corner = mark.Centre + new Vector2(_half.X + BadgeRadius + 1, 0);
             if (stays)
                 Badge(dl, corner, army.Mission, alpha, false);
-            if (names)
+            // The hours that are left are worth telling also where there is no room for all names.
+            if (names || army.BoardingEnds != null)
             {
                 var text = mark.Centre + new Vector2(_half.X + (stays ? 2 * BadgeRadius + 5 : 5), -7);
-                dl.AddText(Styles.MediumFont, Kit.SmallPx, text + Vector2.One, rim, army.Name);
-                dl.AddText(Styles.MediumFont, Kit.SmallPx, text, Kit.U32(Kit.Alpha(Kit.Text, alpha)), army.Name);
+                string name = Label(army);
+                dl.AddText(Styles.MediumFont, Kit.SmallPx, text + Vector2.One, rim, name);
+                dl.AddText(Styles.MediumFont, Kit.SmallPx, text, Kit.U32(Kit.Alpha(Kit.Text, alpha)), name);
             }
             if (pointer is { } at && (Math.Abs(at.X - mark.Centre.X) < _half.X + 2 && Math.Abs(at.Y - mark.Centre.Y) < _half.Y + 2 || stays && Vector2.Distance(at, corner) < BadgeRadius + 1))
                 over = mark.Track;

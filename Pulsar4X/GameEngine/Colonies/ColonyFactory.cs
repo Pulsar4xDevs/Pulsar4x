@@ -50,6 +50,7 @@ namespace Pulsar4X.Colonies
                 UnlockAll(lockedTechs, factionInfo);
                 foreach (var id in lockedTechs)
                     factionInfo.Data.IncrementTechLevel(id);
+                GroundCombat.GroundTech.LearnAll(factionInfo.Data, game.StartingGameData);
             }
 
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
@@ -355,6 +356,7 @@ namespace Pulsar4X.Colonies
                     UnlockAll(lockedTechs, info);
                     foreach (var id in lockedTechs)
                         info.Data.IncrementTechLevel(id);
+                    GroundCombat.GroundTech.LearnAll(info.Data, game.StartingGameData);
                 }
 
                 CreateFromBlueprint(game, faction, species, system, body, colony);

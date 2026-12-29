@@ -448,11 +448,69 @@ public class FactionProfileLibraryTests
         Assert.That(trooper.Components.Select(c => components[c].Name), Is.EqualTo(new[] { components["uniform"].Name, "Own Rifle", name, name, name }));
     }
 
+    /// <summary>What is saved again under its name has one entry in the profile, and the next campaign can make it: also a design with ammunition that its weapon has no more.</summary>
+    [TestCase(false), TestCase(true)]
+    public void AnOverwrittenWeaponAndUnit_ReplaceTheirEntries_InPlaceAndInTheField(bool inTheField)
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Again", LibraryEnabled = true });
+        FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder);
+        using var server = new EngineGameServer(kit.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = kit.Faction.Id }).Session;
+        string Done(GameCommand command)
+        {
+            var result = server.SubmitCommand(session, command);
+            Assert.That(result.Accepted, Is.True, result.RejectionReason);
+            return result.CommandId!;
+        }
+        var data = kit.Game.StartingGameData;
+        string Rifle(string name, double calibre, double ap)
+            => Done(new SaveGroundKitCommand(kit.Faction.Id, new GroundKitSpec(name, "chemical-slugthrower", new Dictionary<string, double>(data.GroundKitTemplates["chemical-slugthrower"].Presets.Single(p => p.Name == "Infantry rifle").Values)
+                { ["CalibreMm"] = calibre, ["Ball"] = 1, ["Ap"] = ap })));
+        string Trooper(string name, int members, params string[] parts)
+            => Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec(name, "species-human", parts, members) { AmmoPickedFor = parts.Where(p => p.StartsWith("kit-") && !p.EndsWith("-load")).ToList() }));
+
+        string rifle = Rifle("Own Rifle", 5.5, 1);
+        string trooper = Trooper("Trooper", 6, "uniform", rifle, rifle + "-ball-load", rifle + "-ap-load"), other = Trooper("Other", 0, "uniform", rifle, rifle + "-ap-load");
+        string platoon = Done(new SaveGroundFormationCommand(kit.Faction.Id, new GroundFormationSpec("", "Platoon", new Dictionary<string, int> { [trooper] = 2 }, new Dictionary<string, int>())));
+        // Its group, as large as the player made it.
+        Done(new SaveGroundGroupCommand(kit.Faction.Id, new GroundGroupSpec(trooper, "Trooper", new Dictionary<string, int> { [trooper] = 8 })));
+        if (inTheField)
+        {
+            var colony = kit.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()).First(c => c.FactionOwnerID == kit.Faction.Id);
+            GroundArmies.Place(kit.Faction.Id, colony.Blob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity, new RoutePoint(2, 18), "Army", new Dictionary<string, int> { [trooper] = 1 }, ArmyPosture.Defend);
+        }
+
+        string again = Rifle("own rifle", 8, 0);
+        Assert.That(again == rifle, Is.EqualTo(!inTheField));
+        string next = Trooper("TROOPER", 0, "helmet", "uniform", again, again + "-ball-load");
+        Assert.That(next == trooper, Is.EqualTo(!inTheField));
+
+        var disk = FactionProfileStore.Load(_tempDir, folder)!;
+        Assert.That((disk.GroundKitDesigns.Single().Name, disk.GroundKitDesigns.Single().Values["CalibreMm"]), Is.EqualTo(("own rifle", 8.0)));
+        Assert.That(disk.GroundDesigns.Select(d => (d.Name, d.Members)), Is.EquivalentTo(new[] { ("TROOPER", 8), ("Other", 0) }));
+        Assert.That(disk.GroundGroups, Is.Empty, "it comes with the design");
+
+        var newGame = OrdnanceTestKit.Quickstart();
+        FactionProfileLibrary.AttachAndApply(newGame.Game, newGame.Faction, _tempDir, folder);
+        Assert.That(InfoOf(newGame.Faction).ProfileState!.PendingCount, Is.EqualTo(0));
+        var made = newGame.Game.StartingGameData;
+        var designs = made.GroundDesigns.Values.Where(d => d.OwnerFactionId == newGame.Faction.Id).ToDictionary(d => d.Name);
+        Assert.That(designs.Keys, Is.EquivalentTo(new[] { "TROOPER", "Other" }));
+        Assert.That(designs["TROOPER"].Components, Does.Contain("helmet"));
+        Assert.That(designs["Other"].Components.Count(c => c.EndsWith("-ball-load")), Is.EqualTo(1), "the standard load");
+        var group = made.GroundGroups.Values.Single(g => g.OwnerFactionId == newGame.Faction.Id);
+        Assert.That((group.Name, group.Members.Values.Single()), Is.EqualTo(("TROOPER", 8)));
+        Assert.That(made.GroundFormations.Values.Single(f => f.Name == "Platoon").Groups, Is.EquivalentTo(new Dictionary<string, int> { [group.UniqueID] = 2 }));
+        Assert.That(data.GroundFormations[platoon].Groups.Keys, Is.EqualTo(new[] { trooper }));
+    }
+
     /// <summary>A vehicle with a custom hull round an engine of one's own: the engine has another id in the next campaign, and stands in the same place.</summary>
     [Test]
     public void ACustomHullRoundPartsOfOnesOwn_IsInTheNextCampaignToo()
     {
         var kit = OrdnanceTestKit.Quickstart();
+        GroundCombat.RetiredRoster.TeachAll(kit.Game);
         string folder = FactionProfileStore.CreateNew(_tempDir, new FactionProfileData { Name = "Hulls", LibraryEnabled = true });
         FactionProfileLibrary.AttachAndApply(kit.Game, kit.Faction, _tempDir, folder);
         using var server = new EngineGameServer(kit.Game);
@@ -465,12 +523,13 @@ public class FactionProfileLibraryTests
         }
         var data = kit.Game.StartingGameData;
         string engine = Done(new SaveGroundKitCommand(kit.Faction.Id, new GroundKitSpec("Own Engine", "electric-drive", new Dictionary<string, double> { ["PowerKw"] = 400 })));
-        string tank = Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Hull", "", new[] { "crewman", "crewman", engine, "tank-track", "tank-track", "tank-gun-75mm" }, 1)
+        string tank = Done(new SaveGroundDesignCommand(kit.Faction.Id, new GroundDesignSpec("Own Hull", "", new[] { "crewman", "crewman", engine, "power-supply", "fuel-tank", "tank-track", "tank-track", "tank-gun-75mm" }, 1)
         {
             CustomHull = new() { FrontMm = 77, Places = new[] { new GroundPartPlace(engine, 1, -3, 0, 0.8) } },
         }));
 
         var next = OrdnanceTestKit.Quickstart();
+        GroundCombat.RetiredRoster.TeachAll(next.Game);
         FactionProfileLibrary.AttachAndApply(next.Game, next.Faction, _tempDir, folder);
         var again = next.Game.StartingGameData.GroundDesigns.Values.Single(d => d.Name == "Own Hull");
         var (was, now) = (data.GroundDesigns[tank].CustomHull!, again.CustomHull!);
@@ -506,9 +565,9 @@ public class FactionProfileLibraryTests
         string unit = Done(new SaveGroundDesignCommand(faction.Id, new GroundDesignSpec("Loose Trooper", "species-human", new[] { "helmet", "uniform", rifle }, 4)));
         Assert.That((Disk().ComponentDesigns.Count, Disk().GroundKitDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((1, 1, 1)));
 
-        // The rifle's entry stays while the trooper's needs it.
+        // The rifle's entry goes, and the trooper's that was made with it stays.
         Done(new DeleteGroundKitDesignCommand(faction.Id, rifle));
-        Assert.That(Disk().GroundKitDesigns.Single().Name, Is.EqualTo("Loose Rifle"));
+        Assert.That((Disk().GroundKitDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((0, 1)));
         Done(new DeleteGroundDesignCommand(faction.Id, unit));
         Done(new DeleteComponentDesignCommand(faction.Id, part.UniqueID));
         Assert.That((Disk().ComponentDesigns.Count, Disk().GroundDesigns.Count), Is.EqualTo((0, 0)));

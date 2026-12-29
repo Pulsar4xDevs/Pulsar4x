@@ -18,6 +18,7 @@ internal static class GroundSymbols
     public static string KindName(GroundUnitKind kind) => kind switch
     {
         GroundUnitKind.Infantry => "infantry",
+        GroundUnitKind.PowerArmour => "power armour",
         GroundUnitKind.Armour => "armour",
         GroundUnitKind.AntiTank => "anti-tank",
         GroundUnitKind.Artillery => "artillery",
@@ -27,22 +28,48 @@ internal static class GroundSymbols
         _ => "supply",
     };
 
+    /// <summary>With what it is on water, which says more of a vessel or a hovercraft than its guns do.</summary>
+    public static string KindName(GroundGroupView group) => group.Afloat switch { GroundAfloat.Vessel => "vessels", GroundAfloat.Hovercraft => "hovercraft", GroundAfloat.Swims => KindName(group.Kind) + " that swim", _ => KindName(group.Kind) };
+
     public static string RoleName(GroundAirRole role) => role switch { GroundAirRole.Fighter => "fighters", GroundAirRole.Recon => "scouts", _ => "ground attack" };
 
     public static string BandName(GroundAirBand band) => band switch { GroundAirBand.Low => "low", GroundAirBand.Medium => "at medium height", _ => "high" };
 
-    public static void Draw(ImDrawListPtr dl, Vector2 c, GroundUnitKind kind, Vector4 colour, float alpha, float scale = 1)
+    /// <param name="afloat">A vessel has an anchor in place of the mark of its kind, and what goes over land and water waves under that.</param>
+    public static void Draw(ImDrawListPtr dl, Vector2 c, GroundUnitKind kind, Vector4 colour, float alpha, float scale = 1, GroundAfloat afloat = GroundAfloat.No)
     {
         var half = Half * scale;
         Vector2 min = c - half, max = c + half;
         uint line = Kit.U32(Kit.Alpha(colour, alpha));
         dl.AddRectFilled(min, max, Kit.U32(new Vector4(colour.X * 0.22f, colour.Y * 0.22f, colour.Z * 0.22f, 0.85f * alpha)));
         dl.AddRect(min, max, line, 0, ImDrawFlags.None, 1.8f * scale);
+        if (afloat == GroundAfloat.Vessel)
+        {
+            Vector2 At(float x, float y) => c + half.Y * new Vector2(x, y);
+            dl.AddCircle(At(0, -0.58f), 0.17f * half.Y, line, 10, 1.4f * scale);
+            dl.AddLine(At(0, -0.4f), At(0, 0.72f), line, 1.7f * scale);
+            dl.AddLine(At(-0.38f, -0.2f), At(0.38f, -0.2f), line, 1.5f * scale);
+            dl.AddBezierQuadratic(At(-0.72f, 0.18f), At(-0.6f, 0.76f), At(0, 0.74f), line, 1.7f * scale, 10);
+            dl.AddBezierQuadratic(At(0.72f, 0.18f), At(0.6f, 0.76f), At(0, 0.74f), line, 1.7f * scale, 10);
+            return;
+        }
+        if (afloat != GroundAfloat.No)
+            for (int i = 0; i < 4; i++)
+            {
+                float each = (max.X - min.X) / 4, x = min.X + i * each, y = max.Y + 3 * scale;
+                dl.AddBezierQuadratic(new(x, y), new(x + each / 2, y + (i % 2 == 0 ? 4 : -4) * scale), new(x + each, y), line, 1.4f * scale, 8);
+            }
         switch (kind)
         {
             case GroundUnitKind.Infantry:
                 dl.AddLine(min, max, line, 1.5f * scale);
                 dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.5f * scale);
+                break;
+            // The cross of infantry, in a suit.
+            case GroundUnitKind.PowerArmour:
+                dl.AddLine(min, max, line, 1.5f * scale);
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.5f * scale);
+                dl.AddRect(c - 0.5f * half, c + 0.5f * half, line, 0, ImDrawFlags.None, 1.8f * scale);
                 break;
             case GroundUnitKind.Armour:
                 dl.AddEllipse(c, half * new Vector2(0.62f, 0.5f), line, 0, 24, 1.8f * scale);

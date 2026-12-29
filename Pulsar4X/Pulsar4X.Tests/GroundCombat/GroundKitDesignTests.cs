@@ -40,6 +40,7 @@ public class GroundKitDesignTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
         _blue = FactionFactory.CreateBasicFaction(created.game, "Blue", "BLU", 0).Id;
+        RetiredRoster.TeachAll(created.game);
         _start = Save(created.game);
     }
 
@@ -301,7 +302,7 @@ public class GroundKitDesignTests
             ["beam cannon"] = Saved(new SaveGroundKitCommand(_red, Preset(Laser, "Laser cannon", "Sunbeam"))),
             ["railgun"] = Saved(new SaveGroundKitCommand(_red, Preset(Railgun, "Tank railgun", "Bolt"))),
         };
-        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle)).RejectionReason, Does.Contain("already"));
+        Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle)).CommandId, Is.EqualTo(guns["rifle"]), "overwritten");
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle with { Name = " " })).RejectionReason, Does.Contain("name"));
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, rifle with { Name = "Other", Template = "none" })).Accepted, Is.False);
         Assert.That(server.SubmitCommand(red, new SaveGroundKitCommand(_red, Preset(Slugthrower, "Infantry rifle", "Other", ("Sabot", 1)))).RejectionReason, Does.Contain("Sabot"));

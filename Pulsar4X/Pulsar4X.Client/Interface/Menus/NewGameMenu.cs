@@ -566,11 +566,6 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         }
     }
 
-    /// <summary>
-    /// Creates a new game with default settings, bypassing the wizard, under the loading screen. <paramref name="onShown"/>
-    /// runs once the game is up; <paramref name="onFailed"/> gets a player-facing line when it cannot start.
-    /// </summary>
-    /// <param name="scenarioId">The scenario to start, or null for the default one.</param>
     private void EnsureProfilesLoaded()
     {
         if (_profilesLoaded)
@@ -677,18 +672,22 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         }
     }
 
-    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null, string? scenarioId = null,
+    /// <summary>
+    /// Creates a new game with default settings, bypassing the wizard, under the loading screen. <paramref name="onShown"/>
+    /// runs once the game is up; <paramref name="onFailed"/> gets a player-facing line when it cannot start.
+    /// </summary>
+    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null,
         string? explicitProfileFolder = null, bool useExplicitProfile = false)
     {
         string root = FactionProfileModal.GetProfilesRootPath();
         var profiles = FactionProfileStore.ListProfiles(root);
-        if (profiles.Count == 0 && scenarioId == null && !useExplicitProfile)
+        if (profiles.Count == 0 && !useExplicitProfile)
         {
             FactionProfileModal.GetInstance().OpenForFirstRunQuickstart(
                 "Terran Corporation",
                 "TC",
-                onCreated: (folder, created) => LaunchQuickstart(onShown, onFailed, scenarioId, folder, created.LibraryEnabled),
-                onSkipped: () => LaunchQuickstart(onShown, onFailed, scenarioId, null, null));
+                onCreated: (folder, created) => LaunchQuickstart(onShown, onFailed, folder, created.LibraryEnabled),
+                onSkipped: () => LaunchQuickstart(onShown, onFailed, null, null));
             return;
         }
 
@@ -729,10 +728,10 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             libraryEnabled = profiles[0].LibraryEnabled;
         }
 
-        LaunchQuickstart(onShown, onFailed, scenarioId, profileFolder, libraryEnabled);
+        LaunchQuickstart(onShown, onFailed, profileFolder, libraryEnabled);
     }
 
-    private static void LaunchQuickstart(Action? onShown, Action<string>? onFailed, string? scenarioId, string? profileFolder, bool? profileLibraryEnabled)
+    private static void LaunchQuickstart(Action? onShown, Action<string>? onFailed, string? profileFolder, bool? profileLibraryEnabled)
     {
         var lifecycle = _uiState.Lifecycle;
         if (lifecycle == null)
@@ -740,20 +739,17 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
             onFailed?.Invoke("Quickstart: could not create the game.");
             return;
         }
-        if (scenarioId == null)
+        try
         {
-            try
-            {
-                FactionProfileStore.SetLastPlayedProfileFolder(FactionProfileModal.GetProfilesRootPath(), profileFolder);
-            }
-            catch { }
+            FactionProfileStore.SetLastPlayedProfileFolder(FactionProfileModal.GetProfilesRootPath(), profileFolder);
         }
+        catch { }
         // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
         int seed = _uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
         var galaxy = screen?._galaxy.Clone();
         int? galaxySize = screen != null && screen._galaxySize > 0 ? screen._galaxySize : null;
-        LoadingScreen.Start("Quickstart", $"{(scenarioId == null ? "Default start" : "Test start")}  ·  seed {seed}",
-            () => lifecycle.PrepareQuickstart(seed, galaxy, galaxySize, scenarioId, profileFolder, profileLibraryEnabled),
+        LoadingScreen.Start("Quickstart", $"Default start  ·  seed {seed}",
+            () => lifecycle.PrepareQuickstart(seed, galaxy, galaxySize, profileFolder, profileLibraryEnabled),
             onShown, onFailed, "Quickstart: could not create the game.");
     }
 }

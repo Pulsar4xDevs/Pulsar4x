@@ -69,7 +69,7 @@ public class LaserSmokeTests
     [Test]
     public void OnTheField_SmokeStopsLasers_NotRifles_AndNoneHangsWithoutAir()
     {
-        var field = new ClashTestField();
+        var field = new ClashTestField().InWholeBeats();
         field.Rules.Beats = 12;
         // Only what smoke does to the light: here it neither hides anybody nor spoils the aim (SmokeSpottingTests).
         field.Rules.Smoke.BlocksSightAt = 0;

@@ -159,7 +159,7 @@ public class GroundTrainingAndUpkeepTests
         Assert.That(prec0 - StockKg("precision-assembly"), Is.EqualTo(0).Within(0.1));
         Assert.That(fuel0 - StockKg("hydrocarbons"), Is.EqualTo(0).Within(0.1));
 
-        // On campaign (marching): also draws iron, precision-assembly, and vehicle fuel
+        // On campaign (marching): also draws iron and precision-assembly. Its fuel is in its tanks.
         var earthBlocs = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID != player.Id && c.Need<ColonyInfoDB>().PlanetEntity == earth.Need<ColonyInfoDB>().PlanetEntity)
             .ToList();
@@ -170,7 +170,7 @@ public class GroundTrainingAndUpkeepTests
         GroundArmyUpkeep.ConsumeSupplies(earth, 1, now);
         Assert.That(iron1 - StockKg("iron"), Is.GreaterThanOrEqualTo(112 * 1.0 - 1));
         Assert.That(prec1 - StockKg("precision-assembly"), Is.GreaterThan(0));
-        Assert.That(fuel1 - StockKg("hydrocarbons"), Is.GreaterThanOrEqualTo(3 * 50.0 - 1));
+        Assert.That(fuel1 - StockKg("hydrocarbons"), Is.EqualTo(0).Within(0.1));
     }
 
     [Test]

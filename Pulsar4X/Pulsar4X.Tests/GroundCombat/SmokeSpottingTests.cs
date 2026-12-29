@@ -44,6 +44,7 @@ public class SmokeSpottingTests
     /// <summary>Smoke all over the field, as much in each beat as is asked for and gone in the next.</summary>
     static ClashSetup Under(ClashTestField field, ClashSetup setup, Func<int, double> smoke)
     {
+        field.InWholeBeats();
         field.Rules.Smoke.KeptPerBeat = 0;
         field.Rules.Smoke.PerCubeRootKg = 1;
         field.Rules.Smoke.RadiusMPerCubeRootKg = 1e5;
@@ -147,7 +148,7 @@ public class SmokeSpottingTests
             var other = new ClashTestField(coarse: true);
             GiveThermalSights(other, "rifle-soldier");
             other.Data.GroundRounds[SmokeShell].BlocksThermal = blocksThermal;
-            return (backwards ? other.NewRunner(backwards: true) : other.Runner).Run(Setup(4, new[] { Group(other, 1, "rifle-section", 2700), Group(other, 2, "smoke-howitzer-battery", 700), Group(other, 3, "forward-observer-team", 2500) },
+            return (backwards ? other.NewRunner(backwards: true) : other.Runner).Run(Setup(1, new[] { Group(other, 1, "rifle-section", 2700), Group(other, 2, "smoke-howitzer-battery", 700), Group(other, 3, "forward-observer-team", 2500) },
                 new[] { Unarmed(Group(other, 101, "laser-section", 3200)) }));
         }
         ClashReport ordinary = Shelled(false), multispectral = Shelled(true);

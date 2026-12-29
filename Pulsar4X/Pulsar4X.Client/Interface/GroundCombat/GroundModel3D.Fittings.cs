@@ -201,47 +201,10 @@ internal sealed partial class GroundModel3D
 
     // ----- what holds an aircraft up -----
 
-    /// <summary>A wing that gets narrower and thinner to its tip, with its flaps.</summary>
-    /// <param name="left">0 for one that goes across the aircraft.</param>
-    public static GroundModel3D MakeWing(Vector3 size, int left)
-    {
-        var model = Fitting(size.Z);
-        // The section, from the rear edge over the top to the front edge and back below.
-        Vector2[] section = { new(-1, 0.05f), new(-0.5f, 0.45f), new(0.1f, 0.9f), new(0.55f, 1), new(0.88f, 0.6f), new(1, 0), new(0.85f, -0.5f), new(0.3f, -0.7f), new(-0.5f, -0.35f), new(-1, -0.05f) };
-        const int stretches = 6;
-        Vector3 At(int i, float out_)
-        {
-            var (x, z) = (section[i % section.Length].X, section[i % section.Length].Y);
-            float chord = 1 - 0.4f * out_;
-            // Swept back: the front edge more than the rear one.
-            return new Vector3((x * chord - 0.35f * out_) * size.X / 2, 0, z * (1 - 0.45f * out_) * size.Z / 2);
-        }
-        foreach (int side in left == 0 ? new[] { -1, 1 } : new[] { left })
-        {
-            Vector3 P(int i, float out_) => At(i, out_) with { Y = left == 0 ? side * out_ * size.Y / 2 : side * (out_ - 0.5f) * size.Y };
-            for (int k = 0; k < stretches; k++)
-            {
-                float from = (float)k / stretches, to = (k + 1f) / stretches;
-                for (int i = 0; i < section.Length; i++)
-                {
-                    var middle = (section[i] + section[(i + 1) % section.Length]) / 2;
-                    model.Facing(P(i, from), P(i + 1, from), P(i + 1, to), P(i, to), new Vector3(middle.X, 0, 3 * middle.Y), i is 0 or 8 && k is > 0 and < 5 ? GroundPaint.SideDark : GroundPaint.Side);
-                }
-                // The seam of its plates over a rib.
-                if (k > 0)
-                    for (int i = 0; i < 4; i++)
-                        model.Pole(P(i, from) + new Vector3(0, 0, 0.002f), P(i + 1, from) + new Vector3(0, 0, 0.002f), 0.006f, GroundPaint.Dark);
-            }
-            foreach (float end in left == 0 ? new[] { 1f } : new[] { 0f, 1f })
-                for (int i = 0; i < 4; i++)
-                    model.Facing(P(i, end), P(i + 1, end), P(8 - i, end), P(9 - i, end), (end == 0 ? -side : side) * Vector3.UnitY, GroundPaint.SideDark);
-        }
-        return model;
-    }
-
     /// <summary>A gearbox with a mast, and the rotor on top of it.</summary>
     /// <param name="hub">The height of the blades over the middle of the gearbox.</param>
-    public static GroundModel3D MakeRotor(Vector3 size, float bladeM, int blades, float hub)
+    /// <param name="reverse">It turns the other way, against the one beside it.</param>
+    public static GroundModel3D MakeRotor(Vector3 size, float bladeM, int blades, float hub, bool reverse = false)
     {
         var half = size / 2;
         // The lid of its housing, which the damage engine has a blade on instead.
@@ -255,8 +218,9 @@ internal sealed partial class GroundModel3D
         for (int i = 0; i < blades; i++)
         {
             // Not straight ahead, where the gun is.
-            var (sin, cos) = MathF.SinCos(i * MathF.Tau / blades + 0.3f);
-            Vector3 way = new(cos, sin, 0), across = new(-sin, cos, 0);
+            int turn = reverse ? -1 : 1;
+            var (sin, cos) = MathF.SinCos(turn * (i * MathF.Tau / blades + 0.3f));
+            Vector3 way = new(cos, sin, 0), across = turn * new Vector3(-sin, cos, 0);
             Vector3 P(float out_, float to, float up) => way * out_ * bladeM + across * to * chord + new Vector3(0, 0, hub + 0.02f * out_ * out_ * bladeM + up * thin);
             model.Bar(P(0.03f, 0, 0), P(0.13f, 0, 0), 0.4f * chord, GroundPaint.Metal);
             // The front edge is thicker, and the tip is light.
