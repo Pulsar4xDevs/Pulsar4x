@@ -108,6 +108,13 @@ public sealed class EntitySnapshot
     }
 
     public bool HasView<T>() where T : class, IComponentView => GetView<T>() != null;
+
+    /// <summary>The same with this in the place of the view of its type.</summary>
+    public EntitySnapshot With(IComponentView view) => new()
+    {
+        Id = Id, FactionId = FactionId, Relation = Relation, Kind = Kind,
+        Views = Views.Select(v => v.GetType() == view.GetType() ? view : v).ToArray(),
+    };
 }
 
 /// <summary>Minimal identity of a star system for lists/maps (cheap to enumerate).</summary>

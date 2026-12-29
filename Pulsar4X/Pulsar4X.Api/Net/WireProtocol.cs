@@ -27,6 +27,7 @@ public static class WireOp
     public const string ShipModel = "shipModel";
     public const string GoodInfo = "goodInfo";
     public const string GroundForces = "groundForces";
+    public const string PreviewMarch = "previewMarch";
     public const string PreviewGroundDesign = "previewGroundDesign";
     public const string PreviewGroundKit = "previewGroundKit";
     public const string GroundClash = "groundClash";
@@ -60,6 +61,7 @@ public sealed record ShipBody(int ShipId);
 public sealed record TransferBody(string SystemId, int? OriginBodyId);
 public sealed record SystemBody(string SystemId);
 public sealed record GoodInfoBody(string GoodId, int? PlaceId);
+public sealed record PreviewMarchBody(int ArmyId, int ColonyId);
 public sealed record GroundDesignBody(GroundDesignSpec Design);
 public sealed record GroundKitBody(GroundKitSpec Kit);
 public sealed record GroundClashBody(int BattleId, int Clash);

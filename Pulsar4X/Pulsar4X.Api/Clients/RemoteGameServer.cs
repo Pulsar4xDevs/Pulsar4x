@@ -151,6 +151,9 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
     public GroundForcesView GetGroundForces(PlayerSession session)
         => Reply<GroundForcesView>(Request(WireOp.GroundForces, null)) ?? GroundForcesView.None("No reply from server.");
 
+    public GroundMarchForecast PreviewMarch(PlayerSession session, int armyId, int colonyId)
+        => Reply<GroundMarchForecast>(Request(WireOp.PreviewMarch, new PreviewMarchBody(armyId, colonyId))) ?? new GroundMarchForecast { Refusal = "No reply from server." };
+
     public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design)
         => Reply<GroundDesignStats>(Request(WireOp.PreviewGroundDesign, new GroundDesignBody(design))) ?? GroundDesignStats.None("No reply from server.");
 
@@ -219,6 +222,26 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
         return tcs.Task.Result;
     }
 
+    // The grounds of colony sites by their key: the server sends each once on a connection, and after that only its key.
+    private readonly ConcurrentDictionary<string, GroundMapView> _grounds = new();
+
+    private GameEventEnvelope WithGrounds(GameEventEnvelope e) => e with
+    {
+        Entity = e.Entity is { } entity ? WithGround(entity) : null,
+        System = e.System is { } s
+            ? new SystemSnapshot { SystemId = s.SystemId, Name = s.Name, DateTime = s.DateTime, Entities = s.Entities.Select(WithGround).ToList() }
+            : null,
+    };
+
+    private EntitySnapshot WithGround(EntitySnapshot entity)
+    {
+        if (entity.GetView<ColonyGroundView>() is not { } ground) return entity;
+        if (ground.Map.Columns > 0) _grounds[ground.Key] = ground.Map;
+        // Its key can overtake the ground itself, which is then with the next event: until then the colony has none.
+        return _grounds.TryGetValue(ground.Key, out var map) ? entity.With(ground with { Map = map })
+            : new EntitySnapshot { Id = entity.Id, FactionId = entity.FactionId, Relation = entity.Relation, Kind = entity.Kind, Views = entity.Views.Where(v => v is not ColonyGroundView).ToArray() };
+    }
+
     private async Task ReadLoop(NetworkStream stream, CancellationToken ct)
     {
         LastReadError = null;
@@ -243,7 +266,7 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
                         System.Diagnostics.Trace.TraceError("RemoteGameServer: " + LastReadError);
                         continue;
                     }
-                    if (env != null) _handler?.Invoke(env);
+                    if (env != null) _handler?.Invoke(WithGrounds(env));
                 }
                 else if (frame.Op == WireOp.Response && _pending.TryRemove(frame.Id, out var tcs))
                     tcs.TrySetResult(frame.Body);

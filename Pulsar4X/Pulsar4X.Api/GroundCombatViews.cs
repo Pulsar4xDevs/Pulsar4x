@@ -705,7 +705,7 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
     IReadOnlyList<IReadOnlyList<GroundGroupFrame>> Frames, IReadOnlyList<GroundFireView> Fire, IReadOnlyList<GroundStrikeView> Strikes, IReadOnlyList<GroundLogLine> Log, string Reason)
 {
     public static GroundClashView None(int battleId, int clash, string reason) => new(battleId, clash, default, 0, Array.Empty<string>(), false,
-        new GroundMapView(0, 0, 0, Array.Empty<float>(), Array.Empty<float>(), Array.Empty<Surfaces.SurfaceKind>(), Array.Empty<float>(), Array.Empty<int>(), Array.Empty<int>()), 0, 0, 0, 0, 0, 0,
+        GroundMapView.Empty, 0, 0, 0, 0, 0, 0,
         Array.Empty<GroundGroupView>(), Array.Empty<IReadOnlyList<GroundGroupFrame>>(), Array.Empty<GroundFireView>(), Array.Empty<GroundStrikeView>(), Array.Empty<GroundLogLine>(), reason);
 
     /// <summary>How many beats it has.</summary>
@@ -810,6 +810,9 @@ public enum GroundWay : byte
 /// <param name="Trench">The deepest level dug there, 0..3.</param>
 public sealed record GroundMapView(int Columns, int Rows, double CellM, float[] HeightM, float[] Cover, Surfaces.SurfaceKind[] Ground, float[] Trench, int[] Wrecks, int[] Craters)
 {
+    /// <summary>No ground. Over TCP it stands for the ground of a <see cref="ColonyGroundView"/> that this connection was sent already.</summary>
+    public static readonly GroundMapView Empty = new(0, 0, 0, Array.Empty<float>(), Array.Empty<float>(), Array.Empty<Surfaces.SurfaceKind>(), Array.Empty<float>(), Array.Empty<int>(), Array.Empty<int>());
+
     /// <summary>Roads and crossings by cell; empty when there are none.</summary>
     public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
     /// <summary>How deep the water is by cell, 0 on land; empty in battles from before it was known.</summary>

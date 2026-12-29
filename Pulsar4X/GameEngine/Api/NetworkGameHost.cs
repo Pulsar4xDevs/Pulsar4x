@@ -143,6 +143,26 @@ namespace Pulsar4X.Engine.Api
             public Task<WireFrame?> ReadAsync(int maxBytes, CancellationToken ct) => WireFraming.ReadAsync(_stream, maxBytes, ct);
             public Task WriteAsync(WireFrame frame, CancellationToken ct) => WireFraming.WriteAsync(_stream, frame, ct);
 
+            // The grounds (ColonyGroundView.Key) that this client has. One is some hundred kilobytes and never changes, and its colony is
+            // pushed again on every clock advance: it goes once, and after that by its key alone (RemoteGameServer puts it back).
+            private readonly HashSet<string> _groundsSent = new();
+
+            public GameEventEnvelope? Trim(GameEventEnvelope e) => e with
+            {
+                Entity = e.Entity is { } entity ? WithGroundOnce(entity) : null,
+                System = e.System is { } s
+                    ? new SystemSnapshot { SystemId = s.SystemId, Name = s.Name, DateTime = s.DateTime, Entities = s.Entities.Select(WithGroundOnce).ToList() }
+                    : null,
+            };
+
+            private EntitySnapshot WithGroundOnce(EntitySnapshot entity)
+            {
+                if (entity.GetView<ColonyGroundView>() is not { } ground) return entity;
+                lock (_groundsSent)
+                    if (_groundsSent.Add(ground.Key)) return entity;
+                return entity.With(ground with { Map = GroundMapView.Empty });
+            }
+
             public void Dispose()
             {
                 try { _stream.Dispose(); } catch { }
@@ -407,6 +427,10 @@ namespace Pulsar4X.Engine.Api
                         break;
                     case WireOp.GroundForces:
                         Respond(f.Id, server.GetGroundForces(_session));
+                        break;
+                    case WireOp.PreviewMarch:
+                        if (Body<PreviewMarchBody>(f) is { } march)
+                            Respond(f.Id, server.PreviewMarch(_session, march.ArmyId, march.ColonyId));
                         break;
                     case WireOp.PreviewGroundDesign:
                         if (Body<GroundDesignBody>(f) is { } gd)

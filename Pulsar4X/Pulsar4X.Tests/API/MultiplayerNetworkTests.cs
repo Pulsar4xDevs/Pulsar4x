@@ -110,6 +110,41 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public async Task TheGroundOfAColony_IsSentOnce_AndStaysWithIt()
+        {
+            // The ground of its site is large, and the colony is pushed again whenever something about it changes.
+            var a = await Join(_human);
+            ColonyGroundView? Ground() => a.Galaxy.GetSystem(_game.Systems[0].ID)?.GetEntity(_colony.Id)?.GetView<ColonyGroundView>();
+            Pump(a, () => Ground() != null);
+            var map = Ground()!.Map;
+            Assert.That(map.HeightM, Has.Length.EqualTo(map.Columns * map.Rows).And.Length.GreaterThan(0));
+
+            Assert.That((await a.SubmitCommandAsync(new RenameCommand(_colony.Id, "Renamed"))).Accepted, Is.True);
+            Pump(a, () => a.Galaxy.GetSystem(_game.Systems[0].ID)!.GetEntity(_colony.Id)!.GetView<NameView>()!.Name == "Renamed");
+            Assert.That(Ground()?.Map, Is.SameAs(map), "put back from what it had, not sent again");
+
+            var again = await Join(_human);
+            Pump(again, () => again.Galaxy.GetSystem(_game.Systems[0].ID)?.GetEntity(_colony.Id)?.GetView<ColonyGroundView>()?.Map.Columns == map.Columns);
+            await again.DisconnectAsync();
+        }
+
+        [Test]
+        public async Task PreviewMarch_OverTheWire_AnswersOnlyForOnesOwnArmies()
+        {
+            var site = Pulsar4X.GroundCombat.GroundArmies.SiteOf(_colony)!.Value;
+            var army = Pulsar4X.GroundCombat.GroundArmies.Place(_human, _planet, site, "First", new System.Collections.Generic.Dictionary<string, int> { ["rifle-section"] = 1 }, Pulsar4X.GroundCombat.ArmyPosture.Defend);
+            var a = await Join(_human);
+            var b = await Join(_grey);
+
+            var march = a.PreviewMarch(army.Id, _colony.Id);
+            Assert.That(march, Is.EqualTo(_server.PreviewMarch(a.Session, army.Id, _colony.Id)));
+            Assert.That((march.Refusal, march.Goal, march.There), Is.EqualTo(("", "Serial Peacemaker", true)));
+            Assert.That(b.PreviewMarch(army.Id, _colony.Id).Refusal, Is.Not.Empty);
+            await a.DisconnectAsync();
+            await b.DisconnectAsync();
+        }
+
+        [Test]
         public async Task TwoClients_EachGetOnlyTheirOwnFactionState()
         {
             var a = await Join(_human);

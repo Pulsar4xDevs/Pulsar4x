@@ -34,6 +34,7 @@ public sealed class MultiplayerAdapter : IGameClient
     public ProfitHintsView GetProfitHints(int colonyId) => _inner.GetProfitHints(colonyId);
     public GoodInfoView? GetGoodInfo(string goodId, int? placeId) => _inner.GetGoodInfo(goodId, placeId);
     public GroundForcesView GetGroundForces() => _inner.GetGroundForces();
+    public GroundMarchForecast PreviewMarch(int armyId, int colonyId) => _inner.PreviewMarch(armyId, colonyId);
     public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => _inner.PreviewGroundDesign(design);
     public GroundKitStats PreviewGroundKit(GroundKitSpec kit) => _inner.PreviewGroundKit(kit);
     public GroundClashView GetGroundClash(int battleId, int clash) => _inner.GetGroundClash(battleId, clash);
