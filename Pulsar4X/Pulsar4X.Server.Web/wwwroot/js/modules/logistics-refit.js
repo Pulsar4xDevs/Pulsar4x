@@ -199,8 +199,10 @@ function refitSection(galaxy, state, redraw) {
       h('label', null, 'Target class ', pick('target', 'Target class', target?.Name, items.map(c => h('option', { value: c.Name }, c.Name)))))];
   if (!current || !target) return [...head, h('p', { class: 'empty' }, 'This shipyard can build no class yet.')];
 
+  // What the yard does for this class today. Its practice is told apart: the estimate counts it for the practised class alone.
+  const efficiency = Number(target.Efficiency ?? 1) / (target.Name === yard.line.RepeatItemName ? 1 + (Number(yard.line.RepeatBonus) || 0) : 1);
   const request = {
-    Yard: { Name: yard.line.Name, RatePerDay: Number(target.LinePointsPerDay) * Number(target.PointFactor ?? 1) || Number(yard.line.CurrentRatePerDay) || 0,
+    Yard: { Name: yard.line.Name, RatePerDay: Number(target.LinePointsPerDay) * efficiency || Number(yard.line.CurrentRatePerDay) || 0,
       SlipSizeT: Number(yard.line.SlipSize) || 0, RepeatItemName: yard.line.RepeatItemName ?? '', RepeatBonus: Number(yard.line.RepeatBonus) || 0 },
     Current: classInput(current), Target: classInput(target),
   };

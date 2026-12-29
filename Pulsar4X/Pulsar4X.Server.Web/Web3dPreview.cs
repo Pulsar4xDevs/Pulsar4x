@@ -32,6 +32,8 @@ public sealed record Preview3d(string Problem, bool Person, Hull3d? Hull, IReadO
 {
     /// <summary>How tall those are who sit in a vehicle.</summary>
     public double PersonM { get; init; } = 1.8;
+    /// <summary>How the parts of a ship look (<see cref="ShipPartFigures"/>), each shape once: <see cref="Part3d.Figure"/> says where it stands.</summary>
+    public IReadOnlyList<Figure3d> Figures { get; init; } = Array.Empty<Figure3d>();
 
     public static Preview3d None(string problem) => new(problem, false, null, Array.Empty<Part3d>());
 }
@@ -44,11 +46,20 @@ public sealed record Hull3d(double[] Points, int[] Triangles, int[] PlateOf, IRe
 /// <param name="SteelMm">What they are worth together as armour steel; 0 when that is not worked out.</param>
 public sealed record Plate3d(string Place, IReadOnlyList<string> Layers, double SteelMm);
 
+/// <summary>A figure in its own frame: x, y, z of each corner, three corners to a triangle (counter-clockwise from outside), and what each triangle is made of (<see cref="ShipPartPaint"/> as a number).</summary>
+public sealed record Figure3d(double[] Points, int[] Triangles, int[] Paints);
+
+/// <param name="Index">Of <see cref="Preview3d.Figures"/>.</param>
+/// <param name="At">Where its own origin stands, and which ways its own x, y and z point.</param>
+public sealed record PlacedFigure3d(int Index, double[] At, double[] Axis, double[] Across, double[] Up);
+
 /// <param name="Shell">A piece of the hull itself (a ship built from hull sections): the cutaway cuts it.</param>
 /// <param name="Solids">Null: only its box is known.</param>
 public sealed record Part3d(string Slot, string Name, string Category, bool Shell, double[] Min, double[] Max, IReadOnlyList<Solid3d>? Solids)
 {
     public Ground3dPart? Ground { get; init; }
+    /// <summary>What a ship's part looks like. Its <see cref="Solids"/> are then only those that the figure does not stand for.</summary>
+    public PlacedFigure3d? Figure { get; init; }
 }
 
 /// <summary>A <see cref="ZoneSolid3D"/> on the wire: its middle, the way its length runs, and its length, width and height.</summary>
@@ -64,6 +75,8 @@ public sealed record Solid3d(SolidForm Form, double[] At, double[] Axis, double[
     /// <summary>Its own section: across, up, across, up...</summary>
     public double[]? Section { get; init; }
     public double[]? Bend { get; init; }
+    /// <summary>What it is made of, when that is not the colour of its part.</summary>
+    public ShipPartPaint? Paint { get; init; }
 }
 
 /// <summary>What the page draws a ground unit's part from: the same figures as the desktop's (GroundModel3D).</summary>
@@ -78,6 +91,9 @@ public sealed record Ground3dPart(string Component, GroundComponentKind Kind, do
     public int Wheels { get; init; }
     public double WheelM { get; init; }
     public double WheelWideM { get; init; }
+    /// <summary>How many legs there are of it on this side, and how high its hips are over the ground.</summary>
+    public int Legs { get; init; }
+    public double LegM { get; init; }
     public GroundLiftKind Lift { get; init; }
     public double BladeM { get; init; }
     public int Blades { get; init; }
@@ -92,7 +108,13 @@ public sealed record Ground3dPart(string Component, GroundComponentKind Kind, do
     public bool Repairs { get; init; }
     public bool Spots { get; init; }
     public bool Radar { get; init; }
+    /// <summary>What a gunner aims through.</summary>
+    public bool Sight { get; init; }
+    /// <summary>It sees through smoke: it has a second lens for that.</summary>
+    public bool Thermal { get; init; }
     public int SmokeCharges { get; init; }
+    /// <summary>The weight of vehicles that it takes, as a vehicle deck.</summary>
+    public double DeckKg { get; init; }
 }
 
 /// <summary>
@@ -168,7 +190,31 @@ public static class Web3dPreview
 
         string layer = $"{spec.ArmorThickness:0.##} mm {GroundDesignPreview.MaterialName(armor.UniqueID)}";
         var hull = HullOf(model, (plate, _) => new Plate3d(plate.Name == DesignModel3D.DoorPlateName ? "Bay door" : plate.Zone, new[] { layer }, 0));
-        return new Preview3d("", false, hull, model.Modules.Select(m => PartOf(m, m.Category)).ToList());
+        var figures = new List<ShipPartFigures.Figure>();
+        var parts = model.Modules.Select(m => ShipPartOf(m, figures)).ToList();
+        return new Preview3d("", false, hull, parts)
+        {
+            Figures = figures.Select(f => new Figure3d(f.Points.SelectMany(p => new[] { Round(p.X), Round(p.Y), Round(p.Z) }).ToArray(),
+                f.Triangles.SelectMany(t => new[] { t.A, t.B, t.C }).ToArray(), f.Paints.Select(p => (int)p).ToArray())).ToList(),
+        };
+    }
+
+    /// <summary>A part with its figure, when it has one: made once for all parts of the same shape, and kept in <paramref name="figures"/>.</summary>
+    private static Part3d ShipPartOf(ReplayModule3D module, List<ShipPartFigures.Figure> figures)
+    {
+        var beside = new List<ReplaySolid3D>();
+        if (module.Solids is not { Count: > 0 } solids || ShipPartFigures.Of(solids, false, beside) is not { } placed)
+            return PartOf(module, module.Category);
+        int index = figures.IndexOf(placed.Figure);
+        if (index < 0)
+        {
+            index = figures.Count;
+            figures.Add(placed.Figure);
+        }
+        return PartOf(module with { Solids = beside.Where(s => !s.IsContents).ToList() }, module.Category) with
+        {
+            Figure = new PlacedFigure3d(index, Flat(placed.Origin), Flat(placed.Axis, 5), Flat(placed.Across, 5), Flat(placed.Up, 5)),
+        };
     }
 
     // ----- ground units -----
@@ -203,11 +249,13 @@ public static class Web3dPreview
         }
         foreach (var gear in rooms.Values)
         {
-            var made = person && gear.SlotId == "gear.weapon" ? data.GroundComponents.GetValueOrDefault(shown.Weapon)
+            var made = person ? data.GroundComponents.GetValueOrDefault(gear.SlotId switch { "gear.weapon" => shown.Weapon, "gear.mounted" => shown.Mounted, _ => "" })
                 : shown.Parts.Values.FirstOrDefault(p => gear.SlotId.StartsWith($"gear.{p.UniqueID}.", StringComparison.Ordinal));
             parts.Add(PartOf(gear, made?.Kind.ToString() ?? "Equipment") with { Ground = made == null ? null : GroundOf(made, null) });
         }
-        var hull = HullOf(shown.Model, (_, i) => shown.Plates[i].Open ? null
+        // The page draws the real blades of rotors, fans and wings that beat, and not the bars that the damage engine has for them.
+        bool blades = shown.Parts.Values.Any(p => p.Blades > 0 || p.Lift == GroundLiftKind.FlappingWings);
+        var hull = HullOf(shown.Model, (plate, i) => shown.Plates[i].Open || blades && BladeBlocks.Any(plate.Name.Contains) ? null
             : new Plate3d(shown.Plates[i].Place, shown.Plates[i].Layers, Math.Round(shown.Plates[i].SteelMm, 1)));
         return new Preview3d(shown.Missing, person, hull, parts)
         {
@@ -215,14 +263,18 @@ public static class Web3dPreview
         };
     }
 
+    /// <summary>What the names of the plates of rotors, fan pods and beating wings have in them (GroundHullWrap).</summary>
+    private static readonly string[] BladeBlocks = { "rotor blade ", "fan pod ", "fan duct ", "wing blade " };
+
     private static Ground3dPart GroundOf(GroundComponentBlueprint p, ReplayModule3D? room)
         => new(p.UniqueID, p.Kind, room == null ? null : Flat(room.Min), room == null ? null : Flat(room.Max))
         {
             Template = p.Template, Values = p.TemplateValues, Size = p.SizeM, Mobility = p.Mobility,
-            Wheels = p.Wheels, WheelM = p.WheelM, WheelWideM = p.WheelWideM,
+            Wheels = p.Wheels, WheelM = p.WheelM, WheelWideM = p.WheelWideM, Legs = p.Legs, LegM = p.LegM, DeckKg = p.DeckKg,
             Lift = p.Lift, BladeM = p.BladeM, Blades = p.Blades, Propulsion = p.Propulsion, Afterburner = p.Afterburner,
             Posture = p.Posture, Seats = p.Seats, Rounds = p.Rounds, SupplyPoints = p.SupplyPoints,
             Repairs = p.RepairSkill > 0, Spots = p.SpotsShare > 1, Radar = GroundDesignPreview.IsRadar(p), SmokeCharges = p.SelfSmokeCharges,
+            Sight = p.Kind == GroundComponentKind.Equipment && p.PlaceErrorShare < 1, Thermal = p.SmokeSeeThrough > 0,
         };
 
     // ----- both -----
@@ -283,12 +335,14 @@ public static class Web3dPreview
         Profile = s.Profile?.SelectMany(p => new[] { Round(p.X, 4), Round(p.Y, 4) }).ToArray(),
         Section = s.Section?.SelectMany(p => new[] { Round(p.X), Round(p.Y) }).ToArray(),
         Bend = s.BendM is { } bend ? Flat(bend) : null,
+        Paint = ShipPartFigures.PaintOf(s),
     };
 
     // To the millimetre: the page draws nothing finer, and it halves the message.
     private static double Round(double metres, int digits = 3) => double.IsFinite(metres) ? Math.Round(metres, digits) : 0;
 
     private static double[] Flat(Vec3d v, int digits = 3) => new[] { Round(v.X, digits), Round(v.Y, digits), Round(v.Z, digits) };
+    private static double[] Flat(System.Numerics.Vector3 v, int digits = 3) => new[] { Round(v.X, digits), Round(v.Y, digits), Round(v.Z, digits) };
 }
 
 /// <summary>

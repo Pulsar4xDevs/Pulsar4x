@@ -6,15 +6,16 @@
 
 import { Mesh, Viewer3d, sizeText, add, sub, mul, dot, cross, norm, mix, sum, clamp } from './webgl-engine.js';
 import { skin } from './ship-3d.js';
+import { SIDES, beatingWing, between, chin, circle, drum, fanPod, footLong, legs, screw, skirt, tailRotor, thrustFan, trimVane, turnsBack, vehicleDeck, waterjet } from './ground-movers-3d.js';
 
-const TURN = 2 * Math.PI, SIDES = [-1, 1];
-const circle = (i, n, start = 0) => [Math.cos(i * TURN / n + start), Math.sin(i * TURN / n + start)];
+const TURN = 2 * Math.PI;
 
 const OLIVE = [0.47, 0.52, 0.40];
 /** What the figures are painted with, round the colour of their own (`side`). The fourth number of a colour makes it glow. */
 const paints = side => ({
   side, sideDark: mul(side, 0.62), dark: [0.13, 0.13, 0.14], metal: [0.36, 0.37, 0.39], barrel: [0.25, 0.26, 0.27], canvas: mix([0.62, 0.57, 0.42], side, 0.2), skin: [0.72, 0.56, 0.44],
   glass: [0.20, 0.32, 0.38], lens: [1, 0.16, 0.16, 0.6], burnt: [0.11, 0.095, 0.09], glow: [1, 0.42, 0.08, 0.9], flame: [1, 0.80, 0.42, 1],
+  lamp: [0.94, 0.92, 0.80], keel: [0.36, 0.14, 0.12], brass: [0.66, 0.50, 0.24], rubber: [0.19, 0.19, 0.20],
 });
 
 /** What the parts are for, each with a colour, so that they are told apart in the cutaway. */
@@ -22,6 +23,8 @@ const KINDS = {
   Gun: ['Weapons', [0.62, 0.36, 0.33]],
   Ammunition: ['Ammunition', [0.64, 0.42, 0.60]],
   Engine: ['Engine', [0.72, 0.47, 0.25]],
+  FuelTank: ['Fuel', [0.66, 0.60, 0.30]],
+  PowerSupply: ['Power supply', [0.80, 0.68, 0.30]],
   Crew: ['Crew', [0.38, 0.50, 0.68]],
   RunningGear: ['Running gear', OLIVE],
   Lift: ['Wings and rotors', OLIVE],
@@ -29,6 +32,7 @@ const KINDS = {
   Cargo: ['Seats and cargo', [0.42, 0.56, 0.48]],
   Sensor: ['Sensors', [0.35, 0.60, 0.62]],
   Equipment: ['Equipment', [0.58, 0.54, 0.38]],
+  Power: ['Power pack and actuators', [0.80, 0.68, 0.30]],
   Vital: ['Vital organs', [0.86, 0.30, 0.30]],
   WeaponArm: ['Arms', [0.80, 0.62, 0.48]],
   Mobility: ['Legs', [0.70, 0.55, 0.45]],
@@ -40,12 +44,13 @@ const kindOf = category => KINDS[category] ? category : 'Equipment';
 
 /** null for a template of a mod that is none of the known weapons and engines. */
 function shapeOf(ground, templates) {
-  const template = templates.get(ground.Template);
+  const own = templates.parts.get(ground.Component), template = templates.get(ground.Template || own?.Fitting);
   if (!template) return null;
   const defaults = Object.fromEntries(template.Properties.map(p => [p.Id, p.Default]));
   const has = id => id in defaults, value = id => ground.Values?.[id] ?? defaults[id] ?? 0;
   const carried = !ground.Size?.some(m => m), body = carried ? [0, 0, 0] : ground.Size;
-  if (template.Kind === 'Engine') return carried ? null : engineShape(has, value, body);
+  // A fuel tank and a power supply are adjusted on the unit, and have no design of their own.
+  if (template.Kind === 'Engine' || template.Kind === 'Fitting' && (has('Source') || has('ForOthers'))) return carried ? null : engineShape(has, value, body, own?.NeedsPower);
   if (template.Kind !== 'Weapon') return null;
   if (has('CalibreMm') && has('BarrelCalibres')) return gunShape(value, Math.max(1, Math.trunc(value('Barrels'))), has('Burst'), carried, body);
   if (has('ApertureMm')) {
@@ -89,16 +94,15 @@ function gunShape(value, number, belt, carried, body) {
   };
 }
 
-function engineShape(has, value, body) {
-  const fuel = 1.1 * value('FuelKg') / (value('OwnOxygen') ? 1000 : 840), power = value('PowerKw');
-  const form = has('PowerKw') && has('ExchangerPercent') ? 'turbine' : has('PowerKw') && has('Source') ? (value('Source') ? 'reactor' : 'fuelcell') : has('PowerKw') ? 'piston'
-    : has('BypassPercent') ? 'jet' : has('ShaftKw') ? 'turboshaft' : has('ThrustKn') ? 'pumps' : null;
+function engineShape(has, value, body, electric) {
+  const power = value('PowerKw');
+  const form = has('PowerKw') && has('ExchangerPercent') ? 'turbine' : has('PowerKw') && has('Source') ? (value('Source') ? 'reactor' : 'fuelcell') : has('PowerKw') ? (electric ? 'motor' : 'piston')
+    : has('ForOthers') ? 'fueltank' : has('BypassPercent') ? 'jet' : has('ShaftKw') ? 'turboshaft' : has('ThrustKn') ? 'pumps' : null;
   if (!form) return null;
   return {
     form, body, wide: clamp(value('ExchangerPercent') + value('BypassPercent'), 0, 100) / 100, cased: value('Casing') >= 1.5,
     // Cylinders in each of two rows, or cells.
     number: form === 'piston' ? clamp(Math.trunc(power / 90), 2, 8) : form === 'fuelcell' ? clamp(Math.trunc(power / 60), 2, 8) : 1,
-    tank: ['jet', 'turboshaft', 'pumps', 'reactor'].includes(form) ? 0 : clamp(fuel / (body[0] * body[1] * body[2]), 0.12, 0.55),
   };
 }
 
@@ -199,12 +203,9 @@ function legsOf(m, s, axis) {
 function mounted(m, s) {
   const half = mul(s.body, 0.5);
   ({ gun, laser, railgun, launcher, rack, pod, jet, turboshaft, pumps })[s.form]?.(m, s, half, muzzleOf(s));
-  if (['piston', 'turbine', 'fuelcell', 'reactor'].includes(s.form)) groundEngine(m, s, half);
+  if (['piston', 'turbine', 'motor', 'fuelcell', 'reactor', 'fueltank'].includes(s.form)) groundEngine(m, s, half);
   if (s.cased) for (const side of SIDES) between(m, -0.55 * half[0], 0.55 * half[0], side * 0.94 * half[1], side * half[1], -0.8 * half[2], 0.55 * half[2], 'side');
 }
-
-/** A box, whichever of its two y is the smaller. */
-const between = (m, x0, x1, y0, y1, z0, z1, paint, slopes) => m.box([x0, Math.min(y0, y1), z0], [x1, Math.max(y0, y1), z1], paint, slopes);
 
 /** A barrel begins in the breech, and is at least so long that it comes out of the armour before it. */
 function muzzleOf({ form, body: [x, , z], barrel }) {
@@ -316,18 +317,18 @@ function pod(m, s, [hx, hy, hz], muzzle) {
   }
 }
 
-/** The engine of a ground vehicle: the machine in front, its fuel tanks behind, on a bed. */
+/** What drives a ground vehicle, or what that runs on, on a bed. */
 function groundEngine(m, s, [hx, hy, hz]) {
-  const tanks = -hx + s.tank * 2 * hx, room = hx - tanks, floor = -0.86 * hz, at = (along, y, z) => [tanks + along * room, y * hy, z * hz], small = Math.min(hy, hz);
+  const room = 2 * hx, floor = -0.86 * hz, at = (along, y, z) => [-hx + along * room, y * hy, z * hz], small = Math.min(hy, hz);
   for (const side of SIDES) between(m, -hx, hx, side * 0.55 * hy, side * 0.75 * hy, -hz, floor, 'dark');
-  if (s.tank > 0) {
-    const wide = tanks + hx, cap = -hx + 0.5 * wide;
-    m.box([-hx, -hy, floor], [tanks - 0.03 * hx, hy, 0.8 * hz], 'sideDark', { sides: 0.08 * hy });
-    for (const along of [0.22, 0.7]) m.box([-hx + along * wide, -1.005 * hy, floor], [-hx + along * wide + 0.05 * hx, 1.005 * hy, 0.83 * hz], 'metal', { sides: 0.08 * hy });
-    m.round([cap, 0.5 * hy, 0.8 * hz], [cap, 0.5 * hy, 0.95 * hz], 0.12 * hy, 0.12 * hy, 'metal');
-  }
-  const motor = () => m.round(at(0.7, 0, -0.2), at(0.94, 0, -0.2), 0.62 * small, 0.62 * small, 'metal', 'dark').round(at(0.94, 0, -0.2), at(1, 0, -0.2), 0.18 * hz, 0.18 * hz, 'dark').box(at(0.72, -0.5, 0.35), at(0.9, 0.5, 0.75), 'sideDark');
-  if (s.form === 'piston') {
+  if (s.form === 'fueltank') {
+    // The tank with its straps and its cap.
+    m.box(at(0, -1, -0.86), at(1, 1, 0.8), 'sideDark', { sides: 0.08 * hy });
+    for (const along of [0.22, 0.7]) m.box(at(along, -1.005, -0.86), at(along + 0.05, 1.005, 0.83), 'metal', { sides: 0.08 * hy });
+    m.round(at(0.5, 0.5, 0.8), at(0.5, 0.5, 0.95), 0.12 * Math.min(hx, hy), 0.12 * Math.min(hx, hy), 'metal');
+  } else if (s.form === 'motor')
+    m.round(at(0.05, 0, -0.1), at(0.88, 0, -0.1), 0.8 * small, 0.8 * small, 'metal', 'dark').round(at(0.88, 0, -0.1), at(1, 0, -0.1), 0.2 * hz, 0.2 * hz, 'dark').box(at(0.25, -0.4, 0.6), at(0.7, 0.4, 0.95), 'sideDark');
+  else if (s.form === 'piston') {
     m.box(at(0.16, -0.5, -0.86), at(0.84, 0.5, 0.1), 'side').box(at(0.02, -0.35, -0.7), at(0.16, 0.35, 0.15), 'sideDark');
     for (const side of SIDES) {
       // A row of cylinders under its cover, and the pipe that takes the exhaust away.
@@ -348,14 +349,12 @@ function groundEngine(m, s, [hx, hy, hz]) {
     // Drums that warm the air with the exhaust.
     if (s.wide > 0) for (const side of SIDES) m.round(at(0.3, side * 0.75, 0.1), at(0.35 + 0.6 * s.wide, side * 0.75, 0.1), 0.24 * hy, 0.24 * hy, 'canvas', 'metal');
   } else if (s.form === 'fuelcell') {
-    for (let i = 0; i < s.number; i++) m.box(at(0.03 + 0.62 * i / s.number, -0.9, -0.5), at(0.03 + 0.62 * (i + 0.8) / s.number, 0.9, 0.8), i % 2 ? 'metal' : 'side');
-    m.box(at(0.03, -0.8, -0.86), at(0.65, 0.8, -0.5), 'sideDark').bar(at(0.03, 0, 0.88), at(0.8, 0, 0.88), 0.08 * hz, 'canvas');
-    motor();
+    for (let i = 0; i < s.number; i++) m.box(at(0.03 + 0.94 * i / s.number, -0.9, -0.5), at(0.03 + 0.94 * (i + 0.8) / s.number, 0.9, 0.8), i % 2 ? 'metal' : 'side');
+    m.box(at(0.03, -0.8, -0.86), at(0.97, 0.8, -0.5), 'sideDark').bar(at(0.03, 0, 0.88), at(0.97, 0, 0.88), 0.08 * hz, 'canvas');
   } else {
-    const drum = Math.min(0.3 * room, 0.9 * hy), x = tanks + 0.33 * room;
-    m.round([x, 0, floor], [x, 0, 0.7 * hz], drum, drum, 'side', 'sideDark', 24).round([x, 0, 0.7 * hz], [x, 0, 0.98 * hz], 0.7 * drum, 0.45 * drum, 'metal');
-    for (const side of SIDES) m.round(at(0.33, side * 0.6, 0.3), at(0.9, side * 0.6, 0.3), 0.12 * hy, 0.12 * hy, 'canvas').round(at(0.05, side * 0.85, -0.6), at(0.9, side * 0.85, -0.6), 0.1 * hy, 0.1 * hy, 'metal');
-    motor();
+    const core = Math.min(0.4 * room, 0.9 * hy);
+    m.round(at(0.5, 0, -0.86), at(0.5, 0, 0.7), core, core, 'side', 'sideDark', 24).round(at(0.5, 0, 0.7), at(0.5, 0, 0.98), 0.7 * core, 0.45 * core, 'metal');
+    for (const side of SIDES) m.round(at(0.5, side * 0.6, 0.3), at(0.95, side * 0.6, 0.3), 0.12 * hy, 0.12 * hy, 'canvas').round(at(0.05, side * 0.85, -0.6), at(0.95, side * 0.85, -0.6), 0.1 * hy, 0.1 * hy, 'metal');
   }
 }
 
@@ -391,9 +390,6 @@ function pumps(m, s, [hx, hy, hz]) {
 }
 
 // ---- Tracks, wheels, legs ----
-
-/** A round body across the way ahead: a wheel, a drum, a hub. */
-const drum = (m, x, z, y, to, r, paint, ends) => m.round([x, y, z], [x, to, z], r, r, paint, ends, 24);
 
 /** Road wheels on the ground, a sprocket in front and an idler behind, rollers where there is room for them, and the belt round them all. */
 function track(m, [sx, sy, sz], wheels, wheelM, left) {
@@ -485,18 +481,6 @@ function axle(m, across, wheelM, tyreM) {
   m.round([0, 0, 0], [0.32 * wheelM, 0, 0], 0.12 * wheelM, 0.07 * wheelM, 'sideDark');
 }
 
-/** A leg of a walker, bent at the knee, on a broad foot. No stock unit has one, but a mod may. */
-function leg(m, [sx, sy, sz], left) {
-  const hip = [-0.1 * sx, -left * 0.2 * sy, 0.42 * sz], knee = [0.28 * sx, 0, 0.02 * sz], ankle = [-0.12 * sx, 0, -0.42 * sz], r = 0.22 * Math.min(sx, sy);
-  drum(m, hip[0], hip[2], -left * 0.5 * sy, 0.3 * left * sy, 1.5 * r, 'sideDark', 'metal');
-  m.limb(hip, knee, [0, 1, 0], 1.1 * r, 1.4 * r, 0.8 * r, r, 'side').limb(knee, ankle, [0, 1, 0], 0.9 * r, 1.1 * r, 0.6 * r, 0.7 * r, 'side');
-  for (const joint of [knee, ankle]) drum(m, joint[0], joint[2], joint[1] - 1.1 * r, joint[1] + 1.1 * r, r, 'metal');
-  m.bar(mix(hip, knee, 0.25), mix(knee, ankle, 0.4), 0.3 * r, 'metal').box([-0.42 * sx, -0.45 * sy, -0.5 * sz], [0.42 * sx, 0.45 * sy, -0.4 * sz], 'sideDark', { front: 0.15 * sx, back: 0.1 * sx, sides: 0.08 * sy });
-}
-
-/** The skirt of a hovercraft, wider at its foot. */
-const skirt = (m, [sx, sy, sz]) => m.box([-sx / 2, -sy / 2, -sz / 2], [sx / 2, sy / 2, sz / 2], 'dark', { front: 0.3 * sz, back: 0.3 * sz, sides: 0.3 * sz });
-
 // ---- What holds an aircraft up and what pushes it along ----
 
 /** From the rear edge over the top to the front edge and back below. */
@@ -523,7 +507,7 @@ function wing(m, [sx, sy, sz], left) {
 }
 
 /** A gearbox with a mast, and the rotor on top of it: `hub` is the height of the blades over the middle of the gearbox. */
-function rotor(m, [sx, sy, sz], bladeM, blades, hub) {
+function rotor(m, [sx, sy, sz], bladeM, blades, hub, reverse) {
   const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2], lid = hub - 0.06 - 0.05 * bladeM, round = 0.9 * (lid - hz), mast = 0.28 * hy, chord = 0.03 * bladeM + 0.06, thin = 0.006 * bladeM;
   const up = (from, to, r, rTo, paint) => m.round([0, 0, from], [0, 0, to], r, rTo, paint);
   m.box([-hx, -0.9 * hy, -hz], [hx, 0.9 * hy, 0.1 * hz], 'side', { front: 0.3 * hx, back: 0.3 * hx, sides: 0.15 * hy }).box([-hx - round, -0.27, lid - 0.02], [hx + round, 0.27, lid], 'side');
@@ -534,7 +518,7 @@ function rotor(m, [sx, sy, sz], bladeM, blades, hub) {
   up(hub - 0.012 * bladeM, hub + 0.014 * bladeM, 0.045 * bladeM, 0.035 * bladeM, 'sideDark');
   for (let i = 0; i < blades; i++) {
     // Not straight ahead, where the gun is.
-    const [c, s] = circle(i, blades, 0.3), way = [c, s, 0], across = [-s, c, 0];
+    const turn = reverse ? -1 : 1, [c, s] = circle(turn * i, blades, turn * 0.3), way = [c, s, 0], across = [-s * turn, c * turn, 0];
     const at = (out, to, high) => sum([way, out * bladeM], [across, to * chord], [[0, 0, 1], hub + 0.02 * out * out * bladeM + high * thin]);
     m.bar(at(0.03, 0, 0), at(0.13, 0, 0), 0.4 * chord, 'metal');
     // The front edge is thicker, and the tip is light.
@@ -737,13 +721,14 @@ function crates(m, [sx, sy, sz], number) {
 }
 
 /** What a crew looks through: its body in the vehicle, and over the roof ([from, to] over the middle of the part) its head, or the antenna of a radar. */
-function optics(m, [sx, sy, sz], roof, radar) {
+function optics(m, [sx, sy, sz], roof, radar, thermal) {
   const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2];
   m.box([-hx, -hy, -hz], [hx, hy, 0.7 * hz], 'side', { front: 0.15 * hx, sides: 0.1 * hy }).box([-hx, -0.5 * hy, 0.7 * hz], [0.4 * hx, 0.5 * hy, hz], 'sideDark');
   if (!roof) {
     // It looks out below, as the cameras of an aircraft do.
     const lens = 0.6 * Math.min(hx, hy), x = 0.35 * hx;
     m.round([x, 0, -0.9 * hz], [x, 0, -1.25 * hz], 1.15 * lens, 1.15 * lens, 'dark', 'dark', 24).round([x, 0, -1.2 * hz], [x, 0, -1.28 * hz], lens, lens, 'glass', 'glass', 24);
+    if (thermal) m.round([-0.5 * hx, 0, -0.9 * hz], [-0.5 * hx, 0, -1.2 * hz], 0.6 * lens, 0.6 * lens, 'dark', 'lens');
     return;
   }
   const [from, to] = roof, neck = 0.3 * Math.min(hx, hy), high = to - from;
@@ -756,8 +741,11 @@ function optics(m, [sx, sy, sz], roof, radar) {
     return;
   }
   const lens = 0.26 * Math.min(sy, 1.6 * high), z = from + 0.6 * high;
-  m.box([-0.9 * hx, -hy, from + 0.15 * high], [0.9 * hx, hy, to], 'side', { front: 0.1 * hx, back: 0.3 * hx, sides: 0.1 * hy })
-    .round([0.6 * hx, 0, z], [1.05 * hx, 0, z], 1.15 * lens, 1.15 * lens, 'dark', 'dark', 24).round([0.9 * hx, 0, z], [1.08 * hx, 0, z], lens, lens, 'glass', 'glass', 24);
+  m.box([-0.9 * hx, -hy, from + 0.15 * high], [0.9 * hx, hy, to], 'side', { front: 0.1 * hx, back: 0.3 * hx, sides: 0.1 * hy });
+  for (const side of thermal ? SIDES : [0]) {
+    const y = side * 0.48 * hy, r = thermal ? 0.75 * lens : lens;
+    m.round([0.6 * hx, y, z], [1.05 * hx, y, z], 1.15 * r, 1.15 * r, 'dark', 'dark', 24).round([0.9 * hx, y, z], [1.08 * hx, y, z], r, r, side > 0 ? 'lens' : 'glass', undefined, 24);
+  }
 }
 
 /** A workbench with a winch, and through the roof the crane, which leans to the rear. */
@@ -792,27 +780,41 @@ function dischargers(m, [sx, sy, sz], salvos, left) {
 
 /** Which figure a part has, as a function that makes it, and what of the preview's boxes its middle is in. null: it is drawn as what the server gave. */
 function figureOf(part, preview, templates) {
+  if (part.Slot === 'gear.tail-rotor') return { at: mix(part.Min, part.Max, 0.5), make: m => tailRotor(m, (part.Max[2] - part.Min[2]) / 2) };
   const g = part.Ground, middle = mix(part.Min, part.Max, 0.5), size = sub(part.Max, part.Min);
   if (!g) return null;
   const outside = g.RoomMin && { middle: mix(g.RoomMin, g.RoomMax, 0.5), size: sub(g.RoomMax, g.RoomMin) }, room = outside ?? { middle, size };
   const roof = outside && [g.RoomMin[2] - middle[2], g.RoomMax[2] - middle[2]], left = middle[1] < 0 ? -1 : 1;
   const inside = make => ({ at: middle, make }), beside = make => ({ at: room.middle, make });
-  const shape = g.Template ? shapeOf(g, templates) : null;
+  const shape = shapeOf(g, templates), same = () => preview.Parts.filter(p => p.Ground?.Lift === g.Lift);
   if (shape && !shape.carried) return inside(m => mounted(m, shape));
   if (g.Kind === 'RunningGear') {
-    if (g.Mobility === 'Legs') return beside(m => leg(m, room.size, left));
+    if (g.Legs > 0 && outside) {
+      const foot = footLong(g.LegM);
+      return beside(m => legs(m, room.size, g.Legs, g.Legs < 2 ? 0 : (room.size[0] - 1.2 * foot) / (g.Legs - 1), middle[2] - g.RoomMin[2], foot, left));
+    }
+    if (g.Mobility === 'Boat' && outside) return beside(m => g.Blades > 0 ? screw(m, room.size, g.Blades) : waterjet(m, room.size));
     if (g.Mobility === 'Hover') return beside(m => skirt(m, room.size));
     if (g.Wheels > 1) return beside(m => track(m, room.size, g.Wheels, g.WheelM, left));
     if (g.Wheels === 1 && g.WheelWideM > 0) return beside(m => axle(m, room.size[1], g.WheelM, g.WheelWideM));
     if (g.Wheels === 1) return beside(m => { tyre(m, 0, g.WheelM / 2, room.size[1]); drum(m, 0, 0, -left * (room.size[1] / 2 + 0.052), -left * 0.25 * room.size[1], 0.09 * g.WheelM, 'metal'); });
   }
   if (g.Lift === 'Wings') return inside(m => wing(m, size, Math.abs(middle[1]) < 0.01 ? 0 : left));
-  if (g.Lift === 'Rotors' && outside) return inside(m => rotor(m, size, g.BladeM, g.Blades || 4, outside.middle[2] - middle[2]));
+  if (g.Lift === 'Rotors' && outside) return inside(m => rotor(m, size, g.BladeM, g.Blades || 4, outside.middle[2] - middle[2], turnsBack(part, same())));
+  if (g.Lift === 'FanPods' && outside) return inside(m => fanPod(m, outside.size, size[0], g.BladeM, g.Blades || 5, left, turnsBack(part, same())));
+  if (g.Lift === 'FlappingWings' && outside) {
+    // The front pair reaches ahead, the last one to the rear, and those between them straight out.
+    const pairs = same().map(p => (p.Min[0] + p.Max[0]) / 2), rear = Math.min(...pairs), long = Math.max(...pairs) - rear, sweep = long < 0.1 ? 0 : 0.36 * ((middle[0] - rear) / long - 0.5);
+    return inside(m => beatingWing(m, size, g.BladeM, outside.size[0], sweep, 0.2 + 0.3 * sweep, left));
+  }
   if (g.Lift === 'Thrusters') return inside(m => thruster(m, size));
   if (g.Propulsion === 'Propeller') return beside(m => propeller(m, room.size, g.Blades, room.size[0] - g.Size[0] > 0.01 ? room.size[0] - g.Size[0] : 0));
   if (g.Propulsion === 'JetExhaust') return beside(m => exhaust(m, room.size, g.Afterburner));
+  if (g.Propulsion === 'ThrustFan') return beside(m => thrustFan(m, room.size, g.Blades || 5, left));
+  if (g.Propulsion === 'SwimDrive') return beside(m => part.Slot.endsWith('.vane') ? trimVane(m, room.size) : waterjet(m, room.size));
   if (g.SmokeCharges > 0) return beside(m => dischargers(m, room.size, g.SmokeCharges, left));
   if (g.Seats > 0) return inside(m => bench(m, size, g.Seats, left, preview.PersonM));
+  if (g.DeckKg > 0) return inside(m => vehicleDeck(m, size));
   if (g.Kind === 'Crew') return inside(m => crew(m, size, g.Posture, preview.PersonM, overFloor(part, preview)));
   if (g.Kind === 'Ammunition' && g.Rounds > 0) {
     // What a weapon drops or launches looks as it does there.
@@ -822,7 +824,9 @@ function figureOf(part, preview, templates) {
   }
   if (g.SupplyPoints > 0) return inside(m => crates(m, size, clamp(Math.ceil(g.SupplyPoints / 100), 1, 8)));
   if (g.Repairs) return inside(m => recovery(m, size, roof));
-  if (g.Spots) return inside(m => optics(m, size, roof, g.Radar));
+  // An aircraft looks out under its chin.
+  if (g.Spots && outside && outside.middle[2] < middle[2]) return inside(m => { optics(m, size, null, g.Radar, g.Thermal); chin(m, sub(outside.middle, middle), outside.size[1] / 2, g.Thermal, g.Radar); });
+  if (g.Spots || g.Sight) return inside(m => optics(m, size, roof, g.Radar, g.Thermal));
   return null;
 }
 
@@ -849,19 +853,23 @@ export function buildGround(preview, view, templates) {
   if (preview.Hull) skin(mesh, preview.Hull, plate => view.option ? steelColour(plate.SteelMm, thickest) : outsideColour(plate),
     plate => [plate.Layers.join(', '), plate.SteelMm > 0 ? `worth ${plate.SteelMm} mm of steel` : ''].filter(Boolean).join('; '), preview.Person ? stand : undefined);
   for (const part of preview.Parts) {
-    const kind = kindOf(part.Category), [name, colour] = KINDS[kind], held = part.Slot === 'gear.weapon';
+    const kind = kindOf(part.Category), [name, colour] = KINDS[kind], held = part.Slot === 'gear.weapon', onMount = part.Slot === 'gear.mounted';
     const outside = kind === 'RunningGear' || kind === 'Lift' || kind === 'Propulsion' || (!preview.Person && part.Slot.startsWith('gear.'));
     present.add(kind);
     mesh.palette = paints(outside ? OLIVE : colour);
     // What is on the near side of the hull goes with that side.
     mesh.item({ name: part.Name, detail: `${name}, ${sizeText(part.Min, part.Max)}`, shell: outside });
-    const figure = preview.Person ? null : figureOf(part, preview, templates), weapon = held && part.Ground ? shapeOf(part.Ground, templates) : null;
+    const figure = preview.Person ? null : figureOf(part, preview, templates), weapon = (held || onMount) && part.Ground ? shapeOf(part.Ground, templates) : null;
     if (figure) { mesh.move = figure.at; figure.make(mesh); }
     else if (weapon?.carried) {
       // At the shoulder: the preview has the middle of it where the butt is.
       const at = mix(part.Min, part.Max, 0.5), high = Math.max(weapon.body[2] / 2 + Math.max(0.13, weapon.feed ? weapon.feedSize[2] : 0) + 0.03, weapon.support === 'tripod' ? 0.42 : 0.3);
       mesh.move = stand([at[0] - high, at[1], part.Min[2] + 0.28]);
       carriedWeapon(mesh, weapon);
+    } else if (weapon && onMount) {
+      // A light gun of a vehicle, over the shoulder of power armour: the middle of its barrel is in the middle of its room.
+      mesh.move = sub(stand(mix(part.Min, part.Max, 0.5)), [muzzleOf(weapon) / 2, 0, 0]);
+      mounted(mesh, weapon);
     } else {
       mesh.turn = preview.Person ? stand : null;
       if (part.Solids?.length) for (const solid of part.Solids) mesh.solid(solid, 'side');
@@ -905,16 +913,22 @@ export function paintGround(canvas, preview) {
   }
 }
 
+/** The templates by their id, and with them the components, which say what template a part is adjusted by. */
+export function templatesOf(forces) {
+  const templates = new Map([...(forces?.KitTemplates ?? []), ...(forces?.Fittings ?? [])].map(t => [t.Id, t]));
+  templates.parts = new Map((forces?.Components ?? []).map(c => [c.Id, c]));
+  return templates;
+}
+
 /** The view of a GroundDesigner: update(designer) shows its unit as it stands. */
 export class Ground3d extends Viewer3d {
   constructor() {
     super({ label: 'The unit', option: 'Armour thickness', flat: paintGround, build: (preview, view) => buildGround(preview, view, this.templates) });
-    this.templates = new Map();
+    this.templates = templatesOf(null);
   }
 
   update(designer) {
-    this.templates = new Map([...(designer.forces?.KitTemplates ?? []), ...(designer.forces?.Fittings ?? [])].map(t => [t.Id, t]));
-    const { parts, species } = designer.unit;
-    this.show(designer.ctx, parts.length ? { Ground: { Name: 'preview', Species: species, Components: parts, Members: designer.spec().Members } } : null, 'Add parts to see the unit.');
+    this.templates = templatesOf(designer.forces);
+    this.show(designer.ctx, designer.unit.parts.length ? { Ground: { ...designer.spec(), Name: 'preview' } } : null, 'Add parts to see the unit.');
   }
 }

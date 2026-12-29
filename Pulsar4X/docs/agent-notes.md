@@ -1241,6 +1241,18 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 
 2026-12-29, seen while building the newcomer spawner. `Server.Host --player "Mars Corp:mars"` (`GameSetup.AddHumanFaction`) puts the Earth start colony on Mars: its infrastructure's gravity window is 8.8 to 10.8 m/s², so it gives no capacity, the water works and farms stand still, the power plant covers 46 % of life support, and people starve from day 50 (8,000 down to 6,794 after 180 days). On Earth the same colony grows. Newcomers avoid it because `SystemBodyFactory.MakeHomeworld` changes their planet. `--player` needs a colony blueprint that suits the body, or should refuse a body the colony cannot live on.
 
+### SmSessionTests.EnterEdit_RefusesAndStaysApproved_WhenTheClockDoesNotStopInTime can fail by chance
+
+2026-12-29. It needs `AdminEnterSm` to meet the clock in the middle of a step, and gives up after 20 tries (`sawRefusal`, line 175). Between steps every time, it fails: once in a shard of 177 tests run beside others, and it passed in the repeats and alone. A clock whose step the test holds open would settle it.
+
+### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes sits on its limit
+
+2026-12-29. A 75 mm shell through 40 mm of side puts the tank out in exactly 8.0 % of the shots; line 307 wants more than 8 %. The rest of the test (250 mm: 1.0 %) is not reached. Either the damage of the round or the limit needs a decision.
+
+### Browser UI: what DevBranch's ground and ship additions still lack on the page
+
+2026-12-29, branch browser-merge-updates. The page has the march forecast, reinforcing, flotillas, launch pads, adjustable parts and the new kinds of unit. What we left to the desktop is listed in [browser-ui.md](design/browser-ui.md#what-we-leave-to-the-desktop-for-now): hand placement in the ground unit designer, painted exteriors and posed figures, the 3D battle map, the ground of a colony, the Launch window and the new navigator.
+
 ### Browser designers: what the desktop designers have that the page does not yet
 
 2026-12-29, job web-ui-designers. `previewComponentDesign` (`EngineGameServer.ComponentPreview.cs`) sends the choices of text-formula, tech and enum lists only. A `GuiFuelTypeSelection`, `GuiOrdnanceSelectionList` or `GuiTechCategorySelection` property shows its current value as text in `component-designer.js` and cannot be changed (the conventional engine's fuel, for one). The ship designer (`ship-designer.js`) adds up the parts' own numbers on the page: no delta-v, no thermal model, no hull layout, fineness or mounts (the `SaveShipDesignCommand` layout fields are left null, so the server keeps or works out its own). A server `previewShipDesign` built like `TranslateSaveShipDesign`, without registering, would give the real figures and the hull outline. Missile designs are listed but there is no missile assembly on the page; ordnance components are designed in the Ordnance tab. Tests: `BrowserDesignersTests`.

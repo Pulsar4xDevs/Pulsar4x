@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -14,6 +15,7 @@ using Pulsar4X.Damage;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
+using Pulsar4X.GroundCombat;
 using Pulsar4X.Server.Web;
 
 namespace Pulsar4X.Tests
@@ -122,6 +124,32 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void The_parts_of_a_ship_look_as_in_the_desktops_view_and_each_shape_is_sent_once()
+        {
+            var design = _info.ShipDesigns.Values.Where(d => d.Hull == null).MaxBy(d => d.Components.Sum(c => c.count))!;
+            var shown = Ship(SpecOf(design, id: design.UniqueID));
+            var desktop = DesignModel3D.From(ShipSceneBuilder.BuildForDesign(design, _game.StartingGameData)!);
+            Assert.That(shown.Parts.Count(p => p.Figure != null), Is.EqualTo(desktop.Modules.Count(m => m.Solids is { Count: > 0 } s && ShipPartFigures.Of(s, false, new()) != null)).And.Positive);
+            Assert.That(shown.Parts.Select(p => p.Figure?.Index).OfType<int>().Distinct().Count(), Is.EqualTo(shown.Figures.Count));
+            foreach (var part in shown.Parts.Where(p => p.Figure != null))
+            {
+                var (at, figure) = (part.Figure!, shown.Figures[part.Figure!.Index]);
+                Assert.That(figure.Triangles, Has.Length.EqualTo(3 * figure.Paints.Length).And.All.InRange(0, figure.Points.Length / 3 - 1), part.Name);
+                Assert.That(figure.Paints, Is.All.InRange(0, Enum.GetValues<ShipPartPaint>().Length - 1), part.Name);
+                for (int i = 0; i < figure.Points.Length; i += 3)
+                    for (int axis = 0; axis < 3; axis++)
+                        Assert.That(at.At[axis] + figure.Points[i] * at.Axis[axis] + figure.Points[i + 1] * at.Across[axis] + figure.Points[i + 2] * at.Up[axis],
+                            Is.InRange(part.Min[axis] - 0.05, part.Max[axis] + 0.05), $"{part.Name} stands in its own box");
+            }
+            // The page has a colour for each of them, in the same order.
+            Assert.That(PageScript("ship-3d.js"), Does.Contain("const PAINTS = [" + string.Join(", ", Enum.GetNames<ShipPartPaint>().Select(n => $"'{n}'")) + "]"));
+            foreach (var d in _info.ShipDesigns.Values)
+                TestContext.Out.WriteLine($"{d.Name}: {JsonSerializer.Serialize(Ship(SpecOf(d, id: d.UniqueID)), WireJson.Options).Length / 1000} kB");
+        }
+
+        private string PageScript(string name) => _http.GetStringAsync("/js/modules/" + name).Result;
+
+        [Test]
         public void An_armoured_ship_has_the_desktop_views_hull_and_a_bare_one_has_none()
         {
             var design = _info.ShipDesigns.Values.First(d => d.Hull == null && !d.Station && !d.IsUnarmoured);
@@ -205,6 +233,87 @@ namespace Pulsar4X.Tests
             string rotor = data.GroundComponents.Values.First(c => c.Lift == GroundLiftKind.Rotors && c.OwnerFactionId == null).UniqueID, post = data.GroundComponents.Values.First(c => c.Kind == GroundComponentKind.Crew).UniqueID;
             var craft = Ground("", rotor, post).Parts.Select(p => p.Ground).OfType<Ground3dPart>().ToList();
             Assert.That(craft.Any(g => g.Lift == GroundLiftKind.Rotors && g.BladeM > 0 && g.RoomMin != null), Is.True, "a rotor over the hull");
+        }
+
+        [Test]
+        public async Task The_page_draws_what_moves_a_unit_where_the_server_has_it()
+        {
+            var parts = _game.StartingGameData.GroundComponents.Values.Where(c => c.OwnerFactionId == null && !c.Deleted && !c.Superseded).ToList();
+            string First(Func<GroundComponentBlueprint, bool> fits) => parts.First(fits).UniqueID;
+            string post = First(c => c.Kind == GroundComponentKind.Crew), deck = First(c => c.DeckKg > 0), boat = First(c => c.Mobility == GroundMobility.Boat && c.Blades > 0);
+            string track = First(c => c.Kind == GroundComponentKind.RunningGear && c.Mobility == GroundMobility.Tracks);
+            // Unit, the part whose figure is looked at, and the fewest triangles that it is made of: a plain box has 12.
+            var units = new (string Name, string Part, int Triangles, string[] Parts)[]
+            {
+                ("walker", First(c => c.Legs > 0), 200, new[] { First(c => c.Legs > 0), First(c => c.Legs > 0), post }),
+                ("screw", boat, 60, new[] { boat, post }),
+                ("waterjet", First(c => c.Mobility == GroundMobility.Boat && c.Blades == 0), 100, new[] { First(c => c.Mobility == GroundMobility.Boat && c.Blades == 0), post }),
+                ("landing craft", deck, 100, new[] { boat, deck, post }),
+                ("hovercraft", First(c => c.Mobility == GroundMobility.Hover), 500, new[] { First(c => c.Mobility == GroundMobility.Hover), First(c => c.Propulsion == GroundPropulsionKind.ThrustFan), post }),
+                ("thrust fan", First(c => c.Propulsion == GroundPropulsionKind.ThrustFan), 200, new[] { First(c => c.Mobility == GroundMobility.Hover), First(c => c.Propulsion == GroundPropulsionKind.ThrustFan), post }),
+                ("swimmer", First(c => c.Propulsion == GroundPropulsionKind.SwimDrive), 20, new[] { track, track, First(c => c.Propulsion == GroundPropulsionKind.SwimDrive), post }),
+                ("fan pods", First(c => c.Lift == GroundLiftKind.FanPods), 500, Enumerable.Repeat(First(c => c.Lift == GroundLiftKind.FanPods), 4).Append(post).ToArray()),
+                ("flapping wings", First(c => c.Lift == GroundLiftKind.FlappingWings), 300, Enumerable.Repeat(First(c => c.Lift == GroundLiftKind.FlappingWings), 4).Append(post).ToArray()),
+                ("rotor", First(c => c.Lift == GroundLiftKind.Rotors), 100, new[] { First(c => c.Lift == GroundLiftKind.Rotors), post }),
+                ("fuel tank", First(c => c.Kind == GroundComponentKind.FuelTank), 40, new[] { track, track, First(c => c.Kind == GroundComponentKind.FuelTank), post }),
+                ("power supply", First(c => c.Kind == GroundComponentKind.PowerSupply), 40, new[] { track, track, First(c => c.Kind == GroundComponentKind.PowerSupply), post }),
+                ("sight", First(GroundGunMounts.IsSight), 40, new[] { track, track, First(GroundGunMounts.IsSight), First(c => c.Kind == GroundComponentKind.Gun && c.Template != "" && !GroundDesigner.ForSoldiers(c)), post }),
+            };
+            var previews = units.Select(u => (u.Name, Shown: Ground("", u.Parts))).ToList();
+            foreach (var (name, shown) in previews)
+                Sound(shown with { Problem = "" }, name);   // some are no finished unit, which it says
+            // And everything that comes with the game.
+            var stock = _game.StartingGameData.GroundDesigns.Values.Where(d => d.OwnerFactionId == null && !d.Deleted)
+                .Select(d => (d.Name, Shown: Web3dPreview.Of(_game, _human, new Preview3dRequest(Ground: new GroundDesignSpec("Test", d.Species, d.Components, 1) { CustomHull = null })))).ToList();
+
+            var forces = _server.GetGroundForces(_server.Connect(new ConnectRequest { PlayerName = "t", FactionId = _human }).Session);
+            var drawn = await PageFigures(forces, previews.Concat(stock));
+            foreach (var unit in drawn.EnumerateArray())
+            {
+                string name = unit.GetProperty("name").GetString()!;
+                Assert.That(unit.GetProperty("finite").GetBoolean(), Is.True, name);
+                foreach (var part in unit.GetProperty("parts").EnumerateArray())
+                    Assert.That(part.GetProperty("triangles").GetInt32(), Is.GreaterThan(0), $"{name}: {part}");
+            }
+            for (int i = 0; i < units.Length; i++)
+            {
+                var (name, component, triangles, _) = units[i];
+                var shown = previews[i].Shown.Parts.Select((p, n) => (Part: p, Drawn: drawn[i].GetProperty("parts")[n])).Where(p => p.Part.Ground?.Component == component).ToList();
+                Assert.That(shown, Is.Not.Empty, name);
+                Assert.That(shown.Sum(p => p.Drawn.GetProperty("triangles").GetInt32()), Is.GreaterThan(triangles), name);
+                foreach (var (part, figure) in shown)
+                {
+                    double Low(int axis) => Math.Min(part.Min[axis], part.Ground!.RoomMin?[axis] ?? double.MaxValue);
+                    double High(int axis) => Math.Max(part.Max[axis], part.Ground!.RoomMax?[axis] ?? double.MinValue);
+                    // Half a metre for an axle stub or a rudder, and more for a long blade that is drawn raised.
+                    double slack = 0.5 + 0.25 * Enumerable.Range(0, 3).Max(axis => High(axis) - Low(axis));
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        double low = Low(axis), high = High(axis);
+                        Assert.That(figure.GetProperty("low")[axis].GetDouble(), Is.GreaterThan(low - slack), $"{name}: {part.Slot} axis {axis}");
+                        Assert.That(figure.GetProperty("high")[axis].GetDouble(), Is.LessThan(high + slack), $"{name}: {part.Slot} axis {axis}");
+                    }
+                }
+            }
+        }
+
+        private static async Task<JsonElement> PageFigures(GroundForcesView forces, IEnumerable<(string Name, Preview3d Shown)> units, [System.Runtime.CompilerServices.CallerFilePath] string here = "")
+        {
+            string dir = System.IO.Path.GetDirectoryName(here)!;
+            var psi = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            psi.ArgumentList.Add(System.IO.Path.Combine(dir, "BrowserGroundFigures.mjs"));
+            psi.ArgumentList.Add(System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, "..", "..", "Pulsar4X.Server.Web", "wwwroot", "js", "modules")));
+            using var process = System.Diagnostics.Process.Start(psi)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(new { Forces = forces, Units = units.Select(u => new { u.Name, Preview = u.Shown }) }, WireJson.Options));
+            process.StandardInput.Close();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { process.Kill(true); Assert.Fail("The page's figures were not finished in Node."); }
+            Assert.That(process.ExitCode, Is.Zero, await error);
+            using var json = JsonDocument.Parse(await output);
+            return json.RootElement.Clone();
         }
 
         [Test]

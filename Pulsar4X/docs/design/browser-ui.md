@@ -66,17 +66,17 @@ The program needs the ASP.NET Core runtime, which the .NET SDK includes.
 | `modules/fleets-manage.js` | Under the chosen fleet or ship: rename, flagship, commander, flag officer, moving ships and fleets, new fleet, disband; the order queue; more orders (warp, orbit changes, a burn, waits, towing, mining, standing refuel) |
 | `dom.js`, `format.js` | Page elements; reading and writing values |
 | `modules/colonies-detail.js` | Under a colony: power grid, workforce and needs, atmosphere, mining (and across colonies), installations, stock rules |
-| `modules/production.js` | Production tab: every line's jobs (reorder, repeat, cancel), new jobs from the line's catalog, the construction queue |
+| `modules/production.js` | Production tab: every line's jobs (reorder, repeat, cancel), new jobs from the line's catalog, the construction queue; the true rate of a line and what lowers it; launch pads (hulls waiting, the next launch or why it is held, launch fuel for the spaceport and for each pad) |
 | `modules/research.js` | Research tab: labs (scientist, funding, queue) and the tech tree with what opens what |
 | `modules/markets.js` | Markets tab (books, listings, price chart, price intel, profit hints) and Finance tab (ledger, categories, assets valuation) |
 | `modules/designers.js` | The Design window (header button): the library of designs by kind, obsolete, delete, copy into a designer |
 | `modules/component-designer.js` | Component and ordnance designers: the server works the design out (`previewComponentDesign`) |
 | `modules/ship-designer.js` | Ship classes: stacks, armour, sums from the parts, power balance, side view; `SaveShipDesignCommand` |
-| `modules/ordnance-ground-designer.js` | Which templates are ordnance; the ground unit and kit designers (`previewGroundDesign`, `previewGroundKit`) |
+| `modules/ordnance-ground-designer.js` | Which templates are ordnance; the ground unit and kit designers (`previewGroundDesign`, `previewGroundKit`): soldiers, power armour, vehicles and aircraft, the settings of adjustable parts, picked ammunition, hull armour, and the saved designs (change, copy, obsolete, delete) |
 | `modules/webgl-engine.js` | The 3D views' engine, plain WebGL2 with no library: a mesh maker, an orbit camera, lighting, the cutaway, wires, picking; and the panel (`Viewer3d`) that asks the server and falls back to the 2D picture |
-| `modules/ship-3d.js`, `modules/ground-3d.js` | The ship class and the ground unit in 3D, mounted by their designers |
+| `modules/ship-3d.js`, `modules/ground-3d.js` | The ship class and the ground unit in 3D, mounted by their designers. `modules/ground-movers-3d.js` has the figures of what moves a ground unit |
 | `modules/combat.js` | Defence (fire controls, weapons, ordnance), sensor contacts, the combat and ship's log; the floating window the others use |
-| `modules/ground.js` | Ground forces from `groundForces`: armies, troop ships, raising armies and formations, battles, after-action and flat map (`groundClash`) |
+| `modules/ground.js` | Ground forces from `groundForces`: armies with their march forecast (`previewMarch`), troop ships and flotillas, raising and reinforcing armies, formations and groups, battles, after-action and flat map with water and roads (`groundClash`) |
 | `modules/diplomacy.js` | Stances and grants toward each known faction, a faction's profile, the foreign entities we see |
 | `modules/galaxy-map.js` | The galaxy map (systems laid out in rings by jumps from home), the navigator with survey progress, the log filters, view and event-halt settings |
 | `modules/ships-extra.js` | In the ship inspector: heat and emissions (aerobraking heat, plant output used and idle, lit sensors; the engine keeps no hull temperature or radiators), the powered parts by power order, wrecks, crates and lifeboats nearby (tow, salvage, claim, collect, rescue). Under a ship or fleet: cargo trips (load, unload, carry between colonies) |
@@ -97,8 +97,31 @@ the connection, and passes everything else on, so TCP clients and `IGameServer` 
 - X is ahead, Y to the left and Z up, in metres. A soldier lies on the back in the damage model; `ground-3d.js` stands them up.
 - The figures in `ground-3d.js` (guns by their template, engines, tracks, wheels, wings, rotors, crew, stores) are ports of
   `GroundModel3D` and `GroundPartShape`; the solids in `webgl-engine.js` are those of `SolidMeshes`. Change one, change the other.
+- What moves a ground unit (legs, screws, waterjets, skirts, fans, beating wings, tail rotors) is in `ground-movers-3d.js`, from the same
+  desktop classes. `BrowserGroundFigures.mjs` builds them in Node, and `Browser3dPreviewTests` checks them against the server's boxes.
+- The parts of a ship have the engine's own figures (`ShipPartFigures`, the plainer ones without small detail), so there is no port of them:
+  the answer has each shape once (`Figures`) and each part says where its figure stands. The page only has the colours, `PAINTS` in
+  `ship-3d.js`, in the order of `ShipPartPaint`. A stock ship is about 200 kB, sent when it is asked for.
 - The cutaway cuts what an item marks as `shell`: the skin, hull sections, and what is on the outside of a vehicle.
 - The view is drawn only when something moves. Without WebGL2 the 3D button is off and the 2D picture shows.
+
+### The march forecast
+
+We ask `previewMarch` (army, colony) when the player picks where an army should go, once for each pair, and again when the answer is older
+than the armies we have. The server works it out; the page only has the words, `marchText` in `ground.js`, which say the same as the
+desktop's `MarchForecasts`. `BrowserCombatGalaxyTests` compares the two, so change them together. A refused march cannot be ordered.
+
+### What we leave to the desktop for now
+
+These came with the merge of DevBranch (Dec 2026) and are large enough to be jobs of their own:
+
+- In the ground unit designer: placing parts, mounts and hull plates by hand, a posture for each of the crew, "Keep parts in place", and
+  test fire. A design made on the desktop keeps its hull when the page changes it.
+- Painted exteriors, posed infantry and power-armour figures in the ground 3D view.
+- The 3D battle map and its playback; the page has the flat map.
+- The ground around a colony as the desktop draws it.
+- The desktop's Launch window as a whole; the page has the pads in the Production tab.
+- The desktop's reworked navigator.
 
 A new view or event type reaches the page only after it is added to `BrowserView`.
 

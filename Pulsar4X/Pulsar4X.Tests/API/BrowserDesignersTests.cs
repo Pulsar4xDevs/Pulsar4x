@@ -294,6 +294,60 @@ namespace Pulsar4X.Tests
             Assert.That(preview.GetProperty("DeltaVMps").GetDouble(), Is.EqualTo(0));
         }
 
+        [Test]
+        public async Task A_ground_unit_is_saved_with_its_settings_changed_put_aside_and_deleted()
+        {
+            var (tab, _) = await Join(_human);
+            using var __ = tab;
+            async Task<JsonElement> Order(string type, object body)
+            {
+                var command = JsonSerializer.SerializeToElement(body, WireJson.Options).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+                command["$type"] = type;
+                command["TargetEntityId"] = _human;
+                return await tab.Ask("command", command);
+            }
+            async Task<JsonElement> Mine() => (await tab.Ask("groundForces", new { })).GetProperty("Designs").EnumerateArray().FirstOrDefault(d => d.GetProperty("Yours").GetBoolean() && d.GetProperty("Name").GetString() == "Page truck");
+
+            // As the page makes one from a stock truck: with the hull that it has, a setting of its engine, and no list of picked ammunition.
+            var forces = await tab.Ask("groundForces", new { });
+            var components = forces.GetProperty("Components").EnumerateArray().ToDictionary(c => c.GetProperty("Id").GetString()!);
+            var truck = forces.GetProperty("Designs").EnumerateArray().First(d => !d.GetProperty("OutOfSight").GetBoolean() && d.GetProperty("Species").GetString() == "" && d.GetProperty("Components").EnumerateArray().Any(c => components[c.GetString()!].GetProperty("Kind").GetString() == "Engine"));
+            var engine = truck.GetProperty("Components").EnumerateArray().Select(c => components[c.GetString()!]).First(c => c.GetProperty("Kind").GetString() == "Engine");
+            var power = forces.GetProperty("Fittings").EnumerateArray().First(f => f.GetProperty("Id").GetString() == engine.GetProperty("Fitting").GetString()).GetProperty("Properties").EnumerateArray().First(p => p.GetProperty("Id").GetString() == "PowerKw");
+            double wanted = power.GetProperty("Min").GetDouble() + 20 * power.GetProperty("Step").GetDouble();
+            object Design(double kw) => new
+            {
+                Design = new
+                {
+                    Name = "Page truck", Species = "", Components = truck.GetProperty("Components"), Members = 2, AmmoPickedFor = Array.Empty<string>(), CustomHull = truck.GetProperty("CustomHull"),
+                    Fittings = new Dictionary<string, object> { [engine.GetProperty("Id").GetString()!] = new Dictionary<string, double> { ["PowerKw"] = kw } },
+                },
+            };
+
+            var saved = await Order("SaveGroundDesignCommand", Design(wanted));
+            Assert.That(saved.GetProperty("Accepted").GetBoolean(), Is.True, saved.ToString());
+            var mine = await Mine();
+            Assert.That(mine.GetProperty("Fittings").GetProperty(engine.GetProperty("Id").GetString()!).GetProperty("PowerKw").GetDouble(), Is.EqualTo(wanted));
+            string id = mine.GetProperty("Id").GetString()!;
+
+            // The same name again changes it, and no second one comes.
+            Assert.That((await Order("SaveGroundDesignCommand", Design(wanted + power.GetProperty("Step").GetDouble()))).GetProperty("Accepted").GetBoolean(), Is.True);
+            forces = await tab.Ask("groundForces", new { });
+            Assert.That(forces.GetProperty("Designs").EnumerateArray().Count(d => d.GetProperty("Name").GetString() == "Page truck" && !d.GetProperty("Deleted").GetBoolean()), Is.EqualTo(1));
+            id = (await Mine()).GetProperty("Id").GetString()!;
+
+            Assert.That((await Order("SetGroundDesignObsoleteCommand", new { DesignId = id, Obsolete = true })).GetProperty("Accepted").GetBoolean(), Is.True);
+            Assert.That((await Mine()).GetProperty("Obsolete").GetBoolean(), Is.True);
+            Assert.That((await Order("DeleteGroundDesignCommand", new { DesignId = id })).GetProperty("Accepted").GetBoolean(), Is.True);
+            forces = await tab.Ask("groundForces", new { });
+            Assert.That(forces.GetProperty("Designs").EnumerateArray().Any(d => d.GetProperty("Name").GetString() == "Page truck" && !d.GetProperty("Deleted").GetBoolean()), Is.False);
+
+            // A stock design is nobody's to put aside, and its name is taken.
+            var refused = await Order("SetGroundDesignObsoleteCommand", new { DesignId = truck.GetProperty("Id").GetString(), Obsolete = true });
+            Assert.That(refused.GetProperty("Accepted").GetBoolean(), Is.False);
+            Assert.That(refused.GetProperty("RejectionReason").GetString(), Is.Not.Empty);
+        }
+
         [TestCase("/css/designers.css", "text/css")]
         [TestCase("/js/modules/designers.js", "text/javascript")]
         [TestCase("/js/modules/component-designer.js", "text/javascript")]

@@ -63,6 +63,7 @@ namespace Pulsar4X.Tests
 
         [TestCase("/js/modules/combat.js", "text/javascript")]
         [TestCase("/js/modules/ground.js", "text/javascript")]
+        [TestCase("/js/modules/ground-movers-3d.js", "text/javascript")]
         [TestCase("/js/modules/diplomacy.js", "text/javascript")]
         [TestCase("/js/modules/galaxy-map.js", "text/javascript")]
         [TestCase("/css/combat-galaxy.css", "text/css")]
@@ -105,6 +106,68 @@ namespace Pulsar4X.Tests
             Assert.That(views.OfType<ShipLogView>().Single().Lines.Single().Text, Is.EqualTo("Hit by a railgun"));
             Assert.That(views.OfType<ContactView>().Single().Spectrum, Has.Count.EqualTo(1));
             Assert.That(views.OfType<ContactView>().Single().BestSensor!.Name, Is.EqualTo("Eye"));
+        }
+
+        [Test]
+        public void Launch_pads_waiting_hulls_and_the_true_rate_of_a_line_pass_to_the_browser()
+        {
+            var item = new ConstructibleItemView("d", "Tug", 1000, 1, false) { LinePointsPerDay = 100, Efficiency = 0.6, EfficiencyParts = new[] { new EfficiencyPart("Power", 0.6) } };
+            var industry = new IndustryView(new[] { new ProductionLineView("l", "Yard", 0) { Constructibles = new[] { item }, IsShipyard = true, Hulls = new[] { new YardHullView("d", "Tug", "Tug 1", 50_000, "") } } })
+            {
+                Pads = new[] { new LaunchPadStateView(100_000, true) { Id = "p1", LaunchFuelId = "rp-1", LaunchFuel = "RP-1", NextLaunch = new DateTime(2050, 1, 2), NextShipName = "Tug 1" } },
+                SpaceportFuel = new SpaceportFuelView("rp-1", "RP-1", new[] { new SpaceportFuelOption("rp-1", "RP-1", 3000, 20) }),
+            };
+            var seen = Trim(new GameEventEnvelope(GameEventType.EntityChanged, "s", 1, Entity: new EntitySnapshot { Id = 1, Views = new IComponentView[] { industry } }))!.Entity!.Views.OfType<IndustryView>().Single();
+            Assert.That(seen.Pads.Single().NextShipName, Is.EqualTo("Tug 1"));
+            Assert.That(seen.SpaceportFuel!.Options.Single().FuelId, Is.EqualTo("rp-1"));
+            Assert.That(seen.ProductionLines.Single().Hulls.Single().Name, Is.EqualTo("Tug 1"));
+            var built = seen.ProductionLines.Single().Constructibles.Single();
+            Assert.That((built.LinePointsPerDay, built.Efficiency, built.EfficiencyParts.Count), Is.EqualTo((100, 0.6, 1)));
+        }
+
+        [Test]
+        public async Task A_march_that_nobody_can_make_is_refused_in_words()
+        {
+            var (tab, _) = await Join(_human);
+            using var h1 = tab;
+            var march = await tab.Ask("previewMarch", new { ArmyId = 987654, ColonyId = 1 });
+            Assert.That(march.GetProperty("Refusal").GetString(), Is.Not.Empty);
+        }
+
+        /// <summary>The page has the words of the desktop's army card in a script of its own: the two must say the same.</summary>
+        [Test]
+        public async Task The_page_says_of_a_march_what_the_desktop_says()
+        {
+            var day = new DateTime(2050, 1, 1);
+            var plain = new GroundMarchForecast { Goal = "Camp", GoalIsYours = true, AsOf = day, Leaves = day, Arrives = day.AddDays(3), Km = 1234.4, RangeKm = 2000, RangeLeftKm = 765.6, TankShare = 1, RefilledAt = "Home" };
+            var dry = plain with { DryAfterKm = 311, RangeKm = 311, RangeLeftKm = null, CrawlKm = 923.4, Crawl = TimeSpan.FromDays(20), Delay = TimeSpan.FromDays(18.25), Arrives = day.AddDays(21), GoalIsYours = false };
+            var marches = new[]
+            {
+                new GroundMarchForecast { There = true, Goal = "Camp" }, new GroundMarchForecast { Refusal = "No way leads there.", Blocked = "the sea is in the way" }, new GroundMarchForecast { Refusal = "It fights." },
+                plain, plain with { RangeKm = null, RangeLeftKm = null }, plain with { Arrives = day.AddMinutes(30) }, plain with { Arrives = day.AddMinutes(70) }, plain with { Leaves = day.AddDays(1) },
+                plain with { SeaKm = 80, Flotilla = "2nd Flotilla" }, plain with { SeaKm = 80, Km = 0.2, Flotilla = "2nd Flotilla" },
+                plain with { SuppliesEnd = day.AddDays(1), FoodEnds = day.AddDays(2) }, plain with { SuppliesEnd = day, FoodEnds = day.AddMinutes(10) },
+                dry, dry with { DryAfterKm = 0 }, dry with { CrawlKm = 100 }, dry with { Delay = TimeSpan.FromMinutes(20) }, dry with { FoodEnds = day.AddDays(4) },
+            };
+            string dir = System.IO.Path.GetDirectoryName(Here())!;
+            var psi = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            psi.ArgumentList.Add(System.IO.Path.Combine(dir, "BrowserMarchText.mjs"));
+            psi.ArgumentList.Add(System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, "..", "..", "Pulsar4X.Server.Web", "wwwroot", "js", "modules")));
+            using var process = System.Diagnostics.Process.Start(psi)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(marches, WireJson.Options));
+            process.StandardInput.Close();
+            Assert.That(process.WaitForExit(30_000), Is.True);
+            Assert.That(process.ExitCode, Is.Zero, await error);
+            using var said = JsonDocument.Parse(await output);
+            for (int i = 0; i < marches.Length; i++)
+            {
+                var (_, line, more) = Pulsar4X.Client.MarchForecasts.Text(marches[i]);
+                Assert.That((said.RootElement[i].GetProperty("line").GetString(), said.RootElement[i].GetProperty("more").GetString()), Is.EqualTo((line, more)), marches[i].ToString());
+            }
+
+            static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
         }
 
         [Test]
