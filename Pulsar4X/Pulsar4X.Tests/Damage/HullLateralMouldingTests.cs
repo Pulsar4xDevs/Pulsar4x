@@ -44,7 +44,7 @@ public class HullLateralMouldingTests
     /// <summary>The stock Starship with the hold and bay it had (as <see cref="HullMouldingTests"/>), laid out with <paramref name="overrides"/>.</summary>
     ShipDesign Starship(LayoutStyle? overrides = null)
     {
-        var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        var design = ArmouredStarshipFixture.Create(_early);
         int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
         design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
         design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-1"], 1));

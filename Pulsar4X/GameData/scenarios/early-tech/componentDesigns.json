@@ -42,5 +42,29 @@
         { "Key": "Mass", "Value": 800000 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crew-quarters-3",
+      "Name": "Crew Bunk 3",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-500",
+      "Name": "Fuel Tank 500m^3",
+      "TemplateId": "fuel-tank",
+      "Properties": [
+        { "Key": "Shell Material", "Value": "stainless-steel" },
+        { "Key": "Tank Volume", "Value": 500 },
+        { "Key": "Tank Aspect Ratio", "Value": 1.25 }
+      ]
+    }
   }
 ]

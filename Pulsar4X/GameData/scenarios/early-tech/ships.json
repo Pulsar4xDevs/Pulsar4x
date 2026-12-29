@@ -51,9 +51,13 @@
       "Name": "Starship",
       "Armor": {
         "Id": "stainless-steel-armor",
-        "Thickness": 12.75
+        "Thickness": 0
       },
       "Components": [
+        {
+          "Id": "default-design-geo-surveyor-early",
+          "Amount": 1
+        },
         {
           "Id": "default-design-passive-sensor-s50",
           "Amount": 1
@@ -63,23 +67,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-crew-quarters-7",
-          "Amount": 1
-        },
-        {
-          "Id": "default-design-crew-quarters-1",
-          "Amount": 1
-        },
-        {
-          "Id": "default-design-geo-surveyor-early",
-          "Amount": 1
-        },
-        {
-          "Id": "default-design-fuel-tank-1000",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-battery-2t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-crew-quarters-3",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fuel-tank-500",
           "Amount": 1
         },
         {
@@ -88,8 +84,21 @@
         },
         {
           "Id": "default-design-raptor",
-          "Amount": 3
+          "Amount": 1
         }
+      ],
+      "SpineMountSlots": [
+        { "SlotId": "s0:default-design-passive-sensor-s50", "Ventral": true }
+      ],
+      "LayoutPins": [
+        { "SlotId": "s0:default-design-crew-quarters-3", "CentreX": -2.068514523316602, "CentreY": 0, "RotationDeg": 0, "Held": true, "ZM": -1.9780825839264926 },
+        { "SlotId": "s0:default-design-fuel-tank-500", "CentreX": -10.814357961942402, "CentreY": 0, "RotationDeg": 0, "Held": true, "ZM": 0 },
+        { "SlotId": "s0:default-design-Cockpit", "CentreX": 7.294452791198935, "CentreY": 0, "RotationDeg": 0, "ZM": 0 },
+        { "SlotId": "s0:default-design-battery-2t", "CentreX": 2.1, "CentreY": 0, "RotationDeg": 0, "ZM": 0 },
+        { "SlotId": "s0:default-design-geo-surveyor-early", "CentreX": 12.34452905027849, "CentreY": 0, "RotationDeg": 0, "ZM": 0 },
+        { "SlotId": "s0:default-design-passive-sensor-s50", "CentreX": 9.714891033361727, "CentreY": 0, "RotationDeg": 0, "ZM": -2.869804146624399 },
+        { "SlotId": "s0:default-design-raptor", "CentreX": -19.006306903065628, "CentreY": 0, "RotationDeg": 0, "ZM": 0 },
+        { "SlotId": "s1:default-design-crew-quarters-3", "CentreX": -2.068514523316602, "CentreY": 0, "RotationDeg": 0, "Held": true, "ZM": 1.9780825839264926 }
       ]
     }
   },

@@ -24,5 +24,9 @@ public class ShipDesignBlueprint : Blueprint
     public List<ShipComponentBlueprint> Components { get; set; }
     /// <summary>The design's own layout rules over the default style (null: none), as the designer's Layout Rules panel sets them.</summary>
     public ShipLayoutRules? Layout { get; set; }
+    /// <summary>Sensors and scanners mounted dorsal or ventral on the hull's spine (null: none), as a saved design keeps them.</summary>
+    public List<ShipSpineMount>? SpineMountSlots { get; set; }
+    /// <summary>Slots pinned or held in the design's layout (null: none), as a saved design keeps them.</summary>
+    public List<ShipLayoutPin>? LayoutPins { get; set; }
 
 }

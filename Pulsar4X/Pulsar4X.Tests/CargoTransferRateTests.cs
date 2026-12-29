@@ -52,10 +52,10 @@ public class CargoTransferRateTests
             .First(c => c.FactionOwnerID == _faction.Id
                         && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
-        // A flat rate slow enough that the ship's tank does not fill in the three hours measured: the stock Spaceport's
-        // low-orbit rate is twice this.
+        // A flat rate slow enough that the ship's tank (500 m³, ~410 t) does not fill in the three hours measured: the stock
+        // Spaceport's low-orbit rate is four times this.
         if (!_hq.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
-        ground.SetTransferBays(new List<TransferBay> { new(200_000 / 3600.0, 14000) });
+        ground.SetTransferBays(new List<TransferBay> { new(100_000 / 3600.0, 14000) });
     }
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
@@ -211,7 +211,7 @@ public class CargoTransferRateTests
         }
         if (!tanker.TryGetDataBlob<CargoStorageDB>(out var tankerStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         tankerStore.AddCargoByUnit(_fuel, CargoMath.GetFreeUnitSpace(tankerStore, _fuel));
-        Assert.That(tankerStore.GetUnitsStored(_fuel, false), Is.GreaterThan(500_000), "precondition: the tanker has fuel to give");
+        Assert.That(tankerStore.GetUnitsStored(_fuel, false), Is.GreaterThan(400_000), "precondition: the tanker has fuel to give");
         Assert.That(_sol.ActivityState, Is.EqualTo(SystemActivityState.Background));
         var m = Measure(TimeSpan.FromHours(3), TimeSpan.FromMinutes(1), from: tanker);
         AssertMatchesRate(m, TimeSpan.FromMinutes(10));
