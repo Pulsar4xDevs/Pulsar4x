@@ -18,6 +18,26 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Gun mounts for land vehicles, in place of Turret/Casemate (built, not played)
+
+2026-12-29, branch `feat/gun-mount`. [How it is built](design/ground-combat-tables.md#hulls) and [how it fights](design/ground-combat-clash.md#gun-mounts). Checked by `GroundGunMountTests`, `GunMountClashTests` and `ArmyTests.TheGunMount_IsSetAndMovedAsAWhole_AndSavedWithTheDesign`. No new game is needed. Defaults chosen:
+
+1. Every land vehicle with a gun has one mount, and gets it with its first gun: a turret that turns all round. All of its guns are on it. Aircraft, vessels and hovercraft have none and are as before.
+2. Up to 30° (`CustomHull.CasemateArcDeg`) it is a casemate, above that a turret; 10° is the least. The buttons set 360°, 120° and 30°. A limited turret looks like a full one and only weighs less.
+3. Without a choice the first of the crew drives and the next three are on the mount. A gun wider than 0.8 m has nobody beside it. The driver is always one who is not on the mount.
+4. The mount weighs 10 % of its guns, and up to 35 % more by its arc (`MountKgPerGunKg`, `RingKgPerGunKg`). That is part of the hull's weight, and costs goods as the hull does.
+5. The turret is round what is on the mount and nothing else. Other parts that stand above the deck get a low cover of their own.
+6. Older designs: *Turret* is 360°, *Casemate* 30°. Own designs keep their hull and weight until they are saved again; in battle their arc counts at once. All stock designs were *Turret*, so they turn all round, the towed anti-tank gun and the howitzer too.
+7. In battle, all of a vehicle's guns fire only within the arc, and on the move also only where the crew looks. Vehicles that stand still turn to the nearest enemy they can hurt when none is in the arc. Dug in they turn only as far as the position covers them.
+8. Beside soldiers in one group a halted vehicle has at least the old 180°, because the group does not turn for it. Artillery that lobs is not held back by the arc, and turns to where it fired. Fire at aircraft goes all round.
+9. Vehicles with a fixed hull from old data keep the 180° (`FireArcDeg`), as soldiers do.
+10. A turret has no armour thickness of its own: plates know only the side they face.
+11. The AI uses the stock groups and designs no vehicles, so it needed nothing.
+
+`ClashTests.C4` now looks at rifle sections alone when it fires from behind: tanks and anti-tank guns fire back at once, which they did not before.
+
+Later, not built: limits of weight and recoil, stronger mounts, more than one mount (`GroundCustomHullSpec.Mounts` is a list already).
+
 ### Each of the crew has a posture of their own in the Ground Unit designer (built, not played)
 
 2026-12-29, branch `feat/per-crew-posture`. [How it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundCrewTests` and `ArmyTests.ThePostureOfOneOfTheCrew_*`. Defaults chosen:

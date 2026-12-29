@@ -654,7 +654,10 @@ internal sealed class GroundUnitDesigner
     internal void InspectPart(string component)
     {
         _inspect = component;
-        _hull.PickFirst(component);
+        if (component == GroundHullEditor.MountId)
+            _hull.PickMount();
+        else
+            _hull.PickFirst(component);
     }
 
     /// <summary>The part of the Inspect tab where it is picked in the hull; null when it has no place there.</summary>
@@ -685,8 +688,10 @@ internal sealed class GroundUnitDesigner
         var part = forces.Components.FirstOrDefault(c => c.Id == _inspect);
         var placed = Placed;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
-        if (ImGui.BeginCombo("##ground-unit-inspect", placed != null ? _hull.NameOf(placed) : part?.Name ?? "Pick a part"))
+        if (ImGui.BeginCombo("##ground-unit-inspect", _hull.MountPicked ? "Gun mount" : placed != null ? _hull.NameOf(placed) : part?.Name ?? "Pick a part"))
         {
+            if (_hull.Mount != null && ImGui.Selectable("Gun mount###inspect-mount", _hull.MountPicked))
+                InspectPart(GroundHullEditor.MountId);
             // Each part in the hull by itself, and what is outside or worn once.
             foreach (var one in _hull.Made?.Parts ?? Array.Empty<GroundPlacedPartView>())
                 if (ImGui.Selectable($"{_hull.NameOf(one)}###inspect-{one.SlotId}", one.SlotId == placed?.SlotId))
@@ -695,6 +700,13 @@ internal sealed class GroundUnitDesigner
                 if (ImGui.Selectable($"{component.Name}###inspect-{component.Id}", component.Id == _inspect))
                     InspectPart(component.Id);
             ImGui.EndCombo();
+        }
+        if (_hull.MountPicked)
+        {
+            _hull.MountSettings();
+            DisplayHelpers.Header("Place", "Where the main gun is. All that is on the mount moves with it, here and by the arrows in the picture.");
+            _hull.Place(_hull.Handle!);
+            return;
         }
         if (part == null)
         {
@@ -719,6 +731,12 @@ internal sealed class GroundUnitDesigner
         }
         if (count > 0 && FittingOf(part, forces) is { } fitting)
             Fitting(part, fitting, count);
+        if (placed != null && _hull.Mount?.SlotIds.Contains(placed.SlotId) == true)
+        {
+            if (Kit.Link("On the gun mount: set or move that##inspect-to-mount"))
+                InspectPart(GroundHullEditor.MountId);
+            ItemDrawn?.Invoke("to-mount");
+        }
         if (count > 0 && placed != null)
         {
             DisplayHelpers.Header("Place", "Where the middle of it is. The hull is wrapped round it wherever it stands. It can be dragged by its arrows in the picture too.");
@@ -983,6 +1001,24 @@ internal sealed class GroundUnitDesigner
             ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, button);
             ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("99.99 t").X);
             ImGui.TableHeadersRow();
+            if (_hull.Mount is { } mount)
+            {
+                ImGui.TableNextColumn();
+                if (ImGui.Selectable("Gun mount", _hull.MountPicked))
+                {
+                    InspectPart(GroundHullEditor.MountId);
+                    _showInspect = true;
+                }
+                ItemDrawn?.Invoke("row-" + GroundHullEditor.MountId);
+                Kit.Tip("What the guns turn on, with the crew that serves them. It comes with the first gun. Click it to set its firing arc and who is on it, and to move it.");
+                Kit.Wrapped(_hull.MountText, Kit.Muted, Kit.SmallPx);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted("1");
+                ImGui.TableNextColumn();
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(Mass(mount.MassKg));
+                Kit.Tip("Its bearing, ring and drive, which are in the weight of the hull.");
+            }
             foreach (var (component, count) in table)
             {
                 var places = _hull.Made?.Parts.Where(p => p.Place.Component == component.Id).ToList() ?? new();

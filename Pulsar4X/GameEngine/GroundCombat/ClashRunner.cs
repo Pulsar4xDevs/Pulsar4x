@@ -63,6 +63,8 @@ public sealed class ClashRunner
         public int Tanks { get; init; }
         /// <summary>What its crew can do at once.</summary>
         public GroundCrewWork CrewWork { get; init; }
+        /// <summary>How far the gun mount of a vehicle turns, to both sides together (<see cref="Pulsar4X.Api.GroundGunMount.ArcDeg"/>). Null without one: <see cref="GroundClashRulesBlueprint.FireArcDeg"/> counts then.</summary>
+        public double? MountArcDeg { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>Its speed on good land when nothing but its engine holds it back, before what it is doing makes that faster (<see cref="HasteMs"/>); 0 for soldiers, vessels and what has no engine.</summary>
@@ -331,7 +333,7 @@ public sealed class ClashRunner
                 parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
                 DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
-                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),

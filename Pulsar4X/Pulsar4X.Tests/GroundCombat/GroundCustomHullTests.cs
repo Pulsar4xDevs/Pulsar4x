@@ -239,7 +239,7 @@ public class GroundCustomHullTests
         double density = GroundSceneBuilder.Build(tank, _data).Scene.Materials.Single(m => m.Key == "armour-steel").DensityKgM3;
         double plates = GroundHullShape.Faces(hull.Hull.Hull!.Blocks).Sum(f => Math.Sqrt(DoubleArea(f).Dot(DoubleArea(f))) / 2 * Mm(f.Zone) / 1000 * density);
         Assert.That(hull.PlatesKg, Is.EqualTo(plates).Within(1));
-        Assert.That(hull.Hull.MassKg, Is.EqualTo(plates + 35 * hull.SurfaceM2).Within(1));
+        Assert.That(hull.Hull.MassKg, Is.EqualTo(plates + 35 * hull.SurfaceM2 + hull.MountKg).Within(1));
         Assert.That(GroundCustomHull.ViewOf(hull, spec, tank.PartsIn(_data)).LengthM, Is.InRange(5, 8.5));
 
         double Kg(GroundCustomHullSpec of) => Draft(of, PartsOf("tank")).CustomHull!.Hull.MassKg;

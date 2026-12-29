@@ -13,7 +13,7 @@ namespace Pulsar4X.GroundCombat;
 /// <list type="number">
 /// <item>The hull is a row of compartments on a floor at height 0: with the engine at the back, driver, fighting compartment, cargo and engine from
 /// front to back; with it in front, engine, driver, fighting compartment and cargo. Each is as short as its parts allow.</item>
-/// <item>In a turret the gun stands on the deck in the middle, with the machine gun and up to three of the crew beside it, sunk a little into the
+/// <item>In a turret the gun stands on the deck in the middle, with the machine gun and the crew of the mount beside it, sunk a little into the
 /// hull. The ammunition lies under them on the floor, or behind them when they stand. A driver as high as the gun is beside its barrel. In a casemate the gun is in the front of the hull with the crew at its sides.</item>
 /// <item>Tracks and wheels stand in pairs along the sides, axles lie under the floor. With both, the axles are in front and the tracks behind them, as on a half-track.</item>
 /// <item>An aircraft has its guns in the nose, then crew, ammunition and equipment, cargo and engine. Wings go under it with racks and stores
@@ -38,15 +38,17 @@ internal sealed class GroundHullLayout
     const double MostOverDeckM = 1;
     /// <summary>Equipment that takes more room than this goes with the cargo.</summary>
     const double LargeM3 = 0.3;
-    /// <summary>A gun that is wider than this has a turret of its own, with nobody beside it.</summary>
+    /// <summary>A gun of a vessel that is wider than this has a turret of its own, with nobody beside it.</summary>
     const double WideGunM = 0.8;
 
     readonly IReadOnlyList<GroundComponentBlueprint> _parts;
     readonly GroundCustomHullSpec _spec;
+    /// <summary>The parts in the turret of a vehicle; null when it has none.</summary>
+    readonly HashSet<int>? _turret;
     readonly Vec3d[] _at;
     double _width, _height;
 
-    GroundHullLayout(IReadOnlyList<GroundComponentBlueprint> parts, GroundCustomHullSpec spec) => (_parts, _spec, _at) = (parts, spec, new Vec3d[parts.Count]);
+    GroundHullLayout(IReadOnlyList<GroundComponentBlueprint> parts, GroundCustomHullSpec spec, HashSet<int>? turret) => (_parts, _spec, _turret, _at) = (parts, spec, turret, new Vec3d[parts.Count]);
 
     double Long(int i) => _parts[i].SizeM[0];
     double Wide(int i) => _parts[i].SizeM[1];
@@ -57,6 +59,10 @@ internal sealed class GroundHullLayout
 
     /// <summary>A long part beside the hull, such as a track, against an axle under it.</summary>
     public static bool IsAxle(GroundComponentBlueprint part) => part.Kind == GroundComponentKind.RunningGear && part.SizeM[1] > part.SizeM[0];
+
+    /// <summary>Equipment that stands with the crew, and not with the cargo.</summary>
+    public static bool IsSmall(GroundComponentBlueprint part) => part.Kind is not (GroundComponentKind.Cargo or GroundComponentKind.RunningGear) && !IsOfEngineRoom(part)
+        && ClashRunner.SuppliesOf(part) <= 0 && part.SizeM[0] * part.SizeM[1] * part.SizeM[2] <= LargeM3;
 
     /// <summary>The engine, its fuel tanks and its power supply stand together.</summary>
     static bool IsOfEngineRoom(GroundComponentBlueprint part) => part.Kind is GroundComponentKind.Engine or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply;
@@ -98,10 +104,11 @@ internal sealed class GroundHullLayout
     }
 
     /// <summary>The middle of each part, to the millimetre.</summary>
+    /// <param name="turret">The parts that are on its gun mount, when that is a turret. Null: it has none, or a casemate.</param>
     /// <param name="put">Where the player put it, or null.</param>
-    public static List<Vec3d> Arrange(IReadOnlyList<GroundComponentBlueprint> parts, GroundCustomHullSpec spec, IReadOnlyList<Vec3d?> put)
+    public static List<Vec3d> Arrange(IReadOnlyList<GroundComponentBlueprint> parts, GroundCustomHullSpec spec, HashSet<int>? turret, IReadOnlyList<Vec3d?> put)
     {
-        var layout = new GroundHullLayout(parts, spec);
+        var layout = new GroundHullLayout(parts, spec, turret);
         if (parts.Any(p => p.Lift != GroundLiftKind.None))
             layout.Aircraft();
         else if (GroundFloating.HasDeck(parts))
@@ -196,10 +203,10 @@ internal sealed class GroundHullLayout
         var engines = Those(IsOfEngineRoom);
         var ammunition = Those(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0);
         var rest = Enumerable.Range(0, _parts.Count).Except(gear).Except(guns).Except(crew).Except(engines).Except(ammunition).ToList();
-        var small = rest.Where(i => _parts[i].Kind != GroundComponentKind.Cargo && ClashRunner.SuppliesOf(_parts[i]) <= 0 && Long(i) * Wide(i) * High(i) <= LargeM3).ToList();
+        var small = rest.Where(i => IsSmall(_parts[i])).ToList();
         var cargo = rest.Except(small).ToList();
         bool front = _spec.Engine == GroundEnginePlace.Front || _spec.Engine == GroundEnginePlace.Auto && cargo.Count > 0;
-        bool turret = _spec.Style == GroundHullStyle.Turreted && guns.Count > 0;
+        bool turret = _turret != null;
 
         var inside = turret || guns.Count == 0 ? Enumerable.Range(0, _parts.Count).Except(gear).Except(guns) : Enumerable.Range(0, _parts.Count).Except(gear);
         _width = inside.Select(Wide).Append(WidthM).Max();
@@ -209,8 +216,8 @@ internal sealed class GroundHullLayout
         double fightingM;
         if (turret)
         {
-            // The driver stays in the hull.
-            var up = Wide(guns[0]) > WideGunM ? new() : crew.Skip(1).Take(3).ToList();
+            // Who is not on the mount stays in the hull.
+            var up = crew.Where(_turret!.Contains).ToList();
             double floor = Math.Min(_height - SunkM, ammunition.Select(High).Append(-Gap).Max() + Gap);
             if (up.Count > 0 && floor + up.Max(High) > _height + MostOverDeckM)
                 (floor, behindThem, ammunition) = (0, ammunition, new());

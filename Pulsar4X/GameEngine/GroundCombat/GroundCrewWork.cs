@@ -78,11 +78,11 @@ internal readonly record struct GroundCrewWork(int Crew, bool Driven, bool Needs
     }
 
     /// <summary>
-    /// The same hull with the job of each crew member at its seat. They take the jobs in the order of their numbers, by which they are also arranged: the
-    /// first in the hull, the next ones at the gun. Where the player has moved them about a turret, the driver is the one who sits lowest, and of those the
-    /// one furthest in front.
+    /// The same hull with the job of each crew member at its seat. The driver is one who is not on the gun mount. The others take the jobs in the order of
+    /// their numbers, those on the mount first. Of several who could drive it is the first, or where the player has moved them about, the one who sits
+    /// lowest, and of those the one furthest in front.
     /// </summary>
-    public static GroundCustomHullView WithJobs(GroundCustomHullView hull, GroundHullStyle style, IReadOnlyCollection<GroundComponentBlueprint> parts, GroundCrewRulesBlueprint rules)
+    public static GroundCustomHullView WithJobs(GroundCustomHullView hull, IReadOnlyCollection<GroundComponentBlueprint> parts, GroundCrewRulesBlueprint rules)
     {
         var work = Of(parts, false, rules);
         var gun = MainGun(parts);
@@ -90,11 +90,18 @@ internal readonly record struct GroundCrewWork(int Crew, bool Driven, bool Needs
         var seats = hull.Parts.Where(p => crewIds.Contains(p.Place.Component)).ToList();
         if (work.Crew == 0 || seats.Count == 0)
             return hull;
-        if (work.Driven && gun != null && style == GroundHullStyle.Turreted && !GroundFloating.IsBoat(parts) && seats.Any(s => s.Moved))
+        if (hull.Mount is { } mount)
         {
-            // By the floor under each seat, to a hand's breadth.
-            var driver = seats.OrderBy(s => Math.Round(s.Place.ZM - s.SizeM[2] / 2, 1)).ThenByDescending(s => s.Place.XM).First();
-            seats = seats.Where(s => s != driver).Prepend(driver).ToList();
+            var atTheGun = seats.Where(s => mount.SlotIds.Contains(s.SlotId)).ToList();
+            var others = seats.Except(atTheGun).ToList();
+            seats = atTheGun.Concat(others).ToList();
+            if (work.Driven)
+            {
+                // By the floor under each seat, to a hand's breadth.
+                var could = others.Count > 0 ? others : atTheGun;
+                var driver = could.Any(s => s.Moved) ? could.OrderBy(s => Math.Round(s.Place.ZM - s.SizeM[2] / 2, 1)).ThenByDescending(s => s.Place.XM).First() : could[0];
+                seats = seats.Where(s => s != driver).Prepend(driver).ToList();
+            }
         }
         var jobs = work.IsAlone(0) && gun != null ? new List<string> { "driver and gunner" } : work.Jobs(gun != null);
         var at = seats.Zip(jobs).ToDictionary(s => s.First.SlotId, s => char.ToUpperInvariant(s.Second[0]) + s.Second[1..]);

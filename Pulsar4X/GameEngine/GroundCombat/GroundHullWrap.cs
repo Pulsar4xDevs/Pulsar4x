@@ -13,6 +13,9 @@ namespace Pulsar4X.GroundCombat;
 /// <list type="number">
 /// <item>The outside of a plate is as far from a part as the clearance and the plate's own thickness. So thicker armour makes a larger hull.</item>
 /// <item>The body is a hull with a sloped front, and a turret on it round the parts that stand higher, where that takes less plate than one tall box.</item>
+/// <item>A vehicle with a gun mount has its deck over what is not on the mount, so that the hull stays as it is while a turret moves. A turret is wrapped round what is
+/// on the mount and nothing else. A casemate is under the deck, and what of it is higher has a raised part as wide as the hull. Other parts that look out far over the deck
+/// have hoods of their own.</item>
 /// <item>A vessel and a hovercraft have an upright hull with the deck over all but guns and crew, and as many turrets and deckhouses on it as stand apart.
 /// A vessel has a bow in front of it, in steps that get narrower.</item>
 /// <item>Axles, wings, thrusters, rotors, fan pods and what hangs under wings get blocks of their own against the body, as long as they are clear of it.
@@ -29,6 +32,12 @@ internal sealed class GroundHullWrap
     /// <summary>A turret, with its ring and drive, is worth so much plate.</summary>
     const double TurretWorthM2 = 1;
     const double LeastM = 0.2;
+    /// <summary>The deck of a vehicle with a gun mount goes up over crew, ammunition and equipment as far as this over its floor, for a crew that sits on it. What is higher has a hood.</summary>
+    const double MostDeckM = 1.3;
+    /// <summary>Its deck is never lower than this over its lowest part.</summary>
+    const double LeastDeckM = 0.35;
+    /// <summary>A turret is at least so high, however deep its gun is in the hull, and so are a hood and the raised part of a casemate.</summary>
+    const double LeastTurretM = 0.25, LeastHoodM = 0.1;
     /// <summary>The bow of a vessel: how long it is against the width of the hull, and the width of each step against that of the hull.</summary>
     const double BowLong = 0.9;
     static readonly double[] _bowSteps = { 0.8, 0.55, 0.25 };
@@ -50,7 +59,8 @@ internal sealed class GroundHullWrap
     /// <summary>Of some parts that belong together in a block of their own; no parts, only for the looks and the surface.</summary>
     sealed record Pod(GroundBlockBlueprint Block, List<int> Parts);
 
-    public static List<GroundBlockBlueprint> Round(IReadOnlyList<GroundComponentBlueprint> parts, IReadOnlyList<Vec3d> centres, GroundCustomHullSpec spec)
+    /// <param name="onMount">Which of them are on the gun mount; null when there is none.</param>
+    public static List<GroundBlockBlueprint> Round(IReadOnlyList<GroundComponentBlueprint> parts, IReadOnlyList<Vec3d> centres, GroundCustomHullSpec spec, HashSet<int>? onMount, bool casemate)
     {
         var wrap = new GroundHullWrap(parts.Select((p, i) => Box.At(centres[i], p)).ToList(), spec);
         var hung = GroundHullLayout.Hung(parts);
@@ -59,7 +69,8 @@ internal sealed class GroundHullWrap
             apart.Clear();
         while (true)
         {
-            var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : wrap.Body(Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList());
+            var inside = Enumerable.Range(0, parts.Count).Where(i => !apart.Contains(i)).ToList();
+            var body = GroundFloating.HasDeck(parts) ? wrap.Vessel(parts, apart) : onMount == null ? wrap.Body(inside) : wrap.Mounted(parts, inside, onMount, casemate);
             var pods = wrap.Pods(apart, hung, parts, body, out var stuck);
             // What the body or another block is in the way of goes into the body, until nothing is.
             if (stuck.Count == 0)
@@ -148,15 +159,20 @@ internal sealed class GroundHullWrap
     {
         double belly = Down(parts.Min(i => _boxes[i].Low.Z) - _belly), roof = Up(deck + _roof);
         var upper = parts.Where(i => _boxes[i].High.Z > deck).Select(i => _boxes[i]).ToList();
-        var lower = parts.Select(i => _boxes[i]).Where(b => b.Low.Z < roof).ToList();
         double turretTop = Up(top + _roof);
         if (upper.Count > 0 && (turretTop - roof < 0.1 || roof - belly < LeastM))
             return null;
+        var hull = Hull(parts, belly, roof);
+        return upper.Count == 0 ? new() { hull } : new() { hull, Raised("turret", upper, roof) };
+    }
 
+    /// <summary>Round all that is under a roof, with a front that leans back.</summary>
+    GroundBlockBlueprint Hull(List<int> parts, double belly, double roof)
+    {
+        var lower = parts.Select(i => _boxes[i]).Where(b => b.Low.Z < roof).ToList();
         double nose = belly + NoseShare * (roof - belly), rear = Down(lower.Min(b => b.Low.X) - _rear);
         double right = Down(lower.Min(b => b.Low.Y) - _sides), left = Up(lower.Max(b => b.High.Y) + _sides);
         // A steep front on a short hull would leave no deck: then it is less steep.
-        GroundBlockBlueprint hull;
         for (double slope = _spec.FrontSlopeDeg, under = LowerFrontDeg; ; slope *= 0.8, under *= 0.8)
         {
             // At the height of a part's edge the plate must be clear of it, and a leaning plate is further through.
@@ -168,21 +184,71 @@ internal sealed class GroundHullWrap
             if (Math.Min(atRoof, atBelly) < rear + LeastM && slope + under > 1)
                 continue;
             double half = (left - right) / 2;
-            hull = new GroundBlockBlueprint { Name = "hull", CentreYM = Math.Round((left + right) / 2, 4), Levels = { Level(belly, rear, atBelly, half), Level(nose, rear, front, half), Level(roof, rear, atRoof, half) } };
-            break;
+            return new GroundBlockBlueprint { Name = "hull", CentreYM = Math.Round((left + right) / 2, 4), Levels = { Level(belly, rear, atBelly, half), Level(nose, rear, front, half), Level(roof, rear, atRoof, half) } };
         }
-        if (upper.Count == 0)
-            return new() { hull };
+    }
 
-        return new() { hull, Raised("turret", upper, roof) };
+    /// <summary>The hull of a vehicle with a gun mount, and what stands on it.</summary>
+    /// <param name="inside">The parts of the body, those on the mount too.</param>
+    List<GroundBlockBlueprint> Mounted(IReadOnlyList<GroundComponentBlueprint> parts, List<int> inside, HashSet<int> onMount, bool casemate)
+    {
+        var mount = inside.Where(onMount.Contains).ToList();
+        var others = inside.Except(mount).ToList();
+        bool Loose(int i) => parts[i].Kind is GroundComponentKind.Crew or GroundComponentKind.Ammunition || GroundHullLayout.IsSmall(parts[i]);
+        double Top(IEnumerable<int> of) => of.Select(i => _boxes[i].High.Z).DefaultIfEmpty(double.NegativeInfinity).Max();
+        double lowest = inside.Min(i => _boxes[i].Low.Z), floor = others.Select(i => _boxes[i].Low.Z).DefaultIfEmpty(lowest).Min();
+        // A turret has no say in how high the deck is, or it would jump when the gun is moved.
+        double deck = Math.Max(Math.Min(Top(casemate ? inside : others), Math.Max(Top(others.Where(i => !Loose(i))), floor + MostDeckM)), lowest + LeastDeckM), roof = Up(deck + _roof);
+        var hull = Hull(inside, Down(lowest - _belly), roof);
+        var hoods = Clusters(others.Where(i => _boxes[i].High.Z > deck).ToList(), together: false);
+        GroundBlockBlueprint Hood(List<int> of) => Raised("hood", of.Select(i => _boxes[i]).ToList(), roof, LeastHoodM);
+
+        // A hood in the way of the turret goes with it into a low storey, on which the turret stands. One in the way of a casemate becomes part of that.
+        var storey = new List<int>();
+        while (true)
+        {
+            var standing = new List<GroundBlockBlueprint>();
+            if (casemate)
+            {
+                var high = mount.Where(i => _boxes[i].High.Z > deck).Concat(storey).Select(i => _boxes[i]).ToList();
+                // As wide as the hull, all but what a leaning plate is thicker.
+                double half = hull.Levels[^1].HalfWidthM - _sides - 0.02;
+                if (high.Count > 0)
+                    standing.Add(Raised("casemate", high.Append(new Box(new Vec3d(high.Min(b => b.Low.X), hull.CentreYM - half, deck), new Vec3d(high.Max(b => b.High.X), hull.CentreYM + half, deck))).ToList(), roof, LeastHoodM));
+            }
+            else
+            {
+                double under = roof;
+                if (storey.Count > 0)
+                {
+                    under = Up(Math.Max(Top(storey) + _roof, roof + LeastHoodM));
+                    standing.Add(Raised("storey", storey.Concat(mount.Where(i => _boxes[i].Low.Z < under)).Select(i => _boxes[i]).Select(b => b with { High = new Vec3d(b.High.X, b.High.Y, Math.Min(b.High.Z, under)) }).ToList(), roof, top: under));
+                }
+                standing.Add(Raised("turret", mount.Select(i => _boxes[i]).ToList(), under, LeastTurretM));
+            }
+            int meets = hoods.FindIndex(h => Hood(h) is var hood && standing.Any(s => Meet(s, hood)));
+            if (meets >= 0)
+            {
+                storey.AddRange(hoods[meets]);
+                hoods.RemoveAt(meets);
+                continue;
+            }
+            var pairs = Enumerable.Range(0, hoods.Count).SelectMany(a => Enumerable.Range(a + 1, hoods.Count - a - 1).Select(b => (a, b))).Where(p => Meet(Hood(hoods[p.a]), Hood(hoods[p.b]))).ToList();
+            if (pairs.Count == 0)
+                return hoods.Select(Hood).Prepend(hull).Concat(standing).ToList();
+            hoods[pairs[0].a].AddRange(hoods[pairs[0].b]);
+            hoods.RemoveAt(pairs[0].b);
+        }
     }
 
     /// <summary>What stands on the deck round some parts, its sides leaning in.</summary>
-    GroundBlockBlueprint Raised(string name, List<Box> upper, double roof)
+    /// <param name="least">Its least height.</param>
+    /// <param name="top">Where it ends, when that does not follow from the parts.</param>
+    GroundBlockBlueprint Raised(string name, List<Box> upper, double roof, double least = 0, double? top = null)
     {
-        double turretTop = Up(upper.Max(b => b.High.Z) + _roof), height = turretTop - roof;
-        // The outermost at the turret's top that a leaning side allows, over all the upper edges of the parts.
-        double AtTop(Func<Box, double> of, double outside, double degrees) => upper.Max(b => of(b) + outside / Cos(degrees) - (turretTop - b.High.Z) * Tan(degrees));
+        double turretTop = top ?? Up(Math.Max(upper.Max(b => b.High.Z) + _roof, roof + least)), height = turretTop - roof;
+        // The outermost at the turret's top that a leaning side allows, over all the upper edges of the parts. Those under the roof count as if they came up to it.
+        double AtTop(Func<Box, double> of, double outside, double degrees) => upper.Max(b => of(b) + outside / Cos(degrees) - (turretTop - Math.Max(b.High.Z, roof)) * Tan(degrees));
         double topFront = AtTop(b => b.High.X, _front, TurretFrontDeg), topRear = -AtTop(b => -b.Low.X, _rear, TurretSidesDeg);
         double topLeft = AtTop(b => b.High.Y, _sides, TurretSidesDeg), topRight = -AtTop(b => -b.Low.Y, _sides, TurretSidesDeg);
         if (topFront - topRear < LeastM)

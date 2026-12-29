@@ -103,6 +103,7 @@ public class ClashTests
 
     /// <summary>
     /// The first hour from in front. From behind only the first beat: in the second the defenders have turned round, and left what they dug.
+    /// And only the rifle sections: tanks and anti-tank guns have mounts that turn all round and fire back at once, better or worse with their morale, which being dug in lifts.
     /// </summary>
     [Test]
     public void C4_DugInAtLevel2_LosesAThirdLessToFireFromInFront_AndNoLessToFireFromBehind()
@@ -111,7 +112,11 @@ public class ClashTests
         double Lost(int beats, double dugIn, bool fromBehind)
         {
             field.Rules.Beats = beats;
-            return Each(field, seed => FiringLine(field, seed, dugIn, fromBehind), r => ClashTestField.Out(r.Sides[1])).Average();
+            return Each(field, seed =>
+            {
+                var line = FiringLine(field, seed, dugIn, fromBehind);
+                return fromBehind ? line with { Sides = new[] { line.Sides[0], line.Sides[1] with { Groups = line.Sides[1].Groups.Where(g => g.GroupDesignId == "rifle-section").ToList() } } } : line;
+            }, r => ClashTestField.Out(r.Sides[1])).Average();
         }
         double open = Lost(12, 0, false), dugIn = Lost(12, 2, false), openFirst = Lost(1, 0, false), dugInFirst = Lost(1, 2, false);
         double openBehind = Lost(1, 0, true), dugInBehind = Lost(1, 2, true);
@@ -122,6 +127,7 @@ public class ClashTests
         Assert.That(dugIn, Is.LessThanOrEqualTo(open * 2 / 3));
         Assert.That(dugIn, Is.GreaterThan(0), "not a wall");
         Assert.That(dugInFirst, Is.LessThanOrEqualTo(openFirst * 2 / 3));
+        Assert.That(openBehind, Is.GreaterThan(0.05), "enough losses to compare from behind");
         Assert.That(dugInBehind, Is.EqualTo(openBehind), "from behind the same draws hit the same people");
     }
 

@@ -67,6 +67,15 @@ internal sealed partial class ClashState
         public double FootprintM;
 
         public Vec2d At, Facing;
+        /// <summary>Where its position faces, if it has dug one. Vehicles turn in theirs.</summary>
+        public Vec2d DugFacing;
+        public Vec2d Front => DugIn > 0 ? DugFacing : Facing;
+        /// <summary>There are soldiers in it, who do not turn with a vehicle beside them.</summary>
+        public required bool HasSoldiers;
+        /// <summary>It has only vehicles, and guns that do not turn all round: it turns to bring them to bear (<see cref="ClashState.TurnToFire"/>).</summary>
+        public required bool TurnsToFire;
+        /// <summary>Where its artillery fired last, until it has turned there.</summary>
+        public Vec2d? LaidOn;
         /// <summary>Its last moves, up to a beat back, the latest last: the way it went in each, and the seconds that took.</summary>
         public readonly List<(Vec2d By, double S)> Trail = new();
         /// <summary>In this step it began to move faster than in an advance; and it has come near an enemy since, and goes no faster any more.</summary>
@@ -272,8 +281,8 @@ internal sealed partial class ClashState
                 Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
                 Pieces = pieces.Select(p => p.Piece).ToArray(), Conditions = pieces.Select(p => p.Condition).ToArray(),
                 EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id), FootprintM = _rules.Strike.FootprintM,
-                Force = force,
-                At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
+                Force = force, HasSoldiers = pieces.Any(p => p.Piece.IsPerson), TurnsToFire = pieces.Any(p => p.Piece.MountArcDeg < 360) && !pieces.Any(p => p.Piece.IsPerson),
+                At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), DugFacing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
                 Mood = g.State.Mood, DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
             };
             foreach (var (round, count) in g.State.Ammo)
@@ -586,6 +595,8 @@ internal sealed partial class ClashState
         foreach (var g in _groups)
             Resupply(g);
         Look(everyone: false);
+        foreach (var g in _groups)
+            TurnToFire(g);
         if (_step == 0)
             foreach (var g in _groups)
                 g.InSmoke = SmokeIn(_terrain.CellAt(g.At)) > _rules.Smoke.EnoughSmoke;
@@ -1332,7 +1343,7 @@ internal sealed partial class ClashState
                 continue;
             var way = e.At - g.At;
             double distance = way.Length;
-            if (Dot(way, g.Facing) >= _cosDugIn * distance)
+            if (Dot(way, g.Front) >= _cosDugIn * distance)
                 nearestAhead = Math.Min(nearestAhead, distance);
             if (distance < nearest)
                 (nearest, threat) = (distance, e.At);
@@ -2098,7 +2109,81 @@ internal sealed partial class ClashState
             return;
         foreach (var piece in g.Guns)
             foreach (var weapon in piece.Weapons)
-                Fire(g, weapon, RoundsOf(g, piece, weapon) * _share);
+                Fire(g, piece, weapon, RoundsOf(g, piece, weapon) * _share);
+    }
+
+    /// <summary>
+    /// Within what angle of its front the guns of a kind fire, as its cosine, and what share of their fire goes at enemies outside of that. A gun mount turns
+    /// as far as it was built to, and on the move no further than its crew looks. While some of a group halt, those turn to any enemy. Vehicles
+    /// that stand among soldiers turn by themselves within the arc of the soldiers.
+    /// </summary>
+    (double Cos, double Outside) ArcOf(Group g, ClashRunner.Piece piece)
+    {
+        if (piece.MountArcDeg is not { } arc)
+            return (_cosFire, 0);
+        double outside = 0;
+        if (!g.Moved)
+            arc = g.HasSoldiers ? Math.Max(arc, _rules.FireArcDeg) : arc;
+        else if (g.Moving < 1)
+            outside = FireFromAHalt(g);
+        else if (piece.CrewWork.Crew > 0)
+        {
+            double looks = 0;
+            foreach (int m in g.Alive)
+                if (g.Pieces[m] == piece)
+                    looks = Math.Max(looks, piece.CrewWork.MovingArcDeg(CrewHurt(g, m), _runner.Crew));
+            arc = Math.Min(arc, looks);
+        }
+        // Rounding must not leave out who is straight behind.
+        return (arc >= 360 ? -2 : Math.Cos(arc / 2 * Math.PI / 180), outside);
+    }
+
+    /// <summary>
+    /// Vehicles that stand still turn to the nearest enemy that they could hurt, when none is in the arc of their guns, and artillery to where it fires. In a position
+    /// that they have dug they turn only so far as it covers them. Nobody else has a part in it, so the order of the groups does not matter.
+    /// </summary>
+    void TurnToFire(Group g)
+    {
+        if (!g.TurnsToFire || g.Moved || !g.Holds)
+            return;
+        double nearest = double.PositiveInfinity;
+        var to = g.LaidOn;
+        g.LaidOn = null;
+        foreach (var piece in g.Guns)
+        {
+            double cos = ArcOf(g, piece).Cos;
+            foreach (var weapon in piece.Weapons)
+            {
+                double reach = weapon.Gun.Indirect ? weapon.Gun.DirectRangeM : weapon.Gun.RangeM;
+                Load(g, weapon);
+                foreach (var e in _bySide[1 - g.Side])
+                {
+                    if (!e.OnMap || e.Alive.Count == 0 || !e.Spotted)
+                        continue;
+                    var way = e.At - g.At;
+                    double distance = way.Length;
+                    if (distance > reach || distance >= nearest && Dot(way, g.Facing) < cos * distance || !InPosition(g, way) || !Sees(g, e))
+                        continue;
+                    bool hurts = false;
+                    for (int kind = 0; kind < e.Kinds.Count && !hurts; kind++)
+                        hurts = BestRound(g, e, kind, distance, weapon).Worth > 0;
+                    if (!hurts)
+                        continue;
+                    if (Dot(way, g.Facing) >= cos * distance)
+                        return;
+                    (nearest, to) = (distance, e.At);
+                }
+            }
+        }
+        if (to is not { } enemy || enemy == g.At || !InPosition(g, enemy - g.At))
+            return;
+        g.Facing = Towards(g.At, enemy);
+        if (g.Facing == g.ToldPlace.Facing)
+            return;
+        _events.Add(new GroupMoved(_beat, g.Start.Id, g.At, g.At, Degrees(g.Facing)));
+        g.ToldPlace = (g.At, g.Facing);
+
+        bool InPosition(Group g, Vec2d way) => g.DugIn <= 0 || Dot(way, g.DugFacing) >= _cosDugIn * way.Length;
     }
 
     /// <summary>The rounds that all guns of a kind in a group get off in a beat, as it is now.</summary>
@@ -2199,7 +2284,7 @@ internal sealed partial class ClashState
     }
 
     /// <summary>One kind of gun of a group: a target for the step and the round for it.</summary>
-    void Fire(Group g, ClashRunner.Weapon weapon, double wanted)
+    void Fire(Group g, ClashRunner.Piece shooter, ClashRunner.Weapon weapon, double wanted)
     {
         var gun = weapon.Gun;
         double due = wanted + (g.Due.TryGetValue(weapon, out double left) ? left : g.Random.NextDouble());
@@ -2214,14 +2299,15 @@ internal sealed partial class ClashState
         double sum = 0;
         _chances.Clear();
         Load(g, weapon);
+        var (cos, outside) = ArcOf(g, shooter);
         foreach (var e in _bySide[1 - g.Side])
             if (e.OnMap && e.Alive.Count > 0 && e.Spotted)
             {
                 var way = e.At - g.At;
                 double distance = way.Length;
-                if (distance <= reach && Dot(way, g.Facing) >= _cosFire * distance && Sees(g, e))
+                if (distance <= reach && (Dot(way, g.Facing) >= cos * distance ? 1 : outside) is > 0 and var share && Sees(g, e))
                     for (int kind = 0; kind < e.Kinds.Count; kind++)
-                        _chances.Add((e, kind, sum += BestRound(g, e, kind, distance, weapon).Worth));
+                        _chances.Add((e, kind, sum += share * BestRound(g, e, kind, distance, weapon).Worth));
             }
         if (sum <= 0)
         {
@@ -2233,6 +2319,9 @@ internal sealed partial class ClashState
         var (target, aimedAt, _) = _chances.First(c => c.UpTo > pick);
 
         double range = (target.At - g.At).Length;
+        // Only those who have halted turn to one that is outside the arc.
+        if (outside > 0 && Dot(target.At - g.At, g.Facing) < cos * range && (most = (int)(most * outside + g.Random.NextDouble())) == 0)
+            return;
         var (shell, at, _) = BestRound(g, target, aimedAt, range, weapon);
         var round = shell!.Round;
         int rounds = Math.Min(most, g.Ammo[round.UniqueID]);
@@ -2347,6 +2436,7 @@ internal sealed partial class ClashState
         g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by, landed,
             round.Burst == null ? 0 : GroundBursts.LobbedRadiusM(round.Burst, _rules), _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * SuppressionScale));
         g.Ammo[round.UniqueID] -= rounds;
+        g.LaidOn = target.At;
     }
 
     /// <summary>The round of those left (<see cref="Load"/>) that is worth most against one of a group's <see cref="Group.Kinds"/>, and what one of it can be expected to do there: 0 when none does anything.</summary>
@@ -2391,7 +2481,7 @@ internal sealed partial class ClashState
     {
         double ahead = Dot(g.At - e.At, e.Facing) / Math.Max(1, range);
         int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
-        bool dugIn = e.DugInLevel > 0 && ahead >= _cosDugIn;
+        bool dugIn = e.DugInLevel > 0 && Dot(g.At - e.At, e.DugFacing) >= _cosDugIn * Math.Max(1, range);
         double shown = Math.Max(0.1, Shown(g, e));
         if (view == 0 && (dugIn || shown <= 0.6))
             view = 1;
@@ -2597,6 +2687,8 @@ internal sealed partial class ClashState
             if (g.Action == GroupAction.DigIn && !Suppressed(g))
             {
                 int cell = _terrain.CellAt(g.At);
+                if (g.DugIn <= 0)
+                    g.DugFacing = g.Facing;
                 g.DugIn = Math.Min(3, g.DugIn + _share / _rules.DigBeatsPerLevel * (_terrain.Trench[cell] > g.DugIn ? _rules.TrenchDigFactor : _terrain.RegolithM[cell] < _rules.DigDepthM ? 0.5 : 1));
             }
             if (lost[g.Index] > 0)

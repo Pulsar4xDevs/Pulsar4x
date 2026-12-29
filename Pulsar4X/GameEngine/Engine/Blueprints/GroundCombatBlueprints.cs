@@ -620,6 +620,8 @@ namespace Pulsar4X.Blueprints
         public double[] MiddleM { get; set; } = { 0, 0, 0 };
         /// <summary>What of its weight is the plates; the rest is the frame that carries them.</summary>
         public double PlatesKg { get; set; }
+        /// <summary>The bearing, ring and drive of its gun mount. 0 for one without, and for hulls from before there were mounts.</summary>
+        public double MountKg { get; set; }
         /// <summary>The surface of all its plates, and the room inside them.</summary>
         public double SurfaceM2 { get; set; }
         public double InsideM3 { get; set; }
@@ -641,6 +643,13 @@ namespace Pulsar4X.Blueprints
         /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make a tank weigh about what tanks do.</summary>
         public double FrameKgPerM2 { get; set; } = 35;
         public double AircraftFrameKgPerM2 { get; set; } = 15;
+        /// <summary>A gun mount that turns no further than this, to both sides together, is built into the hull. A wider one is a turret.</summary>
+        public double CasemateArcDeg { get; set; } = 30;
+        /// <summary>The narrowest arc that a mount can have.</summary>
+        public double LeastArcDeg { get; set; } = 10;
+        /// <summary>What a mount weighs for each kilogram of its guns, and what a ring and a drive that turn it all round weigh besides. A narrower arc has its share of those.</summary>
+        public double MountKgPerGunKg { get; set; } = 0.1;
+        public double RingKgPerGunKg { get; set; } = 0.35;
         /// <summary>
         /// What a kilowatt moves at full speed, for an engine whose data set no limit. A hull can be made
         /// as heavy as its designer likes, so here it has one. The engine templates of the kit designer have the same.

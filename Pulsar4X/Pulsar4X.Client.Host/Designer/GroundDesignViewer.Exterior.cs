@@ -306,8 +306,8 @@ public sealed partial class GroundDesignViewer
     {
         var on = GroundModel3D.Exterior();
         var hull = shown.Blocks[0];
-        // A vessel may have two, and other things on its deck.
-        var turrets = shown.Blocks.Where(b => b.Name == "turret").ToList();
+        // A vessel may have two, and other things on its deck. The raised part of a casemate has the gun and the hatches as a turret has.
+        var turrets = shown.Blocks.Where(b => b.Name is "turret" or "casemate").ToList();
         var turret = turrets.FirstOrDefault();
         bool naval = IsNaval(shown);
         static (float Rear, float Front, float Half) At(GroundBlockBlueprint block, float z)
@@ -322,7 +322,7 @@ public sealed partial class GroundDesignViewer
         var roof = At(hull, deck);
         // Things that stand on a roof already, which a hatch has to be clear of. A barrel is no hindrance: it is not over a roof of its own.
         var taken = shown.Gear.Where(g => shown.Parts.TryGetValue(g.SlotId["gear.".Length..], out var p) && p.Kind is not (GroundComponentKind.Gun or GroundComponentKind.RunningGear)).Select(g => (Low: V(g.Min), High: V(g.Max)))
-            .Concat(naval ? shown.Blocks.Skip(1).Where(b => !IsUnderTheHull(b.Name)).Select(b => (Low: new Vector3(F(b.Levels[0].RearM), F(b.CentreYM - b.Levels[0].HalfWidthM), F(b.Levels[0].ZM)), High: new Vector3(F(b.Levels[0].FrontM), F(b.CentreYM + b.Levels[0].HalfWidthM), F(b.Levels[^1].ZM) - 0.01f))) : Array.Empty<(Vector3 Low, Vector3 High)>()).ToList();
+            .Concat(shown.Blocks.Skip(1).Where(b => naval ? !IsUnderTheHull(b.Name) : b.Name is "hood" or "storey").Select(b => (Low: new Vector3(F(b.Levels[0].RearM), F(b.CentreYM - b.Levels[0].HalfWidthM), F(b.Levels[0].ZM)), High: new Vector3(F(b.Levels[0].FrontM), F(b.CentreYM + b.Levels[0].HalfWidthM), F(b.Levels[^1].ZM) - 0.01f)))).ToList();
         bool Clear(Vector3 from, Vector3 to) => !taken.Any(t => t.High.Z > from.Z && t.Low.X < to.X && t.High.X > from.X && t.Low.Y < to.Y && t.High.Y > from.Y);
 
         // Weapons with a barrel, and where that comes out.
@@ -519,7 +519,7 @@ public sealed partial class GroundDesignViewer
     {
         if (shown.Plates.Any(p => p.Open))
             return;
-        var body = shown.Blocks.Where(b => b.Name is "hull" or "turret" or "deckhouse").ToList();
+        var body = shown.Blocks.Where(b => b.Name is "hull" or "turret" or "deckhouse" or "casemate" or "hood" or "storey").ToList();
         bool Inside(Vector3 at) => body.Any(b =>
         {
             const float slack = 0.03f;

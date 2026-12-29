@@ -132,13 +132,18 @@ Every vehicle and aircraft has a hull of its own. The player picks parts and how
 they like, and `GroundHullWrap` puts the armour round it. In code and data it is called a custom hull. A new vehicle begins with medium armour, a new aircraft with a skin of 1.2 mm of steel.
 
 - **Arranging.** Tracks and wheels low at the flanks, driver in front, ammunition low in the middle, engine at the rear, or in front when it carries people or cargo.
-  With *Turret* the main gun and its crew are on top, over the ammunition, or on the floor with the ammunition behind them if they stand; a driver who reaches up to the gun is beside its barrel. With *Casemate* the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
+  With a turret the main gun and its crew are on top, over the ammunition, or on the floor with the ammunition behind them if they stand; a driver who reaches up to the gun is beside its barrel. With a casemate the gun is in the front of the hull. Wings are at the sides, a rotor on top, thrusters low at the
   sides, bombs and missiles below. The same parts are always arranged in the same way.
 - **Moving.** A part is picked in the list or by a click in the picture, and moved in the tab *Inspect* with figures and step buttons, or with its arrows in the picture. X is to the
   front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the
-  design cannot be saved. *Re-auto-place* arranges everything anew, and so does another style. A saved design has all of its parts put in place.
+  design cannot be saved. *Re-auto-place* arranges everything anew. A saved design has all of its parts put in place.
   With *Keep parts in place* (`GroundCustomHullSpec.KeepPlaces`, off at first, saved with the design) every part stays where it is through all edits, and a new one goes to a free place.
-- **Armour.** The hull follows its parts at once: a body with a sloped front, a turret when something stands above the deck, and pods, wings and tail
+- **Gun mount.** A land vehicle with a gun has one (`GroundGunMount` in `GroundCustomHullSpec.Mounts`, `GroundGunMounts`). Its guns are on it, and those of the crew that the
+  player chooses; one who is not on it drives. It is a row of its own in the list of parts. Picked there, its crew and *Firing arc* are set in *Inspect*, it is moved as a whole, and the arc is drawn as a fan in the picture.
+  Up to `CustomHull.CasemateArcDeg` it is built into the hull, and above that it is a turret with armour round what is on the mount and nothing else. The deck
+  goes by the parts that are not on the mount, so moving the gun a little changes the turret a little. Others that stand above the deck get a cover of their own.
+  Its bearing and drive weigh `MountKgPerGunKg` + `RingKgPerGunKg` × arc / 360° for each kg of gun, as part of the hull. `Mounts` is null in designs from before: then `Style` tells the arc.
+- **Armour.** The hull follows its parts at once: a body with a sloped front, the turret of a gun mount, and pods, wings and tail
   for aircraft. One of `CustomHull.Materials`, with a thickness for each side. The turret has the same thickness as the hull, because the damage
   engine's plates know the side they face (`HullZone`) and not the block they are on.
 - **Weight.** Surface times thickness times density, and a frame of 35 kg (aircraft 15 kg) for each m². The basic designs weigh

@@ -664,7 +664,7 @@ namespace Pulsar4X.Factions
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
                 {
                     Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
-                    CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
+                    CustomHull = saved.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, c => ResolveGroundComponentRef(data, faction.Id, c) ?? c),
                 };
                 // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
                 if (GroundDesigner.Save(game, faction.Id, spec, out _) != null
@@ -967,8 +967,7 @@ namespace Pulsar4X.Factions
                         if (design.Fittings != null && design.Fittings.Remove(before, out var set) && other != null)
                             design.Fittings[other] = set;
                     if (design.CustomHull is { } hull)
-                        design.CustomHull = hull with { Places = hull.Places.Where(p => !changed.TryGetValue(p.Component, out var other) || other != null)
-                            .Select(p => changed.TryGetValue(p.Component, out var other) ? p with { Component = other! } : p).ToList() };
+                        design.CustomHull = GroundGunMounts.Renamed(hull, c => changed.TryGetValue(c, out var other) ? other : c);
                 }
             }
             if (changed.Count > 0 && faction.TryGetDataBlob<FactionInfoDB>(out var info))
@@ -1002,7 +1001,7 @@ namespace Pulsar4X.Factions
                 TanksBySize = true,
                 Members = named ? 0 : group?.Members[id] ?? 0,
                 Fittings = spec.Fittings.Where(f => data.GroundComponents.ContainsKey(f.Key)).ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
-                CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
+                CustomHull = spec.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, Encoded),
             };
             string itself = FactionProfileStore.CustomNamePrefix + entry.Name;
             TryUpdateProfileOnDisk(faction, p =>

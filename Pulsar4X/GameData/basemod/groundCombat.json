@@ -579,6 +579,10 @@
         "MostReachM": 15,
         "FrameKgPerM2": 35,
         "AircraftFrameKgPerM2": 15,
+        "CasemateArcDeg": 30,
+        "LeastArcDeg": 10,
+        "MountKgPerGunKg": 0.1,
+        "RingKgPerGunKg": 0.35,
         "HaulsKgPerKw": 100
       }
     }

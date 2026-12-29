@@ -475,7 +475,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         ImGui.InvisibleButton("##ground-preview", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonMiddle | ImGuiButtonFlags.MouseButtonRight);
         bool hovered = ImGui.IsItemHovered(), active = ImGui.IsItemActive();
         var io = ImGui.GetIO();
-        var arrows = _shot == null && hull.Picked is { } picked ? Arrows(model, picked) : null;
+        var arrows = _shot == null && hull.Handle is { } picked ? Arrows(model, picked) : null;
         if (hull.On && _shot == null)
             PickAndDrag(model, hull, arrows, hovered, active);
         if (active && _drag == null && io.MouseDelta != Vector2.Zero)
@@ -503,7 +503,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             time = from + (end - from) * _played;
         }
         var cut = Looks == Look.Cutaway ? CutPlane(shown) : (Plane?)null;
-        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, (Paints, Painted), cut, hull.Picked?.SlotId), time);
+        var key = (model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, (origin, size), (Looks, (Paints, Painted), cut, (hull.Picked?.SlotId, hull.MountPicked)), time);
         if (!key.Equals(_built))
         {
             _built = key;
@@ -517,7 +517,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
             _options.PlateHidden = Looks == Look.SeeThrough ? null : i => _dressed || shown.Plates[i].Open;
             _options.PlateColour = i => ColourOf(shown, model, i);
-            var colours = _shot == null && hull.On && hull.Made is { } made ? made.Parts.Where(p => p.Overlaps || p == hull.Picked).ToDictionary(p => p.SlotId, p => p.Overlaps ? _overlapColour : _pickedColour) : null;
+            var colours = _shot == null && hull.On && hull.Made is { } made ? made.Parts.Where(p => p.Overlaps || hull.IsPicked(p)).ToDictionary(p => p.SlotId, p => p.Overlaps ? _overlapColour : _pickedColour) : null;
             _options.ModuleColour = colours is { Count: > 0 } ? slot => colours.TryGetValue(slot, out var colour) ? colour : null : null;
             _options.SectionColour = i => MaterialColour(model.Plates[i].MaterialKey);
             _xray.Build(_camera, replay, time, _options);
@@ -535,7 +535,9 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         }
         // A shot has words of its own in the picture, and the report under it names the parts it hit.
         if (Looks != Look.Outside && _shot == null)
-            PartNames(model, hull, arrows == null ? null : hull.Picked!.SlotId);
+            PartNames(model, hull, arrows == null ? null : hull.Handle!.SlotId);
+        if (_shot == null && hull.Mount is { } mount)
+            DrawArc(model, mount, hull.MountPicked);
         if (arrows != null)
             DrawArrows(arrows, hull);
         Legend(shown, origin, size);
@@ -576,7 +578,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
         {
             _pressedAt = mouse;
             // One that points at the camera is too short to be dragged by.
-            if (arrows != null && hull.Picked is { } part && arrows.Where(a => (a.To - a.From).Length() > 12 && Vector2.Distance(a.To, mouse) < 12).ToList() is { Count: > 0 } near)
+            if (arrows != null && hull.Handle is { } part && arrows.Where(a => (a.To - a.From).Length() > 12 && Vector2.Distance(a.To, mouse) < 12).ToList() is { Count: > 0 } near)
             {
                 var arrow = near.MinBy(a => Vector2.Distance(a.To, mouse));
                 _drag = (arrow.Axis, arrow.PerMetre, mouse, part.Place);
@@ -592,7 +594,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
                 metres = Math.Round(metres / hull.StepM) * hull.StepM;
                 var to = drag.From with { XM = drag.From.XM + metres * drag.Axis.X, YM = drag.From.YM + metres * drag.Axis.Y, ZM = drag.From.ZM + metres * drag.Axis.Z };
                 if (metres != 0 || hull.Spec.Places.Any(p => p.Component == to.Component && p.Number == to.Number))
-                    hull.Put(to);
+                    hull.MoveTo(to);
             }
         }
         else if (hovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && Vector2.Distance(mouse, _pressedAt) < 4 && PartAt(model, hull, mouse) is { } slot)
@@ -657,8 +659,43 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             dl.AddCircleFilled(arrow.To, held ? 8 : 6, colour);
             Kit.TextAt(arrow.To + new Vector2(10, -7), arrow.Name, Kit.Text, Kit.SmallPx);
         }
-        if (_drag != null && hull.Picked is { } part)
+        if (_drag != null && hull.Handle is { } part)
             Kit.TextAt(ImGui.GetIO().MousePos + new Vector2(14, 14), $"{part.Place.XM:0.00}, {part.Place.YM:0.00}, {part.Place.ZM:0.00} m", part.Overlaps ? Kit.Danger : Kit.Text, Kit.SmallPx);
+    }
+
+    /// <summary>How far the guns turn on their mount: a fan round the main gun, at its height.</summary>
+    void DrawArc(ReplayModel3D model, GroundMountView mount, bool picked)
+    {
+        if (model.Modules.FirstOrDefault(m => m.SlotId == mount.GunSlotId) is not { } gun)
+            return;
+        var (min, max) = XRayRenderer.Bounds(model);
+        var middle = V((gun.Min + gun.Max) * 0.5);
+        float reach = 0.62f * (max.X - min.X), half = (float)mount.ArcDeg / 2 * MathF.PI / 180;
+        int steps = Math.Max(4, (int)(mount.ArcDeg / 6));
+        var rim = new List<Vector2>();
+        for (int i = 0; i <= steps; i++)
+        {
+            float angle = half * (2f * i / steps - 1);
+            // One that is behind the camera spoils the shape.
+            if (!_camera.Project(middle + reach * new Vector3(MathF.Cos(angle), MathF.Sin(angle), 0), out var at, out _))
+                return;
+            rim.Add(at);
+        }
+        if (!_camera.Project(middle, out var centre, out _))
+            return;
+        var dl = ImGui.GetWindowDrawList();
+        uint line = Kit.U32(new Vector4(1f, 0.8f, 0.35f, picked ? 0.95f : 0.45f)), fill = Kit.U32(new Vector4(1f, 0.8f, 0.35f, picked ? 0.10f : 0.04f));
+        for (int i = 0; i < steps; i++)
+        {
+            dl.AddTriangleFilled(centre, rim[i], rim[i + 1], fill);
+            dl.AddLine(rim[i], rim[i + 1], line, picked ? 2 : 1.2f);
+        }
+        if (mount.ArcDeg < 360)
+        {
+            dl.AddLine(centre, rim[0], line, picked ? 2 : 1.2f);
+            dl.AddLine(centre, rim[^1], line, picked ? 2 : 1.2f);
+        }
+        Kit.TextAt(rim[steps / 2] + new Vector2(6, -7), $"{mount.ArcDeg:0}\u00b0", new Vector4(1f, 0.85f, 0.5f, 1), Kit.SmallPx);
     }
 
     void Frame(ReplayModel3D model, bool person, Vector2 size)

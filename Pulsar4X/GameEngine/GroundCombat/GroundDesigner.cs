@@ -503,13 +503,17 @@ public static class GroundDesigner
         }
         // Measured once: it takes a while.
         var size = shape == null ? default : ClashRunner.SizeOf(shape);
-        var made = design.CustomHull is { } own ? GroundCrewWork.WithJobs(GroundCustomHull.ViewOf(own, spec.CustomHull ?? new(), parts), own.Spec.Style, parts, crewRules) : null;
+        var made = design.CustomHull is { } own ? GroundCrewWork.WithJobs(GroundCustomHull.ViewOf(own, spec.CustomHull ?? new(), parts) with
+            { Mount = GroundCustomHull.MountOf(own, parts, data.GroundCombatRules[CoreIds.GroundCombatRules].CustomHull) }, parts, crewRules) : null;
         if (made != null)
         {
             var hull = design.CustomHull!;
             Add("Hull", "Size", $"{made.LengthM:0.0} m long, {made.WidthM:0.0} m wide, {made.HeightM:0.0} m high", brief: $"{made.LengthM:0.0} x {made.WidthM:0.0} x {made.HeightM:0.0} m");
-            Add("Hull", "Weight of the hull", $"{Weight(made.MassKg)}: {Weight(hull.PlatesKg)} of plates and {Weight(made.MassKg - hull.PlatesKg)} of frame", brief: Weight(made.MassKg));
+            Add("Hull", "Weight of the hull", $"{Weight(made.MassKg)}: {Weight(hull.PlatesKg)} of plates{(hull.MountKg > 0 ? $", {Weight(hull.MountKg)} of gun mount" : "")} and {Weight(made.MassKg - hull.PlatesKg - hull.MountKg)} of frame", brief: Weight(made.MassKg));
             Add("Hull", "Plates", $"{hull.SurfaceM2:0} m² of {MaterialName(hull.Spec.Material)}", under: "Weight of the hull");
+            if (made.Mount is { } mount)
+                Add("Hull", "Gun mount", (mount.Casemate ? "a casemate in the hull" : mount.ArcDeg < 360 ? "a turret that turns only so far" : "a turret") + (mount.ArcDeg < 360 ? $": it fires up to {mount.ArcDeg / 2:0.#}° to each side" : ": it fires all round"),
+                    brief: $"{(mount.Casemate ? "casemate" : "turret")}, {mount.ArcDeg:0}°", tip: "For an enemy outside its arc the whole vehicle has to turn first. A wider arc needs a heavier ring and drive.");
             Add("Hull", "Room inside", $"{hull.InsideM3:0.0} m³, of which the parts take {made.Parts.Sum(p => p.SizeM[0] * p.SizeM[1] * p.SizeM[2]):0.0} m³", under: "Size");
             if (shape != null)
                 Add("Hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above", under: "Size");

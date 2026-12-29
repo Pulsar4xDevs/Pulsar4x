@@ -141,12 +141,25 @@ Defaults that were chosen, 29 December 2026:
 8. What fire on the move costs stays on top, for every crew: by the share that moves in [dashes](#dashes), otherwise half (`MovingFireShare`).
 9. Vessels and hovercraft go by the same steps as other vehicles. Aircraft do not.
 10. The arcs are about enemies on the ground. An anti-aircraft vehicle sees aircraft all round, but a lone operator fires at none on the move, and the loader counts.
-11. Seats have their jobs in the order of the crew's numbers, as they are arranged: the first in the hull, the next at the gun. In a turreted land vehicle
-    whose crew the player has moved, the driver is the lowest one, then the one furthest in front. In a casemate and on a vessel only the order counts.
+11. Seats have their jobs in the order of the crew's numbers. In a land vehicle with a [gun mount](#gun-mounts) the driver is the first who is not on the mount.
+    In a design from before there were mounts, whose crew the player had moved, it is the lowest one, then the one furthest in front.
 12. A vehicle without a gun has a lookout in place of the gunner.
 13. No stock design was changed: each fires on the move, and has a loader if its main gun needs one.
 
 Later, not built: an autoloader as a component of its own, and wounds that count how many are hurt or who.
+
+### Gun mounts
+
+The guns of a land vehicle fire only within the arc of their [mount](ground-combat-tables.md#hulls), half of it to each side of the way the group faces
+(`ClashState.ArcOf`). Soldiers, vessels and what has no mount have `Clash.FireArcDeg`, 180°, as before. There are no rotation speeds.
+
+- **Turning the hull.** A group of vehicles that stands still and has no enemy in its arc turns to the nearest one it sees and can hurt (`TurnToFire`), after spotting
+  and before firing. Dug in it turns only within `DugInArcDeg` of the way its position faces, and the position goes on facing that way.
+- **On the move** the guns also fire no further round than the [crew](#crew) looks. In [dashes](#dashes) those who have halted turn to any enemy, so their share of the fire goes outside the arc too.
+- **With soldiers in the group** a halted vehicle has at least `FireArcDeg`: the group does not turn for it.
+- **Artillery** that lobs is not held back by the arc, and turns to where it fired in the next step. Fire at aircraft goes all round.
+
+Checked by `GunMountClashTests`.
 
 ## Going over the ground
 
