@@ -129,11 +129,11 @@ The six techs add 16,000 RP in all (9,000 RP for their first levels). Counted fr
 
 ### Scenarios and NPCs
 
-We change no scenario. The new goods start locked, so every scenario starts and feeds its people as before. NPC AI is out of scope. NPCs may still research the new techs, as they pick the cheapest open ones, but the NPC top-up (`RunIndustryPlan`) never makes tiered goods. Only Offer stock calls that top-up, and only on colonies that are not the player's, so the guard does not stop a player's warehouse administrator: the administrator makes a tiered good when a queued job needs it as an input.
+We change no scenario's colonies. The new goods start locked for the player and the Earth blocs, so every scenario starts and feeds its people as before. NPC AI is out of scope. NPCs may still research the new techs, as they pick the cheapest open ones, but the NPC top-up (`RunIndustryPlan`) never makes tiered goods. Only Offer stock calls that top-up, and only on colonies that are not the player's, so the guard does not stop a player's warehouse administrator: the administrator makes a tiered good when a queued job needs it as an input.
 
 ## What we built
 
-- `TemplateFiles/civilianGoods.json` holds the twelve goods, `TemplateFiles/civilianFacilities.json` the farms, the Food Works and their stock designs, and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
+- `TemplateFiles/civilianGoods.json` holds the twelve goods, `TemplateFiles/civilianFacilities.json` the farms and the Food Works (their stock designs are in the Warp Tech Start designs), and `TemplateFiles/techs-civilian.json` the six techs; `techs.json` only links them to their parents.
 - `FarmKinds` shares the farms' growth over their kinds.
 - `CivilianTiers` draws a need best tier first. `ColonyNeedsDB` keeps last month's bonus for each need.
 - The satisfaction breakdown shows "Food quality", "Consumer goods quality", "Medical supplies quality" and "Luxury goods quality".

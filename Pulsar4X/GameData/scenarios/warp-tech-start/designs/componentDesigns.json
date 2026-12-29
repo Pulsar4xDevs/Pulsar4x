@@ -2125,5 +2125,45 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fish-farm",
+      "Name": "Fish Farm",
+      "TemplateId": "fish-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-lab-farm",
+      "Name": "Lab Farm",
+      "TemplateId": "lab-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-field-farm",
+      "Name": "Field Farm",
+      "TemplateId": "field-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hydroponic-farm",
+      "Name": "Hydroponic Farm",
+      "TemplateId": "hydroponic-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-food-works",
+      "Name": "Food Works",
+      "TemplateId": "food-works"
+    }
   }
 ]
