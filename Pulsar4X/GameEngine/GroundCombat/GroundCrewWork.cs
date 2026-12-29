@@ -27,6 +27,10 @@ internal readonly record struct GroundCrewWork(int Crew, bool Driven, bool Needs
     /// <summary>How wide it looks ahead of it while it moves, in degrees; 360 is all round.</summary>
     public double MovingArcDeg(int hurt, GroundCrewRulesBlueprint rules) => HasCommander(hurt) ? 360 : IsAlone(hurt) ? rules.LoneMovingArcDeg : rules.MovingArcDeg;
 
+    /// <summary>How far it spots, against plain eyes, with optics that see so far. The commander looks through them; without one the others do now and then.</summary>
+    public double Sight(double optics, int hurt, GroundCrewRulesBlueprint rules)
+        => Crew == 0 ? optics : HasCommander(hurt) ? optics * rules.CommanderSightShare : 1 + (optics - 1) * rules.OpticsShareWithoutCommander;
+
     public static GroundCrewWork Of(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundCrewRulesBlueprint rules)
         => person || parts.Any(p => p.Lift != GroundLiftKind.None) ? default
             : new(parts.Count(p => p.Kind == GroundComponentKind.Crew), parts.Any(p => p.Kind == GroundComponentKind.Engine), MainGun(parts) is { } gun && ShareWithoutLoader(gun, rules) < 1);

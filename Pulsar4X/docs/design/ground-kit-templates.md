@@ -75,8 +75,9 @@ A weapon makes its own rounds and their packs, as the others do. The stock packs
 that moves or is suppressed fires half of it, a pinned one a quarter. Inside, a weapon fires `Interior.FireRateFactor` (6) times as fast. The
 line *Limit of the loading* only says how far the slider may go with that loading and those cartridges.
 
-**Optics and support** are for a weapon that a soldier carries. A vehicle or carriage aims and steadies its gun already, so there they do and weigh
-nothing. The defaults, iron sights and no support, change nothing.
+**Optics and support** are for a weapon that a soldier carries. A gun that is too heavy or kicks too hard for one, or a howitzer, does not show them, and what is set
+for them does not count (the property's `When`): no weight, no goods, no effect. If only the scope or tripod makes it too heavy, they stay in view to be taken off, and do and weigh nothing.
+A vehicle has a [gunner's sight](ground-combat-clash.md#aim-and-sights) instead. The defaults, iron sights and no support, change nothing.
 
 | | Weight | Precision parts | Spread | Place error | On the move |
 |---|---|---|---|---|---|
@@ -87,7 +88,7 @@ nothing. The defaults, iron sights and no support, change nothing.
 | Tripod | 4 kg + 30 % of the gun | | aim x 0.5, rate of fire x 0.2 | | nothing |
 
 Spread is (14 x aim + 0.7 x rate of fire a minute) x optics, times the barrel's share. The place error is `Clash.PersonPlaceErrorM`: how far off
-shooters are about where a target lies (5 m). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
+shooters are about where a target lies: 5 m far off, and [less close by](ground-combat-clash.md#aim-and-sights). It counts more than the spread up to some 300 m, so a scope has to help with it as well (`PlaceErrorShare`).
 Precision parts are cargo goods on top of those by weight (`ExtraGoods`). Fights inside have one chance to hit for all weapons, and take no
 notice of either.
 
@@ -235,6 +236,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-supplies` | supply pack, rack and crate | capacity |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
 | `fitting-optics` | periscope, scout optics, observer kit, fire-direction suite, reconnaissance cameras, air search radar | aperture, thermal channel |
+| `fitting-gun-sight` | gunner's sight, one on a vehicle or vessel with a gun | aperture: larger aims better and weighs more |
 | the [engine templates](#the-engine-templates) | every engine, those that a player made before too | all that they have |
 | `fitting-propeller`, `-jet-exhaust` | propeller; jet exhaust | diameter and 2 to 6 blades; nozzle width and afterburner |
 | `fitting-dischargers`, `-recovery` | smoke dischargers; recovery rig | salvos; size |

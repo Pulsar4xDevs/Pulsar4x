@@ -146,6 +146,8 @@
         "StillPersonExposure": 0.35,
         "PinnedPersonExposure": 0.6,
         "PersonPlaceErrorM": 5,
+        "PersonPlaceErrorFullAtM": 1000,
+        "PersonPlaceErrorLeastM": 3.5,
         "VehiclePlaceErrorM": 0.5,
         "MovingFireShare": 0.5,
         "FireArcDeg": 180,
@@ -357,6 +359,7 @@
           "LoneMovingArcDeg": 100,
           "MovingArcDeg": 200,
           "CommanderSightShare": 1.15,
+          "OpticsShareWithoutCommander": 0.5,
           "LightGunMm": 40,
           "BigGunMm": 105,
           "BigGunFireShare": 0.6,
@@ -1479,6 +1482,20 @@
       "SizeM": [0.2, 0.2, 0.25],
       "Material": "steel",
       "SpotsShare": 1.7
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gun-sight",
+      "Name": "Gunner's sight",
+      "Fitting": "fitting-gun-sight",
+      "Kind": "Equipment",
+      "MassKg": 40,
+      "HitPoints": 5,
+      "SizeM": [0.25, 0.2, 0.2],
+      "Material": "steel",
+      "PlaceErrorShare": 0.5
     }
   },
   {
@@ -2633,7 +2650,7 @@
       "Name": "Basic Armoured Personnel Carrier",
       "Components": [
         "autocannon-30mm", "crewman", "crewman", "carrier-engine", "fuel-tank", "light-track", "light-track", "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench",
-        "troop-bench", "smoke-dischargers"
+        "troop-bench", "gun-sight", "smoke-dischargers"
       ],
       "CustomHull": {
         "Spec": { "Engine": "Front", "FrontMm": 40, "SidesMm": 16, "RearMm": 14, "RoofMm": 14, "BellyMm": 24, "FrontSlopeDeg": 45 }
@@ -2647,7 +2664,7 @@
       "Name": "Basic Tank",
       "Components": [
         "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "shell-rack-75mm-sabot", "shell-rack-75mm-sabot",
-        "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
+        "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
         "Spec": { "Engine": "Rear", "FrontMm": 100, "SidesMm": 45, "RearMm": 35, "RoofMm": 20, "BellyMm": 20, "FrontSlopeDeg": 50, "ClearanceM": 0.25 }
@@ -2717,7 +2734,7 @@
       "Name": "Basic Patrol Boat",
       "Components": [
         "autocannon-30mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "combustion-engine", "fuel-tank", "marine-waterjet", "shell-box-30mm-ap", "shell-box-30mm-he", "shell-box-30mm-he",
-        "machine-gun-belts", "commander-periscope", "smoke-dischargers"
+        "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
         "Spec": { "FrontMm": 12, "SidesMm": 8, "RearMm": 6, "RoofMm": 6, "BellyMm": 6 }
@@ -2731,7 +2748,7 @@
       "Name": "Basic Gunboat",
       "Components": [
         "tank-gun-75mm", "coaxial-machine-gun", "crewman", "crewman", "crewman", "crewman", "crewman", "tank-engine", "large-fuel-tank", "marine-propeller", "marine-propeller", "shell-rack-75mm-sabot",
-        "shell-rack-75mm-he", "shell-rack-75mm-he", "shell-rack-75mm-frag", "machine-gun-belts", "commander-periscope", "smoke-dischargers"
+        "shell-rack-75mm-he", "shell-rack-75mm-he", "shell-rack-75mm-frag", "machine-gun-belts", "gun-sight", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
         "Spec": { "FrontMm": 60, "SidesMm": 40, "RearMm": 30, "RoofMm": 18, "BellyMm": 16 }
@@ -2758,7 +2775,7 @@
       "UniqueID": "hovercraft",
       "Name": "Basic Hovercraft",
       "Components": [
-        "autocannon-30mm", "crewman", "crewman", "combustion-engine", "fuel-tank", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "scout-optics", "troop-bench",
+        "autocannon-30mm", "crewman", "crewman", "crewman", "combustion-engine", "fuel-tank", "hover-skirt", "thrust-fans", "shell-box-30mm-ap", "shell-box-30mm-he", "gun-sight", "scout-optics", "troop-bench",
         "smoke-dischargers"
       ],
       "CustomHull": {
@@ -2773,7 +2790,7 @@
       "Name": "Basic Amphibious Infantry Fighting Vehicle",
       "Components": [
         "autocannon-30mm", "crewman", "crewman", "crewman", "carrier-engine", "fuel-tank", "truck-axle", "truck-axle", "truck-axle", "swim-drive", "shell-box-30mm-ap", "shell-box-30mm-he",
-        "troop-bench", "troop-bench", "smoke-dischargers"
+        "troop-bench", "troop-bench", "gun-sight", "commander-periscope", "smoke-dischargers"
       ],
       "CustomHull": {
         "Spec": { "Engine": "Front", "FrontMm": 20, "SidesMm": 10, "RearMm": 8, "RoofMm": 8, "BellyMm": 8, "FrontSlopeDeg": 55 }

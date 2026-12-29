@@ -127,7 +127,7 @@ public class GroundSceneTests
         Assert.That(Of("rifle-soldier").Visibility, Is.EqualTo(1).Within(0.05));
         Assert.That(Of("tank").Visibility, Is.EqualTo(2.6).Within(0.2));
         Assert.That(new[] { "rifle-soldier", "anti-tank-gun", "light-scout-tank", "heavy-tank" }.Select(d => Of(d).Visibility), Is.Ordered.Ascending);
-        Assert.That((Of("tank").Sight, Of("light-scout-tank").Sight), Is.EqualTo((1.0, 1.7)));
+        Assert.That((Of("tank").Sight, Of("light-scout-tank").Sight), Is.EqualTo((1.25, 1.7)));
         // With a part whose data say that it is spotted from nearer.
         double low = Of("light-scout-tank").Visibility;
         _data.GroundComponents["scout-optics"].SpottedShare = 0.75;

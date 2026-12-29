@@ -1723,8 +1723,7 @@ internal sealed partial class ClashState
                 // While part of them move, the others look all round.
                 if (g.Moved && g.Moving >= 1 && piece.CrewWork.MovingArcDeg(hurt, _runner.Crew) is < 360 and var arc && Dot(way, g.Facing) < Math.Cos(arc / 2 * Math.PI / 180) * way.Length)
                     continue;
-                if (piece.CrewWork.HasCommander(hurt))
-                    sight *= _runner.Crew.CommanderSightShare;
+                sight = piece.CrewWork.Sight(sight, hurt, _runner.Crew);
             }
             best = Math.Max(best, sight);
         }
@@ -2548,9 +2547,13 @@ internal sealed partial class ClashState
     internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules, double leadM = 0)
     {
         double spread = (moved && gun.MovingSpreadMrad > 0 ? gun.MovingSpreadMrad : gun.SpreadMrad) / 1000 * range, pattern = round.PatternMrad / 1000 * range;
-        double place = (person ? rules.PersonPlaceErrorM : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
+        double place = (person ? PersonPlaceErrorM(range, rules) : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
         return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern + leadM * leadM)));
     }
+
+    /// <summary>How far wrong shooters with plain sights are, one sigma, about where a person is at this distance.</summary>
+    static double PersonPlaceErrorM(double range, GroundClashRulesBlueprint rules)
+        => rules.PersonPlaceErrorFullAtM <= 0 ? rules.PersonPlaceErrorM : Math.Max(rules.PersonPlaceErrorLeastM, rules.PersonPlaceErrorM * Math.Min(1, range / rules.PersonPlaceErrorFullAtM));
 
     /// <summary>How many pellets of a cartridge hit a target that shows this area when it is in the middle of the pattern: at least 1, and all of them close by.</summary>
     internal static double PelletsOn(GroundRoundBlueprint round, double areaM2, double range)

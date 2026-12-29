@@ -12,8 +12,8 @@
         { "Id": "ChargeRatio", "Name": "Propellant charge", "Unit": "of the shot's weight", "Description": "Propellant against the weight of a full-calibre shot. More is faster, kicks harder and makes heavier cartridges.", "Min": 0.05, "Max": 0.8, "Step": 0.01, "Default": 0.4 },
         { "Id": "Loading", "Name": "Loading", "Description": "By hand is lightest. A self-loading or fully automatic gun has a mechanism that weighs more the heavier its cartridges and the faster it fires: for a large gun, an autoloader.", "Default": 1, "Options": [ "By hand", "Self-loading", "Fully automatic" ] },
         { "Id": "RoundsPerMinute", "Name": "Rate of fire in a fight", "Unit": "aimed rounds a minute", "Description": "What this weapon fires in a fight: aimed rounds in a minute, kept up for the whole of it. Fights use this figure, and not what the mechanism could do in a burst. A group that moves or is under fire fires less, and inside, at short range, six times as much. More of it costs accuracy, and weight in the loader.", "Min": 0.2, "Max": 16, "Step": 0.1, "Default": 3, "Log": true },
-        { "Id": "Optics", "Name": "Optics", "Description": "For a weapon that a soldier carries. A red dot weighs little and helps a bit, on the move too. A magnified scope and, still more, a ballistic optic with a rangefinder hit far more at long range, but only from a halt, and cost precision parts.", "Default": 0, "Options": [ "Iron sights", "Red dot", "Magnified scope", "Ballistic optic" ] },
-        { "Id": "Support", "Name": "Support", "Description": "For a weapon that a soldier carries. It steadies the aim and takes up the recoil of fast fire, but only from a halt. A tripod does more than a bipod, and weighs much more.", "Default": 0, "Options": [ "None", "Bipod", "Tripod" ] },
+        { "Id": "Optics", "Name": "Optics", "When": "GunKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0", "Description": "For a weapon that a soldier carries. A red dot weighs little and helps a bit, on the move too. A magnified scope and, still more, a ballistic optic with a rangefinder hit far more at long range, but only from a halt, and cost precision parts.", "Default": 0, "Options": [ "Iron sights", "Red dot", "Magnified scope", "Ballistic optic" ] },
+        { "Id": "Support", "Name": "Support", "When": "GunKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0", "Description": "For a weapon that a soldier carries. It steadies the aim and takes up the recoil of fast fire, but only from a halt. A tripod does more than a bipod, and weighs much more.", "Default": 0, "Options": [ "None", "Bipod", "Tripod" ] },
         { "Id": "Indirect", "Name": "Indirect fire", "Description": "A howitzer: it lobs its shells over hills at what others have spotted, and stays in the rear.", "Default": 0, "Toggle": true },
         { "Id": "Ball", "Name": "Ball", "Description": "Plain full-calibre lead shot, for soldiers without armour. It flattens on what it hits: bad wounds, and little gets through a plate.", "Default": 1, "Toggle": true },
         { "Id": "Buck", "Name": "Buckshot", "Description": "For a short barrel of 12 to 20 mm: a load of 8.4 mm lead pellets, more the wider the bore. Deadly in a room, spent within a hundred metres, and any armour stops it. A weapon for nothing else is built much lighter.", "Default": 0, "Toggle": true },
@@ -130,7 +130,7 @@
         { "Name": "Loader", "When": "Loading != 0", "Text": "{LoaderKg:#,0.#} kg" },
         { "Name": "Optics", "When": "Carried = 1 && Optics > 0", "Text": "{OpticsKg:0.##} kg, and {PrecisionPartsKg:0.#} kg of precision parts" },
         { "Name": "Support", "When": "Carried = 1 && Support > 0", "Text": "{SupportKg:0.##} kg" },
-        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: a vehicle aims and steadies it already" },
+        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: with them it is too heavy for a soldier, and on a vehicle they are not used. Take them off, or give the vehicle a gunner's sight" },
         { "Name": "Heaviest cartridge", "Text": "{CartridgeKg:#,0.###} kg" },
         { "Name": "Range", "When": "Indirect = 0", "Text": "{RangeM:#,0} m" },
         { "Name": "Range", "When": "Indirect != 0", "Text": "{MinRangeM:#,0} to {RangeM:#,0} m over hills, {DirectRangeM:#,0} m straight" },
@@ -1683,6 +1683,35 @@
         "SpotsShare": "=Round(Sees, 3)",
         "AirSpotsShare": "=Round(SeesFromAir, 2)",
         "SmokeSeeThrough": "=Through",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-gun-sight",
+      "Name": "Gunner's sight",
+      "Kind": "Fitting",
+      "Description": "What the gunner of a vehicle aims through.",
+      "Most": 1,
+      "Properties": [
+        {"Id": "AperturePercent", "Name": "Aperture", "Unit": "%", "Description": "A larger lens shows better where a target is, and weighs more.", "Min": 50, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "AperturePercent / 100",
+        "Error": "Pow(BasePlaceErrorShare, Sqrt(Size))",
+        "LessPercent": "100 * (1 - Error)",
+        "MassKg": "BaseMassKg * Pow(Size, 1.3)",
+        "Side": "Pow(MassKg / BaseMassKg, 0.3333)"
+      },
+      "Stats": [
+        {"Name": "Aim", "Text": "from a halt, {LessPercent:0} % less wrong about where a target is"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "PlaceErrorShare": "=Round(Error, 3)",
         "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
       }
     }

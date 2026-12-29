@@ -263,7 +263,7 @@ public partial class ArmyTests
         Assert.That(Range(("tank", 1), ("troop-truck", 1)), Is.EqualTo("Range: 186 km, about 0.3 days of fuel."), "they share their fuel");
         Assert.That(GroundMarch.RangeKm(forces, new[] { Many(("tank", 1)), Many(("troop-truck", 1)) }), Is.EqualTo(500 / 3.0).Within(1e-9), "in two groups the tank runs out first");
         Assert.That(GroundMarch.RangeKm(forces, new[] { Many(("tank", 1)), Many(("troop-truck", 1)), Many(("fuel-truck", 1)) }), Is.EqualTo((500 + 150 + 150 + 2000) / 4.0).Within(1e-9), "the tanker fills all up");
-        Assert.That(Range(("tank", 3), ("fuel-truck", 1)), Is.EqualTo("Range: 384 km, about 0.6 days of fuel, with 2,000 kg that its tankers bring."));
+        Assert.That(Range(("tank", 3), ("fuel-truck", 1)), Is.EqualTo("Range: 384 km, about 0.7 days of fuel, with 2,000 kg that its tankers bring."));
         Assert.That(Range(("rifle-soldier", 8)), Is.Empty, "nobody on foot needs fuel");
         Assert.That(Range(("anti-tank-gun", 1)), Is.Empty);
         // A micro-reactor burns none, and what drives beside it still does.

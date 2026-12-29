@@ -18,6 +18,17 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Aim at people by distance, and gunner's and commander's optics for vehicles (built, not played)
+
+2026-12-30, branch `feat/aim-optics`. Shooters were 5 m wrong about where a person is at every distance, and vehicle guns had no optics that help to aim. [Aim and sights](design/ground-combat-clash.md#aim-and-sights) has the rules and what was measured. Checked by `GroundAimTests`. Defaults chosen:
+
+1. The error is 5 m from 1000 m on and shrinks evenly to 3.5 m at 700 m and nearer: a rifle at 30 m hits twice as often. Of the values tried it is the lowest that keeps the limits C2 and C3 of the clash. Both figures are in `groundCombat.json`, `Clash`.
+2. A gunner's sight (40 kg, no research, no precision parts) halves the error, from a halt, for all guns of the vehicle. One on each. Not for aircraft, nor without a gun. A hit on it takes nothing away, as with the other optics.
+3. Commander's optics do half without a commander, also when that one is wounded.
+4. Guns for vehicles only do not show optics and support, and those do not count. The window keeps what was set, so it is back when the gun gets light enough. A gun that a soldier can carry still cannot go on a vehicle.
+5. Stock: a sight for the troop carrier, tank, amphibious carrier, hovercraft, patrol boat and gunboat; a periscope for the tank and amphibious carrier; a third of the crew, the commander, for the hovercraft. The tank dashes some 3 % slower for it, and an army with tanks marches 588 km a day instead of 600. The AI builds the stock units, so it has them too.
+6. An old save gets the new error, the hidden settings and the sight as a part. It keeps its designs, stock ones too, and its commander's optics work as they did.
+
 ### Hostile Neighbour, a start with an enemy next door (built, not played)
 
 2026-12-29, branch `feat/rival-scenario`. `GameData/scenarios/hostile-neighbour`: pick *Hostile Neighbour* in the scenario list of New game. It is data only, on top of Early Tech. Checked by `HostileNeighbourStartTests`. Defaults chosen:
@@ -574,6 +585,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
+
+Seen 2026-12-30, job aim-optics, on the laptop. The clicks down x = 568 do not find the badge of the second army (expected its id, was -1). It is the same with the stock units from before that job, which changes nothing of the map. Not run on the commit before, not looked into.
 
 ### A battle of vessels at a shore can end without a shot, and those who were there first win
 

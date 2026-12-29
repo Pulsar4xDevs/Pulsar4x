@@ -157,6 +157,8 @@ public static class GroundDesigner
                 return rating.Problem;
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
+            if ((flies || guns.Count == 0) && parts.FirstOrDefault(GroundGunMounts.IsSight) is { } sight)
+                return $"{sight.Name} is for the guns of a vehicle or a vessel. " + (flies ? "An aircraft has its own." : "Add a gun, or take it off.");
             if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0 && !p.FuelForOthers))
                 return "It needs a gun, supplies, fuel for others, soldiers to carry, a vehicle deck, or the gear of a medic or a mechanic.";
             if (flies && guns.Count > air!.MostWeapons)
@@ -523,11 +525,15 @@ public static class GroundDesigner
         }
         if (shape != null)
         {
-            double seen = ClashRunner.VisibilityOf(size.FrontM2, size.SideM2, parts, clash), sight = ClashRunner.SightOf(parts);
+            double seen = ClashRunner.VisibilityOf(size.FrontM2, size.SideM2, parts, clash), optics = ClashRunner.SightOf(parts);
+            var lookouts = GroundCrewWork.Of(parts, person, crewRules);
+            double sight = lookouts.Sight(optics, 0, crewRules);
             string From(double share) => $"{Math.Round(clash.SpotRangeM * share / 50) * 50:0} m";
             Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's", under: "How easy to spot");
             Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}", brief: $"from {From(seen)}");
             Add("Spotting", "Spotting range", $"{From(sight)} to a moving soldier" + (sight > 1 ? $", {100 * sight:0} % of plain eyes" : ", with plain eyes"), brief: From(sight));
+            if (lookouts.Crew > 0 && optics > 1 && !lookouts.HasCommander(0) && crewRules.OpticsShareWithoutCommander < 1)
+                Add("Spotting", "Without a commander", $"its optics do {100 * crewRules.OpticsShareWithoutCommander:0} % of what they could, since nobody has the time to look through them. With one more of the crew it would spot a moving soldier from {From(optics * crewRules.CommanderSightShare)}", under: "Spotting range");
             if (parts.Any(p => p.Lift != GroundLiftKind.None) && parts.Max(p => p.AirSpotsShare) is > 0 and var fromAir)
                 Add("Spotting", "From the air", $"{From(fromAir)} to a moving soldier in the open", brief: From(fromAir));
             Add("Spotting", "Through smoke", ClashRunner.SeeThroughOf(parts) is > 0 and var through ? $"sees through {100 * through:0} % of ordinary smoke, and no better than plain eyes through smoke that hides heat"
@@ -575,6 +581,8 @@ public static class GroundDesigner
             }
             else
                 Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m", brief: $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} a minute, to {gun.RangeM:0} m{aircraft}{has}");
+            if (!person && !gun.Secondary && parts.All(p => p.Lift == GroundLiftKind.None) && gun.RangeM > 0 && (!gun.Indirect || gun.DirectRangeM > 0))
+                Add("Weapons", "   Aim", GroundGunMounts.Aimed(gun, parts).PlaceErrorShare is < 1 and var error ? $"through a sight: from a halt its gunner is {100 * (1 - error):0} % less wrong about where a target is" : "with plain sights; a gunner's sight would help from a halt", under: gun.Name);
             if (GroundCrewWork.Of(parts, person, crewRules) is { Crew: > 0 } work && !work.HasLoader(0) && GroundCrewWork.ShareWithoutLoader(gun, crewRules) is < 1 and var byHand)
                 Add("Weapons", "   Without a loader", $"{100 * byHand:0} % of that rate, since the gunner loads it too", brief: $"{100 * byHand:0} % of that rate", warns: true);
             if (gun.AirRangeM > 0)
@@ -783,7 +791,8 @@ public static class GroundDesigner
                 + (c.SpottedShare < 1 ? "; hard to spot" : c.SpottedShare > 1 ? "; easy to spot" : ""),
             _ when IsEquipment(c) => string.Join("; ", new[]
             {
-                c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
+                c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes{(ForSoldiers(c) || c.AirSpotsShare > 1 ? "" : ", for a commander to look through")}" : "",
+                GroundGunMounts.IsSight(c) ? $"for the gunner: from a halt, {100 * (1 - c.PlaceErrorShare):0} % less wrong about where a target is, with every gun of the vehicle" : "",
                 c.AirSpotsShare > 1 ? $"in an aircraft it finds those on the ground {c.AirSpotsShare:0.#} times as far away" : "",
                 c.SelfSmokeCharges > 0 && data.GroundRounds.TryGetValue(c.SelfSmokeRound, out var smoke) ? $"{c.SelfSmokeCharges} x {smoke.Name}: {SelfSmoke(smoke.BlocksThermal)}" : "",
                 c.SmokeSeeThrough > 0 ? $"sees through {100 * c.SmokeSeeThrough:0} % of ordinary smoke" : "",

@@ -318,7 +318,7 @@ public sealed class ClashRunner
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
             var weapons = guns.DistinctBy(g => g.UniqueID)
-                .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList(), GroundCrewWork.ShareWithoutLoader(g, Crew))).ToList();
+                .Select(g => new Weapon(Fired(GroundGunMounts.Aimed(g, parts), SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList(), GroundCrewWork.ShareWithoutLoader(g, Crew))).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
             // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.

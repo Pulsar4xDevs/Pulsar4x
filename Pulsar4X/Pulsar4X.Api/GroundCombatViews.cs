@@ -295,6 +295,8 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
     /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
     public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
+    /// <summary>The properties that this one cannot have, by <see cref="GroundKitPropertyView.Id"/>, such as the scope of a gun that no soldier can carry. What is set for them counts for nothing, and they are not to be shown.</summary>
+    public IReadOnlyList<string> Hidden { get; init; } = Array.Empty<string>();
     /// <summary>As <see cref="GroundDesignStats.NeedsResearch"/>.</summary>
     public string NeedsResearch { get; init; } = "";
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>

@@ -96,12 +96,36 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
   `SpottedShare` of its components: less than 1 for a low hull, more for a tall one. So the anti-tank gun is at 1.5, the light scout tank
   1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
 - **the sight of who looks.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25, scout optics 1.7, a forward observer
-  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts.
+  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts. On a vehicle they are [for its commander](#aim-and-sights).
 - 0.5 for standing still, 2.5 for having fired, and less in cover;
 - what [smoke](#smoke-and-sight) on the way leaves of it.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
 A vehicle on the move may look only ahead, by [how many crew it has](#crew).
+
+## Aim and sights
+
+A round hits by the spread of its gun and by how far wrong the shooter is about where the target is (`ClashState.HitChance`). About people that error is `PersonPlaceErrorM` (5 m) from
+`PersonPlaceErrorFullAtM` (1000 m) on. Nearer it shrinks evenly with the distance, down to `PersonPlaceErrorLeastM` (3.5 m, so from 700 m in). About vehicles it is 0.5 m at any distance.
+The bursts of shells do not depend on it. Lower least errors were tried: with 2.5 m the median of test C3 is 20 % out and C2 fails as well.
+
+Vehicles and vessels have two kinds of optics:
+
+- **For the gunner: `gun-sight`**, on the gun mount. It halves the error (`PlaceErrorShare` 0.5) for all guns of the vehicle, about people and vehicles, but only from a halt. Of a gun's own
+  share and that of the sight the better one counts. It does nothing for spotting. Without one a vehicle aims as with plain sights.
+- **For the commander: periscope and scout optics.** They do nothing for aiming. A [commander](#crew) gets all of them, and 15 % on top. Without one, or once the commander is lost, they do half of
+  what they add to plain eyes (`OpticsShareWithoutCommander`). A commander without optics has plain eyes and the 15 %.
+
+Per round at riflemen who lie still in the open, 200 clashes each (three vehicles with a 20 mm gun each; armour-piercing and fragmentation), 30 December 2026:
+
+| | Before | Now | Now, with a gunner's sight |
+|---|---|---|---|
+| Rifle, 30 m | 0.116 % | 0.247 % | |
+| Rifle, 300 m | 0.069 % | 0.096 % | |
+| 20 mm vehicle gun, 300 m | 0.195 % | 0.291 % | 0.775 % |
+| 20 mm vehicle gun, 1600 m | 0.163 % | 0.163 % | 0.215 % |
+
+Checked by `GroundAimTests`.
 
 ## Crew
 
@@ -522,7 +546,8 @@ kit designer alike:
 
 In a room the walls add to the blast: see [shells inside](ground-combat-interiors.md#shells-that-burst-inside).
 
-Nine tanks on four rifle sections for half an hour: with solid shot 0.18 people out in the open and 0.05 dug in to level 2, with shells 1.09 and 0.31.
+Nine tanks on four rifle sections for half an hour: with solid shot 0.50 people out in the open and 0.31 dug in to level 2, with shells 1.29 and 0.75
+(0.18 and 0.05, and 1.09 and 0.31, before the tank had a [gunner's sight](#aim-and-sights)).
 
 ## Medics and mechanics
 
@@ -591,6 +616,18 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 | 95.0 %, 6.9 and 7.1 | 82.5 %, 7.3 and 7.0 |
 | Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 | 61.5 %, 6.0 and 6.1 | 65.5 %, 6.7 and 7.3 |
 | Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 | 5.83, 43 and 51, 25.3 | 4.63, 57 and 42, 24.3 |
+
+With the [aim by distance and the sights](#aim-and-sights), 30 December 2026, just before and after. After, the stock vehicles have sights and commanders:
+
+| | Before | After |
+|---|---|---|
+| Frontal: objective taken, out of action | 1.0 %, 8.9 and 1.5 | 0.0 %, 11.2 and 1.6 |
+| Pin and flank | 41.0 %, 6.4 and 5.5 | 37.0 %, 9.5 and 6.3 |
+| Frontal, two to one | 85.5 %, 7.6 and 7.4 | 90.5 %, 9.5 and 14.3 |
+| Two armies that meet | 60.0 %, 7.0 and 6.6 | 59.5 %, 10.7 and 11.4 |
+| Even battles: clashes, won by Red and Blue, out in all | 4.36, 48 and 52, 24.0 | 3.57, 54 and 43, 34.8 |
+
+C3 is then 14.0 % in the median, and C2 16.5 points against at most 18.5 (seeds 1 to 200; 14.0 %, and 14.6 against 16.4, on 800 others).
 
 How long groups that fight are in each phase of the drill, in per cent (the rest of the time they are not in contact):
 
