@@ -210,6 +210,8 @@ public class ClashTests
                     case MemberHit x:
                         Assert.That(members[x.GroupId].Remove((x.DesignId, x.Before)), Is.True, "someone was in the condition it says");
                         members[x.GroupId].Add((x.DesignId, x.After));
+                        if (x.FuelLostKg > 0)
+                            ammo[x.GroupId][ClashRunner.Fuel] -= x.FuelLostKg;
                         break;
                 }
             foreach (var end in report.Sides.SelectMany(s => s.End))

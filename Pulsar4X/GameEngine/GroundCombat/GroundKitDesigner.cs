@@ -80,11 +80,15 @@ public static class GroundKitDesigner
         if (part.Kind == GroundComponentKind.Engine)
         {
             Add("Full speed up to", part.HaulsKg > 0 ? $"{part.HaulsKg / 1000:0.#} t of vehicle" : "any weight");
-            Add("Fuel", part.FuelKg > 0 ? $"{part.FuelKg:#,0} kg" : "none");
+            if (part.NeedsKw > 0)
+                Add("Needs", $"a power supply of {part.NeedsKw:#,0} kW");
+            else
+                Add("Fuel", part.FuelKg > 0 ? $"{part.FuelKg:#,0} kg" : part.FuelKgPerKm > 0 ? "from a fuel tank" : "none");
             if (part.FuelKgPerKm > 0)
             {
                 Add("Burns", $"{part.FuelKgPerKm:0.##} kg a km");
-                Add("Range on full tanks", $"{part.FuelKg / part.FuelKgPerKm:#,0} km");
+                if (part.FuelKg > 0)
+                    Add("Range on full tanks", $"{part.FuelKg / part.FuelKgPerKm:#,0} km");
             }
             Add("Air", part.NeedsOxygenKPa > 0 ? $"needs {part.NeedsOxygenKPa:0.#} kPa of oxygen" : "needs none");
         }
@@ -281,6 +285,7 @@ public static class GroundKitDesigner
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
     /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
+    /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
     /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
@@ -304,7 +309,8 @@ public static class GroundKitDesigner
             design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
-            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion or GroundComponentKind.RunningGear or GroundComponentKind.Lift } && GroundFittings.TemplateOf(now, data) != null)
+            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion or GroundComponentKind.RunningGear or GroundComponentKind.Lift
+                or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply } && GroundFittings.TemplateOf(now, data) != null)
                 data.GroundComponents.TryAdd(id, now);
             if (now.Superseded && data.GroundComponents.TryGetValue(id, out var older) && older.OwnerFactionId == null)
                 older.Superseded = true;
@@ -326,6 +332,7 @@ public static class GroundKitDesigner
                 && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
         }
+        GroundTankSplit.AfterLoad(data, current.Data);
         foreach (var design in data.GroundDesigns.Values)
             design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }

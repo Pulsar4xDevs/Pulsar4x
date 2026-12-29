@@ -389,7 +389,8 @@ public sealed class DuelTableSampler
             }
             fired = upTo;
         }
-        return new DuelRow(aspect, exposure, band, speed, fired, counts) { Results = done.ToString() };
+        // Most targets have no tanks that can be hit from most sides, and tables are saved.
+        return new DuelRow(aspect, exposure, band, speed, fired, counts.Skip(GroundConditions.WithoutTanks).Any(c => c > 0) ? counts : counts[..GroundConditions.WithoutTanks]) { Results = done.ToString() };
     }
 
     /// <summary>Separate shots at the untouched scene.</summary>

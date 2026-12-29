@@ -17,13 +17,12 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Active army upkeep: counting living soldiers, computing daily wages with over-capacity billeting surcharge,
-/// and drawing peacetime food/water and active-campaign ammo/spares/fuel from each army's home colony.
+/// drawing food and water from the colony that an army is at, and active-campaign ammo and spares from its home colony. Its fuel, and its food away from colonies, are <see cref="GroundFuel"/>'s.
 /// </summary>
 public static class GroundArmyUpkeep
 {
     public const double CampaignIronKgPerSoldierPerDay = 1.0;
     public const double CampaignPrecisionKgPerSoldierPerDay = 0.05;
-    public const double CampaignFuelKgPerVehiclePerDay = 50.0;
     public const string CampaignIronId = "iron";
     public const string CampaignPrecisionId = "precision-assembly";
     public const string CampaignFuelId = "hydrocarbons";
@@ -44,25 +43,6 @@ public static class GroundArmyUpkeep
                     ? 1
                     : design.GearIn(data).Count(c => c.Kind == GroundComponentKind.Crew);
                 total += m.Count * peoplePerUnit;
-            }
-        }
-        return total;
-    }
-
-    /// <summary>Living motorized vehicles (non-person designs with an engine) across the given groups.</summary>
-    public static int MotorizedVehiclesIn(IEnumerable<GroupState> groups, ModDataStore data)
-    {
-        int total = 0;
-        foreach (var g in groups)
-        {
-            foreach (var m in g.Members)
-            {
-                if ((m.Condition & GroundCondition.Out) != 0 || m.Count <= 0)
-                    continue;
-                if (!data.GroundDesigns.TryGetValue(m.DesignId, out var design) || design.Species != "")
-                    continue;
-                if (design.GearIn(data).Any(c => c.Kind == GroundComponentKind.Engine))
-                    total += m.Count;
             }
         }
         return total;
@@ -200,8 +180,8 @@ public static class GroundArmyUpkeep
     }
 
     /// <summary>
-    /// Daily supply draw for all armies whose home colony is <paramref name="colony"/>:
-    /// food and water in peacetime and war, plus ammo/spares/vehicle fuel when on active campaign.
+    /// Daily supply draw on <paramref name="colony"/>: food and water for the armies that are at it, and for those from it that are in a fight with the road to it open;
+    /// and ammo and spares for those from it that are on active campaign.
     /// Handles empty stock or missing goods gracefully.
     /// </summary>
     public static void ConsumeSupplies(Entity colony, int days, DateTime now)
@@ -215,7 +195,10 @@ public static class GroundArmyUpkeep
         {
             if (!armyEnt.IsValid || armyEnt.FactionOwnerID != factionId)
                 continue;
-            if (!armyEnt.TryGetDataBlob<ArmyDB>(out var army) || army.HomeColonyId != colony.Id)
+            if (!armyEnt.TryGetDataBlob<ArmyDB>(out var army))
+                continue;
+            bool isHome = army.HomeColonyId == colony.Id, eats = EatsFrom(armyEnt, army, colony, now);
+            if (!isHome && !eats)
                 continue;
 
             var groups = ActiveGroupsOf(armyEnt, army).ToList();
@@ -223,29 +206,41 @@ public static class GroundArmyUpkeep
             if (soldiers <= 0)
                 continue;
 
-            // Peacetime & war: normal colony-rate food and water.
-            double needFood = soldiers * ColonyNeeds.FoodPerPersonPerDay * days;
-            double needWater = soldiers * ColonyNeeds.WaterPerPersonPerDay * days;
-            ColonyNeeds.Draw(colony, ColonyNeeds.FoodId, needFood);
-            double gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, needWater);
+            // Normal colony-rate food and water.
+            double gotWater = 0;
+            if (eats)
+            {
+                ColonyNeeds.Draw(colony, ColonyNeeds.FoodId, soldiers * ColonyNeeds.FoodPerPersonPerDay * days);
+                gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, soldiers * ColonyNeeds.WaterPerPersonPerDay * days);
+            }
+            if (!isHome)
+                continue;
 
             bool onCampaign = IsOnCampaign(armyEnt, army, colony, now);
             if (!onCampaign && gotWater > 0)
                 WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
 
-            // Active campaign: small daily ammo/spares and vehicle fuel when available.
+            // Active campaign: small daily ammo/spares when available.
             if (onCampaign)
             {
                 DrawByGoodId(colony, CampaignIronId, soldiers * CampaignIronKgPerSoldierPerDay * days);
                 DrawByGoodId(colony, CampaignPrecisionId, soldiers * CampaignPrecisionKgPerSoldierPerDay * days);
-                int vehicles = MotorizedVehiclesIn(groups, data);
-                if (vehicles > 0)
-                    DrawByGoodId(colony, CampaignFuelId, vehicles * CampaignFuelKgPerVehiclePerDay * days);
             }
         }
     }
 
-    static double DrawByGoodId(Entity colony, string goodId, double needKg)
+    /// <summary>Whether an army lives on the stock of a colony: it is at it or next to it, or, in a fight, comes from it and its supply road is open.</summary>
+    static bool EatsFrom(Entity armyEntity, ArmyDB army, Entity colony, DateTime now)
+    {
+        if (army.AssaultId >= 0)
+            return army.HomeColonyId == colony.Id;
+        if (army.BattleId >= 0)
+            return army.HomeColonyId == colony.Id && armyEntity.Manager.TryGetEntityById(army.BattleId, out var battle) && battle.TryGetDataBlob<GroundBattleDB>(out var fought)
+                && fought.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle) is { RouteOpen: true };
+        return GroundFuel.ColonyAt(armyEntity, now) == colony;
+    }
+
+    internal static double DrawByGoodId(Entity colony, string goodId, double needKg)
     {
         if (needKg <= 0 || !colony.IsValid || !colony.TryGetDataBlob<CargoStorageDB>(out var store))
             return 0;

@@ -116,17 +116,26 @@ Engines are not in the kit designer any more: a unit takes a stock engine, and i
 Untouched, it is the stock part to the last figure; once something is set it is what the template makes of the values. *Start from* has the presets. The lists are *Ground Engines* for a vehicle, and
 *Air Engines*, *Propeller Engines* and *Propellers & Exhausts* for an aircraft.
 
-- **Combustion Engine**, 30 to 1500 kW, diesel or petrol: compact and cheap. Petrol is lighter and burns 30 % more.
+- **Combustion Engine**, 30 to 1500 kW: compact and cheap.
 - **Gas Turbine**, 60 to 3000 kW: much lighter and smaller, and thirstier, small ones most of all. A heat exchanger saves up to 30 % of the fuel
   for weight and room.
-- **Electric Drive**, 30 to 1500 kW: motors with a *fuel cell*, which goes about 1.8 times as far on the same fuel as a diesel, runs in thinner air
-  and is easily damaged; or with a *micro-reactor*, which needs neither fuel nor air, and weighs from 3.6 t.
+- **Electric Drive**, 30 to 1500 kW: only the motors, which need a power supply.
 
-All have power, fuel tanks (a reactor has none), a casing that takes more hits for more weight, and a switch for **oxygen of its own**, with which
-an engine runs in a vacuum and goes less than a quarter as far. The weight counts the full tanks, as that of the stock engines seems to.
-Fuel for a kilometre is that of the engine at 40 % of its power at 14 km/h.
+All have power and a casing that takes more hits for more weight. Fuel for a kilometre is that of the engine at 40 % of its power at 14 km/h.
 
-| 100 kW, 150 kg of fuel | Weight | Burns | Range | Hit points |
+### Fuel tanks and power supplies
+
+They are parts of their own (kind `Fitting`), in the list *Fuel & Power* of the unit designer. An engine that burns fuel needs a tank, and an electric drive a power supply. Aircraft engines still have their fuel in them.
+
+- **Fuel Tank**, 20 to 2000 kg, diesel or petrol, of which engines burn 30 % more. With **oxygen in it** an engine runs in a vacuum and goes less than a quarter as far; all tanks of the vehicle must have it. The weight counts the
+  full tank. Several can be on one vehicle, and each is hit by itself (`GroundPartRole.Fuel`). One that is **for others** makes the vehicle a tanker: see [supplies in a clash](ground-combat-clash.md#supplies-in-a-clash).
+- **Power Supply**, 30 to 1500 kW: a *fuel cell*, which needs a tank, goes about 1.8 times as far on the same fuel as a diesel, runs in thinner air and is easily damaged; or a *micro-reactor*, which needs neither fuel nor air, and
+  weighs from 3.6 t. When it gives less than the motors need they are weaker by as much, and the stats say so.
+- `FuelBurnShare` of a tank multiplies the `FuelKgPerKm` of the engine or fuel cell. `GroundPropulsion.BurnOf` adds it all up.
+- **Older saves and profiles** have the tank and the power supply in the engine. `GroundTankSplit` makes them parts when a game is loaded or a profile is read: the engine gets lighter and smaller by what they weigh and measure, and each
+  design gets them, so weight, fuel and range stay the same. The defaults are in the [notes](../agent-notes.md).
+
+| 100 kW, with 150 kg of fuel in a tank | Weight | Burns | Range | Hit points |
 |---|---|---|---|---|
 | Stock truck engine | 600 kg | 0.5 kg/km | 300 km | 40 |
 | Diesel | 518 kg | 0.66 kg/km | 228 km | 33 |
@@ -165,7 +174,7 @@ An aircraft with wings needs something that pushes it: `GroundPropulsion` says w
 
 ### What an engine does in a fight
 
-Besides `FuelKg` and `FuelKgPerKm`, which the stock engines have, an engine of any `GroundComponent` can have two more fields. Both are 0 for the stock
+Besides `FuelKgPerKm`, which the stock engines have, an engine of any `GroundComponent` can have two more fields. Both are 0 for the stock
 engines, which drive anything anywhere as they did.
 
 - `HaulsKg`: the weight of vehicle, itself included, that it drives at full speed. A heavier vehicle is slower by as much, but never slower than one
@@ -175,15 +184,15 @@ engines, which drive anything anywhere as they did.
   trucks fetch nothing in the night. Combustion engines and turbines need 8 kPa (Earth has 21, and 11 at 5000 m), a fuel cell 4. The air is that
   of the body (`GroundBattle.OxygenKPa`). A battle that was saved before it was kept has enough for all.
 
-Fuel goes down between the clashes of a battle, by the way driven and a share of the tanks each day (`Battle.FuelShareADay`), and trucks bring it up. A
-vehicle with a reactor takes none of it.
+Fuel goes down between the clashes of a battle, by the way driven and a share of the tanks each day (`Battle.FuelShareADay`), and tankers bring it up. A
+vehicle with a reactor takes none of it. A march burns it too: see [fuel, food and water](ground-combat-battle.md#fuel-food-and-water).
 
 Not built:
 
-- The march of an army takes no notice of the air, of power or of fuel. It did not of fuel before.
+- The march of an army takes no notice of the air or of power.
 - Thin air does not weaken an engine; it runs or it does not.
 - A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
-- Batteries: the trucks bring kilograms of fuel, and nothing recharges.
+- Batteries: tankers bring kilograms of fuel, and nothing recharges.
 - Ammunition needs no research of its own: see [What needs research](#what-needs-research) for the rest.
 - Several engines and several propellers share the power evenly. Nothing says which engine turns which propeller.
 
@@ -314,7 +323,7 @@ A stock gun or engine is locked by its own `TemplateValues`, so it carries no ma
 | Coherent Processing | air search radar |
 | InSb Detectors | thermal channel |
 | Chemical Rocketry | rocket turbopump, lift thruster |
-| Fuel Cells, Nuclear Power | electric drive; its micro-reactor |
+| Fuel Cells, Nuclear Power | electric drive and power supply; the micro-reactor |
 | Armour Steel, Composite Armour, Ceramic Armour | hulls of armour steel and hard steel; carbon fibre; ceramic |
 
 - **Who is stopped.** A faction cannot raise a group that has such a kit or unit, even when armies are free, and can design with it only once the tech is in sight ([below](#obsolete-deleted-hidden-and-waiting-for-research)). The Space Master can do all of it, and a faction that starts with every tech has each at the level that ground kit asks for (`GroundTech.LearnAll`).
@@ -398,7 +407,7 @@ What a list of ground units, parts and groups leaves out. `GroundDesignUi` has t
 |---|---|
 | Soldier | a weapon, or the gear of a medic or a mechanic |
 | Power armour | the same, and a frame, a power pack and actuators; a weapon mount once it has a gun of a vehicle |
-| Vehicle, also a gun on a carriage | crew; running gear once it has an engine; an engine for legs, on water and for a hovercraft, which also needs thrust fans |
+| Vehicle, also a gun on a carriage | crew; running gear once it has an engine; a fuel tank for an engine or a fuel cell; a power supply for an electric drive; an engine for legs, on water and for a hovercraft, which also needs thrust fans |
 | Aircraft | crew; a lift; the engine that this takes; a propeller, exhaust or rotor for the engine of one with wings |
 
 - What the player takes off stays off, until the need goes away and comes up again. A saved design is opened as it is, and nothing is added to it.

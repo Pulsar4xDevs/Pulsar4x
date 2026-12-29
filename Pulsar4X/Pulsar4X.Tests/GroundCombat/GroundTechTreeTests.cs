@@ -73,7 +73,7 @@ public class GroundTechTreeTests
     {
         var (game, player) = Load(EarlyTech);
         game.Settings.FreeArmies = true;
-        Assert.That(OpenGroups(game, player), Is.EquivalentTo(new[] { "rifle-section", "supply-column", "landing-ship-squad" }), "riflemen, the plain steel truck that brings their ammunition, and the ship that takes both across the sea");
+        Assert.That(OpenGroups(game, player), Is.EquivalentTo(new[] { "rifle-section", "supply-column", "fuel-column", "landing-ship-squad" }), "riflemen, the plain steel trucks that bring their ammunition and fuel, and the ship that takes both across the sea");
 
         using var server = new EngineGameServer(game);
         var session = server.Connect(new ConnectRequest { PlayerName = "Player", FactionId = player }).Session!;
@@ -214,7 +214,6 @@ public class GroundTechTreeTests
         new object[] { "bomb-rack", "BombKg", 500.0, "Bomb weight over 250 kg: Requires High Explosives", "tech-high-explosives", 1 },
         new object[] { "rocket-pod", "CalibreMm", 130.0, "Calibre over 80 mm: Requires High Explosives", "tech-high-explosives", 1 },
         new object[] { "gas-turbine", "", 0.0, "Requires Precision Manufacturing", "tech-precision-manufacturing", 1 },
-        new object[] { "electric-drive", "Source", 1.0, "Power source Micro-reactor: Requires ", "tech-early-nuclear-power", 1 },
         new object[] { "jet-engine-kit", "", 0.0, "Requires Atmospheric Flight", "tech-atmospheric-flight", 1 },
         new object[] { "rocket-engine", "", 0.0, "Requires Chemical Rocketry", "tech-conventional-engine", 1 },
     };
@@ -278,6 +277,21 @@ public class GroundTechTreeTests
     }
 
     /// <summary>The supply truck, with a hull of each material.</summary>
+    [Test]
+    public void AMicroReactor_WaitsForNuclearPower_AndAFuelCellDoesNot()
+    {
+        var (game, player) = Load(EarlyTech);
+        var parts = game.StartingGameData.GroundDesigns["supply-truck"].Components.Where(c => c is not ("truck-engine" or "fuel-tank")).ToList();
+        string? Waits(double source, params string[] more) => GroundDesigner.NotResearched(GroundDesigner.Draft(new GroundDesignSpec("Electric truck", "", parts.Concat(more).Append("electric-drive").Append("power-supply").ToList(), 0)
+            { CustomHull = new GroundCustomHullSpec { Material = "steel" }, Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["power-supply"] = new Dictionary<string, double> { ["Source"] = source } } }, game.StartingGameData, "draft", player), game, player);
+        if (LevelOf(game, player, "tech-fuel-cells") == 0)
+            Learn(game, player, "tech-fuel-cells");
+        Assert.That(Waits(0, "fuel-tank"), Is.Null);
+        Assert.That(Waits(1), Does.Contain("Power source Micro-reactor: Requires "));
+        Learn(game, player, "tech-early-nuclear-power");
+        Assert.That(Waits(1), Is.Null);
+    }
+
     static GroundDesignSpec Truck(Game game, string material, double plateMm = 10) => new("Truck of " + material, "", game.StartingGameData.GroundDesigns["supply-truck"].Components.ToList(), 0)
         { CustomHull = new GroundCustomHullSpec { Material = material, FrontMm = plateMm, SidesMm = plateMm, RearMm = plateMm, RoofMm = plateMm, BellyMm = plateMm } };
 

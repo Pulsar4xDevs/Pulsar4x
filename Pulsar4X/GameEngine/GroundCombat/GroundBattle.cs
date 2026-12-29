@@ -601,7 +601,15 @@ public sealed class GroundBattle
         double carried = groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies));
         // Nobody walks to the depot with a pack, or gets there with an engine that has no air.
         double trucked = Carriers().Where(m => m.Piece.Driven && m.Piece.HasAir(OxygenKPa)).Sum(m => m.Count * m.Piece.SuppliesKg);
-        double fetched = !army.RouteOpen ? 0 : trucked * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm), left = carried + fetched;
+        double trips = !army.RouteOpen ? 0 : rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm), fetched = trucked * trips, left = carried + fetched;
+        // Fuel goes by tankers, and by nothing else.
+        double tankers = groups.Where(g => g.Ammo.ContainsKey(ClashRunner.CargoFuel)).SelectMany(Living).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Count))
+            .Where(m => m.Piece.Driven && m.Piece.HasAir(OxygenKPa)).Sum(m => m.Count * m.Piece.CargoFuelKg);
+        double fuelLeft = groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel)) + tankers * trips;
+        // While trucks come up from home so does food. When they do not, the army lives on what it has with it.
+        double foodKg = army.RouteOpen ? 0 : groups.Sum(g => GroundRations.PeopleIn(g, runner.Data)) * GroundRations.KgPerPersonPerDay;
+        double fed = foodKg <= 0 ? 1 : Math.Min(1, left / foodKg);
+        left -= fed * foodKg;
 
         // First the wounded and the vehicles that were knocked out: whoever is back by the morning needs ammunition like the others.
         double mechanics = GroundCare.Coverage(GroundCare.Of(groups, people: false, runner), groups.Sum(g => g.Members.Where(m => IsBroken(m, runner)).Sum(m => m.Count)));
@@ -638,7 +646,7 @@ public sealed class GroundBattle
                     else if (left >= repairKg && care.NextDouble() < repairChance)
                     {
                         // It gets a new crew. A lost gun or track is a repair of its own.
-                        condition &= GroundCondition.WeaponOut | GroundCondition.MobilityOut;
+                        condition &= GroundConditions.Repairable;
                         left -= repairKg;
                         repaired++;
                     }
@@ -648,14 +656,16 @@ public sealed class GroundBattle
             groups[i] = groups[i] with { Members = members };
         }
         double load = Carriers().Sum(m => m.Count * m.Piece.SuppliesKg);
-        double KgOf(string what) => what == ClashRunner.Fuel ? 1 : runner.Data.GroundRounds[what].CartridgeKg;
+        double KgOf(string what) => what is ClashRunner.Fuel or ClashRunner.CargoFuel ? 1 : runner.Data.GroundRounds[what].CartridgeKg;
         var full = groups.Select(g => runner.FullAmmo(Living(g).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))).ToList();
-        var missing = groups.Zip(full, (g, f) => f.Where(a => a.Key != ClashRunner.Supplies)
+        var missing = groups.Zip(full, (g, f) => f.Where(a => !ClashRunner.IsStock(a.Key))
             .ToDictionary(a => a.Key, a => Math.Max(0, a.Value - g.Ammo.GetValueOrDefault(a.Key)))).ToList();
         int Broken(GroupState g, GroundCondition what) => Living(g).Where(m => (m.Condition & what) != 0 && !runner.PieceOf(m.DesignId).IsPerson).Sum(m => m.Count);
         double wanted = missing.Sum(g => g.Sum(m => m.Value * KgOf(m.Key)))
-            + repairKg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut));
+            + repairKg * groups.Sum(g => Broken(g, GroundCondition.MobilityOut) + Broken(g, GroundCondition.WeaponOut) + Broken(g, GroundCondition.TankOut));
         double share = wanted <= 0 ? 0 : Math.Min(1, left / wanted);
+        var dry = groups.Zip(full, (g, f) => Math.Max(0, f.GetValueOrDefault(ClashRunner.Fuel) - g.Ammo.GetValueOrDefault(ClashRunner.Fuel))).ToList();
+        double fuelShare = dry.Sum() <= 0 ? 0 : Math.Min(1, fuelLeft / dry.Sum());
         for (int i = 0; i < groups.Count; i++)
         {
             var g = groups[i];
@@ -667,13 +677,19 @@ public sealed class GroundBattle
                 ammo[what] += given;
                 left -= given * KgOf(what);
             }
+            if (dry[i] > 0)
+            {
+                int given = (int)(dry[i] * fuelShare);
+                ammo[ClashRunner.Fuel] = ammo.GetValueOrDefault(ClashRunner.Fuel) + given;
+                fuelLeft -= given;
+            }
             var members = new List<GroupMembers>();
             foreach (var m in g.Members)
                 for (int n = 0; n < m.Count; n++)
                 {
                     var condition = m.Condition;
                     if ((condition & GroundCondition.Out) == 0 && !runner.PieceOf(m.DesignId).IsPerson)
-                        foreach (var flag in new[] { GroundCondition.WeaponOut, GroundCondition.MobilityOut })
+                        foreach (var flag in new[] { GroundCondition.WeaponOut, GroundCondition.MobilityOut, GroundCondition.TankOut })
                             if ((condition & flag) != 0 && left >= repairKg && random.NextDouble() < repairChance)
                             {
                                 condition &= ~flag;
@@ -695,11 +711,15 @@ public sealed class GroundBattle
             if (groups[i].Ammo.ContainsKey(ClashRunner.Supplies))
                 ((SortedDictionary<string, int>)groups[i].Ammo)[ClashRunner.Supplies] = (int)(kept * Living(groups[i]).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0)
                     .Sum(m => m.Count * runner.PieceOf(m.DesignId).SuppliesKg));
+        double cargo = full.Sum(f => f.GetValueOrDefault(ClashRunner.CargoFuel)), keptFuel = cargo <= 0 ? 0 : Math.Min(1, fuelLeft / cargo);
+        for (int i = 0; i < groups.Count; i++)
+            if (groups[i].Ammo.ContainsKey(ClashRunner.CargoFuel))
+                ((SortedDictionary<string, int>)groups[i].Ammo)[ClashRunner.CargoFuel] = (int)(keptFuel * full[i].GetValueOrDefault(ClashRunner.CargoFuel));
 
         var back = new HashSet<int>();
         for (int i = 0; i < groups.Count; i++)
         {
-            var g = groups[i];
+            var g = GroundRations.Eat(groups[i], fed, 1, rules, runner.Clash, runner.Data);
             bool wasThere = !g.Withdrawn && g.Mood < GroupMood.Routing;
             double loss = LossShare(g);
             double morale = Math.Max(g.Morale, Math.Min(100 - rules.MoraleCapPerLoss * loss - rules.MoraleCapPerClash * clashes, g.Morale + (army.RouteOpen ? rules.MoralePerNight : rules.MoralePerNightCutOff)));
@@ -734,17 +754,17 @@ public sealed class GroundBattle
 
         double Has(Func<string, bool> what) => groups.Sum(g => g.Ammo.Where(a => what(a.Key)).Sum(a => a.Value * KgOf(a.Key)));
         double Could(Func<string, bool> what) => full.Sum(g => g.Where(a => what(a.Key)).Sum(a => a.Value * KgOf(a.Key)));
-        bool IsAmmo(string what) => what is not (ClashRunner.Supplies or ClashRunner.Fuel);
+        bool IsAmmo(string what) => !ClashRunner.IsStock(what);
         bool IsFuel(string what) => what == ClashRunner.Fuel;
         Notes.Add(new BattleNote(WindowOpens, FormattableString.Invariant($"{army.Name} of {SideNames[army.Side]}, {(army.RouteOpen ? "supply route open" : "SUPPLY ROUTE CUT")}: ")
             + FormattableString.Invariant($"{groups.Count(g => g.Mood != GroupMood.Broken && Armed(g, runner))} of {army.Brought} fighting groups fit, ")
             + FormattableString.Invariant($"ammunition {100 * Has(IsAmmo) / Math.Max(1, Could(IsAmmo)):0} %, fuel {100 * Has(IsFuel) / Math.Max(1, Could(IsFuel)):0} %, ")
-            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {wounded - recovered} wounded taken away, {(recovered > 0 ? $"{recovered} more back in their groups thanks to the medics, " : "")}{repaired} repairs.")));
+            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {(cargo > 0 ? $"{keptFuel * cargo:0} kg of fuel on the tankers; " : "")}{(fed < 1 ? "FOOD IS SHORT; " : "")}{wounded - recovered} wounded taken away, {(recovered > 0 ? $"{recovered} more back in their groups thanks to the medics, " : "")}{repaired} repairs.")));
     }
 
     /// <summary>A vehicle with something that mechanics can put right.</summary>
     static bool IsBroken(GroupMembers m, ClashRunner runner)
-        => !runner.PieceOf(m.DesignId).IsPerson && !GroundConditions.IsLost(m.Condition) && (m.Condition & (GroundCondition.Stabilised | GroundCondition.WeaponOut | GroundCondition.MobilityOut)) != 0;
+        => !runner.PieceOf(m.DesignId).IsPerson && !GroundConditions.IsLost(m.Condition) && (m.Condition & (GroundCondition.Stabilised | GroundConditions.Repairable)) != 0;
 
     /// <summary>
     /// What medics and mechanics do when the fighting is over. Those kept alive in the last clash go to the wounded, more of whom come back,
@@ -780,7 +800,7 @@ public sealed class GroundBattle
                     {
                         // One that was knocked out gets a new crew.
                         if (repairs-- > 0)
-                            condition = (condition & GroundCondition.Out) != 0 ? GroundCondition.NoEffect : condition & ~(GroundCondition.WeaponOut | GroundCondition.MobilityOut);
+                            condition = (condition & GroundCondition.Out) != 0 ? GroundCondition.NoEffect : condition & ~GroundConditions.Repairable;
                     }
                     else if ((condition & GroundCondition.Stabilised) != 0)
                         condition = condition & ~GroundCondition.Stabilised | GroundCondition.CrewHurt | GroundCondition.CarriedOff;

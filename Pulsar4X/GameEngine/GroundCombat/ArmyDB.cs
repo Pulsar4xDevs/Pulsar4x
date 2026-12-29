@@ -27,6 +27,12 @@ public class ArmyDB : BaseDataBlob
     /// <summary>How fast it goes over open and level ground, fixed when it sets out (<see cref="GroundTransports.KmPerDay"/>); 0 for the pace on foot.</summary>
     [JsonProperty] public double KmPerDay { get; internal set; }
 
+    /// <summary>How far along <see cref="Route"/> its vehicles have burnt fuel for (<see cref="GroundFuel.Settle"/>). Null in a save from before marches took fuel.</summary>
+    [JsonProperty] public double? FuelPaidKm { get; internal set; }
+
+    /// <summary>Until when its soldiers have eaten (<see cref="GroundFuel.Day"/>). Null before the first day.</summary>
+    [JsonProperty] public DateTime? FedAt { get; internal set; }
+
     /// <summary>
     /// How it gets on along <see cref="Route"/> over the ground there, fixed when it sets out (<see cref="GroundArmies.SetOut"/>). Null for one that
     /// stands, and for one that goes at <see cref="KmPerDay"/> all the way, as in a save or with data from before there was this.
@@ -72,7 +78,7 @@ public class ArmyDB : BaseDataBlob
     internal double Fastest(GroundBattleRulesBlueprint rules) => Profile?.Fastest() ?? Pace(rules);
 
     /// <summary>It stands at a place from a time on, and is on no road any more.</summary>
-    internal void StandAt(RoutePoint place, DateTime at) => (Route, RouteStarted, Profile) = (new() { place }, at, null);
+    internal void StandAt(RoutePoint place, DateTime at) => (Route, RouteStarted, Profile, FuelPaidKm) = (new() { place }, at, null, 0);
 
     /// <summary>How far along the route it is. Past the end it can be more than the route is long.</summary>
     internal double MarchedKm(DateTime at, GroundBattleRulesBlueprint rules)
@@ -99,7 +105,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
     };
 }
 

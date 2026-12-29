@@ -143,6 +143,23 @@ public class NpcGroundCombatAiTests
         Assert.That(brokeArmies, Is.Empty, "broke bloc with no spare funds must skip standing garrison");
     }
 
+    /// <summary>On foot it would make 35 km a day.</summary>
+    [Test]
+    public void AnArmyRaisedToAttack_Rides_WithSupplyAndFuelTrucks()
+    {
+        var (game, _, _, blocFaction, blocColony) = CreateWarpWorld();
+        var info = blocFaction.Need<FactionInfoDB>();
+        foreach (var (id, kg) in new[] { ("iron", 500_000.0), ("structural-steel", 500_000.0), ("light-structure", 200_000.0), ("precision-assembly", 200_000.0) })
+            CargoTransferProcessor.AddRemoveCargoMass(blocColony, info.Data.CargoGoods.GetAny(id)!, kg);
+        var rules = GroundArmies.RulesOf(game);
+        var before = blocColony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Select(a => a.Id).ToHashSet();
+        Assert.That(NpcGroundCombatAi.TryRaiseBudgetGarrison(game, blocFaction, info, blocColony, rules, wartime: true, offensive: true), Is.True);
+        var groups = blocColony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single(a => !before.Contains(a.Id)).Need<ArmyDB>().Groups;
+        TestContext.Out.WriteLine(string.Join(", ", groups.Select(g => g.GroupDesignId)));
+        Assert.That(groups.Select(g => g.GroupDesignId), Is.SupersetOf(new[] { "rifle-section", "troop-carrier-squad", "supply-column", "fuel-column" }));
+        Assert.That(GroundTransports.KmPerDay(groups, game.StartingGameData, rules), Is.EqualTo(rules.MountedMarchKmPerDay));
+    }
+
     [Test]
     public void DefenceTactics_HoldWhenOutmatched_SallyOutWhenClearlyStronger()
     {

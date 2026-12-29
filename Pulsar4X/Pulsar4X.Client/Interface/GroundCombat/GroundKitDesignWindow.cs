@@ -21,7 +21,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         // Only in games from before every hull was wrapped round its parts.
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
-        [GroundPartKind.RunningGear] = "Running gear", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
+        [GroundPartKind.RunningGear] = "Running gear", [GroundPartKind.FuelTank] = "Fuel tank", [GroundPartKind.PowerSupply] = "Power supply", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
         [GroundPartKind.PoweredFrame] = "Powered frame", [GroundPartKind.PowerPack] = "Power pack", [GroundPartKind.Actuators] = "Actuators", [GroundPartKind.PoweredShell] = "Powered shell",
         [GroundPartKind.LifeSupport] = "Life support", [GroundPartKind.WeaponMount] = "Weapon mount",
@@ -220,7 +220,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             "stock one, or under another name, you make a new design.\n" +
             "Mark obsolete hides one of your own, and Delete removes it,\n" +
             "also from the saved profile.");
-        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => GroundDesignUi.Shown(c) && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion)).ToList(),
+        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => GroundDesignUi.Shown(c) && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)).ToList(),
             c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text) { IsObsolete = c.Obsolete }, out var filtered);
         Kit.SameLineIfFits(95);
         GroundDesignUi.HideStockBox("hide-stock-kit");
@@ -274,7 +274,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.NewLine();
             if (kit.ComesWithGun)
                 PlainText.Wrapped("A unit gets it with its weapon. How much is set in the Ground Unit Designer.");
-            if (kit.Kind is GroundPartKind.Engine or GroundPartKind.Propulsion)
+            if (kit.Kind is GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)
                 PlainText.Wrapped("It is set up on the unit that it is in, in the Ground Unit Designer.");
             if (ImGui.Button("Open Ground Unit Designer"))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);

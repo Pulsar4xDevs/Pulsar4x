@@ -40,6 +40,14 @@ internal static class GroundPartRules
             return needs;
         }
         Add("crew", c => c.Kind == GroundPartKind.Crew);
+        // What the engines run on, once there are any.
+        void AddFuel()
+        {
+            if (parts.Any(p => p.NeedsPower))
+                Add("power supply", c => c.Kind == GroundPartKind.PowerSupply);
+            if (parts.Any(p => p.BurnsFuel))
+                Add("fuel tank", c => c.Kind == GroundPartKind.FuelTank && !c.ForOthers);
+        }
         if (unit == "Aircraft")
         {
             Add("lift", c => c.Kind == GroundPartKind.Lift);
@@ -61,6 +69,7 @@ internal static class GroundPartRules
                 AddEngine(GroundDrive.Turboshaft);
             else if (Has(GroundMover.Thrusters))
                 AddEngine(GroundDrive.Rocket);
+            AddFuel();
             return needs;
         }
         if (Has(GroundMover.Legs, GroundMover.Boat, GroundMover.HoverSkirt, GroundMover.SwimDrive))
@@ -69,6 +78,7 @@ internal static class GroundPartRules
             Add("running gear", c => c.Kind == GroundPartKind.RunningGear);
         if (Has(GroundMover.HoverSkirt))
             Add("thrust fans", c => c.Mover == GroundMover.ThrustFans);
+        AddFuel();
         return needs;
     }
 

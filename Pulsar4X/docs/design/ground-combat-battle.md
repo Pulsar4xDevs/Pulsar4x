@@ -52,6 +52,16 @@ Defaults of slice 2 of terrain and mobility:
 - **The client** gets the points ahead (`GroundArmyView.Progress`), so the maps draw an army where it is, and a sentence (`Going`) with the average of the whole route and what costs the
   most time, when the average is 1 % or more off the pace over open ground.
 
+### Fuel, food and water
+
+`GroundFuel` and `GroundRations`; the rules are in `Battle` of `groundCombat.json`. `GroundArmyDayProcessor` runs once a day for each army, and an army also pays for its march whenever something happens to it (`ArmyDB.FuelPaidKm`).
+
+- **Fuel.** Every vehicle that can drive burns its `FuelKgPerKm` for a km (times `MarchFuelShare`), and the vehicles of a group share what they have. Tankers of the army fill those who would get the least far. When a group is dry the army goes at
+  `MarchKmPerDay` until it has fuel again. That moment is booked like an arrival. Vessels and hovercraft burn none on the map.
+- **At a colony** of its faction, within `ColonyReachKm` (25 km), an army is filled up from the hydrocarbons there, and its supply points from the goods of ammunition: before it sets out, when it arrives, and every day.
+- **Food and water.** 10.5 kg for each person and day. Within reach of a colony that comes from its stock; elsewhere from the supply points, twice as much for those who walk. With none left they have rations for `RationDays` (3), and then
+  morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (25). It comes back twice as fast.
+
 ### Arrivals and meetings
 
 Arrivals and contacts are worked out to the second and booked as interrupts, not polled. `NextEvent` holds the booked time, so an interrupt
@@ -151,7 +161,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 ## Between clashes
 
 - **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
-  20 km of the road cuts it. Ammunition, fuel and repairs come out of the same load.
+  20 km of the road cuts it. Ammunition, repairs, and food when the road is cut come out of the same load. Fuel comes the same way, but only with tankers.
 - **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
 - **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
 - **[Medics](ground-combat-clash.md#medics-and-mechanics)** who can look after all the wounded have a quarter of them back in their groups by the
@@ -330,7 +340,7 @@ Seeds 1 to 200, the same forces as for one clash:
 ## Not done
 
 - Disbanding an army, and getting its people back. Its running costs.
-- Fuel used on the march, and refilling or reinforcing an army at home after a battle.
+- Reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
 - Beams from orbit, and the limit on aimed shots.
 - The heat of the guns: ships have no heat store yet, only power.

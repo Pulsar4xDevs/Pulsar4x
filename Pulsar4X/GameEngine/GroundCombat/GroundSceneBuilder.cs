@@ -156,6 +156,8 @@ public static class GroundSceneBuilder
             var (role, module, contents) = c.Kind switch
             {
                 GroundComponentKind.Engine => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
+                GroundComponentKind.PowerSupply => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
+                GroundComponentKind.FuelTank => (GroundPartRole.Fuel, ModuleRole.FuelTank, BlockContents.Fuel),
                 GroundComponentKind.RunningGear or GroundComponentKind.Lift => (GroundPartRole.Mobility, ModuleRole.Structure, BlockContents.Structure),
                 GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),

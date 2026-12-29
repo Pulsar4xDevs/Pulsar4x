@@ -92,7 +92,7 @@ public partial class ArmyTests
     {
         // Picked in no good order: the designer finds room for them all. Six road wheels a side.
         "tank-track", "tank-track", "tank-track", "tank-track",
-        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
+        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "large-fuel-tank", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
     };
 
     [Test]

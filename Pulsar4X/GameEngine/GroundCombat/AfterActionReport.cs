@@ -150,7 +150,8 @@ public static class AfterActionReport
         var tallies = Count(events, sides, data, false);
         var told = events.OfType<GroupEvent>().ToLookup(e => e.GroupId);
         var carriers = events.OfType<GroupMounted>().Select(e => e.TransportId).ToHashSet();
-        var suppliers = events.OfType<GroupResupplied>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId).ToHashSet();
+        var suppliers = events.OfType<GroupResupplied>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId)
+            .Concat(events.OfType<GroupRefuelled>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId)).ToHashSet();
         var takers = events.OfType<ObjectiveTaken>().Select(e => e.ByGroupId).ToHashSet();
         var observers = events.OfType<GroupShelled>().Select(e => e.ObserverId).Concat(events.OfType<StrikeLanded>().Select(e => e.Landing.ObserverId))
             .Concat(events.OfType<SortieAttacked>().Select(e => e.ObserverId)).OfType<int>().ToHashSet();

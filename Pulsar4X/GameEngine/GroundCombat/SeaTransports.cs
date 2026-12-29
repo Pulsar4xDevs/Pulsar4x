@@ -187,6 +187,7 @@ public static class SeaTransports
         string? refusal = goal is { } to ? Cross(other, to, at, without: entity) : "";
         if (refusal == null)
             return;
+        GroundFuel.Settle(its, at, GroundArmies.BodyOf(other));
         its.StandAt(PlaceOf(other, at), at);
         if (waited)
             Tell(other, at, $"{NameOf(entity)} does not take {NameOf(other)} across, which stops where it is. {refusal}".TrimEnd());
@@ -355,6 +356,7 @@ public static class SeaTransports
             return "The army is fighting.";
         if (!army.Aboard)
         {
+            GroundFuel.Settle(army, at, GroundArmies.BodyOf(entity));
             army.StandAt(PlaceOf(entity, at), at);
             GivesUp(entity, at);
             GroundArmies.Plan(entity, at);

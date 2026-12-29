@@ -71,7 +71,7 @@ public static class GroundDesigner
         {
             GroundComponentKind.Gun => c.Secondary ? 6 : 1,
             GroundComponentKind.Crew => 2,
-            GroundComponentKind.Engine => 3,
+            GroundComponentKind.Engine or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply => 3,
             GroundComponentKind.RunningGear or GroundComponentKind.Lift or GroundComponentKind.Propulsion => 4,
             GroundComponentKind.Ammunition => c.Secondary ? 7 : 5,
             _ => 8,
@@ -149,14 +149,16 @@ public static class GroundDesigner
                 return "It has an engine and no tracks, wheels or legs.";
             if (legs != null && LegProblem(legs, parts) is { } lame)
                 return lame;
+            if (GroundPropulsion.Unfuelled(parts) is { } dry)
+                return dry;
             var air = data.GroundCombatRules[CoreIds.GroundCombatRules].Air;
             // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
             if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
                 return rating.Problem;
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
-            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0))
-                return "It needs a gun, supplies, soldiers to carry, a vehicle deck, or the gear of a medic or a mechanic.";
+            if (guns.Count == 0 && !flies && !cares && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0 && p.DeckKg <= 0 && !p.FuelForOthers))
+                return "It needs a gun, supplies, fuel for others, soldiers to carry, a vehicle deck, or the gear of a medic or a mechanic.";
             if (flies && guns.Count > air!.MostWeapons)
                 return $"An aircraft has room for {air.MostWeapons} guns and racks.";
             if (!flies && guns.FirstOrDefault(g => g.AirToAirRangeM > 0 || g.SizeM[2] < 0.3 * g.SizeM[1]) is { } airborne)
@@ -378,7 +380,7 @@ public static class GroundDesigner
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             var push = GroundPropulsion.Of(parts);
-            double fuel = parts.Sum(p => p.FuelKg), burns = flies ? push.FuelKgPerKm : parts.Sum(p => p.FuelKgPerKm);
+            double fuel = parts.Where(p => !p.FuelForOthers).Sum(p => p.FuelKg), burns = flies ? push.FuelKgPerKm : GroundPropulsion.BurnOf(parts);
             double speed = ClashRunner.SpeedOf(parts, false, clash);
             if (flies)
             {
@@ -427,7 +429,9 @@ public static class GroundDesigner
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
             else if (driven)
                 Add("Unit", "Fuel", "it needs none");
-            if (ClashRunner.NeedsOxygenOf(parts) is > 0 and var oxygen)
+            if (GroundPropulsion.PoweredShare(parts) is < 1 and var pull)
+                Add("Unit", "Power supply", $"TOO SMALL: it gives {parts.Where(p => p.Kind == GroundComponentKind.PowerSupply).Sum(p => p.PowerKw):0} kW, and the motors need {parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(p => p.NeedsKw):0} kW. They pull {100 * pull:0} % of what they could");
+            if (GroundPropulsion.NeedsOxygenOf(parts) is > 0 and var oxygen)
                 Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot {(flies ? "fly" : "move in a fight")}");
         }
         else
@@ -562,7 +566,13 @@ public static class GroundDesigner
         if (supplies > 0)
         {
             Add("Supplies", "Supply points", $"{supplies:0}");
-            Add("Supplies", "What they do", "refill the magazines and tanks of others: a round takes one point for each kilogram it weighs, and so does fuel");
+            Add("Supplies", "What they do", "refill the magazines of others, repair vehicles, and feed the troops away from home: a round takes one point for each kilogram it weighs, and so do food and water");
+        }
+
+        if (!person && GroundPropulsion.FuelOf(parts, battle?.OwnFuelKm ?? 0).ForOthersKg is > 0 and var forOthers)
+        {
+            Add("Tanker", "Fuel for others", $"{forOthers:#,0} kg" + (parts.Any(p => p.FuelForOthers) ? "" : $": what it has beyond {battle!.OwnFuelKm:0} km of its own"));
+            Add("Tanker", "What it does", "refills the vehicles of its army, in battle and on the march");
         }
 
         foreach (var part in design.GearIn(data).DistinctBy(p => p.UniqueID))
@@ -727,8 +737,10 @@ public static class GroundDesigner
             GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Cargo when c.DeckKg > 0 => $"takes {c.DeckKg / 1000:0.#} t of vehicles and guns across water, on a vessel or a hovercraft",
-            GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
+            GroundComponentKind.Engine => (c.NeedsKw > 0 ? $"needs a power supply of {c.NeedsKw:0} kW" : c.FuelKgPerKm > 0 ? (c.FuelKg > 0 ? $"{c.FuelKg:0} kg of fuel, " : "burns ") + $"{c.FuelKgPerKm:0.##} kg a km" : "needs no fuel")
                 + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.PowerSupply => $"gives electric motors {c.PowerKw:0} kW; " + (c.FuelKgPerKm > 0 ? $"burns {c.FuelKgPerKm:0.##} kg a km" : "needs no fuel") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+            GroundComponentKind.FuelTank => $"{c.FuelKg:0} kg of fuel{(c.OwnOxygen ? " and oxygen" : "")}" + (c.FuelForOthers ? " for other vehicles" : " for its own engine"),
             GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Boat => $"drives a boat on water, and nowhere else; takes up to {c.ShaftKw:#,0} kW",
             GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Hover => $"an air cushion that holds up {c.CarriesKg / 1000:0.0} t over water and level land; it needs Thrust fans to push it",
             GroundComponentKind.RunningGear => (c.Legs > 0 ? "Hips, knees and feet on both sides of the hull. " : "") + GroundGoing.ViewOf(c.Mobility, data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!)?.Note ?? "",

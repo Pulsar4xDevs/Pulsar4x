@@ -587,8 +587,9 @@ namespace Pulsar4X.Factions
                     continue;
 
                 var spec = new GroundKitSpec(saved.Name, saved.Template, saved.Values ?? new Dictionary<string, double>());
-                if (GroundKitDesigner.Save(game, faction.Id, spec, out _) != null)
+                if (GroundKitDesigner.Save(game, faction.Id, spec, out _) is { } made)
                 {
+                    GroundTankSplit.Remember(data.GroundComponents[made], spec.Values);
                     state.PendingGroundKit.RemoveAt(i);
                     unlocked++;
                 }
@@ -657,9 +658,10 @@ namespace Pulsar4X.Factions
                     continue;
 
                 resolvedParts = GroundPropulsion.WithExhausts(resolvedParts, data);
+                (resolvedParts, var fittings) = GroundTankSplit.WithTanks(resolvedParts, (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => f.Value), data);
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
                 {
-                    Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
+                    Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
                     CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
                 };
                 // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.

@@ -1036,12 +1036,25 @@ internal sealed partial class ClashState
         g.Harmed |= after != before;
         if (g.Cargo.Count > 0 && after != before && (after & GroundCondition.Out) == 0)
             _damagedCraft.Add((g.Index, member));
-        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
+        bool holed = (effect & GroundCondition.TankOut) != 0 && (before & GroundCondition.Out) == 0;
+        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after)
+            { Shot = shot, FuelLostKg = holed ? Leak(g, member, ClashRunner.Fuel, p => p.FuelKg) : 0, CargoFuelLostKg = holed ? Leak(g, member, ClashRunner.CargoFuel, p => p.CargoFuelKg) : 0 });
         if (GroundConditions.IsLost(after) && !GroundConditions.IsLost(before) && !person && _smokeHangs)
             _burning.Add((_terrain.CellAt(g.At), _rules.Smoke.WreckBeats));
         double loss = LossOf(before, after, _rules);
         lost[g.Index] += loss;
         g.Spared += loss * care * (person ? _rules.Care.MostMoraleSavedByMedics : _rules.Care.MostMoraleSavedByMechanics);
+    }
+
+    /// <summary>What runs out of one tank of a member: its part of what the group has, and of that as much as is in one of its tanks.</summary>
+    static int Leak(Group g, int member, string what, Func<ClashRunner.Piece, double> holds)
+    {
+        double all = g.Alive.Append(member).Distinct().Sum(m => holds(g.Pieces[m]));
+        if (all <= 0 || !g.Ammo.TryGetValue(what, out int kg))
+            return 0;
+        int lost = (int)(kg * holds(g.Pieces[member]) / all / Math.Max(1, g.Pieces[member].Tanks));
+        g.Ammo[what] = kg - lost;
+        return lost;
     }
 
     /// <summary>What a hit counts for in the losses of a beat: 1 for a member that is out, less for one that is only hurt or damaged.</summary>
@@ -1344,7 +1357,7 @@ internal sealed partial class ClashState
                 return;
             }
         }
-        else if (here > post + rules.MoveUpM && Math.Min(g.QuietBeats, _beat - g.FellBackAt) >= rules.MoveUpQuietBeats && g.Ammo.GetValueOrDefault(ClashRunner.Supplies) > 0 && !_groups.Any(o => o.FetchesFrom == g))
+        else if (here > post + rules.MoveUpM && Math.Min(g.QuietBeats, _beat - g.FellBackAt) >= rules.MoveUpQuietBeats && (g.Ammo.GetValueOrDefault(ClashRunner.Supplies) > 0 || g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel) > 0) && !_groups.Any(o => o.FetchesFrom == g))
         {
             var (to, there) = RearPlace(g, back, post, here);
             if (there > 0 && Depth(to) <= here - rules.MoveUpM / 2)
@@ -1672,6 +1685,7 @@ internal sealed partial class ClashState
     {
         if (!truck.Holds || truck.Task == Task.Supply && (Pinned(truck) || Loaded(truck)))
             return;
+        Refuel(truck);
         var needy = Least(truck) < _rules.ResupplyBelow && CanGive(truck, truck) ? truck : Neediest(truck);
         if (needy == null)
             return;
@@ -1687,6 +1701,29 @@ internal sealed partial class ClashState
             truck.Ammo[ClashRunner.Supplies] -= taken;
             _events.Add(new GroupResupplied(_beat, needy.Start.Id, truck.Start.Id, round.UniqueID, given) { SuppliesKg = taken });
         }
+    }
+
+    /// <summary>A group with fuel for others fills the tanks of whoever beside it, itself included, has the smallest share of what they hold.</summary>
+    void Refuel(Group tanker)
+    {
+        int has = tanker.Ammo.GetValueOrDefault(ClashRunner.CargoFuel);
+        if (has <= 0)
+            return;
+        Group? driest = null;
+        double least = _rules.ResupplyBelow;
+        foreach (var g in _groups)
+            if (g.Side == tanker.Side && g.Holds && (g.At - tanker.At).Length <= _rules.ResupplyWithinM && Tanks(g) is > 0 and var room && g.Ammo.GetValueOrDefault(ClashRunner.Fuel) / room is var share && share < least)
+                (driest, least) = (g, share);
+        if (driest == null)
+            return;
+        int given = Math.Min(has, (int)Tanks(driest) - driest.Ammo.GetValueOrDefault(ClashRunner.Fuel));
+        if (given <= 0)
+            return;
+        tanker.Ammo[ClashRunner.CargoFuel] = has - given;
+        driest.Ammo[ClashRunner.Fuel] = driest.Ammo.GetValueOrDefault(ClashRunner.Fuel) + given;
+        _events.Add(new GroupRefuelled(_beat, driest.Start.Id, tanker.Start.Id, given));
+
+        static double Tanks(Group g) => g.Alive.Sum(m => g.Pieces[m].FuelKg);
     }
 
     /// <summary>Who can see whom now. Two groups that both stayed where they were see what they saw.</summary>

@@ -229,7 +229,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             {
                 Category = role switch
                 {
-                    GroundPartRole.Crew => "Bridge", GroundPartRole.Power => "Other", GroundPartRole.Vital => "Weapon", GroundPartRole.WeaponArm => "Sensor",
+                    GroundPartRole.Crew => "Bridge", GroundPartRole.Power => "Other", GroundPartRole.Fuel => "FuelTank", GroundPartRole.Vital => "Weapon", GroundPartRole.WeaponArm => "Sensor",
                     GroundPartRole.Mobility => shown.Target.IsPerson ? "FuelTank" : "Other", _ => "Cargo",
                 },
             });
@@ -257,8 +257,8 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
     GroundModel3D? FigureOf(string component, GroundComponentBlueprint? fitted = null) => ShapeOf(component, fitted) is { } shape ? GroundModel3D.MakePart(shape) : null;
 
     GroundPartShape? ShapeOf(string component, GroundComponentBlueprint? fitted = null)
-        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.Concat(_forces.Fittings).FirstOrDefault(t => t.Id == part.Template) is { } template
-            ? GroundPartShape.Of(template, fitted?.TemplateValues ?? part.TemplateValues, fitted?.SizeM ?? part.SizeM) : null;
+        => _forces.Components.FirstOrDefault(c => c.Id == component) is { } part && _forces.KitTemplates.Concat(_forces.Fittings).FirstOrDefault(t => t.Id == (part.Template != "" ? part.Template : part.Fitting)) is { } template
+            ? GroundPartShape.Of(template, fitted?.TemplateValues ?? part.TemplateValues, fitted?.SizeM ?? part.SizeM, part.NeedsPower) : null;
 
     /// <summary>
     /// Finds the figure of each weapon and engine, and puts it where that is. The gear of the preview, in which a guessed barrel gives way to the

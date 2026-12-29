@@ -56,9 +56,13 @@ public partial class ArmyTests
         }
         Assert.That(Stats().Problem, Is.Empty);
         Assert.That(Parts().Count(p => p == "crewman"), Is.EqualTo(2));
+        Assert.That(Parts().Count(p => p == "fuel-tank"), Is.EqualTo(1), "it came with the engine, as there is only one kind");
         var packs = Stats().Ammo.Single().Packs;
         Assert.That(packs.Single(p => p.Id == "shell-box-30mm-ap").Count, Is.EqualTo(packs.Single(p => p.Id == "shell-box-30mm-ap").Standard + 1), "one more than its standard load");
         Assert.That(screen.Items.Keys.Where(k => k.StartsWith("part-") && k != "part-search"), Has.All.StartsWith("part-shell-box-30mm").Or.All.StartsWith("part-shell"), "only what the gun fires");
+        PickCategory(screen, "Fuel & Power");
+        screen.Click("add-fuel-tank");
+        Assert.That(Parts().Count(p => p == "fuel-tank"), Is.EqualTo(2));
 
         // The design's own list changes the counts.
         screen.Click("more-crewman");
