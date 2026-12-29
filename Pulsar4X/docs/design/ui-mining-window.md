@@ -35,27 +35,28 @@ In order of how often:
 Pages, as in Production:
 
 - **Header**: "Mining & Survey" (24 px) and a **Mines | Bodies** segmented switch (`mining-view:Mines|Bodies`).
-- **Headline tiles** on both top pages: Mines (count, where), Dug a year (after the factors; the worst held-back colony and
+- **Headline tiles** on Bodies only (on Mines the survey has their room): Mines (count, where), Dug a year (after the factors; the worst held-back colony and
   its worst factor in yellow, else "every mine at full rate"), Runs out first (years, mineral and body; red under 5 years,
   yellow under 25), Crust surveyed (of the planets, dwarf planets and moons; surveys under way and surveyor ships; click: the
   bodies that need a survey).
-- **Body** page from a colony card or a body tile, with a breadcrumb back ("Back / Bodies / Sol / Mars").
+- **Body** page from a body tile, the map or the game log, with a breadcrumb back ("Back / Bodies / Sol / Mars").
 
 ## 4. Mines
 
-**One card per colony of yours that can mine**, colonies with mines first, by output. Header: the colony, a state pill
+**One colony at a time**, picked in the switcher (colonies with mines first, by output). First the **Survey** of its body, always in
+view: the step tiles and survey actions of section 6. Then the colony's **Mining** card. Header: the colony, a state pill
 (Digging, "Held back to 62%", Store full, Dug out, "Idle: nothing here they dig", No mines), "Planet Earth · Sol · 3 mines
-· 5,338 t a year", and on the right **Survey & deposits** (the body page) and **Build mines**.
+· 5,338 t a year", and on the right **Build mines**.
 
 - **Factor callout** when the mines dig under full rate: "The mines at Earth HQ dig at 62% of their rate", one sentence per
   factor that is short, and one action for the worst: Open Power, Open Workforce, Open Production (infrastructure), Open
   Stock (food and water).
-- **Minerals** as rows, dug first: a dot and a state word (Digging, By-product, Store full, Thrown away, No store, Dug out,
+- **Minerals** as rows, dug first: a dot and the name; in a column with no heading a state word (Digging, By-product, Store full, Thrown away, No store, Dug out,
   Not dug, each with why on hover); **Dug a year** after the factors (hover: the full rate); **In store** (hover: room left);
-  **Left in the ground** as a bar of years left (full at 50) with the mass and the years in colour; **Accessibility** as a
-  short bar, the number and a word (easy, fair, hard). One table per layer, so a layer's heading and note ("not surveyed: a
-  survey station on a colony here reveals it") span the card.
-- **Minerals no mine digs fold** into one line: "12 more minerals here that no mine digs" (hover names them). On the body page
+  **Left in the ground** as a bar of years left (full at 50) with the mass, and the years in colour in a column with no heading; **Accessibility** as a
+  short bar, the number and a word (easy, fair, hard). One table per layer, so a layer's heading and note ("not
+  surveyed", with what surveys it on hover) span the card.
+- **Minerals no mine digs fold** behind **See all minerals** (hover names them) and **Hide not dug**. On the body page
   they are all shown.
 - **Mines here**: a pill per design, "1 × Starter Iron Mine", with its layer, main products, by-products and rate on hover.
 - A colony with no mines is one line: "Could dig: Iron 153 kt · Aluminium 70.9 kt …", with **Build mines** as the primary
@@ -91,7 +92,7 @@ A hero line (globe, name, "Planet in Sol · your colony Earth HQ", **Show on map
 
 - **Survey** as numbered step tiles: Sensor scan, Surface, Crust, then Mantle and Seabed when the body has them. Each: a check
   when done, else a ring with its progress; the state in a few words ("done: rough amounts", "40% surveyed", "needs Crust
-  Survey", "locked"); and **BY** what does it (a ship's passive sensor, a Surface Surveyor ship, a Crust Surveyor ship, a survey
+  Survey", "locked"); and "by" what does it (a ship's passive sensor, a Surface Surveyor ship, a Crust Surveyor ship, a survey
   station here). Under them **Survey with a ship** and **Buy the geo chart**, and the tier-cap note when ships cannot go past
   Surface.
 - With a colony of yours: its mining card, every mineral shown. Without: **Deposits** by layer, each with its amount as a bar of

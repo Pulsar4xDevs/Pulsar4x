@@ -110,7 +110,7 @@ namespace Pulsar4X.Client
             Header();
             if (_page == Page.Body)
                 Crumbs(body!);
-            else
+            else if (_page == Page.Bodies)
                 Headlines(sites, surveyors);
             _notice.Draw(0);
 
@@ -119,7 +119,7 @@ namespace Pulsar4X.Client
             {
                 switch (_page)
                 {
-                    case Page.Mines: MinesPage(sites, galaxy); break;
+                    case Page.Mines: MinesPage(sites, surveyors, galaxy); break;
                     case Page.Bodies: BodiesPage(sites, surveyors, galaxy); break;
                     case Page.Body: BodyPage(body!, surveyors, galaxy); break;
                 }

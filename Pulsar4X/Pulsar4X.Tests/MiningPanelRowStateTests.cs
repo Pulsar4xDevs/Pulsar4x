@@ -1,8 +1,11 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Tests.GroundCombat;
 
 namespace Pulsar4X.Tests;
 
@@ -66,5 +69,41 @@ public class MiningPanelRowStateTests
     {
         Assert.That(State("Copper", storeRoom: 0).Word, Is.EqualTo("Store full"));
         Assert.That(State("Cobalt", storeRoom: 0).Word, Is.EqualTo("Thrown away"));
+    }
+
+    /// <summary>Pictures of the Mines page, its minerals folded and all shown, narrow and wide, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void Draw()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
+        var (game, faction, colony) = LaunchPanelTests.Start();
+        using var screen = new HeadlessClient(game, faction.Id, height: 1200);
+        FunctionBar.GetInstance().SetActive();
+        var panel = MiningPanel.GetInstance();
+        panel.Open(null);
+        typeof(MiningPanel).GetField("_mineColonyId", HeadlessClient.Any)!.SetValue(panel, colony.Id);
+        var all = (HashSet<int>)typeof(MiningPanel).GetField("_showUndug", HeadlessClient.Any)!.GetValue(panel)!;
+        foreach (bool wide in new[] { false, true })
+        foreach (bool undug in new[] { false, true })
+        {
+            DockLayout.Wide = wide;
+            all.Clear();
+            if (undug)
+                all.Add(colony.Id);
+            ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 1190);
+            screen.Client.Update();
+            screen.Frame(25);
+            screen.Save(Path.Combine(folder, $"mining-{(wide ? "wide" : "narrow")}-{(undug ? "all" : "dug")}.png"));
+        }
+        DockLayout.Wide = false;
+        all.Clear();
+        Assert.That(colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var info), Is.True);
+        panel.Open(info!.PlanetEntity.Id);
+        screen.Frame(25);
+        screen.Save(Path.Combine(folder, "mining-body.png"));
+        panel.OpenSurvey();
+        screen.Frame(25);
+        screen.Save(Path.Combine(folder, "mining-bodies.png"));
+        panel.SetActive(false);
     }
 }
