@@ -14,6 +14,7 @@ using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Factions.Ai;
 using Pulsar4X.Industry;
 using Pulsar4X.Playthrough;
 using Pulsar4X.Storage;
@@ -149,7 +150,7 @@ public class CivilianTiersTests
     public void EachFarm_GrowsFoodOfItsKind_AndTheCapCountsItAll()
     {
         ResearchAll();
-        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1));
+        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1.25));
         Assert.That(FarmKinds.Yield(_earth, FarmKinds.Fish), Is.EqualTo(1.5));
         Assert.That(FarmKinds.Yield(_earth, FarmKinds.Lab), Is.EqualTo(1));
         var luna = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
@@ -173,6 +174,39 @@ public class CivilianTiersTests
         SetStock(ColonyNeeds.FoodId, 0);
         SetStock("prepared-meals", ColonyNeeds.FoodCap(_earth));
         Assert.That(ColonyNeeds.FarmDays(_earth, 1), Is.Zero, "the cap counts every tier of food");
+    }
+
+    [Test]
+    public void AHydroponicsHall_CostsMorePowerThanAFarm_AndAnNpcStillBuildsOne()
+    {
+        var faction = _game.Factions.Values.First(f => f.Blob<Pulsar4X.Names.NameDB>().DefaultName == "Americas Compact");
+        var info = faction.Blob<FactionInfoDB>();
+        var colony = info.Colonies.Single(c => c.IsValid);
+        var blueprint = _game.StartingGameData.ComponentDesigns["default-design-hydroponics"];
+        info.Data.Unlock(blueprint.TemplateId);
+        var hall = info.ComponentDesigns.TryGetValue(blueprint.UniqueID, out var have) ? have : ComponentDesignFromJson.Create(faction, info.Data, blueprint);
+        double kW = hall.GetAttribute<PowerConsumerAtb>().Draw_kW;
+        Assert.That(kW * 24 / 3000, Is.EqualTo(1.5).Within(1e-9), "1.5 kWh a kg");
+
+        var storage = colony.Blob<CargoStorageDB>();
+        var food = info.Data.CargoGoods.GetAny(ColonyNeeds.FoodId)!;
+        storage.RemoveCargoByUnit(food, storage.GetUnitsStored(food, false));
+        foreach (var (id, units) in hall.ResourceCosts)
+            storage.AddCargoByUnit(info.Data.CargoGoods.GetAny(id)!, units * 2);
+        FactionAi.Tick(_game, _game.TimePulse.GameGlobalDateTime);
+        var site = colony.Blob<LocalConstructionDB>();
+        site.BuildQueue.Clear();
+        storage.RemoveCargoByUnit(food, storage.GetUnitsStored(food, false));
+        var ctx = FactionAi.RunPass(_game, faction, _game.TimePulse.GameGlobalDateTime)!;
+        site.BuildQueue.Clear();
+        ctx.Db.Builds.Clear();
+        ctx.SurviveActive = false;
+        ctx.CommandsLeft = 50;
+        ctx.Situation.RunwayWithoutLabs = FactionSituation.NoRunwayLimit;
+        ctx.Situation.Colonies.Single(c => c.Colony == colony).FoodDays = 0;
+        Assert.That(FactionAiTools.BuildRefusal(hall, colony), Is.Null);
+        new EconomyPlanner().Plan(ctx);
+        Assert.That(site.BuildQueue.Select(j => j.Design.TemplateID), Does.Contain("hydroponics"), string.Join("; ", ctx.Db.Log.TakeLast(8).Select(d => d.Reason)));
     }
 
     [Test]

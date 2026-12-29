@@ -299,8 +299,8 @@ public class MultiFactionEarthPhase7aTests
             Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(Pop(amc) * ColonyNeeds.FoodPerPersonPerDay));
             SetStock(amc, "food", 0);
             long grown = ColonyNeeds.FarmDays(amc, 1);
-            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (605,000 at full staff and power)");
-            Assert.That(grown, Is.InRange(1, 605_000));
+            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (756,250 at full staff and power: 605,000 x 1.25 on a habitable world)");
+            Assert.That(grown, Is.InRange(1, 756_250));
         }
     }
 

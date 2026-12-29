@@ -45,12 +45,12 @@ There are four kinds of farm. Every farm grows Food from 1 kg of water a kg and 
 
 | Farm | Kind | Yield | Power |
 |---|---|---|---|
-| Farm, Prefab Farm | Crops | 1x anywhere, 2,000 kg a day at the standard Farm size | 1 kWh/kg |
-| Hydroponics Hall | Greens | 1x anywhere, 3,000 kg a day at the standard size as a bio specialist | 0.8 kWh/kg |
+| Farm, Prefab Farm | Crops | 1.25x on a habitable world, 1x elsewhere; 2,000 kg a day at the standard Farm size | 1 kWh/kg |
+| Hydroponics Hall | Greens | 1x anywhere, 3,000 kg a day at the standard size as a bio specialist | 1.5 kWh/kg |
 | Fish Farm | Fish | 1.5x with open water (hydrosphere 30 % or more on a habitable world), 0.5x elsewhere | 1 kWh/kg |
 | Lab Farm | Lab Protein | 1x anywhere | 2 kWh/kg |
 
-The Farm and the Hydroponics Hall keep exactly their old output and power. Luna Concord, Mars HQ and Ceres HQ start with Farms on worlds that are not habitable, and a 0.5x field yield there would leave Luna Concord short of food. Keeping them as they were means starting colonies and NPC blocs need no changes.
+Power is per kilogram of the farm's plain output; a farm's installed load stays the same whatever its world's yield. The field farm gets a bonus on habitable worlds but no penalty elsewhere, because Luna Concord, Mars HQ and Ceres HQ start with Farms on worlds that are not habitable and a 0.5x yield would leave Luna Concord short of food. The Hydroponics Hall keeps its output and now uses more power than a Farm; no scenario starts with one, and the NPC planner still builds it.
 
 All farms share the colony's food cap, which counts every tier of food. Researching Diversified Farming gives the player a stock design of the Fish Farm and the Lab Farm.
 
@@ -156,7 +156,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 - Three tiers per category, counting the existing good as tier 1.
 - Every farm grows Food and records its kind in the blend.
-- The Farm and the Hydroponics Hall keep their old output and power.
+- The field farm gains 1.25x on habitable worlds and keeps 1x elsewhere; the Hydroponics Hall uses 1.5 kWh/kg.
 - A kind of food counts toward a tier's mix from 10 %. A job short of kinds waits and resumes by itself.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
 - Days of stock and the farms' food cap count every tier of food.
@@ -173,6 +173,6 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 ## Open questions
 
-1. Should the field farm gain a bonus on habitable worlds, and should the Hydroponics Hall use more power than a Farm?
+1. Should the Fish Farm's 1.5x and 0.5x be softened to match the field farm's gentler 1.25x and 1x?
 2. Is 10 % of each kind the right mix for the food tiers?
 3. Should starting stock count as a kind of its own, or be seeded with the kinds its colony grows?

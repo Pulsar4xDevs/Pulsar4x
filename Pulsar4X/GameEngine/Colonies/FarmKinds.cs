@@ -27,7 +27,7 @@ namespace Pulsar4X.Colonies
 
         public string AtbDescription() => Kind switch
         {
-            FarmKinds.Field => "Grows Food as Crops on any world.",
+            FarmKinds.Field => $"Grows Food as Crops: {FarmKinds.FieldBonus:0.##}x on a habitable world, 1x elsewhere.",
             FarmKinds.Fish => $"Grows Food as Fish: {FarmKinds.Suited:0.#}x with open water, {FarmKinds.Unsuited:0.#}x elsewhere.",
             FarmKinds.Hydroponic => "Grows Food as Greens on any world.",
             _ => "Grows Food as Lab Protein on any world.",
@@ -43,6 +43,8 @@ namespace Pulsar4X.Colonies
         /// <summary>Facilities whose stock design the player gets on researching them.</summary>
         public static readonly HashSet<string> GrantedTemplates = new(StringComparer.Ordinal) { "fish-farm", "lab-farm", "food-works" };
         public const double Suited = 1.5, Unsuited = 0.5;
+        /// <summary>A field farm's yield on a habitable world; elsewhere it keeps its plain 1x.</summary>
+        public const double FieldBonus = 1.25;
 
         /// <summary>A farm line's kind: the plain Farm and Prefab Farm are field farms, the Hydroponics Hall a hydroponic one.</summary>
         public static string Of(IndustryAbilityDB.ProductionLine line)
@@ -51,6 +53,7 @@ namespace Pulsar4X.Colonies
         /// <summary>How well the colony's world suits a kind of farm.</summary>
         public static double Yield(Entity colony, string kind) => kind switch
         {
+            Field => ColonyNeeds.Habitable(colony) ? FieldBonus : 1,
             Fish => ColonyNeeds.HasLocalWater(colony) ? Suited : Unsuited,
             _ => 1,
         };
