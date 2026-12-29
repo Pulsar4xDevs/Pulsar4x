@@ -18,6 +18,7 @@
     "TemplateFiles/hullsections.json",
     "TemplateFiles/materials.json",
     "TemplateFiles/civilianGoods.json",
+    "TemplateFiles/civilianFacilities.json",
     "TemplateFiles/minerals.json",
     "TemplateFiles/ordnance.json",
     "TemplateFiles/techCategories.json",

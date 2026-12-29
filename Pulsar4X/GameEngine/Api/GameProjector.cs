@@ -3497,7 +3497,7 @@ namespace Pulsar4X.Engine.Api
             {
                 farmPoints = ColonyNeeds.FarmPoints(entity);
                 farmGrow = ColonyNeeds.FarmGrowPerDay(entity);
-                foodStock = ColonyNeeds.Stock(entity, ColonyNeeds.FoodId);
+                foodStock = ColonyNeeds.NeedStock(entity, ColonyNeeds.FoodId);
                 foodCap = ColonyNeeds.FoodCap(entity);
                 farmStatus = ColonyNeeds.FarmStatus(entity);
                 farmsPaused = ColonyNeeds.FarmsPaused(entity);
@@ -3682,7 +3682,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     double lineRate = line.IndustryTypeRates[agriculture];
                     // The same points ColonyNeeds.FarmPoints counts for this line; the colony's growth is shared out by them.
-                    double linePoints = foodDesign == null ? lineRate : lineRate * Sectors.PointFactor(line, foodDesign);
+                    double linePoints = FarmKinds.LinePoints(entity, line, (int)lineRate, foodDesign);
                     farmView = new PassiveFarmView(
                         foodId, ResolveItemName(factionInfo, foodId), farmsPaused, farmStatus,
                         farmPoints > 0 ? farmGrow * linePoints / farmPoints : 0, linePoints, foodStock, foodCap);

@@ -4,6 +4,9 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Engine.Factories;
+using Pulsar4X.Extensions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
@@ -20,7 +23,7 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class CivilianTiersTests
 {
-    static readonly string[] Techs = { "tech-food-processing", "tech-consumer-design", "tech-luxury-craft", "tech-diagnostic-medicine", "tech-regenerative-therapy" };
+    static readonly string[] Techs = { "tech-diversified-farming", "tech-food-processing", "tech-consumer-design", "tech-luxury-craft", "tech-diagnostic-medicine", "tech-regenerative-therapy" };
     static readonly string[] Needs = { ColonyNeeds.FoodId, ColonyNeeds.ConsumerGoodsId, ColonyNeeds.LuxuryId, ColonyNeeds.MedicalId };
 
     Game _game = null!;
@@ -107,7 +110,7 @@ public class CivilianTiersTests
     {
         foreach (var food in CivilianTiers.Of(_earth, ColonyNeeds.FoodId))
         {
-            double farm = Embodied(food.UniqueID, m => m.UniqueID == ColonyNeeds.FoodId ? m.OutputAmount : 0);
+            double farm = Embodied(food.UniqueID, m => m.UniqueID == ColonyNeeds.FoodId || FarmKinds.IsGrown(m) ? m.OutputAmount : 0);
             Assert.That(farm, Is.EqualTo(1).Within(1e-9), food.UniqueID);
         }
     }
@@ -129,6 +132,42 @@ public class CivilianTiersTests
         }
     }
 
+    ComponentDesign Install(string templateId)
+    {
+        NpcCatalogDesigns.GrantCatalogDesignsFor(_game, _info, new[] { templateId });
+        var design = _info.ComponentDesigns.Values.First(d => d.TemplateID == templateId);
+        _earth.AddComponent(design);
+        return design;
+    }
+
+    [Test]
+    public void EachFarm_GrowsItsOwnFood_AndTheCapCountsItAll()
+    {
+        ResearchAll();
+        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Field), Is.EqualTo(1.5));
+        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Fish), Is.EqualTo(1.5));
+        Assert.That(FarmKinds.Yield(_earth, FarmKinds.Lab), Is.EqualTo(1));
+        var luna = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.Blob<Pulsar4X.Names.NameDB>().DefaultName == "Luna Concord");
+        Assert.That(FarmKinds.Yield(luna, FarmKinds.Field), Is.EqualTo(0.5));
+        Assert.That(FarmKinds.Yield(luna, FarmKinds.Fish), Is.EqualTo(0.5));
+
+        Install("field-farm");
+        Install("hydroponic-farm");
+        Install("fish-farm");
+        Install("lab-farm");
+        SetStock(ColonyNeeds.FoodId, 0);
+        SetStock(ColonyNeeds.WaterId, 1_000_000);
+        long grown = ColonyNeeds.FarmDays(_earth, 1);
+        foreach (var id in new[] { ColonyNeeds.FoodId, FarmKinds.CropsId, FarmKinds.GreensId, FarmKinds.FishId, FarmKinds.ProteinId })
+            Assert.That(Stock(id), Is.GreaterThan(0), id);
+        Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(grown));
+        Assert.That(Stock(FarmKinds.FishId) / (double)Stock(FarmKinds.ProteinId), Is.EqualTo(1.5).Within(0.01));
+
+        SetStock(FarmKinds.FishId, ColonyNeeds.FoodCap(_earth));
+        Assert.That(ColonyNeeds.FarmDays(_earth, 1), Is.Zero, "the cap counts every kind of food");
+    }
+
     [Test]
     public void TheFactory_MakesEveryTier()
     {
@@ -138,7 +177,7 @@ public class CivilianTiersTests
             l.Jobs.Clear();
         var factory = industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("manufacturing"));
         var processor = new IndustryProcessor();
-        foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).OrderBy(g => g.CivilianTier!.Tier))
+        foreach (var good in Needs.SelectMany(n => CivilianTiers.Of(_earth, n)).Where(g => !FarmKinds.IsGrown(g)).OrderBy(g => g.CivilianTier!.Tier))
         {
             Assert.That(IndustryTools.LineAccepts(factory, good), Is.True, good.UniqueID);
             foreach (var (input, amount) in good.ResourceCosts)
@@ -163,19 +202,19 @@ public class CivilianTiersTests
         ResearchAll();
         Db.FarmsPaused = true;
         long day = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(_earth));
-        SetStock("gourmet-cuisine", day / 4);
+        SetStock("banquet-cuisine", day / 4);
         SetStock("prepared-meals", day / 4);
         SetStock(ColonyNeeds.FoodId, day * 3);
-        SetStock("cultured-protein", day);
+        SetStock("fish", day);
         Assert.That(ColonyNeeds.NeedStock(_earth, ColonyNeeds.FoodId), Is.EqualTo(day * 4 + 2 * (day / 4)));
         RunDays(1);
-        Assert.That(Stock("gourmet-cuisine"), Is.Zero);
+        Assert.That(Stock("banquet-cuisine"), Is.Zero);
         Assert.That(Stock("prepared-meals"), Is.Zero);
         Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(day * 2 + 2 * (day / 4)));
-        Assert.That(Stock("cultured-protein"), Is.EqualTo(day), "a companion is eaten after plain Food");
+        Assert.That(Stock("fish"), Is.EqualTo(day), "a companion is eaten after plain Food");
         SetStock(ColonyNeeds.FoodId, 0);
         RunDays(1);
-        Assert.That(Stock("cultured-protein"), Is.Zero);
+        Assert.That(Stock("fish"), Is.Zero);
         Assert.That(Db.ShortSince, Is.Null);
     }
 

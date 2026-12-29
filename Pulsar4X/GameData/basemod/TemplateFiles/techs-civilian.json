@@ -2,21 +2,43 @@
   {
     "Type": "Tech",
     "Payload": {
+      "UniqueID": "tech-diversified-farming",
+      "Name": "Diversified Farming",
+      "Description": "Specialised farms for crops, fish, greens and cultured protein. Opens the Field, Fish, Hydroponic and Lab Farms. Needs Agronomy.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "field-farm",
+          "field-crops",
+          "fish-farm",
+          "fish",
+          "hydroponic-farm",
+          "hydroponic-greens",
+          "lab-farm",
+          "lab-protein"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
       "UniqueID": "tech-food-processing",
       "Name": "Food Processing",
-      "Description": "How many kinds of food a kitchen can combine. Level 1 opens Cultured Protein and Prepared Meals; level 2 opens Fresh Produce and Gourmet Cuisine. Needs Agronomy.",
+      "Description": "How many kinds of food a kitchen can combine. Level 1 opens Prepared Meals; level 2 opens Banquet Cuisine. Needs Agronomy.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 2,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "cultured-protein",
           "prepared-meals"
         ],
         "2": [
-          "fresh-produce",
-          "gourmet-cuisine"
+          "banquet-cuisine"
         ]
       }
     }

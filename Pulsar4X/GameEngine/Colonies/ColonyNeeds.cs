@@ -691,7 +691,7 @@ namespace Pulsar4X.Colonies
             if (food == null || water == null || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
             long cap = FoodCap(colony);
-            long stock = storage.GetUnitsStored(food, false);
+            long stock = NeedStock(colony, FoodId);
             long grow = (long)Math.Floor(rate * days);
             grow = Math.Min(grow, Math.Max(0, cap - stock));
             grow = Math.Min(grow, storage.GetUnitsStored(water, false));
@@ -700,7 +700,7 @@ namespace Pulsar4X.Colonies
             long used = storage.RemoveCargoByUnit(water, grow);
             WaterSector.AddWaste(colony, used * WaterSector.FarmWasteShare);
             Fertiliser.Spread(colony, used, fertilised);
-            return Blends.Add(storage, food, used, new Dictionary<string, double> { [Blends.FoodOrigin(colony)] = 1 });
+            return FarmKinds.Grow(colony, industry, storage, food, used);
         }
 
         /// <summary>
@@ -716,7 +716,7 @@ namespace Pulsar4X.Colonies
             double points = 0;
             foreach (var line in industry.ProductionLines.Values)
                 if (line.IndustryTypeRates != null && line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
-                    points += food == null ? rate : rate * Sectors.PointFactor(line, food);
+                    points += FarmKinds.LinePoints(colony, line, rate, food);
             return points;
         }
 
@@ -752,7 +752,7 @@ namespace Pulsar4X.Colonies
             double rate = FarmRate(colony, 1, out _);
             if (rate <= 0)
                 return 0;
-            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            double room = Math.Max(0, FoodCap(colony) - NeedStock(colony, FoodId));
             return Math.Min(rate, Math.Max(room, FoodPerDay(colony)));
         }
 
@@ -772,7 +772,7 @@ namespace Pulsar4X.Colonies
             if (FarmsPaused(colony))
                 return 0;
             double rate = FarmRate(colony, 1, out _);
-            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            double room = Math.Max(0, FoodCap(colony) - NeedStock(colony, FoodId));
             return Math.Min(rate, Math.Min(room, Stock(colony, WaterId)));
         }
 
@@ -787,7 +787,7 @@ namespace Pulsar4X.Colonies
                 return PassiveFarmStatus.Paused;
             if (Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport) <= 0)
                 return PassiveFarmStatus.NoPower;
-            double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));
+            double room = Math.Max(0, FoodCap(colony) - NeedStock(colony, FoodId));
             double want = Math.Min(FarmRate(colony, 1, out _), room);
             if (want >= 1 && Stock(colony, WaterId) < want)
                 return PassiveFarmStatus.WaitingOnWater;
