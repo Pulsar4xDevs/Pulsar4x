@@ -240,7 +240,12 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (ImGui.BeginChild("GroundKitListRows", new Vector2(0, MathF.Max(1, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing()))))
         {
             if (filtered.Count == 0)
-                ImGui.TextDisabled(_lists.NarrowedTo != null ? "No designs of this template." : "No designs match.");
+            {
+                if (_lists.NarrowedTo != null)
+                    ImGui.TextDisabled("No designs of this template.");
+                else
+                    ImGui.TextDisabled("No designs match.");
+            }
             foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenByDescending(c => c.Stock).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
             {
                 var colour = GroundDesignUi.Colour(kit.Yours, kit.Obsolete, kit.Locked);
