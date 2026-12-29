@@ -31,6 +31,8 @@ namespace Pulsar4X.Industry
             public double FuelUsedLastDay;
             /// <summary>A specialist line's sector (plan §4.4), from the facility's <see cref="SectorAtb"/>; null for a generalist.</summary>
             public string? Sector;
+            /// <summary>A farm line's kind, from the facility's <see cref="Pulsar4X.Colonies.FarmKindAtb"/>; null for the Farm, Prefab Farm and Hydroponics Hall (<see cref="Pulsar4X.Colonies.FarmKinds.Of"/>).</summary>
+            public string? FarmKind;
             /// <summary>The line is in orbit: an orbital facility's (<see cref="OrbitalAtb"/>), or any on a station. Its hulls need no launch pad.</summary>
             public bool Orbital;
             /// <summary>The recipe (item id) this line has practised (plan v2 item 7, <see cref="RepeatEfficiency"/>); null when none.</summary>

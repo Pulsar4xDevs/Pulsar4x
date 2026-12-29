@@ -59,7 +59,7 @@ namespace Pulsar4X.Engine.Api
                     Badge = $"~{melt:0.###} cr/u · " + BlendMath.Summary(mix, Short),
                 };
             }
-            if (good.UniqueID == BlendMath.FoodId)
+            if (good.UniqueID == BlendMath.FoodId || CivilianTiers.IsFood(good))
             {
                 foreach (var (id, share) in mix.OrderByDescending(m => m.Value))
                     shares.Add(new BlendShareView(id, id, share));

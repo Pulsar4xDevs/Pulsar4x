@@ -412,7 +412,8 @@ public static class GoodSources
             uses.Add(new GoodUseView(CoreRoles.Id(game, CoreIdKind.CargoGood, ColonyNeeds.WaterId), "Clean water", "Treatment", 0));
         if (goodId == Fertiliser.Id)
             uses.Add(new GoodUseView(CoreRoles.Id(game, CoreIdKind.CargoGood, ColonyNeeds.FoodId), "Food", "Farms", 0));
-        if (ColonyNeeds.NeedIds.Any(role => CoreRoles.Id(game, CoreIdKind.CargoGood, role) == goodId))
+        if (ColonyNeeds.NeedIds.Any(role => CoreRoles.Id(game, CoreIdKind.CargoGood, role) == goodId)
+            || game.StartingGameData.ProcessedMaterials.TryGetValue(goodId, out var tiered) && tiered.CivilianTier != null)
             uses.Add(new GoodUseView("", "A colony's people", "Need", 0));
         string[] order = { "Need", "Treatment", "Farms", "Fuel", "Recipe", "Part", "Ship" };
         return uses.OrderBy(u => u.Locked).ThenBy(u => Array.IndexOf(order, u.Kind)).ThenBy(u => u.Name, StringComparer.CurrentCulture).ToList();

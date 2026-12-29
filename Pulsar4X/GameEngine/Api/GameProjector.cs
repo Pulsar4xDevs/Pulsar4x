@@ -1534,7 +1534,7 @@ namespace Pulsar4X.Engine.Api
             {
                 FoodPerDay = ColonyNeeds.FoodPerDay(e),
                 WaterPerDay = ColonyNeeds.WaterPerDay(e),
-                FoodStock = ColonyNeeds.Stock(e, ColonyNeeds.FoodId),
+                FoodStock = ColonyNeeds.NeedStock(e, ColonyNeeds.FoodId),
                 WaterStock = ColonyNeeds.Stock(e, ColonyNeeds.WaterId),
                 FoodDaysOfStock = ColonyNeeds.DaysOfStock(e, ColonyNeeds.FoodId),
                 WaterDaysOfStock = ColonyNeeds.DaysOfStock(e, ColonyNeeds.WaterId),
@@ -1566,9 +1566,9 @@ namespace Pulsar4X.Engine.Api
                 ConsumerGoodsPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.ConsumerGoodsId),
                 MedicalPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.MedicalId),
                 LuxuryPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.LuxuryId),
-                ConsumerGoodsStock = ColonyNeeds.Stock(e, ColonyNeeds.ConsumerGoodsId),
-                MedicalStock = ColonyNeeds.Stock(e, ColonyNeeds.MedicalId),
-                LuxuryStock = ColonyNeeds.Stock(e, ColonyNeeds.LuxuryId),
+                ConsumerGoodsStock = ColonyNeeds.NeedStock(e, ColonyNeeds.ConsumerGoodsId),
+                MedicalStock = ColonyNeeds.NeedStock(e, ColonyNeeds.MedicalId),
+                LuxuryStock = ColonyNeeds.NeedStock(e, ColonyNeeds.LuxuryId),
                 ConsumerGoodsDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.ConsumerGoodsId),
                 MedicalDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.MedicalId),
                 LuxuryDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.LuxuryId),
@@ -3508,7 +3508,7 @@ namespace Pulsar4X.Engine.Api
             {
                 farmPoints = ColonyNeeds.FarmPoints(entity);
                 farmGrow = ColonyNeeds.FarmGrowPerDay(entity);
-                foodStock = ColonyNeeds.Stock(entity, ColonyNeeds.FoodId);
+                foodStock = ColonyNeeds.NeedStock(entity, ColonyNeeds.FoodId);
                 foodCap = ColonyNeeds.FoodCap(entity);
                 farmStatus = ColonyNeeds.FarmStatus(entity);
                 farmsPaused = ColonyNeeds.FarmsPaused(entity);
@@ -3531,7 +3531,9 @@ namespace Pulsar4X.Engine.Api
                     {
                         RemainingRequirements = requirements,
                         DesignId = job.Refit == null && job.Recycle == null ? job.ItemGuid : "",
-                        WaitReason = job.Refit == null && job.Recycle == null ? job.WaitReason ?? "" : "",
+                        WaitReason = job.Refit != null || job.Recycle != null ? ""
+                            : factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var made) && CivilianTiers.IsFood(made as ICargoable)
+                                ? CivilianTiers.MixBlock(entity, made, job) : job.WaitReason ?? "",
                         MissingInputs = ProjectMissingInputs(entity, industry, storage, factionInfo, job),
                         CrewRequired = factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var jobDesign) && jobDesign is ShipDesign jobShip
                             ? jobShip.CrewReq : 0,
@@ -3616,6 +3618,7 @@ namespace Pulsar4X.Engine.Api
                         ZeroG = Sectors.ZeroGOf(design) ?? "",
                         ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
                         ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
+                        WaitReason = CivilianTiers.MixBlock(entity, design),
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
@@ -3693,7 +3696,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     double lineRate = line.IndustryTypeRates[agriculture];
                     // The same points ColonyNeeds.FarmPoints counts for this line; the colony's growth is shared out by them.
-                    double linePoints = foodDesign == null ? lineRate : lineRate * Sectors.PointFactor(line, foodDesign);
+                    double linePoints = FarmKinds.LinePoints(entity, line, (int)lineRate, foodDesign);
                     farmView = new PassiveFarmView(
                         foodId, ResolveItemName(factionInfo, foodId), farmsPaused, farmStatus,
                         farmPoints > 0 ? farmGrow * linePoints / farmPoints : 0, linePoints, foodStock, foodCap);
