@@ -1,6 +1,6 @@
 # NPC labs and industry: what remains
 
-Status: in progress, 30 Dec 2026, branch `progex/npc-labs-20261230` (from DevBranch `2639226ff`). We wrote this to replace the stale 2 Dec 2026 NPC labs to-do list, which was kept outside the repo.
+Status: this pass is built, 30 Dec 2026, branch `progex/npc-labs-20261230` (from DevBranch `2639226ff`). We wrote this to replace the stale 2 Dec 2026 NPC labs to-do list, which was kept outside the repo.
 
 Jon's ruling of 2 Dec 2026 still holds: NPCs use the player's rules, with the same research pace and cost and no NPC-only shortcuts. The faction brain's decisions of 18 Dec 2026 ([ai-faction-goals-proposal](ai-faction-goals-proposal.md), section 8) say the same and add a lab runway guard.
 
@@ -18,9 +18,9 @@ Jon's ruling of 2 Dec 2026 still holds: NPCs use the player's rules, with the sa
 
 ## What this pass does
 
-1. **Surface Surveyor for chartered companies** (To build in this pass). `GrantMissing` left out the Surface Surveyor (`geo-surveyor`), which `ResearchProcessor` grants to any faction that unlocks it. We add it to the catch-up list.
-2. **Crate path, finished** (To build in this pass). While a prefab was still being made, the colony's construction queue was empty, so the next pass could start another building. We count a factory job that will be installed as a busy site. We also send prefabs through the player's installation queue (`AddToConstructionQueueCommand`), which mounts a crate already in the warehouse or has the industry head make one on the best line. A colony with no industry head keeps the direct factory job.
-3. **Power check for every kit** (To build in this pass). A test puts up every company kit of Warp Tech Start and Early Tech at the largest scale a charter funds and checks that its plant covers every facility working at once.
+1. **Surface Surveyor for chartered companies** (Built). `GrantMissing` left out the Surface Surveyor (`geo-surveyor`), which `ResearchProcessor` grants to any faction that unlocks it. We add it to the catch-up list.
+2. **Crate path, finished** (Built). While a prefab was still being made, the colony's construction queue was empty, so the next pass could start another building. We count a factory job that will be installed as a busy site. We also send prefabs through the player's installation queue (`AddToConstructionQueueCommand`), which mounts a crate already in the warehouse or has the industry head make one on the best line. A colony with no industry head keeps the direct factory job.
+3. **Power check for every kit** (Built). A test puts up every company kit of Warp Tech Start and Early Tech at the largest scale a charter funds and checks that its plant covers every facility working at once. The heaviest, manufacturing, draws 27 MW of the 69 MW its plant delivers.
 
 ## What remains
 

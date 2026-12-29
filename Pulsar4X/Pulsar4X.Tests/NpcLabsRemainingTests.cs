@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GameEngine.People;
+using NUnit.Framework;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Factions.Ai;
+using Pulsar4X.Industry;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// The gaps left in NPC labs and industry (docs/plans/npc-labs-remaining.md): the Surface Surveyor for chartered companies, the
+/// prefab path of the Economy goal, and power for every company kit.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class NpcLabsRemainingTests
+{
+    const string WarpTechStart = "Pulsar4x.Scenario.WarpTechStart";
+    const string EarlyTech = "Pulsar4x.Scenario.EarlyTech";
+
+    static ComponentDesign Design(Entity faction, string designId)
+    {
+        var info = faction.Blob<FactionInfoDB>();
+        if (info.ComponentDesigns.TryGetValue(designId, out var have))
+            return have;
+        var blueprint = faction.Manager!.Game.StartingGameData.ComponentDesigns[designId];
+        info.Data.Unlock(blueprint.TemplateId);
+        return ComponentDesignFromJson.Create(faction, info.Data, blueprint);
+    }
+
+    [Test]
+    public void ACharteredCompany_GetsBothTheSurfaceAndTheCrustSurveyor_ItInherited()
+    {
+        var game = FactionAiTests.NewGame(12345678);
+        var sponsor = FactionAiTests.Faction(game, "Americas Compact").Blob<FactionInfoDB>();
+        sponsor.Data.Unlock("geo-surveyor");
+        sponsor.Data.Unlock("crust-surveyor");
+        var home = sponsor.Colonies.First();
+        var colony = FactionSpawner.TrySpawn(game, (StarSystem)home.Manager!, "iron", home, game.TimePulse.GameGlobalDateTime);
+        Assert.That(colony, Is.Not.Null);
+        var info = game.Factions[colony!.FactionOwnerID].Blob<FactionInfoDB>();
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-geo-surveyor"), Is.True, "the Surface Surveyor");
+        Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor"), Is.True, "the Crust Surveyor");
+    }
+
+    /// <summary>Americas Compact, full of people, with only the prefab infrastructure to build and a factory to make it.</summary>
+    static (Game Game, Entity Faction, Entity Colony, ComponentDesign Prefab) PrefabWorld()
+    {
+        var game = FactionAiTests.NewGame(12345678);
+        var faction = FactionAiTests.Faction(game, "Americas Compact");
+        var info = faction.Blob<FactionInfoDB>();
+        var colony = info.Colonies.Single(c => c.IsValid);
+        var prefab = Design(faction, "default-design-infrastructure");
+        foreach (var site in info.ComponentDesigns.Values.Where(d => d.TemplateID == "infrastructure-site"))
+            site.IsObsolete = true;
+        if (FactionAiTools.LineFor(colony, prefab) == null)
+            colony.AddComponent(Design(faction, "default-design-factory-site"));
+        Assert.That(FactionAiTools.LineFor(colony, prefab), Is.Not.Null);
+        FactionAi.Attach(game, faction, FactionAiProfileKind.BureaucraticBloc);
+        return (game, faction, colony, prefab);
+    }
+
+    static void PlanEconomy(Game game, Entity faction)
+    {
+        var info = faction.Blob<FactionInfoDB>();
+        var db = faction.Blob<FactionAiDB>();
+        var situation = FactionSituation.Build(game, faction, info, db, game.TimePulse.GameGlobalDateTime);
+        situation.RunwayWithoutLabs = FactionSituation.NoRunwayLimit;
+        situation.RunwayWithLabs = FactionSituation.NoRunwayLimit;
+        foreach (var cs in situation.Colonies)
+            cs.MaxPopulation = cs.People;
+        var ctx = new FactionAiContext(game, faction, info, db, db.Profile, FactionAiDifficulty.Normal, situation, new Random(1))
+        {
+            Goal = FactionGoalType.Economy,
+            CommandsLeft = 50,
+        };
+        new EconomyPlanner().Plan(ctx);
+    }
+
+    static List<IndustryJob> Installs(Entity colony)
+        => colony.Blob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs).Where(j => j.InstallOn != null).ToList();
+
+    static void StockFor(Entity faction, Entity colony, ComponentDesign design)
+    {
+        var info = faction.Blob<FactionInfoDB>();
+        var storage = colony.Blob<CargoStorageDB>();
+        foreach (var (id, amount) in design.ResourceCosts)
+        {
+            Assert.That(LocalConstructionProcessor.TryResolve(info, id, out var cargo), Is.True, id);
+            storage.AddCargoByUnitUnbounded(cargo, amount * 3);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void APrefab_IsMadeOnAFactory_AndTheColonyStartsNothingElseMeanwhile(bool withHead)
+    {
+        var (game, faction, colony, prefab) = PrefabWorld();
+        if (!withHead)
+            IndustrySeat.Unseat(colony, colony.StarSysDateTime);
+        Assert.That(ColonyAutomation.RunsIndustry(colony), Is.EqualTo(withHead));
+        StockFor(faction, colony, prefab);
+        var db = faction.Blob<FactionAiDB>();
+
+        PlanEconomy(game, faction);
+        var job = Installs(colony).Single();
+        Assert.That(job.ItemGuid, Is.EqualTo(prefab.UniqueID));
+        string sent = withHead ? "AddToConstructionQueueCommand" : "QueueIndustryJobCommand";
+        Assert.That(db.Log.Single(d => d.Reason.StartsWith("make and install")).Action, Is.EqualTo(sent));
+
+        int before = db.Log.Count;
+        PlanEconomy(game, faction);
+        Assert.That(Installs(colony), Has.Count.EqualTo(1), "not made twice");
+        Assert.That(db.Builds, Is.Empty, "and no other building is started while it is made");
+        Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        Assert.That(db.Log.Skip(before).Where(d => d.Action == "skip"), Is.Empty, "the busy colony is not looked at");
+
+        var lineId = colony.Blob<IndustryAbilityDB>().ProductionLines.Single(kv => kv.Value.Jobs.Contains(job)).Key;
+        prefab.OnConstructionComplete(colony, colony.Blob<CargoStorageDB>(), lineId, job, prefab);
+        Assert.That(Installs(colony), Is.Empty);
+        Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue.Single().Design.UniqueID, Is.EqualTo(prefab.UniqueID), "the crate goes on the installation queue");
+    }
+
+    [Test]
+    public void APrefabCrateInTheWarehouse_IsMountedWithoutMaterials()
+    {
+        var (game, faction, colony, prefab) = PrefabWorld();
+        var info = faction.Blob<FactionInfoDB>();
+        var storage = colony.Blob<CargoStorageDB>();
+        foreach (var id in prefab.ResourceCosts.Keys)
+            if (LocalConstructionProcessor.TryResolve(info, id, out var cargo))
+                storage.RemoveCargoByUnit(cargo, storage.GetUnitsStored(cargo, false));
+        var crate = new ComponentInstance(prefab);
+        Assert.That(storage.AddCargoByUnit(crate, 1), Is.EqualTo(1));
+
+        PlanEconomy(game, faction);
+        Assert.That(Installs(colony), Is.Empty);
+        Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue.Single().Instance, Is.SameAs(crate));
+    }
+
+    [TestCase(WarpTechStart)]
+    [TestCase(EarlyTech)]
+    public void EveryCompanyKit_PowersAllItsFacilitiesWorkingAtOnce_AtTheLargestScale(string scenario)
+    {
+        var game = GameSetup.NewFromScenario("Data", scenario, 12345).Game;
+        var faction = FactionAiTests.Faction(game, "Americas Compact");
+        var info = faction.Blob<FactionInfoDB>();
+        var home = info.Colonies.First();
+        var body = home.Blob<ColonyInfoDB>().PlanetEntity;
+        int scale = FactionSpawner.MaxFundedKitScale;
+        Assert.That(game.StartingGameData.NpcCompanyKits, Is.Not.Empty);
+
+        var shortOf = new List<string>();
+        foreach (var kit in game.StartingGameData.NpcCompanyKits.Values.OrderBy(k => k.UniqueID, StringComparer.Ordinal))
+        {
+            var installations = FactionSpawner.ScaledInstallations(game, kit, scale);
+            var colony = ColonyFactory.CreateFromBlueprint(game, faction, info.Species.First(), (StarSystem)home.Manager!, body, new ColonyBlueprint
+            {
+                UniqueID = "power-" + kit.UniqueID,
+                Name = kit.UniqueID,
+                OwnerFaction = "Americas Compact",
+                StartingPopulation = FactionSpawner.PeopleForScale(scale),
+                StartingCrewPool = 0,
+                Installations = installations,
+                Cargo = kit.Cargo,
+                ComponentDesigns = installations.Select(i => i.Id).Distinct().Where(id => !info.ComponentDesigns.ContainsKey(id)).ToList(),
+                SeatAdministrator = true,
+                TechFromStartingItems = true,
+            }, exactMineralReadings: false);
+            FactionSpawner.SeedPlantFuel(colony, info, "");
+            ColonyPowerProcessor.Recalc(colony);
+
+            var power = colony.Blob<ColonyPowerDB>();
+            Assert.That(power.Delivered_kW, Is.GreaterThan(0), kit.UniqueID + " has a working plant");
+            Assert.That(power.Plants.Where(p => p.Note != null).Select(p => p.Note), Is.Empty, kit.UniqueID);
+            double working = power.Consumers.Sum(c => c.Nameplate_kW > 0 ? c.Nameplate_kW : c.Draw_kW);
+            if (working > power.Delivered_kW)
+                shortOf.Add($"{kit.UniqueID}: {working:N0} kW working of {power.Delivered_kW:N0} kW");
+        }
+        Assert.That(shortOf, Is.Empty);
+    }
+}
