@@ -40,7 +40,7 @@ public class GroundPropulsionTests
     static readonly string[] _jet = { "jet-engine", "jet-exhaust" };
 
     GroundDesignBlueprint PropPlane(params (string Part, string Property, double Value)[] values)
-        => Unit("attack-jet", _jet, new[] { "combustion-engine", "fuel-tank", "propeller" }, values.Prepend(("fuel-tank", "FuelKg", 600)).Prepend(("combustion-engine", "PowerKw", 1200)).ToArray());
+        => Unit("attack-jet", _jet, new[] { "combustion-engine", "fuel-tank", "propeller" }, values.Prepend(("fuel-tank", "LengthM", 1.64)).Prepend(("combustion-engine", "PowerKw", 1200)).ToArray());
 
     FlightRating OnEarth(GroundDesignBlueprint design)
     {
@@ -105,7 +105,7 @@ public class GroundPropulsionTests
         var turboprop = OnEarth(Unit("attack-jet", new[] { "jet-exhaust" }, new[] { "propeller" }, ("propeller", "DiameterM", 4), ("propeller", "Blades", 5)));
         Assert.That(turboprop.SpeedMs, Is.LessThan(jet.SpeedMs));
         Assert.That(turboprop.RadiusKm, Is.GreaterThan(1.3 * jet.RadiusKm));
-        OnEarth(Unit("attack-jet", _jet, new[] { "gas-turbine", "fuel-tank", "propeller", "propeller" }, ("gas-turbine", "PowerKw", 2000), ("fuel-tank", "FuelKg", 800)));
+        OnEarth(Unit("attack-jet", _jet, new[] { "gas-turbine", "fuel-tank", "propeller", "propeller" }, ("gas-turbine", "PowerKw", 2000), ("fuel-tank", "LengthM", 2.19)));
         OnEarth(Unit("attack-jet", _jet, new[] { "turboshaft-engine", "propeller" }, ("turboshaft-engine", "ShaftKw", 2500)));
     }
 

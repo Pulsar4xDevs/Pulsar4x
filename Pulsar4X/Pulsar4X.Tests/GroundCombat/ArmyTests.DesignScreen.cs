@@ -163,14 +163,14 @@ public partial class ArmyTests
         Assert.That(stats.Problem, Is.Empty);
         Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("500 kg, "));
         Assert.That(stats.Stats.Single(s => s.Name == "Power supply").Value, Does.StartWith("TOO SMALL: it gives 200 kW, and the motors need 400 kW"));
-        Slide(screen, units, "large-fuel-tank", "FuelKg", 400);
+        Slide(screen, units, "large-fuel-tank", "LengthM", 0.78);
         Slide(screen, units, engine.Id, "PowerKw", 300);
         stats = Field<GroundDesignStats>(units, "_stats");
-        Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("400 kg, "));
+        Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("398 kg, "));
         screen.Click("save-bar");
         var saved = Forces().Designs.Single(d => d.Name == "Quiet tank");
         Assert.That(saved.Fittings[engine.Id], Is.EquivalentTo(new Dictionary<string, double> { ["PowerKw"] = 300 }));
-        Assert.That(saved.Fittings["large-fuel-tank"], Is.EquivalentTo(new Dictionary<string, double> { ["FuelKg"] = 400 }));
+        Assert.That(saved.Fittings["large-fuel-tank"], Is.EquivalentTo(new Dictionary<string, double> { ["LengthM"] = 0.78 }));
 
         // Its tile, in the list of ground kit.
         panel.CloseDesigner();

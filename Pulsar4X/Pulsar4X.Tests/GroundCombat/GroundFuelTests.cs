@@ -81,6 +81,41 @@ public class GroundFuelTests
         Assert.That(scene.Roles.Where(r => r.Value == GroundPartRole.Fuel).Select(r => r.Key), Is.EquivalentTo(new[] { "fuel-tank.1", "fuel-tank.2" }));
     }
 
+    /// <summary>What a tank holds goes by its size alone, and it takes that room in the hull.</summary>
+    [Test]
+    public void AFuelTank_IsSetByItsSize_AndHoldsWhatFitsInIt()
+    {
+        GroundComponentBlueprint Of(double length, double width, double height, double oxygen = 0) => new GroundDesignBlueprint
+        {
+            Components = { "fuel-tank" }, Fittings = new() { ["fuel-tank"] = new() { ["LengthM"] = length, ["WidthM"] = width, ["HeightM"] = height, ["OwnOxygen"] = oxygen } },
+        }.GearIn(_data).Single();
+        foreach (var (length, width, height) in new[] { (0.33, 0.31, 0.26), (0.5, 0.5, 0.5), (1.2, 0.4, 0.3), (1.79, 1.54, 0.95), (2.4, 1.8, 1.2) })
+        {
+            var (plain, oxygen) = (Of(length, width, height), Of(length, width, height, 1));
+            double m3 = length * width * height;
+            TestContext.Out.WriteLine($"{length} x {width} x {height} m: {plain.FuelKg} kg, with oxygen {oxygen.FuelKg} kg");
+            Assert.That((plain.FuelKg, oxygen.FuelKg), Is.EqualTo((Math.Round(m3 * 840 / 1.1), Math.Round(m3 * 1000 / 1.1))));
+            Assert.That((plain.MassKg, oxygen.MassKg), Is.EqualTo((1.05 * plain.FuelKg, 1.15 * oxygen.FuelKg)).Within(0.051));
+            Assert.That((plain.FuelBurnShare, oxygen.FuelBurnShare), Is.EqualTo((1.0, 4.4)));
+            Assert.That(plain.SizeM, Is.EqualTo(new[] { length, width, height }));
+        }
+        Assert.That((Of(0.33, 0.31, 0.26).FuelKg, Of(2.4, 1.8, 1.2).FuelKg), Is.EqualTo((20.0, 3959.0)), "from a small one to more than a tanker");
+        foreach (var stock in _data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.FuelTank))
+        {
+            var made = GroundKitDesigner.Make(_data.GroundKitTemplates["fuel-tank"], new GroundKitSpec("", "fuel-tank", stock.TemplateValues), "test", null).Part;
+            Assert.That((made.FuelKg, made.MassKg, made.HitPoints, made.FuelForOthers), Is.EqualTo((stock.FuelKg, stock.MassKg, stock.HitPoints, stock.FuelForOthers)), stock.UniqueID);
+            Assert.That(made.SizeM, Is.EqualTo(stock.SizeM), stock.UniqueID);
+        }
+        // A wide one makes the hull wider, and a long one longer.
+        (double Long, double Wide) Hull(string side, double metres)
+        {
+            var levels = Tank(("combustion-engine", "", 0), ("fuel-tank", side, metres)).CustomHull!.Hull.Hull!.Blocks[0].Levels;
+            return (levels.Max(l => l.FrontM) - levels.Min(l => l.RearM), 2 * levels.Max(l => l.HalfWidthM));
+        }
+        Assert.That(Hull("WidthM", 1.8).Wide, Is.GreaterThan(Hull("WidthM", 0.76).Wide + 0.1));
+        Assert.That(Hull("LengthM", 2.4).Long, Is.GreaterThan(Hull("LengthM", 0.82).Long + 0.5));
+    }
+
     // ----- old saves -----
 
     /// <summary>What the engines were in the game data when the fuel was in them.</summary>
@@ -96,8 +131,8 @@ public class GroundFuelTests
         var world = new ArmyTests.World(_start);
         int red = world.Colony("Red home").FactionOwnerID;
         string Own(string name, params (string, string, double)[] parts) => GroundDesigner.Save(world.Game, red, Spec(name, parts), out string problem) ?? throw new AssertionException(problem);
-        string diesel = Own("Diesel", ("combustion-engine", "PowerKw", 400), ("fuel-tank", "FuelKg", 600));
-        string cell = Own("Cell", ("electric-drive", "PowerKw", 400), ("power-supply", "PowerKw", 400), ("fuel-tank", "FuelKg", 400));
+        string diesel = Own("Diesel", ("combustion-engine", "PowerKw", 400), ("fuel-tank", "LengthM", 1.64));
+        string cell = Own("Cell", ("electric-drive", "PowerKw", 400), ("power-supply", "PowerKw", 400), ("fuel-tank", "LengthM", 1.09));
         string reactor = Own("Reactor", ("electric-drive", "PowerKw", 600), ("power-supply", "Source", 1), ("power-supply", "PowerKw", 600));
         var ids = new[] { diesel, cell, reactor, "tank", "troop-carrier", "supply-truck", "landing-ship" };
         static (double Kg, double Km, double FuelKg) Of(ModDataStore data, string id)
@@ -146,7 +181,16 @@ public class GroundFuelTests
             foreach (var (property, value) in values)
                 fittings[engine]![property] = value;
         }
-        Set(diesel, "combustion-engine", ("FuelKg", 600));
+        // Petrol, of which there is as much now, of the one fuel.
+        Set(diesel, "combustion-engine", ("FuelKg", 600), ("Fuel", 1));
+        parts["tank-engine"]!["TemplateValues"]!["Fuel"] = 1;
+        parts["tank-engine"]!["FuelKgPerKm"] = 3 * 0.3 / 0.23;
+        // One from before parts were adjusted keeps its engine whole.
+        const string howitzer = "self-propelled-howitzer";
+        ((JObject)store["GroundDesigns"]![howitzer]!).Remove("Fittings");
+        // Then there was one track on each side.
+        foreach (var further in store["GroundDesigns"]![howitzer]!["Components"]!.Where(c => (string?)c == "tank-track").Skip(2).ToList())
+            further.Remove();
         Set(cell, "electric-drive", ("FuelKg", 400));
         Set(reactor, "electric-drive", ("Source", 1));
 
@@ -166,10 +210,137 @@ public class GroundFuelTests
         Assert.That(data.GroundDesigns[cell].Components, Is.SupersetOf(new[] { "fuel-tank", "power-supply" }));
         Assert.That(data.GroundDesigns[reactor].Components, Does.Contain("power-supply").And.None.EqualTo("fuel-tank"));
         Assert.That(data.GroundCombatRules[CoreIds.GroundCombatRules].LostAtDamage.Keys, Does.Contain(GroundPartRole.Fuel));
+        Assert.That(data.GroundDesigns[diesel].Fittings!.Values.SelectMany(f => f.Keys), Does.Not.Contain("FuelKg").And.Not.Contain("Fuel"));
+        Assert.That(data.GroundDesigns[howitzer].Components, Does.Contain("with-tank-tank-engine").And.None.EqualTo("large-fuel-tank"));
+        Assert.That((data.GroundComponents["with-tank-tank-engine"].FuelKg, data.GroundComponents["with-tank-tank-engine"].FuelKgPerKm), Is.EqualTo((500.0, 3.0)));
         // And once more, which changes nothing.
         var again = Game.Load(new System.IO.MemoryStream(ArmyTests.Save(game))).StartingGameData;
         foreach (string id in ids)
             Assert.That(Of(again, id), Is.EqualTo(Of(data, id)), id);
+        Assert.That(again.GroundDesigns[howitzer].Components, Is.EqualTo(data.GroundDesigns[howitzer].Components));
+        Assert.That(again.GroundComponents.Keys, Is.EquivalentTo(data.GroundComponents.Keys));
+    }
+
+    /// <summary>What was set on a tank while it was set by the kilogram, and what it holds after it.</summary>
+    static readonly (string Name, string Part, (string Property, double Value)[] Then, double Kg, bool Oxygen, bool ForOthers)[] _byTheKilogram =
+    {
+        ("Diesel", "fuel-tank", new[] { ("FuelKg", 600.0) }, 600, false, false), ("Petrol", "fuel-tank", new[] { ("FuelKg", 600.0), ("Fuel", 1) }, 600, false, false),
+        ("Only petrol", "fuel-tank", new[] { ("Fuel", 1.0) }, 300, false, false), ("Only oxygen", "fuel-tank", new[] { ("OwnOxygen", 1.0) }, 300, true, false),
+        ("Oxygen", "large-fuel-tank", new[] { ("FuelKg", 900.0), ("Fuel", 1), ("OwnOxygen", 1) }, 900, true, false), ("Smallest", "small-fuel-tank", new[] { ("FuelKg", 20.0) }, 20, false, false),
+        ("Largest", "fuel-tank", new[] { ("FuelKg", 2000.0) }, 2000, false, false), ("For others", "fuel-tank", new[] { ("ForOthers", 1.0) }, 300, false, true), ("As it comes", "fuel-tank", Array.Empty<(string, double)>(), 300, false, false),
+    };
+
+    /// <summary>The nine as they are designed now. One for others has another tank for its own engine.</summary>
+    static IEnumerable<GroundDesignSpec> Tanked() => _byTheKilogram.Select(t =>
+    {
+        var parts = GroundTankShape.Holding(t.Kg, t.Oxygen).Select(s => (t.Part, s.Key, s.Value)).Append((t.Part, "OwnOxygen", t.Oxygen ? 1 : 0)).Append((t.Part, "ForOthers", t.ForOthers ? 1 : 0)).Append(("combustion-engine", "", 0));
+        return Spec(t.Name, (t.ForOthers ? parts.Append(("small-fuel-tank", "", 0)) : parts).ToArray());
+    });
+
+    static void AreAsTheyWere(ModDataStore data)
+    {
+        foreach (var (name, part, _, kg, oxygen, others) in _byTheKilogram)
+        {
+            var design = data.GroundDesigns.Values.Single(d => d.Name == name);
+            var tank = design.PartsIn(data).Single(p => p.UniqueID == part);
+            TestContext.Out.WriteLine($"{name}: {tank.FuelKg} kg, {string.Join(" x ", tank.SizeM)} m");
+            Assert.That((tank.FuelKg, tank.OwnOxygen, tank.FuelForOthers, tank.FuelBurnShare), Is.EqualTo((kg, oxygen, others, oxygen ? 4.4 : 1)), name);
+            double m3 = 1.1 * kg / (oxygen ? 1000 : 840), high = Math.Min(0.95, 0.8 * Math.Pow(m3 / 0.8, 0.3333)), wide = Math.Sqrt(m3 / high / 1.1);
+            Assert.That(tank.SizeM, Is.EqualTo(new[] { 1.1 * wide, wide, high }).Within(0.0101), name);
+            Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, name);
+            Assert.That(design.Fittings!.GetValueOrDefault(part)?.Keys.ToList() ?? new(), Does.Not.Contain("FuelKg").And.Not.Contain("Fuel"), name);
+        }
+    }
+
+    [Test]
+    public void ASaveWithTanksByTheKilogram_GetsThemByTheirSize_Once()
+    {
+        var world = new ArmyTests.World(_start);
+        int red = world.Colony("Red home").FactionOwnerID;
+        foreach (var spec in Tanked())
+            Assert.That(GroundDesigner.Save(world.Game, red, spec, out string problem), Is.Not.Null, problem);
+        var json = JObject.Parse(Game.Save(world.Game));
+        var store = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null);
+        var properties = (JArray)store["GroundKitTemplates"]!["fuel-tank"]!["Properties"]!;
+        foreach (var side in properties.Take(3).ToList())
+            side.Remove();
+        properties.AddFirst(new JObject { ["Id"] = "Fuel", ["Name"] = "Fuel", ["Options"] = new JArray("Diesel", "Petrol") });
+        properties.AddFirst(new JObject { ["Id"] = "FuelKg", ["Name"] = "Holds", ["Min"] = 20, ["Max"] = 2000, ["Default"] = 300 });
+        foreach (var (id, kg, others, size) in new[] { ("fuel-tank", 300, 0, new[] { 0.83, 0.75, 0.63 }), ("small-fuel-tank", 150, 0, new[] { 0.66, 0.6, 0.5 }), ("large-fuel-tank", 500, 0, new[] { 0.98, 0.89, 0.75 }), ("tanker-tank", 2000, 1, new[] { 1.74, 1.58, 0.95 }) })
+            (store["GroundComponents"]![id]!["TemplateValues"], store["GroundComponents"]![id]!["SizeM"]) = (new JObject { ["FuelKg"] = kg, ["Fuel"] = 0, ["OwnOxygen"] = 0, ["ForOthers"] = others }, new JArray(size));
+        foreach (var t in _byTheKilogram)
+        {
+            var fittings = (JObject)((JObject)store["GroundDesigns"]!).PropertyValues().OfType<JObject>().Single(d => d["Name"]!.ToString() == t.Name)["Fittings"]!;
+            fittings.Remove(t.Part);
+            if (t.Then.Length > 0)
+                fittings[t.Part] = JObject.FromObject(t.Then.ToDictionary(v => v.Property, v => v.Value));
+        }
+
+        var (game, _) = GameSetup.LoadSaveJson(json.ToString());
+        var data = game.StartingGameData;
+        Assert.That(data.GroundKitTemplates["fuel-tank"].Properties.Select(p => p.Id), Is.EqualTo(new[] { "LengthM", "WidthM", "HeightM", "OwnOxygen", "ForOthers" }));
+        AreAsTheyWere(data);
+        Assert.That(data.GroundDesigns["fuel-truck"].PartsIn(data).Single(p => p.UniqueID == "tanker-tank").FuelKg, Is.EqualTo(2000));
+
+        var again = Game.Load(new System.IO.MemoryStream(ArmyTests.Save(game))).StartingGameData;
+        AreAsTheyWere(again);
+        foreach (var t in _byTheKilogram)
+        {
+            var (one, two) = (data.GroundDesigns.Values.Single(d => d.Name == t.Name), again.GroundDesigns.Values.Single(d => d.Name == t.Name));
+            Assert.That(JToken.DeepEquals(JToken.FromObject(two.Fittings!), JToken.FromObject(one.Fittings!)), Is.True, t.Name);
+            Assert.That(two.CustomHull!.Hull.MassKg, Is.EqualTo(one.CustomHull!.Hull.MassKg), t.Name);
+        }
+        foreach (string id in new[] { "fuel-tank", "small-fuel-tank", "large-fuel-tank", "tanker-tank" })
+            Assert.That(again.GroundComponents[id].TemplateValues, Is.EquivalentTo(data.GroundComponents[id].TemplateValues), id);
+    }
+
+    [Test]
+    public void AProfileWithTanksByTheKilogram_OrInTheEngine_GetsThemByTheirSize_AndANewOneKeepsIts()
+    {
+        string folder = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "tank-profiles-" + Guid.NewGuid());
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            var world = new ArmyTests.World(_start);
+            var faction = world.Game.Factions[world.Colony("Red home").FactionOwnerID];
+            string profile = FactionProfileStore.CreateNew(folder, new FactionProfileData { Name = "Tankers", LibraryEnabled = true });
+            FactionProfileLibrary.AttachAndApply(world.Game, faction, folder, profile);
+            using (var server = new EngineGameServer(world.Game))
+            {
+                var red = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = faction.Id }).Session!;
+                foreach (var spec in Tanked().Append(Spec("In the engine", ("combustion-engine", "", 0), ("fuel-tank", "", 0))).Append(Spec("New", ("combustion-engine", "", 0), ("fuel-tank", "OwnOxygen", 1))))
+                {
+                    var saved = server.SubmitCommand(red, new SaveGroundDesignCommand(faction.Id, spec));
+                    Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
+                }
+            }
+            // As they were written then.
+            var disk = FactionProfileStore.Load(folder, profile)!;
+            Assert.That(disk.GroundDesigns.All(d => d.TanksBySize), Is.True);
+            foreach (var saved in disk.GroundDesigns.Where(d => d.Name != "New"))
+            {
+                saved.TanksBySize = false;
+                if (saved.Name == "In the engine")
+                {
+                    saved.Components.Remove("fuel-tank");
+                    saved.Fittings!["combustion-engine"] = new() { ["FuelKg"] = 600, ["Fuel"] = 1 };
+                    continue;
+                }
+                var then = _byTheKilogram.Single(t => t.Name == saved.Name);
+                saved.Fittings![then.Part] = then.Then.ToDictionary(v => v.Property, v => v.Value);
+            }
+            FactionProfileStore.Save(folder, disk, profile);
+
+            var next = new ArmyTests.World(_start);
+            FactionProfileLibrary.AttachAndApply(next.Game, next.Game.Factions[next.Colony("Red home").FactionOwnerID], folder, profile);
+            var data = next.Game.StartingGameData;
+            AreAsTheyWere(data);
+            GroundComponentBlueprint Of(string name) => data.GroundDesigns.Values.Single(d => d.Name == name).PartsIn(data).Single(p => p.UniqueID == "fuel-tank");
+            Assert.That((Of("In the engine").FuelKg, Of("In the engine").FuelBurnShare), Is.EqualTo((600.0, 1.0)));
+            Assert.That((Of("New").FuelKg, Of("New").OwnOxygen), Is.EqualTo((357.0, true)), "as large as it was made");
+            Assert.That(Of("New").SizeM, Is.EqualTo(_data.GroundComponents["fuel-tank"].SizeM));
+        }
+        finally { System.IO.Directory.Delete(folder, true); }
     }
 
     // ----- battles -----

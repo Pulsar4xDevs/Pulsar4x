@@ -94,17 +94,18 @@ public class GroundKitEngineTests
     }
 
     /// <summary>An engine with 500 kg of fuel or so many, and what feeds it, by the settings of each. The engine is the first.</summary>
-    List<GroundComponentBlueprint> Machinery(string engine, double kw, double fuelKg = 500, (string Id, double Value)? set = null, (string Id, double Value)? tank = null)
+    List<GroundComponentBlueprint> Machinery(string engine, double kw, double fuelKg = 500, (string Id, double Value)? set = null, bool oxygen = false)
     {
-        var fittings = new Dictionary<string, Dictionary<string, double>> { [engine] = new() { ["PowerKw"] = kw }, ["fuel-tank"] = new() { ["FuelKg"] = fuelKg } };
+        var fittings = new Dictionary<string, Dictionary<string, double>> { [engine] = new() { ["PowerKw"] = kw }, ["fuel-tank"] = GroundTankShape.Holding(fuelKg, oxygen) };
         if (set is { } s)
             fittings[engine][s.Id] = s.Value;
-        if (tank is { } f)
-            fittings["fuel-tank"][f.Id] = f.Value;
+        fittings["fuel-tank"]["OwnOxygen"] = oxygen ? 1 : 0;
         if (engine == Electric)
             fittings["power-supply"] = new() { ["PowerKw"] = kw };
         return new GroundDesignBlueprint { Components = fittings.Keys.ToList(), Fittings = fittings }.GearIn(_data).ToList();
     }
+
+    static (string, double)[] Holding(double kg) => GroundTankShape.Holding(kg, false).Select(s => (s.Key, s.Value)).ToArray();
 
     static IEnumerable<TestCaseData> Presets()
     {
@@ -130,7 +131,7 @@ public class GroundKitEngineTests
         Assert.That(engine.FuelKg, Is.Zero, "that is in a tank");
 
         var data = new ModDataStore { GroundComponents = new(_data.GroundComponents) { ["test"] = engine }, GroundKitTemplates = _data.GroundKitTemplates, GroundCombatRules = _data.GroundCombatRules, GroundDesigns = _data.GroundDesigns, GroundRounds = _data.GroundRounds, ParticleMaterials = _data.ParticleMaterials };
-        var made = GroundDesigner.Draft(With(data, design, "test", tank: preset.StartsWith("Heavy") ? new[] { ("FuelKg", 1000.0) } : Array.Empty<(string, double)>()), data, "made", 1);
+        var made = GroundDesigner.Draft(With(data, design, "test", tank: preset.StartsWith("Heavy") ? Holding(1000) : Array.Empty<(string, double)>()), data, "made", 1);
         Assert.That(GroundDesigner.Problem(made, 3, data), Is.Null);
         var parts = made.PartsIn(data).ToList();
         Assert.That(parts.Sum(p => p.FuelKg) / GroundPropulsion.BurnOf(parts), Is.InRange(100, 500), "km on full tanks; the stock vehicles do 167 to 300");
@@ -148,14 +149,12 @@ public class GroundKitEngineTests
         foreach (var (power, fuel) in new[] { (100.0, 150.0), (170, 220), (600, 600) })
         {
             var diesel = Machinery(Combustion, power, fuel);
-            var petrol = Machinery(Combustion, power, fuel, tank: ("Fuel", 1));
             var turbine = Machinery(Turbine, power, fuel);
             var exchanger = Machinery(Turbine, power, fuel, ("ExchangerPercent", 100));
             var cell = Machinery(Electric, power, fuel);
-            Assert.That(new[] { diesel, petrol, turbine, exchanger, cell }.Select(e => e[0].HaulsKg), Has.All.EqualTo(100 * power));
+            Assert.That(new[] { diesel, turbine, exchanger, cell }.Select(e => e[0].HaulsKg), Has.All.EqualTo(100 * power));
             Assert.That(new[] { Kg(turbine), Kg(diesel), Kg(cell) }, Is.Ordered);
             Assert.That(new[] { Range(turbine), Range(exchanger), Range(diesel), Range(cell) }, Is.Ordered);
-            Assert.That(Range(petrol), Is.LessThan(Range(diesel)));
             Assert.That((Kg(exchanger), Volume(exchanger)), Is.GreaterThan((Kg(turbine), Volume(turbine))));
             Assert.That(Volume(turbine), Is.LessThan(Volume(diesel)));
             Assert.That(cell.Single(p => p.Kind == GroundComponentKind.PowerSupply).HitPoints, Is.LessThan(diesel[0].HitPoints));
@@ -165,7 +164,7 @@ public class GroundKitEngineTests
         // Oxygen of its own frees it of the air, and takes the range.
         foreach (string template in new[] { Combustion, Turbine, Electric })
         {
-            var (breathes, own) = (Machinery(template, 400), Machinery(template, 400, tank: ("OwnOxygen", 1)));
+            var (breathes, own) = (Machinery(template, 400), Machinery(template, 400, oxygen: true));
             Assert.That((GroundPropulsion.NeedsOxygenOf(breathes) > 0, GroundPropulsion.NeedsOxygenOf(own)), Is.EqualTo((true, 0.0)));
             Assert.That(Range(own), Is.EqualTo(Range(breathes) / 4.4).Within(1).Percent);
         }
@@ -350,7 +349,7 @@ public class GroundKitEngineTests
         foreach (var (name, engine) in new[] { ("diesel", Make(Combustion, "Tank")), ("turbine", Make(Turbine, "Heavy tank", ("PowerKw", 400), ("ExchangerPercent", 0))),
             ("fuel cell", Make(Electric, "Heavy tank", ("PowerKw", 400))), ("reactor", Make(Electric, "Heavy tank")) })
         {
-            var field = name == "reactor" ? Field(engine, true) : Field(engine, false, ("FuelKg", 600));
+            var field = name == "reactor" ? Field(engine, true) : Field(engine, false, Holding(600));
             var piece = field.Runner.PieceOf("test");
             var terrain = field.Terrain(1);
             var battle = new GroundBattle
