@@ -642,4 +642,10 @@ public sealed record ZoneSolid3D(SolidForm Form, Vec3d CenterM, Vec3d AxisM, dou
     /// measured along the bend. A view hint, drawn by Pulsar's own 3D views: an engine that does not read it sees the straight cylinder. Null for the rest. Init-only.
     /// </summary>
     public Vec3d? BendM { get; init; }
+
+    /// <summary>
+    /// The zone of the component's shape that this solid is ("nozzle", "turbopumps"), so a view can draw it as what it is. A view hint, which
+    /// changes no size: an engine need not read it. Null where the solid is not a zone of a component. Init-only.
+    /// </summary>
+    public string? ZoneId { get; init; }
 }

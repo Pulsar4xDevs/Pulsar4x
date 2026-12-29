@@ -181,6 +181,7 @@ public class DamageSim3DPluginTests
         Assert.That(record.EngineId, Is.EqualTo(EngineId));
         Assert.That(record.Replay, Is.Not.Null);
         Assert.That(record.Replay!.Moments, Is.Not.Empty);
+        Assert.That(record.Replay.Model!.Modules.Any(m => m.Solids?.Any(s => s.Solid.ZoneId != null) == true), Is.True, "the replay draws the parts as their figures (ShipPartFigures)");
     }
 
     [Test]

@@ -166,7 +166,7 @@ namespace Pulsar4X.Damage
             var st = hull.Stations;
             double length = max.X - min.X, width = max.Y - min.Y, height = max.Z - min.Z;
             ReplaySolid3D Slab(Vec3d centre, double l, double w)
-                => new(new ZoneSolid3D(SolidForm.Column, centre, new Vec3d(1, 0, 0), l, w, height, l * w * height), 0, 1, armourKey, false);
+                => new(new ZoneSolid3D(SolidForm.Column, centre, new Vec3d(1, 0, 0), l, w, height, l * w * height) { ZoneId = ShipPartFigures.MountPlate }, 0, 1, armourKey, false);
 
             int end = min.X >= st[^1].XM - 1e-6 ? 1 : max.X <= st[0].XM + 1e-6 ? -1 : 0;
             if (end != 0)

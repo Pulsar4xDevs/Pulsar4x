@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Ship parts have figures, as ground parts do (built, not played)
+
+2026-12-30, branch `feat/ship-part-visuals`. `ShipPartFigures` (GameEngine/Damage) makes a part's look from its shape zones: `ZoneSolid3D.ZoneId`, a view hint set in `ZoneSolids.Of`, says which zone a solid is. `XRayRenderer` draws them in the ship, component and hull designers and in Hit Replay (DamageSim3D drops the zone ids, so `DamageReplayRecord.WithZones` puts them back); `ShipMapModels.Figured` puts plainer ones on the map. Sizes, layout, damage, fit and picking still go by the solids. Checked by `ShipPartFigureTests`, which fails when a template's zone gets an id that `Known` lacks (the part would fall back to plain boxes). Defaults chosen:
+
+1. A figure stays inside its zones' box and scales with it. Counts (containers, windows, bands) follow the part's proportions, between fixed limits.
+2. The main colour is still the category's (`PartColours`), a little muted, with metal, copper, foil, glass and lamps beside it. A part that is damaged, hit, chosen or does not fit goes most of the way to its one signal colour.
+3. One figure for each shape, shared and kept while the program runs, 600 at most, then all are dropped. `XRayRenderer` places them once for each model, not each frame.
+4. Parts are opaque in the ship designer, component designer (0.85 before) and hull assembly (0.96 before): see-through, the small detail runs together. The slider in the hull assembly still thins them. Hit Replay keeps its 0.55.
+5. On the map only engines, weapons, sensors and other small outside parts have figures, and only in the near model. Tanks, holds and habitats keep their solids there, which wear the plating, windows and livery.
+6. A warp drive's ring, a solar array and mount plates keep their solids in new colours. Solar cells are dark blue.
+7. Painted relief under about 4 cm flickers when the whole ship is in view (`XRayRaster.DepthSlack`), so windows stand out further than real ones do.
+
+Left out: hull sections, support trusses, missile parts, the opened shuttlebay in the component designer (it shows its shuttles), and shields, for there is no shield generator part: only the reactor's radiation shield, which is its casing.
+
 ### Fire may give its shooters away, and suppressors (built, not played)
 
 2026-12-30, branch `feat/fire-reveal`. Who is fired at may spot the shooter at once, by distance and calibre, instead of only at the next look. [The rule and what was measured](design/ground-combat-clash.md#given-away-by-fire), [the suppressor](design/ground-kit-templates.md#small-arms). Checked by `FireRevealTests`. Defaults chosen:

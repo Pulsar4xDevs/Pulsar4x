@@ -136,7 +136,7 @@ namespace Pulsar4X.Damage
                 solidTris.Clear();
                 // A warp ring's box would be a slab across the ship: the coarse model has the ring too, with fewer sides.
                 bool ring = module.Solids.Any(s => s.Solid.Form == SolidForm.Torus);
-                foreach (var solid in module.Solids)
+                foreach (var solid in coarse ? module.Solids : Figured(module.Solids, kind, solidTris))
                     if (!solid.IsContents)
                         SolidMeshes.Tessellate(solid, 0, solidTris, rims, coarse && ring ? PartSegments / 2 : PartSegments);
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
@@ -153,6 +153,25 @@ namespace Pulsar4X.Damage
                         AddTriangle(t.A, t.B, t.C, t.Normal, (byte)kind, points, triangles, normals, parts);
             }
             return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+        }
+
+        /// <summary>
+        /// The figure of an engine, a weapon or a sensor (<see cref="ShipPartFigures"/>, without its small detail) into <paramref name="tris"/>,
+        /// for the fine model: they are what stands outside the hull. The solids still to be drawn are returned. The big bodies of a ship with
+        /// no armour keep theirs: the map paints plating, windows and markings on them.
+        /// </summary>
+        internal static IReadOnlyList<ReplaySolid3D> Figured(IReadOnlyList<ReplaySolid3D> solids, ExternalPartKind kind, List<SolidMeshes.SolidTri> tris)
+        {
+            var rest = new List<ReplaySolid3D>();
+            if (kind is not (ExternalPartKind.Engine or ExternalPartKind.Weapon or ExternalPartKind.Sensor or ExternalPartKind.Antenna or ExternalPartKind.Other)
+                || ShipPartFigures.Of(solids, false, rest) is not { } placed)
+                return solids;
+            for (int i = 0; i < placed.Figure.Triangles.Length; i++)
+            {
+                var (a, b, c) = placed.Figure.Triangles[i];
+                tris.Add(new SolidMeshes.SolidTri(placed.Point(a), placed.Point(b), placed.Point(c), placed.Normal(i), 0));
+            }
+            return rest;
         }
 
         /// <summary>What a part is on a ship with no armour, where the parts a hull would hide show too.</summary>
@@ -191,8 +210,13 @@ namespace Pulsar4X.Damage
                 // The big round bodies a hull would hide are seen close up.
                 bool body = kind is ExternalPartKind.Tank or ExternalPartKind.Cargo or ExternalPartKind.Habitat;
                 int segments = coarse ? ring ? PartSegments / 2 : PartSegments : body ? SolidMeshes.RingSegments : PartSegments;
+                tris.Clear();
+                var solids = coarse ? module.Solids : Figured(module.Solids, kind, tris);
+                var figured = tris.Count > 0 ? bodies.Where(b => !module.Solids.Any(s => ReferenceEquals(s.Solid, b))).ToList() : bodies;
+                foreach (var t in tris)
+                    AddSliced(t, slice, (byte)kind, figured, 0.01f, points, triangles, normals, parts);
                 // Far off only the truss's longerons are thick enough to see.
-                foreach (var solid in module.Solids.Take(spine && coarse ? 4 : int.MaxValue))
+                foreach (var solid in solids.Take(spine && coarse ? 4 : int.MaxValue))
                 {
                     if (solid.IsContents)
                         continue;
@@ -212,7 +236,9 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>A station's solids (<see cref="StationModel"/>) as a mesh, in slices as a ship's with no armour.</summary>
-        internal static Mesh3D MeshOf(List<(ZoneSolid3D Solid, ExternalPartKind Kind)> solids, bool coarse)
+        /// <param name="figures">What some of the parts are drawn as, instead of the solids that they have (<see cref="Figured"/>).</param>
+        internal static Mesh3D MeshOf(List<(ZoneSolid3D Solid, ExternalPartKind Kind)> solids, bool coarse,
+            List<(List<SolidMeshes.SolidTri> Tris, HashSet<ZoneSolid3D> Solids, ExternalPartKind Kind)>? figures = null)
         {
             var points = new List<float>();
             var triangles = new List<int>();
@@ -222,8 +248,16 @@ namespace Pulsar4X.Damage
             var tris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();
             var bodies = solids.Where(s => s.Solid.Form == SolidForm.Cylinder && s.Solid.BendM == null).Select(s => s.Solid).ToList();
+            foreach (var (figure, own, kind) in figures ?? new())
+            {
+                var others = bodies.Where(b => !own.Contains(b)).ToList();
+                foreach (var t in figure)
+                    AddSliced(t, slice, (byte)kind, others, 0.01f, points, triangles, normals, parts);
+            }
             foreach (var (solid, kind) in solids)
             {
+                if (figures != null && figures.Any(f => f.Solids.Contains(solid)))
+                    continue;
                 tris.Clear();
                 SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, coarse ? PartSegments : SolidMeshes.RingSegments);
                 var others = bodies.Where(b => !ReferenceEquals(b, solid)).ToList();
