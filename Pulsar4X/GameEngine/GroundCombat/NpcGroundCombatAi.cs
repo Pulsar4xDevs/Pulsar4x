@@ -346,10 +346,7 @@ public static class NpcGroundCombatAi
 
             if (striker.Entity != null)
             {
-                if (striker.Army.Posture != ArmyPosture.Attack)
-                    GroundArmies.SetPosture(striker.Entity, ArmyPosture.Attack);
-                if (!IsAlreadyMarchingToward(striker.Army, lostSite, rules, radiusM))
-                    GroundArmies.March(striker.Entity, lostSite, now);
+                GoFor(striker.Entity, striker.Army, lostSite, rules, radiusM, now);
                 committed.Add(striker.Entity.Id);
             }
         }
@@ -399,10 +396,7 @@ public static class NpcGroundCombatAi
                 if (bestTarget != null)
                 {
                     var tSite = GroundArmies.SiteOf(bestTarget)!.Value;
-                    if (attacker.Army.Posture != ArmyPosture.Attack)
-                        GroundArmies.SetPosture(attacker.Entity, ArmyPosture.Attack);
-                    if (!IsAlreadyMarchingToward(attacker.Army, tSite, rules, radiusM))
-                        GroundArmies.March(attacker.Entity, tSite, now);
+                    GoFor(attacker.Entity, attacker.Army, tSite, rules, radiusM, now);
                     committed.Add(attacker.Entity.Id);
                 }
             }
@@ -656,6 +650,20 @@ public static class NpcGroundCombatAi
             return dist <= MarchingCloseThreatKm;
         }
         return dist <= ThreatRadiusKm;
+    }
+
+    /// <summary>
+    /// Sends an army to attack a colony. One that stands there already goes in as soon as it is fit to: after a hungry march it has to rest first, and an order to
+    /// march would begin its rest anew.
+    /// </summary>
+    static void GoFor(Entity entity, ArmyDB army, RoutePoint site, GroundBattleRulesBlueprint rules, double radiusM, DateTime now)
+    {
+        if (army.Posture != ArmyPosture.Attack)
+            GroundArmies.SetPosture(entity, ArmyPosture.Attack);
+        if (!army.Marching && LandRoutes.DistanceKm(army.PlaceAt(now, rules, radiusM), site, radiusM) <= rules.ContactKm)
+            GroundArmies.Plan(entity, now);
+        else if (!IsAlreadyMarchingToward(army, site, rules, radiusM))
+            GroundArmies.March(entity, site, now);
     }
 
     static bool IsAlreadyMarchingToward(ArmyDB army, RoutePoint goal, GroundBattleRulesBlueprint rules, double radiusM)

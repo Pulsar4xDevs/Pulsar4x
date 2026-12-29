@@ -18,6 +18,22 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Hostile Neighbour, a start with an enemy next door (built, not played)
+
+2026-12-29, branch `feat/rival-scenario`. `GameData/scenarios/hostile-neighbour`: pick *Hostile Neighbour* in the scenario list of New game. It is data only, on top of Early Tech. Checked by `HostileNeighbourStartTests`. Defaults chosen:
+
+1. Early Tech is the base: it is the start with a ship (*Starship I*) where Industrial Base is not researched yet. That tech needs no other. Both sides have it, with all it opens to research and the Airfield, and no tech after it.
+2. Your base is at 12.98° S 38.50° W, the *Red Coast Base* of the *Red Coast Combine* (RCC) at 3.72° S 38.50° W: 1,031 km, straight over land, both on the shore. Both sites are fixed, so every seed has them. The blocs still get theirs from the seed, at least 500 km from both; that they are placed after the rival follows from the order of the loaded data, and the test looks at it.
+3. The rival has the player's own list of installations, goods, people (8,000), crew pool (10), trained soldiers (200) and designs of parts. Neither has an army. The rival has no ship and no ship design; its shipyard is there, and its AI may build ships later.
+4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
+5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
+6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
+7. The ground AI first looks after two weeks. It raises 200 riflemen on day 15, sends them on foot on day 18, and they storm an unguarded base on about day 49 and take it. A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+
+Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
+
+Seen, not changed: riflemen without troop carriers (those need Heavy Ordnance) take no food trucks, and arrive at the lowest morale after a month on foot. The rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
+
 ### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
 
 2026-12-29, branch `feat/per-tank-size`. Kept as the postures of the crew are: [how it is kept](design/ground-kit-templates.md#parts-adjusted-on-the-unit). Checked by `GroundFuelTests` (`EachFuelTank_*`, `TheSizeOfEachTank_*`) and `ArmyTests.TheSizeOfOneFuelTank_*`. No new game is needed. Defaults chosen:
