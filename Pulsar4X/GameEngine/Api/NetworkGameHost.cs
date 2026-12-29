@@ -161,9 +161,17 @@ namespace Pulsar4X.Engine.Api
         /// (<see cref="EngineGameServer.StartNewEmpireAsync"/>) and mints its token, which opens its slot.</summary>
         public async Task<Pulsar4X.Api.NewEmpireResult> StartNewEmpireAsync(Pulsar4X.Api.NewEmpireRequest? request)
         {
+            lock (_lock)
+                if (DateTime.UtcNow < _nextNewEmpire)
+                    return new Pulsar4X.Api.NewEmpireResult(null, null, "Someone has only just founded an empire. Try again in a few seconds.");
             var (id, refusal, system) = await _server.StartNewEmpireAsync(request).ConfigureAwait(false);
+            if (id != null) lock (_lock) _nextNewEmpire = DateTime.UtcNow + NewEmpireInterval;
             return new Pulsar4X.Api.NewEmpireResult(id, id is { } faction ? _tokens.GetOrCreate(faction) : null, refusal, system);
         }
+
+        /// <summary>How long after one new empire the next may be founded: each takes a faction for good.</summary>
+        public static readonly TimeSpan NewEmpireInterval = TimeSpan.FromSeconds(10);
+        private DateTime _nextNewEmpire;
 
         /// <summary>What the lobby tells anyone: game name, slots, claimed. Also feeds the admin console's status.</summary>
         public LobbyInfo GetLobby() => Lobby();
@@ -176,7 +184,7 @@ namespace Pulsar4X.Engine.Api
                 .Where(id => _game.Factions.ContainsKey(id) && id != _game.GameMasterFaction.Id)
                 .Select(id => new LobbySlot(id, _game.Factions[id].GetName(id), claimed.ContainsKey(id), claimed.GetValueOrDefault(id)))
                 .ToList();
-            return new LobbyInfo(_game.Name ?? "Pulsar4X", slots);
+            return new LobbyInfo(_game.Name ?? "Pulsar4X", slots, _server.GetNewEmpireOffer());
         }
 
         private sealed class Connection
@@ -242,8 +250,9 @@ namespace Pulsar4X.Engine.Api
                     Close();
                 });
 
-                // One deadline for the whole pre-auth phase: lobby polls and junk frames don't extend it.
-                var preAuthDeadline = DateTime.UtcNow + HandshakeTimeout;
+                // One deadline for the whole pre-auth phase: lobby polls and junk frames don't extend it (a new empire the host is
+                // placing does, see StartNewEmpire).
+                _preAuthDeadline = DateTime.UtcNow + HandshakeTimeout;
                 try
                 {
                     while (!ct.IsCancellationRequested)
@@ -253,7 +262,7 @@ namespace Pulsar4X.Engine.Api
                         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         if (!bound)
                         {
-                            var left = preAuthDeadline - DateTime.UtcNow;
+                            var left = _preAuthDeadline - DateTime.UtcNow;
                             if (left <= TimeSpan.Zero) break;
                             timeout.CancelAfter(left);
                         }
@@ -271,6 +280,29 @@ namespace Pulsar4X.Engine.Api
                 Close();
             }
 
+            private DateTime _preAuthDeadline;
+            private int _foundingEmpire;
+
+            // One at a time on a connection. The answer may wait for the host to place the empire, so the pre-auth deadline is put
+            // off for as long as that may take; the connection's reads go on meanwhile.
+            private void StartNewEmpire(WireFrame f)
+            {
+                int id = f.Id;
+                if (_session.SessionId != Guid.Empty || Interlocked.Exchange(ref _foundingEmpire, 1) == 1)
+                {
+                    Respond(id, new Pulsar4X.Api.NewEmpireResult(null, null, "Not now."));
+                    return;
+                }
+                _preAuthDeadline = DateTime.UtcNow + HandshakeTimeout + TimeSpan.FromSeconds(_host._game.NewEmpires.HostTimeoutSeconds + 60);
+                var request = Body<Pulsar4X.Api.NewEmpireRequest>(f);
+                _ = _host.StartNewEmpireAsync(request).ContinueWith(t =>
+                {
+                    Respond(id, t.IsCompletedSuccessfully ? t.Result : new Pulsar4X.Api.NewEmpireResult(null, null, "The empire could not be founded."));
+                    _preAuthDeadline = DateTime.UtcNow + HandshakeTimeout;
+                    Volatile.Write(ref _foundingEmpire, 0);
+                }, TaskScheduler.Default);
+            }
+
             private T? Body<T>(WireFrame f) where T : class
             {
                 try { return f.Body is { } b ? WireJson.Deserialize<T>(b) : null; }
@@ -284,6 +316,7 @@ namespace Pulsar4X.Engine.Api
 
                 // Pre-session operations.
                 if (f.Op == WireOp.ListLobby) { Respond(f.Id, _host.Lobby()); return; }
+                if (f.Op == WireOp.StartNewEmpire) { StartNewEmpire(f); return; }
                 if (f.Op == WireOp.Connect)
                 {
                     if (bound) { Respond(f.Id, ConnectResult.Fail("Already connected.")); return; }

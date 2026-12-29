@@ -79,6 +79,7 @@ async function showJoin(message = '', bad = false) {
       ? h('button', { onclick: () => join({ factionId: s.FactionId, token: null, name: $('join-name').value }) }, s.Claimed ? 'Take over' : 'Play')
       : h('button', { onclick: () => { $('join-faction').value = s.FactionId; $('join-token').focus(); } }, 'Choose'))));
   $('join-local').hidden = !lobby.LocalJoin;
+  newEmpireForm(lobby.NewEmpires);
   $('new-form').hidden = !lobby.Newcomers;
   if (lobby.Slots.length === 0) joinStatus('This game has no faction for a player to join.', true);
 }
@@ -88,13 +89,37 @@ function joinStatus(text, bad = false) {
   $('join-status').className = bad ? 'bad' : '';
 }
 
+const SPAWN_TEXT = {
+  Fresh: 'You begin with the same start as every other empire, in a star system nobody holds.',
+  Premades: 'You begin with the same start as every other empire, in one of the starts the host set aside (or a free system when they are gone).',
+  Host: 'You begin with the same start as every other empire. The host picks your star system; that can take a minute or two.',
+};
+
+/** The new-empire part of the form, when the game takes new empires: species, pre-made starts, and why not when it does not now. */
+function newEmpireForm(offer) {
+  $('new-empire-fields').hidden = !offer;
+  $('new-closed').hidden = !offer || offer.Allowed;
+  if (!offer) return;
+  $('new-title').textContent = 'Start a new empire';
+  $('new-where').textContent = SPAWN_TEXT[offer.Spawn] || SPAWN_TEXT.Fresh;
+  $('new-closed').textContent = offer.Allowed ? '' : `New empires: ${offer.Reason}`;
+  $('new-species').replaceChildren(...offer.Species.map(s => h('option', { value: s.Id }, s.Name)));
+  $('new-premade-row').hidden = offer.Premades.length === 0;
+  $('new-premade').replaceChildren(h('option', { value: '' }, 'Any'), ...offer.Premades.map(p => h('option', { value: p.SystemId }, p.Name)));
+}
+
 /** Founds a faction. Its token is shown before we play, because losing it loses the faction. */
 async function found(name) {
-  joinStatus('Looking for a free star system…');
+  const offer = lobby?.NewEmpires;
+  joinStatus(offer?.Spawn === 'Host' ? 'Waiting for the host to pick your star system…' : 'Looking for a free star system…');
   const button = $('new-form').querySelector('button');
   button.disabled = true;
   try {
-    const response = await fetch('/api/newcomer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Name: name }) });
+    const body = offer
+      ? { Name: name, Abbreviation: $('new-abbr').value.trim() || null, SpeciesId: $('new-species').value || null,
+          PremadeSystemId: $('new-premade').value || null, PlayerName: $('join-name').value.trim() || null }
+      : { Name: name };
+    const response = await fetch('/api/newcomer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!response.ok) throw new Error('The server did not take the request.');
     const seat = await response.json();
     if (seat.FactionId == null) throw new Error(seat.Refusal);
@@ -103,6 +128,7 @@ async function found(name) {
     $('new-seat').hidden = false;
     $('new-id').textContent = seat.FactionId;
     $('new-token').textContent = seat.Token;
+    $('new-system').textContent = seat.SystemName || '';
     $('new-play').onclick = () => join({ factionId: seat.FactionId, token: seat.Token, name });
   } catch (e) { joinStatus(e.message, true); } finally { button.disabled = false; }
 }

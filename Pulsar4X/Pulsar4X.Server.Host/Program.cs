@@ -32,6 +32,9 @@ public static class Program
         + "       [--no-autosave | --autosave] [--autosave-interval-days N=1 (1-3650)] [--autosave-count N=3 (1-20)] [--autosave-dir <folder>]  rotating autosave at game midnight, <save>.autosave1..N beside the save file (saved with the game; the flags override the game's own setting); --autosave-dir is where it goes when there is no save file\n"
         + "       [--web-port N (0 = OS picks)] serve the browser UI at http://<this machine>:N/ [--web-bind <ip>=127.0.0.1] [--web-local-join: a browser on this machine joins without a token] [--web-newcomers: a visitor may found a faction, as --newcomer does]\n"
         + "       with --admin-file the host console can start, stop and restart the browser UI later, with or without --web-port\n"
+        + "       [--host-only] the host plays no empire: every human faction is a seat for players, and the host runs the game from the host console\n"
+        + "       [--new-empires on|off] players may found a new empire when they join [--new-empire-spawn fresh|premades|host] [--new-empire-premades N=4 (0-16)]\n"
+        + "       [--allow-new-empires-midgame | --no-new-empires-midgame] [--new-empire-host-timeout seconds=120]  (all saved with the game; the flags override the save's own)\n"
         + "       --web-demo: a local try-out in the browser: the three-player Early Start (unless --scenario or --save says otherwise) with --web-port 8080 --web-local-join --web-newcomers, all on 127.0.0.1, tokens kept in memory";
 
     const string DemoScenario = "Pulsar4x.Scenario.EarlyTechMultiplayer3";
@@ -58,6 +61,8 @@ public static class Program
         int[]? slots = null;
         bool requireModHash = false;
         bool? guestPause = null;
+        bool? hostOnly = null, newEmpiresOn = null, newEmpiresMidGame = null;
+        NewEmpireSpawn? newEmpireSpawn = null; int? newEmpirePremades = null, newEmpireHostTimeout = null;
         int? maxPauseMinutes = null;
         HaltTrigger? haltTrigger = null;
         HaltResponse? haltResponse = null;
@@ -139,6 +144,21 @@ public static class Program
                     case "--player-colony": pColony = Next(); break;
                     case "--player-system": pSystem = Next(); break;
                     case "--player-funds": pFunds = int.Parse(Next()); break;
+                    case "--host-only": hostOnly = true; break;
+                    case "--new-empires":
+                    {
+                        var v = Next();
+                        newEmpiresOn = v switch { "on" => true, "off" => false, _ => throw new ArgumentException("--new-empires needs on or off") };
+                        break;
+                    }
+                    case "--new-empire-spawn":
+                        if (!NewEmpirePolicy.TryParseSpawn(Next(), out var spawnMode)) throw new ArgumentException("--new-empire-spawn needs fresh, premades or host");
+                        newEmpireSpawn = spawnMode;
+                        break;
+                    case "--new-empire-premades": newEmpirePremades = int.Parse(Next()); break;
+                    case "--allow-new-empires-midgame": newEmpiresMidGame = true; break;
+                    case "--no-new-empires-midgame": newEmpiresMidGame = false; break;
+                    case "--new-empire-host-timeout": newEmpireHostTimeout = int.Parse(Next()); break;
                     case "-h": case "--help": Console.WriteLine(Usage); return 0;
                     default: throw new ArgumentException($"unknown argument {args[i]}");
                 }
@@ -218,6 +238,29 @@ public static class Program
             SpeciesId = pSpecies, ColonyId = pColony, StartingFunds = pFunds,
         };
         if (server.Newcomers.Validate() is { } newcomerProblem) { Err("newcomers: " + newcomerProblem); return 2; }
+        // Host-only and new empires: saved with the game, the flags override what it was saved with.
+        var empires = game.NewEmpires;
+        empires = empires with
+        {
+            HostOnly = hostOnly ?? empires.HostOnly,
+            Enabled = newEmpiresOn ?? empires.Enabled,
+            AllowMidGame = newEmpiresMidGame ?? empires.AllowMidGame,
+            Spawn = newEmpireSpawn ?? empires.Spawn,
+            Premades = newEmpirePremades ?? (newEmpireSpawn == NewEmpireSpawn.Premades && empires.Premades == 0 ? 4 : empires.Premades),
+            HostTimeoutSeconds = newEmpireHostTimeout ?? empires.HostTimeoutSeconds,
+        };
+        if (server.SetNewEmpirePolicy(empires) is { } empireProblem) { Err("new empires: " + empireProblem); return 2; }
+        // Pre-made starts are set aside when the game begins: a new game only, never a loaded one.
+        if (scenario != null && empires.Spawn == NewEmpireSpawn.Premades && empires.Premades > 0)
+        {
+            int made = Pulsar4X.Factions.NewcomerSpawner.ReservePremades(game, server.Newcomers, empires.Premades);
+            Out($"new empires: set aside {made} pre-made start(s)");
+        }
+        Out(empires.HostOnly ? "host-only: no faction is the host's; the host runs the game from the host console" : $"host faction: {human.Id}");
+        Out("new empires: " + (empires.Enabled
+            ? $"on, spawn {empires.Spawn.ToString().ToLowerInvariant()}" + (empires.Spawn == NewEmpireSpawn.Premades ? $" ({game.PremadeStarts.Count} pre-made left)" : "")
+                + (empires.Spawn == NewEmpireSpawn.Host ? $" (host has {empires.HostTimeoutSeconds}s)" : "") + (empires.AllowMidGame ? ", also mid-game" : ", only before the clock first runs")
+            : "off"));
         foreach (var name in newcomers)
         {
             var (id, refusal) = server.AddNewcomer(name);
@@ -373,6 +416,8 @@ public static class Program
                 };
                 admin.Start();
                 admin.WriteHandoffFile(adminFile, host.Port);
+                var console = admin;
+                server.HostConsoleOnline = () => console.ConsoleConnected;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
             {

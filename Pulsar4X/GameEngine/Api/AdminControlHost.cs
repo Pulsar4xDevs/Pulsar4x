@@ -106,6 +106,9 @@ namespace Pulsar4X.Engine.Api
             File.Move(tmp, full, overwrite: true);
         }
 
+        /// <summary>A host console is connected and signed in now.</summary>
+        public bool ConsoleConnected { get { lock (_lock) return _current != null; } }
+
         public void Dispose()
         {
             _cts.Cancel();
@@ -329,6 +332,11 @@ namespace Pulsar4X.Engine.Api
                             : new AdminNewcomerResult(false, "The faction could not be founded.", null)), TaskScheduler.Default);
                         break;
                     }
+                    case AdminOp.PlaceNewEmpire:
+                        Respond(f.Id, Body<AdminPlaceNewEmpire>(f) is { } place
+                            ? server.AdminPlaceNewEmpire(place.RequestId, place.SystemId) is { } refused ? AdminResult.Fail(refused) : AdminResult.Ok()
+                            : AdminResult.Fail("Malformed request."));
+                        break;
                     case AdminOp.WebStatus:
                         if (_host.WebStatusHandler is { } webStatus) Respond(f.Id, webStatus());
                         else Respond(f.Id, new AdminWebStatus(AdminWebState.Stopped, new AdminWebSettings(0, "", false), null,

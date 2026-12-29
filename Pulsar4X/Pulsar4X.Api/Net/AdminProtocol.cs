@@ -35,6 +35,7 @@ public static class AdminOp
     public const string WebStatus = "admin.webStatus";         // (no body) -> AdminWebStatus (the browser UI and the server's recent log)
     public const string WebControl = "admin.webControl";       // AdminWebControlRequest -> AdminResult (start, stop or restart the browser UI)
     public const string JoinTicket = "admin.joinTicket";       // AdminJoinTicketRequest -> AdminJoinTicketResult (needs the browser UI running)
+    public const string PlaceNewEmpire = "admin.placeNewEmpire"; // AdminPlaceNewEmpire -> AdminResult (a request waiting in AdminStatus.PendingEmpires)
 }
 
 public sealed record AdminHello(string Token, int ProtocolVersion = AdminOp.ProtocolVersion)
@@ -144,7 +145,13 @@ public sealed record AdminStatus(
     SmAccessState SmState,
     SmActionKind? SmAction,
     SmVoteStatus? SmVote,
-    DateTime ServerNowUtc);
+    DateTime ServerNowUtc,
+    NewEmpirePolicy? NewEmpires = null,
+    IReadOnlyList<PendingNewEmpire>? PendingEmpires = null);
+
+/// <summary>Place a player's waiting new empire (<see cref="NewEmpireSpawn.Host"/>) in one of the systems it was offered; with
+/// <paramref name="SystemId"/> null the game chooses, as Fresh.</summary>
+public sealed record AdminPlaceNewEmpire(string RequestId, string? SystemId);
 
 /// <param name="WaitForOutcome">True (default): the reply comes when the request is decided, which can be an hour away
 /// (the empty-server wait) - no timeout applies on the server, and the connection stays usable meanwhile. False: reply at once with

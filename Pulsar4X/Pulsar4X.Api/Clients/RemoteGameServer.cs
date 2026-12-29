@@ -52,6 +52,18 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
         return reply?.Body is { } b ? WireJson.Deserialize<LobbyInfo>(b) : null;
     }
 
+    /// <summary>Founds a new empire (<see cref="WireOp.StartNewEmpire"/>) on a short-lived connection. The answer may take as long as the
+    /// host has to place it: bound it with <paramref name="ct"/>.</summary>
+    public async Task<NewEmpireResult?> StartNewEmpireAsync(NewEmpireRequest request, CancellationToken ct = default)
+    {
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(_host, _port, ct).ConfigureAwait(false);
+        var s = tcp.GetStream();
+        await WireFraming.WriteAsync(s, new WireFrame { Op = WireOp.StartNewEmpire, Id = 1, Body = JsonSerializer.SerializeToElement(request, WireJson.Options) }, ct).ConfigureAwait(false);
+        var reply = await WireFraming.ReadAsync(s, WireFraming.MaxServerFrameBytes, ct).ConfigureAwait(false);
+        return reply?.Body is { } b ? WireJson.Deserialize<NewEmpireResult>(b) : null;
+    }
+
     // ----- connection -----
 
     public ConnectResult Connect(ConnectRequest request)

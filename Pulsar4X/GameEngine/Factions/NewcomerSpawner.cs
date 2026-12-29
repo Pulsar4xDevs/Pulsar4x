@@ -43,9 +43,9 @@ public sealed record NewcomerSettings
     }
 }
 
-/// <summary>A start set aside for a new empire when the game began (<see cref="NewEmpireSpawn.Premades"/>): the star system's id and its
-/// homeworld's entity id. Saved in <see cref="Game.PremadeStarts"/>; taken off the list when an empire starts there.</summary>
-public sealed record PremadeStart(string SystemId, int BodyId);
+/// <summary>A start set aside for a new empire when the game began (<see cref="NewEmpireSpawn.Premades"/>): the star system's id, its
+/// homeworld's entity id and the system's name. Saved in <see cref="Game.PremadeStarts"/>; taken off the list when an empire starts there.</summary>
+public sealed record PremadeStart(string SystemId, int BodyId, string Name);
 
 /// <summary>A newcomer's start, and how many jumps it is from the nearest player (null with nobody else about).</summary>
 public sealed record NewcomerSite(StarSystem System, Entity Body, int? Jumps);
@@ -186,7 +186,7 @@ public static class NewcomerSpawner
             catch (InvalidOperationException) { break; }
             using (game.EnterScope())
                 SystemBodyFactory.MakeHomeworld(game, site.Body, homeworld);
-            game.PremadeStarts.Add(new PremadeStart(site.System.ID, site.Body.Id));
+            game.PremadeStarts.Add(new PremadeStart(site.System.ID, site.Body.Id, site.System.NameDB?.DefaultName ?? site.System.ID));
         }
         return made;
     }

@@ -8,6 +8,9 @@ public static class WireOp
 {
     // client -> server
     public const string ListLobby = "lobby";
+    /// <summary>Before connecting: found a new empire (<see cref="NewEmpireRequest"/> -> <see cref="NewEmpireResult"/>), when the lobby's
+    /// <see cref="LobbyInfo.NewEmpires"/> allows it. The reply may wait while the host places it.</summary>
+    public const string StartNewEmpire = "newEmpire";
     public const string Connect = "connect";
     public const string Subscribe = "subscribe";
     public const string Command = "command";
@@ -68,7 +71,8 @@ public sealed record ShipDesignPreviewBody(IReadOnlyList<ShipComponentCount>? Co
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>
 /// <param name="PlayerName">The connected player's own display name (ConnectRequest.PlayerName, trimmed, at most 32 characters), null when free.</param>
 public sealed record LobbySlot(int FactionId, string Name, bool Claimed, string? PlayerName = null);
-public sealed record LobbyInfo(string GameName, IReadOnlyList<LobbySlot> Slots);
+/// <param name="NewEmpires">Whether a player may found a new empire now, and with what choices. Null from a server without new empires.</param>
+public sealed record LobbyInfo(string GameName, IReadOnlyList<LobbySlot> Slots, NewEmpireOffer? NewEmpires = null);
 
 /// <summary>Length-prefixed frame IO: 4-byte big-endian length, then UTF-8 JSON.</summary>
 public static class WireFraming

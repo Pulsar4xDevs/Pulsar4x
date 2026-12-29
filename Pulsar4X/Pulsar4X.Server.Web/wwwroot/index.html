@@ -34,17 +34,28 @@
       <p id="join-local" class="dim" hidden>You are on the server’s own machine, so you can play any of these without its token.</p>
       <ul id="join-slots"></ul>
     </section>
+    <p id="new-closed" class="dim" hidden></p>
     <form id="new-form" hidden>
-      <h2>Start a new faction</h2>
-      <p class="dim">You begin with a colony in a star system nobody holds.</p>
+      <h2 id="new-title">Start a new faction</h2>
+      <p id="new-where" class="dim">You begin with a colony in a star system nobody holds.</p>
       <label for="new-name">Faction name</label>
       <input id="new-name" maxlength="32" autocomplete="off">
+      <div id="new-empire-fields" hidden>
+        <label for="new-abbr">Abbreviation</label>
+        <input id="new-abbr" maxlength="6" autocomplete="off" placeholder="from the name">
+        <label for="new-species">Species</label>
+        <select id="new-species"></select>
+        <div id="new-premade-row" hidden>
+          <label for="new-premade">Start in</label>
+          <select id="new-premade"></select>
+        </div>
+      </div>
       <button class="primary" type="submit">Found it</button>
     </form>
     <section id="new-seat" hidden>
       <h2>Your faction is ready</h2>
       <p>Keep these. They are the only way back to your faction, and are shown only now.</p>
-      <dl class="facts"><dt>Faction ID</dt><dd id="new-id"></dd><dt>Token</dt><dd id="new-token"></dd></dl>
+      <dl class="facts"><dt>Faction ID</dt><dd id="new-id"></dd><dt>Token</dt><dd id="new-token"></dd><dt>Star system</dt><dd id="new-system"></dd></dl>
       <button id="new-play" class="primary">Play</button>
     </section>
     <form id="join-form">

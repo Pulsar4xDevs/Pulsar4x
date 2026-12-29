@@ -50,6 +50,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 #join-slots li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 #join form { display: grid; gap: 6px; }
 #join form label { margin-top: 6px; color: var(--dim); }
+#new-empire-fields, #new-premade-row { display: grid; gap: 6px; }
+#new-empire-fields[hidden], #new-premade-row[hidden] { display: none; }
 #new-token { font-family: ui-monospace, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; user-select: all; }
 #join form button { margin-top: 12px; justify-self: start; padding: 6px 22px; }
 

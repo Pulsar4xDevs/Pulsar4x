@@ -81,6 +81,8 @@ public sealed class AdminChannelClient : IDisposable
     public async Task<AdminNewcomerResult?> AddNewcomerAsync(string name)
         => (await CallAsync<AdminNewcomerResult>(AdminOp.AddNewcomer, new AdminNewcomerRequest(name), SaveTimeout).ConfigureAwait(false)).Value;
 
+    public Task<AdminResult?> PlaceNewEmpireAsync(string requestId, string? systemId) => ResultAsync(AdminOp.PlaceNewEmpire, new AdminPlaceNewEmpire(requestId, systemId));
+
     public Task<AdminWebStatus?> GetWebStatusAsync() => RequestAsync<AdminWebStatus>(AdminOp.WebStatus, null);
 
     /// <summary>Starting the browser UI binds a port and may wait for its old connections to close: allow it longer than a status read.</summary>

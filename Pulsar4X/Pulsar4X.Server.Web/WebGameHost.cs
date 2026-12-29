@@ -19,16 +19,18 @@ using Pulsar4X.Engine.Api;
 namespace Pulsar4X.Server.Web;
 
 /// <summary>What the browser's join screen shows. <paramref name="LocalJoin"/>: this visitor may join without typing a token.
-/// <paramref name="Newcomers"/>: anyone may found a faction.</summary>
-public sealed record WebLobby(string GameName, IReadOnlyList<LobbySlot> Slots, bool LocalJoin, bool Newcomers = false);
+/// <paramref name="Newcomers"/>: anyone may found a faction. <paramref name="NewEmpires"/>: the game's own rules for that (species, pre-made
+/// starts, whether it is allowed now), when the game takes new empires.</summary>
+public sealed record WebLobby(string GameName, IReadOnlyList<LobbySlot> Slots, bool LocalJoin, bool Newcomers = false, NewEmpireOffer? NewEmpires = null);
 
 /// <summary>Ask for a ticket to join as this faction from the server's own machine.</summary>
 public sealed record LocalJoinRequest(int FactionId);
 public sealed record LocalJoinTicket(string Ticket);
 
-/// <summary>Found a faction of one's own. The answer is the only time its token is sent; a refusal says why instead.</summary>
-public sealed record NewcomerRequest(string Name);
-public sealed record NewcomerSeat(int? FactionId, string? Token, string? Refusal);
+/// <summary>Found a faction of one's own. The answer is the only time its token is sent; a refusal says why instead. The abbreviation,
+/// species and pre-made start count only in a game that takes new empires (<see cref="NewEmpirePolicy"/>).</summary>
+public sealed record NewcomerRequest(string Name, string? Abbreviation = null, string? SpeciesId = null, string? PremadeSystemId = null, string? PlayerName = null);
+public sealed record NewcomerSeat(int? FactionId, string? Token, string? Refusal, string? SystemName = null);
 
 /// <summary>An open browser connection: the faction and name its connect asked for (null before it asked), and when it opened.</summary>
 public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, DateTime ConnectedUtc);
@@ -40,7 +42,8 @@ public sealed record WebBrowserConnection(int? FactionId, string? PlayerName, Da
 /// <item><c>GET /</c> and its assets: the UI, built into this assembly.</item>
 /// <item><c>GET /api/lobby</c>: the claimable slots, as the TCP lobby gives them.</item>
 /// <item><c>POST /api/local-join</c>: a one-time join ticket, only with <c>localJoin</c> on and only from this machine.</item>
-/// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, only with <c>newcomers</c> on.</item>
+/// <item><c>POST /api/newcomer</c>: a faction and its token for a new player, with <c>newcomers</c> on or when the game takes new empires
+/// (then by its <see cref="NewEmpirePolicy"/>: species, spawn mode, mid-game).</item>
 /// <item><c>GET /api/codex</c>: the read-only codex of mod data and rules (<see cref="CodexView"/>).</item>
 /// <item><c>GET /api/mp/players</c>, <c>GET</c>/<c>POST /api/mp/chat</c>: the multiplayer HUD (<see cref="MultiplayerChatHub"/>).</item>
 /// <item><c>/api/admin/...</c>: the Host / Admin drawer (<see cref="AdminAndSaveView"/>).</item>
@@ -164,13 +167,14 @@ public sealed class WebGameHost : IDisposable
             case "/ws": await ServeSocket(http).ConfigureAwait(false); return;
             case "/api/lobby" when HttpMethods.IsGet(http.Request.Method):
                 var lobby = _host.GetLobby();
-                await Json(http, new WebLobby(lobby.GameName, lobby.Slots, MayJoinLocally(http.Request), _newcomers)).ConfigureAwait(false);
+                var empires = _server.NewEmpirePolicy.Enabled ? lobby.NewEmpires : null;
+                await Json(http, new WebLobby(lobby.GameName, lobby.Slots, MayJoinLocally(http.Request), empires?.Allowed ?? _newcomers, empires)).ConfigureAwait(false);
                 return;
             case "/api/local-join" when HttpMethods.IsPost(http.Request.Method): await LocalJoin(http).ConfigureAwait(false); return;
             case "/api/mp/players" or "/api/mp/chat": await MultiplayerHttp.Handle(http, _chat, IsOwnOrigin(http.Request)).ConfigureAwait(false); return;
             // The Host / Admin drawer (AdminAndSaveView.cs): the host's browser only may act; anyone may read the status.
             case not null when path.StartsWith("/api/admin/", StringComparison.Ordinal): await _admin.Handle(http, IsOwnOrigin(http.Request)).ConfigureAwait(false); return;
-            case "/api/newcomer" when _newcomers && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
+            case "/api/newcomer" when (_newcomers || _server.NewEmpirePolicy.Enabled) && HttpMethods.IsPost(http.Request.Method): await TakeInNewcomer(http).ConfigureAwait(false); return;
             // Quick fleet orders (CombatAndStandingOrdersView): no game state is read, the commands go back over the player's socket.
             case "/api/quick-orders" when HttpMethods.IsGet(http.Request.Method): await Json(http, CombatAndStandingOrdersView.Templates).ConfigureAwait(false); return;
             case "/api/quick-orders/plan" when HttpMethods.IsPost(http.Request.Method): await PlanQuickOrder(http).ConfigureAwait(false); return;
@@ -297,7 +301,14 @@ public sealed class WebGameHost : IDisposable
             return;
         }
         NewcomerSeat seat;
-        lock (_newcomerLock)
+        if (_server.NewEmpirePolicy.Enabled)
+        {
+            // The game's own rules (NetworkGameHost spaces them out). The host may be placing it: this can wait that long.
+            var r = await _host.StartNewEmpireAsync(new NewEmpireRequest(request.Name ?? "", request.Abbreviation, request.SpeciesId,
+                request.PremadeSystemId, request.PlayerName)).ConfigureAwait(false);
+            seat = new NewcomerSeat(r.FactionId, r.Token, r.Refusal, r.SystemName);
+        }
+        else lock (_newcomerLock)
         {
             if (DateTime.UtcNow < _nextNewcomer) seat = new NewcomerSeat(null, null, "Someone has only just arrived. Try again in a few seconds.");
             else

@@ -98,7 +98,7 @@ namespace Pulsar4X.Engine.Api
             return new AdminStatus(lobby?.GameName ?? _game.Name ?? "Pulsar4X", _game.TimePulse.GameGlobalDateTime, _game.TimePulse.IsRunning,
                 _game.TimePolicy, _game.SmConsentPolicy, slots, ConnectedHumanFactions().Count,
                 pause.PausedBy.Count > 0 || pause.Slowed || pause.Chunk != null ? pause : null,
-                state, action, vote, Clock.GetUtcNow().UtcDateTime);
+                state, action, vote, Clock.GetUtcNow().UtcDateTime, _game.NewEmpires, PendingNewEmpires);
         }
 
         /// <summary>Admin-channel push feed: SM votes (CanVote false), SM log lines, and policy changes. Dispose to stop.</summary>

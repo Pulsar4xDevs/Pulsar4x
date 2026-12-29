@@ -72,11 +72,11 @@ namespace Pulsar4X.Engine.Api
             var data = _game.StartingGameData;
             var species = data.Species.Values.Where(s => s.Playable).OrderBy(s => s.UniqueID == StartSpecies() ? 0 : 1).ThenBy(s => s.Name)
                 .Select(s => new NewEmpireSpecies(s.UniqueID, s.Name)).ToList();
-            var premades = new List<NewEmpireStartChoice>();
-            if (policy.Spawn == NewEmpireSpawn.Premades)
-                foreach (var start in _game.PremadeStarts.ToList())
-                    if (_game.Systems.FirstOrDefault(s => s.ID == start.SystemId) is { } system)
-                        premades.Add(new NewEmpireStartChoice(start.SystemId, system.NameDB?.DefaultName ?? start.SystemId));
+            List<NewEmpireStartChoice> premades;
+            lock (_empireLock)
+                premades = policy.Spawn == NewEmpireSpawn.Premades
+                    ? _game.PremadeStarts.Select(p => new NewEmpireStartChoice(p.SystemId, p.Name)).ToList()
+                    : new List<NewEmpireStartChoice>();
             var refusal = NewEmpireRefusal();
             return new NewEmpireOffer(refusal == null, refusal, policy.Spawn, species, premades, policy.HostOnly);
         }
@@ -175,7 +175,7 @@ namespace Pulsar4X.Engine.Api
             while (starts.Count > 0)
             {
                 var start = systemId != null ? starts.FirstOrDefault(s => s.SystemId == systemId) ?? starts[0] : starts[0];
-                starts.Remove(start);
+                lock (_empireLock) starts.Remove(start);
                 var system = _game.Systems.FirstOrDefault(s => s.ID == start.SystemId);
                 if (system == null || IsTaken(system) || !system.TryGetEntityById(start.BodyId, out var body)) continue;
                 return (system, body);
