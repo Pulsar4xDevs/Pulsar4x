@@ -32,6 +32,18 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 8. `ClashTests.C1` and C2 go by 1000 seeds instead of 200: C2 fails on seeds 1 to 200 and passes on 800 others, with as much room as before the rule.
 9. Not covered: the cover of the shooter, fights inside, and fire at and from aircraft.
 
+### Raise an army starts with nothing picked, and has Hide stock (built, not played)
+
+2026-12-30, branch `feat/raise-army-ui`. In `GroundForcesWindow.Raise`. Checked by `GroundDesignListTests.TheRaiseForm_StartsWithNothing_AndHidesTheStock`. Defaults chosen:
+
+1. Every group and formation starts at 0. The form says that nothing is picked yet, in place of the price, and the button does nothing until something is.
+2. After an army was raised, or groups were added to one, all counts are 0 again. They also are in another game or after a load. Otherwise they stay while the program runs. *Raise an army with it* in the builder still brings that one along.
+3. *Hide stock* is the same switch as in the designers: ticked in one place it is ticked in all, until the program is closed. What is picked stays in the list and in the price; set back to 0 it leaves the list.
+4. With nothing of one's own the lists are empty, and say to untick it.
+5. Two other pickers took the first in their list: the army to join under *Reinforce*, and the aircraft of a new air group. Both now wait for a choice. An army on its way to join another still shows which.
+6. Pickers of a place, a ship, a fleet or a flotilla still show the first one, and the air group form has no *Hide stock*.
+7. The computer factions do not use the form, so nothing changes for them.
+
 ### Aim at people by distance, and gunner's and commander's optics for vehicles (built, not played)
 
 2026-12-30, branch `feat/aim-optics`. Shooters were 5 m wrong about where a person is at every distance, and vehicle guns had no optics that help to aim. [Aim and sights](design/ground-combat-clash.md#aim-and-sights) has the rules and what was measured. Checked by `GroundAimTests`. Defaults chosen:
@@ -70,6 +82,13 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 7. The ground AI first looks after two weeks. It raises 200 riflemen on day 15, sends them on foot on day 18, and they storm an unguarded base on about day 49 and take it. A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
+
+2026-12-30, branch `feat/rival-training`: a ground training facility was asked for on both sides. Both had it from the first version, one *Ground Training Base* each: yours from Early Tech, the rival's from its own list. Checked by `BothTrainNewSoldiers_AndTheNeighbourRaisesASecondArmyFromThem`. Defaults chosen:
+
+1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
+2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
+3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
+4. The AI needed no change. It puts its first 200 in a garrison on day 15, trains 200 more and raises them as a *Strike Force* on day 51, then trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
 
 Seen, not changed: riflemen without troop carriers (those need Heavy Ordnance) take no food trucks, and arrive at the lowest morale after a month on foot. The rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 
@@ -613,6 +632,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### A Ground Training Base trains without power or staff
+
+2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
 
 ### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
 

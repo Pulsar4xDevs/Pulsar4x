@@ -252,6 +252,53 @@ public class GroundDesignListTests
         Assert.That(forces.Formations.Where(f => GroundDesignUi.Shown(f, forces)), Is.Empty);
     }
 
+    /// <summary>With the mouse: nothing is picked at first, what is picked stays when the stock is hidden, and after it was raised nothing is picked again.</summary>
+    [Test]
+    public void TheRaiseForm_StartsWithNothing_AndHidesTheStock()
+    {
+        using var player = Start(WarpTech);
+        using var screen = new HeadlessClient(player.Game, player.Id, height: 2400);
+        FunctionBar.GetInstance().SetActive();
+        var window = GroundForcesWindow.GetInstance();
+        T Field<T>(string name) => (T)typeof(GroundForcesWindow).GetField(name, HeadlessClient.Any)!.GetValue(window)!;
+        (string, int)[] Picked() => Field<Dictionary<string, int>>("_groups").Concat(Field<Dictionary<string, int>>("_formations")).Where(p => p.Value > 0).Select(p => (p.Key, p.Value)).ToArray();
+        string[] Listed() => screen.Items.Keys.Where(k => k.StartsWith("raise-") && k != "raise-army").Select(k => k["raise-".Length..]).ToArray();
+        int Armies() => player.Forces.Armies.Count;
+        void Look()
+        {
+            GroundForcesSource.Refresh();
+            window.Open(GroundForcesWindow.View.Raise);
+            screen.Frame(4);
+        }
+        Look();
+        Assert.That(Picked(), Is.Empty);
+        Assert.That(Listed(), Does.Contain("rifle-section"));
+        int before = Armies();
+        screen.Click("raise-army");
+        Assert.That(Armies(), Is.EqualTo(before), "there is nothing to raise");
+
+        // Without anything of one's own the list is empty, but for what is picked.
+        screen.Click("hide-stock-raise");
+        Assert.That((GroundDesignUi.HideStock, Listed().Length), Is.EqualTo((true, 0)));
+        screen.Click("hide-stock-raise");
+        screen.Click("raise-rifle-section");
+        screen.Click("raise-rifle-section");
+        screen.Click("hide-stock-raise");
+        Assert.That(Listed(), Is.EqualTo(new[] { "rifle-section" }));
+        Assert.That(Picked(), Is.EqualTo(new[] { ("rifle-section", 2) }));
+
+        var (_, trooper, group) = Make(player);
+        Look();
+        Assert.That(Listed(), Is.EquivalentTo(new[] { "rifle-section", trooper, group }));
+        screen.Click("raise-" + group);
+        screen.Click("raise-army");
+        Assert.That(player.Forces.Armies.Last().Groups.Select(g => (g.Name, g.Count)), Is.EquivalentTo(new[] { (player.Forces.GroupDesigns.Single(g => g.Id == "rifle-section").Name, 2), ("Own group", 1) }));
+        Look();
+        Assert.That((Picked().Length, GroundDesignUi.HideStock), Is.EqualTo((0, true)));
+        Assert.That(Listed(), Is.EquivalentTo(new[] { trooper, group }));
+        window.SetActive(false);
+    }
+
     /// <summary>The question names what goes on, the profile, and the saved designs that a new game cannot make without it.</summary>
     [Test]
     public void TheDeleteQuestion_SaysThatItLeavesTheProfile()

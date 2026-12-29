@@ -6,6 +6,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
@@ -143,5 +144,45 @@ public class HostileNeighbourStartTests
         Assert.That(home.FactionOwnerID, Is.EqualTo(player.Id));
         Assert.That(ArmiesOf(system, rival), Is.Not.Empty);
         Assert.That(ArmiesOf(system, rival).Any(a => a.Need<ArmyDB>().Marching), Is.False);
+    }
+
+    /// <summary>Each side has one Ground Training Base with power and staff. It trains new people once the first 200 soldiers are in an army, and the neighbour raises more from them.</summary>
+    [Test]
+    public void BothTrainNewSoldiers_AndTheNeighbourRaisesASecondArmyFromThem()
+    {
+        var (game, system, player, home, rival, camp) = Start(NewGameRequests.DefaultMasterSeed);
+        const string trainingBase = "default-design-ground-training-base";
+        foreach (var colony in new[] { home, camp })
+        {
+            Assert.That(colony.Need<ComponentInstancesDB>().GetComponentsBySpecificDesign(trainingBase).Count(c => c.IsEnabled), Is.EqualTo(1), colony.GetDefaultName());
+            Assert.That(GroundTraining.HousingCapacity(colony), Is.EqualTo(200), colony.GetDefaultName());
+        }
+        var guard = new Dictionary<string, int> { ["rifle-section"] = 20 };
+        var cost = ArmyRaising.CostOf(guard, game.StartingGameData);
+        ArmyRaising.Pay(home, cost);
+        GroundArmies.Raise(home, "Home Guard", guard, ArmyPosture.Defend, cost.MusterTime(game.GroundCombat.Rules.Raising!));
+        Assert.That(GroundTraining.TrainedSoldiers(home), Is.Zero);
+
+        int trainees = 0, refilled = 0, secondArmy = 0;
+        double leastPower = 1, leastStaff = 1;
+        Run(game, 75, day =>
+        {
+            foreach (var colony in new[] { home, camp })
+            {
+                leastPower = Math.Min(leastPower, ColonyPowerProcessor.Satisfaction(colony, PowerTier.Control));
+                leastStaff = Math.Min(leastStaff, Workforce.Share(colony, StaffTier.Control));
+            }
+            trainees = Math.Max(trainees, GroundTraining.InTraining(camp));
+            if (refilled == 0 && GroundTraining.TrainedSoldiers(home) == 200) refilled = day;
+            if (secondArmy == 0 && ArmiesOf(system, rival).Count > 1) secondArmy = day;
+            if (day % 5 == 0)
+                TestContext.Out.WriteLine($"day {day}: home {GroundTraining.TrainedSoldiers(home)} trained, {GroundTraining.InTraining(home)} in training; camp {GroundTraining.TrainedSoldiers(camp)}, {GroundTraining.InTraining(camp)}; its armies: {string.Join(", ", ArmiesOf(system, rival).Select(a => $"{a.GetDefaultName()} {a.Need<ArmyDB>().Groups.Count} groups, marching {a.Need<ArmyDB>().Marching}"))}");
+        });
+        TestContext.Out.WriteLine($"refilled on day {refilled}, second army on day {secondArmy}, most trainees {trainees}, least power {leastPower:P0}, least staff {leastStaff:P0}, its funds {rival.Need<FactionInfoDB>().Money.GetCurrentFunds():N0}");
+
+        Assert.That((leastPower, leastStaff), Is.EqualTo((1.0, 1.0)), "power and staff for the bases of both, every day");
+        Assert.That(refilled, Is.InRange(30, 35), "a course takes a month");
+        Assert.That(trainees, Is.EqualTo(200), "the neighbour trains too");
+        Assert.That(secondArmy, Is.GreaterThan(15), "and uses whom it trained");
     }
 }
