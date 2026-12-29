@@ -760,6 +760,8 @@ namespace Pulsar4X.Blueprints
         public double VehicleSpeedMs { get; set; }
         /// <summary>A vehicle without an engine, pushed by its crew.</summary>
         public double PushedSpeedMs { get; set; }
+        /// <summary>How much faster vehicles go when they do not advance on the enemy. Data from before there was this: no faster.</summary>
+        public GroundHasteRulesBlueprint Haste { get; set; } = new();
         /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
@@ -875,6 +877,40 @@ namespace Pulsar4X.Blueprints
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How many times <see cref="GroundClashRulesBlueprint.VehicleSpeedMs"/> vehicles with an engine do on land when they are not advancing on the enemy. Soldiers, guns
+    /// that are pushed, and whatever is on water keep their speed.
+    /// </summary>
+    public class GroundHasteRulesBlueprint
+    {
+        /// <summary>Withdrawing and running away.</summary>
+        public double WithdrawPace { get; set; } = 1;
+        /// <summary>Going round the flank, and artillery that changes its place, while no enemy has spotted them.</summary>
+        public double FlankPace { get; set; } = 1;
+        /// <summary>Trucks that follow the line or fall back, and vehicles on the way to them and back.</summary>
+        public double SupplyPace { get; set; } = 1;
+        /// <summary>
+        /// So near to an enemy it knows of or sees, a group goes on at the slow pace for the rest of the beat. For one that withdraws or is after supplies only enemies ahead of it count.
+        /// </summary>
+        public double WaryWithinM { get; set; }
+        /// <summary>What the power of the engine makes of these speeds.</summary>
+        public GroundPowerPaceBlueprint Power { get; set; } = new();
+    }
+
+    /// <summary>
+    /// What the power of a vehicle for its weight makes of a speed (<see cref="Pulsar4X.GroundCombat.GroundGoing.PowerShare"/>). Power is counted against what full speed in an advance takes,
+    /// about 10 kW a tonne: with half of that a vehicle has half the speed, and what it has beyond that counts for less and less.
+    /// </summary>
+    public class GroundPowerPaceBlueprint
+    {
+        /// <summary>The power at which the speed is just what the rules say.</summary>
+        public double Usual { get; set; } = 1;
+        /// <summary>Beyond 1, the speed grows with the power to this power. 0: not at all.</summary>
+        public double Returns { get; set; }
+        /// <summary>The most that power makes of a speed, against that of a vehicle with a power of 1.</summary>
+        public double Most { get; set; } = 1;
     }
 
     /// <summary>How fast one kind of mobility is over the ground, on 1 for its full speed.</summary>
@@ -1214,6 +1250,8 @@ namespace Pulsar4X.Blueprints
         /// holds the whole army to the pace on foot. 0: there is no such march.
         /// </summary>
         public double MountedMarchKmPerDay { get; set; }
+        /// <summary>What power for its weight makes of that for each vehicle on land; the slowest sets the pace. Null, as in data from before there was this: nothing.</summary>
+        public GroundPowerPaceBlueprint? MarchPower { get; set; }
         /// <summary>What a vehicle burns for a km on the map, against a km across country in a fight. 0: marches take no fuel.</summary>
         public double MarchFuelShare { get; set; } = 1;
         /// <summary>An army so near to a colony of its faction eats from its stock, and is filled up with fuel and supplies there.</summary>

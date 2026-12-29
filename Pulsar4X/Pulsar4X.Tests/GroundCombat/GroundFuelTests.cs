@@ -431,7 +431,7 @@ public class GroundFuelTests
         var army = Out(world, ("tank-squad", 1));
         Fill(army, ClashRunner.Fuel, 900);
         Assert.That(GroundArmies.March(army, new RoutePoint(-3, 25)), Is.True);
-        Assert.That(Army(army).KmPerDay, Is.EqualTo(rules.MountedMarchKmPerDay));
+        Assert.That(Army(army).KmPerDay, Is.EqualTo(GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank")));
         world.Run(TimeSpan.FromHours(20));
         Assert.That((Army(army).Marching, Has(army, ClashRunner.Fuel), Army(army).KmPerDay), Is.EqualTo((true, 0, rules.MarchKmPerDay)), "after 100 km");
         Assert.That(Army(army).Fastest(rules), Is.LessThanOrEqualTo(rules.MarchKmPerDay + 1e-9));
@@ -444,7 +444,7 @@ public class GroundFuelTests
         world.Run(TimeSpan.FromDays(1.1));
         Assert.That(Has(army, ClashRunner.Fuel), Is.GreaterThan(1000));
         Assert.That(Has(army, ClashRunner.CargoFuel), Is.LessThan(4000));
-        Assert.That(!Army(army).Marching || Army(army).KmPerDay == rules.MountedMarchKmPerDay, Is.True, "and it drives again");
+        Assert.That(!Army(army).Marching || Army(army).KmPerDay > rules.MarchKmPerDay, Is.True, "and it drives again");
     }
 
     [Test]

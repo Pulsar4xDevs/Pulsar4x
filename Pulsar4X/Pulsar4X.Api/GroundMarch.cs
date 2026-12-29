@@ -21,6 +21,8 @@ public readonly record struct GroundMarchGroup(int Id, int OnFoot, int Seats, in
     public double ExtraPace { get; init; }
     /// <summary>Its vehicles have run out of fuel: nobody rides in them, and they go no faster than those on foot.</summary>
     public bool Dry { get; init; }
+    /// <summary>The pace on the map of its slowest vehicle with an engine, against the usual one, by its power for its weight. 0 when it has none that counts: guns go as fast as what tows them, and vessels keep up with anybody.</summary>
+    public double DriveShare { get; init; }
     /// <summary>The seats for all its soldiers: in a transport, or in its own vehicles when it has some.</summary>
     public int SeatsNeeded => OnFoot + SoldiersAmongVehicles + ExtraSeats;
     /// <summary>It has soldiers and vehicles together, and rides by itself: its vehicles have seats for all its soldiers, and tow all in it without an engine.</summary>
@@ -81,17 +83,22 @@ public static class GroundMarch
         return tow >= 0;
     }
 
-    /// <summary>How fast an army marches: it keeps together, so all ride or all go at the pace of those who walk.</summary>
+    /// <summary>The pace of the slowest vehicle of an army, which is never slower than soldiers on foot.</summary>
+    public static double DriveKmPerDay(IEnumerable<GroundMarchGroup> groups, double marchKmPerDay, double mountedMarchKmPerDay)
+        => Math.Max(marchKmPerDay, mountedMarchKmPerDay * groups.Where(g => g.DriveShare > 0).Select(g => g.DriveShare).DefaultIfEmpty(1).Min());
+
+    /// <summary>How fast an army marches: it keeps together, so all ride at the pace of the slowest vehicle, or all go at the pace of those who walk.</summary>
     public static double KmPerDay(IReadOnlyCollection<GroundMarchGroup> groups, double marchKmPerDay, double mountedMarchKmPerDay)
     {
         if (mountedMarchKmPerDay > 0 && AllRide(groups))
-            return mountedMarchKmPerDay;
+            return DriveKmPerDay(groups, marchKmPerDay, mountedMarchKmPerDay);
         var riding = Pairs(groups);
         var walks = groups.Where(g => g.OnFoot > 0 && !riding.ContainsKey(g.Id) || g.SoldiersAmongVehicles > 0 && !g.RidesItself).Select(g => g.ExtraPace).ToList();
         // Guns that nobody tows and vehicles without fuel are dragged at the pace of soldiers.
         if (walks.Count == 0 || groups.Any(g => g.Dry) || groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
             walks.Add(0);
-        return marchKmPerDay * (1 + walks.Min());
+        double walk = marchKmPerDay * (1 + walks.Min());
+        return mountedMarchKmPerDay > 0 ? Math.Min(walk, DriveKmPerDay(groups, marchKmPerDay, mountedMarchKmPerDay)) : walk;
     }
 
     /// <summary>
@@ -119,6 +126,7 @@ public static class GroundMarch
         {
             ExtraSeats = members.Where(m => m.Design!.Species != "").Sum(m => m.Value * (Math.Max(1, m.Design!.SeatsTaken) - 1)),
             ExtraPace = members.Where(m => m.Design!.Species != "").Select(m => m.Design!.MarchShare).DefaultIfEmpty(1).Min() - 1,
+            DriveShare = members.Select(m => m.Design!.DriveShare).Where(s => s > 0).DefaultIfEmpty(0).Min(),
         };
     }
 

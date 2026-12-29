@@ -22,6 +22,7 @@ public class GroundMapMobilityTests
     static readonly ClashTestField Field = new(coarse: true);
     static readonly GroundBattleRulesBlueprint Battle = Field.Data.GroundCombatRules[CoreIds.GroundCombatRules].Battle!;
     static readonly List<RoutePoint> East = new() { new(0, 0), new(0, 4) };
+    static readonly double Trucks = GroundHasteTests.KmPerDay(Field.Data, "supply-truck"), Tanks = GroundHasteTests.KmPerDay(Field.Data, "tank");
     static readonly double EastKm = LandRoutes.LengthKm(East, EarthM);
 
     byte[] _start = Array.Empty<byte>();
@@ -53,8 +54,8 @@ public class GroundMapMobilityTests
     public void FeetWheelsAndTracks_TakeTheirOwnTime(SurfaceKind ground, double climb, double feet, double wheels, double tracks)
     {
         Assert.That(Pace(ground, climb, "rifle-section"), Is.EqualTo(Battle.MarchKmPerDay * feet).Within(0.01).Percent);
-        Assert.That(Pace(ground, climb, "supply-column"), Is.EqualTo(Battle.MountedMarchKmPerDay * wheels).Within(0.01).Percent);
-        Assert.That(Pace(ground, climb, "tank-squad"), Is.EqualTo(Battle.MountedMarchKmPerDay * tracks).Within(0.01).Percent);
+        Assert.That(Pace(ground, climb, "supply-column"), Is.EqualTo(Trucks * wheels).Within(0.01).Percent);
+        Assert.That(Pace(ground, climb, "tank-squad"), Is.EqualTo(Tanks * tracks).Within(0.01).Percent);
     }
 
     [Test]
@@ -64,10 +65,10 @@ public class GroundMapMobilityTests
         SurfaceSample Halves(RoutePoint p) => new(0, p.LongitudeDeg < 2 ? SurfaceKind.Lowland : SurfaceKind.Sand, 0, 0, 0);
         double half = EastKm / 2;
         var mixed = March(East, Halves, "tank-squad", "supply-column")!;
-        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / 600).Within(1e-9));
-        Assert.That(mixed.Days, Is.EqualTo(half / 600 + half / 270).Within(1e-9), "on sand the trucks hold the tanks back");
-        Assert.That(mixed.KmAfter(half / 600 + 0.1), Is.EqualTo(half + 27).Within(1e-6));
-        Assert.That(March(East, Halves, "tank-squad")!.Days, Is.EqualTo(half / 600 + half / 510).Within(1e-9));
+        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / Trucks).Within(1e-9));
+        Assert.That(mixed.Days, Is.EqualTo(half / Trucks + half / (0.45 * Trucks)).Within(1e-9), "on sand the trucks hold the tanks back");
+        Assert.That(mixed.KmAfter(half / Trucks + 0.1), Is.EqualTo(half + 0.045 * Trucks).Within(1e-6));
+        Assert.That(March(East, Halves, "tank-squad")!.Days, Is.EqualTo(half / Tanks + half / (0.85 * Tanks)).Within(1e-9));
 
         // Those on foot are slower than the trucks, also in sand.
         Assert.That(Pace(SurfaceKind.Sand, 0, "rifle-section", "rifle-section", "supply-column"), Is.EqualTo(35 * 0.8).Within(0.01));
@@ -77,9 +78,9 @@ public class GroundMapMobilityTests
     public void WhoRidesOrIsTowed_GoesOnWhatCarriesThem()
     {
         List<MarchMover> Movers(params string[] designs) => GroundTransports.MoversOf(Groups(designs), Field.Data, Battle).Select(m => m with { Pressure = 1 }).ToList();
-        MarchMover feet = new(GroundMobility.Feet, 35), wheels = new(GroundMobility.Wheels, 600), tracks = new(GroundMobility.Tracks, 600);
-        Assert.That(Movers("rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { tracks }), "both sections ride");
-        Assert.That(Movers("rifle-section", "rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { feet, tracks }), "one of them walks");
+        MarchMover feet = new(GroundMobility.Feet, 35), tracks = new(GroundMobility.Tracks, Tanks), wheels = new(GroundMobility.Wheels, Tanks), carriers = new(GroundMobility.Tracks, GroundHasteTests.KmPerDay(Field.Data, "troop-carrier"));
+        Assert.That(Movers("rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { carriers }), "both sections ride");
+        Assert.That(Movers("rifle-section", "rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { feet, carriers }), "one of them walks");
         Assert.That(Movers("anti-tank-gun-team"), Is.EquivalentTo(new[] { feet }), "dragged by its crew");
         Assert.That(Movers("anti-tank-gun-team", "tank-squad"), Is.EquivalentTo(new[] { wheels, tracks }), "on its own wheels behind a tank");
         Assert.That(GroundTransports.MoversOf(Groups("troop-carrier-squad"), Field.Data, Battle).Single().Pressure, Is.LessThan(GroundTransports.MoversOf(Groups("tank-squad"), Field.Data, Battle).Single().Pressure), "a light vehicle sinks in less");
@@ -105,7 +106,7 @@ public class GroundMapMobilityTests
     public void AFordOrAShore_StopsNobody_AndTheSeaBedIsNoHill()
     {
         var narrows = March(East, p => p.LongitudeDeg is > 1 and < 1.5 ? new SurfaceSample(-3000, SurfaceKind.Ocean, 3000, 0, 0) : new SurfaceSample(0, SurfaceKind.Lowland, 0, 0, 0), "tank-squad")!;
-        Assert.That(narrows.Days, Is.EqualTo(EastKm / 600).Within(1e-9));
+        Assert.That(narrows.Days, Is.EqualTo(EastKm / Tanks).Within(1e-9));
     }
 
     [Test]

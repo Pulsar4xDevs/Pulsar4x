@@ -179,8 +179,9 @@ Besides `FuelKgPerKm`, which the stock engines have, an engine of any `GroundCom
 engines, which drive anything anywhere as they did.
 
 - `HaulsKg`: the weight of vehicle, itself included, that it drives at full speed. A heavier vehicle is slower by as much, but never slower than one
-  that is pushed (`ClashRunner.SpeedOf`). More power than that does nothing: in contact vehicles go as fast as the fight allows
-  (`Clash.VehicleSpeedMs`), not as fast as they could. The templates give 100 kg for each kW (`KwPerTonne`, 10). Several engines in one vehicle add up.
+  that is pushed (`ClashRunner.SpeedOf`). More power than that does nothing for an advance, where vehicles go as fast as the fight allows
+  (`Clash.VehicleSpeedMs`), not as fast as they could. It does make them faster [away from the enemy](ground-combat-clash.md#faster-away-from-the-enemy) and
+  [on the map](ground-combat-battle.md#armies), each further kW by less. The templates give 100 kg for each kW (`KwPerTonne`, 10). Several engines in one vehicle add up.
 - `NeedsOxygenKPa`: the partial pressure of oxygen it needs. A group with such an engine stands still in a fight where there is less, and its
   trucks fetch nothing in the night. Combustion engines and turbines need 8 kPa (Earth has 21, and 11 at 5000 m), a fuel cell 4. The air is that
   of the body (`GroundBattle.OxygenKPa`). A battle that was saved before it was kept has enough for all.

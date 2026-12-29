@@ -14,7 +14,16 @@ namespace Pulsar4X.Tests.GroundCombat;
 [TestFixture]
 public class GroundMobilityTests
 {
-    static readonly ClashTestField Field = new(coarse: true);
+    static readonly ClashTestField Field = Steady();
+
+    /// <summary>Those who withdraw go no faster than in an advance: what is tested is the ground. <see cref="GroundHasteTests"/> has the rest.</summary>
+    static ClashTestField Steady()
+    {
+        var field = new ClashTestField(coarse: true);
+        field.Rules.Haste = new();
+        field.Renew();
+        return field;
+    }
 
     static double Share(GroundMobility? mobility, SurfaceKind ground, double cover = 0, double climb = 0) => GroundGoing.Share(mobility, ground, cover, climb, Field.Rules);
 
@@ -126,7 +135,7 @@ public class GroundMobilityTests
     public void DataFromBeforeTheTable_GoByTheSpeedsThatAllShare()
     {
         // As they stood: no kinds of running gear and no table.
-        var old = new ClashTestField(coarse: true);
+        var old = Steady();
         old.Rules.Mobility = JsonConvert.DeserializeObject<GroundClashRulesBlueprint>("""{ "GroundSpeed": { "Sand": 0.7 }, "ClimbSlowdown": 4 }""")!.Mobility;
         Assert.That(old.Rules.Mobility, Is.Empty);
         foreach (string design in new[] { "tank", "supply-truck", "rifle-soldier" })

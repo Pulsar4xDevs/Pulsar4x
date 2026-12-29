@@ -358,6 +358,12 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
+    /// <summary>The same when it withdraws, when it goes round a flank unseen, and on the way to supplies or with them. As <see cref="SpeedMs"/> for soldiers, vessels, aircraft and guns.</summary>
+    public double WithdrawMs { get; init; }
+    public double FlankMs { get; init; }
+    public double SupplyMs { get; init; }
+    /// <summary>As <see cref="GroundMarchGroup.DriveShare"/>.</summary>
+    public double DriveShare { get; init; }
     /// <summary>What it goes on, and how that fares over the ground. Null when the game data do not say.</summary>
     public GroundMobilityView? Mobility { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>

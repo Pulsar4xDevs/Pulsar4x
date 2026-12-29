@@ -71,6 +71,13 @@
         "PersonSpeedMs": 0.8,
         "VehicleSpeedMs": 1.6,
         "PushedSpeedMs": 0.4,
+        "Haste": {
+          "WithdrawPace": 3,
+          "FlankPace": 3,
+          "SupplyPace": 4,
+          "WaryWithinM": 800,
+          "Power": { "Usual": 1, "Returns": 0.5, "Most": 1.5 }
+        },
         "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
         "ClimbSlowdown": 4,
         "WoodsAtCover": 0.3,
@@ -296,6 +303,7 @@
 
         "MarchKmPerDay": 35,
         "MountedMarchKmPerDay": 600,
+        "MarchPower": { "Usual": 1.25, "Returns": 0.5, "Most": 1.5 },
         "MarchFuelShare": 1,
         "ColonyReachKm": 25,
         "RationDays": 3,

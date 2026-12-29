@@ -65,6 +65,10 @@ public sealed class ClashRunner
         public GroundCrewWork CrewWork { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
+        /// <summary>Its speed on good land when nothing but its engine holds it back, before what it is doing makes that faster (<see cref="HasteMs"/>); 0 for soldiers, vessels and what has no engine.</summary>
+        public double DriveMs { get; init; }
+        /// <summary>How fast it goes on good land at so many times the pace of an advance.</summary>
+        public double PaceMs(double haste) => haste > 1 ? Math.Max(SpeedMs, haste * DriveMs) : SpeedMs;
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
         public GroundMobility? Mobility { get; init; }
         /// <summary>How fast it goes on water, 0 for what does not; for a vessel that is its <see cref="SpeedMs"/>. And how deep it lies there.</summary>
@@ -225,6 +229,14 @@ public sealed class ClashRunner
         return Math.Max(rules.PushedSpeedMs, FullSpeedOf(parts, rules) * Math.Min(1, HauledKg(parts) / parts.Sum(c => c.MassKg)));
     }
 
+    /// <summary>As <see cref="Piece.DriveMs"/>.</summary>
+    static double DriveMsOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
+        => person || GroundFloating.IsBoat(parts) || parts.All(c => c.Kind != GroundComponentKind.Engine) ? 0 : FullSpeedOf(parts, rules) * GroundGoing.PowerShare(parts, rules.Haste.Power);
+
+    /// <summary>How fast a unit of these components goes at so many times the pace of an advance (<see cref="GroundHasteRulesBlueprint"/>): no faster than in one for soldiers, vessels and guns that are pushed.</summary>
+    internal static double HasteMs(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, double haste, GroundClashRulesBlueprint rules)
+        => haste > 1 ? Math.Max(SpeedOf(parts, person, rules), haste * DriveMsOf(parts, person, rules)) : SpeedOf(parts, person, rules);
+
     /// <summary>How fast a vehicle of these components goes with an engine that is strong enough.</summary>
     internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
         => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min() * GroundFloating.FanShare(parts);
@@ -302,7 +314,7 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
-                CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
                 DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),

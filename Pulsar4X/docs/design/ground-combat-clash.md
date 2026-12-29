@@ -145,6 +145,25 @@ vehicle without running gear. `Boat` is for [vessels](#on-water). In the game da
 
 The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
 
+### Faster away from the enemy
+
+`VehicleSpeedMs` (1.6) is the careful pace of an advance. `Clash.Haste` says how many times that vehicles with an engine do otherwise. Tests: `GroundHasteTests`.
+
+| What the group does | Times | Tank, 12.7 kW a tonne |
+|---|---|---|
+| Advances on the enemy, or goes the last leg of a flank march | 1 | 5.8 km/h |
+| Withdraws or runs away | `WithdrawPace` 3 | 19.5 km/h |
+| Goes round a flank, or is artillery that changes its place, and nobody has spotted it | `FlankPace` 3 | 19.5 km/h |
+| Drives to a truck for supplies and back, or is a truck that follows the line or falls back | `SupplyPace` 4 | 26.0 km/h |
+
+- **Power** (`Haste.Power`, `GroundGoing.PowerShare`) multiplies the faster ones, not the advance. 1 is the power for full speed in an advance, about 10 kW a tonne. Half of
+  it gives half the speed. Beyond it the speed grows with the square root (`Returns` 0.5), up to `Most` (1.5).
+- **Near an enemy** (`WaryWithinM`, 800 m) who is spotted or in line of sight, a group goes on at the pace of an advance for the rest of the beat. That is looked at after every
+  cell, so nobody can dash past him while he cannot fire. For a group that leaves or fetches supplies only enemies ahead count.
+- **Ground, climbs, damage and suppression** count as always, and for these groups where they are by then, as they cross many cells in a beat.
+- **Soldiers, pushed guns and vessels** have one pace, and so has a group with one of them in it. On water nothing changes.
+- Data without `Haste`, such as saves from before there was one, have 1 for all.
+
 ### On water
 
 Code: `GroundFloating` (draft, speed, what is missing) and `GroundGoing`. Tests: `NavalUnitTests`.
@@ -207,7 +226,7 @@ target, on the straight line of its last beat and never before the start of it. 
 | Infantry, 0.8 m/s | 41 m behind | 82 m | 120 m | 240 m |
 | Vehicles, 1.6 m/s | 82 m behind | 163 m | 240 m | 480 m |
 
-Rough ground, climbs and suppression slow a group down, and shorten that.
+Rough ground, climbs and suppression slow a group down, and shorten that. Vehicles that go [faster](#faster-away-from-the-enemy) are missed by that much more.
 
 ### What it is worth
 

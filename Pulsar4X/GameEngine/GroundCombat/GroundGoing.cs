@@ -45,6 +45,14 @@ public static class GroundGoing
     internal static double PressureOf(IReadOnlyCollection<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
         => parts.Any(p => p.Kind == GroundComponentKind.Engine) && PressureKPa(parts) is > 0 and var kPa && MobilityOf(parts, false) is { } kind && rules.Mobility.GetValueOrDefault(kind) is { PressureKPa: > 0 } usual ? Math.Round(kPa / usual.PressureKPa, 2) : 1;
 
+    /// <summary>What the power of a vehicle for its weight makes of a speed. 1 when nothing limits its engine, as in old data.</summary>
+    internal static double PowerShare(IReadOnlyCollection<GroundComponentBlueprint> parts, GroundPowerPaceBlueprint rules)
+    {
+        double power = ClashRunner.HauledKg(parts) / parts.Sum(p => p.MassKg);
+        double Share(double of) => of <= 1 ? of : Math.Min(rules.Most, Math.Pow(of, rules.Returns));
+        return double.IsFinite(power) ? Share(power) / Share(rules.Usual) : 1;
+    }
+
     /// <summary>What a pressure leaves of the speed on some ground, 1 for the usual one and where the ground is hard.</summary>
     static double Sinking(double pressure, SurfaceKind ground, bool woods, GroundClashRulesBlueprint rules)
         => pressure != 1 && Math.Max(rules.SoftGround.GetValueOrDefault(ground), woods ? rules.SoftWoods : 0) is > 0 and var soft

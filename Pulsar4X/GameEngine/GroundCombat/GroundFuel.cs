@@ -98,7 +98,7 @@ internal static class GroundFuel
     public static void ChangePace(ArmyDB army, DateTime at, Entity body)
     {
         var rules = GroundArmies.RulesOf(body.Manager.Game);
-        if (!army.Marching || army.Aboard || GroundTransports.KmPerDay(army.Groups, body.Manager.Game.StartingGameData, rules) == army.Pace(rules))
+        if (!army.Marching || army.Aboard || Math.Abs(GroundTransports.KmPerDay(army.Groups, body.Manager.Game.StartingGameData, rules) - army.Pace(rules)) < 1e-6)
             return;
         if (army.RouteLeft(at, rules, GroundArmies.RadiusM(body)) is { Count: > 1 } left)
             GroundArmies.SetOut(army, left, at, body);

@@ -184,6 +184,7 @@ internal sealed partial class GroundCombatProjector
                 {
                     Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? AirSpeedOf(d.PartsIn(data).ToList())
                         : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                    WithdrawMs = HasteOf(d, r => r.WithdrawPace), FlankMs = HasteOf(d, r => r.FlankPace), SupplyMs = HasteOf(d, r => r.SupplyPace), DriveShare = GroundTransports.DriveShareOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Battle),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
                     Seats = d.GearIn(data).Sum(c => c.Seats), DeckKg = d.GearIn(data).Sum(c => c.DeckKg), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
                     FuelKg = GroundPropulsion.FuelOf(d.GearIn(data).ToList(), _game.GroundCombat.Rules.Battle?.OwnFuelKm ?? 0).OwnKg, CargoFuelKg = GroundPropulsion.FuelOf(d.GearIn(data).ToList(), _game.GroundCombat.Rules.Battle?.OwnFuelKm ?? 0).ForOthersKg,
@@ -194,6 +195,14 @@ internal sealed partial class GroundCombatProjector
             MarchKmPerDay = _game.GroundCombat.Rules.Battle?.MarchKmPerDay ?? 0, MountedMarchKmPerDay = _game.GroundCombat.Rules.Battle?.MountedMarchKmPerDay ?? 0,
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
+    }
+
+    /// <summary>How fast a unit goes in a fight when it is not advancing.</summary>
+    double HasteOf(Blueprints.GroundDesignBlueprint design, Func<Blueprints.GroundHasteRulesBlueprint, double> pace)
+    {
+        var (data, clash) = (_game.StartingGameData, _game.GroundCombat.Rules.Clash!);
+        var parts = design.PartsIn(data).ToList();
+        return GroundFlight.IsAircraft(design, data) ? AirSpeedOf(parts) : ClashRunner.HasteMs(parts, design.Species != "", pace(clash.Haste), clash);
     }
 
     /// <summary>How fast an aircraft flies on Earth; one that cannot fly there, as fast as what lifts it is made for.</summary>

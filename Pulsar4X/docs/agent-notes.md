@@ -18,6 +18,29 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Vehicles go faster when they are not advancing on the enemy, and power for their weight counts there and on the map (built, not played)
+
+2026-12-29, branch `feat/vehicle-speeds`. An advance keeps its pace (1.6 m/s): [in a fight](design/ground-combat-clash.md#faster-away-from-the-enemy), [on the map](design/ground-combat-battle.md#armies). The figures are in `groundCombat.json`, `Clash.Haste` and `Battle.MarchPower`. Checked by `GroundHasteTests`, `TransportTests` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:
+
+In a fight
+
+1. Withdrawing and routing 3 times the pace of an advance, a flank march and artillery changing its place 3 times, supply runs 4 times (`WithdrawPace`, `FlankPace`, `SupplyPace`). Supply runs are vehicles on the way to a truck and back, and trucks that follow the line or fall back.
+2. Power multiplies these: in proportion below 10 kW a tonne, by the square root above it, and by no more than 1.5 (from 22.5 kW a tonne). It does nothing for an advance.
+3. Within 800 m (`WaryWithinM`) of an enemy that is spotted or in sight, a group goes at the pace of an advance for the rest of the beat. This is looked at after each cell, so nobody drives past an enemy in one beat. For a group that leaves or fetches only enemies ahead count; on a flank march those all round do, and there a group that is spotted is slow too. The last leg of a flank march is an advance.
+4. A group with a soldier on foot, a gun without an engine or a vessel in it never goes faster. Neither does anything on water. Hovercraft on land do.
+
+On the map
+
+5. 600 km a day (`MountedMarchKmPerDay`) is now for 12.5 kW a tonne, the stock supply truck. The curve and its limit are those of a fight, so the most is 805. Never slower than on foot.
+6. An army goes at the pace of its slowest vehicle, and so does a towed gun. Hovercraft keep 600, as they cross the sea with the same figure, and vessels do not count. Computer armies use the same sums.
+7. The distance that the supply trucks of a battle cover in a night (400 km a day) is as it was.
+
+Data and saves
+
+8. Without the two entries everything is as before. A saved game keeps the rules it was begun with, so its old speeds too.
+
+Even battles hardly change (40 each, coarse duel tables): the attacker of a frontal attack takes the objective in 80 % (82 % before), with pinning and flanking in 35 % (30 %).
+
 ### The Stats tab of the unit designer shows short values, with the rest in popups (built, not played)
 
 2026-12-29, branch `feat/stats-tab-trim`. A click on a row with an arrow opens all that there is about it, and a chart shows the speed over each kind of ground in km/h. No game rule has changed. The engine's list of stats keeps its names and texts; the optional fields of `GroundStatView` (`Brief`, `Title`, `Place`, `Under`, `Repeats`, `Warns`) say how the tab has them, and `GroundStatSheet` in the client puts the rows together. A new stat without them gets a row of its own. Checked by `DesignerStatsTabTests`, whose `Pictures` test, run by name, writes pictures into the folder in `DESIGNER_PICTURES`. Defaults chosen:
@@ -28,7 +51,7 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 4. The chart is of that same speed. There is none for aircraft and vessels, nor where the speed is 0.
 5. Warnings stay in the row, in yellow: too heavy, too small a power supply, no oxygen, cannot fly, no loader. What one more crew member would do stays in view too.
 6. Parts of the armour that are alike share a row. The ammunition of a gun is in the gun's popup, its number of rounds in the row. All technologies are one row.
-7. The popup of the speed says that about 10 kW a tonne is enough, that more adds nothing, and that the running gear sets the top speed, with the figures of the design.
+7. The popup of the speed says that about 10 kW a tonne is enough for an advance, and that the running gear sets the top speed, with the figures of the design. What more power does came later (above).
 8. Test Fire, Resources Required, Inspect and the hull options are as they were.
 
 ### Fuel tanks of ground vehicles are set by length, width and height, and there is one fuel (built, not played)
@@ -467,7 +490,7 @@ Seen 28 December 2026, job proc-battle-maps. `RetreatTests.EachArmyOfABattle_Goe
 
 ### Nine ground tests fail since the crew have larger stations
 
-Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made the stations and benches larger, so the hull of the stock supply truck is heavier and its ground pressure 1.04 of the usual. Seven tests want exactly 1: `GroundMapMobilityTests.FeetWheelsAndTracks_TakeTheirOwnTime` (two on sand), `AMixedArmy_WaitsOnEachStretch...` and `TwoArmiesMeet...`, and `GroundMobilityTests.SoldiersTrucksAndTanks...` (sand), `EnoughCoverIsWoods...` and `AMixedGroup_GoesAtThePace...`. `Clash.Mobility.Wheels.PressureKPa` may only need the truck's new figure, which is a balance choice. `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the tank without its `Fittings`, so its tracks count one by one and have no place in the hull; the copy needs them (since 3b2cd609a). `ClashTests.C1_PinningAndFlanking...` gets 0.285 where it wants more than 0.3; its cause was not looked into. Found from the code and the history, not run on the commit before.
+Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made the stations and benches larger, so the hull of the stock supply truck is heavier and its ground pressure 1.04 of the usual. Seven tests want exactly 1: `GroundMapMobilityTests.FeetWheelsAndTracks_TakeTheirOwnTime` (two on sand), `AMixedArmy_WaitsOnEachStretch...` and `TwoArmiesMeet...`, and `GroundMobilityTests.SoldiersTrucksAndTanks...` (sand), `EnoughCoverIsWoods...` and `AMixedGroup_GoesAtThePace...`. `Clash.Mobility.Wheels.PressureKPa` may only need the truck's new figure, which is a balance choice. `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the tank without its `Fittings`, so its tracks count one by one and have no place in the hull; the copy needs them (since 3b2cd609a). `ClashTests.C1_PinningAndFlanking...` gets 0.285 where it wants more than 0.3; its cause was not looked into. (It passes since the vehicle speeds of 2026-12-29; the other eight still fail.) Found from the code and the history, not run on the commit before.
 
 ### Two more ground combat tests fail beside the air groups
 

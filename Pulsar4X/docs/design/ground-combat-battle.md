@@ -22,11 +22,16 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 
 ## Armies
 
-Over open, level ground an army marches 35 km a day on foot (`MarchKmPerDay`), and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
+Over open, level ground an army marches 35 km a day on foot (`MarchKmPerDay`), and about 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
 [transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. A group of soldiers and vehicles together rides when its own vehicles with an engine have seats for all its soldiers (power armour takes several) and tow all its guns;
 the seats it has over can take other groups. An army keeps together, so with one section too many for
 the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
 1°. With no way over land there is no route, and the army needs a [flotilla](#across-the-sea). Sea ice counts as land.
+
+**Power for its weight** makes a vehicle faster or slower than 600 (`Battle.MarchPower`, the same curve as [in a fight](ground-combat-clash.md#faster-away-from-the-enemy)).
+600 is for 12.5 kW a tonne (`Usual` 1.25). Below 10 the pace falls in proportion, but never under that on foot; above it each further kW adds less, up to 805 km a day from
+22.5 kW a tonne. The stock tank does 606, the heavy tank 549 and the scout tank 805. An army goes at the pace of its slowest vehicle (`GroundMarch.DriveKmPerDay`, for engine and
+client alike). Hovercraft do 600, and vessels do not count. Without `MarchPower` in the data all do 600.
 
 ### The ground on the march
 
@@ -37,7 +42,7 @@ leave are those of [a fight](ground-combat-clash.md#going-over-the-ground), `Cla
 Defaults of slice 2 of terrain and mobility:
 
 - **Whoever is slowest on a stretch sets the pace there**, each at their own pace times their own share. Soldiers without a seat go on `Feet` at 35 km a day. Those with
-  one do not count, only their transport does. Vehicles go on their running gear at 600. Guns without an engine roll on their own wheels at 600 when there is a vehicle to tow
+  one do not count, only their transport does. Vehicles go on their running gear at the pace that their power gives them. Guns without an engine roll on their own wheels at that of the slowest vehicle when there is a vehicle to tow
   each; otherwise their crews drag them, on `Feet` at 35 (`GroundTransports.MoversOf`).
 - **A stretch is 25 km**, or 1 % of the body's radius when that is shorter. The kind of ground is that at its middle, the climb that between its ends. So the slopes are
   those of the land at large, and gentle on a planet; single hills are not seen. Downhill counts as level.

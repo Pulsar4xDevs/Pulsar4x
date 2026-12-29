@@ -219,10 +219,12 @@ public partial class ArmyTests
         double RaisedFormation(string name, string formation)
             => Raised(name, forces.Formations.Single(f => f.Id == formation).AllGroups.ToDictionary(g => g.Key, g => (int)g.Value));
 
+        double Drives(string design) => GroundHasteTests.KmPerDay(world.Game.StartingGameData, design);
+        double tanksGo = Drives("tank"), carriersGo = Drives("troop-carrier"), trucksGo = Drives("troop-truck");
         var expected = new Dictionary<string, double>
         {
-            ["rifle-section"] = rules.MarchKmPerDay, ["tank-squad"] = rules.MountedMarchKmPerDay, ["troop-carrier-squad"] = rules.MountedMarchKmPerDay,
-            ["anti-tank-gun-team"] = rules.MarchKmPerDay, ["medical-team"] = rules.MarchKmPerDay, [riders] = rules.MountedMarchKmPerDay,
+            ["rifle-section"] = rules.MarchKmPerDay, ["tank-squad"] = tanksGo, ["troop-carrier-squad"] = carriersGo,
+            ["anti-tank-gun-team"] = rules.MarchKmPerDay, ["medical-team"] = rules.MarchKmPerDay, [riders] = trucksGo,
             [crowded] = rules.MarchKmPerDay, [gunners] = rules.MarchKmPerDay,
         };
         foreach (var (group, km) in expected)
@@ -235,8 +237,8 @@ public partial class ArmyTests
 
         var formations = new Dictionary<string, double>
         {
-            ["mechanised-company"] = rules.MountedMarchKmPerDay, ["tank-company"] = rules.MountedMarchKmPerDay,
-            ["rifle-company"] = rules.MarchKmPerDay, [carried] = rules.MountedMarchKmPerDay, [tooMany] = rules.MarchKmPerDay, [nested] = rules.MountedMarchKmPerDay,
+            ["mechanised-company"] = carriersGo, ["tank-company"] = tanksGo,
+            ["rifle-company"] = rules.MarchKmPerDay, [carried] = carriersGo, [tooMany] = rules.MarchKmPerDay, [nested] = tanksGo,
             [shared] = rules.MarchKmPerDay,
         };
         foreach (var (formation, km) in formations)
@@ -251,12 +253,12 @@ public partial class ArmyTests
         string Travel(params (string Id, int Count)[] units) => GroundFormationBuilder.MapTravel(forces, new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
         (IReadOnlyDictionary<string, int>, long) Many(params (string Id, int Count)[] units) => (units.ToDictionary(u => u.Id, u => u.Count), 1);
         string Range(params (string Id, int Count)[] units) => GroundFormationBuilder.Range(forces, new[] { Many(units) }, new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
-        double walk = rules.MarchKmPerDay, ride = rules.MountedMarchKmPerDay;
+        double walk = rules.MarchKmPerDay, ride = trucksGo;
         Assert.That(Travel(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo($"Map travel: {ride:0} km a day, as everybody rides or drives."));
         Assert.That(Travel(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Map travel: {walk:0} km a day: its 12 soldiers need 12 seats and its vehicles have 10."));
         Assert.That(Travel(("rifle-soldier", 1), ("tank", 1)), Is.EqualTo($"Map travel: {walk:0} km a day: its 1 soldier needs 1 seat and its vehicles have none."));
         Assert.That(Travel(("rifle-soldier", 2), ("troop-truck", 1), ("anti-tank-gun", 2)), Is.EqualTo($"Map travel: {walk:0} km a day: there are guns with no vehicle with an engine to tow them."));
-        Assert.That(Range(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo("Range: 300 km, about 0.5 days of fuel."));
+        Assert.That(Range(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo("Range: 300 km, about 0.4 days of fuel."));
         Assert.That(Range(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Range: 300 km, about {300 / walk:0.#} {(walk == 300 ? "day" : "days")} of fuel."), "the days are those at its own pace");
         Assert.That(Range(("tank", 1), ("troop-truck", 1)), Is.EqualTo("Range: 186 km, about 0.3 days of fuel."), "they share their fuel");
         Assert.That(GroundMarch.RangeKm(forces, new[] { Many(("tank", 1)), Many(("troop-truck", 1)) }), Is.EqualTo(500 / 3.0).Within(1e-9), "in two groups the tank runs out first");

@@ -350,7 +350,8 @@ public static class GroundDesigner
         var parts = design.PartsIn(data).Select(p => p.With(levels)).ToList();
         bool person = design.Species != "", powered = person && GroundPowerArmour.FrameOf(parts) != null;
         var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
-        var crewRules = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle?.Crew ?? new();
+        var battle = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle;
+        var crewRules = battle?.Crew ?? new();
         var worlds = GroundWorlds.For(game, factionId);
         var on = worlds.FirstOrDefault(w => w.Id == spec.World) ?? worlds[0];
         string onWorld = "On " + on.Name;
@@ -430,6 +431,16 @@ public static class GroundDesigner
                 : speed < ClashRunner.FullSpeedOf(parts, clash) ? $", too heavy for its engine: at up to {Weight(ClashRunner.HauledKg(parts))} it would do {ClashRunner.FullSpeedOf(parts, clash) * 3.6:0.0} km/h" : "") + (stalls ? ", where its engine runs" : ""),
                     brief: $"{(stalls ? 0 : speed * 3.6):0.0} km/h" + (!driven ? ", pushed by its crew" : !stalls && speed < ClashRunner.FullSpeedOf(parts, clash) ? ", too heavy for its engine" : ""),
                     warns: stalls || driven && speed < ClashRunner.FullSpeedOf(parts, clash), tip: driven ? AboutSpeed() : "");
+            if (driven && !flies && !stalls)
+            {
+                double Haste(double pace) => ClashRunner.HasteMs(parts, false, pace, clash);
+                double leaves = Haste(clash.Haste.WithdrawPace), flanks = Haste(clash.Haste.FlankPace), fetches = Haste(clash.Haste.SupplyPace);
+                if (Math.Max(leaves, flanks) > speed)
+                    Add("Unit", "Away from the enemy", $"{leaves * 3.6:0.0} km/h when it withdraws, {flanks * 3.6:0.0} km/h round a flank while nobody has spotted it",
+                        brief: $"{leaves * 3.6:0.0} km/h" + (Math.Abs(leaves - flanks) < 0.01 ? "" : $", {flanks * 3.6:0.0} on a flank"), tip: $"On good level ground; sand, woods, slopes and damage slow it down as always. Within {clash.Haste.WaryWithinM:0} m of an enemy ahead it goes on at the speed of an advance.");
+                if (fetches > speed)
+                    Add("Unit", "Supply runs", $"{fetches * 3.6:0.0} km/h on the way to supplies and back, and as a truck behind the line", brief: $"{fetches * 3.6:0.0} km/h");
+            }
             if (GroundFloating.SpeedOf(parts, clash) is > 0 and var afloat)
             {
                 double full = GroundFloating.FullSpeedOf(parts, clash);
@@ -448,6 +459,12 @@ public static class GroundDesigner
                 Add("Unit", "Stands", $"on {2 * legs.Legs} legs, its belly {legs.LegM:0.0} m over the ground; they carry {Weight(legs.CarriesKg)}", brief: $"on {2 * legs.Legs} legs, {legs.LegM:0.0} m up",
                     tip: "From higher up it sees and fires over more of the ground before it, and more of it is seen and hit over that. Legs are at their best on rock, in woods and between ruins, and uphill.");
             CrossCountry(stalls ? 0 : speed);
+            if (driven && !flies && battle is { MountedMarchKmPerDay: > 0 })
+            {
+                double share = GroundTransports.DriveShareOf(parts, battle), kmPerDay = share > 0 ? Math.Max(battle.MarchKmPerDay, battle.MountedMarchKmPerDay * share) : battle.MountedMarchKmPerDay;
+                Add("Unit", "Map speed", $"{kmPerDay:0} km a day", tip: "How far it marches in a day over open, level ground. An army goes as fast as its slowest vehicle, and on foot when not all of its soldiers have seats."
+                    + (battle.MarchPower == null || GroundFloating.HasDeck(parts) ? "" : " More power for its weight makes it faster, though each further kW adds less."));
+            }
             if (burns > 0)
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
             else if (driven)
@@ -463,6 +480,8 @@ public static class GroundDesigner
             double pace = ClashRunner.SpeedOf(parts, true, clash);
             Add("Unit", "Speed in a fight", $"{pace * 3.6:0.0} km/h" + (powered ? $"; it marches at {100 * GroundPowerArmour.PaceOf(parts):0} % of the pace of soldiers" : ""), brief: $"{pace * 3.6:0.0} km/h");
             CrossCountry(pace);
+            if (battle != null)
+                Add("Unit", "Map speed", $"{battle.MarchKmPerDay * GroundPowerArmour.PaceOf(parts):0} km a day on foot", brief: $"{battle.MarchKmPerDay * GroundPowerArmour.PaceOf(parts):0} km a day");
         }
         if (stats.All(s => s.Section != onWorld))
             stats.AddRange(GroundWorlds.Stats(on, parts, person, data.GroundCombatRules[CoreIds.GroundCombatRules]));
@@ -489,7 +508,7 @@ public static class GroundDesigner
             if (shape != null)
                 Add("Hull", "Shows", $"{size.FrontM2:0.0} m² from the front, {size.SideM2:0.0} m² from the side, {size.TopM2:0.0} m² from above", under: "Size");
             if (parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var kw)
-                stats.Add(new GroundStatView("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed up to {Weight(ClashRunner.HauledKg(parts))}" : ""))
+                stats.Add(new GroundStatView("Hull", "Power to weight", $"{kw / (kg / 1000):0.0} kW a tonne" + (parts.All(p => p.Lift == GroundLiftKind.None) && parts.Sum(p => p.HaulsKg) > 0 ? $"; full speed in an advance up to {Weight(ClashRunner.HauledKg(parts))}" : ""))
                     { Place = "Unit", Brief = $"{kw / (kg / 1000):0.0} kW a tonne" });
         }
         if (shape != null)
@@ -574,7 +593,6 @@ public static class GroundDesigner
         string salvos = string.Join(", ", smoke.Select(p => $"{p.SelfSmokeCharges} x {data.GroundRounds[p.SelfSmokeRound].Name}"));
         Add("Equipment", "Smoke of its own", smoke.Count == 0 ? "none" : salvos + "; " + SelfSmoke(smoke.Any(p => data.GroundRounds[p.SelfSmokeRound].BlocksThermal)), brief: salvos, under: smoke.Count == 0 ? "Items" : "");
 
-        var battle = data.GroundCombatRules[CoreIds.GroundCombatRules].Battle;
         if (parts.Sum(p => p.MedicalCare) is > 0 and var medical)
         {
             Add("Medic", "Medical care", $"for {medical:0.#} people");
@@ -633,12 +651,13 @@ public static class GroundDesigner
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
         string MaterialName(string id) => id.Replace('-', ' ');
 
-        // Why more power does not always make it faster.
+        // What more power does for it, and what it does not.
         string AboutSpeed()
         {
             double top = ClashRunner.FullSpeedOf(parts, clash) * 3.6, hauls = ClashRunner.HauledKg(parts), kw = parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw);
-            return $"A vehicle reaches its full speed with enough power for its weight, about 10 kW a tonne. More power than that adds nothing: the top speed comes from its running gear, {top:0.0} km/h for this one."
-                + (double.IsFinite(hauls) && kw > 0 ? $" It has {kw / (kg / 1000):0.0} kW a tonne, and its engine drives up to {Weight(hauls)} at full speed." : "")
+            return $"This is its speed when it advances on the enemy. It takes about 10 kW a tonne; more adds nothing to it, as its running gear sets the top speed, {top:0.0} km/h for this one."
+                + (Math.Max(clash.Haste.WithdrawPace, clash.Haste.SupplyPace) > 1 ? " More power does make it faster away from the enemy, on supply runs and on the map, though each further kW adds less." : "")
+                + (double.IsFinite(hauls) && kw > 0 ? $" It has {kw / (kg / 1000):0.0} kW a tonne, and its engine drives up to {Weight(hauls)} at full speed in an advance." : "")
                 + (GroundWorlds.Stalls(on, parts) ? $" {onWorld} its engine does not run for want of oxygen; where it runs, the vehicle does {ClashRunner.SpeedOf(parts, false, clash) * 3.6:0.0} km/h." : "");
         }
 
@@ -776,7 +795,7 @@ public static class GroundDesigner
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Cargo when c.DeckKg > 0 => $"takes {c.DeckKg / 1000:0.#} t of vehicles and guns across water, on a vessel or a hovercraft",
             GroundComponentKind.Engine => (c.NeedsKw > 0 ? $"needs a power supply of {c.NeedsKw:0} kW" : c.FuelKgPerKm > 0 ? (c.FuelKg > 0 ? $"{c.FuelKg:0} kg of fuel, " : "burns ") + $"{c.FuelKgPerKm:0.##} kg a km" : "needs no fuel")
-                + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
+                + (c.HaulsKg > 0 ? $"; full speed in an advance up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
             GroundComponentKind.PowerSupply => $"gives electric motors {c.PowerKw:0} kW; " + (c.FuelKgPerKm > 0 ? $"burns {c.FuelKgPerKm:0.##} kg a km" : "needs no fuel") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
             GroundComponentKind.FuelTank => $"{c.FuelKg:0} kg of fuel{(c.OwnOxygen ? " and oxygen" : "")}" + (c.FuelForOthers ? " for other vehicles" : " for its own engine"),
             GroundComponentKind.RunningGear when c.Mobility == GroundMobility.Boat => $"drives a boat on water, and nowhere else; takes up to {c.ShaftKw:#,0} kW",

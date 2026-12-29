@@ -157,7 +157,7 @@ public class NpcGroundCombatAiTests
         var groups = blocColony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single(a => !before.Contains(a.Id)).Need<ArmyDB>().Groups;
         TestContext.Out.WriteLine(string.Join(", ", groups.Select(g => g.GroupDesignId)));
         Assert.That(groups.Select(g => g.GroupDesignId), Is.SupersetOf(new[] { "rifle-section", "troop-carrier-squad", "supply-column", "fuel-column" }));
-        Assert.That(GroundTransports.KmPerDay(groups, game.StartingGameData, rules), Is.EqualTo(rules.MountedMarchKmPerDay));
+        Assert.That(GroundTransports.KmPerDay(groups, game.StartingGameData, rules), Is.InRange(0.9 * rules.MountedMarchKmPerDay, 1.1 * rules.MountedMarchKmPerDay));
     }
 
     [Test]

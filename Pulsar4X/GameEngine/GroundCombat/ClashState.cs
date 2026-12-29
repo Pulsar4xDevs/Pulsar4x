@@ -61,6 +61,10 @@ internal sealed partial class ClashState
         public Vec2d At, Facing;
         /// <summary>The way it went in the last movement step.</summary>
         public Vec2d MovedBy;
+        /// <summary>In this beat it began to move faster than in an advance; and it has come near an enemy since, and goes no faster any more.</summary>
+        public bool Hurries, Wary;
+        /// <summary>How fast it goes now, on the ground there.</summary>
+        public double PaceMs;
         public double Suppression, Morale, DugIn;
         public GroupMood Mood;
         /// <summary>Beats since somebody last shot at it.</summary>
@@ -1570,8 +1574,11 @@ internal sealed partial class ClashState
         for (int i = 0; i < _groups.Length; i++)
         {
             var g = InTurn(i);
-            g.Moved = g.Blocked = false;
-            g.ToGoM = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, Next(g, goal)) * _beatS : 0;
+            g.Moved = g.Blocked = g.Wary = false;
+            double haste = g.OnMap && g.GoTo != null ? Haste(g) : 1;
+            g.Hurries = haste > 1;
+            g.PaceMs = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, Next(g, goal), haste) : 0;
+            g.ToGoM = g.PaceMs * _beatS;
             if (g.OnMap && g.FaceTo is { } threat)
             {
                 // What was dug faces the old way.
@@ -1584,6 +1591,13 @@ internal sealed partial class ClashState
             for (int i = 0; i < _groups.Length; i++)
             {
                 var g = InTurn(i);
+                if (g.Hurries && g.ToGoM > 0)
+                {
+                    // It goes far in a beat: the ground and the enemies are those where it is by now, for the time that it has left.
+                    double was = g.PaceMs;
+                    g.PaceMs = SpeedOf(g, Next(g, g.GoTo!.Value), Haste(g));
+                    g.ToGoM *= g.PaceMs / was;
+                }
                 g.FaceTo = g.ToGoM > 0 ? InTheWay(g) : null;
             }
             for (int i = 0; i < _groups.Length; i++)
@@ -1625,7 +1639,8 @@ internal sealed partial class ClashState
     /// The pace of the member that is slowest on this very ground and slope: a truck, as fast as the tanks beside it on a plain, holds them
     /// back on sand. One that can no longer move by itself still counts with what it goes on, because the others take it along.
     /// </summary>
-    double SpeedOf(Group g, Vec2d goal)
+    /// <param name="haste">Times the pace of an advance (<see cref="Haste"/>).</param>
+    double SpeedOf(Group g, Vec2d goal, double haste)
     {
         int cell = _terrain.CellAt(g.At);
         double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
@@ -1633,8 +1648,31 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => k.Piece.SpeedMs * GroundGoing.ShareAt(k.Piece, _terrain, cell, climb, _rules));
+        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => (k.Piece.OnWater && _terrain.Ground[cell] == Api.Surfaces.SurfaceKind.Ocean ? k.Piece.SpeedMs : k.Piece.PaceMs(haste)) * GroundGoing.ShareAt(k.Piece, _terrain, cell, climb, _rules));
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
+    }
+
+    /// <summary>
+    /// How many times the pace of an advance the vehicles of a group make now, by what it is doing (<see cref="GroundHasteRulesBlueprint"/>). Near an enemy it goes
+    /// slowly, and stays slow for the rest of the beat: nobody dashes past him while he cannot fire.
+    /// </summary>
+    double Haste(Group g)
+    {
+        var rules = _rules.Haste;
+        bool leaves = g.Withdrawn || g.Action is GroupAction.Rout or GroupAction.Withdraw;
+        bool fetches = g.FetchesFrom != null || g.LeftAt != null || g.Task == Task.Supply && g.Action is GroupAction.FallBack or GroupAction.MoveUp;
+        bool flanks = g.Action == GroupAction.Flank && g.Leg < g.Route.Length - 1 || g.Task == Task.Artillery;
+        double pace = leaves ? rules.WithdrawPace : fetches ? rules.SupplyPace : flanks ? rules.FlankPace : 1;
+        // Soldiers, vessels and guns that are pushed go at one pace, and so does whoever is in a group with them.
+        if (pace <= 1 || g.Wary || g.Kinds.Any(k => k.Piece.DriveMs <= 0))
+            return 1;
+        bool allRound = !leaves && !fetches;
+        g.Wary = allRound && g.Spotted;
+        var ahead = Towards(g.At, Next(g, g.GoTo!.Value));
+        foreach (var e in _groups)
+            if (!g.Wary && e.Side != g.Side && e.Holds && (e.At - g.At).Length < rules.WaryWithinM && (allRound || Dot(e.At - g.At, ahead) > 0))
+                g.Wary = e.Spotted || _terrain.Shown(g.At, g.Looks.TallM, e.At, e.Looks.TallM).OfB > 0;
+        return g.Wary ? 1 : pace;
     }
 
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
@@ -1830,11 +1868,13 @@ internal sealed partial class ClashState
         if (!by.Holds || !at.OnMap || !Sees(by, at))
             return 0;
         double distance = (at.At - by.At).Length, sum = 0;
+        // One that hurried here goes on slowly once it is near him.
+        double nearer = at.Hurries ? Math.Min(at.MovedBy.Length, at.SpeedMs * _beatS) : at.MovedBy.Length;
         foreach (var piece in by.Guns)
             foreach (var weapon in piece.Weapons)
             {
                 double reach = weapon.Gun.Indirect ? weapon.Gun.DirectRangeM : weapon.Gun.RangeM;
-                if (reach > 0 && distance <= reach + at.MovedBy.Length)
+                if (reach > 0 && distance <= reach + nearer)
                     sum += RoundsOf(by, piece, weapon) * Enumerable.Range(0, at.Kinds.Count).Max(kind => BestRound(by, at, kind, Math.Min(distance, reach), weapon).Worth);
             }
         return sum / at.Alive.Count;

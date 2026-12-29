@@ -413,7 +413,7 @@
       "Kind": "Engine",
       "Description": "A piston engine for vehicles, from a light truck to a heavy tank: compact, cheap and easy to feed. It needs a fuel tank, and air unless the tank has oxygen in it.",
       "Properties": [
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
         { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
       "Formulas": {
@@ -436,7 +436,7 @@
         "HitPoints": "Round(Min(110, 10 + 0.07 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
@@ -470,7 +470,7 @@
       "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs a fuel tank, and air unless the tank has oxygen in it.",
       "NeedsTech": "tech-precision-manufacturing",
       "Properties": [
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
         { "Id": "ExchangerPercent", "Name": "Heat exchanger", "Unit": "%", "Description": "Warms the air it takes in with its exhaust. A full one saves 30 % of the fuel, and is heavy and bulky.", "Min": 0, "Max": 100, "Step": 5, "Default": 0 },
         { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
@@ -495,7 +495,7 @@
         "HitPoints": "Round(Min(110, 10 + 0.07 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
@@ -528,7 +528,7 @@
       "Description": "Electric motors: small, light and quiet, and they need no air. A power supply beside them gives them their power.",
       "NeedsTech": "tech-fuel-cells",
       "Properties": [
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
         { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
       "Formulas": {
@@ -546,7 +546,7 @@
         "HitPoints": "Round(Min(110, 10 + 0.1 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },

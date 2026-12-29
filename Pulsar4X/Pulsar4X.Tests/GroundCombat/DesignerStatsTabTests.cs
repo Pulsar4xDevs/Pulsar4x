@@ -65,8 +65,24 @@ public class DesignerStatsTabTests
         Assert.That((home.Value, home.Warns, home.Lines.Count), Is.EqualTo(("15.0 km/h", false, 0)));
         Assert.That((moon.Value, moon.Warns), Is.EqualTo(("0.0 km/h", true)));
         Assert.That(moon.Lines.Select(l => l.Value), Is.EqualTo(new[] { "15.0 km/h, where its engine runs", "0.0 km/h in a fight" }));
-        Assert.That(home.Note, Does.Contain("about 10 kW a tonne").And.Contain("adds nothing").And.Contain("running gear"));
+        Assert.That(home.Note, Does.Contain("about 10 kW a tonne").And.Contain("running gear").And.Contain("faster away from the enemy"));
         Assert.That(StatsOf(server, session, "hovercraft", "airless-moon").SpeedMs, Is.Zero, "no chart");
+    }
+
+    [Test]
+    public void TheFasterSpeeds_AndTheMapSpeed_HaveShortRows()
+    {
+        var world = new ArmyTests.World(_start);
+        using var server = new EngineGameServer(world.Game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = world.Colony("Red home").FactionOwnerID }).Session!;
+        string[] Rows(string design, string on = "earth-like") => GroundStatSheet.Arrange(StatsOf(server, session, design, on).Stats).Where(r => r.Title is "Away from the enemy" or "Supply runs" or "Map speed").Select(r => $"{r.Title}: {r.Value}").ToArray();
+        foreach (string design in new[] { "supply-truck", "tank", "gunboat", "rifle-soldier" })
+            TestContext.Out.WriteLine($"{design}: {string.Join("; ", Rows(design))}");
+        var view = server.GetGroundForces(session).Designs.Single(d => d.Id == "tank");
+        Assert.That(Rows("tank"), Is.EqualTo(new[] { $"Away from the enemy: {view.WithdrawMs * 3.6:0.0} km/h", $"Supply runs: {view.SupplyMs * 3.6:0.0} km/h", $"Map speed: {GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank"):0} km a day" }));
+        Assert.That(Rows("hovercraft", "airless-moon"), Has.Length.EqualTo(1), "its engine does not run in a fight there");
+        Assert.That(Rows("gunboat"), Is.EqualTo(new[] { "Map speed: 600 km a day" }));
+        Assert.That(Rows("rifle-soldier"), Has.Length.EqualTo(1).And.All.StartsWith("Map speed"));
     }
 
     [TestCase(1360), TestCase(700)]

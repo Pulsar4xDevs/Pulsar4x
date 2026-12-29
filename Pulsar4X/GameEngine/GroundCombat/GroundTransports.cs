@@ -27,6 +27,11 @@ public static class GroundTransports
     /// <summary>How many of a group have to walk when they do not ride: 0 for one with a vehicle or gun in it, whose soldiers ride in its own vehicles or not at all.</summary>
     public static int OnFoot(GroupState g, ModDataStore data) => Living(g).All(m => IsPerson(m, data)) ? Living(g).Sum(m => m.Count) : 0;
 
+    /// <summary>As <see cref="GroundMarchGroup.DriveShare"/>, for one unit of these components. Hovercraft, which go over the sea too, keep the usual pace.</summary>
+    internal static double DriveShareOf(IReadOnlyCollection<GroundComponentBlueprint> parts, GroundBattleRulesBlueprint? rules)
+        => GroundFloating.IsBoat(parts) || parts.Any(p => p.Lift != GroundLiftKind.None) || parts.All(p => p.Kind != GroundComponentKind.Engine) ? 0
+            : rules?.MarchPower is not { } power || GroundFloating.Hovers(parts) ? 1 : GroundGoing.PowerShare(parts, power);
+
     /// <summary>A group as the march sees it, by the members of it that are still in the fight.</summary>
     public static GroundMarchGroup MarchOf(GroupState g, ModDataStore data)
     {
@@ -40,6 +45,7 @@ public static class GroundTransports
             ExtraSeats = living.Where(m => IsPerson(m, data)).Sum(m => m.Count * (GroundPowerArmour.SeatsFor(data.GroundDesigns[m.DesignId], data) - 1)),
             Dry = GroundFuel.IsDry(g) && living.Any(Drives),
             ExtraPace = living.Where(m => IsPerson(m, data)).Select(m => GroundPowerArmour.PaceOf(Parts(m, data))).DefaultIfEmpty(1).Min() - 1,
+            DriveShare = living.Where(Drives).Select(m => DriveShareOf(data.GroundDesigns[m.DesignId].PartsIn(data).ToList(), data.GroundCombatRules[CoreIds.GroundCombatRules].Battle)).Where(s => s > 0).DefaultIfEmpty(0).Min(),
         };
     }
 
@@ -63,7 +69,7 @@ public static class GroundTransports
 
     /// <summary>
     /// Those who set an army's pace on the march, each kind once. Soldiers go on foot, at the pace on foot, unless their group has a transport
-    /// or rides in its own vehicles: then only those count. Vehicles go on their running gear, at the mounted pace, and so do guns when there is a vehicle to tow each;
+    /// or rides in its own vehicles: then only those count. Vehicles go on their running gear, at the mounted pace as their power has it, and guns behind them at that of the slowest when there is a vehicle to tow each;
     /// when there is not, their crews drag them on foot, and a group that has run out of fuel goes no faster either. Over open and level ground the slowest of them goes at <see cref="KmPerDay"/>.
     /// </summary>
     internal static List<MarchMover> MoversOf(IReadOnlyCollection<GroupState> groups, ModDataStore data, GroundBattleRulesBlueprint rules)
@@ -73,7 +79,7 @@ public static class GroundTransports
         bool towed = march.Sum(g => g.Tow) >= 0;
         var dry = march.Where(g => g.Dry).Select(g => g.Id).ToHashSet();
         var onFoot = new MarchMover(GroundMobility.Feet, rules.MarchKmPerDay);
-        double mounted = rules.MountedMarchKmPerDay > 0 ? rules.MountedMarchKmPerDay : rules.MarchKmPerDay;
+        double mounted = rules.MountedMarchKmPerDay > 0 ? rules.MountedMarchKmPerDay : rules.MarchKmPerDay, slowest = GroundMarch.DriveKmPerDay(march, rules.MarchKmPerDay, mounted);
         var movers = new List<MarchMover>();
         foreach (var g in groups)
             foreach (var m in Living(g))
@@ -87,7 +93,9 @@ public static class GroundTransports
                 var piece = data.GroundDesigns[m.DesignId].PartsIn(data).ToList();
                 var clash = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
                 bool drives = !dry.Contains(g.Id) && (towed || Parts(m, data).Any(c => c.Kind == GroundComponentKind.Engine));
-                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(piece, false), mounted, GroundGoing.PressureOf(piece, clash)) { OnWater = OnWater(piece, clash) } : onFoot);
+                double pace = DriveShareOf(piece, rules) is > 0 and var share ? Math.Max(rules.MarchKmPerDay, mounted * share) : GroundFloating.IsBoat(piece) ? mounted : slowest;
+                // Its power does nothing for it on the water.
+                movers.Add(drives ? new MarchMover(GroundGoing.MobilityOf(piece, false), pace, GroundGoing.PressureOf(piece, clash)) { OnWater = OnWater(piece, clash) * mounted / pace } : onFoot);
             }
         // The vessels of an army that marches over land keep up with it on the rivers, or on trailers.
         if (movers.Any(m => m.Mobility != GroundMobility.Boat))

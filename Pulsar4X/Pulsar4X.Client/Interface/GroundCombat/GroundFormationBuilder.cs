@@ -144,6 +144,16 @@ internal sealed class GroundFormationBuilder
     internal static string SpeedOf(GroundForcesView forces, GroundFormationView formation)
         => Speed(forces.Slowest(forces.GroupDesigns.Where(g => formation.AllGroups.ContainsKey(g.Id)).SelectMany(g => g.Units.Keys))?.SpeedMs);
 
+    /// <summary>The line on how much faster a group of these units goes when it is not advancing, each time as fast as the slowest of them. Empty when it is no faster.</summary>
+    internal static string Faster(GroundForcesView forces, IEnumerable<string> units)
+    {
+        var designs = forces.Designs.Where(d => units.Contains(d.Id)).ToList();
+        if (designs.Count == 0 || designs.Any(d => d.Flies))
+            return "";
+        double speed = designs.Min(d => d.SpeedMs), leaves = designs.Min(d => d.WithdrawMs), flanks = designs.Min(d => d.FlankMs), fetches = designs.Min(d => d.SupplyMs);
+        return Math.Max(leaves, Math.Max(flanks, fetches)) <= speed ? "" : $"Away from the enemy: {Speed(leaves)} withdrawing, {Speed(flanks)} round a flank unseen, {Speed(fetches)} on supply runs.";
+    }
+
     /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 35 km a day".</summary>
     internal static string SpeedsOf(GroundForcesView forces, GroundGroupDesignView group)
         => group.Flies ? SpeedOf(forces, group) : Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
@@ -165,7 +175,7 @@ internal sealed class GroundFormationBuilder
     {
         string line = $"Map travel: {MapSpeed(forces, groups)}";
         if (forces.MountedMarchKmPerDay > 0 && GroundMarch.AllRide(groups))
-            return line + ", as everybody rides or drives.";
+            return line + ", as everybody rides or drives" + (groups.Where(g => g.DriveShare > 0).Select(g => g.DriveShare).Distinct().Count() > 1 ? ", at the pace of the slowest vehicle." : ".");
         var pairs = GroundMarch.Pairs(groups);
         var why = new List<string>();
         if (groups.Where(g => g.OnFoot > 0 && !pairs.ContainsKey(g.Id)).Sum(g => g.OnFoot) is var walking && walking > 0)
@@ -315,7 +325,12 @@ internal sealed class GroundFormationBuilder
             {
                 bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
-                Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                Kit.Tip("When it advances on the enemy, with nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                if (Faster(forces, _parts.Keys) is { Length: > 0 } faster)
+                {
+                    Kit.Wrapped(faster, Kit.Text, Kit.SmallPx);
+                    Kit.Tip("On good level ground, as long as it is not near an enemy. More power for its weight makes its slowest vehicle faster here and on the map.");
+                }
                 if (CrossCountry(forces, _parts.Keys) is { } country)
                 {
                     Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
