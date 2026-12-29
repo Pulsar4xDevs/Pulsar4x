@@ -245,7 +245,7 @@ public class RefitIndustryJobTests
             // The smallest tank: the first one listed is the 1,000,000 m^3 fuel farm (24,000 t), not a ship's hold.
             "fuel" => info.ComponentDesigns.Values.OrderBy(d => d.VolumePerUnit).First(d => d.TryGetAttribute<CargoStorageAtb>(out var atb)
                 && atb.StoreTypeID == "fuel-storage" && ShipRefitJob.IsShipPart(d)),
-            _ => info.ComponentDesigns.Values.First(d => d.Name.StartsWith("Cargo Hold")
+            _ => info.ComponentDesigns.Values.First(d => d.TemplateID == "general-cargo-hold"
                 && d.TryGetAttribute<CargoStorageAtb>(out var atb) && atb.StoreTypeID == "general-storage"
                 && ShipRefitJob.IsShipPart(d)),
         };
@@ -484,13 +484,13 @@ public class RefitIndustryJobTests
     }
 
         static ComponentDesign AnyShipPart(FactionInfoDB info)
-        => info.ComponentDesigns.Values.FirstOrDefault(d => d.Name.StartsWith("Passenger Quarters")
+        => info.ComponentDesigns.Values.FirstOrDefault(d => d.TemplateID == "passenger-hold"
                 && d.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent))
             ?? info.ComponentDesigns.Values.First(d => d.IsValid && ShipRefitJob.IsShipPart(d)
                 && !LocalConstructionJob.IsSiteOnly(d));
 
 static ComponentDesign PassengerQuarters(FactionInfoDB info)
-        => info.ComponentDesigns.Values.First(d => d.Name.StartsWith("Passenger Quarters")
+        => info.ComponentDesigns.Values.First(d => d.TemplateID == "passenger-hold"
             && d.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent));
 
     static void RunDays(Entity yard, int max, Func<bool> keepGoing)

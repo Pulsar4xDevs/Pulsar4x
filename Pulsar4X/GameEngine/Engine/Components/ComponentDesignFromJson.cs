@@ -11,8 +11,16 @@ public static class ComponentDesignFromJson
 {
     public static ComponentDesign Create(Entity faction, FactionDataStore factionDataStore, ComponentDesignBlueprint componentDesignBlueprint)
     {
-        ComponentDesign componentDesign;
+        var designer = Designer(faction, factionDataStore, componentDesignBlueprint);
+        ComponentDesign componentDesign = designer.CreateDesign(faction);
+        factionDataStore.IncrementTechLevel(componentDesign.TechID);
 
+        return componentDesign;
+    }
+
+    /// <summary>A designer with the blueprint's inputs set, as <see cref="Create"/> builds the design from; nothing is registered.</summary>
+    public static ComponentDesigner Designer(Entity faction, FactionDataStore factionDataStore, ComponentDesignBlueprint componentDesignBlueprint)
+    {
         string templateId = componentDesignBlueprint.TemplateId;
         var properties = new List<ComponentDesignBlueprint.Property>();
         if(!factionDataStore.ComponentTemplates.TryGetValue(templateId, out var componentTemplateBlueprint) || componentTemplateBlueprint == null)
@@ -56,9 +64,6 @@ public static class ComponentDesignFromJson
             }
         }
 
-        componentDesign = designer.CreateDesign(faction);
-        factionDataStore.IncrementTechLevel(componentDesign.TechID);
-
-        return componentDesign;
+        return designer;
     }
 }

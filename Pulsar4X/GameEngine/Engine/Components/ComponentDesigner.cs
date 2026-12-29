@@ -417,6 +417,7 @@ namespace Pulsar4X.Components
         }
 
         readonly FactionDataStore _factionDataStore;
+        internal FactionDataStore FactionData => _factionDataStore;
 
         /// <summary>Build energy of one unit, kWh (energy economy phase 3).</summary>
         public double EnergyCostValue => _design.EnergyCost;

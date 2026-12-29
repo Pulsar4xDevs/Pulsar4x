@@ -80,7 +80,7 @@ public class DesignerSymmetryWeaponsTests
         string? twin = ShipDesignLayout.MirrorTwinOf(donnager.Layout!, launcher);
         Assert.That(twin, Is.EqualTo(SlotNamed(donnager, "Lance BPL Launcher #2")));
         Assert.That(ShipDesignLayout.MirrorTwinOf(donnager.Layout!, twin!), Is.EqualTo(launcher), "both ways");
-        Assert.That(ShipDesignLayout.MirrorTwinOf(donnager.Layout!, SlotNamed(donnager, "Fleet Command Bridge")), Is.Null, "a centred slot moves alone");
+        Assert.That(ShipDesignLayout.MirrorTwinOf(donnager.Layout!, ShipFactory.SlotId(0, _info.ComponentDesigns["default-design-bridge-system"])), Is.Null, "a centred slot moves alone");
 
         var tachi = Design("flashpoint-ship-tachi");
         Assert.That(ShipDesignLayout.MirrorTwinOf(tachi.Layout!, SlotNamed(tachi, "Keel Railgun")), Is.Null);
@@ -222,7 +222,7 @@ public class DesignerSymmetryWeaponsTests
         static double Along(SlotPlacement s) => s.RotationDeg % 180 == 0 ? s.RectM.Length : s.RectM.Width;
         static double Across(SlotPlacement s) => s.RotationDeg % 180 == 0 ? s.RectM.Width : s.RectM.Length;
         var railgun = Slot(donnager, "Mk-7 High-Velocity Railgun #1");
-        var engine = Slot(donnager, "Raptor (Vac) #1");
+        var engine = donnager.Layout!.Find(ShipFactory.SlotId(0, _info.ComponentDesigns["default-design-raptor"]))!;
         Assert.That(Along(railgun), Is.GreaterThan(Along(engine)), "a main gun is longer than one of the engines beside it");
         Assert.That(Along(railgun) / Across(railgun), Is.GreaterThanOrEqualTo(5.9), "a long barrel, not a block");
         Assert.That(Rect(donnager, "Lance BPL Launcher #1").Width, Is.GreaterThan(1.0), "a launcher a metre across");
