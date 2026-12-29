@@ -392,7 +392,7 @@ What a list of ground units, parts and groups leaves out. `GroundDesignUi` has t
   and armies that have it keep it. A group that a formation holds has to be taken out of that first. Stock designs cannot be deleted.
   - The entry goes even when another saved design was made with it. That one stays in the profile, and waits in a new game until there is something of the deleted name again. The question names those designs. Ship parts still keep their entry while a saved design has them.
   - With the profile library switched off nothing on disk is touched, and the question says that the design comes back in new games.
-- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
+- **Hide stock.** One switch for all lists of ground units, parts and groups, off at the start and not kept when the program is closed. The form that raises an army has it too, and still shows what is picked for the army. In the parts list of the unit designer it hides only stock weapons, since there are only stock ones of the rest.
 - **Waiting for research** (`GroundTech.Lack`), for parts, templates, their settings and hull materials:
 
 | The tech | Lists | Design | Raise |

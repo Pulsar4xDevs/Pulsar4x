@@ -428,7 +428,7 @@ public class GroundTechTreeTests
         forces.Open(GroundForcesWindow.View.Raise);
         screen.Frame(3);
         var picked = (Dictionary<string, int>)typeof(GroundForcesWindow).GetField("_groups", HeadlessClient.Any)!.GetValue(forces)!;
-        Assert.That(picked.Where(p => p.Value > 0).Select(p => p.Key), Is.EquivalentTo(new[] { "rifle-section", "supply-column" }), "what a new army starts with");
+        Assert.That(picked.Where(p => p.Value > 0), Is.Empty, "the player picks what a new army has");
     }
 
     [Test]

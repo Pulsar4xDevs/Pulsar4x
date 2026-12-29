@@ -18,6 +18,18 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Raise an army starts with nothing picked, and has Hide stock (built, not played)
+
+2026-12-30, branch `feat/raise-army-ui`. In `GroundForcesWindow.Raise`. Checked by `GroundDesignListTests.TheRaiseForm_StartsWithNothing_AndHidesTheStock`. Defaults chosen:
+
+1. Every group and formation starts at 0. The form says that nothing is picked yet, in place of the price, and the button does nothing until something is.
+2. After an army was raised, or groups were added to one, all counts are 0 again. They also are in another game or after a load. Otherwise they stay while the program runs. *Raise an army with it* in the builder still brings that one along.
+3. *Hide stock* is the same switch as in the designers: ticked in one place it is ticked in all, until the program is closed. What is picked stays in the list and in the price; set back to 0 it leaves the list.
+4. With nothing of one's own the lists are empty, and say to untick it.
+5. Two other pickers took the first in their list: the army to join under *Reinforce*, and the aircraft of a new air group. Both now wait for a choice. An army on its way to join another still shows which.
+6. Pickers of a place, a ship, a fleet or a flotilla still show the first one, and the air group form has no *Hide stock*.
+7. The computer factions do not use the form, so nothing changes for them.
+
 ### Aim at people by distance, and gunner's and commander's optics for vehicles (built, not played)
 
 2026-12-30, branch `feat/aim-optics`. Shooters were 5 m wrong about where a person is at every distance, and vehicle guns had no optics that help to aim. [Aim and sights](design/ground-combat-clash.md#aim-and-sights) has the rules and what was measured. Checked by `GroundAimTests`. Defaults chosen:
