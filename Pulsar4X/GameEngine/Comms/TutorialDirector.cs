@@ -527,17 +527,14 @@ public static class TutorialDirector
         => ship.TryGetDataBlob<GoalsDB>(out var goals)
             && goals.GivenGoal is { Type: GoalType.RefuelAt } goal && goal.TargetEntityID == colony.Id;
 
-    /// <summary>A design that can carry goods: a general cargo hold, or a shuttle bay.</summary>
+    /// <summary>A design that can carry goods: a cargo hold. A shuttle bay alone stores nothing.</summary>
     static bool DesignCarriesCargo(ShipDesign design)
         => design.Components.Any(c => c.count > 0
-            && (c.design.HasAttribute<CargoTransferAtb>()
-                || (c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == GeneralStore)));
+            && c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == GeneralStore);
 
-    /// <summary>A ship that can carry goods: a general cargo store, or a shuttle bay. A refit counts once it has finished.</summary>
+    /// <summary>A ship that can carry goods: a general cargo store. A refit counts once it has finished.</summary>
     static bool ShipCarriesCargo(Entity ship)
-        => (ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.ContainsKey(GeneralStore))
-            || (ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
-                && parts.AllComponents.Values.Any(part => part.Design != null && part.Design.HasAttribute<CargoTransferAtb>()));
+        => ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.ContainsKey(GeneralStore);
 
     /// <summary>The faction's ships in every system, in fleet order first so the starting ship comes first.</summary>
     static IEnumerable<Entity> OwnShips(Entity faction)

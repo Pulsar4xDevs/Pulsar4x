@@ -21,7 +21,7 @@ public class AutoNamingTests
     static ComponentNameFacts Reactor(params NameAttribute[] attributes)
         => new("reactor", "Reactor", attributes, 2_000_000, 12.5, 1200);
 
-    static readonly ComponentNameFacts Cargo = new("general-cargo-hold", "General Cargo Hold", new[]
+    static readonly ComponentNameFacts Cargo = new("general-cargo-hold", "Cargo Hold", new[]
     {
         new NameAttribute("Shell Material", "Aluminium", false),
         new NameAttribute("Storage Volume", "500 m³", true),
@@ -35,8 +35,8 @@ public class AutoNamingTests
     [Test]
     public void Tokens_AreReplaced_WithoutRegardToCase_AndUnknownTokensStayAsTyped()
     {
-        Assert.That(Name("{template} {ATTR1} {Attr2}", Cargo), Is.EqualTo("General Cargo Hold 500 m³ 100 kW"));
-        Assert.That(Name("{ Template }-{Powr}", Cargo), Is.EqualTo("General Cargo Hold-{Powr}"), "a typo shows");
+        Assert.That(Name("{template} {ATTR1} {Attr2}", Cargo), Is.EqualTo("Cargo Hold 500 m³ 100 kW"));
+        Assert.That(Name("{ Template }-{Powr}", Cargo), Is.EqualTo("Cargo Hold-{Powr}"), "a typo shows");
         Assert.That(Name("{Mass} / {Volume} / {Cost}", Cargo), Is.EqualTo("1.5 t / 520 m³ / 80 BP"));
         Assert.That(Name("Hold", Cargo), Is.EqualTo("Hold"), "plain text is kept");
     }
@@ -54,17 +54,17 @@ public class AutoNamingTests
         Assert.That(Name("{Template} / {Attr2}", facts), Is.EqualTo("Reactor"), "no trailing slash");
         Assert.That(Name("{Template} {Attr2} - {Attr1}", facts), Is.EqualTo("Reactor - 500 kg"), "the punctuated side is kept");
         Assert.That(Name("{Template} {Attr2}{Ejectable} {Attr1}", Cargo with { Attributes = Cargo.Attributes.Take(2).ToList() }),
-            Is.EqualTo("General Cargo Hold {Ejectable} 500 m³"),
+            Is.EqualTo("Cargo Hold {Ejectable} 500 m³"),
             "an attribute this template does not have is unknown, so it shows");
     }
 
     [Test]
     public void NamedAttributeTokens_MatchTheTemplatesAttributes_IncludingNamesWithSpaces()
     {
-        Assert.That(Name("{Template} {Storage Volume}", Cargo), Is.EqualTo("General Cargo Hold 500 m³"));
+        Assert.That(Name("{Template} {Storage Volume}", Cargo), Is.EqualTo("Cargo Hold 500 m³"));
         Assert.That(Name("{storage volume} {StorageVolume} {Range}", Cargo), Is.EqualTo("500 m³ 500 m³ 3 km"), "case and spaces ignored");
-        Assert.That(Name("{Shell Material} {Template}", Cargo), Is.EqualTo("Aluminium General Cargo Hold"));
-        Assert.That(Name("{Template} {Ejectable} {Power}", Cargo), Is.EqualTo("General Cargo Hold 100 kW"), "an unticked option drops out");
+        Assert.That(Name("{Shell Material} {Template}", Cargo), Is.EqualTo("Aluminium Cargo Hold"));
+        Assert.That(Name("{Template} {Ejectable} {Power}", Cargo), Is.EqualTo("Cargo Hold 100 kW"), "an unticked option drops out");
         Assert.That(AutoNaming.NamedAttributeTokens(Cargo), Is.EqualTo(new[] { "Shell Material", "Storage Volume", "Power", "Range", "Ejectable" }));
         Assert.That(AutoNaming.NamedAttributeTokens(Reactor(new NameAttribute("Mass", "1 t", true))), Is.Empty,
             "an attribute named like a generic token has no chip of its own (it is {Attr1})");
@@ -74,10 +74,10 @@ public class AutoNamingTests
     public void BodyAndStar_AreFilledFromTheFacts_AndDropOutWhenThereIsNone()
     {
         var atLuna = Cargo with { Body = "Luna", Star = "Sol" };
-        Assert.That(Name("{Template} {Body} ({star}) {Roman}", atLuna), Is.EqualTo("General Cargo Hold Luna (Sol) I"));
-        Assert.That(Name("{Template} {Body} {Roman}", atLuna, "General Cargo Hold Luna I", "General Cargo Hold Mars IV"),
-            Is.EqualTo("General Cargo Hold Luna II"), "each world is numbered on its own");
-        Assert.That(Name("{Template} - {Body} ({Star}) {Roman}", Cargo), Is.EqualTo("General Cargo Hold - I"), "no picker: both drop out");
+        Assert.That(Name("{Template} {Body} ({star}) {Roman}", atLuna), Is.EqualTo("Cargo Hold Luna (Sol) I"));
+        Assert.That(Name("{Template} {Body} {Roman}", atLuna, "Cargo Hold Luna I", "Cargo Hold Mars IV"),
+            Is.EqualTo("Cargo Hold Luna II"), "each world is numbered on its own");
+        Assert.That(Name("{Template} - {Body} ({Star}) {Roman}", Cargo), Is.EqualTo("Cargo Hold - I"), "no picker: both drop out");
         Assert.That(Name(NamingRules.DefaultComponentRule, atLuna), Is.EqualTo(Name(NamingRules.DefaultComponentRule, Cargo)),
             "a rule without them does not change");
         Assert.That(AutoNaming.ComponentTokens, Does.Contain("Body").And.Contain("Star"), "offered as chips");

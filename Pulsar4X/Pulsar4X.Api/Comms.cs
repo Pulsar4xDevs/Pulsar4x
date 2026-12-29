@@ -68,9 +68,9 @@ public enum TutorialTrigger
     ColonyFounded,
     /// <summary>One of the faction's ships has a Refuel order at the home colony. Checked by the engine.</summary>
     RefuelOrdered,
-    /// <summary>The faction has a ship design with a cargo hold or a shuttle bay. Checked by the engine.</summary>
+    /// <summary>The faction has a ship design with a cargo hold. Checked by the engine.</summary>
     CargoDesignSaved,
-    /// <summary>One of the faction's ships has a cargo hold or a shuttle bay: a new one built, or a refit finished. Checked by the engine.</summary>
+    /// <summary>One of the faction's ships has a cargo hold: a new one built, or a refit finished. Checked by the engine.</summary>
     CargoShipReady,
     /// <summary>The home colony has a job for a Prefab Warehouse, the stock design or one the player made. Checked by the engine.</summary>
     PrefabQueued,

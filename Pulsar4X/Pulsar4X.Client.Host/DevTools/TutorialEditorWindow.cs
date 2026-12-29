@@ -451,7 +451,7 @@ namespace Pulsar4X.Client
         static string PassOverRule(TutorialTrigger trigger)
             => trigger switch
             {
-                TutorialTrigger.CargoDesignSaved => "Passed over only when a ship with a cargo hold or shuttle bay exists already (the CargoDesignSaved rule: "
+                TutorialTrigger.CargoDesignSaved => "Passed over only when a ship with a cargo hold exists already (the CargoDesignSaved rule: "
                     + "the build step after it speaks of \"that design\"). When only a design exists, the step is posted and waits for Next.",
                 TutorialTrigger.TimeAdvanced => "Never passed over: it needs the clock to move after it is posted.",
                 _ when TutorialTriggers.IsEngineChecked(trigger) => "Passed over, with no message, when its trigger is met already.",
