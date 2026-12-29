@@ -144,6 +144,63 @@
   {
     "Type": "PartMat",
     "Payload": {
+      "UniqueID": "aluminium",
+      "PartMatID": 50,
+      "Density": 2700,
+      "MeltingPoint": 925,
+      "YieldStrength": 215000000,
+      "ThermalCapacity": 900,
+      "ThermalConductivity": 117,
+      "MeltingZeroPoint": 925,
+      "TriplePoint": {
+        "Bar": 1e-05,
+        "Kelvin": 933.47
+      },
+      "CriticalPoint": {
+        "Bar": 1150,
+        "Kelvin": 7500
+      },
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 250,
+        "WavelengthMax_nm": 300
+      },
+      "PhotonReflectivityPeak": 0.93,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0.05,
+      "TensileStrength": 305,
+      "HardnessBrinell": 75,
+      "YoungsModulus": 70300000000,
+      "FractureStrain": 0.12,
+      "CompressiveStrength": 215000000,
+      "BoilingPoint": 2792,
+      "LatentHeatFusion": 397000,
+      "LatentHeatVaporisation": 10900000,
+      "SoundSpeed": 6320,
+      "HugoniotC0": 5350,
+      "HugoniotS": 1.34,
+      "Emissivity": 0.15,
+      "MolarMass": 0.02698,
+      "LiquidDensity": 2375,
+      "LiquidHeatCapacity": 1180,
+      "LiquidConductivity": 90,
+      "LiquidSoundSpeed": 4700,
+      "VapourHeatCapacity": 462,
+      "HeatOfCombustion": 31050000,
+      "IgnitionTemperature": 2300,
+      "StoichO2PerKg": 0.8895,
+      "CombustionProduct": "ceramic",
+      "ServiceTemperature": 450,
+      "Source": "Weldable marine and vehicle plate, 5083-H116 class: what the hulls of light ground vehicles and aircraft are made of. The aluminum entry is the harder 6061-T6 of ship parts. ASM Aerospace Specification Metals data sheet 5083-H116: conductivity 117 W/(m K), yield about 215 MPa, UTS about 305 MPa, E 70.3 GPa; Brinell about 75 (verify). Density rounded to 2700. All other values are those of the aluminum entry."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
       "UniqueID": "stainless-steel",
       "PartMatID": 3,
       "Density": 8000,

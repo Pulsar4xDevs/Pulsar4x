@@ -15,16 +15,23 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 | `ArmyDB` | On an army's entity: home colony, groups, posture, route and when it set out. Its place is worked out, not stored |
 | `GroundBattleDB` | On a battle's entity: the battle, its site and the two factions |
 | `LandRoutes` | Routes over land on a body's surface |
+| `SeaTransports`, `SeaRoutes` | [Armies that cross the sea](#across-the-sea) aboard a flotilla |
 | `MarchProfile` | How long an army takes along its route, by the ground |
 | `GroundArmies` | Marching, meeting, supply and what follows a battle |
 | `BattleStrikes` | Ships that support a battle |
 
 ## Armies
 
-Over open, level ground an army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
-[transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. It keeps together, so with one section too many for
+Over open, level ground an army marches 35 km a day on foot (`MarchKmPerDay`), and about 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
+[transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. A group of soldiers and vehicles together rides when its own vehicles with an engine have seats for all its soldiers (power armour takes several) and tow all its guns;
+the seats it has over can take other groups. An army keeps together, so with one section too many for
 the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
-1°. With no way over land there is no route. Sea ice counts as land.
+1°. With no way over land there is no route, and the army needs a [flotilla](#across-the-sea). Sea ice counts as land.
+
+**Power for its weight** makes a vehicle faster or slower than 600 (`Battle.MarchPower`, the same curve as [in a fight](ground-combat-clash.md#faster-away-from-the-enemy)).
+600 is for 12.5 kW a tonne (`Usual` 1.25). Below 10 the pace falls in proportion, but never under that on foot; above it each further kW adds less, up to 805 km a day from
+22.5 kW a tonne. The stock tank does 606, the heavy tank 549 and the scout tank 805. An army goes at the pace of its slowest vehicle (`GroundMarch.DriveKmPerDay`, for engine and
+client alike). Hovercraft do 600, and vessels do not count. Without `MarchPower` in the data all do 600.
 
 ### The ground on the march
 
@@ -34,9 +41,9 @@ leave are those of [a fight](ground-combat-clash.md#going-over-the-ground), `Cla
 
 Defaults of slice 2 of terrain and mobility:
 
-- **Whoever is slowest on a stretch sets the pace there**, each at their own pace times their own share. Soldiers without a seat go on `Feet` at 300 km a day. Those with
-  one do not count, only their transport does. Vehicles go on their running gear at 600. Guns without an engine roll on their own wheels at 600 when there is a vehicle to tow
-  each; otherwise their crews drag them, on `Feet` at 300 (`GroundTransports.MoversOf`).
+- **Whoever is slowest on a stretch sets the pace there**, each at their own pace times their own share. Soldiers without a seat go on `Feet` at 35 km a day. Those with
+  one do not count, only their transport does. Vehicles go on their running gear at the pace that their power gives them. Guns without an engine roll on their own wheels at that of the slowest vehicle when there is a vehicle to tow
+  each; otherwise their crews drag them, on `Feet` at 35 (`GroundTransports.MoversOf`).
 - **A stretch is 25 km**, or 1 % of the body's radius when that is shorter. The kind of ground is that at its middle, the climb that between its ends. So the slopes are
   those of the land at large, and gentle on a planet; single hills are not seen. Downhill counts as level.
 - **The map has no woods**, so cover is 0.
@@ -44,9 +51,27 @@ Defaults of slice 2 of terrain and mobility:
 - **At least 5 % of the pace** is left anywhere, so every march ends.
 - **One pace all the way**, as before, when the data have no table of mobility, the body has no surface, or the army was on the road already in an older save. Its next march has a profile.
 - **The route is still the shortest**, not the quickest.
+- **Over water** (`RouteOver`) go armies of which everybody floats: only vessels by sea, up to where the water ends near the goal, and only hovercraft and swimmers over land and water. In any other army everybody goes over land, and
+  vessels in it neither slow it down nor need a way: they are taken to have come by river.
 - **The search for meetings** steps by the fastest that each of the two goes anywhere on its route, which can be more than its pace (`Hover`). As before a step is a minute at the least.
 - **The client** gets the points ahead (`GroundArmyView.Progress`), so the maps draw an army where it is, and a sentence (`Going`) with the average of the whole route and what costs the
   most time, when the average is 1 % or more off the pace over open ground.
+
+### Fuel, food and water
+
+`GroundFuel` and `GroundRations`; the rules are in `Battle` of `groundCombat.json`. `GroundArmyDayProcessor` runs once a day for each army, and an army also pays for its march whenever something happens to it (`ArmyDB.FuelPaidKm`).
+
+- **Fuel.** Every vehicle that can drive burns its `FuelKgPerKm` for a km (times `MarchFuelShare`), and the vehicles of a group share what they have. Tankers of the army fill those who would get the least far. When a group is dry the army goes at
+  `MarchKmPerDay` until it has fuel again. That moment is booked like an arrival. Vessels and hovercraft burn none on the map.
+- **At a colony** of its faction, within `ColonyReachKm` (25 km), an army is filled up from the hydrocarbons there, and its supply points from the goods of ammunition: before it sets out, when it arrives, and every day.
+- **Food and water.** 10.5 kg for each person and day. Within reach of a colony that comes from its stock; elsewhere from the supply points, twice as much for those who walk. With none left they have rations for `RationDays` (3), and then
+  morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (25). It comes back twice as fast.
+
+### The forecast of a march
+
+`IGameServer.PreviewMarch` says what an order to march would come to (`MarchForecast`, shown by `MarchForecasts` in the client). A copy of the `ArmyDB` goes all the way by the same steps as the real one: `GroundFuel.Tend` on each day,
+`RunsDry` and `ChangePace` between them, `GroundRations.Feed`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
+(`drawn` of `GroundFuel.Restock`), so nothing in the game changes. A change of the steps in `GroundArmies.Plan`, `GroundFuel.Day` or `SeaTransports.GoesOn` belongs there as well. It does not look at hostile armies.
 
 ### Arrivals and meetings
 
@@ -54,8 +79,107 @@ Arrivals and contacts are worked out to the second and booked as interrupts, not
 of another time is out of date and does nothing. Any change of an army books again.
 
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
-enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
+enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
+
+### Where armies deploy
+
+Tests in `DeploymentTests`. `GroundArmies.WaysIn` settles the ways of the two armies that begin a battle before either is placed:
+
+| How they met | Ways in |
+|---|---|
+| Both marched, from ways at least 90° apart | as they marched |
+| Both marched, from ways up to 45° apart: one has caught the other | the one behind as it marched, the one ahead over the opposite edge |
+| Both marched, from ways 45° to 90° apart | the one behind as it marched, the one ahead turned until it is 90° from it |
+| One stood there | the other as it marched; the one that stood has its home behind it, or the opposite edge when the enemy comes from there |
+
+Who is ahead goes by where they are on the map, and by the pace, the slower one ahead, when they are level. A landing comes from the sea, and whoever holds the shore is on the land side.
+
+Then `GroundBattle.Deploy` places each army that joins, also later, and measures from its groups to those of the enemy. Nobody is placed nearer than `Battle.LeastDeploymentGapM` (1,000 m) in `groundCombat.json`. When somebody
+would be, the army takes the first of these that is far enough: its start line instead of the objective, a side (90°), a corner (135°), the opposite edge. Groups that are still too near go to the nearest place that is not. An army that waits
+overnight for its first clash is checked again in the morning. One that comes during a clash enters over its edge, further along it when the enemy is near by then (`ClashSetup.EntryGapM`). An army turns to the enemy when he is more than 30° off its front.
+
+### Reinforcing an army
+
+`Reinforcements`, tests in `ReinforcementTests`. An army with the order (`ReinforceArmyCommand`, saved as `ArmyDB.ReinforcesId`) marches to another one of its faction on the body. Within `ContactKm` its groups go over as they are, with
+new numbers: who is hurt, ammunition, fuel and supplies are each group's own. Both pay for their march first, and an army that is joined on the march goes on at the pace that it can keep then. It keeps its name, posture, goal and home.
+
+`GoesOn` looks where the other army is, at each event and once a day, and marches again when that is somewhere else. `ReachesAt` works out when the two meet, for `GroundArmies.Plan`. When they cannot join there, the army stops and stays one of its own.
+
+`RaiseArmyCommand.ForArmyId` raises groups for an army that stands at the colony. They cost and muster as a new army does, and are one until they are ready: then they have the order above.
+
+### Across the sea
+
+Code: `SeaTransports` (what fits, orders, going aboard and ashore, losses) and `SeaRoutes` (the way). Tests: `SeaTransportTests`.
+
+A **flotilla** is an army of its own whose vehicles are all vessels or hovercraft, such as the stock *Transport flotilla* of four landing ships (120 seats, 160 t). An army ordered to a place that no land leads to
+gets the nearest free flotilla of its faction on the body that has room for it and can reach a shore where they meet. Both go there, the army goes aboard, is put ashore on the other side and marches on. The flotilla is
+free again there. The shores are those that get the army there soonest, with the time that the flotilla takes to come for it.
+
+Vessels raised at a colony that no water comes near (within 3 cells of the grid) are launched at the nearest shore of the largest sea. Earth HQ lies in the middle of the Sahara, so its flotillas start about 1600 km away, on the Atlantic.
+
+**What fits.** The army crosses as a whole.
+
+- What of it floats, hovers or swims goes alongside by itself.
+- Each soldier who finds no seat in one of those needs a seat of the flotilla, also when they ride in trucks on land.
+- Each other vehicle or gun, and each that can no longer move, needs its whole weight on a vehicle deck. Its crew stay in it.
+- The weights are added up; how they share out over the decks is not looked at.
+- The flotilla's own soldiers keep their seats, and a vessel that cannot move takes nobody.
+
+**Going aboard and ashore** takes the same number of hours each, by `SeaTransports.BoardingTime` and the `Battle` rules:
+
+`hours = min(24, 2 + soldiers / (15 x vessels) + tonnes / (4 x vessels))`, rounded up to a whole minute.
+
+- `BoardingBaseHours` 2, `BoardingSoldiersPerVesselHour` 15, `BoardingTonnesPerVesselHour` 4, `MostBoardingHours` 24. Data without them, as in an older save, take no time.
+- Soldiers and tonnes are what the army needs of the flotilla, as above. The vessels are those that can move and have seats or a deck, counted anew each time: with vessels lost, landing takes longer.
+- With the four landing ships of a Transport flotilla: 30 soldiers 2.5 hours, 60 soldiers and a tank squad 9.2, a full load of 120 soldiers and 160 t 14.
+- It begins when both are at the shore. The end is saved (`SeaCrossing.Done`), and the flotilla has the interrupt for it.
+
+Nothing is half aboard. Until the time is up an army that goes aboard is wholly on the shore, and one that goes ashore wholly aboard. What breaks it off:
+
+| | While it goes aboard | While it goes ashore |
+|---|---|---|
+| Enemy at that place | Both are ordinary armies there and fight. Afterwards it begins afresh, if both are still fit for it | By an enemy flotilla: ours fights, the army stays aboard and shares its losses. After a victory it begins afresh, after a defeat the flotilla takes the army home. By any other enemy: a [landing under fire](#landing-under-fire), with the army still aboard |
+| Another goal for the army | Over the sea: the same flotilla goes on loading. Over land: the army marches there, and the flotilla is free | It sails there with the army aboard. A place that land leads to from this shore only changes the march afterwards |
+| *Cancel the crossing* | The army stays on the shore, the flotilla is free | There is none: send the army or the flotilla somewhere else |
+| Another order for the flotilla | It leaves. The army finds another flotilla or stays | It leaves with the army aboard, which then has no goal |
+| Disbanding | Either can be; the other one is free | Neither can be |
+| Storming of a colony there | The army takes part, the crossing is off | The army is ashore at once and takes part |
+
+**Orders.** With no flotilla free or none large enough the order is refused, and says what the army needs. Another order, *Cancel the crossing* or a disbanding frees the flotilla, which stops where it is. A flotilla that is
+sent elsewhere, beaten or lost before the army is aboard is replaced by another when there is one; otherwise the army stops and the log says so. By hand an army goes aboard a certain flotilla (*Embark on flotilla*), waits
+there for orders, and goes ashore where the flotilla lies within `ContactKm` of dry land (*Disembark*). An army that is still mustering looks for its flotilla when it is ready.
+
+**Battles.** An army that is aboard meets nobody: its flotilla does. After the battle it has lost the share of its soldiers that went down with the seats, and of its vehicles and guns that went down with the decks; with the last
+vessel all of it is lost. A flotilla that is beaten keeps the army aboard and goes home with it: to its home, or, when that lies inland, to the shore where it was launched. There the army waits aboard for orders. Where an enemy that is no flotilla holds the coast within twice `ContactKm` of the landing, or comes there while the army goes ashore,
+it is a landing under fire. A flotilla that comes to a battle which is under way on land there still puts its army ashore behind its friends at once and draws off.
+
+### Landing under fire
+
+The flotilla with its escorts and the army aboard come into one battle (`GroundBattle.Landing`, `BattleArmy.Flotilla` and `CarriedBy`). Tests: `SeaTransportTests.Contested.cs`.
+
+- **The ground** is a coast (`BattleTerrain.Generate` with `seaDeg`): open sea on the side where the sea is on the body (`SeaTransports.SeaDeg`), its shore `CoastFromObjectiveM` (700 m) from the objective, `BeachWidthM` (200 m) of bare
+  sand with `BeachCover` (0), and behind that `ShoreCoverDepthM` (250 m) of dunes and scrub with `ShoreCover` (25 to 45 %). It is not the ground that a battle inland at the same place has.
+- **Who holds the shore** forms up `ShorePostM` (60 m) behind the beach, facing the sea, each fighting group at the place near there from which it sees most of the water's edge. Whoever stood there before is dug in, also with orders to attack:
+  `ShoreDugIn`, level 1 at least and level 2 after `HoursToDigIn`. One that marches up while the army unloads has the same places but has to dig first. They stay there until everybody is ashore or gone.
+- **The clash**: craft go straight in and lie at the beach. They put one group ashore every `Clash.Landing.UnloadBeatsPerGroup` (2) beats, fighting groups first. What swims or hovers comes in by itself, and vessels with guns but no room for the army fire from the water.
+  `CraftExposure` (1) is how much of a target craft with troops aboard are.
+- **Those aboard**: each soldier and vehicle is in a certain vessel. When it goes down they are lost with it (`SunkLossChance` 1, as at sea), and when it is only damaged each soldier has a chance of a wound (`DamagedHurtChance` 0.1).
+- **After the clash** the army is ashore when any group of it has a foothold: the rest follow in the night, and the battle goes on as on land. Else all that is left is aboard again. It tries again the next day, unless it has less than `AttackAtStrength` of
+  the enemy's strength or its will to fight is gone; then it goes home with its flotilla. With the last vessel all of it is lost.
+- With the stock units, three rifle sections do not stop six sections and a tank squad on four landing ships. One dug-in tank squad does, without a loss. Two gunboat squads as escort beat that tank squad, but not with three rifle sections beside it.
+
+Saves from before this have none of these numbers and take the values above; a battle in them goes on as the battle on land that it was.
+
+What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `ServesId`). An army aboard is still an army of its own, so wages and supplies count it once.
+
+**Computer factions** (`NpcGroundCombatAi`, tests in `NpcGroundCombatAiTests`) invade over the sea too. In the check of each day at war:
+
+- They look only when no hostile army threatens a colony of theirs on the body, and only at hostile colonies that no land leads to from where the army is: the three nearest that the army is strong enough for (1.25 times the hostile armies there).
+- The army is one that has nothing else to do, the strongest first. With hostile armies on the body one stays for each colony, as long as there is one to go. One crossing a body at a time.
+- For an army without a flotilla that has room for it they raise one, before the garrisons take the trained soldiers: of two landing ship squads, or as many as the army needs, up to four. The colony pays in people, goods and muster time, and has a month of the crew's wages to spare.
+- At most two flotillas a body, also counting those that muster, sail or fight. None while one musters, while one with room is only busy, or when no way over the sea leads from the colony's shore to a target. With two that are too small a free one is disbanded to make place.
+- Flotillas do not defend or attack colonies. A beaten one goes into service again when it is home, and an army left aboard without a goal is brought home, or put ashore where it is.
 
 ### What an army costs
 
@@ -74,7 +198,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 ## Between clashes
 
 - **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
-  20 km of the road cuts it. Ammunition, fuel and repairs come out of the same load.
+  20 km of the road cuts it. Ammunition, repairs, and food when the road is cut come out of the same load. Fuel comes the same way, but only with tankers.
 - **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
 - **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
 - **[Medics](ground-combat-clash.md#medics-and-mechanics)** who can look after all the wounded have a quarter of them back in their groups by the
@@ -144,7 +268,7 @@ which is not quite the speed the round had in the clash; the window shows both. 
 burst of an artillery shell, when its battle began before shots were kept, or when the mod data have changed since. The window then says which.
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
-`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
+`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`, `ReinforceArmyCommand`,
 `SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `EmbarkArmyCommand`, `LandTroopsCommand`, `DropPodAssaultCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
 `SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
 the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
@@ -158,7 +282,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
     that has been fought opens in the playback window.
   - *Map*: a planet unfolded flat, picked from those with a colony or an army of the player's, with colonies, armies, their ways and missions (`GroundFlatMap`).
     The wheel zooms, a drag moves it, a click on an army tells more. *Show on the globe* goes to the planet on the system map; *Map* on an army's card comes here.
-  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
+  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has. The groups can also be for an army that stands there.
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
     designers do.
 - **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
@@ -196,7 +320,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Smoke** lies on the map as grey clouds, with its thickness under the pointer. The log says who lays it and for whom, who hides in it and why, and who is lost from sight in it. A red line is a laser, fainter towards its target the less of it gets there. An arrow
   from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
-  in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
+  in which one's own side first spots it, or from the moment in it when [its fire gives it away](ground-combat-clash.md#given-away-by-fire). Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
 - **Forwards or back.** Each army falls back to the edge it came over, so the two sides retreat opposite ways. An advance after a retreating
   enemy goes the same way on the map as he does, which looked as if both sides fled together. So the edges have a band in the side's colour
@@ -209,7 +333,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 
 ## The Ground Combat Test start
 
-`GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
+`GameData/scenarios/ground-combat-test`: pick *Ground Combat Test* in the scenario list of New game. `GroundCombatTestStart`
 sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
 both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
 battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers, but with smoke shells
@@ -253,7 +377,7 @@ Seeds 1 to 200, the same forces as for one clash:
 ## Not done
 
 - Disbanding an army, and getting its people back. Its running costs.
-- Fuel used on the march, and refilling or reinforcing an army at home after a battle.
+- Reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
 - Beams from orbit, and the limit on aimed shots.
 - The heat of the guns: ships have no heat store yet, only power.

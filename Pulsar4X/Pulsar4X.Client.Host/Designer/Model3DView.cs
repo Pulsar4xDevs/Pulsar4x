@@ -21,7 +21,7 @@ namespace Pulsar4X.Client
         readonly XRayRaster _raster = new();
         static readonly uint Background = XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1);
         readonly XRayCamera _camera = new();
-        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 0.85f, ShowCallouts = false };
+        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 1, ShowCallouts = false };
         ReplayModel3D? _framed;
         DamageReplay? _replay;
         ReplayModel3D? _replayModel;

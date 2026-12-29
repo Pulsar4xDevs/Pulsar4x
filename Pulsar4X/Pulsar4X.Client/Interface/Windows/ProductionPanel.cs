@@ -35,7 +35,7 @@ namespace Pulsar4X.Client
         sealed record Slot(IndustryJobView Job, double Start, double End, bool Waits, bool Repeats);
 
         const string PointsHelp = "Industry points are a line's work per day. Each item needs a set number of them, and its inputs. "
-            + "Power, workers and infrastructure scale the rate shown, so times are estimates.";
+            + "Practice, power, workers and infrastructure change how fast it goes: each item in Add a job shows its efficiency.";
 
         // Selection and form state; the data is read again every frame.
         int? _entityId;
@@ -243,8 +243,10 @@ namespace Pulsar4X.Client
         private void Headlines(Place place)
         {
             var lines = place.Lines;
-            int working = lines.Count(l => l.Jobs.Any(Working));
-            int idle = lines.Count(l => l.Jobs.Count == 0);
+            // Farms take no jobs: they are neither working one nor idle.
+            var jobLines = lines.Where(l => l.Farm == null).ToList();
+            int working = jobLines.Count(l => l.Jobs.Any(Working));
+            int idle = jobLines.Count(l => l.Jobs.Count == 0);
             var waitingJobs = lines.SelectMany(l => l.Jobs.Where(Waiting)).ToList();
             var next = lines.SelectMany(l => Schedule(l).Select(s => (Line: l, Slot: s)))
                 .Where(x => !x.Slot.Waits && double.IsFinite(x.Slot.End) && x.Slot.Start <= 0.0001)
@@ -255,8 +257,8 @@ namespace Pulsar4X.Client
             int columns = avail >= 700 ? 4 : 2;
             float width = (avail - (columns - 1) * 10) / columns;
 
-            Kit.StatTile("kpi-lines", "Lines", lines.Count == 0 ? "none" : $"{working} of {lines.Count} working",
-                idle > 0 ? $"{idle} idle" : lines.Count > 0 ? "all busy" : "no production lines", working > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Bolt, width);
+            Kit.StatTile("kpi-lines", "Lines", jobLines.Count == 0 ? "none" : $"{working} of {jobLines.Count} working",
+                idle > 0 ? $"{idle} idle" : jobLines.Count > 0 ? "all busy" : lines.Count > 0 ? "only farms here" : "no production lines", working > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.Bolt, width);
             Kit.Tip(PointsHelp);
             ImGui.SameLine(0, 10);
 
@@ -275,12 +277,12 @@ namespace Pulsar4X.Client
             bool colony = place.IsColony && place.Industry != null;
             string? head = place.Industry?.IndustryHeadName is { Length: > 0 } h ? h : null;
             if (Kit.StatTile("kpi-head", colony ? "Industry head" : "Facilities", colony ? head ?? "Nobody" : place.Name,
-                    colony ? head != null ? "queues short inputs for you" : "short inputs wait for you" : "yards, pads, recycling",
+                    colony ? head != null ? "queues short inputs for you" : "short inputs wait for you" : "yards, recycling",
                     colony && head == null ? Kit.Warning : Kit.Violet, Kit.Glyph.Person, width, clickable: place.Industry != null))
                 _page = Page.Facilities;
             if (TutorialHighlight.On)
                 TutorialHighlight.Item("production-facilities", place.Entity.Id);
-            Kit.Tip("The industry head, shipyards, launch pads and recycling here.");
+            Kit.Tip("The industry head, shipyards and recycling here.");
         }
 
         // ---- What a job and a line are doing --------------------------------------------------------------------------
@@ -344,8 +346,8 @@ namespace Pulsar4X.Client
             => line.CurrentRatePerDay > 0 ? line.CurrentRatePerDay
                 : line.Constructibles.Count > 0 ? line.Constructibles.Max(d => d.LinePointsPerDay) : 0;
 
-        /// <summary>Job points a day the line gives the design, its sector and the zero-G bonus included. 0 when it has no rate for it.</summary>
-        static double DesignRate(ConstructibleItemView design) => design.LinePointsPerDay * design.PointFactor;
+        /// <summary>Job points a day the line does for the design at today's efficiency. 0 when it has no rate for it, or is at a standstill.</summary>
+        static double DesignRate(ConstructibleItemView design) => design.LinePointsPerDay * design.Efficiency;
 
         /// <summary>The line's colour and glyph: shipyards violet with a rocket, refineries teal with layers, factories blue.</summary>
         static (Vector4 Colour, Kit.Glyph Glyph) LineLook(ProductionLineView line)

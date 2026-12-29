@@ -80,6 +80,7 @@ public static class HullShipModel
             return null;
         var solids = new List<(ZoneSolid3D, ExternalPartKind)>();
         var modules = new List<ReplayModule3D>();
+        var figures = new List<(List<SolidMeshes.SolidTri>, HashSet<ZoneSolid3D>, ExternalPartKind)>();
         foreach (var slot in layout.Slots)
         {
             if (design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design is not { } part)
@@ -93,6 +94,10 @@ public static class HullShipModel
             // The map draws the outside: a part's first solids are its walls, and one inside another is dropped by the mesher.
             // A solar array's hub is bare structure: only its panels wear cells.
             bool array = SolarArrayModel.Of(part) != null;
+            var figure = new List<SolidMeshes.SolidTri>();
+            var rest = ShipMapModels.Figured(module.Solids!, kind, figure);
+            if (figure.Count > 0)
+                figures.Add((figure, module.Solids!.Except(rest).Select(s => s.Solid).ToHashSet(), kind));
             solids.AddRange(module.Solids!.Select(s => (s.Solid, array && s.Solid.Form == SolidForm.Cylinder ? ExternalPartKind.Truss : kind)));
         }
         if (solids.Count == 0)
@@ -101,7 +106,7 @@ public static class HullShipModel
         solids = solids.Distinct().ToList();
         var (r, g, b) = ShipMapModels.HullColourOf(design);
         var model = new ReplayModel3D(new List<Vec3d>(), new List<ReplayPlate3D>(), modules, 0, 0, 0);
-        return new ShipMapModel(ShipMapModels.MeshOf(solids, true), ShipMapModels.MeshOf(solids, false), r, g, b)
+        return new ShipMapModel(ShipMapModels.MeshOf(solids, true), ShipMapModels.MeshOf(solids, false, figures), r, g, b)
         {
             Nozzles = EngineNozzles.Of(model),
             ShuttleBays = CargoShuttles.BaysOf(design),

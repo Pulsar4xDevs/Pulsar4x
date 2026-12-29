@@ -21,8 +21,10 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         // Only in games from before every hull was wrapped round its parts.
         [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
-        [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
+        [GroundPartKind.RunningGear] = "Running gear", [GroundPartKind.FuelTank] = "Fuel tank", [GroundPartKind.PowerSupply] = "Power supply", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
         [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
+        [GroundPartKind.PoweredFrame] = "Powered frame", [GroundPartKind.PowerPack] = "Power pack", [GroundPartKind.Actuators] = "Actuators", [GroundPartKind.PoweredShell] = "Powered shell",
+        [GroundPartKind.LifeSupport] = "Life support", [GroundPartKind.WeaponMount] = "Weapon mount",
         [GroundPartKind.Lift] = "Wings, rotors and thrusters", [GroundPartKind.Propulsion] = "Propellers and exhausts",
     };
 
@@ -53,6 +55,9 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     Task<CommandResult>? _saving;
     string _saveError = "";
     bool _created;
+    readonly GroundDesignButtons _buttons = new(GroundDesignKind.Part);
+    /// <summary>Why a design could not be marked or deleted.</summary>
+    readonly CommandRefusalNotice _refusal = new();
 
     GroundKitDesignWindow() { }
 
@@ -102,7 +107,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _saving = null;
     }
 
-    /// <summary>A weapon or engine with a template on the sliders, one's own or a stock one, beside its own figures; anything else as it is. Saving makes a new design either way.</summary>
+    /// <summary>A weapon or engine with a template on the sliders, one's own or a stock one, beside its own figures; anything else as it is. One's own keeps its name, under which it is overwritten; a stock one is only the start of a new design.</summary>
     void Show(string id, GroundForcesView forces)
     {
         if (forces.Components.FirstOrDefault(c => c.Id == id) is not { } kit)
@@ -113,7 +118,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             return;
         }
         Clear();
-        (_template, _from, _compared, _values) = (kit.Template, id, id, new(kit.TemplateValues));
+        (_template, _from, _compared, _name, _values) = (kit.Template, id, id, kit.Yours ? kit.Name : "", new(kit.TemplateValues));
     }
 
     internal void SelectTemplate(string id)
@@ -157,6 +162,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             return;
         }
         FinishSaving();
+        _refusal.Draw(0);
         var room = ImGui.GetContentRegionAvail();
         float left = MathF.Max(180, room.X * 0.15f), gap = ImGui.GetStyle().ItemSpacing.Y;
         ImGui.BeginGroup();
@@ -164,7 +170,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             Templates(forces);
         ImGui.EndChild();
         if (ImGui.BeginChild("GroundKitList", new Vector2(left, room.Y * 0.7f - gap), ImGuiChildFlags.Borders))
-            List(forces);
+            List(client, forces);
         ImGui.EndChild();
         ImGui.EndGroup();
         ImGui.SameLine();
@@ -189,35 +195,59 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             "Engines are set up on the unit itself, in the Ground Unit Designer.\n\n" +
             "Select a template and then design its attributes to your specification.\n" +
             "Once the design is saved it can be put in your ground units.");
-        _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
+        _templateFilter.Draw("##ground-template-filter", forces.KitTemplates.Where(t => !t.OutOfSight).ToList(), t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
         foreach (var template in filtered)
         {
-            if (ImGui.Selectable(template.Name + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
+            // One that waits for research can be designed with, and what comes of it is built later.
+            if (template.Locked.Length > 0)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+            if (ImGui.Selectable(template.Name + (template.Locked.Length > 0 ? GroundDesignUi.NeedsResearchTag : "") + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
                 SelectTemplate(template.Id);
-            DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, template.Description);
+            if (template.Locked.Length > 0)
+                ImGui.PopStyleColor();
+            DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, (template.Locked.Length > 0 ? template.Locked + "\n\n" : "") + template.Description);
         }
         if (forces.KitTemplates.Count == 0)
             PlainText.Wrapped("The game data have no templates for ground parts.");
     }
 
-    void List(GroundForcesView forces)
+    void List(IGameClient client, GroundForcesView forces)
     {
         DisplayHelpers.Header("All Ground Parts",
             "What ground units are made of. Click on something to see what it is.\n" +
             "A click on a design of your own, or on a stock weapon,\n" +
-            "puts it on the sliders, to make another from it.");
-        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => !c.Deleted && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion)).ToList(),
-            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
+            "puts it on the sliders. Your own can be overwritten; from a\n" +
+            "stock one, or under another name, you make a new design.\n" +
+            "Mark obsolete hides one of your own, and Delete removes it,\n" +
+            "also from the saved profile.");
+        _kitFilter.Draw("##ground-kit-filter", forces.Components.Where(c => GroundDesignUi.Shown(c) && c.Kind is not (GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)).ToList(),
+            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : c.Stock ? new[] { "Stock design" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text) { IsObsolete = c.Obsolete }, out var filtered);
+        Kit.SameLineIfFits(95);
+        GroundDesignUi.HideStockBox("hide-stock-kit");
+        if (ImGui.BeginChild("GroundKitListRows", new Vector2(0, MathF.Max(1, ImGui.GetContentRegionAvail().Y - ImGui.GetFrameHeightWithSpacing()))))
         foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenByDescending(c => c.Stock).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
         {
-            if (kit.Yours)
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
-            if (ImGui.Selectable(Named(kit) + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
+            var colour = GroundDesignUi.Colour(kit.Yours, kit.Obsolete, kit.Locked);
+            if (colour != null)
+                ImGui.PushStyleColor(ImGuiCol.Text, colour.Value);
+            if (ImGui.Selectable(GroundDesignUi.Label(Named(kit), kit.Obsolete, kit.Locked) + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
                 Show(kit.Id, forces);
-            if (kit.Yours)
+            if (colour != null)
                 ImGui.PopStyleColor();
-            DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], kit.Text);
+            DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], (kit.Locked.Length > 0 ? kit.Locked + "\n\n" : "") + kit.Text);
         }
+        ImGui.EndChild();
+        // Ammunition goes with its weapon.
+        var picked = forces.Components.FirstOrDefault(c => c.Id == (_inspected.Length > 0 ? _inspected : _from) && !c.Deleted && !(c.Yours && c.Template.Length == 0));
+        _buttons.Draw(client, picked?.Id ?? "", picked?.Yours, picked?.Obsolete == true, Watch);
+        _buttons.Question(client, forces, id => forces.Components.FirstOrDefault(c => c.Id == id)?.Name ?? "", Watch, _ => { });
+    }
+
+    void Watch(Task<CommandResult> order)
+    {
+        _refusal.Watch(0, order);
+        // A unit on the table of the unit designer may have it.
+        order.ContinueWith(_ => GroundForcesSource.KitSaved(), TaskContinuationOptions.ExecuteSynchronously);
     }
 
     static string Named(GroundComponentView kit) => kit.Name + (kit.Stock ? " (stock)" : "");
@@ -230,6 +260,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         {
             DisplayHelpers.Header(kit.Name);
             PlainText.Wrapped(kit.Text);
+            if (kit.Locked.Length > 0)
+                PlainText.Colored(Styles.BadColor, kit.Locked);
             ImGui.NewLine();
             Table("GroundKitInspectTable", "Attribute", "Value", new (string, string)[]
             {
@@ -242,7 +274,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.NewLine();
             if (kit.ComesWithGun)
                 PlainText.Wrapped("A unit gets it with its weapon. How much is set in the Ground Unit Designer.");
-            if (kit.Kind is GroundPartKind.Engine or GroundPartKind.Propulsion)
+            if (kit.Kind is GroundPartKind.Engine or GroundPartKind.Propulsion or GroundPartKind.FuelTank or GroundPartKind.PowerSupply)
                 PlainText.Wrapped("It is set up on the unit that it is in, in the Ground Unit Designer.");
             if (ImGui.Button("Open Ground Unit Designer"))
                 DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
@@ -274,7 +306,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
                 "Different settings will determine the statistics and capabilities\n" +
                 "of a weapon, and whether a soldier can carry it.");
             Presets(template);
-            foreach (var property in template.Properties)
+            foreach (var property in template.Properties.Where(p => !stats.Hidden.Contains(p.Id)))
             {
                 ImGui.PushID(property.Id);
                 Property(property);
@@ -334,23 +366,36 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (ImGui.BeginChild("GroundKitFinalize", new Vector2(room.X * 0.49f, room.Y * 0.2f), ImGuiChildFlags.Borders))
         {
             var size = ImGui.GetContentRegionAvail();
-            float bottom = ImGui.GetCursorPosY() + size.Y;
             DisplayHelpers.Header("Finalize the Design");
             ImGui.Text("Name");
-            ImGui.SetNextItemWidth(size.X);
-            ImGui.InputTextWithHint("###ground-kit-name", _name.Length == 0 && forces.Components.FirstOrDefault(c => c.Id == _from) is { } from ? $"A new design, from {from.Name}" : "Name of the new design", ref _name, 60);
-            string problem = stats.Problem.Length > 0 ? stats.Problem : _saveError;
+            // The save button is beside the name, or under it where there is no room.
+            const float save = 100;
+            float gap = ImGui.GetStyle().ItemSpacing.X, beside = size.X - save - gap;
+            ImGui.SetNextItemWidth(beside >= 120 ? beside : size.X);
+            if (ImGui.InputTextWithHint("###ground-kit-name", _name.Length == 0 && forces.Components.FirstOrDefault(c => c.Id == _from) is { } from ? $"A new design, from {from.Name}" : "Name of the new design", ref _name, 60))
+                _saveError = "";
+            GroundUnitDesigner.ItemDrawn?.Invoke("kit-name");
+            bool Named(GroundComponentView c) => !c.Deleted && string.Equals(c.Name, _name.Trim(), StringComparison.OrdinalIgnoreCase);
+            bool stock = forces.Components.Any(c => !c.Yours && Named(c)), own = !stock && forces.Components.Any(c => c.Yours && c.Template.Length > 0 && Named(c));
+            string problem = stats.Problem.Length > 0 ? stats.Problem : stock ? $"{_name.Trim()} is the name of a stock part, and those cannot be changed. Give yours another name." : _saveError;
+            Kit.SameLineIfFits(save, gap);
+            ImGui.BeginDisabled(stats.Problem.Length > 0 || stock || _name.Trim().Length == 0 || _saving != null);
+            if (ImGui.Button((own ? "Overwrite" : "Save") + "###ground-kit-save", new Vector2(save, 0)))
+                Save(client);
+            ImGui.EndDisabled();
+            GroundUnitDesigner.ItemDrawn?.Invoke("kit-save");
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                PlainText.Tooltip(problem.Length > 0 ? problem : _name.Trim().Length == 0 ? "It needs a name."
+                    : own ? $"Replaces your saved {_name.Trim()}, also in the unit designs that have it.\nIf units with it are in the field, in a battle or in a report, those keep the old version, and so do the saved unit designs: this is saved as a new version of the same name."
+                    : "Saves a new design. It can be overwritten later, under the same name.");
             if (problem.Length > 0)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
                 PlainText.Wrapped(problem);
                 ImGui.PopStyleColor();
             }
-            ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), bottom - ImGui.GetFrameHeight()));
-            ImGui.BeginDisabled(stats.Problem.Length > 0 || _name.Trim().Length == 0 || _saving != null);
-            if (ImGui.Button("Save", new Vector2(size.X, 0)))
-                Save(client);
-            ImGui.EndDisabled();
+            else if (stats.NeedsResearch.Length > 0)
+                Kit.Wrapped(stats.NeedsResearch + " It can be saved and put on a unit now, and built once that is researched.", Kit.Warning, Kit.SmallPx);
         }
         ImGui.EndChild();
     }
@@ -497,13 +542,13 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _saving = client.SubmitCommandAsync(new SaveGroundKitCommand(client.Session.FactionId, new GroundKitSpec(_name, _template, new Dictionary<string, double>(_values))));
     }
 
-    /// <summary>Once it is saved, the sliders go, so that nobody ends up trying to change the design. Refused, they stay.</summary>
+    /// <summary>Once it is saved, the sliders go: a click on the design brings them back as they are saved. Refused, they stay.</summary>
     void FinishSaving()
     {
         if (_saving is not { IsCompleted: true } saving)
             return;
         _saving = null;
-        GroundForcesSource.Refresh();
+        GroundForcesSource.KitSaved();
         if (saving.IsCompletedSuccessfully && saving.Result.Accepted)
         {
             Clear();
@@ -537,10 +582,11 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (property.Toggle)
         {
             bool on = value != 0;
-            if (ImGui.Checkbox(property.Name, ref on))
+            if (GroundLocks.Toggle(property.Name, property, ref on))
                 Set(property.Id, on ? 1 : 0);
-            if (ImGui.IsItemHovered())
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 PlainText.Tooltip(property.Description);
+            GroundLocks.Note(property, value);
             return;
         }
 
@@ -554,7 +600,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (property.Options.Count > 0)
         {
             int selection = (int)value;
-            if (ImGui.Combo("###Select", ref selection, property.Options.ToArray(), property.Options.Count))
+            if (GroundLocks.Choice("###Select", property, ref selection))
                 Set(property.Id, selection);
         }
         else
@@ -573,6 +619,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             if (ImGui.IsItemHovered())
                 PlainText.Tooltip(DesignerModifierStep.Tooltip);
         }
+        GroundLocks.Note(property, value);
         ImGui.NewLine();
     }
 

@@ -92,6 +92,8 @@ public sealed class SavedGroundDesign
     public Dictionary<string, Dictionary<string, double>>? Fittings { get; set; }
     /// <summary>There is a track in <see cref="Components"/> for each road wheel on a side. Not so in one from when the shortest track had 5 of them and was there once.</summary>
     public bool CountsRoadWheels { get; set; }
+    /// <summary>The fuel tanks in <see cref="Fittings"/> are set by length, width and height. Not so in one from when they were set by the kilogram, or were in the engine.</summary>
+    public bool TanksBySize { get; set; }
 }
 
 /// <summary>A ground group saved in a faction profile. Keys are built-in design ids or <c>name:&lt;DesignName&gt;</c>.</summary>

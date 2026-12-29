@@ -110,6 +110,7 @@ namespace Pulsar4X.Client
                 all.Add(new Entry(label, "Function, key " + FunctionBar.Keys[key++], () => FunctionBar.GetInstance().Activate(function)));
 
             all.Add(new Entry("Game log", "Window, key ` or F3", () => GameLogWindow.GetInstance().SetActive(true)));
+            all.Add(new Entry("Navigator: slide in or out", "Window, key N", Navigator.ToggleSlide));
             all.Add(new Entry("Officer Comms", "Window", () => OfficerCommsWindow.GetInstance().SetActive(true)));
             all.Add(new Entry("Game menu: save, load, settings, quit", "Window", () => MainMenuItems.GetInstance().SetActive(true)));
             all.Add(new Entry("System Viewer", "Map tool", () => SystemWindow.GetInstance().SetActive(true)));

@@ -54,7 +54,78 @@ sealed class ClashTestField
     /// <summary>For after a change of the rules.</summary>
     public void Renew() => Runner = NewRunner();
 
-    public BattleTerrain Terrain(int seed) => BattleTerrain.Generate(Surface, Site.Latitude, Site.Longitude, SeedTree.Root(seed), Rules.Terrain);
+    /// <summary>It fights whole beats, never in steps: for tests of what is ruled for a beat, or that go by where groups are at the end of each (ClashStepTests has the steps).</summary>
+    public ClashTestField InWholeBeats()
+    {
+        Rules.Steps = new();
+        return this;
+    }
+
+    /// <summary>
+    /// A field that is the same everywhere but for the seed's ridge across the middle, small folds, and patches of cover with open ground on both sides
+    /// of the ridge. What the tests measure hangs on it, so it is not the ground that battles in the game get (<see cref="BattleTerrain.Generate"/>).
+    /// </summary>
+    public BattleTerrain Terrain(int seed)
+    {
+        var (surface, rules, latitudeDeg, longitudeDeg) = (Surface, Rules.Terrain, Site.Latitude, Site.Longitude);
+        int columns = (int)Math.Round(rules.LengthM / rules.CellM), rows = (int)Math.Round(rules.WidthM / rules.CellM), cells = columns * rows;
+        double length = columns * rules.CellM, width = rows * rules.CellM;
+        var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(seed), "terrain", 0));
+        double Between(double[] range) => range[0] + (range[1] - range[0]) * random.NextDouble();
+
+        double ridgeHeight = Between(rules.RidgeHeightM), ridgeHalfWidth = Between(rules.RidgeHalfWidthM), ridgeHalfLength = Between(rules.RidgeHalfLengthM);
+        var crest = new Vec2d(length * (0.45 + 0.1 * random.NextDouble()), width / 2);
+        double bend = 100 * (2 * random.NextDouble() - 1), bendPhase = 2 * Math.PI * random.NextDouble();
+        double CrestX(double y) => crest.X + bend * (Math.Sin(y / 500 + bendPhase) - Math.Sin(crest.Y / 500 + bendPhase));
+
+        var folds = new (double X, double Y, double Phase)[4];
+        for (int i = 0; i < folds.Length; i++)
+        {
+            double wave = 2 * Math.PI / (300 + 600 * random.NextDouble()), towards = 2 * Math.PI * random.NextDouble();
+            folds[i] = (wave * Math.Cos(towards), wave * Math.Sin(towards), 2 * Math.PI * random.NextDouble());
+        }
+
+        var patches = new (Vec2d At, double Radius, double Share)[rules.CoverPatches];
+        for (int i = 0; i < patches.Length; i++)
+            patches[i] = (new Vec2d(length * random.NextDouble(), width * random.NextDouble()), Between(rules.CoverRadiusM), Between(rules.CoverShare));
+
+        var terrain = new BattleTerrain
+        {
+            CellM = rules.CellM, Columns = columns, Rows = rows, HeightM = new float[cells], Ground = new SurfaceKind[cells],
+            RegolithM = new float[cells], Cover = new float[cells], ObstacleM = new float[cells], CrestM = crest,
+            Trench = new float[cells], Wrecks = new int[cells], Craters = new int[cells],
+        };
+        double degreesPerMetre = 180 / Math.PI / surface.Params.RadiusM;
+        double eastDegreesPerMetre = degreesPerMetre / Math.Max(0.01, Math.Cos(latitudeDeg * Math.PI / 180));
+        for (int row = 0; row < rows; row++)
+            for (int column = 0; column < columns; column++)
+            {
+                int cell = row * columns + column;
+                double x = (column + 0.5) * rules.CellM, y = (row + 0.5) * rules.CellM;
+                var sample = surface.Sample(latitudeDeg + (y - width / 2) * degreesPerMetre, longitudeDeg + (x - length / 2) * eastDegreesPerMetre);
+
+                double fromCrest = x - CrestX(y), along = (y - crest.Y) / ridgeHalfLength;
+                double height = sample.HeightM + ridgeHeight * Math.Exp(-fromCrest * fromCrest / (2 * ridgeHalfWidth * ridgeHalfWidth)) * Math.Exp(-along * along * along * along);
+                foreach (var fold in folds)
+                    height += rules.FoldM / folds.Length * Math.Sin(fold.X * x + fold.Y * y + fold.Phase);
+
+                double cover = 0;
+                if (sample.Kind is not (SurfaceKind.Ocean or SurfaceKind.SeaIce) && !(Math.Abs(fromCrest) < rules.OpenGroundM && Math.Abs(along) < 1))
+                    foreach (var patch in patches)
+                    {
+                        double share = (new Vec2d(x, y) - patch.At).Length / patch.Radius;
+                        if (share < 1)
+                            cover = Math.Max(cover, patch.Share * (1 - share * share));
+                    }
+
+                terrain.HeightM[cell] = (float)height;
+                terrain.Ground[cell] = sample.Kind;
+                terrain.RegolithM[cell] = (float)sample.RegolithDepthM;
+                terrain.Cover[cell] = (float)cover;
+                terrain.ObstacleM[cell] = cover >= rules.BlockingCoverShare ? (float)rules.CoverHeightM : 0;
+            }
+        return terrain;
+    }
 
     /// <summary>The test force in a line across the map, facing +X or -X.</summary>
     /// <param name="line">Where its middle stands. Tanks stand 100 m behind the infantry and guns, trucks 600 m.</param>

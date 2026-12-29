@@ -236,24 +236,26 @@ internal sealed partial class GroundModel3D
         }
     }
 
-    /// <summary>The engine of a ground vehicle: the machine in front, its fuel tanks behind, on a bed.</summary>
+    /// <summary>The engine of a ground vehicle, its fuel tank or its power supply, on a bed.</summary>
     void GroundEngine(GroundPartShape shape, Vector3 half)
     {
-        float tanks = -half.X + shape.TankShare * shape.BodyM.X, room = half.X - tanks, floor = -0.86f * half.Z;
-        Vector3 At(float along, float y, float z) => new(tanks + along * room, y * half.Y, z * half.Z);
+        float room = 2 * half.X, floor = -0.86f * half.Z;
+        Vector3 At(float along, float y, float z) => new(-half.X + along * room, y * half.Y, z * half.Z);
         foreach (int side in new[] { -1, 1 })
             Box(new(-half.X, side < 0 ? -0.75f * half.Y : 0.55f * half.Y, -half.Z), new(half.X, side < 0 ? -0.55f * half.Y : 0.75f * half.Y, floor), GroundPaint.Dark);
-        if (shape.TankShare > 0)
-        {
-            Box(new(-half.X, -half.Y, floor), new(tanks - 0.03f * half.X, half.Y, 0.8f * half.Z), GroundPaint.SideDark, sides: 0.08f * half.Y);
-            float wide = tanks + half.X;
-            // The straps round the tank, and its cap.
-            foreach (float along in new[] { 0.22f, 0.7f })
-                Box(new(-half.X + along * wide, -1.0f * half.Y, floor), new(-half.X + along * wide + 0.05f * half.X, half.Y, 0.83f * half.Z), GroundPaint.Metal, sides: 0.08f * half.Y);
-            Round(new(-half.X + 0.5f * wide, 0.5f * half.Y, 0.8f * half.Z), new(-half.X + 0.5f * wide, 0.5f * half.Y, 0.95f * half.Z), 0.12f * half.Y, GroundPaint.Metal);
-        }
         switch (shape.Kind)
         {
+            case GroundPartForm.FuelTank:
+                Box(At(0, -1, -0.86f), At(1, 1, 0.8f), GroundPaint.SideDark, sides: 0.08f * half.Y);
+                // The straps round the tank, and its cap.
+                foreach (float along in new[] { 0.22f, 0.7f })
+                    Box(At(along, -1, -0.86f), At(along + 0.05f, 1, 0.83f), GroundPaint.Metal, sides: 0.08f * half.Y);
+                Round(At(0.5f, 0.5f, 0.8f), At(0.5f, 0.5f, 0.95f), 0.12f * MathF.Min(half.X, half.Y), GroundPaint.Metal);
+                break;
+            case GroundPartForm.Motor:
+                Round(At(0.05f, 0, -0.1f), At(0.88f, 0, -0.1f), 0.8f * MathF.Min(half.Y, half.Z), GroundPaint.Metal, GroundPaint.Dark)
+                    .Round(At(0.88f, 0, -0.1f), At(1, 0, -0.1f), 0.2f * half.Z, GroundPaint.Dark).Box(At(0.25f, -0.4f, 0.6f), At(0.7f, 0.4f, 0.95f), GroundPaint.SideDark);
+                break;
             case GroundPartForm.Piston:
                 Box(At(0.16f, -0.5f, -0.86f), At(0.84f, 0.5f, 0.1f), GroundPaint.Side).Box(At(0.02f, -0.35f, -0.7f), At(0.16f, 0.35f, 0.15f), GroundPaint.SideDark);
                 for (int side = -1; side <= 1; side += 2)
@@ -284,22 +286,17 @@ internal sealed partial class GroundModel3D
                 break;
             case GroundPartForm.FuelCell:
                 for (int i = 0; i < shape.Number; i++)
-                    Box(At(0.03f + 0.62f * i / shape.Number, -0.9f, -0.5f), At(0.03f + 0.62f * (i + 0.8f) / shape.Number, 0.9f, 0.8f), i % 2 == 0 ? GroundPaint.Side : GroundPaint.Metal);
-                Box(At(0.03f, -0.8f, -0.86f), At(0.65f, 0.8f, -0.5f), GroundPaint.SideDark).Bar(At(0.03f, 0, 0.88f), At(0.8f, 0, 0.88f), 0.08f * half.Z, GroundPaint.Canvas);
-                Motor();
+                    Box(At(0.03f + 0.94f * i / shape.Number, -0.9f, -0.5f), At(0.03f + 0.94f * (i + 0.8f) / shape.Number, 0.9f, 0.8f), i % 2 == 0 ? GroundPaint.Side : GroundPaint.Metal);
+                Box(At(0.03f, -0.8f, -0.86f), At(0.97f, 0.8f, -0.5f), GroundPaint.SideDark).Bar(At(0.03f, 0, 0.88f), At(0.97f, 0, 0.88f), 0.08f * half.Z, GroundPaint.Canvas);
                 break;
             case GroundPartForm.Reactor:
-                float drum = MathF.Min(0.3f * room, 0.9f * half.Y);
-                Round(new(tanks + 0.33f * room, 0, floor), new(tanks + 0.33f * room, 0, 0.7f * half.Z), drum, GroundPaint.Side, GroundPaint.SideDark)
-                    .Round(new(tanks + 0.33f * room, 0, 0.7f * half.Z), new(tanks + 0.33f * room, 0, 0.98f * half.Z), 0.7f * drum, 0.45f * drum, GroundPaint.Metal);
+                float drum = MathF.Min(0.4f * room, 0.9f * half.Y);
+                Round(At(0.5f, 0, -0.86f), At(0.5f, 0, 0.7f), drum, GroundPaint.Side, GroundPaint.SideDark)
+                    .Round(At(0.5f, 0, 0.7f), At(0.5f, 0, 0.98f), 0.7f * drum, 0.45f * drum, GroundPaint.Metal);
                 foreach (int side in new[] { -1, 1 })
-                    Round(At(0.33f, side * 0.6f, 0.3f), At(0.9f, side * 0.6f, 0.3f), 0.12f * half.Y, GroundPaint.Canvas).Round(At(0.05f, side * 0.85f, -0.6f), At(0.9f, side * 0.85f, -0.6f), 0.1f * half.Y, GroundPaint.Metal);
-                Motor();
+                    Round(At(0.5f, side * 0.6f, 0.3f), At(0.95f, side * 0.6f, 0.3f), 0.12f * half.Y, GroundPaint.Canvas).Round(At(0.05f, side * 0.85f, -0.6f), At(0.95f, side * 0.85f, -0.6f), 0.1f * half.Y, GroundPaint.Metal);
                 break;
         }
-
-        void Motor() => Round(At(0.7f, 0, -0.2f), At(0.94f, 0, -0.2f), 0.62f * MathF.Min(half.Y, half.Z), GroundPaint.Metal, GroundPaint.Dark)
-            .Round(At(0.94f, 0, -0.2f), At(1, 0, -0.2f), 0.18f * half.Z, GroundPaint.Dark).Box(At(0.72f, -0.5f, 0.35f), At(0.9f, 0.5f, 0.75f), GroundPaint.SideDark);
     }
 
     void JetEngine(GroundPartShape shape, Vector3 half)

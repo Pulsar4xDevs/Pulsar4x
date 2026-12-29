@@ -389,7 +389,8 @@ public sealed class DuelTableSampler
             }
             fired = upTo;
         }
-        return new DuelRow(aspect, exposure, band, speed, fired, counts) { Results = done.ToString() };
+        // Most targets have no tanks that can be hit from most sides, and tables are saved.
+        return new DuelRow(aspect, exposure, band, speed, fired, counts.Skip(GroundConditions.WithoutTanks).Any(c => c > 0) ? counts : counts[..GroundConditions.WithoutTanks]) { Results = done.ToString() };
     }
 
     /// <summary>Separate shots at the untouched scene.</summary>
@@ -510,14 +511,55 @@ internal static class GroundAim
         const int cells = 80;
         var seen = faces.Select(f => f.CornersM.Select(p => new Vec2d(p.Dot(across), p.Dot(up))).ToArray()).ToList();
         double minX = seen.Min(f => f.Min(p => p.X)), maxX = seen.Max(f => f.Max(p => p.X)), minY = seen.Min(f => f.Min(p => p.Y)), maxY = seen.Max(f => f.Max(p => p.Y));
+        // A cell this near to an edge is left to InHullOf, so the count is what it says for all of them. Everywhere else the edges tell the same much faster.
+        const double near = 1e-9;
+        var covered = new bool[cells * cells];
         int shown = 0;
-        for (int i = 0; i < cells * cells; i++)
+        var edges = new List<(Vec2d From, Vec2d Out)>();
+        foreach (var face in seen)
         {
-            var at = new Vec2d(minX + (maxX - minX) * (i % cells + 0.5) / cells, minY + (maxY - minY) * (i / cells + 0.5) / cells);
-            if (seen.Any(f => InHullOf(f, at)))
-                shown++;
+            OutlineOf(face, edges);
+            double left = face.Min(p => p.X) - near, right = face.Max(p => p.X) + near, low = face.Min(p => p.Y) - near, high = face.Max(p => p.Y) + near;
+            for (int row = 0; row < cells; row++)
+            {
+                double y = minY + (maxY - minY) * (row + 0.5) / cells;
+                if (y < low || y > high)
+                    continue;
+                for (int column = 0; column < cells; column++)
+                {
+                    double x = minX + (maxX - minX) * (column + 0.5) / cells;
+                    if (x < left || x > right || covered[row * cells + column])
+                        continue;
+                    double outside = edges.Count == 0 ? 0 : double.NegativeInfinity;
+                    foreach (var (from, out_) in edges)
+                        outside = Math.Max(outside, (x - from.X) * out_.X + (y - from.Y) * out_.Y);
+                    if (outside > near || outside >= -near && !InHullOf(face, new Vec2d(x, y)))
+                        continue;
+                    covered[row * cells + column] = true;
+                    shown++;
+                }
+            }
         }
         return (maxX - minX) * (maxY - minY) * shown / (cells * cells);
+    }
+
+    /// <summary>The edges of the convex hull of <paramref name="points"/>, each by a point on it and the unit vector out of the hull. None when they are all in one place.</summary>
+    static void OutlineOf(Vec2d[] points, List<(Vec2d From, Vec2d Out)> edges)
+    {
+        edges.Clear();
+        foreach (var a in points)
+            foreach (var b in points)
+            {
+                double x = b.X - a.X, y = b.Y - a.Y, length = Math.Sqrt(x * x + y * y);
+                if (length == 0)
+                    continue;
+                var out_ = new Vec2d(y / length, -x / length);
+                bool edge = true;
+                foreach (var p in points)
+                    edge &= (p.X - a.X) * out_.X + (p.Y - a.Y) * out_.Y <= 1e-12;
+                if (edge)
+                    edges.Add((a, out_));
+            }
     }
 
     /// <summary>A section of the hull: a box with its corners cut from (1, 0.4) to (0.6, 1) of its half size.</summary>

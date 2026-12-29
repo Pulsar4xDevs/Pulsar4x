@@ -285,7 +285,7 @@ public sealed class DamageService
                 }).ToList();
             var record = new DamageReplayRecord(0, request.GameTime, request.TargetId, request.TargetName, request.TargetFactionId,
                 result.EngineId, result.Status, result.Message, DamageReplayRecord.SnapshotOf(request.Scene),
-                request.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
+                request.Events.Select(DamageReplayRecord.ImpactOf).ToList(), DamageReplayRecord.WithZones(result.Replay, request.Scene), slots,
                 slots.Count(s => s.HealthAfter < s.HealthBefore), slots.Count(s => s.Destroyed), false, request.Summary);
             if (request.DecorateReplay != null)
                 record = request.DecorateReplay(record);
@@ -775,7 +775,7 @@ public sealed class DamageService
         }).ToList();
         var result = applied.Result;
         return Replays.Add(new DamageReplayRecord(0, batch.GameTime, ship.Id, targetName, targetFaction, result.EngineId, result.Status, result.Message,
-            DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay, slots,
+            DamageReplayRecord.SnapshotOf(scene), batch.Events.Select(DamageReplayRecord.ImpactOf).ToList(), DamageReplayRecord.WithZones(result.Replay, scene), slots,
             applied.ComponentsDamaged, applied.ComponentsDestroyed, applied.ShipDestroyed, headline)
         {
             EngineThrottle = ship.IsValid ? Pulsar4X.Movement.EngineThrottle.Of(ship) : 0,

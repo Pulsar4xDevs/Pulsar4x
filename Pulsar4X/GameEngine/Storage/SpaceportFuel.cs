@@ -86,7 +86,7 @@ public static class SpaceportFuel
     }
 
     /// <summary>
-    /// The colony's launch fuel: the one picked in its Production tab (<see cref="ColonyInfoDB.SpaceportFuelId"/>), else its first
+    /// The colony's launch fuel: the one picked in its Launch window (<see cref="ColonyInfoDB.SpaceportFuelId"/>), else its first
     /// Spaceport pad's design fuel, else rp-1. Always one of <see cref="LaunchComplexAtb.AllowedLaunchFuels"/>.
     /// </summary>
     public static string FuelIdOf(Entity colony)
@@ -94,12 +94,13 @@ public static class SpaceportFuel
         if (colony.TryGetDataBlob<ColonyInfoDB>(out var info) && !string.IsNullOrWhiteSpace(info.SpaceportFuelId))
             return LaunchComplexAtb.NormalizeLaunchFuel(info.SpaceportFuelId);
         if (colony.TryGetDataBlob<LaunchComplexDB>(out var launch) && launch.Pads.Count > 0)
-            return launch.Pads.Values.First().LaunchFuel;
+            return LaunchComplexAtb.NormalizeLaunchFuel(launch.Pads.Values.First().LaunchFuelId); // not a fuel picked for that pad alone
         return LaunchComplexAtb.DefaultLaunchFuel;
     }
 
     /// <summary>
-    /// Sets the colony's launch fuel for cargo and for every Spaceport pad it has (and pads built later). Returns why not, or null.
+    /// Sets the colony's launch fuel for cargo and for every Spaceport pad it has (and pads built later), over any picked for one pad.
+    /// Returns why not, or null.
     /// </summary>
     public static string? SetFuel(Entity colony, string fuelId)
     {
@@ -111,7 +112,25 @@ public static class SpaceportFuel
         info.SpaceportFuelId = id;
         if (colony.TryGetDataBlob<LaunchComplexDB>(out var launch))
             foreach (var pad in launch.Pads.Values)
+            {
                 pad.LaunchFuelId = id;
+                pad.PickedFuelId = null;
+            }
+        return null;
+    }
+
+    /// <summary>
+    /// Sets the launch fuel of one pad; cargo and the other pads keep theirs. It burns from the colony's store, as every pad does.
+    /// Returns why not, or null.
+    /// </summary>
+    public static string? SetPadFuel(Entity colony, string padId, string fuelId)
+    {
+        if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || !launch.Pads.TryGetValue(padId ?? "", out var pad))
+            return "No such launch pad.";
+        string id = fuelId?.Trim() ?? "";
+        if (!LaunchComplexAtb.AllowedLaunchFuels.Contains(id))
+            return $"{fuelId} is not a launch fuel.";
+        pad.PickedFuelId = id;
         return null;
     }
 

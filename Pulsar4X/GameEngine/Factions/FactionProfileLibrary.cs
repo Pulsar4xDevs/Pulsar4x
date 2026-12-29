@@ -587,8 +587,9 @@ namespace Pulsar4X.Factions
                     continue;
 
                 var spec = new GroundKitSpec(saved.Name, saved.Template, saved.Values ?? new Dictionary<string, double>());
-                if (GroundKitDesigner.Save(game, faction.Id, spec, out _) != null)
+                if (GroundKitDesigner.Save(game, faction.Id, spec, out _) is { } made)
                 {
+                    GroundTankSplit.Remember(data.GroundComponents[made], spec.Values);
                     state.PendingGroundKit.RemoveAt(i);
                     unlocked++;
                 }
@@ -657,10 +658,13 @@ namespace Pulsar4X.Factions
                     continue;
 
                 resolvedParts = GroundPropulsion.WithExhausts(resolvedParts, data);
+                (resolvedParts, var fittings) = GroundTankSplit.WithTanks(resolvedParts, (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => f.Value), data);
+                if (!saved.TanksBySize)
+                    fittings = GroundTankShape.BySize(fittings, data);
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
                 {
-                    Fittings = (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
-                    CustomHull = saved.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = ResolveGroundComponentRef(data, faction.Id, p.Component) ?? p.Component }).ToList() },
+                    Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
+                    CustomHull = saved.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, c => ResolveGroundComponentRef(data, faction.Id, c) ?? c),
                 };
                 // Places that a player gave to parts may be too near together for the room that the parts take now: then they are arranged anew.
                 if (GroundDesigner.Save(game, faction.Id, spec, out _) != null
@@ -938,9 +942,11 @@ namespace Pulsar4X.Factions
             TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.ShipDesigns, entry, s => s.Name));
         }
 
-        public static void AutoSaveGroundKit(Entity faction, GroundKitSpec spec)
+        /// <param name="id">The weapon that was saved.</param>
+        /// <param name="ammunitionBefore">Of the weapon that it has replaced, by <see cref="GroundKitDesigner.AmmunitionNames"/>; empty for a new one.</param>
+        public static void AutoSaveGroundKit(Game game, Entity faction, GroundKitSpec spec, string id, IReadOnlyDictionary<string, string> ammunitionBefore)
         {
-            if (spec == null || string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Template))
+            if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name) || string.IsNullOrWhiteSpace(spec.Template))
                 return;
             var entry = new SavedGroundKitDesign
             {
@@ -948,16 +954,43 @@ namespace Pulsar4X.Factions
                 Template = spec.Template,
                 Values = new Dictionary<string, double>(spec.Values ?? new Dictionary<string, double>(), StringComparer.Ordinal),
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundKitDesigns, entry, k => k.Name));
+            // Saved unit designs name ammunition, and could not be made in another game with some that the weapon no longer has.
+            var now = GroundKitDesigner.AmmunitionNames(id, game.StartingGameData);
+            var changed = ammunitionBefore.Where(a => !SameName(a.Value, now.GetValueOrDefault(a.Key)))
+                .ToDictionary(a => FactionProfileStore.CustomNamePrefix + a.Value, a => now.TryGetValue(a.Key, out var name) ? FactionProfileStore.CustomNamePrefix + name : null, StringComparer.OrdinalIgnoreCase);
+            void Follow(List<SavedGroundDesign>? designs)
+            {
+                foreach (var design in designs ?? new())
+                {
+                    design.Components = design.Components.Select(c => changed.TryGetValue(c, out var other) ? other : c).OfType<string>().ToList();
+                    foreach (var (before, other) in changed)
+                        if (design.Fittings != null && design.Fittings.Remove(before, out var set) && other != null)
+                            design.Fittings[other] = set;
+                    if (design.CustomHull is { } hull)
+                        design.CustomHull = GroundGunMounts.Renamed(hull, c => changed.TryGetValue(c, out var other) ? other : c);
+                }
+            }
+            if (changed.Count > 0 && faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                Follow(info.ProfileState?.PendingGroundDesigns);
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                FactionProfileData.UpsertByName(p.GroundKitDesigns, entry, k => k.Name);
+                if (changed.Count > 0)
+                    Follow(p.GroundDesigns);
+            });
         }
 
-        public static void AutoSaveGroundDesign(Game game, Entity faction, GroundDesignSpec spec)
+        /// <param name="id">The design that was saved.</param>
+        public static void AutoSaveGroundDesign(Game game, Entity faction, GroundDesignSpec spec, string id)
         {
             if (game == null || spec == null || string.IsNullOrWhiteSpace(spec.Name))
                 return;
             var data = game.StartingGameData;
+            // One that has replaced another has the group of that, which may have a name of its own.
+            var group = GroundDesigner.GroupOf(data.GroundDesigns[id], data);
+            bool named = group != null && !SameName(group.Name, spec.Name);
             string Encoded(string id) => data.GroundComponents.TryGetValue(id, out var comp) && comp.OwnerFactionId == faction.Id ? FactionProfileStore.CustomNamePrefix + comp.Name : id;
-            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Select(Encoded).ToList();
+            var encodedComponents = (spec.Components ?? Array.Empty<string>()).Where(data.GroundComponents.ContainsKey).Select(Encoded).ToList();
 
             var entry = new SavedGroundDesign
             {
@@ -965,11 +998,21 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 CountsRoadWheels = true,
-                Members = spec.Members,
-                Fittings = spec.Fittings.ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
-                CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },
+                TanksBySize = true,
+                Members = named ? 0 : group?.Members[id] ?? 0,
+                Fittings = spec.Fittings.Where(f => data.GroundComponents.ContainsKey(f.Key)).ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
+                CustomHull = spec.CustomHull is not { } hull ? null : GroundGunMounts.Renamed(hull, Encoded),
             };
-            TryUpdateProfileOnDisk(faction, p => FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name));
+            string itself = FactionProfileStore.CustomNamePrefix + entry.Name;
+            TryUpdateProfileOnDisk(faction, p =>
+            {
+                FactionProfileData.UpsertByName(p.GroundDesigns, entry, d => d.Name);
+                if (named)
+                    FactionProfileData.UpsertByName(p.GroundGroups, new SavedGroundGroup { Name = group!.Name, Members = new() { [itself] = group.Members[id] } }, g => g.Name);
+                else if (group != null)
+                    // It comes with the design's entry now.
+                    p.GroundGroups.RemoveAll(g => SameName(g.Name, entry.Name) && g.Members.Count == 1 && g.Members.Keys.All(m => SameName(m, itself)));
+            });
         }
 
         /// <param name="before">What the group was called until now; null for a new one.</param>
@@ -1066,7 +1109,8 @@ namespace Pulsar4X.Factions
 
         // ---- Designs deleted in the game ---------------------------------------------------------------------------------
         // The entry leaves the profile as well, so that the library does not bring the design back. It stays while the faction still has a
-        // design of that name, and in the profile also while another saved design has it as a part and could not be made without it.
+        // design of that name, and a ship part in the profile also while another saved design has it as a part and could not be made without it.
+        // Ground designs go whatever else is saved: what was made with one stays in the profile, and waits in a new game until there is one of that name again.
 
         private static bool SameName(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -1089,11 +1133,7 @@ namespace Pulsar4X.Factions
                 || game.StartingGameData.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == faction.Id && SameName(c.Name, name)))
                 return;
             info.ProfileState?.PendingGroundKit?.RemoveAll(k => SameName(k.Name, name));
-            TryUpdateProfileOnDisk(faction, p =>
-            {
-                if (!p.GroundDesigns.SelectMany(d => d.Components).Any(c => SameName(c, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundKitDesigns.RemoveAll(k => SameName(k.Name, name));
-            });
+            TryUpdateProfileOnDisk(faction, p => p.GroundKitDesigns.RemoveAll(k => SameName(k.Name, name)));
         }
 
         public static void ForgetGroundDesign(Game game, Entity faction, string name)
@@ -1101,12 +1141,15 @@ namespace Pulsar4X.Factions
             if (game == null || faction == null || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
                 || game.StartingGameData.GroundDesigns.Values.Any(d => !d.Deleted && d.OwnerFactionId == faction.Id && SameName(d.Name, name)))
                 return;
+            // A group of nothing else went with it, whatever that is called. One that the faction has still was made by hand, and only waits.
+            bool OnlyOfIt(SavedGroundGroup g) => g.Members.Count > 0 && g.Members.Keys.All(m => SameName(m, FactionProfileStore.CustomNamePrefix + name))
+                && !game.StartingGameData.GroundGroups.Values.Any(x => !x.Deleted && x.OwnerFactionId == faction.Id && SameName(x.Name, g.Name));
             info.ProfileState?.PendingGroundDesigns?.RemoveAll(d => SameName(d.Name, name));
+            info.ProfileState?.PendingGroundGroups?.RemoveAll(OnlyOfIt);
             TryUpdateProfileOnDisk(faction, p =>
             {
-                // A formation can have the group that is saved with a design.
-                if (!p.GroundGroups.SelectMany(g => g.Members.Keys).Concat(p.GroundFormations.SelectMany(f => f.Groups.Keys)).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+                p.GroundDesigns.RemoveAll(d => SameName(d.Name, name));
+                p.GroundGroups.RemoveAll(OnlyOfIt);
             });
         }
 
@@ -1118,8 +1161,6 @@ namespace Pulsar4X.Factions
             info.ProfileState?.PendingGroundGroups?.RemoveAll(g => SameName(g.Name, name));
             TryUpdateProfileOnDisk(faction, p =>
             {
-                if (p.GroundFormations.SelectMany(f => f.Groups.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    return;
                 p.GroundGroups.RemoveAll(g => SameName(g.Name, name));
                 // One that was saved with a unit design comes with the design's entry.
                 foreach (var design in p.GroundDesigns.Where(d => SameName(d.Name, name)))
@@ -1133,11 +1174,7 @@ namespace Pulsar4X.Factions
                 || game.StartingGameData.GroundFormations.Values.Any(f => f.OwnerFactionId == faction.Id && SameName(f.Name, name)))
                 return;
             info.ProfileState?.PendingGroundFormations?.RemoveAll(f => SameName(f.Name, name));
-            TryUpdateProfileOnDisk(faction, p =>
-            {
-                if (!p.GroundFormations.SelectMany(f => f.Formations.Keys).Any(k => SameName(k, FactionProfileStore.CustomNamePrefix + name)))
-                    p.GroundFormations.RemoveAll(f => SameName(f.Name, name));
-            });
+            TryUpdateProfileOnDisk(faction, p => p.GroundFormations.RemoveAll(f => SameName(f.Name, name)));
         }
 
         public static void AutoSaveLivery(Entity faction)

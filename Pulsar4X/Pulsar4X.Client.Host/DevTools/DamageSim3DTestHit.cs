@@ -150,7 +150,7 @@ namespace Pulsar4X.Client
                 .ToList();
             string name = ship.TryGetDataBlob<NameDB>(out var n) ? n.OwnersName : ship.Id.ToString();
             return new DamageReplayRecord(sequence, at, ship.Id, $"[DEV TEST] {name}", ship.FactionOwnerID, result.EngineId,
-                result.Status, result.Message, DamageReplayRecord.SnapshotOf(scene), hits.Select(DamageReplayRecord.ImpactOf).ToList(), result.Replay!, slots,
+                result.Status, result.Message, DamageReplayRecord.SnapshotOf(scene), hits.Select(DamageReplayRecord.ImpactOf).ToList(), DamageReplayRecord.WithZones(result.Replay, scene), slots,
                 slots.Count(s => s.HealthAfter < 1f && !s.Destroyed), slots.Count(s => s.Destroyed), false, text)
             {
                 EngineThrottle = Pulsar4X.Movement.EngineThrottle.Of(ship),

@@ -29,21 +29,21 @@ public class ShellTests
         };
     }
 
-    static List<string> Fired(ClashTestField field, string targets, double dugIn) => Enumerable.Range(1, 20)
-        .SelectMany(seed => field.Runner.Run(Range(field, seed, targets, dugIn)).Events.OfType<GroupFired>()).Where(f => f.GroupId < 100).Select(f => f.RoundId).ToList();
+    static List<string> Fired(ClashTestField field, string targets, double dugIn, int beats = 6) => Enumerable.Range(1, 20)
+        .SelectMany(seed => field.Runner.Run(Range(field, seed, targets, dugIn)).Events.OfType<GroupFired>()).Where(f => f.GroupId < 100 && f.Beat < beats).Select(f => f.RoundId).ToList();
 
     [Test]
     public void ATank_TakesTheShellForTheTarget([Values] bool coarse)
     {
-        var field = new ClashTestField(coarse);
+        var field = new ClashTestField(coarse).InWholeBeats();
         Assert.That(Fired(field, "tank-squad", 0), Is.All.EqualTo(Sabot), "at tanks, and the machine gun keeps quiet");
 
         // While there are enough of them: 15 fragmentation shells a tank last three beats.
         var open = Fired(field, "rifle-section", 0);
         Assert.That(open.Count(r => r == Fragments), Is.GreaterThan(open.Count(r => r == Explosive)), "at people in the open");
         Assert.That(open, Does.Contain(MachineGun));
-        var dugIn = Fired(field, "rifle-section", 2);
-        Assert.That(dugIn.Count(r => r == Explosive), Is.GreaterThan(dugIn.Count(r => r == Fragments)), "at people dug in");
+        var dugIn = Fired(field, "rifle-section", 2, 3);
+        Assert.That(dugIn.Count(r => r == Explosive), Is.GreaterThan(dugIn.Count(r => r == Fragments)), "at people dug in, before it runs out");
         Assert.That(open.Concat(dugIn), Does.Not.Contain(Solid), "it has none");
     }
 
@@ -92,7 +92,8 @@ public class ShellTests
         {
             var (solid, shells) = (Fight(dugIn, true), Fight(dugIn, false));
             TestContext.Out.WriteLine(FormattableString.Invariant($"9 tanks on 4 sections for half an hour, dug in {dugIn}: solid shot {solid.Out:0.00} out, suppression {solid.Suppression:0}; shells and machine gun {shells.Out:0.00} out, suppression {shells.Suppression:0}"));
-            Assert.That(shells.Out, Is.GreaterThan(5 * solid.Out));
+            // With a gunner's sight solid shot hits people more often too: it was 5 times without.
+            Assert.That(shells.Out, Is.GreaterThan(2 * solid.Out));
         }
     }
 }

@@ -50,6 +50,8 @@ public class GroundCombatTestStartTests
         Assert.That(awayX * (theirs.XM - clash.ObjectiveXM) + awayY * (theirs.YM - clash.ObjectiveYM), Is.Negative);
         var back = Enumerable.Range(1, clash.Beats).SelectMany(n => clash.Groups.Select((g, i) => (g.Side, Before: clash.Frames[n - 1][i], After: clash.Frames[n][i])))
             .Where(g => g.After.Motion is GroundMotion.Withdrawing or GroundMotion.Routing)
+            // The last stretch along the edge to where they leave the map can go any way.
+            .Where(g => !clash.Homes.Any(h => h.Side == g.Side && Math.Abs(h.XM - g.After.XM) < 1 && Math.Abs(h.YM - g.After.YM) < 1))
             .Select(g => (g.Side, East: g.After.XM - g.Before.XM, North: g.After.YM - g.Before.YM)).Where(g => g.East != 0 || g.North != 0).ToList();
         var motions = clash.Frames.SelectMany(f => f.Zip(clash.Groups)).GroupBy(g => (g.Second.Side, g.First.Motion)).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
         TestContext.Out.WriteLine($"homes {string.Join("; ", clash.Homes)}; group-beats {string.Join(", ", motions)}");

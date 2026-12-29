@@ -164,6 +164,101 @@ public class GroundCrewTests
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>With settings as they are kept: "Posture" for all, "Posture.2" for the second alone.</summary>
+    static GroundDesignSpec With(GroundDesignBlueprint design, params (string Key, CrewPosture Posture)[] set)
+        => SpecOf(design, null) with { Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["crewman"] = set.ToDictionary(s => s.Key, s => (double)s.Posture) } };
+
+    static List<CrewPosture> Postures(GroundDesignBlueprint design, ModDataStore data) => design.GearIn(data).Where(p => p.Kind == GroundComponentKind.Crew).Select(p => p.Posture).ToList();
+
+    static readonly CrewPosture[] _mixed = { CrewPosture.Sitting, CrewPosture.Standing, CrewPosture.Reclining, CrewPosture.Sitting };
+
+    [Test]
+    public void EachOfTheCrew_HasAPostureAndARoomOfTheirOwn()
+    {
+        GroundDesignBlueprint Tank(params (string, CrewPosture)[] set) => GroundDesigner.Draft(With(_data.GroundDesigns["tank"], set), _data, "test", 1);
+        var mixed = Tank(("Posture.2", CrewPosture.Standing), ("Posture.3", CrewPosture.Reclining));
+        Assert.That(Postures(mixed, _data), Is.EqualTo(_mixed));
+        var parts = GroundCustomHull.ViewOf(mixed.CustomHull!, mixed.CustomHull!.Spec, mixed.PartsIn(_data)).Parts.Where(p => p.Place.Component == "crewman").ToList();
+        Assert.That(parts.Select(p => p.SizeM[2]), Is.EqualTo(new[] { 1.2, 1.85, 0.95, 1.2 }));
+        Assert.That(parts.Select(p => p.SizeM[0]), Is.EqualTo(new[] { 0.85, 0.55, 1.7, 0.85 }));
+        // What is shot at, and what the picture draws.
+        var modules = GroundSceneBuilder.Build(mixed, _data).Scene.Modules!.Where(m => m.DesignId == "crewman").Select(m => m.SlotId).ToList();
+        Assert.That(modules, Is.EquivalentTo(new[] { "crewman.1", "crewman.2", "crewman.3", "crewman.4" }));
+        var preview = new ArmyTests.World(_start).Game.GroundCombat.Preview(mixed, out string problem)!;
+        Assert.That(problem, Is.Empty);
+        Assert.That(Enumerable.Range(1, 4).Select(n => preview.Parts["crewman." + n].Posture), Is.EqualTo(_mixed));
+
+        // One posture for all, as designs had it, still is for all but those with their own.
+        Assert.That(Postures(Tank(("Posture", CrewPosture.Reclining)), _data), Is.All.EqualTo(CrewPosture.Reclining));
+        var one = Tank(("Posture", CrewPosture.Reclining), ("Posture.4", CrewPosture.Sitting));
+        Assert.That(Postures(one, _data), Is.EqualTo(new[] { CrewPosture.Reclining, CrewPosture.Reclining, CrewPosture.Reclining, CrewPosture.Sitting }));
+        // Kept only where it says something, and for somebody who is there.
+        var needless = Tank(("Posture", CrewPosture.Standing), ("Posture.1", CrewPosture.Standing), ("Posture.2", CrewPosture.Reclining), ("Posture.5", CrewPosture.Sitting));
+        Assert.That(needless.Fittings!["crewman"].Keys, Is.EquivalentTo(new[] { "Posture", "Posture.2" }));
+        var told = GroundFittings.Told(_data.GroundComponents["crewman"], 4, mixed.Fittings!["crewman"], _data).Facts.Single().Value;
+        Assert.That(told.Split('\n').Select(l => l.Split(':')[0]), Is.EquivalentTo(new[] { "2 sitting", "1 standing", "1 reclining" }));
+    }
+
+    [Test]
+    public void EveryStarterVehicle_CanBeBuilt_WithEachOfItsCrewInAnotherPosture([ValueSource(nameof(_vehicles))] string vehicle) => Assert.Multiple(() =>
+    {
+        var stock = _data.GroundDesigns[vehicle];
+        int crew = stock.Components.Count(c => c == "crewman");
+        for (int i = 0; i < Math.Pow(3, crew); i++)
+        {
+            var postures = Enumerable.Range(0, crew).Select(n => (CrewPosture)(i / (int)Math.Pow(3, n) % 3)).ToList();
+            string what = $"{vehicle}: {string.Join(", ", postures)}";
+            var design = GroundDesigner.Draft(With(stock, postures.Select((p, n) => ($"Posture.{n + 1}", p)).ToArray()), _data, "test", 1);
+            Assert.That(Postures(design, _data), Is.EqualTo(postures));
+            Assert.That(GroundDesigner.Problem(design, 1, _data), Is.Null, what);
+        }
+    });
+
+    /// <summary>Through a save and a profile, and in a save from when all of a crew had one posture.</summary>
+    [Test]
+    public void ThePostureOfEach_IsSaved_AndOldDesignsKeepTheOneOfAll()
+    {
+        string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "crew-profiles-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var game = new ArmyTests.World(_start).Game;
+            int red = Red(game);
+            string profile = FactionProfileStore.CreateNew(folder, new FactionProfileData { Name = "Crews", LibraryEnabled = true });
+            FactionProfileLibrary.AttachAndApply(game, game.Factions[red], folder, profile);
+            var stock = game.StartingGameData.GroundDesigns["tank"];
+            using (var server = new EngineGameServer(game))
+            {
+                var session = server.Connect(new ConnectRequest { PlayerName = "Red", FactionId = red }).Session!;
+                foreach (var spec in new[] { With(stock, ("Posture.2", CrewPosture.Standing), ("Posture.3", CrewPosture.Reclining)) with { Name = "Mixed tank" }, With(stock, ("Posture", CrewPosture.Reclining)) with { Name = "Low tank" } })
+                    Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(red, spec)).Accepted, Is.True);
+            }
+            GroundDesignBlueprint Of(Game of, string name) => of.StartingGameData.GroundDesigns.Values.Single(d => d.Name == name);
+            void Check(Game of, string what)
+            {
+                Assert.That(Postures(Of(of, "Mixed tank"), of.StartingGameData), Is.EqualTo(_mixed), what);
+                Assert.That(Postures(Of(of, "Low tank"), of.StartingGameData), Is.EqualTo(Enumerable.Repeat(CrewPosture.Reclining, 4)), what);
+            }
+            Check(game, "saved as a design");
+            string scene = GroundSceneBuilder.Build(Of(game, "Mixed tank"), game.StartingGameData).Scene.SceneHash;
+            var loaded = GameSetup.LoadSaveJson(Game.Save(game)).Item1;
+            Check(loaded, "a save");
+            Assert.That(GroundSceneBuilder.Build(Of(loaded, "Mixed tank"), loaded.StartingGameData).Scene.SceneHash, Is.EqualTo(scene), "what is raised and shot at");
+            var next = new ArmyTests.World(_start).Game;
+            FactionProfileLibrary.AttachAndApply(next, next.Factions[red], folder, profile);
+            Check(next, "a profile");
+
+            // The template of a save from before says nothing of each.
+            var json = JObject.Parse(Game.Save(game));
+            var template = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null)["GroundKitTemplates"]!["fitting-crew"]!;
+            Assert.That(((JObject)template["Properties"]![0]!).Remove("Each"), Is.True);
+            var old = GameSetup.LoadSaveJson(json.ToString()).Item1;
+            Assert.That(Postures(Of(old, "Low tank"), old.StartingGameData), Is.EqualTo(Enumerable.Repeat(CrewPosture.Reclining, 4)));
+            Assert.That(old.StartingGameData.GroundKitTemplates["fitting-crew"].Properties.Single().Each, Is.True, "and each can have one now");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     /// <summary>There is only the body plan of humans in the game data: another makes a taller crew.</summary>
     [Test]
     public void TheCrew_IsAsTallAsThePeopleOfTheFaction()

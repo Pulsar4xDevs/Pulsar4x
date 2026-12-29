@@ -49,6 +49,8 @@ public static class Airfields
             return "The game data have no rules for aircraft.";
         if (group.Members.Keys.Any(m => !GroundFlight.IsAircraft(data.GroundDesigns[m], data)))
             return "An air group has aircraft and nothing else.";
+        if (GroundDesigner.NotResearched(group, game, colony.FactionOwnerID) is { } locked)
+            return locked;
         if (GroundArmies.SiteOf(colony) == null || StandsOf(colony) == 0)
             return "Aircraft are raised at a colony that has an airfield.";
         if (Rate(colony, group.Members.Keys) is { Problem.Length: > 0 } rating)
@@ -76,7 +78,7 @@ public static class Airfields
         int number = ++airfield.LastNumber;
         var fresh = GroupState.Fresh(number, group, 1, default, 0, 0, game.GroundCombat.Runner);
         // Its first load comes with it; the fuel is the base's.
-        var ammo = fresh.Ammo.Where(a => a.Key != ClashRunner.Fuel).ToDictionary(a => a.Key, a => a.Value);
+        var ammo = fresh.Ammo.Where(a => a.Key is not (ClashRunner.Fuel or ClashRunner.CargoFuel)).ToDictionary(a => a.Key, a => a.Value);
         var raised = new AirGroup { Number = number, FactionId = colony.FactionOwnerID, Name = name, Group = fresh with { Ammo = ammo } };
         airfield.Groups.Add(raised);
         if (muster > TimeSpan.Zero)
@@ -116,7 +118,7 @@ public static class Airfields
         {
             Number = number, FactionId = group.FactionId, Name = group.Name, StandsBy = group.StandsBy,
             ReadyAt = at.AddSeconds(Math.Ceiling(km * 1000 / rating.SpeedMs)).AddHours(game.GroundCombat.Rules.Air!.HoursToRearm),
-            Group = group.Group with { Id = number, Ammo = group.Group.Ammo.Where(a => a.Key != ClashRunner.Fuel).ToDictionary(a => a.Key, a => Math.Min(a.Value, full.GetValueOrDefault(a.Key))) },
+            Group = group.Group with { Id = number, Ammo = group.Group.Ammo.Where(a => a.Key is not (ClashRunner.Fuel or ClashRunner.CargoFuel)).ToDictionary(a => a.Key, a => Math.Min(a.Value, full.GetValueOrDefault(a.Key))) },
         };
         from.Need<AirfieldDB>().Groups.Remove(group);
         airfield.Groups.Add(moved);
@@ -162,7 +164,7 @@ public static class Airfields
         var rules = game.GroundCombat.Rules;
         var members = group.Group.Members.GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count));
         var ammo = new SortedDictionary<string, int>(group.Group.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal);
-        var missing = game.GroundCombat.Runner.FullAmmo(members).Where(a => a.Key != ClashRunner.Supplies)
+        var missing = game.GroundCombat.Runner.FullAmmo(members).Where(a => a.Key is not (ClashRunner.Supplies or ClashRunner.CargoFuel))
             .ToDictionary(a => a.Key, a => Math.Max(0, a.Value * rules.Air!.StoredSorties - ammo.GetValueOrDefault(a.Key)));
 
         double munitionsKg = missing.Where(m => m.Key != ClashRunner.Fuel).Sum(m => m.Value * game.StartingGameData.GroundRounds[m.Key].CartridgeKg);
@@ -185,7 +187,7 @@ public static class Airfields
 
     /// <summary>How many times a base can fill its aircraft up, with everything that they take.</summary>
     internal static int LoadsOf(AirGroup group, ClashRunner runner)
-        => runner.FullAmmo(group.Group.Members.GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))).Where(a => a.Value > 0)
+        => runner.FullAmmo(group.Group.Members.GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))).Where(a => a.Value > 0 && a.Key != ClashRunner.CargoFuel)
             .Select(a => group.Group.Ammo.GetValueOrDefault(a.Key) / a.Value).DefaultIfEmpty(0).Min();
 
     // ----- battles -----

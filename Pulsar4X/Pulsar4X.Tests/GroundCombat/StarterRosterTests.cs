@@ -25,10 +25,12 @@ public class StarterRosterTests
     [Test]
     public void TheRoster_IsAHandful_ThatCoversEveryRole()
     {
-        Assert.That(_data.GroundDesigns.Keys, Is.EquivalentTo(new[] { "rifle-soldier", "supply-truck", "troop-carrier", "tank", "self-propelled-howitzer", "anti-air-vehicle", "fighter-jet", "attack-jet" }));
+        Assert.That(_data.GroundDesigns.Keys, Is.EquivalentTo(new[] { "rifle-soldier", "supply-truck", "fuel-truck", "troop-carrier", "tank", "self-propelled-howitzer", "anti-air-vehicle", "fighter-jet", "attack-jet",
+            "patrol-boat", "gunboat", "landing-ship", "hovercraft", "amphibious-carrier", "light-exoskeleton", "sealed-power-armour" }));
         Assert.That(_data.GroundDesigns.Values.Select(d => d.Name), Is.All.StartsWith("Basic "));
         List<GroundComponentBlueprint> Of(string id) => _data.GroundDesigns[id].PartsIn(_data).ToList();
         Assert.That(Of("supply-truck").Sum(ClashRunner.SuppliesOf), Is.GreaterThan(0));
+        Assert.That(GroundPropulsion.FuelOf(Of("fuel-truck"), 0).ForOthersKg, Is.EqualTo(2000));
         Assert.That(Of("troop-carrier").Sum(p => p.Seats), Is.EqualTo(10), "a rifle section");
         Assert.That(Of("self-propelled-howitzer").Any(p => p.Indirect), Is.True);
         Assert.That(Of("anti-air-vehicle").Any(p => p.AirRangeM > 0), Is.True);
@@ -40,6 +42,8 @@ public class StarterRosterTests
     static readonly Dictionary<string, double> WeighedKg = new()
     {
         ["supply-truck"] = 6970, ["troop-carrier"] = 13000, ["tank"] = 32940, ["self-propelled-howitzer"] = 22390, ["anti-air-vehicle"] = 6650, ["fighter-jet"] = 5785, ["attack-jet"] = 6945,
+        // Never had one: what they weighed when they were made.
+        ["patrol-boat"] = 8180, ["gunboat"] = 35810, ["landing-ship"] = 24530, ["hovercraft"] = 9120, ["amphibious-carrier"] = 8950, ["fuel-truck"] = 5670,
     };
 
     [Test]
@@ -64,8 +68,8 @@ public class StarterRosterTests
             Assert.That(kg, Is.EqualTo(WeighedKg[design.UniqueID]).Within(15).Percent, design.Name);
             if (GroundFlight.IsAircraft(design, _data))
                 Assert.That(GroundFlight.Rate(design, _data, FlightWorld.Earth).Load, Is.EqualTo(1), design.Name);
-            else
-                Assert.That(ClashRunner.SpeedOf(parts, false, clash), Is.EqualTo(clash.VehicleSpeedMs), $"{design.Name} is not too heavy for its engine");
+            else if (!GroundFloating.IsBoat(parts))
+                Assert.That(ClashRunner.SpeedOf(parts, false, clash), Is.EqualTo(ClashRunner.FullSpeedOf(parts, clash)), $"{design.Name} is not too heavy for its engine");
         }
     });
 
@@ -112,11 +116,11 @@ public class StarterRosterTests
                 Bays = { new() { Id = "all", Accepts = Enum.GetValues<GroundComponentKind>().ToList(), CentreM = new[] { 0.0, 0, 0 }, SizeM = new[] { 5.8, 2.8, 1.8 } } },
             },
         };
-        var parts = new List<string> { "old-hull", "crewman", "truck-engine", "truck-axle", "truck-axle", "ammunition-crate" };
+        var parts = new List<string> { "old-hull", "crewman", "truck-engine", "truck-axle", "truck-axle", "ammunition-crate", "small-fuel-tank" };
         _data.GroundDesigns["old"] = new GroundDesignBlueprint { UniqueID = "old", Name = "Old", Components = parts, CustomHull = null };
         GroundCustomHull.MakeStock(_data);
         Assert.That(_data.GroundDesigns["old"].CustomHull, Is.Null, "it stays as it was");
-        Assert.That(GroundSceneBuilder.Build(_data.GroundDesigns["old"], _data).Scene.Geometry3D!.Modules.Count, Is.EqualTo(5));
+        Assert.That(GroundSceneBuilder.Build(_data.GroundDesigns["old"], _data).Scene.Geometry3D!.Modules.Count, Is.EqualTo(6));
 
         var made = GroundDesigner.Draft(new GroundDesignSpec("New", "", parts, 0), _data, "new", 1);
         Assert.That(made.Components, Does.Not.Contain("old-hull"));

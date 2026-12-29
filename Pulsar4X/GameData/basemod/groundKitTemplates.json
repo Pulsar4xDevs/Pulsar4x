@@ -7,13 +7,14 @@
       "Kind": "Weapon",
       "Description": "A barrel and propellant: rifles and machine guns, autocannons, anti-tank guns, tank cannon and howitzers. What it weighs and how hard it kicks decide whether a soldier can carry it or a vehicle has to.",
       "Properties": [
-        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true },
+        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true, "Gates": [ { "Over": 20, "NeedsTech": "tech-heavy-ordnance" }, { "Over": 57, "NeedsTech": "tech-heavy-ordnance", "NeedsTechLevel": 2 } ] },
         { "Id": "BarrelCalibres", "Name": "Barrel length", "Unit": "calibres", "Description": "In widths of the bore. A longer barrel makes more of a large charge and shoots straighter, and weighs more.", "Min": 12, "Max": 100, "Step": 1, "Default": 85 },
         { "Id": "ChargeRatio", "Name": "Propellant charge", "Unit": "of the shot's weight", "Description": "Propellant against the weight of a full-calibre shot. More is faster, kicks harder and makes heavier cartridges.", "Min": 0.05, "Max": 0.8, "Step": 0.01, "Default": 0.4 },
         { "Id": "Loading", "Name": "Loading", "Description": "By hand is lightest. A self-loading or fully automatic gun has a mechanism that weighs more the heavier its cartridges and the faster it fires: for a large gun, an autoloader.", "Default": 1, "Options": [ "By hand", "Self-loading", "Fully automatic" ] },
         { "Id": "RoundsPerMinute", "Name": "Rate of fire in a fight", "Unit": "aimed rounds a minute", "Description": "What this weapon fires in a fight: aimed rounds in a minute, kept up for the whole of it. Fights use this figure, and not what the mechanism could do in a burst. A group that moves or is under fire fires less, and inside, at short range, six times as much. More of it costs accuracy, and weight in the loader.", "Min": 0.2, "Max": 16, "Step": 0.1, "Default": 3, "Log": true },
-        { "Id": "Optics", "Name": "Optics", "Description": "For a weapon that a soldier carries. A red dot weighs little and helps a bit, on the move too. A magnified scope and, still more, a ballistic optic with a rangefinder hit far more at long range, but only from a halt, and cost precision parts.", "Default": 0, "Options": [ "Iron sights", "Red dot", "Magnified scope", "Ballistic optic" ] },
-        { "Id": "Support", "Name": "Support", "Description": "For a weapon that a soldier carries. It steadies the aim and takes up the recoil of fast fire, but only from a halt. A tripod does more than a bipod, and weighs much more.", "Default": 0, "Options": [ "None", "Bipod", "Tripod" ] },
+        { "Id": "Optics", "Name": "Optics", "When": "GunKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0", "Description": "For a weapon that a soldier carries. A red dot weighs little and helps a bit, on the move too. A magnified scope and, still more, a ballistic optic with a rangefinder hit far more at long range, but only from a halt, and cost precision parts.", "Default": 0, "Options": [ "Iron sights", "Red dot", "Magnified scope", "Ballistic optic" ] },
+        { "Id": "Support", "Name": "Support", "When": "GunKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0", "Description": "For a weapon that a soldier carries. It steadies the aim and takes up the recoil of fast fire, but only from a halt. A tripod does more than a bipod, and weighs much more.", "Default": 0, "Options": [ "None", "Bipod", "Tripod" ] },
+        { "Id": "Suppressor", "Name": "Suppressor", "When": "GunKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0 && CalibreMm <= MostSuppressedMm", "Description": "For a weapon of up to 13 mm that a soldier carries. It hides most of the flash and bang, so those who are fired at find the shooters less often. It weighs and costs a little, and what is heard less frightens less.", "Default": 0, "Toggle": true },
         { "Id": "Indirect", "Name": "Indirect fire", "Description": "A howitzer: it lobs its shells over hills at what others have spotted, and stays in the rear.", "Default": 0, "Toggle": true },
         { "Id": "Ball", "Name": "Ball", "Description": "Plain full-calibre lead shot, for soldiers without armour. It flattens on what it hits: bad wounds, and little gets through a plate.", "Default": 1, "Toggle": true },
         { "Id": "Buck", "Name": "Buckshot", "Description": "For a short barrel of 12 to 20 mm: a load of 8.4 mm lead pellets, more the wider the bore. Deadly in a room, spent within a hundred metres, and any armour stops it. A weapon for nothing else is built much lighter.", "Default": 0, "Toggle": true },
@@ -63,7 +64,9 @@
         "GunKg": "BarrelKg + MountKg + LoaderKg",
         "OpticsKg": "if(Optics = 0, 0, if(Optics = 1, 0.25, if(Optics = 2, 0.7, 1.1)))",
         "SupportKg": "if(Support = 0, 0, if(Support = 1, 0.3 + 0.04 * GunKg, 4 + 0.3 * GunKg))",
-        "MassKg": "GunKg + if(Carried = 1, OpticsKg + SupportKg, 0)",
+        "MostSuppressedMm": "13",
+        "SuppressorKg": "if(Suppressor = 0, 0, 0.5 * Pow(CalibreMm / 5.5, 1.7))",
+        "MassKg": "GunKg + if(Carried = 1, OpticsKg + SupportKg + SuppressorKg, 0)",
         "MostCarriedKg": "20",
         "MostCarriedNs": "75",
         "Carried": "if(GunKg + OpticsKg + SupportKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0, 1, 0)",
@@ -84,9 +87,13 @@
         "SpreadMrad": "(if(Carried = 1, (14 * SteadySpread + 0.7 * RecoilSpread * RoundsPerMinute) * OpticsSpread, 1.8 + 0.15 * RoundsPerMinute) + Indirect) * BarrelSpread",
         "MovingSpreadMrad": "if(Carried = 1 && Optics + Support > 0, (14 + 0.7 * RoundsPerMinute) * if(Optics = 1, 0.85, 1) * BarrelSpread, 0)",
         "PlaceErrorShare": "if(Carried = 0 || Optics = 0, 1, if(Optics = 1, 0.9, if(Optics = 2, 0.6, 0.45)))",
-        "PrecisionPartsKg": "if(Carried = 0 || Optics = 0, 0, if(Optics = 1, 0.5, if(Optics = 2, 2, 5)))",
+        "Quiet": "if(Carried = 1 && Suppressor = 1, 1, 0)",
+        "FireSeenShare": "if(Quiet = 1, 0.4, 1)",
+        "OpticsPartsKg": "if(Carried = 0 || Optics = 0, 0, if(Optics = 1, 0.5, if(Optics = 2, 2, 5)))",
+        "SuppressorPartsKg": "if(Quiet = 1, 0.5, 0)",
+        "PrecisionPartsKg": "OpticsPartsKg + SuppressorPartsKg",
         "RoundsPerBeat": "5 * RoundsPerMinute",
-        "SuppressionPerRound": "0.22 * Pow(CalibreMm / 5.56, 1.2) / (1 + RoundsPerMinute / 8)",
+        "SuppressionPerRound": "if(Quiet = 1, 0.85, 1) * 0.22 * Pow(CalibreMm / 5.56, 1.2) / (1 + RoundsPerMinute / 8)",
         "FragmentsPerM2": "0.0035 * Pow(CalibreMm / 75, 2.5)",
         "ScoredFragmentsPerM2": "0.012 * Pow(CalibreMm / 75, 2)",
         "BlastKg": "2.2 * Pow(CalibreMm / 105, 3)",
@@ -128,9 +135,10 @@
         { "Name": "Barrel", "Text": "{BarrelM:0.00} m, {BarrelKg:#,0.#} kg" },
         { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
         { "Name": "Loader", "When": "Loading != 0", "Text": "{LoaderKg:#,0.#} kg" },
-        { "Name": "Optics", "When": "Carried = 1 && Optics > 0", "Text": "{OpticsKg:0.##} kg, and {PrecisionPartsKg:0.#} kg of precision parts" },
+        { "Name": "Optics", "When": "Carried = 1 && Optics > 0", "Text": "{OpticsKg:0.##} kg, and {OpticsPartsKg:0.#} kg of precision parts" },
         { "Name": "Support", "When": "Carried = 1 && Support > 0", "Text": "{SupportKg:0.##} kg" },
-        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: a vehicle aims and steadies it already" },
+        { "Name": "Suppressor", "When": "Quiet = 1", "Text": "{SuppressorKg:0.##} kg, and {SuppressorPartsKg:0.#} kg of precision parts" },
+        { "Name": "Optics and support", "When": "Carried = 0 && Optics + Support > 0", "Text": "none: with them it is too heavy for a soldier, and on a vehicle they are not used. Take them off, or give the vehicle a gunner's sight" },
         { "Name": "Heaviest cartridge", "Text": "{CartridgeKg:#,0.###} kg" },
         { "Name": "Range", "When": "Indirect = 0", "Text": "{RangeM:#,0} m" },
         { "Name": "Range", "When": "Indirect != 0", "Text": "{MinRangeM:#,0} to {RangeM:#,0} m over hills, {DirectRangeM:#,0} m straight" },
@@ -152,6 +160,7 @@
         "RoundsPerBeat": "=RoundsPerBeat",
         "MovingSpreadMrad": "=MovingSpreadMrad",
         "PlaceErrorShare": "=PlaceErrorShare",
+        "FireSeenShare": "=FireSeenShare",
         "ExtraGoods": { "precision-assembly": "=PrecisionPartsKg" },
         "RangeM": "=RangeM",
         "Indirect": "=Indirect",
@@ -223,6 +232,7 @@
       "Name": "Energy Weapon",
       "Kind": "Weapon",
       "Description": "A pulsed laser, from a rifle with a power pack to a cannon on a tank. It hits at once and has no recoil, but air takes something out of the beam and smoke takes a lot.",
+      "NeedsTech": "tech-early-directed-energy",
       "Properties": [
         { "Id": "PulseKJ", "Name": "Pulse energy", "Unit": "kJ", "Description": "What leaves the lens in one pulse. Capacitors, laser and cooling all grow with it.", "Min": 10, "Max": 20000, "Step": 10, "Default": 100, "Log": true },
         { "Id": "PulseMs", "Name": "Pulse length", "Unit": "ms", "Description": "A shorter pulse is more intense.", "Min": 1, "Max": 50, "Step": 1, "Default": 10 },
@@ -310,6 +320,7 @@
       "Name": "Railgun",
       "Kind": "Weapon",
       "Description": "Two rails, a large current and a dart: faster than any propellant can drive it, and so far through armour. Capacitors, cooling and rails that hold together make it heavy.",
+      "NeedsTech": "tech-rail-launchers",
       "Properties": [
         { "Id": "BoreMm", "Name": "Bore", "Unit": "mm", "Description": "Between the rails. The dart is half as thick.", "Min": 4, "Max": 90, "Step": 0.5, "Default": 40, "Log": true },
         { "Id": "DartBores", "Name": "Dart length", "Unit": "bores", "Description": "A longer dart is heavier and goes through more, and needs more force behind it.", "Min": 2, "Max": 12, "Step": 0.5, "Default": 5 },
@@ -409,24 +420,18 @@
       "UniqueID": "combustion-engine",
       "Name": "Combustion Engine",
       "Kind": "Engine",
-      "Description": "A piston engine for vehicles, from a light truck to a heavy tank: compact, cheap and easy to feed. It needs air, unless it carries oxygen of its own.",
+      "Description": "A piston engine for vehicles, from a light truck to a heavy tank: compact, cheap and easy to feed. It needs a fuel tank, and air unless the tank has oxygen in it.",
       "Properties": [
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
-        { "Id": "Fuel", "Name": "Fuel", "Description": "Diesel goes further. A petrol engine is lighter for the same power, and burns 30 % more.", "Default": 0, "Options": [ "Diesel", "Petrol" ] },
-        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
-        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
-        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
       "Formulas": {
-        "TankKg": "FuelKg",
-        "KgPerKWh": "if(Fuel = 0, 0.23, 0.3)",
-        "FuelKgPerM3": "if(Fuel = 0, 840, 750)",
-        "WorksKg": "200 + if(Fuel = 0, 1.6, 1.2) * PowerKw",
-        "WorksM3": "0.05 + if(Fuel = 0, 0.002, 0.0018) * PowerKw",
+        "KgPerKWh": "0.23",
+        "WorksKg": "200 + 1.6 * PowerKw",
+        "WorksM3": "0.05 + 0.002 * PowerKw",
         "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
-        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
-        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
-        "VolumeM3": "WorksM3 + FuelM3",
+        "MassKg": "CasedKg",
+        "VolumeM3": "WorksM3",
         "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
         "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
         "LengthM": "1.1 * WidthM",
@@ -435,22 +440,17 @@
         "HaulsT": "HaulsKg / 1000",
         "MeanLoad": "0.4",
         "CrossCountryKmh": "14",
-        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
-        "RangeKm": "TankKg / FuelKgPerKm",
-        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
-        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh / CrossCountryKmh",
+        "NeedsOxygenKPa": "8",
+        "HitPoints": "Round(Min(110, 10 + 0.07 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
-        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
-        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
-        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
-        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country" },
+        { "Name": "Air", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" }
       ],
       "Component": {
         "Kind": "Engine",
@@ -458,16 +458,15 @@
         "HitPoints": "=HitPoints",
         "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
         "Material": "steel",
-        "FuelKg": "=TankKg",
         "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
         "HaulsKg": "=HaulsKg",
         "NeedsOxygenKPa": "=NeedsOxygenKPa"
       },
       "Presets": [
-        { "Name": "Light truck", "Values": { "PowerKw": 100, "Fuel": 0, "FuelKg": 150 } },
-        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "Fuel": 0, "FuelKg": 300 } },
-        { "Name": "Tank", "Values": { "PowerKw": 400, "Fuel": 0, "FuelKg": 500 } },
-        { "Name": "Heavy tank", "Values": { "PowerKw": 600, "Fuel": 0, "FuelKg": 600 } }
+        { "Name": "Light truck", "Values": { "PowerKw": 100 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170 } },
+        { "Name": "Tank", "Values": { "PowerKw": 400 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 600 } }
       ]
     }
   },
@@ -477,25 +476,21 @@
       "UniqueID": "gas-turbine",
       "Name": "Gas Turbine",
       "Kind": "Engine",
-      "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs air, unless it carries oxygen of its own.",
+      "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs a fuel tank, and air unless the tank has oxygen in it.",
+      "NeedsTech": "tech-precision-manufacturing",
       "Properties": [
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
         { "Id": "ExchangerPercent", "Name": "Heat exchanger", "Unit": "%", "Description": "Warms the air it takes in with its exhaust. A full one saves 30 % of the fuel, and is heavy and bulky.", "Min": 0, "Max": 100, "Step": 5, "Default": 0 },
-        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
-        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
-        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
       "Formulas": {
-        "TankKg": "FuelKg",
         "Exchanger": "ExchangerPercent / 100",
         "KgPerKWh": "(0.34 + 8 / PowerKw) * (1 - 0.3 * Exchanger)",
-        "FuelKgPerM3": "840",
         "WorksKg": "150 + (0.9 + 0.5 * Exchanger) * PowerKw",
         "WorksM3": "0.05 + (0.0012 + 0.0006 * Exchanger) * PowerKw",
         "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
-        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
-        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
-        "VolumeM3": "WorksM3 + FuelM3",
+        "MassKg": "CasedKg",
+        "VolumeM3": "WorksM3",
         "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
         "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
         "LengthM": "1.1 * WidthM",
@@ -504,22 +499,17 @@
         "HaulsT": "HaulsKg / 1000",
         "MeanLoad": "0.4",
         "CrossCountryKmh": "14",
-        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
-        "RangeKm": "TankKg / FuelKgPerKm",
-        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
-        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh / CrossCountryKmh",
+        "NeedsOxygenKPa": "8",
+        "HitPoints": "Round(Min(110, 10 + 0.07 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
-        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
-        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
-        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
-        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country" },
+        { "Name": "Air", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" }
       ],
       "Component": {
         "Kind": "Engine",
@@ -527,15 +517,14 @@
         "HitPoints": "=HitPoints",
         "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
         "Material": "steel",
-        "FuelKg": "=TankKg",
         "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
         "HaulsKg": "=HaulsKg",
         "NeedsOxygenKPa": "=NeedsOxygenKPa"
       },
       "Presets": [
-        { "Name": "Light truck", "Values": { "PowerKw": 100, "ExchangerPercent": 0, "FuelKg": 150 } },
-        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "ExchangerPercent": 0, "FuelKg": 300 } },
-        { "Name": "Heavy tank", "Values": { "PowerKw": 700, "ExchangerPercent": 50, "FuelKg": 900 } }
+        { "Name": "Light truck", "Values": { "PowerKw": 100, "ExchangerPercent": 0 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "ExchangerPercent": 0 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 700, "ExchangerPercent": 50 } }
       ]
     }
   },
@@ -545,49 +534,32 @@
       "UniqueID": "electric-drive",
       "Name": "Electric Drive",
       "Kind": "Engine",
-      "Description": "Electric motors with a fuel cell, which goes further on the same fuel than anything that burns it, or with a micro-reactor, which needs neither fuel nor air and fills the engine room of a tank.",
+      "Description": "Electric motors: small, light and quiet, and they need no air. A power supply beside them gives them their power.",
+      "NeedsTech": "tech-fuel-cells",
       "Properties": [
-        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ] },
-        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
-        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks of a fuel cell hold when full. It counts in the weight and size of the engine. A micro-reactor has none.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
-        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "For a fuel cell: it runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
-        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed when it advances on the enemy; with less it is slower. More power makes it faster when it withdraws, flanks unseen or fetches supplies, and on the map, though each further kW adds less. It also weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
       ],
       "Formulas": {
-        "TankKg": "if(Source = 1, 0, FuelKg)",
-        "KgPerKWh": "if(Source = 1, 0, 0.13)",
-        "FuelKgPerM3": "840",
-        "WorksKg": "if(Source = 1, 3500 + 5 * PowerKw, 100 + 2.8 * PowerKw)",
-        "WorksM3": "if(Source = 1, 0.9 + 0.0018 * PowerKw, 0.05 + 0.0025 * PowerKw)",
+        "WorksKg": "50 + 0.8 * PowerKw",
+        "WorksM3": "0.02 + 0.0006 * PowerKw",
         "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
-        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
-        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
-        "VolumeM3": "WorksM3 + FuelM3",
+        "MassKg": "CasedKg",
+        "VolumeM3": "WorksM3",
         "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
         "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
         "LengthM": "1.1 * WidthM",
         "KwPerTonne": "10",
         "HaulsKg": "1000 * PowerKw / KwPerTonne",
         "HaulsT": "HaulsKg / 1000",
-        "MeanLoad": "0.4",
-        "CrossCountryKmh": "14",
-        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
-        "RangeKm": "TankKg / FuelKgPerKm",
-        "NeedsOxygenKPa": "if(Source = 1 || OwnOxygen != 0, 0, 4)",
-        "HitPoints": "Round(if(Source = 1, 1, 0.7) * Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+        "HitPoints": "Round(Min(110, 10 + 0.1 * MassKg) * Casing, 0)"
       },
       "Stats": [
-        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
-        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed in an advance up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Fuel", "When": "OwnOxygen = 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
-        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
-        { "Name": "Range on full tanks", "When": "Source = 0", "Text": "{RangeKm:#,0} km" },
-        { "Name": "Fuel", "When": "Source = 1", "Text": "none, and none to bring up" },
-        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
-        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+        { "Name": "Needs", "Text": "a power supply of {PowerKw:#,0} kW, for full power" }
       ],
       "Component": {
         "Kind": "Engine",
@@ -595,16 +567,115 @@
         "HitPoints": "=HitPoints",
         "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
         "Material": "steel",
-        "FuelKg": "=TankKg",
-        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
         "HaulsKg": "=HaulsKg",
+        "NeedsKw": "=PowerKw"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "PowerKw": 100 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 600 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "power-supply",
+      "Name": "Power Supply",
+      "Kind": "Fitting",
+      "Description": "Gives electric motors their power: a fuel cell, which needs a fuel tank and goes further on the same fuel than anything that burns it, or a micro-reactor, which needs neither fuel nor air and fills the engine room of a tank.",
+      "NeedsTech": "tech-fuel-cells",
+      "Properties": [
+        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ], "Gates": [ { "Option": 1, "NeedsTech": "tech-early-nuclear-power" } ] },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "As much as its electric motors need. With less the motors are weaker by as much; more does nothing for them.", "Min": 30, "Max": 1500, "Step": 5, "Default": 200, "Log": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before it fails: twice as many at 2, for 40 % more weight.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "WorksKg": "if(Source = 1, 3450 + 4.2 * PowerKw, 50 + 2 * PowerKw)",
+        "VolumeM3": "if(Source = 1, 0.88 + 0.0012 * PowerKw, 0.03 + 0.0019 * PowerKw)",
+        "MassKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KgPerKWh": "if(Source = 1, 0, 0.13)",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh / CrossCountryKmh",
+        "NeedsOxygenKPa": "if(Source = 1, 0, 4)",
+        "HitPoints": "Round(if(Source = 1, 1, 0.7) * Min(110, 10 + 0.07 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW for electric motors" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country, from a fuel tank" },
+        { "Name": "Fuel", "When": "Source = 1", "Text": "none, and none to bring up" },
+        { "Name": "Air", "When": "Source = 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" },
+        { "Name": "Air", "When": "Source = 1", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "PowerKw": "=PowerKw",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
         "NeedsOxygenKPa": "=NeedsOxygenKPa"
       },
       "Presets": [
-        { "Name": "Light truck, fuel cell", "Values": { "Source": 0, "PowerKw": 100, "FuelKg": 150 } },
-        { "Name": "Troop carrier, fuel cell", "Values": { "Source": 0, "PowerKw": 170, "FuelKg": 220 } },
-        { "Name": "Heavy tank, fuel cell", "Values": { "Source": 0, "PowerKw": 600, "FuelKg": 600 } },
+        { "Name": "Light truck, fuel cell", "Values": { "Source": 0, "PowerKw": 100 } },
+        { "Name": "Troop carrier, fuel cell", "Values": { "Source": 0, "PowerKw": 170 } },
+        { "Name": "Heavy tank, fuel cell", "Values": { "Source": 0, "PowerKw": 600 } },
         { "Name": "Heavy tank, micro-reactor", "Values": { "Source": 1, "PowerKw": 600 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fuel-tank",
+      "Name": "Fuel Tank",
+      "Kind": "Fitting",
+      "Description": "Fuel for the engine or the fuel cell of a vehicle, or for other vehicles. Several can be on one vehicle, and each is hit by itself: a tank that is holed loses what was in it.",
+      "Properties": [
+        { "Id": "LengthM", "Name": "Length", "Unit": "m", "Description": "Along the vehicle. The larger the tank, the more fuel is in it, which counts in its weight.", "Min": 0.2, "Max": 2.4, "Step": 0.01, "Default": 0.82, "Each": true },
+        { "Id": "WidthM", "Name": "Width", "Unit": "m", "Description": "Across the vehicle. A tank that is wider than the rest makes the hull wider.", "Min": 0.2, "Max": 1.8, "Step": 0.01, "Default": 0.76, "Each": true },
+        { "Id": "HeightM", "Name": "Height", "Unit": "m", "Description": "A tank that is higher than the rest makes the hull higher.", "Min": 0.2, "Max": 1.2, "Step": 0.01, "Default": 0.63, "Each": true },
+        { "Id": "OwnOxygen", "Name": "Has oxygen in it", "Description": "Its engine runs anywhere, on airless worlds too, when all of its tanks have oxygen. The oxygen shares the tank with the fuel and weighs 3.4 times as much, so the same tank is a little heavier and goes about a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "ForOthers", "Name": "Carries fuel for others", "Description": "What is in it goes to the other vehicles of the army, in battle and on the march. Its own engine needs another tank.", "Default": 0, "Toggle": true }
+      ],
+      "Formulas": {
+        "BurnShare": "if(OwnOxygen != 0, 4.4, 1)",
+        "VolumeM3": "LengthM * WidthM * HeightM",
+        "KgPerM3": "if(OwnOxygen != 0, 1000, 840)",
+        "FuelKg": "Round(VolumeM3 / 1.1 * KgPerM3, 0)",
+        "Litres": "1000 * VolumeM3 / 1.1",
+        "MassKg": "FuelKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "HitPoints": "Round(Min(60, 10 + 0.04 * MassKg), 0)"
+      },
+      "Stats": [
+        { "Name": "Holds", "When": "OwnOxygen = 0", "Text": "{FuelKg:#,0} kg of fuel, {Litres:#,0} litres" },
+        { "Name": "Holds", "When": "OwnOxygen != 0", "Text": "{FuelKg:#,0} kg of fuel and oxygen, {Litres:#,0} litres" },
+        { "Name": "For", "When": "ForOthers != 0", "Text": "the other vehicles of its army" },
+        { "Name": "Engines burn", "When": "OwnOxygen != 0", "Text": "{BurnShare:0.0} times as many kg, since most of it is oxygen" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg when full" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "FuelKg": "=FuelKg",
+        "FuelBurnShare": "=Round(BurnShare, 3)",
+        "OwnOxygen": "=OwnOxygen",
+        "FuelForOthers": "=ForOthers"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "LengthM": 0.67, "WidthM": 0.6, "HeightM": 0.49 } },
+        { "Name": "Troop carrier", "Values": { "LengthM": 0.82, "WidthM": 0.76, "HeightM": 0.63 } },
+        { "Name": "Tank", "Values": { "LengthM": 0.98, "WidthM": 0.89, "HeightM": 0.75 } },
+        { "Name": "Tanker", "Values": { "LengthM": 1.79, "WidthM": 1.54, "HeightM": 0.95, "ForOthers": 1 } }
       ]
     }
   },
@@ -615,6 +686,7 @@
       "Name": "Aircraft and Anti-Aircraft Cannon",
       "Kind": "Weapon",
       "Description": "A fast cannon with one barrel or several: in the nose of an aircraft against the ground or against other aircraft, or on a high-angle mount that a vehicle carries.",
+      "NeedsTech": "tech-heavy-ordnance",
       "Properties": [
         {"Id": "Mount", "Name": "Mount", "Description": "What it is for. In an aircraft it shoots at the ground, or only at other aircraft. The anti-aircraft mount is for a vehicle: it is heavy, and shoots at aircraft and at the ground.", "Default": 0, "Options": ["Aircraft, at the ground", "Aircraft, at aircraft", "Anti-aircraft, on a vehicle"]},
         {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. Larger shells do more and reach further. Weight grows fast with it.", "Min": 20, "Max": 57, "Step": 1, "Default": 30},
@@ -736,11 +808,12 @@
       "Name": "Guided Missile",
       "Kind": "Weapon",
       "Description": "A missile with a shaped charge for tanks and bunkers. A light one is fired by a soldier; a heavier one, or one with several tubes, needs a vehicle.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 60, "Max": 200, "Step": 5, "Default": 100},
         {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 500, "Max": 6000, "Step": 100, "Default": 2500},
         {"Id": "PerMinute", "Name": "Rate of fire", "Unit": "a minute", "Description": "Aimed missiles in a minute of a fight, kept up for the whole of it.", "Min": 0.05, "Max": 1.5, "Step": 0.05, "Default": 0.2},
-        {"Id": "Guidance", "Name": "Guidance", "Description": "A homing seeker hits closer to where it was aimed. It adds a tenth to the weight of the missile.", "Default": 1, "Options": ["Command", "Homing"]},
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A homing seeker hits closer to where it was aimed. It adds a tenth to the weight of the missile.", "Default": 1, "Options": ["Command", "Homing"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance", "NeedsTechLevel": 2 } ]},
         {"Id": "OnVehicle", "Name": "For a vehicle", "Description": "A mount for a vehicle even when a soldier could carry it. It takes heavier missiles and fires faster.", "Default": 0, "Toggle": true},
         {"Id": "Tubes", "Name": "Tubes", "Unit": "", "Description": "For a vehicle: more of them fire faster, and weigh more.", "Min": 1, "Max": 6, "Step": 1, "Default": 1},
         {"Id": "InPack", "Name": "Missiles in a pack", "Unit": "", "Description": "How many go in one pack or box.", "Min": 1, "Max": 8, "Step": 1, "Default": 3}
@@ -822,6 +895,7 @@
       "Name": "Air-to-Ground Missile",
       "Kind": "Weapon",
       "Description": "Missiles under an aircraft that dive on the roofs of vehicles.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "DiameterMm", "Name": "Diameter", "Unit": "mm", "Description": "Of the warhead. What it goes through and what it weighs both grow with it.", "Min": 90, "Max": 300, "Step": 5, "Default": 150},
         {"Id": "RangeM", "Name": "Range", "Unit": "m", "Description": "A longer flight takes more propellant.", "Min": 1500, "Max": 12000, "Step": 250, "Default": 4000},
@@ -874,11 +948,12 @@
       "Name": "Anti-Aircraft Missile",
       "Kind": "Weapon",
       "Description": "A missile that homes on aircraft, from a launcher on a vehicle or from under the wings of a fighter.",
+      "NeedsTech": "tech-guidance",
       "Properties": [
         {"Id": "Mount", "Name": "Mount", "Description": "A launcher stands on a vehicle and guards the troops round it. A rack hangs under an aircraft and is for other aircraft only.", "Default": 0, "Options": ["Launcher on a vehicle", "Rack under an aircraft"]},
         {"Id": "MissileKg", "Name": "Missile weight", "Unit": "kg", "Description": "A heavier missile flies further.", "Min": 10, "Max": 400, "Step": 5, "Default": 95, "Log": true},
         {"Id": "WarheadPercent", "Name": "Warhead", "Unit": "%", "Description": "Of the weight of the missile. A larger one needs to come less close to hit, and leaves less for propellant.", "Min": 10, "Max": 45, "Step": 1, "Default": 25},
-        {"Id": "Seeker", "Name": "Seeker", "Description": "An advanced one hits a third more often. It costs precision parts.", "Default": 0, "Options": ["Plain", "Advanced"]},
+        {"Id": "Seeker", "Name": "Seeker", "Description": "An advanced one hits a third more often. It costs precision parts.", "Default": 0, "Options": ["Plain", "Advanced"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance", "NeedsTechLevel": 2 } ]},
         {"Id": "Salvo", "Name": "Missiles at a time", "Unit": "", "Description": "How many it fires at each aircraft in reach.", "Min": 1, "Max": 4, "Step": 1, "Default": 2}
       ],
       "Formulas": {
@@ -949,11 +1024,12 @@
       "Name": "Bombs",
       "Kind": "Weapon",
       "Description": "Bombs under an aircraft, with the rack that holds them.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
-        {"Id": "BombKg", "Name": "Bomb weight", "Unit": "kg", "Description": "Of each. Its blast and its fragments reach further the heavier it is.", "Min": 25, "Max": 1000, "Step": 25, "Default": 125, "Log": true},
+        {"Id": "BombKg", "Name": "Bomb weight", "Unit": "kg", "Description": "Of each. Its blast and its fragments reach further the heavier it is.", "Min": 25, "Max": 1000, "Step": 25, "Default": 125, "Log": true, "Gates": [ { "Over": 250, "NeedsTech": "tech-high-explosives" } ]},
         {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight. More is blast, which gets at those who are dug in; less leaves a thick case that breaks into more fragments.", "Min": 20, "Max": 65, "Step": 5, "Default": 40},
         {"Id": "PerAttack", "Name": "Bombs in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. A larger rack weighs more.", "Min": 1, "Max": 12, "Step": 1, "Default": 4},
-        {"Id": "Guidance", "Name": "Guidance", "Description": "A guidance kit weighs a tenth of the bomb and lands it within a few metres. It costs precision parts.", "Default": 0, "Options": ["None", "Guided"]}
+        {"Id": "Guidance", "Name": "Guidance", "Description": "A guidance kit weighs a tenth of the bomb and lands it within a few metres. It costs precision parts.", "Default": 0, "Options": ["None", "Guided"], "Gates": [ { "Option": 1, "NeedsTech": "tech-guidance" } ]}
       ],
       "Formulas": {
         "Third": "Pow(BombKg / 125, 0.3333)",
@@ -1023,8 +1099,9 @@
       "Name": "Rocket Pod",
       "Kind": "Weapon",
       "Description": "Unguided rockets under an aircraft: many at once, spread over the target.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
-        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "Larger rockets burst harder, and fewer go in a pod.", "Min": 40, "Max": 130, "Step": 5, "Default": 70},
+        {"Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "Larger rockets burst harder, and fewer go in a pod.", "Min": 40, "Max": 130, "Step": 5, "Default": 70, "Gates": [ { "Over": 80, "NeedsTech": "tech-high-explosives" } ]},
         {"Id": "PerAttack", "Name": "Rockets in an attack", "Unit": "", "Description": "As many as it has aboard, at the most. More tubes weigh more.", "Min": 2, "Max": 120, "Step": 2, "Default": 38, "Log": true},
         {"Id": "FillPercent", "Name": "Explosive", "Unit": "%", "Description": "Of the weight of the warhead. More is blast; less leaves a thicker case for fragments.", "Min": 20, "Max": 60, "Step": 5, "Default": 40}
       ],
@@ -1085,6 +1162,7 @@
       "Name": "Jet Engine",
       "Kind": "Engine",
       "Description": "A jet for aircraft with wings: fast and thirsty. It needs oxygen in the air.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
         {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "An aircraft with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 5, "Max": 200, "Step": 1, "Default": 40, "Log": true},
         {"Id": "BypassPercent", "Name": "Bypass", "Unit": "%", "Description": "Air led round the core. A wide fan burns up to a third less, and is heavier and larger.", "Min": 0, "Max": 100, "Step": 5, "Default": 0},
@@ -1140,6 +1218,7 @@
       "Name": "Turboshaft Engine",
       "Kind": "Engine",
       "Description": "A turbine that drives the rotors of a helicopter. It needs oxygen in the air.",
+      "NeedsTech": "tech-atmospheric-flight",
       "Properties": [
         {"Id": "ShaftKw", "Name": "Power", "Unit": "kW", "Description": "A helicopter with too little is slower, and one with less than half of what it needs does not get off the ground. More weighs and burns more.", "Min": 150, "Max": 8000, "Step": 50, "Default": 1200, "Log": true},
         {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 700, "Log": true},
@@ -1191,6 +1270,7 @@
       "Name": "Rocket Engine",
       "Kind": "Engine",
       "Description": "Propellant tanks and pumps for lift thrusters. It needs no air and flies anywhere, not far, and best where gravity is low.",
+      "NeedsTech": "tech-conventional-engine",
       "Properties": [
         {"Id": "ThrustKn", "Name": "Thrust", "Unit": "kN", "Description": "What it can feed to the thrusters. It has to hold up all of the aircraft; with too little it is slower, or does not get off the ground.", "Min": 15, "Max": 600, "Step": 5, "Default": 120, "Log": true},
         {"Id": "FuelKg", "Name": "Fuel", "Unit": "kg", "Description": "What the tanks hold when full. The aircraft carries it on top of the weight of the engine.", "Min": 100, "Max": 20000, "Step": 100, "Default": 5000, "Log": true},
@@ -1393,6 +1473,9 @@
       "UniqueID": "fitting-rotor",
       "Name": "Rotor",
       "Kind": "Fitting",
+      "Most": 6,
+      "CountName": "Number of rotors",
+      "CountText": "One needs a small rotor at the tail to keep the body from turning with it. Two are one in front of the other, and three to six are on booms round the body: these turn opposite ways, and need none at the tail. More rotors lift more, and take stronger engines.",
       "Description": "A main rotor with its gearbox.",
       "Properties": [
         {"Id": "BladePercent", "Name": "Blade length", "Unit": "%", "Description": "Longer blades lift more. They are slower and heavier, and are seen from further away.", "Min": 60, "Max": 150, "Step": 5, "Default": 100},
@@ -1457,9 +1540,9 @@
       "UniqueID": "fitting-crew",
       "Name": "Crew station",
       "Kind": "Fitting",
-      "Description": "How the crew are at their posts, set for all of them. It changes the room that each takes, and nothing else.",
+      "Description": "How each of the crew is at the post. It changes the room that one takes, and nothing else.",
       "Properties": [
-        {"Id": "Posture", "Name": "Posture", "Description": "Reclining is low and long, for a flat hull or a slim fuselage. Sitting is in between. Standing is short and tall: the hull or turret gets higher.", "Default": 1, "Options": ["Reclining", "Sitting", "Standing"]}
+        {"Id": "Posture", "Name": "Posture", "Description": "Reclining is low and long, for a flat hull or a slim fuselage. Sitting is in between. Standing is short and tall: the hull or turret gets higher.", "Default": 1, "Each": true, "Options": ["Reclining", "Sitting", "Standing"]}
       ],
       "Formulas": {
         "LengthM": "if(Posture = 0, 1.7, if(Posture = 2, 0.55, BaseLengthM))",
@@ -1492,6 +1575,37 @@
         "MassKg": "=Round(MassKg, 1)",
         "HitPoints": "=Max(4, Round(BaseHitPoints * Seats / BaseSeats, 0))",
         "SizeM": ["=Round(LengthM, 2)", "=BaseWidthM", "=BaseHeightM"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-vehicle-deck",
+      "Name": "Vehicle deck",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A hold with a ramp and lashings, for a vessel or a hovercraft that takes vehicles and guns across water. The hull has to float with all of it aboard.",
+      "Properties": [
+        {"Id": "DeckT", "Name": "Deck load", "Unit": "t", "Description": "The weight of vehicles and guns that each deck takes. A larger deck makes the hull longer, wider and heavier, and a full one makes it lie deeper.", "Min": 10, "Max": 120, "Step": 5, "Default": 40}
+      ],
+      "Formulas": {
+        "Size": "DeckT * 1000 / BaseDeckKg",
+        "LengthM": "BaseLengthM * Pow(Size, 0.6)",
+        "WidthM": "BaseWidthM * Pow(Size, 0.25)",
+        "HeightM": "BaseHeightM * Pow(Size, 0.15)",
+        "MassKg": "BaseMassKg * Pow(Size, 0.9)"
+      },
+      "Stats": [
+        {"Name": "Takes", "Text": "{DeckT:0} t of vehicles and guns"},
+        {"Name": "Room", "Text": "{LengthM:0.0} m long and {WidthM:0.0} m wide"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "DeckKg": "=DeckT * 1000",
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Pow(Size, 0.5), 0)",
+        "SizeM": ["=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)"]
       }
     }
   },
@@ -1553,7 +1667,7 @@
       "Description": "What a unit looks through.",
       "Properties": [
         {"Id": "AperturePercent", "Name": "Aperture", "Unit": "%", "Description": "A larger lens or antenna sees further, and weighs more.", "Min": 50, "Max": 200, "Step": 5, "Default": 100},
-        {"Id": "Thermal", "Name": "Thermal channel", "Description": "Sees through more than half of ordinary smoke, though not through smoke that hides heat. It weighs a third more, and at least 2 kg.", "Toggle": true, "Default": 0}
+        {"Id": "Thermal", "Name": "Thermal channel", "Description": "Sees through more than half of ordinary smoke, though not through smoke that hides heat. It weighs a third more, and at least 2 kg.", "Toggle": true, "Default": 0, "Gates": [ { "NeedsTech": "tech-detector-insb" } ]}
       ],
       "Formulas": {
         "Size": "AperturePercent / 100",
@@ -1578,6 +1692,35 @@
         "SpotsShare": "=Round(Sees, 3)",
         "AirSpotsShare": "=Round(SeesFromAir, 2)",
         "SmokeSeeThrough": "=Through",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-gun-sight",
+      "Name": "Gunner's sight",
+      "Kind": "Fitting",
+      "Description": "What the gunner of a vehicle aims through.",
+      "Most": 1,
+      "Properties": [
+        {"Id": "AperturePercent", "Name": "Aperture", "Unit": "%", "Description": "A larger lens shows better where a target is, and weighs more.", "Min": 50, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "AperturePercent / 100",
+        "Error": "Pow(BasePlaceErrorShare, Sqrt(Size))",
+        "LessPercent": "100 * (1 - Error)",
+        "MassKg": "BaseMassKg * Pow(Size, 1.3)",
+        "Side": "Pow(MassKg / BaseMassKg, 0.3333)"
+      },
+      "Stats": [
+        {"Name": "Aim", "Text": "from a halt, {LessPercent:0} % less wrong about where a target is"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 1)",
+        "PlaceErrorShare": "=Round(Error, 3)",
         "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
       }
     }
@@ -1651,6 +1794,28 @@
   {
     "Type": "GroundKitTemplate",
     "Payload": {
+      "UniqueID": "fitting-powered-shell",
+      "Name": "Powered shell",
+      "Kind": "Fitting",
+      "Description": "Armour on the frame of power armour.",
+      "Properties": [
+        {"Id": "ThicknessPercent", "Name": "Thickness", "Unit": "%", "Description": "A thicker shell stops more and weighs more. The actuators have to carry it.", "Min": 50, "Max": 200, "Step": 5, "Default": 100,
+          "Gates": [{"Over": 120, "NeedsTech": "tech-power-armour", "NeedsTechLevel": 2}, {"Over": 160, "NeedsTech": "tech-power-armour", "NeedsTechLevel": 3}]}
+      ],
+      "Formulas": {
+        "Share": "ThicknessPercent / 100",
+        "MassKg": "BaseMassKg * Share"
+      },
+      "Stats": [{"Name": "Thickness", "Text": "{ThicknessPercent:0} % of the usual"}, {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}],
+      "Component": {
+        "LayerShare": "=Share",
+        "MassKg": "=Round(MassKg, 2)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
       "UniqueID": "fitting-propeller",
       "Name": "Propeller",
       "Kind": "Fitting",
@@ -1694,7 +1859,7 @@
       "Description": "What a jet engine blows out of at the rear of an aircraft with wings. A gas turbine can too, with less thrust than a propeller would make of it.",
       "Properties": [
         {"Id": "WidthPercent", "Name": "Nozzle width", "Unit": "%", "Description": "A wide nozzle gives more thrust and burns less, and the aircraft is slower. A narrow one is fast and thirsty.", "Min": 70, "Max": 140, "Step": 5, "Default": 100},
-        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true}
+        {"Id": "Afterburner", "Name": "Afterburner", "Description": "Burns more fuel in the exhaust behind the engine: 40 % more thrust and 15 % more speed, for 80 % more fuel on every kilometre. It weighs 150 kg, and its glow is seen from further away.", "Default": 0, "Toggle": true, "Gates": [ { "NeedsTech": "tech-atmospheric-flight", "NeedsTechLevel": 2 } ]}
       ],
       "Formulas": {
         "Wide": "WidthPercent / 100",
@@ -1722,6 +1887,297 @@
         "NozzleShare": "=Wide",
         "Afterburner": "=Afterburner != 0",
         "SpottedShare": "=if(Afterburner != 0, 1.1, 1)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-legs",
+      "Name": "Walker legs",
+      "Kind": "Fitting",
+      "Description": "Legs on both sides of the hull, which walk where wheels and tracks get stuck: over rock, through woods and ruins, and up steep slopes. They are heavier and dearer, and stand up high.",
+      "Pair": {"Each": true, "Most": 1, "Text": "{AllLegs:0} legs"},
+      "Properties": [
+        {"Id": "LegPairs", "Name": "Pairs of legs", "Unit": "", "Description": "1 is a biped, 2 a quadruped, 3 a hexapod and 4 an octopod. More legs carry more weight and take more hits. They are heavier, take a little more power, and walk a little slower.", "Min": 1, "Max": 4, "Step": 1, "Default": 2},
+        {"Id": "LegM", "Name": "Leg height", "Unit": "m", "Description": "How high the belly is over the ground. Long legs take longer steps, and the crew looks and fires over more of the ground. They are heavier, carry less, take more power, and the vehicle is seen from further away.", "Min": 0.6, "Max": 3.5, "Step": 0.1, "Default": 1.5},
+        {"Id": "StrengthPercent", "Name": "Joint strength", "Unit": "%", "Description": "Stronger joints and drives in the legs carry more weight, and are heavier.", "Min": 60, "Max": 250, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "More": "LegPairs / BaseLegs",
+        "Tall": "LegM / BaseLegM",
+        "Strong": "StrengthPercent / 100",
+        "AllLegs": "2 * LegPairs",
+        "MassKg": "BaseMassKg * More * (0.3 + 0.7 * Pow(Tall, 1.2) * Strong)",
+        "BothKg": "2 * MassKg",
+        "CarriesKg": "BaseCarriesKg * More * Strong * Pow(Tall, 0 - 0.3)",
+        "CarriesT": "CarriesKg / 1000",
+        "PullShare": "BasePullShare * Pow(Tall, 0 - 0.4) * Pow(More, 0 - 0.15)",
+        "PowerTimes": "1 / PullShare",
+        "PaceShare": "BasePaceShare * Sqrt(Tall) * Pow(More, 0 - 0.1)",
+        "PacePercent": "100 * PaceShare"
+      },
+      "Stats": [
+        {"Name": "Legs", "Text": "{AllLegs:0}, {LegPairs:0} on each side"},
+        {"Name": "Stands", "Text": "with its belly {LegM:0.0} m over the ground"},
+        {"Name": "Carry", "Text": "{CarriesT:0.0} t, the vehicle with them"},
+        {"Name": "Power", "Text": "take {PowerTimes:0.0} times the power that wheels or tracks do"},
+        {"Name": "Pace", "Text": "{PacePercent:0} % of that of wheels or tracks on open ground"},
+        {"Name": "Weight", "Text": "{BothKg:#,0} kg, all legs together"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * (0.4 + 0.6 * More) * Pow(Strong, 0.3), 0)",
+        "SizeM": ["=Round(0.3 + 0.65 * LegPairs, 2)", "=BaseWidthM", "=Round(BaseHeightM * (0.7 + 0.3 * Tall), 2)"],
+        "Legs": "=LegPairs",
+        "LegM": "=Round(LegM, 2)",
+        "CarriesKg": "=Round(CarriesKg, 0)",
+        "PullShare": "=Round(PullShare, 3)",
+        "PaceShare": "=Round(PaceShare, 3)",
+        "SpottedShare": "=Round(Sqrt(1 + 0.08 * LegM), 3)",
+        "ExtraGoods": {"precision-assembly": "=Round(0.12 * MassKg, 0)"}
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-fan-pods",
+      "Name": "Ducted-fan pods",
+      "Kind": "Fitting",
+      "Description": "A pod on each side of the body with a fan in a duct that tilts: down to hover, back to fly ahead. Faster than a rotor, heavier for what it lifts, and hungry for power. A gas turbine, a jet engine, a turboshaft engine or an electric drive turns the fans.",
+      "Pair": {"Each": true, "Most": 2, "Text": "a pod on each side"},
+      "CountName": "Pairs of pods",
+      "CountText": "1 is a pod on each side, 2 are two on each side, one behind the other. Two pairs lift twice as much and need a stronger engine.",
+      "Properties": [
+        {"Id": "FanM", "Name": "Fan diameter", "Unit": "m", "Description": "Larger fans lift more. They are heavier and a little slower, and make the aircraft wider.", "Min": 1.2, "Max": 3, "Step": 0.1, "Default": 1.8},
+        {"Id": "Blades", "Name": "Fan blades", "Unit": "", "Description": "More blades lift a little more with the same diameter, and are heavier.", "Min": 3, "Max": 9, "Step": 1, "Default": 5}
+      ],
+      "Formulas": {
+        "Size": "FanM / (2 * BaseBladeM)",
+        "More": "Blades / BaseBlades",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.8) * Pow(More, 0.15)",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Pow(Size, 2.1)) * (0.9 + 0.1 * More)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.3)",
+        "SpeedKmh": "3.6 * SpeedMs",
+        "DuctM": "1.15 * FanM"
+      },
+      "Stats": [
+        {"Name": "Fan", "Text": "{FanM:0.0} m across with {Blades:0} blades, in a duct of {DuctM:0.0} m"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg, each"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=Round(BaseWidthM * Size, 2)", "=Round(BaseHeightM * Size, 2)"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)",
+        "BladeM": "=Round(FanM / 2, 3)",
+        "Blades": "=Blades"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-ornithopter-wings",
+      "Name": "Ornithopter wings",
+      "Kind": "Fitting",
+      "Description": "Slender ribbed wings on the back of the body that beat. They hover like a rotor and fly ahead faster, and make the most of little power, but only where there is air enough. An electric drive, a combustion engine, a gas turbine or a turboshaft engine beats them.",
+      "Pair": {"Each": true, "Most": 3, "Text": "a wing on each side"},
+      "CountName": "Pairs of wings",
+      "CountText": "1 to 3 pairs, one behind the other: 2, 4 or 6 wings. More pairs lift more, and weigh more.",
+      "Properties": [
+        {"Id": "SpanM", "Name": "Wing span", "Unit": "m", "Description": "The length of one wing from its root to its tip. Longer wings lift more and fly in thinner air. They are heavier and a little slower.", "Min": 3, "Max": 9, "Step": 0.1, "Default": 5}
+      ],
+      "Formulas": {
+        "Size": "SpanM / BaseBladeM",
+        "LiftKg": "BaseLiftKg * Pow(Size, 1.5)",
+        "LiftT": "LiftKg / 1000",
+        "MassKg": "BaseMassKg * Pow(Size, 1.8)",
+        "SpeedMs": "BaseAirSpeedMs * Pow(Size, 0 - 0.25)",
+        "SpeedKmh": "3.6 * SpeedMs",
+        "AirKgM3": "BaseLeastAirKgM3 * Pow(Size, 0 - 0.5)"
+      },
+      "Stats": [
+        {"Name": "Wing", "Text": "{SpanM:0.0} m from root to tip"},
+        {"Name": "Lifts", "Text": "{LiftT:0.0} t on Earth, each"},
+        {"Name": "Speed", "Text": "{SpeedKmh:0} km/h"},
+        {"Name": "Air", "Text": "needs {AirKgM3:0.##} kg/m³"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg, each"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "SizeM": ["=Round(BaseLengthM * Sqrt(Size), 2)", "=Round(BaseWidthM * Sqrt(Size), 2)", "=Round(BaseHeightM * Sqrt(Size), 2)"],
+        "LiftKg": "=Round(LiftKg, 0)",
+        "LeastAirKgM3": "=Round(AirKgM3, 3)",
+        "AirSpeedMs": "=Round(SpeedMs, 1)",
+        "BladeM": "=Round(SpanM, 2)"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-marine-propeller",
+      "Name": "Marine propeller",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A propeller under the stern with its shaft and gearbox in the hull. It drives a boat and moves heavy ones well; each one more takes more power.",
+      "Properties": [
+        {"Id": "DiameterM", "Name": "Diameter", "Unit": "m", "Description": "A larger propeller takes more power. It is heavier.", "Min": 0.5, "Max": 1.6, "Step": 0.05, "Default": 0.9},
+        {"Id": "PitchPercent", "Name": "Pitch", "Unit": "%", "Description": "A steeper pitch is faster, and moves less weight at full speed.", "Min": 80, "Max": 130, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "DiameterM / (2 * BaseBladeM)",
+        "Pitch": "PitchPercent / 100",
+        "ShaftKw": "BaseShaftKw * Size * Size",
+        "MassKg": "BaseMassKg * (0.3 + 0.7 * Size * Size)",
+        "Pace": "BaseWaterPace * Sqrt(Pitch)",
+        "Pull": "BasePullShare / Pitch",
+        "SpeedPercent": "100 * Sqrt(Pitch)"
+      },
+      "Stats": [
+        {"Name": "Propeller", "Text": "{DiameterM:0.00} m across"},
+        {"Name": "Takes", "Text": "up to {ShaftKw:#,0} kW"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of that of a plain one"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "BladeM": "=Round(DiameterM / 2, 3)",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "PullShare": "=Round(Pull, 3)",
+        "WaterPace": "=Round(Pace, 3)",
+        "SizeM": ["=Round(BaseLengthM * (0.5 + 0.5 * Size), 2)", "=Round(BaseWidthM * (0.5 + 0.5 * Size), 2)", "=Round(BaseHeightM * (0.5 + 0.5 * Size), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-marine-waterjet",
+      "Name": "Marine waterjet",
+      "Kind": "Fitting",
+      "Most": 4,
+      "Description": "A pump in the stern that blows water out behind. It is faster than a propeller and nothing of it hangs under the hull, but it moves less weight.",
+      "Properties": [
+        {"Id": "SizePercent", "Name": "Pump size", "Unit": "%", "Description": "A larger pump takes more power. It is heavier.", "Min": 60, "Max": 200, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "SizePercent / 100",
+        "ShaftKw": "BaseShaftKw * Size",
+        "MassKg": "BaseMassKg * (0.25 + 0.75 * Size)",
+        "NozzleMm": "2000 * BaseBladeM * Sqrt(Size)"
+      },
+      "Stats": [
+        {"Name": "Nozzle", "Text": "{NozzleMm:0} mm across"},
+        {"Name": "Takes", "Text": "up to {ShaftKw:#,0} kW"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "BladeM": "=Round(BaseBladeM * Sqrt(Size), 3)",
+        "ShaftKw": "=Round(ShaftKw, 0)",
+        "SizeM": ["=Round(BaseLengthM * Pow(Size, 0.33), 2)", "=Round(BaseWidthM * Pow(Size, 0.33), 2)", "=Round(BaseHeightM * Pow(Size, 0.33), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-hover-skirt",
+      "Name": "Hover skirt and lift fan",
+      "Kind": "Fitting",
+      "Description": "A rubber skirt round the hull, and a fan in it that blows air under it. The craft glides over water of any depth and over level land. Thrust fans push it.",
+      "Properties": [
+        {"Id": "FanPercent", "Name": "Lift fan size", "Unit": "%", "Description": "A larger fan holds up more weight. It is heavier.", "Min": 60, "Max": 250, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Size": "FanPercent / 100",
+        "CarriesKg": "BaseCarriesKg * Size",
+        "CarriesT": "CarriesKg / 1000",
+        "MassKg": "BaseMassKg * (0.35 + 0.65 * Size)"
+      },
+      "Stats": [
+        {"Name": "Holds up", "Text": "{CarriesT:0.0} t"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Sqrt(Size), 0)",
+        "CarriesKg": "=Round(CarriesKg, 0)",
+        "BladeM": "=Round(BaseBladeM * Pow(Size, 0.33), 3)",
+        "SizeM": ["=Round(BaseLengthM * Pow(Size, 0.33), 2)", "=Round(BaseWidthM * Pow(Size, 0.33), 2)", "=Round(BaseHeightM * Pow(Size, 0.33), 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-thrust-fans",
+      "Name": "Thrust fans",
+      "Kind": "Fitting",
+      "Description": "Two fans in ducts at the stern of a hovercraft that push it along and steer it.",
+      "Properties": [
+        {"Id": "FanM", "Name": "Fan diameter", "Unit": "m", "Description": "Larger fans push it faster. They are heavier.", "Min": 0.8, "Max": 2.2, "Step": 0.1, "Default": 1.3}
+      ],
+      "Formulas": {
+        "Size": "FanM / (2 * BaseBladeM)",
+        "SpeedShare": "Pow(Size, 0.35)",
+        "SpeedPercent": "100 * SpeedShare",
+        "MassKg": "BaseMassKg * (0.3 + 0.7 * Size * Size)"
+      },
+      "Stats": [
+        {"Name": "Fans", "Text": "two, {FanM:0.0} m across"},
+        {"Name": "Speed", "Text": "{SpeedPercent:0} % of that of plain ones"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "HitPoints": "=Round(BaseHitPoints * Size, 0)",
+        "BladeM": "=Round(FanM / 2, 3)",
+        "SpeedShare": "=Round(SpeedShare, 3)",
+        "SizeM": ["=Round(BaseLengthM * Size, 2)", "=Round(BaseWidthM * Size, 2)", "=Round(BaseHeightM * Size, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-swim-drive",
+      "Name": "Swim drive",
+      "Kind": "Fitting",
+      "Description": "Two waterjets at the stern, a trim vane on the front and floats along the sides. A vehicle on wheels or tracks swims over rivers and lakes with it.",
+      "Properties": [
+        {"Id": "FloatPercent", "Name": "Floats", "Unit": "%", "Description": "Larger floats hold up a heavier vehicle. They weigh a little themselves.", "Min": 50, "Max": 400, "Step": 10, "Default": 100},
+        {"Id": "JetPercent", "Name": "Waterjet size", "Unit": "%", "Description": "Larger waterjets are faster in the water, and heavier.", "Min": 60, "Max": 180, "Step": 5, "Default": 100}
+      ],
+      "Formulas": {
+        "Floats": "FloatPercent / 100",
+        "Jets": "JetPercent / 100",
+        "FloatsKg": "BaseFloatsKg * Floats",
+        "FloatsT": "FloatsKg / 1000",
+        "Pace": "BaseWaterPace * Pow(Jets, 0.5)",
+        "SpeedPercent": "100 * Pow(Jets, 0.5)",
+        "MassKg": "BaseMassKg * (0.2 + 0.45 * Floats + 0.35 * Jets)"
+      },
+      "Stats": [
+        {"Name": "Floats", "Text": "hold up {FloatsT:0.0} t on top of what the hull does"},
+        {"Name": "Speed in the water", "Text": "{SpeedPercent:0} % of that of a plain one"},
+        {"Name": "Weight", "Text": "{MassKg:#,0.#} kg"}
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 0)",
+        "FloatsKg": "=Round(FloatsKg, 0)",
+        "WaterPace": "=Round(Pace, 3)",
+        "BladeM": "=Round(BaseBladeM * Pow(Jets, 0.5), 3)"
       }
     }
   }

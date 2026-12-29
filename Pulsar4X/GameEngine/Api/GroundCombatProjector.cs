@@ -96,21 +96,38 @@ internal sealed partial class GroundCombatProjector
                 var goal = army.Route[^1];
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
                     .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
+                string? joins = Reinforcements.GoalOf(entity)?.GetName(factionId);
                 string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
                     : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
-                    : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
-                    : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                    : FerryOf(entity, army, Place, rules, factionId) is { Length: > 0 } ferry ? ferry
+                    : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (joins != null ? $", and then joins {joins}" : army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
+                    : army.Marching ? $"marches to {(joins != null ? "join " + joins : Place(goal))}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                bool afloat = SeaTransports.IsFlotilla(groups, data);
+                SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
+                var other = SeaTransports.PartnerOf(entity);
+                var boards = army.Crossing ?? other?.Need<ArmyDB>().Crossing;
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     Counts(groups),
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
-                    KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Sum(g => GroundTransports.OnFoot(g, data)), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
+                    KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
                     FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
                     Progress = ProgressOf(army, system.StarSysDateTime, rules), Going = GoingOf(army),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
+                    DeckKg = room.DeckKg, SeaSeats = needs.Seats, SeaDeckKg = needs.DeckKg, FlotillaId = army.Crossing?.FlotillaId ?? -1, Aboard = army.Aboard, HasArmyAboard = SeaTransports.CargoOf(entity) != null,
+                    BoardingEnds = boards?.Done,
+                    Ferry = other == null ? "" : boards?.Done is { } done ? $"{(army.Crossing == null ? boards.Aboard ? "Landing" : "Loading" : boards.Aboard ? "Going ashore from" : "Boarding")} {other.GetName(factionId)}, {LeftOf(done, system.StarSysDateTime)} left"
+                        : army.Aboard ? $"Aboard {other.GetName(factionId)}" : army.Crossing != null ? army.Marching ? "" : "Waiting for sea transport"
+                        : $"{(SeaTransports.CargoOf(entity) != null ? "Ferrying" : "Fetching")} {other.GetName(factionId)}",
+                    NoLanding = army.Aboard && other != null ? SeaTransports.LandingRefusal(entity, system.StarSysDateTime, out _) ?? "" : "",
+                    Flotillas = afloat || army.Aboard ? Array.Empty<GroundFlotillaView>() : SeaTransports.FlotillasFor(entity)
+                        .Select(f => new GroundFlotillaView(f.Entity.Id, f.Entity.GetName(factionId), f.Room.Seats, f.Room.DeckKg, SeaTransports.Refusal(entity, f.Entity) ?? "")).ToList(),
+                    ReinforcesId = army.ReinforcesId, TakesGroupsAtId = Reinforcements.TakesGroupsAt(entity, system.StarSysDateTime)?.Id ?? -1,
+                    Others = mine.Where(o => o != entity && o.FactionOwnerID == entity.FactionOwnerID && BodyOf(o) == body)
+                        .Select(o => new GroundReinforceView(o.Id, o.GetName(factionId), Reinforcements.Refusal(entity, o) ?? "")).ToList(),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
             }
@@ -140,44 +157,96 @@ internal sealed partial class GroundCombatProjector
             => all.Where(x => Has(owner(x))).OrderBy(x => owner(x) ?? -1).ThenBy(x => owner(x) == null ? 0 : x.UniqueID.Length).ThenBy(x => x.UniqueID, StringComparer.Ordinal).ToList();
         var groupDesigns = InOrder(data.GroundGroups.Values, g => g.OwnerFactionId);
         var techs = GroundTech.LevelsOf(_game, factionId);
+        var outOfSight = GroundTech.OutOfSight(_game, factionId);
+        // One's own is always shown.
+        bool HiddenDesign(Blueprints.GroundDesignBlueprint d) => d.OwnerFactionId == null && GroundDesigner.OutOfSight(d, _game, factionId) != null;
+        bool HiddenGroup(Blueprints.GroundGroupBlueprint g) => g.OwnerFactionId == null && g.Members.Keys.Any(m => data.GroundDesigns.TryGetValue(m, out var d) && HiddenDesign(d));
         string flownOn = _game.GroundCombat.Rules.Air?.FuelGood ?? "";
         return new GroundForcesView(armies, battles, sites, groupDesigns.Select(g =>
         {
             var cost = ArmyRaising.CostOf(g, data);
-            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members), Deleted = g.Deleted, Flies = GroundFlight.IsAirGroup(g, data) };
+            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members), Deleted = g.Deleted, Flies = GroundFlight.IsAirGroup(g, data), Locked = GroundDesigner.NotResearched(g, _game, factionId) ?? "", OutOfSight = HiddenGroup(g), Obsolete = g.Obsolete };
         }).ToList(), fleets, "")
         {
-            Airbases = _game.Systems.ToArray().SelectMany(s => Airbases(s, factionId, groupDesigns, known?.GetAny(flownOn)?.Name ?? flownOn)).ToList(),
+            Airbases = _game.Systems.ToArray().SelectMany(s => Airbases(s, factionId, groupDesigns.Where(g => !g.Obsolete && !HiddenGroup(g)).ToList(), known?.GetAny(flownOn)?.Name ?? flownOn)).ToList(),
             Formations = InOrder(data.GroundFormations.Values, f => f.OwnerFactionId).Select(f => new GroundFormationView(f.UniqueID, f.Name, f.OwnerFactionId != null, new Dictionary<string, int>(f.Groups),
                 new Dictionary<string, int>(f.Formations), GroundFormations.Expand(new Dictionary<string, int> { [f.UniqueID] = 1 }, data, out _) ?? new())).ToList(),
             Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
                 : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup)
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
-                GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
+                GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { ForPowerArmour = GroundPowerArmour.Takes(c), Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
                     Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Drive = GroundPropulsion.DriveOf(c), Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
-            KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(GroundKitDesigner.ViewOf).ToList(),
-            Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(GroundKitDesigner.ViewOf).ToList(),
+                    Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", OutOfSight = outOfSight.Contains(c.UniqueID), Obsolete = c.Obsolete, Drive = GroundPropulsion.DriveOf(c), Mover = MoverOf(c), Secondary = c.Secondary, Covers = c.Kind == Blueprints.GroundComponentKind.PoweredShell ? c.Layers.Select(l => l.Area).Distinct().ToList() : Array.Empty<string>(), BurnsFuel = c.FuelKgPerKm > 0 && c.FuelKg <= 0, ForOthers = c.FuelForOthers, NeedsPower = c.Kind == Blueprints.GroundComponentKind.Engine && c.NeedsKw > 0, ForWater = c.WaterPace > 0 || c.Propulsion == Blueprints.GroundPropulsionKind.ThrustFan, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
+            KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
+            Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
-            HullMaterials = _game.GroundCombat.Rules.CustomHull.Materials.Where(data.ParticleMaterials.ContainsKey).Select(m => (m, GroundDesignPreview.MaterialName(m))).ToList(),
+            HullMaterials = _game.GroundCombat.Rules.CustomHull.Materials.Where(data.ParticleMaterials.ContainsKey).Select(m => (m, GroundDesignPreview.MaterialName(m), GroundTech.LackForHull(m, _game, factionId)?.Reason ?? "", GroundTech.LackForHull(m, _game, factionId) is { InSight: false })).ToList(),
             Worlds = GroundWorlds.For(_game, factionId).Select(w => w.View).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Fittings == null ? GroundFittings.Renewed(d.Components, data) : d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)
                 {
                     Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? AirSpeedOf(d.PartsIn(data).ToList())
-                        : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                        : ClashRunner.AdvanceMs(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                    WithdrawMs = HasteOf(d, r => r.WithdrawPace), FlankMs = HasteOf(d, r => r.FlankPace), SupplyMs = HasteOf(d, r => r.SupplyPace), DriveShare = GroundTransports.DriveShareOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Battle),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
-                    Seats = d.GearIn(data).Sum(c => c.Seats), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
+                    Seats = d.GearIn(data).Sum(c => c.Seats), DeckKg = d.GearIn(data).Sum(c => c.DeckKg), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
+                    FuelKg = GroundPropulsion.FuelOf(d.GearIn(data).ToList(), _game.GroundCombat.Rules.Battle?.OwnFuelKm ?? 0).OwnKg, CargoFuelKg = GroundPropulsion.FuelOf(d.GearIn(data).ToList(), _game.GroundCombat.Rules.Battle?.OwnFuelKm ?? 0).ForOthersKg,
+                    FuelKgPerKm = GroundPropulsion.BurnOf(d.GearIn(data).ToList()),
+                    Locked = GroundDesigner.NotResearched(d, _game, factionId) ?? "", OutOfSight = HiddenDesign(d), Obsolete = d.Obsolete,
+                    PowerArmour = GroundPowerArmour.Is(d, data), SeatsTaken = GroundPowerArmour.SeatsFor(d, data), MarchShare = d.Species == "" ? 1 : GroundPowerArmour.PaceOf(d.GearIn(data)),
                 }).ToList(),
             MarchKmPerDay = _game.GroundCombat.Rules.Battle?.MarchKmPerDay ?? 0, MountedMarchKmPerDay = _game.GroundCombat.Rules.Battle?.MountedMarchKmPerDay ?? 0,
             GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
     }
 
+    /// <summary>How fast a unit goes in a fight when it is not advancing.</summary>
+    double HasteOf(Blueprints.GroundDesignBlueprint design, Func<Blueprints.GroundHasteRulesBlueprint, double> pace)
+    {
+        var (data, clash) = (_game.StartingGameData, _game.GroundCombat.Rules.Clash!);
+        var parts = design.PartsIn(data).ToList();
+        return GroundFlight.IsAircraft(design, data) ? AirSpeedOf(parts) : Math.Max(ClashRunner.AdvanceMs(parts, design.Species != "", clash), ClashRunner.HasteMs(parts, design.Species != "", pace(clash.Haste), clash));
+    }
+
     /// <summary>How fast an aircraft flies on Earth; one that cannot fly there, as fast as what lifts it is made for.</summary>
     double AirSpeedOf(List<Blueprints.GroundComponentBlueprint> parts)
         => GroundFlight.Rate(parts, _game.GroundCombat.Rules.Air, FlightWorld.Earth) is { Problem: "" } rating ? rating.SpeedMs : parts.Where(c => c.Lift != Blueprints.GroundLiftKind.None).Min(c => c.AirSpeedMs);
+
+    /// <summary>What an army and the flotilla that takes it across the sea are about, in words. Empty for one that has nothing to do with that.</summary>
+    static string FerryOf(Entity entity, ArmyDB army, Func<RoutePoint, string> place, Blueprints.GroundBattleRulesBlueprint rules, int factionId)
+    {
+        if (SeaTransports.PartnerOf(entity) is not { } other)
+            return "";
+        var its = other.Need<ArmyDB>();
+        var crossing = (army.Crossing ?? its.Crossing)!;
+        string name = other.GetName(factionId), there = crossing.Ashore.Count > 0 ? place(crossing.Ashore[^1]) : "";
+        string When(ArmyDB one) => FormattableString.Invariant($"{one.ArrivesAt(rules, RadiusM(BodyOf(entity)!)):yyyy-MM-dd HH:mm}");
+        if (crossing.Done is { } done)
+        {
+            string until = FormattableString.Invariant($", {LeftOf(done, entity.Manager.StarSysDateTime)} left, done on {done:yyyy-MM-dd HH:mm}");
+            string next = there == "" ? "" : !crossing.Aboard ? $". Then they cross the sea, on the way to {there}" : $". Then {(army.Aboard ? "it" : name)} marches to {there}";
+            return crossing.Aboard ? $"is {(army.Aboard ? "going ashore from" : "landing")} {name} at {place(crossing.Sea[^1])}{until}{next}"
+                : $"is {(army.Crossing != null ? "going aboard" : "loading")} {name} at {place(crossing.Meet)}{until}{next}";
+        }
+        if (crossing.Aboard && crossing.Sea.Count > 0 && there == "" && its.BattleId < 0 && army.BattleId < 0)
+            return (army.Aboard ? $"is aboard {name}, and begins to go ashore" : $"has {name} aboard, and begins to land it") + $" at {place(crossing.Sea[^1])} on {When(army)}";
+        if (crossing.Aboard)
+            return army.Aboard ? $"is aboard {name}" + (its.BattleId >= 0 ? ", which is fighting" : there == "" ? $" at {place(army.Route[^1])}, and waits for orders" : $", on its way to {there}, and begins to go ashore on {When(army)}")
+                : there == "" ? $"has {name} aboard" + (army.Marching ? $", and goes to {place(army.Route[^1])}, there on {When(army)}" : $" at {place(army.Route[^1])}")
+                : $"takes {name} across the sea, and begins to land it on {When(army)}";
+        string goes = army.Marching ? $"there on {When(army)}" : "";
+        return army.Crossing == null ? $"goes to fetch {name} at {place(crossing.Meet)}, " + (army.Marching ? goes : $"and waits for it there")
+            : (army.Marching ? $"marches to the shore at {place(crossing.Meet)}, {goes}" : $"waits for sea transport at {place(crossing.Meet)}") + $"; {name} "
+                + (its.BattleId >= 0 ? "is fighting on the way there" : its.Marching ? $"comes there on {When(its)}" : "is there") + (there == "" ? "" : $" and takes it across, on its way to {there}");
+    }
+
+    /// <summary>How long until a time, in words: "5 h 20 min".</summary>
+    static string LeftOf(DateTime then, DateTime now)
+    {
+        int minutes = (int)Math.Ceiling(Math.Max(0, (then - now).TotalMinutes));
+        return minutes < 60 ? $"{minutes} min" : $"{minutes / 60} h {minutes % 60} min";
+    }
 
     /// <summary>When an army is how far along the way that it has left. Empty when it does not march, or goes at one pace.</summary>
     static IReadOnlyList<GroundProgress> ProgressOf(ArmyDB army, DateTime now, Blueprints.GroundBattleRulesBlueprint rules)
@@ -325,10 +394,17 @@ internal sealed partial class GroundCombatProjector
         return null;
     }
 
-    static GroundUnitKind KindOf(IEnumerable<GroupMembers> members, ClashRunner runner)
+    /// <summary>By what most of its members are.</summary>
+    static GroundAfloat AfloatOf(IEnumerable<GroupMembers> members, ClashRunner runner)
+    {
+        var most = runner.PieceOf(members.MaxBy(m => m.Count)!.DesignId);
+        return !most.OnWater ? GroundAfloat.No : most.Mobility switch { Blueprints.GroundMobility.Boat => GroundAfloat.Vessel, Blueprints.GroundMobility.Hover => GroundAfloat.Hovercraft, _ => GroundAfloat.Swims };
+    }
+
+    static GroundUnitKind KindOf(IReadOnlyCollection<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry
+        return most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
@@ -346,17 +422,17 @@ internal sealed partial class GroundCombatProjector
         var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
         bool Person(string design) => data.GroundDesigns[design].Species != "";
         string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
-        string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[what].Name;
+        string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : what == ClashRunner.CargoFuel ? "kg of fuel for others" : data.GroundRounds[what].Name;
         var motions = ClashPlayback.Motions(frames);
         // Those who were in it, each with the edge it came over.
         var armies = battle.Armies.Where(a => places.Keys.Any(id => id / 1000 == a.Number)).ToList();
-        var homes = armies.Select(a => (a.Side, a.Name, At: battle.Terrain.Edge(battle.ObjectiveM, a.FromDeg))).Select(h => new GroundHomeView(h.Side, h.Name, h.At.X, h.At.Y)).ToList();
+        var homes = armies.Select(a => (a.Side, a.Name, At: battle.HomeOf(a, runner.Clash))).Select(h => new GroundHomeView(h.Side, h.Name, h.At.X, h.At.Y)).ToList();
         static int Fit(PlaybackGroup g) => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out);
         GroundGroupFrame Frame(PlaybackGroup g, IReadOnlyList<PlaybackGroup> all) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
             Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
-            g.RidesIn < 0 ? Doing(g.State.Action) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
             g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
-            { RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
+            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
         var events = report.Events;
         GroundLogHit Hit(int index)
@@ -369,10 +445,11 @@ internal sealed partial class GroundCombatProjector
         var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
-                (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()),
+                (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()) { Ways = (GroundWay[])ground.Ways.Clone(), WaterDepthM = (float[])ground.WaterDepthM.Clone() },
             report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
             frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
-                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data) }).ToList(),
+                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data),
+                    Afloat = AfloatOf(g.State.Members, runner), DraftM = g.State.Members.Max(m => runner.PieceOf(m.DesignId).DraftM) }).ToList(),
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
@@ -387,6 +464,15 @@ internal sealed partial class GroundCombatProjector
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
         };
     }
+
+    static string Doing(GroupAction action, GroupDrill drill) => drill switch
+    {
+        GroupDrill.Firefight => "fights to win the firefight",
+        GroupDrill.Assault when action is GroupAction.Advance or GroupAction.Flank => "assaults",
+        GroupDrill.BreakOff => "breaks off",
+        GroupDrill.Reorganise => "reorganises",
+        _ => Doing(action),
+    };
 
     static string Doing(GroupAction action) => action switch
     {
@@ -436,4 +522,22 @@ internal sealed partial class GroundCombatProjector
             record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "")
             { BeamJ = (shot.Shot as BeamHit)?.EnergyJ ?? 0, FromAir = flight != null, FromOrbit = shooter == null };
     }
+
+    static GroundMover MoverOf(Blueprints.GroundComponentBlueprint c) => c.Lift switch
+    {
+        Blueprints.GroundLiftKind.Wings => GroundMover.Wings,
+        Blueprints.GroundLiftKind.Rotors => GroundMover.Rotors,
+        Blueprints.GroundLiftKind.FanPods => GroundMover.FanPods,
+        Blueprints.GroundLiftKind.FlappingWings => GroundMover.FlappingWings,
+        Blueprints.GroundLiftKind.Thrusters => GroundMover.Thrusters,
+        _ => c.Propulsion switch
+        {
+            Blueprints.GroundPropulsionKind.Propeller => GroundMover.Propeller,
+            Blueprints.GroundPropulsionKind.JetExhaust => GroundMover.JetExhaust,
+            Blueprints.GroundPropulsionKind.ThrustFan => GroundMover.ThrustFans,
+            Blueprints.GroundPropulsionKind.SwimDrive => GroundMover.SwimDrive,
+            _ => c.Kind != Blueprints.GroundComponentKind.RunningGear ? GroundMover.None : c.Legs > 0 ? GroundMover.Legs
+                : GroundFloating.IsBoat(new[] { c }) ? GroundMover.Boat : GroundFloating.Hovers(new[] { c }) ? GroundMover.HoverSkirt : GroundMover.None,
+        },
+    };
 }

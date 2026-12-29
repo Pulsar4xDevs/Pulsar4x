@@ -24,7 +24,7 @@ public sealed record GroundTarget(string DesignId, ShipScene Scene, ShipScene Si
 
 /// <summary>
 /// Builds the damage scenes of a ground design (<see cref="GroundDesignBlueprint"/>) from its selected components: a person from the
-/// species' body plan with the worn armour over the skin, a vehicle from its hull with the other components placed in it
+/// species' body plan with the worn armour over the skin or in power armour (<see cref="GroundPowerArmour"/>), a vehicle from its hull with the other components placed in it
 /// (<see cref="GroundPlacer"/>, or <see cref="GroundCustomHull"/> for one whose hull was wrapped round them). A person's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 /// </summary>
 public static class GroundSceneBuilder
@@ -39,6 +39,10 @@ public static class GroundSceneBuilder
     public static BodyPlanBlueprint? BodyPlanOf(string speciesId, ModDataStore data)
         => data.BodyPlans.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value).FirstOrDefault(b => b.Species.Contains(speciesId));
 
+    /// <summary>The body plan of a design: that of its species, in power armour with the shell for its outline. Null for a vehicle.</summary>
+    public static BodyPlanBlueprint? BodyOf(GroundDesignBlueprint design, ModDataStore data)
+        => BodyPlanOf(design.Species, data) is not { } body ? null : design.PartsIn(data).ToList() is var parts && GroundPowerArmour.FrameOf(parts) != null ? GroundPowerArmour.BodyIn(parts, body) : body;
+
     /// <summary>The round the design's first gun is made for, or null when it has no gun.</summary>
     public static GroundRoundBlueprint? RoundOf(GroundDesignBlueprint design, ModDataStore data)
     {
@@ -52,6 +56,14 @@ public static class GroundSceneBuilder
 
     /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
     public static GroundTarget Build(GroundDesignBlueprint design, ModDataStore data)
+    {
+        var target = Unhashed(design, data);
+        return target with { Scene = target.Scene with { SceneHash = Hash(target.Scene) }, SimpleScene = target.SimpleScene with { SceneHash = Hash(target.SimpleScene) } };
+    }
+
+    /// <summary>As <see cref="Build"/>, but the scenes have no hash, which takes longer than all the rest: to see whether a design can be built, and its shape.</summary>
+    /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
+    internal static GroundTarget Unhashed(GroundDesignBlueprint design, ModDataStore data)
     {
         try
         {
@@ -69,20 +81,26 @@ public static class GroundSceneBuilder
 
     static GroundTarget Person(GroundDesignBlueprint design, ModDataStore data)
     {
-        var body = BodyPlanOf(design.Species, data)
+        var body = BodyOf(design, data)
             ?? throw new ArgumentException($"species '{design.Species}' has no body plan, so it cannot raise infantry");
         var worn = new List<GroundLayerBlueprint>();
-        foreach (var c in Components(design, data))
+        var components = Components(design, data);
+        bool powered = GroundPowerArmour.FrameOf(components) != null;
+        // The shell is on the outside of the frame, in whatever order they were picked.
+        foreach (var c in components.OrderBy(c => c.Kind == GroundComponentKind.PoweredFrame))
         {
-            if (c.Kind == GroundComponentKind.WornArmour)
+            if (c.Kind == GroundComponentKind.WornArmour || powered && c.Kind is GroundComponentKind.PoweredShell or GroundComponentKind.PoweredFrame)
                 worn.AddRange(c.Layers);
-            else if (c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition or GroundComponentKind.Sensor or GroundComponentKind.Equipment))
+            else if (!(powered && GroundPowerArmour.Takes(c)) && c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition or GroundComponentKind.Sensor or GroundComponentKind.Equipment))
                 throw new ArgumentException($"a person cannot carry {c.Name} ({c.Kind})");
         }
         worn.Add(new GroundLayerBlueprint { Zones = Enum.GetValues<HullZone>().ToList(), Material = body.SkinMaterial, ThicknessMm = body.SkinMm });
 
         var parts = body.Parts.Select(p => new Part(p.Id, body.UniqueID, p.Id, p.Role, ModuleRole.Structure, BlockContents.Crew, p.Material, p.MassKg,
             p.HitPoints, p.Form, Vec(p.CentreM), Vec(p.SizeM))).ToList();
+        if (powered)
+            parts.AddRange(GroundPowerArmour.Machines(components, body).Select(m => new Part(m.SlotId, m.Part.UniqueID, m.Part.Name, GroundPartRole.Power, ModuleRole.Structure, BlockContents.Machinery,
+                m.Part.Material, m.Share * m.Part.MassKg, m.Part.HitPoints, m.Form, m.CentreM, m.SizeM)));
 
         // The Simple engine's cut: level, through the standing person. Its +X is where the chest points, its Y the body's own.
         double cut = body.SimpleCutM;
@@ -120,7 +138,7 @@ public static class GroundSceneBuilder
     }
 
     /// <summary>Whether something worn covers a side of the body at a height.</summary>
-    internal static bool Covers(BodyPlanBlueprint body, GroundLayerBlueprint worn, double heightM, HullZone zone) => worn.Area == "" ? worn.Zones.Contains(zone)
+    public static bool Covers(BodyPlanBlueprint body, GroundLayerBlueprint worn, double heightM, HullZone zone) => worn.Area == "" ? worn.Zones.Contains(zone)
         : (worn.Zones.Count == 0 || worn.Zones.Contains(zone))
             && body.Areas.Where(a => a.Id == worn.Area).SelectMany(a => a.Stretches).Any(s => heightM >= s.FromM && heightM <= s.ToM && s.Zones.Contains(zone));
 
@@ -138,6 +156,8 @@ public static class GroundSceneBuilder
             var (role, module, contents) = c.Kind switch
             {
                 GroundComponentKind.Engine => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
+                GroundComponentKind.PowerSupply => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
+                GroundComponentKind.FuelTank => (GroundPartRole.Fuel, ModuleRole.FuelTank, BlockContents.Fuel),
                 GroundComponentKind.RunningGear or GroundComponentKind.Lift => (GroundPartRole.Mobility, ModuleRole.Structure, BlockContents.Structure),
                 GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
@@ -243,10 +263,8 @@ public static class GroundSceneBuilder
             Modules = modules,
             Hull = shape,
         };
-        scene = scene with { SceneHash = Hash(scene) };
         // Simple reads slices only; it is not told of a ground unit, which it cannot stand up in 3D.
         var simple = new ShipScene(design.UniqueID, 1, "", scene.Materials, scene.Slices, CellHintM);
-        simple = simple with { SceneHash = Hash(simple) };
         return new GroundTarget(design.UniqueID, scene, simple, parts.ToDictionary(p => p.SlotId, p => p.Role), isPerson);
     }
 

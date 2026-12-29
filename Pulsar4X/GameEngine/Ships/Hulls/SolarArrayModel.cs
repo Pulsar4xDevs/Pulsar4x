@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Components;
+using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Ships.Shapes;
 
@@ -97,12 +98,12 @@ public sealed class SolarArrayModel
         {
             // Round a hull section there is no hub: its works are in the foot of the first panel.
             CollarM > 0
-                ? Panel(AnglesDeg[0]).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootM, FootWidthM, (1 - PanelShare) * _volumeM3))
-                : new ZoneSolid3D(SolidForm.Cylinder, HubM, Vec3d.Fore, HubLengthM, HubDiameterM, HubDiameterM, (1 - PanelShare) * _volumeM3),
+                ? Panel(AnglesDeg[0]).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootM, FootWidthM, (1 - PanelShare) * _volumeM3) { ZoneId = ShipPartFigures.SolarHub })
+                : new ZoneSolid3D(SolidForm.Cylinder, HubM, Vec3d.Fore, HubLengthM, HubDiameterM, HubDiameterM, (1 - PanelShare) * _volumeM3) { ZoneId = ShipPartFigures.SolarHub },
         };
         foreach (double deg in AnglesDeg)
             solids.Add(Panel(deg).Apply(new ZoneSolid3D(SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + Array.PanelLengthM / 2, 0), Vec3d.Fore,
-                Array.PanelWidthM, Array.PanelLengthM, PanelThicknessM, PanelShare * _volumeM3 / Array.Panels)));
+                Array.PanelWidthM, Array.PanelLengthM, PanelThicknessM, PanelShare * _volumeM3 / Array.Panels) { ZoneId = ShipPartFigures.SolarCells }));
         return solids;
     }
 
@@ -114,25 +115,25 @@ public sealed class SolarArrayModel
         int rows = (int)Math.Clamp(Math.Round((length - root) / width), 1, 8);
         double row = (length - root) / rows;
         var solids = new List<ZoneSolid3D>();
-        void Add(HullPose at, SolidForm form, Vec3d centre, Vec3d axis, double l, double w, double h)
-            => solids.Add(at.Apply(new ZoneSolid3D(form, centre, axis, l, w, h, Math.Max(1e-6, l * w * h))));
+        void Add(string zone, HullPose at, SolidForm form, Vec3d centre, Vec3d axis, double l, double w, double h)
+            => solids.Add(at.Apply(new ZoneSolid3D(form, centre, axis, l, w, h, Math.Max(1e-6, l * w * h)) { ZoneId = zone }));
         var middle = HullPose.Identity with { Position = HubM };
         if (CollarM > 0)
         {
             foreach (double deg in AnglesDeg)
-                Add(Panel(deg), SolidForm.Cylinder, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootWidthM, FootWidthM);
+                Add(ShipPartFigures.SolarHub, Panel(deg), SolidForm.Cylinder, new Vec3d(0, (CollarM + FootM) / 2, 0), Vec3d.Fore, HubLengthM, FootWidthM, FootWidthM);
         }
         else
-            Add(middle, SolidForm.Cylinder, Vec3d.Zero, Vec3d.Fore, HubLengthM, 0.8 * hub, 0.8 * hub);
+            Add(ShipPartFigures.SolarHub, middle, SolidForm.Cylinder, Vec3d.Zero, Vec3d.Fore, HubLengthM, 0.8 * hub, 0.8 * hub);
         foreach (int end in CollarM > 0 ? System.Array.Empty<int>() : new[] { 1, -1 })
-            Add(middle, SolidForm.Cylinder, Vec3d.Fore * (end * 0.46 * HubLengthM), Vec3d.Fore, 0.08 * HubLengthM, hub, hub);
+            Add(ShipPartFigures.SolarHub, middle, SolidForm.Cylinder, Vec3d.Fore * (end * 0.46 * HubLengthM), Vec3d.Fore, 0.08 * HubLengthM, hub, hub);
         foreach (double deg in AnglesDeg)
         {
             var pose = Panel(deg);
-            Add(pose, SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + length / 2 - 0.05 * FootWidthM, 0), Vec3d.Fore, boom, length + 0.1 * FootWidthM, 2 * thick);
+            Add(ShipPartFigures.SolarBoom, pose, SolidForm.Column, new Vec3d(0, HubDiameterM / 2 + length / 2 - 0.05 * FootWidthM, 0), Vec3d.Fore, boom, length + 0.1 * FootWidthM, 2 * thick);
             for (int i = 0; i < rows; i++)
                 foreach (int side in new[] { 1, -1 })
-                    Add(pose, SolidForm.Column, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), HubDiameterM / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
+                    Add(ShipPartFigures.SolarCells, pose, SolidForm.Column, new Vec3d(side * (boom / 2 + gap + sheetWidth / 2), HubDiameterM / 2 + root + (i + 0.5) * row, 0), Vec3d.Fore, sheetWidth, Math.Max(0.7 * row, row - gap), thick);
         }
         return solids;
     }

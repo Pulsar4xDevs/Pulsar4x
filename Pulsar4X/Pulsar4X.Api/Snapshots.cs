@@ -2726,7 +2726,11 @@ public sealed record SpaceportFuelView(string FuelId, string FuelName, IReadOnly
 }
 
 /// <summary>One launch fuel a Spaceport may burn: id, display name, exhaust velocity (m/s) and the kg it burns per kg lifted to low orbit.</summary>
-public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg);
+public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg)
+{
+    /// <summary>How much of it the colony may burn now, kg.</summary>
+    public double Available_kg { get; init; }
+}
 
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
@@ -2743,8 +2747,20 @@ public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
     /// <summary>Mass of the ship on the pad, kg (the same unit as <see cref="MaxTonnage"/>). 0 when free.</summary>
     public long ShipMass { get; init; }
 
-    /// <summary>Display name of the propellant this pad burns, from its Spaceport design.</summary>
+    /// <summary>The pad's id at its colony, for <see cref="SetLaunchPadFuelCommand"/>.</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>Id of the propellant this pad burns: one of <see cref="SpaceportFuelView.Options"/>.</summary>
+    public string LaunchFuelId { get; init; } = "";
+
+    /// <summary>Display name of the propellant this pad burns.</summary>
     public string LaunchFuel { get; init; } = "";
+
+    /// <summary>When this pad next sends a ship up. Null when nothing is due on it, or its ship is held.</summary>
+    public DateTime? NextLaunch { get; init; }
+
+    /// <summary>The ship that goes up at <see cref="NextLaunch"/>: on the pad, in the queue or still in a yard. "A, B" when it sends two up on that run. Empty when none is due.</summary>
+    public string NextShipName { get; init; } = "";
 
     /// <summary>Why the ship on this pad has not launched, e.g. "Not enough RP-1". Empty when it can go or the pad is free.</summary>
     public string Reason { get; init; } = "";
@@ -3113,6 +3129,9 @@ public static class ZeroGRecipes
     public const string Bonus = "bonus";
 }
 
+/// <summary>One thing that speeds a line up or slows it down for a design, by name, and its factor (1.05 is 5% faster).</summary>
+public sealed record EfficiencyPart(string Name, double Factor);
+
 /// <summary>Something a production line can build, with per-unit costs and current local availability
 /// so the client can preview a job without engine math.</summary>
 public sealed record ConstructibleItemView(
@@ -3135,6 +3154,15 @@ public sealed record ConstructibleItemView(
     /// Job points one of those points does for this design: the line's sector (1.5 for its own, 0.5 for others) times the zero-G bonus.
     /// </summary>
     public double PointFactor { get; init; } = 1;
+
+    /// <summary>
+    /// Job points the line does for this design today for each point it is rated for: <see cref="LinePointsPerDay"/> times this is
+    /// the true rate. <see cref="PointFactor"/>, practice, power, staffing, infrastructure and the people's needs are all in it.
+    /// </summary>
+    public double Efficiency { get; init; } = 1;
+
+    /// <summary>What <see cref="Efficiency"/> is the product of. Empty when nothing speeds the line up or slows it down.</summary>
+    public IReadOnlyList<EfficiencyPart> EfficiencyParts { get; init; } = Array.Empty<EfficiencyPart>();
 
     /// <summary>What zero-G does for the recipe (<see cref="ZeroGRecipes"/>). Empty for ground work and for anything not a recipe.</summary>
     public string ZeroG { get; init; } = "";

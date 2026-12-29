@@ -56,7 +56,11 @@ public partial class ArmyTests
     [OneTimeSetUp]
     public void ThreeColonies() => _start = NewWorld();
 
-    internal static byte[] NewWorld(bool retired = true)
+    /// <summary>The pace on foot in the wars of these tests, several times the real one: armies meet after a day, and what is tested is the fighting.</summary>
+    internal const double QuickMarchKmPerDay = 300;
+
+    /// <param name="marchKmPerDay">The pace on foot; null for that of the game data.</param>
+    internal static byte[] NewWorld(bool retired = true, double? marchKmPerDay = QuickMarchKmPerDay)
     {
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
@@ -64,6 +68,12 @@ public partial class ArmyTests
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
         if (retired)
             RetiredRoster.AddTo(store);
+        if (marchKmPerDay is { } march)
+        {
+            // Such a march is of no real length: it takes no fuel and makes nobody hungry.
+            var battle = store.GroundCombatRules[CoreIds.GroundCombatRules].Battle!;
+            (battle.MarchKmPerDay, battle.MarchFuelShare, battle.HungerMoralePerDay) = (march, 0, 0);
+        }
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         var (game, red) = (created.game, created.faction);
         var home = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == red.Id);
@@ -76,6 +86,7 @@ public partial class ArmyTests
             ColonySites.Place(colony, site.LatitudeDeg, site.LongitudeDeg);
             colony.Blob<NameDB>().SetName(blue.Id, name);
         }
+        RetiredRoster.TeachAll(game);
         return Save(game);
     }
 
@@ -350,10 +361,10 @@ public partial class ArmyTests
         var body = army.Blob<PositionDB>().Parent!;
         Assert.That(GroundArmies.March(army, BlueSite), Is.True);
         double radius = body.Blob<MassVolumeDB>().RadiusInM, km = LandRoutes.DistanceKm(RedSite, BlueSite, radius);
-        // Part of the way is sand: 300 km a day are only for open and level ground.
+        // Part of the way is sand: the full pace is only for open and level ground.
         var profile = db.Profile!;
         Assert.That(profile.Km, Is.EqualTo(km).Within(1e-6));
-        Assert.That(profile.Days, Is.GreaterThan(km / 300 * 1.05));
+        Assert.That(profile.Days, Is.GreaterThan(km / QuickMarchKmPerDay * 1.05));
         var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(profile.Days * 86400));
 
         world.Run(TimeSpan.FromDays(1));
@@ -390,8 +401,8 @@ public partial class ArmyTests
         var world = new World(_start);
         var red = world.Raise("Red home", "Red army", ArmyPosture.Attack);
         GroundArmies.March(red, BlueSite);
-        // One tank squad more than Red, so that it is Blue who wins, and not nobody.
-        GroundArmies.March(GroundArmies.Raise(world.Colony("Blue home"), "Blue army", new Dictionary<string, int>(TestForce) { ["tank-squad"] = 4 }, ArmyPosture.Attack), RedSite);
+        // Three tank squads more than Red, so that it is Blue who wins.
+        GroundArmies.March(GroundArmies.Raise(world.Colony("Blue home"), "Blue army", new Dictionary<string, int>(TestForce) { ["tank-squad"] = 6 }, ArmyPosture.Attack), RedSite);
         // 200 km behind the battle, where it arrives on the third day.
         Assert.That(GroundArmies.March(world.Raise("Blue north", "Blue raiders", ArmyPosture.Defend), new RoutePoint(2, 19)), Is.True);
         world.Run(TimeSpan.FromDays(3));
@@ -491,7 +502,7 @@ public partial class ArmyTests
         Assert.That(clash.Groups.Select(g => g.Id), Is.EqualTo(end.Select(g => g.Id)));
         Assert.That(clash.Frames[^1].Select(g => (g.XM, g.YM, g.FacingDeg, g.Fit, g.Morale, g.Suppression, g.DugIn, g.Withdrawn)),
             Is.EqualTo(end.Select(g => (g.PositionM.X, g.PositionM.Y, g.FacingDeg, g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count), g.Morale, g.Suppression, g.DugIn, g.Withdrawn))), "E1");
-        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>().Where(k => k is not (GroundUnitKind.Artillery or GroundUnitKind.Carrier or GroundUnitKind.TroopTruck or GroundUnitKind.AntiAir))));
+        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>().Where(k => k is not (GroundUnitKind.Artillery or GroundUnitKind.Carrier or GroundUnitKind.TroopTruck or GroundUnitKind.AntiAir or GroundUnitKind.PowerArmour))));
         Assert.That(clash.Fire.Sum(f => f.Hits), Is.EqualTo(report.Events.OfType<MemberHit>().Count(h => h.ByGroupId >= 0)));
         Assert.That(clash.Log.SelectMany(l => l.Hits).Count(), Is.EqualTo(report.Events.OfType<MemberHit>().Count()));
     }

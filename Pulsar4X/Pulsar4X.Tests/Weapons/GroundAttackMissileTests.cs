@@ -12,6 +12,8 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
 
@@ -362,5 +364,110 @@ public class GroundAttackMissileTests
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
         Assert.That(struckAt, Is.GreaterThanOrEqualTo(100 * 60 - 60), "not before the strike time");
         Assert.That(struckAt, Is.LessThan(100 * 60 + 20 * 60), "and at the first chance after it");
+    }
+
+    /// <summary>
+    /// The ground attack missile comes down on the colony wherever on Earth the colony stands. Its guidance leads the site with the
+    /// body's true (sidereal) turn, aims finely on late course checks, and stops a brake still running in the last seconds so the terminal reserve aims, so it does not depend on the brake
+    /// finishing before the air. Sites from docs/agent-notes ("The ground-attack missile misses from many colony sites"), including the
+    /// shore the coastal placement picks (16.50 S 39.86 E), the 215 km outlier (18.39 N 53.45 E), and the first site rounded to four
+    /// decimals.
+    /// </summary>
+    static readonly (double Lat, double Lon)[] Sites =
+    {
+        (-11.404576686097364, -54.693446726881604),
+        (-11.4046, -54.6934),
+        (-2.96, -79.79),
+        (8.35, 50.26),
+        (-13.49, 24.89),
+        (-16.50, 39.86),
+        (18.39, 53.45),
+        (18.39, 105.86),
+        (19.67, 73.62),
+    };
+
+    [Test]
+    [NonParallelizable]
+    public void AGroundAttackMissile_ComesDownOnTheColony_AtEachSite()
+    {
+        var misses = new List<string>();
+        foreach (var (lat, lon) in Sites)
+        {
+            var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+            game.Settings.EnforceSingleThread = true;
+            var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+            ColonySites.Place(colony, lat, lon);
+            var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+                .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+            // The frigate goes where the start puts it: LeadDeg of longitude west of the colony, heading east.
+            var body = GroundStrike.BodyOf(colony)!;
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMv)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!colony.TryGetDataBlob<PositionDB>(out var colonyPos)) throw new KeyNotFoundException(nameof(PositionDB));
+            var west = OrbitalStrikeQaStart.WestOf(Vector3.Normalise(colonyPos.RelativePosition), OrbitalStrikeQaStart.LeadDeg);
+            var shipPos = west * (bodyMv.RadiusInM + OrbitalStrikeQaStart.AltitudeM);
+            var east = Vector3.Normalise(Vector3.Cross(new Vector3(0, 0, 1), west));
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMv)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var shipVel = east * Math.Sqrt(Pulsar4X.Orbital.GeneralMath.StandardGravitationalParameter(bodyMv.MassDry + shipMv.MassTotal) / shipPos.Length());
+            ship.SetDataBlob<OrbitDB>(OrbitDB.FromVector(body, shipMv.MassTotal, bodyMv.MassDry, shipPos, shipVel, body.StarSysDateTime));
+            if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            shipPositionDB.RelativePosition = shipPos;
+            if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var ga = factionInfoDB.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+                .Select(c => c.GetAbilityState<FireControlAbilityState>())
+                .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
+            Assert.That(fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(ga), Is.True);
+            SetTargetFireControlOrder.CreateCommand(game, game.TimePulse.GameGlobalDateTime, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id);
+            SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
+
+            var flights = new Dictionary<int, (double Miss, bool Done)>();
+            for (int i = 0; i < 12000 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
+            {
+                game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+                game.TimePulse.WaitUntilStopped();
+                foreach (var guidance in ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.LaunchedById == ship.Id && g.OwningEntity!.IsValid))
+                    flights[guidance.OwningEntity!.Id] = (guidance.GroundMissM, guidance.BrakeDone);
+            }
+            bool struck = colony.HasDataBlob<ColonyStrikeDB>();
+            // The missile that struck is the one no longer there, as in the fire-control test; later missiles still flying are not the strike.
+            var gone = flights.Where(kv => !(game.GlobalManager.TryGetGlobalEntityById(kv.Key, out var e) && e.IsValid)).Select(kv => kv.Value).ToList();
+            double miss = gone.Count == 0 ? double.PositiveInfinity : gone.Max(f => f.Miss);
+            if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            var log = shipLogDB.Entries.Select(e => e.Text).Where(l => l.Contains("Ground Attack") || l.Contains("de-orbit") || l.Contains("open ground") || l.Contains("braking")).ToList();
+            string line = FormattableString.Invariant($"{lat:0.####}, {lon:0.####}: struck {struck}, striking missile predicted miss {miss:0.0} m, all last predicted misses {string.Join("/", flights.Values.Select(f => f.Miss.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)))}, brake done {string.Join("/", flights.Values.Select(f => f.Done))}");
+            TestContext.Out.WriteLine(line);
+            foreach (var l in log.Take(6))
+                TestContext.Out.WriteLine("   " + l);
+            if (!struck || !(miss < GroundAttackGuidance.TerminalAimM * 2))
+                misses.Add(line);
+        }
+        Assert.That(misses, Is.Empty, "every site is struck within 6 m");
+    }
+
+    /// <summary>The site led ahead by <see cref="GroundAttackGuidance.Ground.After"/> is where the body's turn really carries it.</summary>
+    [Test]
+    public void TheSiteLedAhead_IsWhereTheBodysTurnCarriesIt()
+    {
+        var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
+        var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
+        var body = GroundStrike.BodyOf(colony)!;
+        var now = body.StarSysDateTime;
+        var site = ColonySites.RelativePositionAt(colony, now)!.Value;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var mv)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var ground = new GroundAttackGuidance.Ground(3.986e14, mv.RadiusInM, 0, site)
+        {
+            Spin = Pulsar4X.Galaxy.BodyOrientation.InertialSpin(body, now),
+        };
+        var solar = ground with { Spin = Pulsar4X.Galaxy.BodyOrientation.Pole(body) * Pulsar4X.Galaxy.BodyOrientation.SpinRate(body) };
+        foreach (double t in new[] { 600.0, 1800.0, 3600.0 })
+        {
+            var truth = ColonySites.RelativePositionAt(colony, now.AddSeconds(t))!.Value;
+            double err = (ground.After(t).Site - truth).Length();
+            double solarErr = (solar.After(t).Site - truth).Length();
+            TestContext.Out.WriteLine(FormattableString.Invariant($"{t:0} s: inertial lead off by {err:0.00} m, solar-rate lead off by {solarErr:0} m"));
+            Assert.That(err, Is.LessThan(5), $"led site at {t:0} s");
+            Assert.That(solarErr, Is.GreaterThan(100), "the solar-day rate is the wrong one");
+        }
     }
 }

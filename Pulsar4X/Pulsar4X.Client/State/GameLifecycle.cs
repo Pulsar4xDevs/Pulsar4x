@@ -52,8 +52,7 @@ public interface IGameLifecycle
     PreparedGame? PrepareNewGame(NewGameRequest request);
 
     /// <summary>Builds the game <see cref="Quickstart"/> would. Throws with a player-facing message when it cannot.</summary>
-    /// <param name="scenarioId">The scenario to start, or null for the default one.</param>
-    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? scenarioId = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
+    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
 
     /// <summary>Reads the save <see cref="LoadGame"/> would.</summary>
     PreparedGame PrepareLoad(string filePath);

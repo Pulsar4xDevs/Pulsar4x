@@ -49,7 +49,7 @@ namespace Pulsar4X.Colonies
 
 
         /// <summary>
-        /// ADA-352: the launch fuel the colony's Spaceport burns for cargo and ships, picked in the Production tab. Null until picked:
+        /// ADA-352: the launch fuel the colony's Spaceport burns for cargo and ships, picked in the Launch window. Null until picked:
         /// then the first Spaceport pad's design fuel, else rp-1 (<see cref="Pulsar4X.Storage.SpaceportFuel.FuelIdOf"/>).
         /// </summary>
         public string? SpaceportFuelId { get; internal set; }

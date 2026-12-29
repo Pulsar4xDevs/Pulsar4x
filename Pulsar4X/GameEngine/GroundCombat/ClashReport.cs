@@ -17,6 +17,10 @@ public sealed record GroupEntered(int Beat, int GroupId, Vec2d AtM) : GroupEvent
 /// <summary>A new action, given only when it changes.</summary>
 public sealed record GroupActed(int Beat, int GroupId, GroupAction Action) : GroupEvent(Beat, GroupId);
 
+/// <summary>A new phase of its contact drill.</summary>
+/// <param name="Reason">Such as "the enemy is suppressed"; empty when the drill is over.</param>
+public sealed record GroupDrilled(int Beat, int GroupId, GroupDrill Phase, string Reason) : GroupEvent(Beat, GroupId);
+
 /// <summary>The enemy finds the group, or loses sight of it.</summary>
 public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent(Beat, GroupId)
 {
@@ -24,6 +28,10 @@ public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool BySmoke { get; init; }
     /// <summary>The air group that found it, when nobody on the ground did.</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? ByAirId { get; init; }
+    /// <summary>It gave itself away: those it fired at saw where that came from.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool ByFire { get; init; }
+    /// <summary>For that, when in the beat it was, 0 to 1.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double At { get; init; }
 }
 
 /// <summary>A move, or a turn on the spot.</summary>
@@ -74,6 +82,9 @@ public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string Roun
 {
     /// <summary>The shot it was, or null for the blast of a strike, of a lobbed shell, or of any shell in a room.</summary>
     public HitShot? Shot { get; init; }
+    /// <summary>What ran out of a tank that it holed, of the group's <see cref="ClashRunner.Fuel"/> and of its <see cref="ClashRunner.CargoFuel"/>.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int FuelLostKg { get; init; }
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int CargoFuelLostKg { get; init; }
 }
 
 /// <summary>The group's state of mind and its digging after the beat, given only when one changed.</summary>
@@ -84,6 +95,9 @@ public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, str
     /// <summary>What it took of the truck's <see cref="ClashRunner.Supplies"/>.</summary>
     public int SuppliesKg { get; init; }
 }
+
+/// <summary>A tanker fills the tanks of a group beside it from its <see cref="ClashRunner.CargoFuel"/>.</summary>
+public sealed record GroupRefuelled(int Beat, int GroupId, int FromGroupId, int FuelKg) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);
@@ -100,6 +114,13 @@ public sealed record GroupDismounted(int Beat, int GroupId, int TransportId, str
 /// those who were hurt in it are the next <paramref name="Hits"/> events of the report.
 /// </summary>
 public sealed record GroupBailedOut(int Beat, int GroupId, int TransportId, int Hits, Vec2d AtM) : GroupEvent(Beat, GroupId);
+
+/// <summary>
+/// A landing craft with some of the group aboard was hit. Those who went down with it or were hurt in it have the next <paramref name="Hits"/> events of the
+/// report; the others stay aboard.
+/// </summary>
+/// <param name="Sunk">It went down. Otherwise it was only damaged.</param>
+public sealed record GroupHitAboard(int Beat, int GroupId, int TransportId, int Hits, bool Sunk) : GroupEvent(Beat, GroupId);
 
 /// <summary>A withdrawing group is off the map.</summary>
 public sealed record GroupLeft(int Beat, int GroupId) : GroupEvent(Beat, GroupId);
@@ -130,4 +151,6 @@ public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMi
     public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
     /// <summary>The air groups that could fly to it.</summary>
     public IReadOnlyList<ClashAirResult> Air { get; init; } = Array.Empty<ClashAirResult>();
+    /// <summary>How many of its beats were fought in steps (<see cref="Pulsar4X.Blueprints.GroundStepRulesBlueprint"/>).</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int SteppedBeats { get; init; }
 }

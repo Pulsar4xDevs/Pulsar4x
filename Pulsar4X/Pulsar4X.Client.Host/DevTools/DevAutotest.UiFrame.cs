@@ -174,6 +174,13 @@ namespace Pulsar4X.Client
                 }
             }
 
+            LaunchPanel.GetInstance().Open(colony?.Id);
+            yield return 30;
+            Shot("03i-launch");
+            yield return 3;
+            LaunchPanel.GetInstance().SetActive(false);
+            ProductionPanel.GetInstance().Open(null, null);
+
             GameLogWindow.GetInstance().SetActive(true);
             yield return 30;
             Shot("04-production-with-log");

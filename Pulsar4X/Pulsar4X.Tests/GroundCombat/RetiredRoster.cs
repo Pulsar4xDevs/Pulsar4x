@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
+using Pulsar4X.Engine;
+using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 
@@ -36,16 +38,16 @@ static class RetiredRoster
     static readonly (string Id, string Name, GroundCustomHullSpec Hull, IEnumerable<string> Parts)[] Vehicles =
     {
         ("light-scout-tank", "Light scout tank", new() { FrontMm = 40, SidesMm = 25, RearMm = 20, RoofMm = 12, BellyMm = 12 }, Times(3, "crewman").Concat(Times(2, "tank-track"))
-            .Concat(new[] { "autocannon-30mm", "tank-engine", "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics", "smoke-dischargers" })),
+            .Concat(new[] { "autocannon-30mm", "tank-engine", "large-fuel-tank", "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics", "smoke-dischargers" })),
         ("heavy-tank", "Heavy tank", new() { FrontMm = 180, SidesMm = 80, RearMm = 60, RoofMm = 30, BellyMm = 30 }, Times(4, "crewman").Concat(Times(2, "tank-track")).Concat(Times(2, "shell-rack-105mm-sabot"))
-            .Concat(new[] { "tank-gun-105mm", "tank-engine", "shell-rack-105mm-he", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers" })),
+            .Concat(new[] { "tank-gun-105mm", "tank-engine", "large-fuel-tank", "shell-rack-105mm-he", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers" })),
         ("anti-tank-gun", "Anti-tank gun", Shield, Times(4, "crewman").Concat(Times(2, "gun-wheel")).Concat(Times(2, "shell-box-75mm")).Append("gun-75mm")),
         ("field-howitzer", "Field howitzer", Shield, Times(4, "crewman").Concat(Times(2, "gun-wheel")).Concat(Times(6, "shell-box-105mm-howitzer")).Append("howitzer-105mm")),
         ("field-howitzer-smoke", "Field howitzer with smoke shells", Shield, Times(4, "crewman").Concat(Times(2, "gun-wheel")).Concat(Times(4, "shell-box-105mm-howitzer")).Concat(Times(2, "shell-box-105mm-smoke")).Append("howitzer-105mm")),
-        ("troop-truck", "Troop truck", Thin, Times(2, "truck-axle").Concat(Times(2, "troop-bench")).Concat(new[] { "truck-engine", "crewman" })),
-        ("ambulance", "Ambulance", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(new[] { "truck-engine", "field-hospital" })),
-        ("recovery-truck", "Recovery truck", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(new[] { "truck-engine", "recovery-rig", "supply-rack" })),
-        ("anti-air-gun-truck", "Anti-aircraft gun truck", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(Times(3, "shell-box-30mm-he")).Concat(new[] { "anti-air-gun-30mm", "truck-engine", "shell-box-30mm-ap", "air-search-radar" })),
+        ("troop-truck", "Troop truck", Thin, Times(2, "truck-axle").Concat(Times(2, "troop-bench")).Concat(new[] { "truck-engine", "small-fuel-tank", "crewman" })),
+        ("ambulance", "Ambulance", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(new[] { "truck-engine", "small-fuel-tank", "field-hospital" })),
+        ("recovery-truck", "Recovery truck", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(new[] { "truck-engine", "small-fuel-tank", "recovery-rig", "supply-rack" })),
+        ("anti-air-gun-truck", "Anti-aircraft gun truck", Thin, Times(2, "truck-axle").Concat(Times(2, "crewman")).Concat(Times(3, "shell-box-30mm-he")).Concat(new[] { "anti-air-gun-30mm", "truck-engine", "small-fuel-tank", "shell-box-30mm-ap", "air-search-radar" })),
         ("attack-rotorcraft", "Attack rotorcraft", Skin, Times(2, "crewman").Concat(Times(2, "rocket-load-70mm"))
             .Concat(new[] { "aircraft-cannon-30mm", "rocket-pod", "turboshaft-engine", "main-rotor", "shell-box-30mm-ap", "shell-box-30mm-he" })),
         ("lift-gunship", "Lift gunship", Skin, Times(3, "crewman").Concat(Times(4, "lift-thruster")).Concat(Times(2, "rocket-load-70mm"))
@@ -55,6 +57,19 @@ static class RetiredRoster
             .Concat(new[] { "fighter-cannon-30mm", "air-to-air-missile-rack", "rocket-turbopump", "shell-box-30mm-he", "shell-box-30mm-ap" })),
         ("lift-scout", "Lift scout", Skin, Times(2, "crewman").Concat(Times(4, "lift-thruster")).Concat(new[] { "rocket-turbopump", "recon-camera-suite" })),
     };
+
+    /// <summary>Every faction of a game can build all ground kit: for tests that are not about research.</summary>
+    public static void TeachAll(Game game)
+    {
+        foreach (var faction in game.Factions.Values)
+            if (faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                foreach (var need in GroundTech.AllNeeds(game.StartingGameData))
+                {
+                    info.Data.Unlock(need.Tech);
+                    while (info.Data.Techs[need.Tech].Level < need.Level)
+                        info.Data.IncrementTechLevel(need.Tech);
+                }
+    }
 
     public static IEnumerable<string> VehicleIds => Vehicles.Select(v => v.Id);
 

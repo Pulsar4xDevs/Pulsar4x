@@ -46,6 +46,7 @@ sealed class HeadlessClient : IDisposable
         typeof(DockLayout).GetField("_wideOnlyFrame", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, -10);
         typeof(DockLayout).GetField("_panelWidth", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, 0f);
         DockLayout.BarRight = 0;
+        GroundDesignUi.HideStock = false;
         Client = ClientFactory.CreateLocalClient(new EngineGameServer(game));
         Assert.That(Client.ConnectAsync(new ConnectRequest { PlayerName = "Tester", FactionId = factionId }).Result.Success, Is.True);
         Client.Update();
@@ -53,6 +54,8 @@ sealed class HeadlessClient : IDisposable
         SDL.SetHint("SDL_RENDER_DRIVER", "software");
         Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
         Assert.That(SDL.CreateWindowAndRenderer("ground", width, height, 0, out _window, out _renderer), Is.True, SDL.GetError());
+        // Nor do the places of the windows, which ImGui keeps there.
+        File.Delete("imgui.ini");
         _context = ImGui.CreateContext();
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
@@ -89,6 +92,19 @@ sealed class HeadlessClient : IDisposable
         var lifecycle = RuntimeHelpers.GetUninitializedObject(typeof(GameLifecycle));
         typeof(GameLifecycle).GetField("_game", Any)!.SetValue(lifecycle, game);
         typeof(GameLifecycle).GetProperty("Instance")!.SetValue(null, lifecycle);
+    }
+
+    /// <summary>
+    /// All that the client does for a frame, without handing it to SDL. Its software renderer takes 100 ms for a screen, and does so in the middle of the
+    /// next frame that changes a texture: with <see cref="Frame"/> nothing else could be timed.
+    /// </summary>
+    public void FrameUnseen()
+    {
+        _imgui.NewFrame();
+        ImGui.NewFrame();
+        Items.Clear();
+        _state.WindowManager.RenderActiveWindows();
+        ImGui.Render();
     }
 
     public void Frame(int times = 1)

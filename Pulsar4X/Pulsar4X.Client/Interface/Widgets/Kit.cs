@@ -108,16 +108,48 @@ public static class Kit
 
     public static void Title(string text, float px = TitlePx, Vector4? colour = null) => Label(text, colour, px);
 
-    /// <summary>Wrapped text that is not a format string ("50%" stays "50%").</summary>
-    public static void Wrapped(string text, Vector4? colour = null, float px = 0)
+    /// <summary>Wrapped text that is not a format string ("50%" stays "50%"), in <paramref name="width"/> or, at 0, up to the window's edge.</summary>
+    public static void Wrapped(string text, Vector4? colour = null, float px = 0, float width = 0)
     {
         ImGui.PushFont(Styles.MediumFont, px > 0 ? px : BodyPx);
         ImGui.PushStyleColor(ImGuiCol.Text, colour ?? Text);
-        ImGui.PushTextWrapPos(0f);
+        ImGui.PushTextWrapPos(width > 0 ? ImGui.GetCursorPosX() + width : 0f);
         ImGui.TextUnformatted(text);
         ImGui.PopTextWrapPos();
         ImGui.PopStyleColor();
         ImGui.PopFont();
+    }
+
+    /// <summary>
+    /// Wrapped text of at most <paramref name="lines"/> lines: longer text is cut at a word with "...", and whole on hover.
+    /// </summary>
+    public static void WrappedFit(string text, float width, int lines, Vector4? colour = null, float px = BodyPx)
+    {
+        ImGui.PushFont(Styles.MediumFont, px);
+        float most = ImGui.GetTextLineHeight() * (lines + 0.5f);
+        bool Fits(string t) => ImGui.CalcTextSize(t, false, width).Y <= most;
+        string shown = text;
+        if (!Fits(text))
+        {
+            int fits = 0, over = text.Length;
+            while (over - fits > 1)
+            {
+                int middle = (fits + over) / 2;
+                if (Fits(text[..middle] + "..."))
+                    fits = middle;
+                else
+                    over = middle;
+            }
+            int word = text.LastIndexOf(' ', fits);
+            shown = text[..(word > 0 ? word : fits)].TrimEnd(' ', ',', '.', ';', ':') + "...";
+        }
+        ImGui.PopFont();
+        Wrapped(shown, colour, px, width);
+        if (shown != text && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort) && ImGui.BeginTooltip())
+        {
+            Wrapped(text, Text, SmallPx + 1, BarTipWidth * 1.4f);
+            ImGui.EndTooltip();
+        }
     }
 
     /// <summary>A small upper-case section label, the way dashboards head a group ("LINES", "NEEDS").</summary>
@@ -133,14 +165,16 @@ public static class Kit
 
     /// <summary>Text cut to <paramref name="width"/> with "..." when it does not fit, drawn at a point.</summary>
     public static void TextFit(Vector2 pos, string text, float width, Vector4 colour, float px = BodyPx)
+        => TextAt(pos, Fit(text, width, px), colour, px);
+
+    /// <summary>The text, cut with "..." when it is wider than <paramref name="width"/>.</summary>
+    public static string Fit(string text, float width, float px = BodyPx)
     {
-        if (Measure(text, px).X > width)
-        {
-            while (text.Length > 1 && Measure(text + "...", px).X > width)
-                text = text[..^1];
-            text = text.TrimEnd() + "...";
-        }
-        TextAt(pos, text, colour, px);
+        if (Measure(text, px).X <= width)
+            return text;
+        while (text.Length > 1 && Measure(text + "...", px).X > width)
+            text = text[..^1];
+        return text.TrimEnd() + "...";
     }
 
     /// <summary>A small line of at most <paramref name="width"/>: longer text is cut with "...", and whole on hover.</summary>
@@ -159,9 +193,72 @@ public static class Kit
             DisplayHelpers.SetTooltipUnformatted(text);
     }
 
+    /// <summary>How wide the content of a <see cref="BeginBarTip"/> tooltip is.</summary>
+    const float BarTipWidth = 300f;
+
+    /// <summary>
+    /// A drawn tooltip for the item before it: a small heading over the figure, then <see cref="BarTipRow"/>s and
+    /// <see cref="EndBarTip"/>. False, with nothing to end, when the pointer is not on the item. A <paramref name="figure"/> that is
+    /// a name wraps; <paramref name="about"/> is a line or two under it.
+    /// </summary>
+    public static bool BeginBarTip(string heading, string figure, Vector4? figureColour = null, float figurePx = HeroPx, string about = "")
+    {
+        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort))
+            return false;
+        ImGui.PushStyleColor(ImGuiCol.PopupBg, Surface);
+        ImGui.PushStyleColor(ImGuiCol.Border, Line);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + BarTipWidth);
+        Small(heading);
+        Title(figure, figurePx, figureColour);
+        if (about.Length > 0)
+            Small(about);
+        ImGui.PopTextWrapPos();
+        return true;
+    }
+
+    /// <summary>A name and its value over a thin bar. With a <paramref name="mark"/> all of it is in that colour: the row to look at.</summary>
+    public static void BarTipRow(string name, string value, float fraction, Vector4? mark = null, bool faint = false)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        float valueW = Measure(value, SmallPx + 1).X;
+        TextFit(p, name, BarTipWidth - valueW - 10, mark ?? (faint ? Faint : Muted), SmallPx + 1);
+        TextAt(p + new Vector2(BarTipWidth - valueW, 0), value, mark ?? (faint ? Faint : Text), SmallPx + 1);
+        ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
+        Bar(fraction, mark ?? (faint ? Faint : Teal), BarTipWidth, 5f);
+    }
+
+    /// <summary>A name and its value in a <see cref="BeginBarTip"/> tooltip, with no bar.</summary>
+    public static void TipRow(string name, string value, Vector4 nameColour, Vector4 valueColour)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        float valueW = Measure(value, SmallPx + 1).X;
+        TextFit(p, name, BarTipWidth - valueW - 10, nameColour, SmallPx + 1);
+        TextAt(p + new Vector2(BarTipWidth - valueW, 0), value, valueColour, SmallPx + 1);
+        ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
+    }
+
+    /// <summary>Closes the tooltip with a line on what to make of it and a fainter one under it.</summary>
+    public static void EndBarTip(string advice, string note)
+    {
+        ImGui.Dummy(new Vector2(BarTipWidth, 0));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + BarTipWidth);
+        if (advice.Length > 0)
+            Label(advice, Text, SmallPx + 1);
+        if (note.Length > 0)
+            Small(note, Faint);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar(3);
+        ImGui.PopStyleColor(2);
+    }
+
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand, Contract, Army }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand, Contract, Army, Launch }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -423,6 +520,17 @@ public static class Kit
                 dl.AddLine(c - new Vector2(h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, h * 0.6f), col, t);
                 dl.AddLine(c + new Vector2(-h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, -h * 0.6f), col, t);
                 break;
+            case Glyph.Launch:
+            {
+                // A rocket standing on its pad beside the tower.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(-0.95f, 0.88f), P(0.95f, 0.88f), col, t);
+                dl.AddLine(P(-0.6f, 0.88f), P(-0.6f, -0.75f), col, t);
+                dl.AddLine(P(-0.6f, -0.2f), P(-0.1f, -0.2f), col, t);
+                dl.AddTriangleFilled(P(0.25f, -0.98f), P(0.58f, -0.4f), P(-0.08f, -0.4f), col);
+                dl.AddRectFilled(P(-0.08f, -0.4f), P(0.58f, 0.6f), col);
+                break;
+            }
             case Glyph.Shield:
             {
                 // A heater shield: flat shoulders, sides curving in to a point.

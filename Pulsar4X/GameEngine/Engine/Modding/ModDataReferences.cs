@@ -155,6 +155,18 @@ namespace Pulsar4X.Modding
                     nameof(GroundTechEffectBlueprint.Property), Pulsar4X.GroundCombat.GroundTech.Figures.Contains);
             }
 
+            // The techs that ground kit is locked by. An unknown one, or a level that it does not have, would lock it for good.
+            foreach (var (blueprint, field, tech, level) in Pulsar4X.GroundCombat.GroundTech.AllNeeds(data))
+            {
+                if (!data.Techs.TryGetValue(tech, out var needed))
+                    errors.Add(new ModLoadError(blueprint.ModNamespace, blueprint.JsonFileName, blueprint.GetType().Name, blueprint.UniqueID, field, tech));
+                else if (level < 1 || level > needed.MaxLevel)
+                    errors.Add(new ModLoadError(blueprint.ModNamespace, blueprint.JsonFileName, blueprint.GetType().Name, blueprint.UniqueID, field, $"{tech} level {level}"));
+            }
+            foreach (var rules in data.GroundCombatRules.Values)
+                AddMissing(errors, rules, rules.GetType().Name, rules.CustomHull.MaterialTechs.Keys.ToList(),
+                    nameof(rules.CustomHull.MaterialTechs), rules.CustomHull.Materials.Contains);
+
             // An NPC company kit's installations are component designs; its cargo is goods.
             foreach (var kit in data.NpcCompanyKits.Values)
             {

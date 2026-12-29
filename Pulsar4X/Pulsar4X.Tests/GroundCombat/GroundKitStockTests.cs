@@ -40,6 +40,7 @@ public class GroundKitStockTests
         RetiredRoster.AddTo(store);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         _red = created.faction.Id;
+        RetiredRoster.TeachAll(created.game);
         _start = Save(created.game);
     }
 
@@ -66,11 +67,13 @@ public class GroundKitStockTests
     {
         var stock = _data.GroundComponents[id];
         var template = _data.GroundKitTemplates[stock.Template];
-        Assert.That(stock.TemplateValues.Keys, Is.SubsetOf(template.Properties.Select(p => p.Id)));
+        // A ground engine still says what was set on it when its fuel and its power supply were in it, for old designs to come.
+        var values = stock.TemplateValues.Where(v => stock.FuelKg > 0 || v.Key is not ("Fuel" or "FuelKg" or "OwnOxygen" or "Source")).ToDictionary(v => v.Key, v => v.Value);
+        Assert.That(values.Keys, Is.SubsetOf(template.Properties.Select(p => p.Id)));
         var kit = Rebuilt(stock);
         var made = kit.Part;
         Assert.That(kit.Problem, Is.Empty);
-        foreach (var (property, value) in stock.TemplateValues)
+        foreach (var (property, value) in values)
             Assert.That(made.TemplateValues[property], Is.EqualTo(value), property + " is brought in from out of range");
 
         void Near(string what, double was, double now, double percent)

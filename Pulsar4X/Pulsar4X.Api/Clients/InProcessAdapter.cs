@@ -122,6 +122,9 @@ public sealed class InProcessAdapter : IGameClient
     public GroundForcesView GetGroundForces()
         => IsConnected ? _server.GetGroundForces(Session) : GroundForcesView.None("not connected");
 
+    public GroundMarchForecast PreviewMarch(int armyId, int colonyId)
+        => IsConnected ? _server.PreviewMarch(Session, armyId, colonyId) : new GroundMarchForecast { Refusal = "Not connected." };
+
     public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
         => IsConnected ? _server.PreviewGroundDesign(Session, design) : GroundDesignStats.None("not connected");
 

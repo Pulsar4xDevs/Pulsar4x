@@ -320,7 +320,8 @@ namespace Pulsar4X.Client.Rendering
                     return null;
                 var style = colony!.GetView<ColonyView>()?.SpaceportStyle ?? default;
                 var layout = colony.GetView<ColonyLayoutView>();
-                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style);
+                var siteGround = colony.GetView<ColonyGroundView>();
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style, siteGround);
                 // How the ship goes round the body now, from its orbit a second either side.
                 var orbit = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(shipId)?.ResolveOrbit();
                 var velocity = Orbital.Vector3.Zero;
@@ -332,7 +333,7 @@ namespace Pulsar4X.Client.Rendering
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
                 var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
                 // Its colony's runway, where the patch lays it.
-                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
+                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style, siteGround).Strip is { } strip)
                     ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
                 if (velocity != Orbital.Vector3.Zero && _entityIcons.TryGetValue(shipId, out var ship))
                 {
@@ -658,6 +659,32 @@ namespace Pulsar4X.Client.Rendering
                 ShipModelCache.Shared.Prewarm(client, designs);
         }
 
+        // The system version its colonies' patches were last asked for ahead of time, and whether it has any.
+        int _prewarmedColonies = -1;
+        bool _hasColonyPatch;
+
+        /// <summary>
+        /// While this system is the one drawn, has the ground patches of our colonies built in the background and their texture atlas painted and
+        /// uploaded, so that the first zoom to a colony waits for neither.
+        /// </summary>
+        void PrewarmColonies()
+        {
+            if (!_isDisplayed || _state.GameClient?.Galaxy.GetSystem(_systemId!) is not { } system)
+                return;
+            if (_prewarmedColonies != system.Version)
+            {
+                _prewarmedColonies = system.Version;
+                foreach (var entity in system.Entities)
+                    if (entity.GetView<ColonyLayoutView>() is { } layout && ColonyPin.Site(entity) != null)
+                    {
+                        ColonyGroundPatchCache.Shared.Prewarm(entity.Id, layout, entity.GetView<ColonyView>()!.SpaceportStyle, entity.GetView<ColonyGroundView>());
+                        _hasColonyPatch = true;
+                    }
+            }
+            if (_hasColonyPatch)
+                ColonyTextureAtlas.Shared.Texture(_window.Renderer);
+        }
+
         /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
         bool _isDisplayed;
 
@@ -668,6 +695,7 @@ namespace Pulsar4X.Client.Rendering
 
             SyncIcons();
             PrewarmShipModels();
+            PrewarmColonies();
 
             // The galaxy clock only moves on server pushes; re-run the physics pass (orbit tail
             // indexes, warp curves) when it does.

@@ -16,7 +16,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// The designer of ground weapons, and of the engines that were designed before they were adjusted on the unit (<see cref="GroundFittings"/>): a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
 /// gun with its rounds and their ammunition, of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
-/// those are never changed again.
+/// those can be replaced by another of the same name.
 /// </summary>
 public static class GroundKitDesigner
 {
@@ -28,7 +28,7 @@ public static class GroundKitDesigner
     internal static Kit Make(GroundKitTemplateBlueprint template, GroundKitSpec spec, string id, int? factionId)
     {
         string name = spec.Name.Trim();
-        var values = template.Properties.ToDictionary(p => p.Id, p => ValueOf(p, spec.Values));
+        var values = ValuesOf(template, spec.Values);
         var formulas = new Formulas(template, values, name.Length > 0 ? name : template.Name);
 
         var part = formulas.Fill<GroundComponentBlueprint>(template.Component);
@@ -75,16 +75,20 @@ public static class GroundKitDesigner
     {
         var facts = new List<GroundStatView>();
         void Add(string name, string value) => facts.Add(new GroundStatView("Facts", name, value));
-        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
+        Add("Carried by", GroundPowerArmour.IsPartOf(part) ? "power armour" : GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle");
         Add("Weight", $"{part.MassKg:#,0.##} kg");
         if (part.Kind == GroundComponentKind.Engine)
         {
             Add("Full speed up to", part.HaulsKg > 0 ? $"{part.HaulsKg / 1000:0.#} t of vehicle" : "any weight");
-            Add("Fuel", part.FuelKg > 0 ? $"{part.FuelKg:#,0} kg" : "none");
+            if (part.NeedsKw > 0)
+                Add("Needs", $"a power supply of {part.NeedsKw:#,0} kW");
+            else
+                Add("Fuel", part.FuelKg > 0 ? $"{part.FuelKg:#,0} kg" : part.FuelKgPerKm > 0 ? "from a fuel tank" : "none");
             if (part.FuelKgPerKm > 0)
             {
                 Add("Burns", $"{part.FuelKgPerKm:0.##} kg a km");
-                Add("Range on full tanks", $"{part.FuelKg / part.FuelKgPerKm:#,0} km");
+                if (part.FuelKg > 0)
+                    Add("Range on full tanks", $"{part.FuelKg / part.FuelKgPerKm:#,0} km");
             }
             Add("Air", part.NeedsOxygenKPa > 0 ? $"needs {part.NeedsOxygenKPa:0.#} kPa of oxygen" : "needs none");
         }
@@ -109,6 +113,13 @@ public static class GroundKitDesigner
                 double area = clash.SpotAreaM2 * clash.StillPersonExposure;
                 Add("Hits a still soldier", string.Join("\n", new[] { 100, 300, 600, part.RangeM }.Where(m => m <= part.RangeM).Distinct()
                     .Select(m => $"{100 * ClashState.HitChance(area, part, first, m, true, false, clash) * first.Pellets / ClashState.PelletsOn(first, area, m):0.0##} % of rounds at {m:0} m")));
+            }
+            var fight = data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!;
+            if (part.RangeM > 0 && (!part.Indirect || part.DirectRangeM > 0) && fight.FireReveal is { } reveal)
+            {
+                double reach = part.Indirect ? part.DirectRangeM : part.RangeM, mm = GroundFireReveal.CalibreMm(part, part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]), reveal);
+                Add("Gives its shooters away", string.Join("\n", new[] { 100, 300, 600, 1000, reach }.Where(m => m <= reach).Distinct()
+                    .Select(m => $"{100 * GroundFireReveal.Chance(mm, part.FireSeenShare, m, reveal):0} % in {fight.BeatMinutes:0} minutes of fire at {m:0} m")));
             }
             if (part.RangeM > 0)
                 Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
@@ -142,6 +153,20 @@ public static class GroundKitDesigner
             : Math.Clamp(value, property.Min, property.Max);
     }
 
+    /// <summary>The properties that a weapon with these values cannot have (<see cref="GroundKitPropertyBlueprint.When"/>).</summary>
+    static List<GroundKitPropertyBlueprint> HiddenOf(GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? set)
+    {
+        var formulas = new Formulas(template, template.Properties.ToDictionary(p => p.Id, p => ValueOf(p, set)), template.Name);
+        return template.Properties.Where(p => !formulas.Holds(p.When)).ToList();
+    }
+
+    /// <summary>What counts of what was set for a weapon: every property, and those that it cannot have as they come.</summary>
+    static Dictionary<string, double> ValuesOf(GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? set)
+    {
+        var hidden = HiddenOf(template, set);
+        return template.Properties.ToDictionary(p => p.Id, p => ValueOf(p, hidden.Contains(p) ? null : set));
+    }
+
     /// <summary>What the player is told about a weapon or engine.</summary>
     internal static GroundKitStats Stats(Game game, int factionId, GroundKitSpec spec)
     {
@@ -152,11 +177,15 @@ public static class GroundKitDesigner
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = ArmyRaising.GoodsOf(kit.Part, data.GroundCombatRules[CoreIds.GroundCombatRules].Raising);
-            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
+            var lacks = GroundTech.LacksOf(template, p => kit.Part.TemplateValues[p.Id], game, factionId).ToList();
+            string problem = lacks.FirstOrDefault(l => !l.InSight) is { } hidden ? hidden.Reason + "." : kit.Problem;
+            return new GroundKitStats(problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
                 SizeM = kit.Part.SizeM,
+                Hidden = HiddenOf(template, spec.Values).Select(p => p.Id).ToList(),
+                NeedsResearch = lacks.Count > 0 ? lacks[0].Reason + "." : "",
                 Facts = Facts(kit.Part, kit.Rounds.ToDictionary(r => r.UniqueID), kit.Ammunition.ToDictionary(a => a.UniqueID), data),
             };
         }
@@ -166,7 +195,22 @@ public static class GroundKitDesigner
         }
     }
 
-    /// <summary>Saves a weapon with its rounds and ammunition, or an engine, for a faction. Its id; null, with what is wrong, when it cannot be.</summary>
+    /// <summary>Whether a round or a component belongs to a weapon.</summary>
+    static bool IsOf(string id, string weapon) => id.StartsWith(weapon + "-", StringComparison.Ordinal);
+
+    /// <summary>The weapon or engine of a faction's own that has a name, or null.</summary>
+    internal static GroundComponentBlueprint? Named(string name, int factionId, ModDataStore data)
+        => data.GroundComponents.Values.FirstOrDefault(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template != "" && string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The names of a weapon's ammunition, by what their ids have after the weapon's.</summary>
+    internal static Dictionary<string, string> AmmunitionNames(string weapon, ModDataStore data)
+        => data.GroundComponents.Values.Where(c => IsOf(c.UniqueID, weapon)).ToDictionary(c => c.UniqueID[weapon.Length..], c => c.Name);
+
+    /// <summary>
+    /// Saves a weapon with its rounds and ammunition, or an engine, for a faction. Its id; null, with what is wrong, when it cannot be.
+    /// Under the name of one of the faction's own it takes the place of that. While no unit in the game has the old one, that is under its id, and the unit designs with it
+    /// get the new one (<see cref="GroundDesigner.WithChangedPart"/>). Else it gets an id of its own, and the old one is deleted (<see cref="Delete"/>): the designs with that keep it.
+    /// </summary>
     internal static string? Save(Game game, int factionId, GroundKitSpec spec, out string problem)
     {
         var data = game.StartingGameData;
@@ -175,13 +219,16 @@ public static class GroundKitDesigner
             problem = $"There is no template '{spec.Template}' in the game data.";
             return null;
         }
+        var old = Named(spec.Name, factionId, data);
+        var having = old == null ? new() : data.GroundDesigns.Values.Where(d => d.Components.Any(c => c == old.UniqueID || IsOf(c, old.UniqueID))).ToList();
+        bool inPlace = old != null && (having.Count == 0 || new GroundDesignUse(game) is var use && !having.Any(use.Has));
         int n = 1;
         while (data.GroundComponents.ContainsKey($"kit-{factionId}-{n}"))
             n++;
         Kit kit;
         try
         {
-            kit = Make(template, spec, $"kit-{factionId}-{n}", factionId);
+            kit = Make(template, spec, inPlace ? old!.UniqueID : $"kit-{factionId}-{n}", factionId);
         }
         catch (ArgumentException e)
         {
@@ -190,21 +237,48 @@ public static class GroundKitDesigner
         }
         string name = kit.Part.Name;
         problem = name.Length is 0 or > 60 ? "It needs a name of up to 60 letters."
-            : data.GroundComponents.Values.Any(c => !c.Deleted && (c.OwnerFactionId ?? factionId) == factionId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+            : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == null && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+                ? $"There is stock ground kit named {name} already, and it cannot be changed. Give this one another name."
+            // Ammunition of another weapon.
+            : data.GroundComponents.Values.Any(c => !c.Deleted && c.OwnerFactionId == factionId && c.Template == "" && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase) && (old == null || !IsOf(c.UniqueID, old.UniqueID)))
                 ? $"There is ground kit named {name} already. Give this one another name."
-                : kit.Problem;
+                : GroundTech.LacksOf(template, p => kit.Part.TemplateValues[p.Id], game, factionId).FirstOrDefault(l => !l.InSight) is { } hidden ? hidden.Reason + "." : kit.Problem;
         if (problem != "")
             return null;
-        // New dictionaries, since a clash may be reading the old ones.
-        var rounds = new Dictionary<string, GroundRoundBlueprint>(data.GroundRounds);
+        // As they are while the old one is in the game data.
+        var fit = inPlace ? having.Where(d => GroundDesigner.Problem(d, 1, data) == null).ToHashSet() : new();
+        if (old != null && !inPlace)
+            Delete(game, factionId, old.UniqueID);
+        // New dictionaries, since a clash may be reading the old ones. What the old one had beside the new one's rounds goes with it.
+        var rounds = data.GroundRounds.Where(r => !inPlace || !IsOf(r.Key, old!.UniqueID)).ToDictionary(r => r.Key, r => r.Value);
         foreach (var round in kit.Rounds)
             rounds[round.UniqueID] = round;
-        var components = new Dictionary<string, GroundComponentBlueprint>(data.GroundComponents);
+        var components = data.GroundComponents.Where(c => !inPlace || !IsOf(c.Key, old!.UniqueID)).ToDictionary(c => c.Key, c => c.Value);
         foreach (var component in kit.Ammunition.Prepend(kit.Part))
             components[component.UniqueID] = component;
         data.GroundRounds = rounds;
         data.GroundComponents = components;
+        if (inPlace)
+        {
+            var designs = new Dictionary<string, GroundDesignBlueprint>(data.GroundDesigns);
+            foreach (var design in having)
+                designs[design.UniqueID] = GroundDesigner.WithChangedPart(design, kit.Part.UniqueID, fit.Contains(design), data);
+            data.GroundDesigns = designs;
+            game.GroundCombat.ForgetRunner();
+        }
         return kit.Part.UniqueID;
+    }
+
+    /// <summary>Marks a weapon, with its ammunition, or an engine of a faction's own obsolete, or takes it back into use. Unit designs that have it are raised as before. Null, or why it cannot be.</summary>
+    internal static string? SetObsolete(Game game, int factionId, string id, bool obsolete)
+    {
+        var data = game.StartingGameData;
+        if (!data.GroundComponents.TryGetValue(id, out var part) || part.OwnerFactionId != factionId || part.Template == "" || part.Deleted)
+            return "You have no such ground kit.";
+        part.Obsolete = obsolete;
+        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && IsOf(c.UniqueID, id)))
+            load.Obsolete = obsolete;
+        return null;
     }
 
     /// <summary>
@@ -218,21 +292,27 @@ public static class GroundKitDesigner
         if (!data.GroundComponents.TryGetValue(id, out var part) || part.OwnerFactionId != factionId || part.Template == "" || part.Deleted)
             return "You have no such ground kit.";
         part.Deleted = true;
-        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && c.UniqueID.StartsWith(id + "-", StringComparison.Ordinal)))
+        foreach (var load in data.GroundComponents.Values.Where(c => c.OwnerFactionId == factionId && IsOf(c.UniqueID, id)))
             load.Deleted = true;
         return null;
     }
 
-    internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
-        t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
-        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false } };
+    internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t, Game game, int factionId) => new(t.UniqueID, t.Name, t.Kind, t.Description,
+        t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)
+            { Each = p.Each, Locks = GroundTech.LocksOf(p, game, factionId).Select(l => new GroundKitLockView(l.Gate.Over, l.Gate.Option, l.Lack.Reason) { InSight = l.Lack.InSight }).ToList() }).ToList(),
+        t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList()) { Most = t.Pair?.Most ?? t.Most, Least = t.Pair?.Least ?? 1, Standard = t.Pair is { Each: false } ? t.Pair.OldPair : 1, PairOnly = t.Pair is { Each: false }, CountName = t.CountName, CountText = t.CountText, Locked = GroundTech.LackOf(t, game, factionId)?.Reason ?? "", OutOfSight = GroundTech.LackOf(t, game, factionId) is { InSight: false } };
 
     /// <summary>
     /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
     /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit. Only a fitting that can do more now is the new one: a rotor that has a number
-    /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
+    /// of blades, a crew of which each has a posture, fuel tanks of which each has a size, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
-    /// It also gets the stock engines, propellers and exhausts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
+    /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
+    /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
+    /// The scope and support of a gun that no soldier can carry are not shown there either, a gunner's sight can be had, and the error about where people are shrinks with the distance as it does now
+    /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
+    /// All other rules of a fight stay as they are.
+    /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -240,14 +320,24 @@ public static class GroundKitDesigner
         var data = game.StartingGameData;
         if (data == null || current == null || data.GroundCombatRules.Count == 0)
             return;
+        if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { PersonPlaceErrorFullAtM: 0 } clash && current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { } newer)
+            (clash.PersonPlaceErrorFullAtM, clash.PersonPlaceErrorLeastM) = (newer.PersonPlaceErrorFullAtM, newer.PersonPlaceErrorLeastM);
+        if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { FireReveal: null } unseen)
+            unseen.FireReveal = current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash?.FireReveal;
         var before = new Dictionary<string, int>();
         foreach (var (id, template) in current.Data.GroundKitTemplates)
         {
+            foreach (var property in template.Properties.Where(p => p.When != ""))
+                if (data.GroundKitTemplates.GetValueOrDefault(id)?.Properties.FirstOrDefault(p => p.Id == property.Id) is { When: "" } shown)
+                    shown.When = property.When;
+            // Weapons made from now on can have what they could not before. Those there are keep their figures.
+            if (template.Kind is not (GroundKitTemplateBlueprint.FittingKind or GroundKitTemplateBlueprint.EngineKind) && data.GroundKitTemplates.GetValueOrDefault(id) is { } weapon && template.Properties.Any(p => weapon.Properties.All(h => h.Id != p.Id)))
+                data.GroundKitTemplates[id] = template;
             if (data.GroundKitTemplates.TryAdd(id, template) || template.Kind != GroundKitTemplateBlueprint.FittingKind || data.GroundKitTemplates[id] is not { Kind: GroundKitTemplateBlueprint.FittingKind } had)
                 continue;
             if (template.Pair is { Each: false } pair && had.Pair is { Each: false } old && old.OldPair < pair.OldPair)
                 before[id] = old.OldPair;
-            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id)))
+            else if (template.Properties.All(p => had.Properties.Any(h => h.Id == p.Id && h.Each == p.Each)) && template.CountName == had.CountName)
                 continue;
             data.GroundKitTemplates[id] = template;
         }
@@ -255,7 +345,10 @@ public static class GroundKitDesigner
             design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
-            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion } && GroundFittings.TemplateOf(now, data) != null)
+            if (now.OwnerFactionId == null && GroundGunMounts.IsSight(now))
+                data.GroundComponents.TryAdd(id, now);
+            if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion or GroundComponentKind.RunningGear or GroundComponentKind.Lift
+                or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply } && GroundFittings.TemplateOf(now, data) != null)
                 data.GroundComponents.TryAdd(id, now);
             if (now.Superseded && data.GroundComponents.TryGetValue(id, out var older) && older.OwnerFactionId == null)
                 older.Superseded = true;
@@ -277,6 +370,8 @@ public static class GroundKitDesigner
                 && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
         }
+        GroundTankSplit.AfterLoad(data, current.Data);
+        GroundTankShape.AfterLoad(data);
         foreach (var design in data.GroundDesigns.Values)
             design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }

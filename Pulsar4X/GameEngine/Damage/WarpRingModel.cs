@@ -47,6 +47,7 @@ namespace Pulsar4X.Damage
                     beads.Sum(v => v.Solid?.VolumeM3 ?? 0))
                 {
                     Section = Profile.Select(p => new Vec2d(p.Out * t, p.Along * b)).ToList(),
+                    ZoneId = ShipPartFigures.Ring,
                 }, 0, 1, bead.MaterialKey, false),
             };
             // A box centred `out` from the ship's axis toward (y, z): so long outward, round the ring and along the ship.
@@ -57,7 +58,7 @@ namespace Pulsar4X.Damage
                 // Across is along the ship, unless the axis stands straight up: then up is (ZoneSolids.Frame).
                 bool upright = Math.Abs(y) < 1e-9;
                 result.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Column, centre, axis, to - from, upright ? round : along, upright ? along : round,
-                    (to - from) * round * along), 0, 1, bead.MaterialKey, false));
+                    (to - from) * round * along) { ZoneId = ShipPartFigures.RingBlock }, 0, 1, bead.MaterialKey, false));
             }
 
             for (int k = 0; k < Places; k++)
@@ -91,7 +92,7 @@ namespace Pulsar4X.Damage
                     double dx = x - foot, dr = high - low, l = Math.Sqrt(dx * dx + dr * dr), m = (low + high) / 2;
                     if (dr > 0)
                         result.Add(new ReplaySolid3D(new ZoneSolid3D(SolidForm.Cylinder, new Vec3d((foot + x) / 2, y * m, z * m),
-                            new Vec3d(dx / l, y * dr / l, z * dr / l), l, 0.6 * t, 0.6 * t, Math.PI * 0.09 * t * t * l), 0, 1, bead.MaterialKey, false));
+                            new Vec3d(dx / l, y * dr / l, z * dr / l), l, 0.6 * t, 0.6 * t, Math.PI * 0.09 * t * t * l) { ZoneId = ShipPartFigures.RingPylon }, 0, 1, bead.MaterialKey, false));
                 }
             }
             return result;

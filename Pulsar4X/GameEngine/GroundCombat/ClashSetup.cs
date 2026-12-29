@@ -44,6 +44,21 @@ public enum GroupMood
     Broken,
 }
 
+/// <summary>Where a group is in its contact drill (<see cref="GroundDrillRulesBlueprint"/>).</summary>
+public enum GroupDrill
+{
+    /// <summary>Not in contact, or a group that has no part in it.</summary>
+    None,
+    /// <summary>It fires to suppress the enemy, at a higher rate at first. An attacker halts for it.</summary>
+    Firefight,
+    /// <summary>It goes on in dashes.</summary>
+    Assault,
+    /// <summary>It goes back some way, out of a firefight that it was losing.</summary>
+    BreakOff,
+    /// <summary>The contact is over: it sorts out ammunition and casualties.</summary>
+    Reorganise,
+}
+
 /// <summary>How many members of one design are in one condition.</summary>
 public readonly record struct GroupMembers(string DesignId, GroundCondition Condition, int Count);
 
@@ -67,6 +82,9 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
 
     /// <summary>The levels of the techs that its faction had when it went into the fight (<see cref="GroundTech"/>). Null for none.</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public IReadOnlyDictionary<string, int>? Techs { get; init; }
+
+    /// <summary>For how many days it has been without food, those on carried rations with them (<see cref="GroundRations"/>).</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double HungryDays { get; init; }
 
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
@@ -103,6 +121,12 @@ public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOn
     /// </summary>
     public IReadOnlyDictionary<int, int> EntersAtBeat { get; init; } = new Dictionary<int, int>();
 
+    /// <summary>
+    /// For a landing: the groups that begin aboard the landing craft of another group, in the order in which they go ashore from it. They come onto the map
+    /// with it. Unlike soldiers in a carrier, whole vehicles are among them, and nobody gets out before the craft lies at the beach.
+    /// </summary>
+    public IReadOnlyList<(int GroupId, int CraftId)> Aboard { get; init; } = Array.Empty<(int, int)>();
+
     /// <summary>Its armies, when there are several. A group in none has the side's own plan and home.</summary>
     public IReadOnlyList<ClashForce> Forces { get; init; } = Array.Empty<ClashForce>();
 }
@@ -135,6 +159,8 @@ public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain 
     public StrikeSource? Strikes { get; init; }
     /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
     public double? OxygenKPa { get; init; }
+    /// <summary>Those who come during the clash enter no nearer than this to an enemy on the map (<see cref="Pulsar4X.Blueprints.GroundBattleRulesBlueprint.LeastDeploymentGapM"/>).</summary>
+    public double EntryGapM { get; init; }
     /// <summary>The air groups that fly to it.</summary>
     public IReadOnlyList<ClashAir> Air { get; init; } = Array.Empty<ClashAir>();
 }

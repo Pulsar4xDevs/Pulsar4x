@@ -19,11 +19,11 @@ public partial class ArmyTests
         var units = OpenUnitDesigner(screen, "attack-jet");
         var parts = Field<List<string>>(units, "_parts");
         // Also those of the time before: the design that is open keeps its changes.
-        parts.RemoveAll(p => p is "jet-engine" or "jet-exhaust" or "combustion-engine" or "propeller");
-        parts.Add("combustion-engine");
+        parts.RemoveAll(p => p is "jet-engine" or "jet-exhaust" or "combustion-engine" or "fuel-tank" or "propeller");
+        parts.AddRange(new[] { "combustion-engine", "fuel-tank" });
         parts.AddRange(Enumerable.Repeat("propeller", propellers));
         Slide(screen, units, "combustion-engine", "PowerKw", 1300);
-        Slide(screen, units, "combustion-engine", "FuelKg", 600);
+        Slide(screen, units, "fuel-tank", "LengthM", 1.64);
         return units;
     }
 
@@ -127,11 +127,11 @@ public partial class ArmyTests
                 TestContext.Out.WriteLine($"{name}: {Field<GroundDesignStats>(GroundUnitDesignWindow.GetInstance().DesignerForTest, "_stats").Problem}");
             }
             const GroundDesignViewer.Look outside = GroundDesignViewer.Look.Outside, cut = GroundDesignViewer.Look.Cutaway;
-            foreach (var (name, power, fuel) in new[] { ("small", 100, 100), ("large", 1200, 1500) })
+            foreach (var (name, power, length) in new[] { ("small", 100, 0.2), ("large", 1200, 2.4) })
             {
                 var tank = OpenUnitDesigner(screen, "tank");
                 Slide(screen, tank, "tank-engine", "PowerKw", power);
-                Slide(screen, tank, "tank-engine", "FuelKg", fuel);
+                Slide(screen, tank, "large-fuel-tank", "LengthM", length);
                 Save("tank-engine-" + name, outside, "tank-engine", 120, 20, 18);
                 Save($"tank-engine-{name}-cutaway", cut, "tank-engine", 120, 20, 18);
             }

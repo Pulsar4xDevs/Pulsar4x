@@ -29,36 +29,46 @@ public enum GroundCondition
     /// right. Only a clash sets it, never a hit by itself, and only what comes after the clash takes it away (<see cref="GroundCare"/>).
     /// </summary>
     Stabilised = 64,
+    /// <summary>A vehicle: one of its fuel tanks was holed, and what was in it ran out. When it was the only one the vehicle cannot move either, and so it is when a second one is holed.</summary>
+    TankOut = 128,
 }
 
 /// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
 public static class GroundConditions
 {
+    /// <summary>What mechanics can put right on a vehicle that is not out.</summary>
+    public const GroundCondition Repairable = GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.TankOut;
+
     /// <summary>Dead or destroyed: out, and nobody has saved it.</summary>
     public static bool IsLost(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.Stabilised)) == GroundCondition.Out;
 
-    /// <summary>How many different sets of flags a hit can have: a row counts its shots in an array of this length, by the flags' value.</summary>
-    public const int Combinations = 32;
+    /// <summary>How many different sets of flags a hit can have: a row counts its shots by the flags' value, in an array of this length or up to <see cref="WithoutTanks"/> when no tank was hit.</summary>
+    public const int Combinations = 256;
+
+    /// <summary>The same for hits that hole no tank.</summary>
+    public const int WithoutTanks = 32;
 
     /// <param name="woundShare">Of the round (<see cref="GroundRoundBlueprint.WoundShare"/>). It counts for people only.</param>
     public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules, double woundShare = 1)
     {
         double wounds = target.IsPerson ? woundShare : 1;
-        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => wounds * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
+        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => (target.Roles[d.SlotId] == GroundPartRole.Power ? 1 : wounds) * (d.Destroyed ? 1.0 : 1.0 - d.NewHealth));
         if (lostShare.Count == 0)
             return GroundCondition.NoEffect;
-        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role];
+        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role == GroundPartRole.Power ? GroundPartRole.Mobility : role];
         bool AnyLost(GroundPartRole role) => target.Roles.Any(r => r.Value == role && Lost(r.Key, role));
         bool Hurt(string slot) => lostShare.TryGetValue(slot, out double share) && share >= rules.HurtAtDamage;
 
         var result = GroundCondition.NoEffect;
         if (AnyLost(GroundPartRole.Weapon) || AnyLost(GroundPartRole.WeaponArm))
             result |= GroundCondition.WeaponOut;
-        if (AnyLost(GroundPartRole.Mobility))
+        if (AnyLost(GroundPartRole.Mobility) || AnyLost(GroundPartRole.Power))
             result |= GroundCondition.MobilityOut;
+        if (AnyLost(GroundPartRole.Fuel))
+            result |= GroundCondition.TankOut | (target.Roles.Where(r => r.Value == GroundPartRole.Fuel).All(r => Lost(r.Key, GroundPartRole.Fuel)) ? GroundCondition.MobilityOut : 0);
         if (target.IsPerson)
         {
-            if (target.Roles.Keys.Any(Hurt))
+            if (target.Roles.Any(r => r.Value != GroundPartRole.Power && Hurt(r.Key)))
                 result |= GroundCondition.CrewHurt;
             if (AnyLost(GroundPartRole.Vital))
                 result |= GroundCondition.Out;
@@ -70,17 +80,19 @@ public static class GroundConditions
             result |= GroundCondition.CrewHurt;
         if (crew.Count > 0 && crew.All(slot => Lost(slot, GroundPartRole.Crew)))
             result |= GroundCondition.Out;
-        var others = target.Roles.Where(r => r.Value is not (GroundPartRole.Ammunition or GroundPartRole.Minor)).Select(r => r.Key).ToList();
+        var others = target.Roles.Where(r => r.Value is not (GroundPartRole.Ammunition or GroundPartRole.Minor or GroundPartRole.Fuel)).Select(r => r.Key).ToList();
         if (AnyLost(GroundPartRole.Ammunition)
             && others.Count(slot => lostShare.TryGetValue(slot, out double share) && share >= 1) >= rules.CatastrophicAtShare * others.Count)
             result |= GroundCondition.Out | GroundCondition.Catastrophic;
         return result;
     }
 
-    /// <summary>A second hit on a member already in <paramref name="before"/>: both sets of flags, and hurt twice is out.</summary>
+    /// <summary>A second hit on a member already in <paramref name="before"/>: both sets of flags, hurt twice is out, and with two tanks holed it cannot move.</summary>
     public static GroundCondition Add(GroundCondition before, GroundCondition hit)
     {
         var both = before | hit;
+        if ((before & hit & GroundCondition.TankOut) != 0)
+            both |= GroundCondition.MobilityOut;
         return (before & hit & GroundCondition.CrewHurt) != 0 ? both | GroundCondition.Out : both;
     }
 }

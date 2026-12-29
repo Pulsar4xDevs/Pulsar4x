@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.GroundCombat;
@@ -39,7 +40,7 @@ public static class ClashLog
         {
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
             foreach (var a in report.Air.Where(a => report.Sides[a.Side] == side))
                 text.Append(culture, $"    {side.Name} {a.Name}: {a.Sorties} sorties; {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost\n");
         }
@@ -77,9 +78,11 @@ public static class ClashLog
             var hits = beat.Where(e => e.Event is MemberHit { ByGroupId: >= 0 }).Select(e => (Hit: (MemberHit)e.Event, e.Index))
                 .GroupBy(h => (h.Hit.ByGroupId, h.Hit.GroupId, h.Hit.RoundId)).ToDictionary(h => h.Key, h => new Queue<int>(h.Select(x => x.Index)));
             // Which way each went, for those who go forwards or back: the two sides' retreats go opposite ways.
-            var ways = beat.Select(e => e.Event).OfType<GroupMoved>().Where(m => m.FromM != m.ToM)
-                .ToDictionary(m => m.GroupId, m => $" to the {Api.GroundCompass.Name(m.ToM.X - m.FromM.X, m.ToM.Y - m.FromM.Y)}");
+            var ways = beat.Select(e => e.Event).OfType<GroupMoved>().GroupBy(m => m.GroupId, (id, moves) => (Id: id, Way: moves.Last().ToM - moves.First().FromM)).Where(m => m.Way != Vec2d.Zero)
+                .ToDictionary(m => m.Id, m => $" to the {Api.GroundCompass.Name(m.Way.X, m.Way.Y)}");
             string Way(int group) => ways.GetValueOrDefault(group, "");
+            // The line of the drill says as well that it stops, goes on or goes back.
+            var drilled = beat.Select(e => e.Event).OfType<GroupDrilled>().Where(d => d.Phase != GroupDrill.None).Select(d => d.GroupId).ToHashSet();
             bool Pursues(int group) => motions[beat.Key][places[group]] == Api.GroundMotion.Pursuing;
             string Results(IEnumerable<int> which) => ClashLog.Results(which.Select(i => (MemberHit)report.Events[i]), data);
             foreach (var (e, index) in beat)
@@ -90,6 +93,19 @@ public static class ClashLog
                 {
                     case GroupEntered x:
                         Tell($"{names[x.GroupId]} arrives.");
+                        break;
+                    case GroupDrilled { Phase: not GroupDrill.None } x:
+                        Tell($"{names[x.GroupId]} " + x.Phase switch
+                        {
+                            GroupDrill.Firefight => $"is in contact and {x.Reason}.",
+                            GroupDrill.Assault => $"goes over to the assault{Way(x.GroupId)}: {x.Reason}.",
+                            GroupDrill.BreakOff => $"breaks off{Way(x.GroupId)}: {x.Reason}.",
+                            _ => $"reorganises: {x.Reason}.",
+                        });
+                        break;
+                    case GroupActed { Action: GroupAction.Hold or GroupAction.Advance or GroupAction.Withdraw } x when drilled.Contains(x.GroupId):
+                        actions[x.GroupId] = x.Action;
+                        pursuing.Remove(x.GroupId);
                         break;
                     case GroupActed x:
                         Tell($"{names[x.GroupId]} " + x.Action switch
@@ -117,6 +133,9 @@ public static class ClashLog
                     // Already advancing when the enemy before it gave way.
                     case GroupMoved x when Pursues(x.GroupId) && pursuing.Add(x.GroupId):
                         Tell($"{names[x.GroupId]} pursues the enemy{Way(x.GroupId)}.");
+                        break;
+                    case GroupSpotted { Seen: true, ByFire: true } x:
+                        Tell($"{names[x.GroupId]} gives itself away by its fire, and is spotted.");
                         break;
                     case GroupSpotted { Seen: true } x:
                         Tell($"{names[x.GroupId]} is spotted{(x.ByAirId is { } scouts ? $" from the air by {flights[scouts]}" : "")}.");
@@ -170,6 +189,9 @@ public static class ClashLog
                     case GroupResupplied x:
                         Tell($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {(x.FromGroupId == x.GroupId ? "its own supplies" : names[x.FromGroupId])}.");
                         break;
+                    case GroupRefuelled x:
+                        Tell(string.Create(culture, $"{names[x.GroupId]} gets {x.FuelKg} kg of fuel from {(x.FromGroupId == x.GroupId ? "its own tankers" : names[x.FromGroupId])}."));
+                        break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
                         break;
@@ -182,6 +204,10 @@ public static class ClashLog
                     case GroupBailedOut x:
                         its = Enumerable.Range(index + 1, x.Hits).ToList();
                         Tell($"{names[x.GroupId]} BAILS OUT of a knocked-out transport of {names[x.TransportId]}: {(x.Hits == 0 ? "nobody hurt" : Results(its))}.", its);
+                        break;
+                    case GroupHitAboard x:
+                        its = Enumerable.Range(index + 1, x.Hits).ToList();
+                        Tell($"{names[x.GroupId]} is aboard {names[x.TransportId]}, {(x.Sunk ? "of which a craft GOES DOWN" : "which is hit")}: {(x.Hits == 0 ? "nobody hurt" : Results(its))}.", its);
                         break;
                     case GroupLeft x:
                         Tell($"{names[x.GroupId]} leaves the field.");
@@ -246,6 +272,7 @@ public static class ClashLog
             : (c & GroundCondition.Out) != 0 ? person ? "out of action" : "knocked out"
             : (c & GroundCondition.MobilityOut) != 0 ? person ? "hit in the legs" : "immobilised"
             : (c & GroundCondition.WeaponOut) != 0 ? person ? "hit in the arm" : "gun lost"
+            : (c & GroundCondition.TankOut) != 0 ? "fuel tank holed"
             : (c & GroundCondition.CrewHurt) != 0 ? person ? "wounded" : "crew hurt" : "without effect";
 
     static string Condition(GroupState g, ModDataStore data)

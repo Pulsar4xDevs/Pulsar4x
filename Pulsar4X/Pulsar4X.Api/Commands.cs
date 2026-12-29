@@ -150,6 +150,12 @@ public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Co
 {
     /// <summary>And how many of each formation, by its id (<see cref="GroundFormationView.Id"/>), with all that is in it.</summary>
     public System.Collections.Generic.IReadOnlyDictionary<string, int> Formations { get; init; } = new System.Collections.Generic.Dictionary<string, int>();
+
+    /// <summary>
+    /// An army of the faction that stands at the colony and gets the groups (<see cref="GroundArmyView.TakesGroupsAtId"/>), or -1 for a new army. They cost the same and muster as long, and join it when they are
+    /// ready; name and posture do not count then.
+    /// </summary>
+    public int ForArmyId { get; init; } = -1;
 }
 
 /// <summary>
@@ -189,6 +195,18 @@ public sealed record DeleteGroundDesignCommand(int TargetEntityId, string Design
 /// </summary>
 public sealed record DeleteGroundKitDesignCommand(int TargetEntityId, string KitId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Mark a unit design of the faction's own obsolete, with the group that was saved with it, or take it back into use: no more of the group is raised, and lists can
+/// hide it. Unlike a deleted one it stays in the profile library. Targets the faction.
+/// </summary>
+public sealed record SetGroundDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a weapon or an engine that the faction designed. Unit designs that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundKitDesignObsoleteCommand(int TargetEntityId, string KitId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a group of the faction's own. Formations that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundGroupObsoleteCommand(int TargetEntityId, string GroupId, bool Obsolete) : GameCommand(TargetEntityId);
+
 /// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
 public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
 
@@ -199,11 +217,20 @@ public sealed record SaveGroundFormationCommand(int TargetEntityId, GroundFormat
 /// <param name="Id">Of a <see cref="GroundGroupDesignView"/> or a <see cref="GroundFormationView"/>.</param>
 public sealed record DeleteGroundFormationCommand(int TargetEntityId, string Id) : GameCommand(TargetEntityId);
 
-/// <summary>Send an army over land to a colony on its body, one's own or another's. Targets the army.</summary>
+/// <summary>
+/// Send an army to a colony on its body, one's own or another's. Where only the sea leads there, a free flotilla of its faction with room for it
+/// fetches it and takes it across. Targets the army.
+/// </summary>
 public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);
 
 /// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
 public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// "Reinforce": an army marches over land to another one of its faction on the same body and becomes part of it, which keeps its name and posture. It goes after that when it moves, and stops when it is
+/// gone. An order to march or a posture calls it off. Targets the army that marches.
+/// </summary>
+public sealed record ReinforceArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
 
 /// <summary>Disband an army that is not in combat, returning surviving soldiers to its home colony. Targets the army.</summary>
 public sealed record DisbandArmyCommand(int TargetEntityId) : GameCommand(TargetEntityId);
@@ -220,6 +247,13 @@ public sealed record BoardShipCommand(int TargetEntityId, int ShipId) : GameComm
 
 /// <summary>"Embark": an army goes aboard a ship of its faction that orbits the body it stands on. Targets the ship.</summary>
 public sealed record EmbarkArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes aboard a flotilla of its faction on the same body, at once or where the two meet at a shore, and stays there until it has orders. Targets the army.</summary>
+/// <param name="FlotillaId">Of <see cref="GroundArmyView.Flotillas"/>.</param>
+public sealed record BoardFlotillaCommand(int TargetEntityId, int FlotillaId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes ashore from its flotilla, or waits for it no longer, which frees the flotilla. Targets the army.</summary>
+public sealed record LeaveFlotillaCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
 /// <summary>"Land": landers bring all troops of a ship down to a quiet place on the body it orbits. Targets the ship.</summary>
 public sealed record LandTroopsCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
@@ -311,6 +345,9 @@ public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLe
 /// One of rp-1, methalox, hydrolox.
 /// </summary>
 public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
+/// <summary>The launch fuel of one of the colony's launch pads (<see cref="LaunchPadStateView.Id"/>): rp-1, methalox or hydrolox. Cargo and the other pads keep theirs.</summary>
+public sealed record SetLaunchPadFuelCommand(int TargetEntityId, string PadId, string FuelId) : GameCommand(TargetEntityId);
 
 /// <summary>How the colony's Spaceport and its shuttles look on the map (<see cref="SpaceportStyle"/>): looks only, no effect on the game.</summary>
 public sealed record SetSpaceportStyleCommand(int TargetEntityId, SpaceportStyle Style) : GameCommand(TargetEntityId);

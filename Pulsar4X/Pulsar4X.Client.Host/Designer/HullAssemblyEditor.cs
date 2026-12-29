@@ -44,7 +44,7 @@ namespace Pulsar4X.Client
         readonly XRayRenderer _xray = new();
         readonly XRayRaster _raster = new();
         readonly XRayCamera _camera = new();
-        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, ModuleAlpha = 0.96f, SectionAlpha = 0.28f, ShowCallouts = false, ShowHullWire = false };
+        readonly XRayOptions _options = new() { HullColour = XRayHullColour.Plain, ModuleAlpha = 1, SectionAlpha = 0.28f, ShowCallouts = false, ShowHullWire = false };
         static readonly uint Background = XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1);
 
         ShipHullSpec _spec = HullEdits.Empty;

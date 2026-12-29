@@ -38,6 +38,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The function bar down the left edge slid in to its icons (true) or out with its labels.</summary>
         public bool FunctionBarCollapsed { get; set; } = false;
+
+        /// <summary>The Navigator at the right edge slid in to its icons (true) or out with its list.</summary>
+        public bool NavigatorCollapsed { get; set; } = false;
         public bool ShowFPS { get; set; } = false;
 
         /// <summary>Officer comms tutorial: offered at the start of a new game when on. Turning it off ends a running tutorial.</summary>

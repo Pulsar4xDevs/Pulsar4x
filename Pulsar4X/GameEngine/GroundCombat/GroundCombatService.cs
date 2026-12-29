@@ -50,6 +50,16 @@ public sealed class GroundCombatService
         }
     }
 
+    /// <summary>
+    /// For when a design or part of the game data has been replaced under its id: the runner has kept what it made of the old one. A clash that is being
+    /// fought goes on with the runner it has, and nobody in it has what was replaced (<see cref="GroundDesignUse"/>).
+    /// </summary>
+    internal void ForgetRunner()
+    {
+        lock (_lock)
+            _runner = null;
+    }
+
     /// <summary>The duel table of a round against a design that need not be in the data, for the unit designer. It takes a moment when it is new.</summary>
     internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target, CancellationToken cancel = default)
         => _tables.Get(round, target, Runner.Sampler, cancel);

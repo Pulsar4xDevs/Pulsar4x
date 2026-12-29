@@ -63,9 +63,10 @@ public partial class ArmyTests
         Assert.That(server.GetGroundForces(session).Formations.Single(f => f.Id == brigade).AllGroups.Values.Sum(), Is.EqualTo(2 + 5 * 3));
         Assert.That(Refused(new RaiseArmyCommand(home, "Horde", _none, GroundPosture.Attack) { Formations = new Dictionary<string, int> { [brigade] = 4 } }), Does.Contain("at most 60 groups, and this one would have 68"));
 
-        int id = int.Parse(Saved(new RaiseArmyCommand(home, "Brigade", new Dictionary<string, int> { ["rifle-section"] = 1 }, GroundPosture.Attack) { Formations = new Dictionary<string, int> { [battalion] = 1 } }));
+        // With fewer than the enemy it would dig in out of his sight.
+        int id = int.Parse(Saved(new RaiseArmyCommand(home, "Brigade", new Dictionary<string, int> { ["rifle-section"] = 8 }, GroundPosture.Attack) { Formations = new Dictionary<string, int> { [battalion] = 1 } }));
         Assert.That(server.GetGroundForces(session).Armies.Single(a => a.Id == id).Groups.ToDictionary(g => g.Name, g => g.Count),
-            Is.EquivalentTo(new Dictionary<string, int> { ["Hunters"] = 2, ["Foot and gun"] = 4, ["supply column"] = 1, ["rifle section"] = 1 }));
+            Is.EquivalentTo(new Dictionary<string, int> { ["Hunters"] = 2, ["Foot and gun"] = 4, ["supply column"] = 1, ["rifle section"] = 8 }));
         Assert.That(Refused(new DeleteGroundFormationCommand(red, hunters)), Does.Contain("part of B Company"));
         Saved(new DeleteGroundFormationCommand(red, brigade));
 
@@ -155,9 +156,7 @@ public partial class ArmyTests
         Assert.That((Get("_formation"), Get("_id")), Is.EqualTo((true, "")), "it begins with a copy of one of the game data");
         Set("_name", "Red company");
         screen.Frame(2);
-        // Down the card, till the button is met.
-        for (float y = 100; y < 400 && (string)Get("_id")! == ""; y += 8)
-            screen.Click(600, y);
+        screen.Click("group-save");
         string id = (string)Get("_id")!;
         Assert.That(world.Game.StartingGameData.GroundFormations[id].Name, Is.EqualTo("Red company"));
         GroundForcesSource.Refresh();

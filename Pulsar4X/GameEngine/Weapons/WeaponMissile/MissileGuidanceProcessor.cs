@@ -224,7 +224,7 @@ namespace Pulsar4X.Weapons
                 Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
                 BrakeToMs = !double.IsNaN(db.AirBrakeToMs) ? db.AirBrakeToMs
                     : design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
-                Spin = Pulsar4X.Galaxy.BodyOrientation.Pole(body) * Pulsar4X.Galaxy.BodyOrientation.SpinRate(body),
+                Spin = Pulsar4X.Galaxy.BodyOrientation.InertialSpin(body, now),
             };
 
             // Coasting to its burn above the air: nothing to work out until then.
@@ -315,14 +315,37 @@ namespace Pulsar4X.Weapons
                 if (now >= burnAt)
                 {
                     var plan = GroundAttackGuidance.PlanOnto(p, v, groundNow, motor, massNow, dvLeft, 0);
-                    var burn = plan?.DeltaV ?? db.PlannedBurn;
-                    move.ManuverDeltaV = burn;
-                    move.ActionOnDateTime = now;
-                    db.BurnAt = null;
-                    db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
                     if (plan is { } planned)
+                    {
+                        move.ManuverDeltaV = planned.DeltaV;
+                        move.ActionOnDateTime = now;
+                        db.BurnAt = null;
+                        db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
                         db.GroundMissM = planned.Fall.MissM;
-                    ShipCombatLog.NoteMissileReport(missile, $"de-orbit burn for {name}: {burn.Length():0} m/s" + (plan == null ? " (as planned at launch)." : $" (planned at launch: {db.PlannedBurn.Length():0} m/s)."), now);
+                        ShipCombatLog.NoteMissileReport(missile, $"de-orbit burn for {name}: {planned.DeltaV.Length():0} m/s (planned at launch: {db.PlannedBurn.Length():0} m/s).", now);
+                    }
+                    else
+                    {
+                        // No plan from where it is now (its coast drifted from the predicted path, or the site moved out of reach).
+                        // The burn planned at launch was for the predicted place, so it is not flown. Steer onto the site with a
+                        // course correction if one holds; else keep coasting and plan again at the next course check.
+                        var fix = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall);
+                        if (fall.ComesDown)
+                            db.GroundMissM = fall.MissM;
+                        if (fix.Length() > ThrustToTargetCmd.MinDeltaV_ms)
+                        {
+                            move.ManuverDeltaV = fix;
+                            move.ActionOnDateTime = now;
+                            db.BurnAt = null;
+                            db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                            ShipCombatLog.NoteMissileReport(missile, $"de-orbit burn for {name}: no plan from here, steering onto it with {fix.Length():0} m/s.", now);
+                        }
+                        else
+                        {
+                            db.BurnAt = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                            db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
+                        }
+                    }
                 }
             }
             else
@@ -331,6 +354,14 @@ namespace Pulsar4X.Weapons
                 // does not start again when its fall speeds it up a little: a brake on the last tick before the air would undo the
                 // terminal reserve's aim.
                 double brakeDv = db.BrakeDone ? 0 : GroundAttackGuidance.BrakeAmount(p, v, ground, GroundAttackGuidance.BrakeDv(dvLeft));
+                // The last seconds before the air: a brake still running would reach the air unfinished, and its coarse tilt
+                // (within CorrectAboveM) would be the last word on the aim. Stop it and let the terminal reserve aim instead.
+                if (db.Braking && !db.BrakeDone && brakeDv > ThrustToTargetCmd.MinDeltaV_ms && hasDv && next.ComesDown
+                    && next.TimeS <= GroundAttackGuidance.LateBrakeAimS)
+                {
+                    db.BrakeDone = true;
+                    brakeDv = 0;
+                }
                 bool brakes = brakeDv > ThrustToTargetCmd.MinDeltaV_ms;
                 if (!db.Braking && hasDv && GroundAttackGuidance.BrakeNow(p, v, ground, motor, massNow, brakes ? brakeDv : 0))
                 {
@@ -364,7 +395,9 @@ namespace Pulsar4X.Weapons
                 else if (!burning && hasDv && now >= db.NextCourseCheck)
                 {
                     db.NextCourseCheck = now + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
-                    var dv = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall);
+                    // Late course checks, once the air is near, aim finely too: the brake may not finish before the air.
+                    bool late = next.ComesDown && next.TimeS <= GroundAttackGuidance.LateCourseS;
+                    var dv = GroundAttackGuidance.Correction(p, v, ground, motor, massNow, dvLeft, out var fall, fineAim: late);
                     if (fall.ComesDown)
                         db.GroundMissM = fall.MissM;
                     if (dv.Length() > 0)

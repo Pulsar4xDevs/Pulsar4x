@@ -579,7 +579,7 @@ public class FeedbackServiceTests
         public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null) => throw new NotSupportedException();
         public GameActivation? LoadGame(string filePath) => throw new NotSupportedException();
         public PreparedGame? PrepareNewGame(NewGameRequest request) => throw new NotSupportedException();
-        public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? scenarioId = null, string? profileFolder = null, bool? profileLibraryEnabled = null) => throw new NotSupportedException();
+        public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null) => throw new NotSupportedException();
         public PreparedGame PrepareLoad(string filePath) => throw new NotSupportedException();
         public GameActivation Activate(PreparedGame prepared) => throw new NotSupportedException();
         public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
@@ -701,6 +701,7 @@ public class FeedbackServiceTests
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public GroundForcesView GetGroundForces() => throw new NotSupportedException();
+        public GroundMarchForecast PreviewMarch(int armyId, int colonyId) => throw new NotSupportedException();
         public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => throw new NotSupportedException();
         public GroundKitStats PreviewGroundKit(GroundKitSpec kit) => throw new NotSupportedException();
         public GroundClashView GetGroundClash(int battleId, int clash) => throw new NotSupportedException();

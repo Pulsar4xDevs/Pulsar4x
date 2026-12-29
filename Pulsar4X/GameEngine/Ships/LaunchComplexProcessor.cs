@@ -362,6 +362,90 @@ namespace Pulsar4X.Ships
             return true;
         }
 
+        /// <summary>
+        /// The ship each pad sends up on the next daily run, and when, by pad key: the run's own order (ships on pads, the queue,
+        /// then the yards' hulls) and its fuel. A pad that sends two up names both. A pad that launches nothing then, empty or held, is left out.
+        /// </summary>
+        public static Dictionary<string, (string Ship, DateTime At)> NextLaunches(Entity colony)
+        {
+            var next = new Dictionary<string, (string Ship, DateTime At)>();
+            if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launchDB) || launchDB.Pads.Count == 0
+                || colony.Manager?.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(LaunchComplexDB), out var run) != true || run is not { } at
+                || !colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+                || !colony.TryGetDataBlob<CargoStorageDB>(out var storage)
+                || Pulsar4X.Factions.FactionSpending.IsBlocked(colony) || !ReachesOrbit(colony))
+                return next;
+
+            var fuelLeft = new Dictionary<string, double>();
+            bool Burn(LaunchPad pad, long mass, double targetRadius)
+            {
+                if (!TryFuelCost(colony, mass, targetRadius, pad.LaunchFuel, out double cost))
+                    return false;
+                if (!fuelLeft.TryGetValue(pad.LaunchFuel, out double left))
+                    left = LaunchFuelAvailable(colony, storage, pad.LaunchFuel).Mass;
+                bool enough = left + 1e-9 >= cost;
+                fuelLeft[pad.LaunchFuel] = enough ? left - cost : left;
+                return enough;
+            }
+
+            var held = new HashSet<string>();
+            var queue = launchDB.LaunchQueue.ToList();
+            foreach (var (key, pad) in launchDB.Pads)
+            {
+                string? ship = pad.ShipName;
+                long mass = pad.ShipMass;
+                if (pad.ShipDesignId == null)
+                {
+                    int i = queue.FindIndex(e => factionInfo.IndustryDesigns.TryGetValue(e.DesignId, out var design)
+                        && design is ShipDesign queued && queued.MassPerUnit <= SurfaceLimits.Pad_kg(colony, pad));
+                    if (i < 0)
+                        continue;
+                    ship = queue[i].ShipName;
+                    mass = ((ShipDesign)factionInfo.IndustryDesigns[queue[i].DesignId]).MassPerUnit;
+                    queue.RemoveAt(i);
+                }
+                else if (!pad.ReadyToLaunch)
+                {
+                    held.Add(key);
+                    continue;
+                }
+                if (Burn(pad, mass, pad.TargetOrbitRadius))
+                    next[key] = (ship ?? "", at);
+                else
+                    held.Add(key);
+            }
+
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+                return next;
+            var waiting = new List<IndustryAbilityDB.YardHull>();
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                if (!line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly))
+                    continue;
+                if (!line.Orbital)
+                {
+                    waiting.AddRange(line.Hulls);
+                    continue;
+                }
+                // A hull in an orbital yard takes no pad, but its fuel is gone before the pads get theirs.
+                foreach (var hull in line.Hulls)
+                    _ = launchDB.Pads.Values.Any(pad => Burn(pad, hull.Mass, 0));
+            }
+            foreach (var (key, pad) in launchDB.Pads)
+            {
+                if (held.Contains(key))
+                    continue;
+                var hull = waiting.FirstOrDefault(h => h.Mass <= SurfaceLimits.Pad_kg(colony, pad));
+                if (hull == null || !factionInfo.IndustryDesigns.TryGetValue(hull.DesignId, out var design) || design is not ShipDesign
+                    || !Burn(pad, hull.Mass, 0))
+                    continue;
+                waiting.Remove(hull);
+                // A pad that sent its own ship up takes a hull on the same run.
+                next[key] = (next.TryGetValue(key, out var first) ? $"{first.Ship}, {hull.Name}" : hull.Name, at);
+            }
+            return next;
+        }
+
         static bool HasFuel(Entity colony, long mass, LaunchPad pad, double targetRadius = 0)
         {
             if (!TryFuelCost(colony, mass, targetRadius, pad.LaunchFuel, out double cost))

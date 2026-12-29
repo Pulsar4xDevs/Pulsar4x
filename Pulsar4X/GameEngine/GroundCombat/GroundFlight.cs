@@ -75,11 +75,11 @@ public static class GroundFlight
         if (parts.All(p => p.Kind != GroundComponentKind.Engine))
             return FlightRating.No("It has no engine.");
         double gravity = world.GravityMs2 / FlightWorld.Earth.GravityMs2;
-        if (ClashRunner.NeedsOxygenOf(parts) is var oxygen && world.OxygenKPa < oxygen)
+        if (GroundPropulsion.NeedsOxygenOf(parts) is var oxygen && world.OxygenKPa < oxygen)
             return FlightRating.No($"Its engine needs {oxygen:0.#} kPa of oxygen, and the air there has {world.OxygenKPa:0.#}.");
         var working = lifts.Where(l => world.AirKgM3 >= l.LeastAirKgM3).ToList();
         if (working.Count == 0)
-            return FlightRating.No($"The air is too thin for its {(lifts[0].Lift == GroundLiftKind.Rotors ? "rotors" : "wings")}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
+            return FlightRating.No($"The air is too thin for its {(lifts[0].Lift switch { GroundLiftKind.Rotors => "rotors", GroundLiftKind.FanPods => "fans", _ => "wings" })}: they need {lifts.Min(l => l.LeastAirKgM3):0.##} kg/m³, and it has {world.AirKgM3:0.###}.");
 
         var push = GroundPropulsion.Of(parts);
         double lifted = LiftedKg(lifts, world);
@@ -95,7 +95,7 @@ public static class GroundFlight
         if (share < 0.5)
             return FlightRating.No($"Its engine is too weak: there the aircraft weighs as much as {weighs / 1000:0.0} t on Earth, and it is made for {push.HaulsKg / 1000:0.0} t.");
         speed *= Math.Min(1, Math.Sqrt(share));
-        double radius = perKm <= 0 ? double.PositiveInfinity : parts.Sum(p => p.FuelKg) * (1 - rules.ReserveShare) / perKm / 2;
+        double radius = perKm <= 0 ? double.PositiveInfinity : parts.Where(p => !p.FuelForOthers).Sum(p => p.FuelKg) * (1 - rules.ReserveShare) / perKm / 2;
         return new FlightRating("", load, radius, perKm, speed);
     }
 

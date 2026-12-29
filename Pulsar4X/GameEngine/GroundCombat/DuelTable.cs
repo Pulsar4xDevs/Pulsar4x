@@ -25,7 +25,7 @@ public enum GroundExposure
 /// <summary>One cell: what the shots of one aspect, exposure and impact speed did.</summary>
 /// <param name="SpeedBand">Index in the rules' speed bands, 0 the fastest.</param>
 /// <param name="Shots">Shots fired: fewer than the rules' number when the first ones did nothing.</param>
-/// <param name="Counts">Shots per set of flags, by the flags' value (<see cref="GroundConditions.Combinations"/> long).</param>
+/// <param name="Counts">Shots per set of flags, by the flags' value (<see cref="GroundConditions.WithoutTanks"/> long, or <see cref="GroundConditions.Combinations"/> when a tank was holed).</param>
 public sealed record DuelRow(GroundAspect Aspect, GroundExposure Exposure, int SpeedBand, double ImpactSpeedMs, int Shots, IReadOnlyList<int> Counts)
 {
     /// <summary>What each shot did, in the order they were fired: one character a shot, '0' plus the flags' value. Empty in a table of an older save.</summary>

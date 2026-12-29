@@ -245,6 +245,7 @@ public static class ZoneSolids
             Profile = form == ZoneForm.Bell ? BellProfile.Stations.Select(s => new Vec2d(s.Along, s.Width)).ToList() : null,
             Domed = zone.Domed && form == ZoneForm.Cylinder,
             Dish = zone.Dish && form == ZoneForm.Cylinder,
+            ZoneId = zone.Id,
         };
     }
 

@@ -1226,6 +1226,10 @@ namespace Pulsar4X.Engine.Api
 
         public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
 
+        public GroundMarchForecast PreviewMarch(PlayerSession session, int armyId, int colonyId)
+            => _game.GlobalManager.TryGetGlobalEntityById(armyId, out var army) && army.FactionOwnerID == session.FactionId && _game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony)
+                ? GroundCombat.MarchForecast.Of(army, colony) : new GroundMarchForecast { Refusal = "There is no such army of yours, or no such colony." };
+
         public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
 
         public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit) => GroundCombat.GroundKitDesigner.Stats(_game, session.FactionId, kit);

@@ -75,7 +75,8 @@ when), Industry head (the name or "Nobody" in yellow; click: Facilities).
   head** (outline id `industry-seat:<colony>`, so the tutorial lights it directly).
 - **One card per line**, its accent stripe and icon tile coloured by kind (shipyard violet with a rocket, refinery teal with
   layers, factory blue with a gear). Its header: name, a state pill (Idle, Working, "Working · a job waits", "Stuck:
-  waiting for inputs", "Paused: funds negative"), "500 industry pts/day" (and the slip for a yard), and on the right
+  waiting for inputs", "Paused: funds negative"), "500 industry pts/day", and on the right, for a yard, its slip as a chip ("Slip limit **85 t**",
+  `LaunchLimitUi.DrawSlip`; "Slip 85 t" where the header is tight; pads that lift less are named only on hover), then
   **Upgrade** (when the line has another design), **Refit** (yards), **Add job**.
 - The line's jobs are **cards on a belt**, left to right in the order they get points, joined by chevrons over a dashed
   line, ending in a dashed + slot. A card: "#1", the state dot and word, the name, the count; then either a progress ring with
@@ -84,9 +85,14 @@ when), Industry head (the name or "Nobody" in yellow; click: Facilities).
   it** in the queue. An idle line is one slim dashed strip, "Refinery is idle · add a job".
   A line that repeats a recipe says "Practised: Plastic +5%" above its cards. A short job's tooltip and Job page say the
   bottleneck: the shortage, and making, spare stock and buying side by side.
+- A colony's **farms** share one card (`FarmCard`), as they take no jobs, fill one store and are paused together: how many
+  ("3 Farms", also in the heading over the lines), state pill, what becomes of the store ("Store full in about 15 days"),
+  **Pause all** on the right, and two bars across the card, today's growth of them all and the food in store, in one unit.
+  Hover anywhere on it for growing (by kind, where there are several) against eating and what to do. The Lines headline and
+  the Schedule leave farms out.
 - **Installation queue** card: rate, state pill, **Open**, and the first four installations with bars and times.
 - **Facilities** tiles: Shipyards (slip, hulls waiting), Launch pads (free of total), Recycling (what could be taken apart).
-  Each opens Facilities.
+  Launch pads opens the Launch window ([ui-launch-window.md](ui-launch-window.md)); the others open Facilities.
 
 **Schedule**: a Gantt chart, one row per line, a day axis with round ticks from "now". A running job is a solid bar in its
 line's colour (a thin white strip for the current item's progress), a waiting one a striped red bar to the edge, a repeating
@@ -107,9 +113,12 @@ the outline id `<id>:<label>` (the switch is `prod-view:Lines|Schedule`).
 ### Add a job
 The line's icon and "Add a job to Factory" with its rate and queue length. Search, "Show obsolete" when any are, and chips:
 All, **Inputs on hand** (only what this place can start now), and one per category with its count. Then a **grid of design
-tiles**: name, kind, the time for one at this line's rate, and a dot with "inputs on hand" (green), "short: Plastic"
-(yellow) or "too big for the slip" (red). Choosing a tile opens the **configure card** under the grid (the grid then scrolls
-on its own, so the card stays in view): description; **How many** stepper with 5 / 10 / 25 chips; **Keep making it
+tiles**: name, kind, in the upper right corner the line's efficiency for it as a pill ("105%": green above 100, yellow below,
+red under 50), the time for one at that efficiency, and in the bottom right corner a dot with "inputs on hand" (green), "short: Plastic"
+(yellow) or "too big for the slip" (red). On hover (`DesignTip`): the first sentence of its description, up to six or seven
+inputs for one as bars with the short ones first, what makes up the efficiency (`ProductionEfficiency` in the engine: specialist,
+zero-G, practice, infrastructure, power, workers, needs, a job that takes more power than the facility can draw), and what queueing it would wait for. Choosing a tile opens the **configure card** under the grid (the grid then scrolls
+on its own, so the card stays in view): description (four lines at most, whole on hover); **How many** stepper with 5 / 10 / 25 chips; **Keep making it
 (repeat)** and **Install it when done** toggles; **Needs for N** as bars of have against need, short ones in red; and the
 commit row: where it goes and how long, the head consequence when short ("nobody will queue what is short for you" in
 yellow), **Appraise**, and **Queue 1 × Passive Sensor S50**.
@@ -124,8 +133,8 @@ top, Up, Down, and Cancel job (asks first).
 - **Industry head** card: portrait (click: their card) or a dashed empty avatar, the name or "Nobody", **Appoint a head** /
   **Replace** and **Dismiss**, then the three duties with a tick each, or crosses in grey and "Nobody is seated, so none of
   this happens" in yellow with the way round it.
-- **Shipyards and launch pads** as tiles: the slip or pad mass large, what it means small, a yard's **Refit** button, a pad's
-  status light and what is on it. No pad: a yellow callout. Finished hulls waiting are listed under them.
+- **Shipyards** as tiles: the slip mass large, what it means small, a yard's **Refit** button. With finished hulls waiting,
+  a callout with **Open Launch**. The pads, the waiting hulls and the launch fuel are in the Launch window since 2026-12-28.
 - **Recycling** tiles: what comes back as chips (two rows, then "+N more"), a stepper for warehouse items, the work, and
   **Recycle**.
 

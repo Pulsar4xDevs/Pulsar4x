@@ -33,8 +33,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     /// <summary>What can be set on a component once it is in a design (<see cref="GroundComponentView.Fitting"/>).</summary>
     public IReadOnlyList<GroundKitTemplateView> Fittings { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
-    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of.</summary>
-    public IReadOnlyList<(string Id, string Name)> HullMaterials { get; init; } = Array.Empty<(string, string)>();
+    /// <summary>What the armour of a hull (<see cref="GroundCustomHullSpec"/>) can be made of, and why the faction cannot make it yet: the research that it lacks, empty when it can.</summary>
+    public IReadOnlyList<(string Id, string Name, string Locked, bool OutOfSight)> HullMaterials { get; init; } = Array.Empty<(string, string, string, bool)>();
     /// <summary>The planets and moons that a design can be looked at for: the faction's homeworld first, then its other worlds, the standard ones, and the rest that it knows.</summary>
     public IReadOnlyList<GroundWorldView> Worlds { get; init; } = Array.Empty<GroundWorldView>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
@@ -80,6 +80,12 @@ public sealed record GroundFlightView(int Id, string Name, string BodyName, stri
 /// <param name="Refusal">Why it cannot now; empty when it can.</param>
 public sealed record GroundEmbarkView(int ShipId, string Name, string Refusal);
 
+/// <summary>A flotilla that could take an army across the sea.</summary>
+/// <param name="Id">Of the army that it is itself.</param>
+/// <param name="Seats">Soldiers it has room for, and <paramref name="DeckKg"/> the weight of vehicles and guns.</param>
+/// <param name="Refusal">Why the army cannot go aboard now; empty when it can.</param>
+public sealed record GroundFlotillaView(int Id, string Name, int Seats, double DeckKg, string Refusal);
+
 /// <param name="Refusal">Why it cannot be boarded now; empty when it can.</param>
 public sealed record GroundBoardingTargetView(int ShipId, string Name, double DistanceKm, string Refusal);
 
@@ -112,6 +118,17 @@ public enum GroundPartKind
     Lift,
     /// <summary>A propeller or a jet exhaust.</summary>
     Propulsion,
+    /// <summary>With it a person is power armour. This and those that follow, up to <see cref="WeaponMount"/>, are for power armour only.</summary>
+    PoweredFrame,
+    PowerPack,
+    Actuators,
+    PoweredShell,
+    LifeSupport,
+    WeaponMount,
+    /// <summary>Fuel for the engine of a vehicle, or for other vehicles.</summary>
+    FuelTank,
+    /// <summary>What gives an electric motor its power.</summary>
+    PowerSupply,
 }
 
 /// <summary>What kind of engine a component is. The first three drive vehicles and turn propellers; the others are for aircraft.</summary>
@@ -128,12 +145,33 @@ public enum GroundDrive
     Rocket,
 }
 
+/// <summary>How a component moves a unit, or holds it up in the air.</summary>
+public enum GroundMover
+{
+    /// <summary>Not at all, or as wheels and tracks do.</summary>
+    None,
+    Legs,
+    Boat,
+    HoverSkirt,
+    ThrustFans,
+    SwimDrive,
+    Wings,
+    Rotors,
+    FanPods,
+    FlappingWings,
+    Thrusters,
+    Propeller,
+    JetExhaust,
+}
+
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
 /// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load (but see <see cref="GroundDesignSpec.AmmoPickedFor"/>).</param>
 public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false)
 {
+    /// <summary>Power armour can have it: its own parts, what a soldier carries, and light guns of vehicles.</summary>
+    public bool ForPowerArmour { get; init; }
     /// <summary>For a gun: the ids of the ammunition there is for it.</summary>
     public IReadOnlyList<string> Ammunition { get; init; } = Array.Empty<string>();
     /// <summary>For equipment: it makes its unit a forward observer.</summary>
@@ -159,10 +197,29 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     public GroundDrive Drive { get; init; }
+    public GroundMover Mover { get; init; }
+    /// <summary>For a gun: a machine gun beside the main gun of a vehicle.</summary>
+    public bool Secondary { get; init; }
+    /// <summary>For a shell of power armour: the ids of the areas of the body that it is on, each of which has one shell.</summary>
+    public IReadOnlyList<string> Covers { get; init; } = Array.Empty<string>();
+    /// <summary>It moves a unit on water.</summary>
+    public bool ForWater { get; init; }
+    /// <summary>An engine or a fuel cell that burns fuel from a tank beside it.</summary>
+    public bool BurnsFuel { get; init; }
+    /// <summary>An electric motor, which needs a power supply.</summary>
+    public bool NeedsPower { get; init; }
+    /// <summary>A tank whose fuel is for other vehicles.</summary>
+    public bool ForOthers { get; init; }
     /// <summary>Another component does all that this one can, once it is adjusted: it is not offered, and designs that have it keep it.</summary>
     public bool Superseded { get; init; }
+    /// <summary>Why the faction cannot build it yet: the research that it lacks. Empty when it can. A design can have it all the same, unless it is <see cref="OutOfSight"/>.</summary>
+    public string Locked { get; init; } = "";
+    /// <summary>It waits for a tech that is not in the faction's research list yet: no list shows it. Never so for one's own.</summary>
+    public bool OutOfSight { get; init; }
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
     public bool Deleted { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Obsolete"/>.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>For one with a template: what it is, under the same names as <see cref="GroundKitStats.Facts"/>.</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
     /// <summary>What research does for it: each tech with the level that the faction has. <see cref="MedicalCare"/> and the others are with that.</summary>
@@ -182,12 +239,42 @@ public sealed record GroundKitTemplateView(string Id, string Name, string Kind, 
     public int Standard { get; init; } = 1;
     /// <summary>However many are taken, they are one pair, and more of them make it longer.</summary>
     public bool PairOnly { get; init; }
+    /// <summary>What the slider for the number of it is called, and what it says; empty for none.</summary>
+    public string CountName { get; init; } = "";
+    public string CountText { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.Locked"/>, for all that is made from it.</summary>
+    public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.OutOfSight"/>.</summary>
+    public bool OutOfSight { get; init; }
 }
 
 /// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
 /// <param name="Toggle">It is off (0) or on (1).</param>
 /// <param name="Log">Equal steps of the slider multiply the value.</param>
-public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options);
+public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options)
+{
+    /// <summary>Each of the part on a unit can have a value of its own (<see cref="GroundDesignSpec.OwnKey"/>).</summary>
+    public bool Each { get; init; }
+    /// <summary>The values that wait for research, those that ask for most first.</summary>
+    public IReadOnlyList<GroundKitLockView> Locks { get; init; } = Array.Empty<GroundKitLockView>();
+
+    /// <summary>Why the faction cannot build something with this value yet; empty when it can.</summary>
+    public string LockedAt(double value) => Locks.FirstOrDefault(l => l.AppliesTo(value))?.Reason ?? "";
+
+    /// <summary>The value cannot be set at all: it waits for a tech that is not in the faction's research list yet.</summary>
+    public bool OutOfSightAt(double value) => Locks.Any(l => !l.InSight && l.AppliesTo(value));
+}
+
+/// <param name="Over">The values above this are locked.</param>
+/// <param name="Option">For a choice: only this one is.</param>
+/// <param name="Reason">"Calibre over 57 mm: Requires Heavy Ordnance (level 2)".</param>
+public sealed record GroundKitLockView(double Over, int? Option, string Reason)
+{
+    /// <summary>The tech is in the faction's research list: the value can be set and the design saved, and it cannot be built yet.</summary>
+    public bool InSight { get; init; }
+
+    public bool AppliesTo(double value) => Option is { } option ? value == option : value > Over;
+}
 
 public sealed record GroundKitPresetView(string Name, IReadOnlyDictionary<string, double> Values);
 
@@ -208,6 +295,10 @@ public sealed record GroundKitStats(string Problem, bool ForSoldiers, double Mas
     public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
     /// <summary>As <see cref="GroundComponentView.SizeM"/>.</summary>
     public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
+    /// <summary>The properties that this one cannot have, by <see cref="GroundKitPropertyView.Id"/>, such as the scope of a gun that no soldier can carry. What is set for them counts for nothing, and they are not to be shown.</summary>
+    public IReadOnlyList<string> Hidden { get; init; } = Array.Empty<string>();
+    /// <summary>As <see cref="GroundDesignStats.NeedsResearch"/>.</summary>
+    public string NeedsResearch { get; init; } = "";
     /// <summary>What sets it beside a saved or stock one (<see cref="GroundComponentView.Facts"/>).</summary>
     public IReadOnlyList<GroundStatView> Facts { get; init; } = Array.Empty<GroundStatView>();
 
@@ -255,20 +346,45 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
 {
     /// <summary>Its faction deleted it. It is still here to be looked up by what was made with it, and no list is to offer it.</summary>
     public bool Deleted { get; init; }
+    /// <summary>Its faction has marked it obsolete: a list can hide it, and what armies are raised from does not offer it.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>The hull that is wrapped round its parts, with the places of those that were put somewhere by hand; null for a soldier.</summary>
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>As <see cref="GroundDesignSpec.Fittings"/>.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>It is power armour: a person in a powered frame.</summary>
+    public bool PowerArmour { get; init; }
+    /// <summary>The seats that one of it takes in a transport or aboard a vessel; 0 for a vehicle.</summary>
+    public int SeatsTaken { get; init; }
+    /// <summary>For a person, the pace on the march against that of soldiers on foot.</summary>
+    public double MarchShare { get; init; } = 1;
     /// <summary>It is an aircraft, and <see cref="SpeedMs"/> is how fast it flies.</summary>
     public bool Flies { get; init; }
     /// <summary>How fast it goes in a fight, in metres a second, with air enough for its engine.</summary>
     public double SpeedMs { get; init; }
+    /// <summary>The same when it withdraws, when it goes round a flank unseen, and on the way to supplies or with them. As <see cref="SpeedMs"/> for soldiers, vessels, aircraft and guns.</summary>
+    public double WithdrawMs { get; init; }
+    public double FlankMs { get; init; }
+    public double SupplyMs { get; init; }
+    /// <summary>As <see cref="GroundMarchGroup.DriveShare"/>.</summary>
+    public double DriveShare { get; init; }
     /// <summary>What it goes on, and how that fares over the ground. Null when the game data do not say.</summary>
     public GroundMobilityView? Mobility { get; init; }
     /// <summary>Soldiers it has room for besides its crew, for the march.</summary>
     public int Seats { get; init; }
+    /// <summary>The weight of vehicles and guns that it takes across water on its vehicle decks.</summary>
+    public double DeckKg { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
+    /// <summary>What its tanks hold, and what it burns for a kilometre across country; both 0 for one that needs no fuel.</summary>
+    public double FuelKg { get; init; }
+    public double FuelKgPerKm { get; init; }
+    /// <summary>The fuel that it has for other vehicles.</summary>
+    public double CargoFuelKg { get; init; }
+    /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
+    public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundComponentView.OutOfSight"/>, for any part of it.</summary>
+    public bool OutOfSight { get; init; }
 }
 
 /// <summary>How one kind of mobility fares over the ground in a fight.</summary>
@@ -296,9 +412,14 @@ public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList
     public GroundCustomHullSpec? CustomHull { get; init; }
     /// <summary>
     /// How its components are adjusted for it: by component id, and then by <see cref="GroundKitPropertyView.Id"/> of its <see cref="GroundComponentView.Fitting"/>.
-    /// All of one kind are alike. What is not here is as it comes.
+    /// All of one kind are alike, but for what one of them has under its <see cref="OwnKey"/>. What is not here is as it comes.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Fittings { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>What a value in <see cref="Fittings"/> is kept under that only one of several has, where the property allows it (<see cref="GroundKitPropertyView.Each"/>). The others have that of the property itself.</summary>
+    /// <param name="number">As <see cref="GroundPartPlace.Number"/>, from 1.</param>
+    public static string OwnKey(string property, int number) => $"{property}.{number}";
+    /// <summary>The number in an <see cref="OwnKey"/>; 0 for the value of all.</summary>
+    public static int NumberIn(string key) => key.IndexOf('.') is >= 0 and var dot && int.TryParse(key.AsSpan(dot + 1), out int number) ? number : 0;
     /// <summary>The world to say how it does on (<see cref="GroundForcesView.Worlds"/>); empty, the first of them. For the figures only: it is not saved with the design.</summary>
     public string World { get; init; } = "";
 }
@@ -317,6 +438,21 @@ public sealed record GroundStatView(string Section, string Name, string Value)
 {
     /// <summary>More about it, for a tooltip; empty for none.</summary>
     public string Tip { get; init; } = "";
+
+    // How the Stats tab of the unit designer has it, which shows little at first and the rest in popups.
+
+    /// <summary>The value in a few words; empty when <see cref="Value"/> is short enough.</summary>
+    public string Brief { get; init; } = "";
+    /// <summary>Its name there; empty for <see cref="Name"/>.</summary>
+    public string Title { get; init; } = "";
+    /// <summary>The section that it is in there; empty for <see cref="Section"/>.</summary>
+    public string Place { get; init; } = "";
+    /// <summary>The title of the stat in whose popup it is; empty when it has a row of its own.</summary>
+    public string Under { get; init; } = "";
+    /// <summary>It says what the stat that it is <see cref="Under"/> says already, and is left out there.</summary>
+    public bool Repeats { get; init; }
+    /// <summary>Something is wrong or worse than it could be.</summary>
+    public bool Warns { get; init; }
 }
 
 /// <summary>What a design would be like. The price is that of one of it.</summary>
@@ -331,6 +467,12 @@ public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatV
     public GroundCustomHullView? Hull { get; init; }
     /// <summary>What limits the ammunition, and how much of that is used, in a sentence. Empty when nothing does.</summary>
     public string AmmoRoom { get; init; } = "";
+    /// <summary>What has to be researched before it can be built, in a sentence. Empty for nothing. It can be saved all the same when there is no problem.</summary>
+    public string NeedsResearch { get; init; } = "";
+    /// <summary>Its full speed on land in a fight, on the world that was asked for: 0 where its engine does not run. 0 for aircraft and vessels.</summary>
+    public double SpeedMs { get; init; }
+    /// <summary>How it fares over the ground; null for what does not go on land.</summary>
+    public GroundMobilityView? Mobility { get; init; }
 
     public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
@@ -392,6 +534,30 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public int Seats { get; init; }
     /// <summary>What it weighs with its vehicles, aboard a ship.</summary>
     public double BerthKg { get; init; }
+    /// <summary>The weight of vehicles and guns that its vessels take across the sea.</summary>
+    public double DeckKg { get; init; }
+    /// <summary>What it needs to cross the sea aboard a flotilla: seats, and weight on vehicle decks. What of it floats goes by itself.</summary>
+    public int SeaSeats { get; init; }
+    public double SeaDeckKg { get; init; }
+    /// <summary>What it has to do with a crossing of the sea, in a few words: "Aboard 2nd Flotilla", or "Boarding 2nd Flotilla, 5 h 20 min left". Empty when nothing.</summary>
+    public string Ferry { get; init; } = "";
+    /// <summary>The flotilla that fetches or carries it, or -1, and whether it is aboard.</summary>
+    public int FlotillaId { get; init; } = -1;
+    public bool Aboard { get; init; }
+    /// <summary>When it is all aboard or all ashore, or, for a flotilla, when the army that it loads or lands is; null while nobody goes aboard or ashore.</summary>
+    public DateTime? BoardingEnds { get; init; }
+    /// <summary>Why it cannot go ashore now; empty when it can, or is not aboard.</summary>
+    public string NoLanding { get; init; } = "";
+    /// <summary>It is a flotilla with an army aboard.</summary>
+    public bool HasArmyAboard { get; init; }
+    /// <summary>The faction's flotillas on the same body, for an army that is not one itself.</summary>
+    public IReadOnlyList<GroundFlotillaView> Flotillas { get; init; } = Array.Empty<GroundFlotillaView>();
+    /// <summary>The army that it is on its way to join, or will when it has mustered, or -1.</summary>
+    public int ReinforcesId { get; init; } = -1;
+    /// <summary>The other armies of its faction on the same body, which it could join.</summary>
+    public IReadOnlyList<GroundReinforceView> Others { get; init; } = Array.Empty<GroundReinforceView>();
+    /// <summary>The colony of its faction where it stands and can be given new groups (<see cref="RaiseArmyCommand.ForArmyId"/>), or -1.</summary>
+    public int TakesGroupsAtId { get; init; } = -1;
     /// <summary>The faction's ships in orbit of the body it stands on.</summary>
     public IReadOnlyList<GroundEmbarkView> Ships { get; init; } = Array.Empty<GroundEmbarkView>();
     public int FactionId { get; init; } = -1;
@@ -414,6 +580,10 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     /// <summary>What the ground makes of its pace on this march, in a sentence. Empty when it makes nothing of it, or the army stands.</summary>
     public string Going { get; init; } = "";
 }
+
+/// <summary>An army that another one could join.</summary>
+/// <param name="Refusal">Why it cannot; empty when it can. Whether a way leads there, only the order says.</param>
+public sealed record GroundReinforceView(int ArmyId, string Name, string Refusal);
 
 /// <summary>How far an army on the march is at a time, as a share of the way it had left, 0 to 1.</summary>
 public readonly record struct GroundProgress(DateTime At, double Share);
@@ -497,6 +667,12 @@ public sealed record GroundGroupDesignView(string Id, string Name, int Members, 
     public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
     /// <summary>It has aircraft: it is raised at an airfield, and not with an army.</summary>
     public bool Flies { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Locked"/>, for any unit in it.</summary>
+    public string Locked { get; init; } = "";
+    /// <summary>As <see cref="GroundDesignView.OutOfSight"/>, for any unit in it.</summary>
+    public bool OutOfSight { get; init; }
+    /// <summary>As <see cref="GroundDesignView.Obsolete"/>.</summary>
+    public bool Obsolete { get; init; }
     /// <summary>Which of <see cref="GroundForcesView.Fittings"/> it is adjusted by on a unit (<see cref="GroundDesignSpec.Fittings"/>); empty when there is nothing to adjust.</summary>
     public string Fitting { get; init; } = "";
     /// <summary>As <see cref="GroundDesignView.Deleted"/>.</summary>
@@ -618,14 +794,41 @@ public enum GroundMotion
     Routing,
 }
 
+/// <summary>What there is in a cell of a battlefield for getting over it.</summary>
+public enum GroundWay : byte
+{
+    None,
+    Road,
+    /// <summary>A road over water or lava.</summary>
+    Bridge,
+    /// <summary>Water that is shallow enough to go through, slowly.</summary>
+    Ford,
+}
+
 /// <summary>The ground, in square cells by row from the south, west to east. X is east and Y north, in metres from the south-west corner.</summary>
 /// <param name="Cover">Share of a target that is hidden there, 0..1.</param>
 /// <param name="Trench">The deepest level dug there, 0..3.</param>
 public sealed record GroundMapView(int Columns, int Rows, double CellM, float[] HeightM, float[] Cover, Surfaces.SurfaceKind[] Ground, float[] Trench, int[] Wrecks, int[] Craters)
 {
+    /// <summary>Roads and crossings by cell; empty when there are none.</summary>
+    public GroundWay[] Ways { get; init; } = Array.Empty<GroundWay>();
+    /// <summary>How deep the water is by cell, 0 on land; empty in battles from before it was known.</summary>
+    public float[] WaterDepthM { get; init; } = Array.Empty<float>();
+
     public double LengthM => Columns * CellM;
     public double WidthM => Rows * CellM;
+    public GroundWay WayAt(int cell) => cell < Ways.Length ? Ways[cell] : GroundWay.None;
+    /// <summary>How deep the water is at a place on the map, metres; 0 on land.</summary>
+    public double DepthAt(double xM, double yM)
+        => WaterDepthM.Length == 0 ? 0 : WaterDepthM[Math.Clamp((int)(yM / CellM), 0, Rows - 1) * Columns + Math.Clamp((int)(xM / CellM), 0, Columns - 1)];
 }
+
+/// <summary>
+/// The ground round a colony's site: the ground that a battle fought there is given, as it is before anybody fights on it. The colony stands at
+/// (<paramref name="SiteXM"/>, <paramref name="SiteYM"/>) on it, the battle's objective. <paramref name="Key"/> names the body and the place, so
+/// that a client builds what it draws from it once. Owning faction only.
+/// </summary>
+public sealed record ColonyGroundView(GroundMapView Map, double SiteXM, double SiteYM, string Key) : IComponentView;
 
 /// <summary>What a group's symbol on the map shows.</summary>
 public enum GroundUnitKind
@@ -641,6 +844,19 @@ public enum GroundUnitKind
     TroopTruck,
     /// <summary>With guns or missiles for aircraft.</summary>
     AntiAir,
+    PowerArmour,
+}
+
+/// <summary>How a group goes on water.</summary>
+public enum GroundAfloat
+{
+    /// <summary>Not at all.</summary>
+    No,
+    /// <summary>In vessels, which go nowhere else.</summary>
+    Vessel,
+    Hovercraft,
+    /// <summary>In vehicles that swim.</summary>
+    Swims,
 }
 
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
@@ -651,6 +867,9 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
     public bool Observer { get; init; }
     /// <summary>Soldiers its vehicles have room for.</summary>
     public int Seats { get; init; }
+    public GroundAfloat Afloat { get; init; }
+    /// <summary>How deep its deepest vessel or vehicle lies in the water; 0 for what does not float.</summary>
+    public double DraftM { get; init; }
 }
 
 /// <summary>A group at one moment.</summary>
@@ -668,6 +887,8 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
     public int RidesIn { get; init; } = -1;
     /// <summary>How many soldiers sit in it.</summary>
     public int Passengers { get; init; }
+    /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not in that beat. More than 0 when its fire gave it away.</summary>
+    public double? FoundAt { get; init; }
 }
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>

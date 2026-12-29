@@ -564,6 +564,7 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ToInstallationsView(ci, e) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() && e.TryGetDataBlob<ComponentInstancesDB>(out var cil)
                 ? ToColonyLayoutView(cil, e) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ColonyInfoDB>(out var site) ? ToColonyGroundView(site, e) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<DropPodLandingsDB>(out var pods) && pods.Landings.Count > 0
                 ? new DropPodLandingsView(e.StarSysDateTime, pods.Landings
                     .Select(l => new DropPodLandingView(l.Seq, l.At, l.Name, l.Units, l.Pods, l.Atmosphere, l.Deployed, l.People, l.Cargo)).ToList())
@@ -2433,6 +2434,37 @@ namespace Pulsar4X.Engine.Api
             }
         }
 
+        // The ground of each colony's site, made once for the body and the place it stands on.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ColonyInfoDB, ColonyGroundView> ColonyGrounds = new();
+
+        /// <summary>
+        /// The ground round a colony's site: what <see cref="Pulsar4X.GroundCombat.BattleTerrain.Generate"/> gives a battle there, from the same
+        /// surface, place and rules as <c>GroundArmies.Contact</c>. Null without a site on a solid body, or without ground combat rules.
+        /// </summary>
+        private static ColonyGroundView? ToColonyGroundView(ColonyInfoDB info, Entity entity)
+        {
+            var body = info.PlanetEntity;
+            if (info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon || !body.IsValid || !body.HasDataBlob<SystemBodyInfoDB>()
+                || entity.Manager?.Game?.StartingGameData?.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is not { } rules)
+                return null;
+            var surface = BodySurfaces.SurfaceFor(body);
+            if (surface.Params.Style is not (Pulsar4X.Api.Surfaces.SurfaceStyle.Rocky or Pulsar4X.Api.Surfaces.SurfaceStyle.Small))
+                return null;
+            // The ground goes by hundredths of a degree.
+            string key = $"{surface.Params}|{Math.Round(lat * 100)}|{Math.Round(lon * 100)}";
+            lock (ColonyGrounds)
+            {
+                if (ColonyGrounds.TryGetValue(info, out var known) && known.Key == key)
+                    return known;
+            }
+            var terrain = Pulsar4X.GroundCombat.BattleTerrain.Generate(surface, lat, lon, rules);
+            var view = new ColonyGroundView(new GroundMapView(terrain.Columns, terrain.Rows, terrain.CellM, terrain.HeightM, terrain.Cover, terrain.Ground,
+                terrain.Trench, terrain.Wrecks, terrain.Craters) { Ways = terrain.Ways, WaterDepthM = terrain.WaterDepthM }, terrain.CrestM.X, terrain.CrestM.Y, key);
+            lock (ColonyGrounds)
+                ColonyGrounds.AddOrUpdate(info, view);
+            return view;
+        }
+
         private static InstallationsView ToInstallationsView(ComponentInstancesDB ci, Entity entity)
         {
             entity.TryGetDataBlob<CargoStorageDB>(out var storage);
@@ -3462,6 +3494,7 @@ namespace Pulsar4X.Engine.Api
                 .ToList();
 
             var lines = new List<ProductionLineView>(industry.ProductionLines.Count);
+            var efficiency = new ProductionEfficiency(entity, factionInfo);
             // Crew plan phase 5: no industry points are spent while the player's balance is negative.
             string fundsReason = Pulsar4X.Factions.FactionSpending.IsBlocked(entity) ? FundsText.PausedFundsNegative : "";
             // A colony's farms grow food on their own (ColonyNeeds.FarmDays) and take no food job; their lines show the
@@ -3526,6 +3559,7 @@ namespace Pulsar4X.Engine.Api
                 }
 
                 var constructibles = new List<ConstructibleItemView>();
+                double lineEnergy = efficiency.EnergyBudget_kWh(lineId);
                 foreach (var design in sortedDesigns)
                 {
                     if (!IndustryTools.LineAccepts(line, design)) continue;
@@ -3572,6 +3606,7 @@ namespace Pulsar4X.Engine.Api
                         isMaterial = true;
                         componentType = "Material";
                     }
+                    var efficiencyParts = efficiency.Parts(line, design, lineEnergy);
                     constructibles.Add(new ConstructibleItemView(
                         design.UniqueID, design.Name, design.IndustryPointCosts, design.OutputAmount,
                         isColonyInstallation && hasInstallationRate)
@@ -3579,6 +3614,8 @@ namespace Pulsar4X.Engine.Api
                         Costs = costs,
                         LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
                         PointFactor = Sectors.PointFactor(line, design),
+                        Efficiency = ProductionEfficiency.Total(efficiencyParts),
+                        EfficiencyParts = efficiencyParts,
                         ZeroG = Sectors.ZeroGOf(design) ?? "",
                         ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
                         ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
@@ -3694,8 +3731,10 @@ namespace Pulsar4X.Engine.Api
             var pads = new List<LaunchPadStateView>();
             if (entity.TryGetDataBlob<LaunchComplexDB>(out var launch))
             {
-                foreach (var pad in launch.Pads.Values)
+                var nextLaunches = LaunchComplexProcessor.NextLaunches(entity);
+                foreach (var (padKey, pad) in launch.Pads)
                 {
+                    bool due = nextLaunches.TryGetValue(padKey, out var next);
                     ShipDesign? padDesign = pad.ShipDesignId != null && factionInfo.ShipDesigns.TryGetValue(pad.ShipDesignId, out var onPad)
                         ? onPad : null;
                     int required = padDesign?.CrewReq ?? 0;
@@ -3703,7 +3742,11 @@ namespace Pulsar4X.Engine.Api
                     pads.Add(new LaunchPadStateView((long)SurfaceLimits.Pad_kg(entity, pad), pad.ShipDesignId == null)
                     {
                         ReachesOrbit = SurfaceLimits.Reaches(entity, pad.RatedDv_mps),
+                        Id = padKey,
+                        LaunchFuelId = pad.LaunchFuel,
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
+                        NextLaunch = due ? next.At : null,
+                        NextShipName = due ? next.Ship : "",
                         ShipName = pad.ShipName ?? "",
                         ShipDesignName = padDesign?.Name ?? "",
                         ShipMass = (long)pad.ShipMass,
@@ -3748,7 +3791,8 @@ namespace Pulsar4X.Engine.Api
             {
                 double optionVe = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, id);
                 options.Add(new SpaceportFuelOption(id, LaunchComplexProcessor.FuelName(colony, id), optionVe,
-                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe)));
+                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe))
+                    { Available_kg = Pulsar4X.Storage.SpaceportFuel.Available_kg(colony, id) });
             }
             string fuel = Pulsar4X.Storage.SpaceportFuel.FuelIdOf(colony);
             double ve = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, fuel);

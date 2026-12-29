@@ -45,7 +45,7 @@ namespace Pulsar4X.Industry
         [JsonProperty]
         public string? ZeroG { get; internal set; }
 
-        static double PerPoint(IConstructableDesign design)
+        internal static double PerPoint(IConstructableDesign design)
             => design.IndustryPointCosts > 0 && double.IsFinite(design.EnergyCost)
                 ? Math.Max(0, design.EnergyCost) / design.IndustryPointCosts
                 : 0;

@@ -8,9 +8,9 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// Tube: a missile launcher on a shoulder. Launcher: missiles in tubes on a vehicle. Rack: missiles or bombs under an aircraft. Pod: rockets
-/// under one. The rest from Piston on are engines.
+/// under one. The rest from Piston on are engines, and what they run on.
 /// </summary>
-internal enum GroundPartForm : byte { Gun, Laser, Railgun, Tube, Launcher, Rack, Pod, Piston, Turbine, FuelCell, Reactor, Jet, Turboshaft, RocketPumps }
+internal enum GroundPartForm : byte { Gun, Laser, Railgun, Tube, Launcher, Rack, Pod, Piston, Turbine, Motor, FuelCell, Reactor, FuelTank, Jet, Turboshaft, RocketPumps }
 
 /// <summary>What feeds a weapon: a magazine, a box with a belt, a power pack, or capacitors.</summary>
 internal enum GroundWeaponFeed : byte { None, Magazine, BeltBox, PowerPack, Capacitors }
@@ -54,13 +54,14 @@ internal sealed record GroundPartShape
     public bool Bolt { get; private init; }
     public GroundWeaponOptic Optic { get; private init; }
     public GroundWeaponSupport Support { get; private init; }
-    /// <summary>How much of an engine's length its fuel tanks take.</summary>
-    public float TankShare { get; private init; }
     /// <summary>0 to 1: the fan of a jet round its core, or the heat exchanger of a turbine.</summary>
     public float Wide { get; private init; }
     /// <summary>An engine in a thick casing.</summary>
     public bool Cased { get; private init; }
     public string Caption { get; private init; } = "";
+
+    /// <summary>As a standing soldier has it: with nothing under the barrel to rest it on.</summary>
+    public GroundPartShape InHand() => this with { Support = GroundWeaponSupport.None };
 
     /// <summary>
     /// The shape of a design, or null for a template of a mod that is none of the known weapons and engines. It goes by the properties of the
@@ -68,15 +69,16 @@ internal sealed record GroundPartShape
     /// </summary>
     /// <param name="values">By property; one that is not here has its default.</param>
     /// <param name="sizeM">Of the part: length, width and height. All 0, or none, for what a soldier carries.</param>
-    public static GroundPartShape? Of(GroundKitTemplateView template, IReadOnlyDictionary<string, double> values, IReadOnlyList<double> sizeM)
+    /// <param name="electric">An engine that takes its power from a power supply.</param>
+    public static GroundPartShape? Of(GroundKitTemplateView template, IReadOnlyDictionary<string, double> values, IReadOnlyList<double> sizeM, bool electric = false)
     {
         var defaults = template.Properties.ToDictionary(p => p.Id, p => p.Default);
         bool Has(string id) => defaults.ContainsKey(id);
         float Value(string id) => (float)(values.TryGetValue(id, out double value) ? value : defaults.GetValueOrDefault(id));
         bool carried = sizeM.All(m => m == 0);
         var size = carried ? default : new Vector3((float)sizeM[0], (float)sizeM[1], (float)sizeM[2]);
-        if (template.Kind == "Engine")
-            return carried ? null : Engine(Has, Value, size);
+        if (template.Kind == "Engine" || template.Kind == "Fitting" && (Has("Source") || Has("ForOthers")))
+            return carried ? null : Engine(Has, Value, size, electric);
         if (template.Kind != "Weapon")
             return null;
         if (Has("CalibreMm") && Has("BarrelCalibres"))
@@ -191,17 +193,18 @@ internal sealed record GroundPartShape
         };
     }
 
-    static GroundPartShape? Engine(Func<string, bool> has, Func<string, float> value, Vector3 size)
+    static GroundPartShape? Engine(Func<string, bool> has, Func<string, float> value, Vector3 size, bool electric)
     {
-        // The fuel of a ground engine is part of its size, that of an aircraft is not.
-        float fuelM3 = 1.1f * value("FuelKg") / (value("OwnOxygen") != 0 ? 1000 : 840), power = value("PowerKw"), tank = Math.Clamp(fuelM3 / (size.X * size.Y * size.Z), 0.12f, 0.55f);
+        float power = value("PowerKw");
         GroundPartForm kind;
         if (has("PowerKw") && has("ExchangerPercent"))
             kind = GroundPartForm.Turbine;
         else if (has("PowerKw") && has("Source"))
             kind = value("Source") != 0 ? GroundPartForm.Reactor : GroundPartForm.FuelCell;
         else if (has("PowerKw"))
-            kind = GroundPartForm.Piston;
+            kind = electric ? GroundPartForm.Motor : GroundPartForm.Piston;
+        else if (has("ForOthers"))
+            kind = GroundPartForm.FuelTank;
         else if (has("BypassPercent"))
             kind = GroundPartForm.Jet;
         else if (has("ShaftKw"))
@@ -215,7 +218,7 @@ internal sealed record GroundPartShape
         {
             // Cylinders in each of two rows, or cells.
             Kind = kind, Number = kind == GroundPartForm.Piston ? Math.Clamp((int)(power / 90), 2, 8) : kind == GroundPartForm.FuelCell ? Math.Clamp((int)(power / 60), 2, 8) : 1,
-            BodyM = size, Wide = Math.Clamp(value("ExchangerPercent") + value("BypassPercent"), 0, 100) / 100, TankShare = flies || kind == GroundPartForm.Reactor ? 0 : tank, Cased = value("Casing") >= 1.5f,
+            BodyM = size, Wide = Math.Clamp(value("ExchangerPercent") + value("BypassPercent"), 0, 100) / 100, Cased = value("Casing") >= 1.5f,
             Caption = (flies ? "In an aircraft. " : "In a vehicle. ") + $"It is {size.X:0.00} m long, {size.Y:0.00} m wide and {size.Z:0.00} m high.",
         };
     }

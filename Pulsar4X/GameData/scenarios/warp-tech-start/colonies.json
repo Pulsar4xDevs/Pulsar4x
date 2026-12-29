@@ -270,6 +270,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -448,7 +453,6 @@
         "tech-fission-warheads",
         "tech-laser-warheads",
         "tech-triggers",
-        "tech-guidance",
         "tech-reactor-power-density",
         "tech-power-conversion"
       ],
@@ -1835,6 +1839,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -2010,7 +2019,6 @@
         "tech-fission-warheads",
         "tech-laser-warheads",
         "tech-triggers",
-        "tech-guidance",
         "tech-reactor-power-density",
         "tech-power-conversion"
       ],
@@ -2394,6 +2402,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -2571,7 +2584,6 @@
         "tech-fission-warheads",
         "tech-laser-warheads",
         "tech-triggers",
-        "tech-guidance",
         "tech-reactor-power-density",
         "tech-power-conversion"
       ],
@@ -2946,6 +2958,11 @@
         }
       ],
       "StartingItems": [
+        "tech-armour-steel",
+        "tech-heavy-ordnance",
+        "tech-heavy-ordnance",
+        "tech-atmospheric-flight",
+        "tech-guidance",
         "pressure-vessel",
         "precision-assembly",
         "scrap",
@@ -3130,8 +3147,7 @@
         "tech-fragmentation-warheads",
         "tech-fission-warheads",
         "tech-laser-warheads",
-        "tech-triggers",
-        "tech-guidance"
+        "tech-triggers"
       ],
       "ComponentDesigns": [
         "default-design-spaceport",

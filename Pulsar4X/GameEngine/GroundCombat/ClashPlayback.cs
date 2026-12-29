@@ -12,6 +12,10 @@ public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool 
 {
     /// <summary>The id of the transport it sits in, or -1.</summary>
     public int RidesIn { get; init; } = -1;
+    /// <summary>The phase of its contact drill.</summary>
+    public GroupDrill Drill { get; init; }
+    /// <summary>When in the beat that ends with this frame the enemy first found it, 0 to 1, or null when it did not: when its fire gave it away, and else 0, the start.</summary>
+    public double? FoundAt { get; init; }
 }
 
 /// <summary>
@@ -43,6 +47,8 @@ public static class ClashPlayback
         beats = Math.Max(beats, report.Events.Count == 0 ? 0 : report.Events[^1].Beat + 1);
         for (int beat = 0; beat < beats; beat++)
         {
+            for (int i = 0; i < now.Length; i++)
+                now[i] = now[i] with { FoundAt = null };
             foreach (var e in byBeat[beat])
                 switch (e)
                 {
@@ -56,8 +62,11 @@ public static class ClashPlayback
                     case GroupActed x:
                         Change(x.GroupId, g => g with { Action = x.Action });
                         break;
+                    case GroupDrilled x:
+                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Drill = x.Phase };
+                        break;
                     case GroupSpotted x:
-                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Spotted = x.Seen };
+                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Spotted = x.Seen, FoundAt = x.Seen ? Math.Min(now[places[x.GroupId]].FoundAt ?? 1, x.At) : now[places[x.GroupId]].FoundAt };
                         break;
                     case GroupPressed x:
                         Change(x.GroupId, g => g with { Suppression = x.Suppression, Morale = x.Morale, DugIn = x.DugIn, Mood = x.Mood });
@@ -66,6 +75,7 @@ public static class ClashPlayback
                         Change(x.GroupId, g => g with
                         {
                             Members = Sorted(g.Members.Append(new GroupMembers(x.DesignId, x.Before, -1)).Append(new GroupMembers(x.DesignId, x.After, 1))),
+                            Ammo = new[] { (Of: ClashRunner.Fuel, Kg: x.FuelLostKg), (Of: ClashRunner.CargoFuel, Kg: x.CargoFuelLostKg) }.Where(f => f.Kg > 0).Aggregate(g.Ammo, (ammo, f) => Add(ammo, f.Of, -f.Kg)),
                         });
                         break;
                     case GroupFired x:
@@ -83,6 +93,10 @@ public static class ClashPlayback
                     case GroupResupplied x:
                         Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.RoundId, x.Rounds) });
                         Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Supplies, -x.SuppliesKg) });
+                        break;
+                    case GroupRefuelled x:
+                        Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.CargoFuel, -x.FuelKg) });
+                        Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Fuel, x.FuelKg) });
                         break;
                     case GroupWithdrew x:
                         Change(x.GroupId, g => g with { Withdrawn = true });

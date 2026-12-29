@@ -20,6 +20,10 @@ namespace Pulsar4X.Blueprints
         Mobility,
         /// <summary>Can go off and take the vehicle with it.</summary>
         Ammunition,
+        /// <summary>The power pack or the actuators of power armour: it stands still without them, and its pilot is not hurt.</summary>
+        Power,
+        /// <summary>A fuel tank of a vehicle: what was in it runs out (<see cref="Pulsar4X.GroundCombat.GroundCondition.TankOut"/>).</summary>
+        Fuel,
     }
 
     /// <summary>What a selectable ground component is: which bay takes it and what its loss means.</summary>
@@ -30,7 +34,7 @@ namespace Pulsar4X.Blueprints
         /// <summary>Layers over a person's skin (<see cref="GroundLayerBlueprint"/>).</summary>
         WornArmour,
         Engine,
-        /// <summary>Tracks, wheels, axles.</summary>
+        /// <summary>Tracks, wheels, axles, legs.</summary>
         RunningGear,
         Gun,
         Ammunition,
@@ -48,6 +52,21 @@ namespace Pulsar4X.Blueprints
         Lift,
         /// <summary>What an engine pushes a winged aircraft with (<see cref="GroundComponentBlueprint.Propulsion"/>).</summary>
         Propulsion,
+        /// <summary>The frame round a person that makes power armour (<see cref="Pulsar4X.GroundCombat.GroundPowerArmour"/>). This and those that follow, up to <see cref="WeaponMount"/>, are for power armour only.</summary>
+        PoweredFrame,
+        PowerPack,
+        /// <summary>What moves the limbs of the frame: how much it carries, and its pace.</summary>
+        Actuators,
+        /// <summary>Armour on the frame, over areas of the body (<see cref="GroundLayerBlueprint.Area"/>).</summary>
+        PoweredShell,
+        /// <summary>Air, seals and cooling for a closed frame.</summary>
+        LifeSupport,
+        /// <summary>Holds a gun that is too large for the hands.</summary>
+        WeaponMount,
+        /// <summary>Of a vehicle: fuel for its own engine, or for others (<see cref="GroundComponentBlueprint.FuelForOthers"/>).</summary>
+        FuelTank,
+        /// <summary>Of a vehicle: a fuel cell or a reactor that gives an electric motor its power.</summary>
+        PowerSupply,
     }
 
     /// <summary>What a unit goes over the ground on. How fast each is where, <see cref="GroundClashRulesBlueprint.Mobility"/> says.</summary>
@@ -59,7 +78,10 @@ namespace Pulsar4X.Blueprints
         HalfTrack,
         Tracks,
         Legs,
+        /// <summary>On a cushion of air: over water of any depth as over level ground, but not up what is steep nor through thick woods.</summary>
         Hover,
+        /// <summary>A vessel. It goes nowhere but where the water is as deep as its draft (<see cref="Pulsar4X.GroundCombat.GroundFloating"/>).</summary>
+        Boat,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -107,7 +129,7 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
-    /// An area of the body that armour can be worn on alone: the head, the torso, the limbs. Areas should not share any place, and their
+    /// An area of the body that armour can be worn on alone: the head, the chest, the arms. Areas should not share any place, and their
     /// stretches should begin and end at the body's stations, because DamageSim3D armours whole facets.
     /// </summary>
     public class BodyAreaBlueprint
@@ -118,7 +140,7 @@ namespace Pulsar4X.Blueprints
             /// <summary>Height above the feet, metres.</summary>
             public double FromM { get; set; }
             public double ToM { get; set; }
-            /// <summary>Which of its sides: at the height of the chest, the arms are the Broadside and the torso the rest.</summary>
+            /// <summary>Which of its sides: at the height of the chest, the arms are the Broadside and the chest the rest.</summary>
             public List<HullZone> Zones { get; set; } = new();
         }
 
@@ -331,12 +353,18 @@ namespace Pulsar4X.Blueprints
         /// <summary>
         /// Gun only: how far off its shooters are about where a target is that they hardly see, against plain sights
         /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorM"/>). Less than 1 for a scope, and only from a halt.
+        /// Equipment with less than 1 is a gunner's sight: it does the same for all guns of its vehicle (<see cref="Pulsar4X.GroundCombat.GroundGunMounts.IsSight"/>).
         /// </summary>
         public double PlaceErrorShare { get; set; } = 1;
         /// <summary>Kilograms of cargo goods that it takes on top of those that its weight does (<see cref="GroundRaisingRulesBlueprint.GoodsPerKg"/>): for fine work that weighs little.</summary>
         public Dictionary<string, double> ExtraGoods { get; set; } = new();
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
+        /// <summary>
+        /// Gun only: how much its fire gives its shooters away, against the same gun without a suppressor: of the chance that those who are fired at spot them
+        /// (<see cref="GroundFireRevealRulesBlueprint"/>), and of what <see cref="GroundClashRulesBlueprint.FiringSpotShare"/> adds.
+        /// </summary>
+        public double FireSeenShare { get; set; } = 1;
         /// <summary>
         /// Gun only: for guided missiles, the ways they can be flown at a target. In each beat the crew takes the one worth most against it. Empty
         /// for everything that flies straight.
@@ -349,15 +377,24 @@ namespace Pulsar4X.Blueprints
         public List<string> StandardLoad { get; set; } = new();
         /// <summary>Ammunition only: how many of its <see cref="Round"/>. One that has none is a crate of supplies, with a supply point for each kilogram of its mass.</summary>
         public int Rounds { get; set; }
-        /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
+        /// <summary>
+        /// Fuel tank: what it holds. The engine of an aircraft: the fuel that goes with it. The engine of a ground vehicle has none, unless it is from before tanks were parts of their own.
+        /// What an engine or a fuel cell burns across country, of plain fuel for one that takes it from a <see cref="GroundComponentKind.FuelTank"/>.
+        /// </summary>
         public double FuelKg { get; set; }
         public double FuelKgPerKm { get; set; }
+        /// <summary>Fuel tank only: how much of what is in it an engine burns, against plain fuel: far more when oxygen shares the tank.</summary>
+        public double FuelBurnShare { get; set; } = 1;
+        /// <summary>Fuel tank only: there is oxygen in it, so that an engine that has only such tanks needs none from the air.</summary>
+        public bool OwnOxygen { get; set; }
+        /// <summary>Fuel tank only: what is in it is for other vehicles.</summary>
+        public bool FuelForOthers { get; set; }
         /// <summary>
         /// Engine only: the weight of a vehicle, itself included, that it drives at full speed. A heavier one is slower by as much
         /// (<see cref="Pulsar4X.GroundCombat.ClashRunner.SpeedOf"/>). 0: whatever it weighs.
         /// </summary>
         public double HaulsKg { get; set; }
-        /// <summary>Engine only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
+        /// <summary>Engine and fuel cell only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
         public double NeedsOxygenKPa { get; set; }
         /// <summary>Lift only: how it holds its aircraft up. A design with such a part is an aircraft (<see cref="Pulsar4X.GroundCombat.GroundFlight"/>).</summary>
         public GroundLiftKind Lift { get; set; }
@@ -369,9 +406,16 @@ namespace Pulsar4X.Blueprints
         public double AirSpeedMs { get; set; }
         /// <summary>Propulsion only: how it turns the power of the engines into thrust (<see cref="Pulsar4X.GroundCombat.GroundPropulsion"/>). It is on the outside of the hull, and takes no room in it.</summary>
         public GroundPropulsionKind Propulsion { get; set; }
-        /// <summary>Propeller only: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little.</summary>
+        /// <summary>
+        /// Drive of a vessel, hover skirt and swim drive: how fast it goes on water in a fight, against wheels and tracks at full speed on good ground. 0: it is
+        /// of no use on water.
+        /// </summary>
+        public double WaterPace { get; set; }
+        /// <summary>Swim drive only: the weight that its floats hold up, on top of what the hull does.</summary>
+        public double FloatsKg { get; set; }
+        /// <summary>Propeller: the power that it makes full use of. An engine with more loses some of it, and one with less gains a little. Drive of a vessel: the most power that it can take.</summary>
         public double ShaftKw { get; set; }
-        /// <summary>Jet exhaust only: the thrust, the speed and the fuel burnt, against those of a plain one.</summary>
+        /// <summary>Jet exhaust: the thrust, the speed and the fuel burnt, against those of a plain one. A thrust fan has only the speed.</summary>
         public double ThrustShare { get; set; } = 1;
         public double SpeedShare { get; set; } = 1;
         public double FuelShare { get; set; } = 1;
@@ -418,7 +462,7 @@ namespace Pulsar4X.Blueprints
         public bool Outside { get; set; }
         /// <summary>Its unit is a forward observer: what it sees, guns in the rear and ships in orbit hit far better.</summary>
         public bool Observer { get; set; }
-        /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
+        /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, spare parts, food or water. Fuel is not among them: tankers bring that.</summary>
         public double SupplyPoints { get; set; }
         /// <summary>
         /// Equipment only: it makes its unit a medic, who can look after so many people. In a clash some of those who would die stay alive, but
@@ -433,10 +477,17 @@ namespace Pulsar4X.Blueprints
         public GroundChargeBlueprint? Charge { get; set; }
         /// <summary>Cargo only: soldiers it has room for besides the crew. A group on foot rides in a group of vehicles with seats for all of it (<see cref="Pulsar4X.GroundCombat.GroundTransports"/>).</summary>
         public int Seats { get; set; }
+        /// <summary>
+        /// Cargo of a vessel or a hovercraft only: the weight of vehicles and guns that it takes across water (<see cref="Pulsar4X.GroundCombat.SeaTransports"/>).
+        /// It has to float, and lies in the water, with all of that aboard.
+        /// </summary>
+        public double DeckKg { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon with its ammunition, or an engine, that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for a weapon with its ammunition, or an engine.</summary>
         public bool Deleted { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Obsolete"/>, for the same.</summary>
+        public bool Obsolete { get; set; }
         /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else. A stock weapon or engine of
         /// the mod data may name one too, with the values that come nearest to it: its own figures count, and the values are what the designer starts from.</summary>
         public string Template { get; set; } = "";
@@ -456,10 +507,35 @@ namespace Pulsar4X.Blueprints
         public double WheelM { get; set; }
         /// <summary>How wide the tyres of an axle are. A track or a single wheel is as wide as its <see cref="SizeM"/> says.</summary>
         public double WheelWideM { get; set; }
-        /// <summary>Rotors and propellers: the length of a blade.</summary>
+        /// <summary>Rotors and propellers: the length of a blade. Fan pods: that of a blade in the duct. Flapping wings: the span of one from its root.</summary>
         public double BladeM { get; set; }
-        /// <summary>Rotors and propellers: how many blades it has. 0: not said.</summary>
+        /// <summary>Rotors, propellers and fan pods: how many blades it has. 0: not said.</summary>
         public int Blades { get; set; }
+        /// <summary>Walker legs only: how many are on this side of the hull, and how high they hold its belly over the ground.</summary>
+        public int Legs { get; set; }
+        public double LegM { get; set; }
+        /// <summary>Walker legs: the weight that those of both sides carry, the vehicle with it. Actuators: the same for power armour, without its pilot. Weapon mount: that of its gun.</summary>
+        public double CarriesKg { get; set; }
+        /// <summary>Power pack and power supply only: the power that it gives.</summary>
+        public double PowerKw { get; set; }
+        /// <summary>A part of power armour, and an electric motor: the power that it needs.</summary>
+        public double NeedsKw { get; set; }
+        /// <summary>Powered frame only: the room between the pilot and the shell.</summary>
+        public double StandoffM { get; set; }
+        /// <summary>Powered frame only: with a shell all round it can keep air in. False: an open exoskeleton.</summary>
+        public bool Closed { get; set; }
+        /// <summary>Powered frame only: the seats of soldiers that one of its unit takes in a transport or aboard a vessel.</summary>
+        public int SeatsTaken { get; set; }
+        /// <summary>Running gear only: what it makes of the pull of the engines, against wheels and tracks. Legs lift a part of their load with each step.</summary>
+        public double PullShare { get; set; } = 1;
+        /// <summary>Running gear: the full speed of its vehicle in a fight, against that of wheels and tracks. Actuators: the pace in a fight and on the march, against that of soldiers on foot.</summary>
+        public double PaceShare { get; set; } = 1;
+        /// <summary>
+        /// The faction needs this tech, at <see cref="NeedsTechLevel"/> or higher, to have it on a new design (<see cref="Pulsar4X.GroundCombat.GroundTech"/>). Empty: everybody can.
+        /// What its <see cref="Template"/> and <see cref="Fitting"/> need comes on top, so a stock gun is locked by its calibre and not marked here.
+        /// </summary>
+        public string NeedsTech { get; set; } = "";
+        public int NeedsTechLevel { get; set; } = 1;
         /// <summary>Worn armour only: multiplies the thickness of all its <see cref="Layers"/>.</summary>
         public double LayerShare { get; set; } = 1;
         /// <summary>Crew only: the aimed fire of their vehicle's guns, against that of an ordinary crew.</summary>
@@ -504,7 +580,7 @@ namespace Pulsar4X.Blueprints
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
         /// <summary>
-        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>; what is not here is as it comes
+        /// How its components are adjusted for it, by component id and then by <see cref="GroundKitPropertyBlueprint.Id"/>, or by <see cref="Pulsar4X.Api.GroundDesignSpec.OwnKey"/> for one of several; what is not here is as it comes
         /// (<see cref="Pulsar4X.GroundCombat.GroundFittings"/>). Null for a design from before there was this, whose components are read one by one as they
         /// are listed: two tracks were a left and a right one then, and are one pair with more road wheels now.
         /// </summary>
@@ -518,11 +594,20 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>Its faction deleted it: no list offers it any more. It stays here, because armies, groups, battles and old reports name it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>Its faction has marked it obsolete: lists can hide it, and no more of the group that was saved with it is raised. It can be taken back into use. Of this game only: the profile library does not know it.</summary>
+        public bool Obsolete { get; set; }
         /// <summary>
         /// A vehicle's hull, wrapped round its parts. The game data give only its <see cref="GroundCustomHullBlueprint.Spec"/>. Null for a
         /// soldier, and for a vehicle of an old game that has a Hull among its <see cref="Components"/>.
         /// </summary>
         public GroundCustomHullBlueprint? CustomHull { get; set; }
+        /// <summary>
+        /// What is wrong with it since its faction changed a weapon that it has (<see cref="Pulsar4X.GroundCombat.GroundDesigner.WithChangedPart"/>): none of it is
+        /// raised until it is saved anew. Null when all is well.
+        /// </summary>
+        public string? Unfit { get; set; }
+
+        internal GroundDesignBlueprint Copy() => (GroundDesignBlueprint)MemberwiseClone();
     }
 
     /// <summary>
@@ -541,6 +626,8 @@ namespace Pulsar4X.Blueprints
         public double[] MiddleM { get; set; } = { 0, 0, 0 };
         /// <summary>What of its weight is the plates; the rest is the frame that carries them.</summary>
         public double PlatesKg { get; set; }
+        /// <summary>The bearing, ring and drive of its gun mount. 0 for one without, and for hulls from before there were mounts.</summary>
+        public double MountKg { get; set; }
         /// <summary>The surface of all its plates, and the room inside them.</summary>
         public double SurfaceM2 { get; set; }
         public double InsideM3 { get; set; }
@@ -551,6 +638,8 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>Particle materials (PartMat ids) that the armour can be made of. An array, since a list would be added to by the data and not replaced.</summary>
         public string[] Materials { get; set; } = { "armour-steel", "hard-steel", "steel" };
+        /// <summary>By material, the tech that a faction needs for a hull of it, at any level. One that is not here is open to everybody.</summary>
+        public Dictionary<string, string> MaterialTechs { get; set; } = new();
         public double LeastPlateMm { get; set; } = 1;
         public double MostPlateMm { get; set; } = 400;
         public double MostSlopeDeg { get; set; } = 65;
@@ -560,6 +649,13 @@ namespace Pulsar4X.Blueprints
         /// <summary>The frame, floors, hatches and fittings, for each square metre of the hull's surface. These make a tank weigh about what tanks do.</summary>
         public double FrameKgPerM2 { get; set; } = 35;
         public double AircraftFrameKgPerM2 { get; set; } = 15;
+        /// <summary>A gun mount that turns no further than this, to both sides together, is built into the hull. A wider one is a turret.</summary>
+        public double CasemateArcDeg { get; set; } = 30;
+        /// <summary>The narrowest arc that a mount can have.</summary>
+        public double LeastArcDeg { get; set; } = 10;
+        /// <summary>What a mount weighs for each kilogram of its guns, and what a ring and a drive that turn it all round weigh besides. A narrower arc has its share of those.</summary>
+        public double MountKgPerGunKg { get; set; } = 0.1;
+        public double RingKgPerGunKg { get; set; } = 0.35;
         /// <summary>
         /// What a kilowatt moves at full speed, for an engine whose data set no limit. A hull can be made
         /// as heavy as its designer likes, so here it has one. The engine templates of the kit designer have the same.
@@ -595,6 +691,8 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for the group that was saved with a design and went with it.</summary>
         public bool Deleted { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.Obsolete"/>: no more of it is raised, but as part of a formation that has it.</summary>
+        public bool Obsolete { get; set; }
     }
 
     /// <summary>The numbers of a clash (<see cref="Pulsar4X.GroundCombat.ClashRunner"/>). Changing one does not make new duel tables.</summary>
@@ -603,6 +701,8 @@ namespace Pulsar4X.Blueprints
         // ----- time and ending -----
         public int Beats { get; set; }
         public double BeatMinutes { get; set; }
+        /// <summary>When a beat is fought in shorter steps. Data from before there were any: never.</summary>
+        public GroundStepRulesBlueprint Steps { get; set; } = new();
         /// <summary>An attacker has the objective with a group within this distance of it that can fight, and no defender there who can.</summary>
         public double ObjectiveRadiusM { get; set; }
         /// <summary>No more groups of a side are on the map at once; the rest wait as reserves and enter when there is room, the steadiest first.</summary>
@@ -677,6 +777,12 @@ namespace Pulsar4X.Blueprints
         public double VehicleSpeedMs { get; set; }
         /// <summary>A vehicle without an engine, pushed by its crew.</summary>
         public double PushedSpeedMs { get; set; }
+        /// <summary>How much faster vehicles go when they do not advance on the enemy. Data from before there was this: no faster.</summary>
+        public GroundHasteRulesBlueprint Haste { get; set; } = new();
+        /// <summary>How groups on land cross the ground in dashes. Null, as in data from before there was this: all of them move all the time, at the speeds above.</summary>
+        public GroundDashRulesBlueprint? Dash { get; set; }
+        /// <summary>What groups do on contact, and how much the threat counts for their advance. Null, as in data from before there was this: they go on as ordered, every other beat near an enemy.</summary>
+        public GroundDrillRulesBlueprint? Drill { get; set; }
         /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
@@ -722,6 +828,8 @@ namespace Pulsar4X.Blueprints
         public double StillSpotShare { get; set; }
         /// <summary>For a group that fired in the beat before.</summary>
         public double FiringSpotShare { get; set; }
+        /// <summary>The chance that those who are fired at spot the shooters by that. Null, as in data from before there was this: none, only <see cref="FiringSpotShare"/> at the next look.</summary>
+        public GroundFireRevealRulesBlueprint? FireReveal { get; set; }
         /// <summary>How much of a standing person can be hit while they cross open ground, in rushes.</summary>
         public double MovingPersonExposure { get; set; }
         /// <summary>And while they stay in one place, lying or kneeling.</summary>
@@ -730,9 +838,12 @@ namespace Pulsar4X.Blueprints
         public double PinnedPersonExposure { get; set; }
         /// <summary>
         /// How far wrong shooters are (one sigma) about where in the smoke and grass each person of a group is. It adds to the gun's own
-        /// spread, so that even the best gun seldom picks off single people.
+        /// spread, so that even the best gun seldom picks off single people far away. This is at <see cref="PersonPlaceErrorFullAtM"/> and beyond.
         /// </summary>
         public double PersonPlaceErrorM { get; set; }
+        /// <summary>Nearer than this the error shrinks evenly with the distance, down to <see cref="PersonPlaceErrorLeastM"/>. 0: it is the same at any distance, as in data from before.</summary>
+        public double PersonPlaceErrorFullAtM { get; set; }
+        public double PersonPlaceErrorLeastM { get; set; }
         public double VehiclePlaceErrorM { get; set; }
         /// <summary>Fire of a group that moved this beat.</summary>
         public double MovingFireShare { get; set; }
@@ -779,11 +890,170 @@ namespace Pulsar4X.Blueprints
         public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
         /// <summary>Soldiers who ride in vehicles.</summary>
         public GroundTransportRulesBlueprint Transport { get; set; } = new();
+        /// <summary>An army that is landed from the sea against an enemy on the shore.</summary>
+        public GroundLandingRulesBlueprint Landing { get; set; } = new();
         /// <summary>What medics and mechanics do while a clash lasts, and medics in a fight inside.</summary>
         public GroundCareRulesBlueprint Care { get; set; } = new();
 
+        /// <summary>The share of its speed that anything keeps in a ford. A save from before there were any gets this number.</summary>
+        public double FordSpeed { get; set; } = 0.4;
+        /// <summary>A hovercraft gets up no slope that rises more metres for each one ahead, and through no more cover than this.</summary>
+        public double HoverMostClimb { get; set; } = 0.2;
+        public double HoverMostCover { get; set; } = 0.5;
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How aimed fire gives away who fires: the chance that a group spots another that fires at it for a whole beat at its full rate. It grows with the calibre and falls
+    /// with the distance. Less fire is a smaller chance, by the rounds and not by the number of volleys, so that it does not matter in how many steps a beat is fought.
+    /// </summary>
+    public class GroundFireRevealRulesBlueprint
+    {
+        /// <summary>For a gun of this calibre, <see cref="Chance"/> is the chance from close by, and at <see cref="FallsOffM"/> some 37 % of that is left (e to the minus one).</summary>
+        public double ReferenceMm { get; set; } = 20;
+        public double Chance { get; set; }
+        /// <summary>The chance from close by grows with the calibre to this power, up to <see cref="MostChance"/>.</summary>
+        public double ChancePower { get; set; }
+        public double MostChance { get; set; } = 1;
+        public double FallsOffM { get; set; }
+        /// <summary>The distance at which it falls off grows with the calibre to this power.</summary>
+        public double FallsOffPower { get; set; }
+        /// <summary>A laser, without flash or bang, gives itself away like a gun of this calibre when its pulse has <see cref="LaserKJ"/>. As with shells the calibre goes by the cube root of the energy.</summary>
+        public double LaserMm { get; set; }
+        public double LaserKJ { get; set; } = 100;
+    }
+
+    /// <summary>
+    /// The steps that a beat is fought in while the two sides are in contact: groups decide, move, spot and fire in each. The rules stay per beat, whatever the number,
+    /// and so do reports and their playback.
+    /// </summary>
+    public class GroundStepRulesBlueprint
+    {
+        /// <summary>1: a beat is always fought in one.</summary>
+        public int PerBeat { get; set; } = 1;
+        /// <summary>There is contact with a spotted enemy this near to a group, and after any shot from or at somebody on the ground.</summary>
+        public double WithinM { get; set; }
+        /// <summary>It lasts so many beats longer than that.</summary>
+        public int HoldBeats { get; set; }
+        /// <summary>
+        /// What the suppression by fire on the ground counts in a step, against a whole beat. In that a group that fire stops goes on to where it was going first; in a step it stops
+        /// at once, so with 1 the same fire would stop far more attacks.
+        /// </summary>
+        public double SuppressionShare { get; set; } = 1;
+    }
+
+    /// <summary>
+    /// How many times <see cref="GroundClashRulesBlueprint.VehicleSpeedMs"/> vehicles with an engine do on land when they are not advancing on the enemy. Soldiers, guns
+    /// that are pushed, and whatever is on water keep their speed.
+    /// </summary>
+    public class GroundHasteRulesBlueprint
+    {
+        /// <summary>Withdrawing and running away.</summary>
+        public double WithdrawPace { get; set; } = 1;
+        /// <summary>Going round the flank, and artillery that changes its place, while no enemy has spotted them.</summary>
+        public double FlankPace { get; set; } = 1;
+        /// <summary>Trucks that follow the line or fall back, and vehicles on the way to them and back.</summary>
+        public double SupplyPace { get; set; } = 1;
+        /// <summary>
+        /// So near to an enemy it knows of or sees, a group goes on at the slow pace for the rest of the beat. For one that withdraws or is after supplies only enemies ahead of it count.
+        /// </summary>
+        public double WaryWithinM { get; set; }
+        /// <summary>What the power of the engine makes of these speeds.</summary>
+        public GroundPowerPaceBlueprint Power { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Fire and movement in a group on land: part of it goes in short dashes with pauses between, while the rest stay and cover. On average it gets on by the speed of a dash,
+    /// times the share of its members that move, times the share of their time in which they run. Guns that are pushed and whatever is on water move as they did, and so does whoever is in a group with them.
+    /// </summary>
+    public class GroundDashRulesBlueprint
+    {
+        /// <summary>The speed in a dash on good ground: of a person, and of a vehicle with <see cref="GroundPowerPaceBlueprint.Usual"/> power and usual running gear.</summary>
+        public double PersonMs { get; set; }
+        public double VehicleMs { get; set; }
+        public GroundPowerPaceBlueprint Power { get; set; } = new();
+        /// <summary>When no contact is to be expected, and for all who withdraw, run away, march round a flank unseen or drive for supplies.</summary>
+        public GroundDashShareBlueprint Unlikely { get; set; } = new();
+        /// <summary>With a known enemy within <see cref="PossibleWithinM"/>, when it is spotted itself, and for an attacker so near to the objective.</summary>
+        public GroundDashShareBlueprint Possible { get; set; } = new();
+        /// <summary>When it was shot at within the last beat.</summary>
+        public GroundDashShareBlueprint UnderFire { get; set; } = new();
+        public double PossibleWithinM { get; set; }
+        /// <summary>The fire of those whose turn it is to move, on that of the others. They aim as on the move.</summary>
+        public double MovingFireShare { get; set; }
+        /// <summary>How much of a standing person can be hit in a dash, and while they cover the others or rest between two dashes.</summary>
+        public double DashingPersonExposure { get; set; } = 1;
+        public double CoveringPersonExposure { get; set; } = 1;
+        /// <summary>How far wrong shooters are about where one in a dash will be, as a share of the way it goes while the round flies. Nothing for lasers and guided missiles.</summary>
+        public double LeadErrorShare { get; set; }
+    }
+
+    /// <summary>
+    /// The contact drill of a fighting group on land: it wins the firefight, then assaults or breaks off, and reorganises when that is over. Each group goes by its own situation.
+    /// Defenders and those who pin the enemy from the front fire as the others do, but neither assault nor break off.
+    /// </summary>
+    public class GroundDrillRulesBlueprint
+    {
+        /// <summary>On contact it halts for so long, if it is not a defender, and fires so many times its usual rounds.</summary>
+        public double FirefightMinutes { get; set; }
+        public double FirefightFireShare { get; set; } = 1;
+        /// <summary>After so long an attacker who is neither suppressed nor losing goes on in any case.</summary>
+        public double MostFirefightMinutes { get; set; }
+        /// <summary>
+        /// The odds are what it can do to the enemy it can hurt most, over what all who can fire at it do to it, each of them sharing its fire out among all it sees. From these on it assaults.
+        /// </summary>
+        public double AssaultOdds { get; set; }
+        /// <summary>The same when the enemy it fires at is suppressed.</summary>
+        public double SuppressedEnemyOdds { get; set; }
+        /// <summary>
+        /// It is losing with odds as bad as this, when it is also shaken, has lost this share of those who were fit at the contact, or is still suppressed after <see cref="MostFirefightMinutes"/>.
+        /// </summary>
+        public double LosingOdds { get; set; }
+        public double LosingLossShare { get; set; } = 1;
+        /// <summary>So long it stays in an assault before fire that suppresses it makes it take up the firefight again.</summary>
+        public double LeastAssaultMinutes { get; set; }
+        /// <summary>How far it goes back when it breaks off, and how often it does so in a clash before it gives up the fight instead.</summary>
+        public double BreakOffM { get; set; }
+        public int MostBreakOffs { get; set; }
+        /// <summary>Contact is over when it has fired at nobody for so long, and nobody at it.</summary>
+        public double ContactLostMinutes { get; set; }
+        /// <summary>It then sorts itself out for so long, with so much of its fire and of its pace. Fire at it cuts that short.</summary>
+        public double ReorganiseMinutes { get; set; }
+        public double ReorganiseFireShare { get; set; } = 1;
+        public double ReorganisePace { get; set; } = 1;
+        /// <summary>
+        /// On the average speed of <see cref="GroundClashRulesBlueprint.Dash"/>, by shorter or longer pauses: when no contact is to be expected, when the enemy it fires at is suppressed or
+        /// runs, and under fire otherwise. Not for those who withdraw or hurry.
+        /// </summary>
+        public double UnlikelyPace { get; set; } = 1;
+        public double SuppressedEnemyPace { get; set; } = 1;
+        public double UnderFirePace { get; set; } = 1;
+    }
+
+    /// <summary>How a group moves in one kind of situation.</summary>
+    public class GroundDashShareBlueprint
+    {
+        /// <summary>The members whose turn it is to move, on all. One that is alone moves in that share of the steps of a beat instead.</summary>
+        public double Share { get; set; } = 1;
+        /// <summary>The share of that turn in which they run, soldiers and vehicles; the rest is pauses.</summary>
+        public double PersonRuns { get; set; } = 1;
+        public double VehicleRuns { get; set; } = 1;
+    }
+
+    /// <summary>
+    /// What the power of a vehicle for its weight makes of a speed (<see cref="Pulsar4X.GroundCombat.GroundGoing.PowerShare"/>). Power is counted against what full speed in an advance takes,
+    /// about 10 kW a tonne: with half of that a vehicle has half the speed, and what it has beyond that counts for less and less.
+    /// </summary>
+    public class GroundPowerPaceBlueprint
+    {
+        /// <summary>The power at which the speed is just what the rules say.</summary>
+        public double Usual { get; set; } = 1;
+        /// <summary>Beyond 1, the speed grows with the power to this power. 0: not at all.</summary>
+        public double Returns { get; set; }
+        /// <summary>The most that power makes of a speed, against that of a vehicle with a power of 1.</summary>
+        public double Most { get; set; } = 1;
     }
 
     /// <summary>How fast one kind of mobility is over the ground, on 1 for its full speed.</summary>
@@ -796,7 +1066,7 @@ namespace Pulsar4X.Blueprints
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>In woods, scrub, rocks or ruins, unless the ground there is slower still.</summary>
         public double WoodsSpeed { get; set; } = 1;
-        /// <summary>On a road. For later: no battlefield has roads yet.</summary>
+        /// <summary>On a road or a bridge, unless the ground beside it is faster.</summary>
         public double RoadSpeed { get; set; } = 1;
         /// <summary>The ground pressure, under the wheels, that is usual for it (<see cref="GroundClashRulesBlueprint.SoftGround"/>). 0: pressure is nothing to it.</summary>
         public double PressureKPa { get; set; }
@@ -977,6 +1247,22 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
+    /// How an army fares that goes ashore from the vessels of a flotilla under fire. The values here are those of the game data, for saves and data from
+    /// before there were any.
+    /// </summary>
+    public class GroundLandingRulesBlueprint
+    {
+        /// <summary>Beats that landing craft lie at the beach for each group they put ashore, one after the other.</summary>
+        public int UnloadBeatsPerGroup { get; set; } = 2;
+        /// <summary>What craft with troops aboard show to those who fire at them, against others. 1: no more than any vessel of their size. More for slower and clumsier craft, less for those that come in under smoke or by night.</summary>
+        public double CraftExposure { get; set; } = 1;
+        /// <summary>The chance for each soldier and vehicle aboard a craft that goes down to be lost with it. 1: all, as when a flotilla loses vessels at sea.</summary>
+        public double SunkLossChance { get; set; } = 1;
+        /// <summary>The chance for each soldier aboard a craft that is hit and damaged, but stays afloat, to be wounded.</summary>
+        public double DamagedHurtChance { get; set; } = 0.1;
+    }
+
+    /// <summary>
     /// How groups without guns keep out of the fire, and how those who are short of ammunition come back to them. The values here are those of the game
     /// data, for saves from before there were any.
     /// </summary>
@@ -1027,6 +1313,11 @@ namespace Pulsar4X.Blueprints
         public double StartLineM { get; set; }
         /// <summary>How far in front of the objective a defender does.</summary>
         public double PostedM { get; set; }
+        /// <summary>
+        /// No group is deployed nearer than this to one of the enemy, whichever ways the armies come from (<see cref="Pulsar4X.GroundCombat.GroundBattle.Join"/>).
+        /// Data and saves from before there was this get this number.
+        /// </summary>
+        public double LeastDeploymentGapM { get; set; } = 1000;
         public double GroupSpacingM { get; set; }
         /// <summary>An army with orders to attack does so on days when its strength is at least this share of the enemy's.</summary>
         public double AttackAtStrength { get; set; }
@@ -1035,6 +1326,12 @@ namespace Pulsar4X.Blueprints
         /// still broken count as 0.
         /// </summary>
         public double GivesUpBelowMorale { get; set; }
+
+        // ----- a landing from the sea: whoever holds the shore. Data from before there were any landings under fire get these numbers -----
+        /// <summary>How far behind the beach the defenders have their positions.</summary>
+        public double ShorePostM { get; set; } = 60;
+        /// <summary>The level that defenders who were at the shore before the landing are dug in there: at least, and after <see cref="HoursToDigIn"/>.</summary>
+        public double[] ShoreDugIn { get; set; } = { 1, 2 };
 
         // ----- the night -----
         /// <summary>Groups in contact that are not dug in pull back by this much.</summary>
@@ -1082,6 +1379,10 @@ namespace Pulsar4X.Blueprints
         public double TruckKmPerDay { get; set; }
         /// <summary>Share of its fuel that a vehicle burns in a day at the front, on top of what it drives in a clash.</summary>
         public double FuelShareADay { get; set; }
+        /// <summary>
+        /// A vehicle whose own tanks take it further than this has the rest for others, like a tanker (<see cref="Pulsar4X.GroundCombat.GroundPropulsion.FuelOf"/>). 0: it keeps all of it.
+        /// </summary>
+        public double OwnFuelKm { get; set; } = 500;
 
         // ----- what stays on the map -----
         /// <summary>Cover that a wreck and a crater add to their cell, and the most they can bring it to.</summary>
@@ -1097,6 +1398,17 @@ namespace Pulsar4X.Blueprints
         /// holds the whole army to the pace on foot. 0: there is no such march.
         /// </summary>
         public double MountedMarchKmPerDay { get; set; }
+        /// <summary>What power for its weight makes of that for each vehicle on land; the slowest sets the pace. Null, as in data from before there was this: nothing.</summary>
+        public GroundPowerPaceBlueprint? MarchPower { get; set; }
+        /// <summary>What a vehicle burns for a km on the map, against a km across country in a fight. 0: marches take no fuel.</summary>
+        public double MarchFuelShare { get; set; } = 1;
+        /// <summary>An army so near to a colony of its faction eats from its stock, and is filled up with fuel and supplies there.</summary>
+        public double ColonyReachKm { get; set; } = 25;
+        /// <summary>How long an army without food lives on what everybody carries.</summary>
+        public double RationDays { get; set; } = 3;
+        /// <summary>The morale that each day without food takes after that, and the floor that hunger alone brings nobody below.</summary>
+        public double HungerMoralePerDay { get; set; } = 10;
+        public double HungerMoraleFloor { get; set; } = 25;
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>
@@ -1107,8 +1419,40 @@ namespace Pulsar4X.Blueprints
         public double HoursToDigIn { get; set; }
         /// <summary>An army that has left a battle meets nobody for this long.</summary>
         public double HoursToBreakAway { get; set; }
+
+        // ----- across the sea: how long an army takes to go aboard a flotilla, and as long again to go ashore -----
+        /// <summary>Hours for even the smallest army: to beach the vessels, put down the ramps and sort everybody out.</summary>
+        public double BoardingBaseHours { get; set; }
+        /// <summary>Soldiers who go up or down the ramps of one vessel in an hour, on top of that. 0: they take no time.</summary>
+        public double BoardingSoldiersPerVesselHour { get; set; }
+        /// <summary>And tonnes of vehicles and guns, one after the other with the soldiers. 0: they take no time.</summary>
+        public double BoardingTonnesPerVesselHour { get; set; }
+        /// <summary>It never takes longer than this. 0, as in data from before there was this: no time at all.</summary>
+        public double MostBoardingHours { get; set; }
         /// <summary>A battle that is over is kept this long for its log.</summary>
         public double DaysLogIsKept { get; set; }
+
+        /// <summary>What the crew of a vehicle can do at once. A save from before there was this gets the numbers of the class.</summary>
+        public GroundCrewRulesBlueprint Crew { get; set; } = new();
+    }
+
+    /// <summary>What a vehicle or a gun with too small a crew cannot do, or does worse (<see cref="Pulsar4X.GroundCombat.GroundCrewWork"/>). Soldiers and aircraft do not go by it.</summary>
+    public class GroundCrewRulesBlueprint
+    {
+        /// <summary>While it moves, one person who drives alone spots only in this arc ahead, half of it to each side, in degrees.</summary>
+        public double LoneMovingArcDeg { get; set; } = 100;
+        /// <summary>The same for a crew without a commander. With one they see all round.</summary>
+        public double MovingArcDeg { get; set; } = 200;
+        /// <summary>How far a crew with a commander spots, against the same without.</summary>
+        public double CommanderSightShare { get; set; } = 1.15;
+        /// <summary>What is left without a commander of all that the optics of a vehicle add to plain eyes, since nobody has the time to look through them. 1: all of it, as in data from before.</summary>
+        public double OpticsShareWithoutCommander { get; set; } = 1;
+        /// <summary>A gun that is loaded by hand fires at its full rate without a loader up to this calibre, in millimetres.</summary>
+        public double LightGunMm { get; set; } = 40;
+        /// <summary>And at <see cref="BigGunFireShare"/> of it at this one. Between the two, and past them, it falls evenly, but never under <see cref="LeastFireShare"/>.</summary>
+        public double BigGunMm { get; set; } = 105;
+        public double BigGunFireShare { get; set; } = 0.6;
+        public double LeastFireShare { get; set; } = 0.3;
     }
 
     /// <summary>What it takes to raise an army at a colony, and the size of the groups a player can design.</summary>
@@ -1437,13 +1781,16 @@ namespace Pulsar4X.Blueprints
         public double PodMoraleCost { get; set; }
     }
 
-    /// <summary>How a battlefield is laid out over the ground at its site.</summary>
+    /// <summary>
+    /// How a battlefield is laid out over the ground at its site. A saved game has its own copy of these numbers; one from before there were
+    /// hills, water and roads gets the values that stand here for them.
+    /// </summary>
     public class BattleTerrainRulesBlueprint
     {
         public double LengthM { get; set; }
         public double WidthM { get; set; }
         public double CellM { get; set; }
-        /// <summary>Least and most, from the battle's seed.</summary>
+        /// <summary>How high the hill of the objective is: least and most, from the seed of the place.</summary>
         public double[] RidgeHeightM { get; set; } = { 0, 0 };
         /// <summary>From the crest to the steepest part of the slope.</summary>
         public double[] RidgeHalfWidthM { get; set; } = { 0, 0 };
@@ -1458,8 +1805,32 @@ namespace Pulsar4X.Blueprints
         /// <summary>Cover of at least this share also blocks the view over it, up to this height.</summary>
         public double BlockingCoverShare { get; set; }
         public double CoverHeightM { get; set; }
-        /// <summary>No cover on this much ground in front of the ridge and behind it, along the map.</summary>
+        /// <summary>Woods and rocks get thinner within this of the objective.</summary>
         public double OpenGroundM { get; set; }
+        /// <summary>From the valleys to the hilltops: on an old, large world and on a small or restless one.</summary>
+        public double[] HillM { get; set; } = { 35, 95 };
+        /// <summary>From the middle of a river to its bank.</summary>
+        public double[] RiverHalfWidthM { get; set; } = { 45, 75 };
+        /// <summary>How deep the water is in a ford, least and most. Then of a river: by its banks, and the most that the middle of one can have.</summary>
+        public double[] FordDepthM { get; set; } = { 0.4, 0.9 };
+        public double[] RiverDepthM { get; set; } = { 2, 5 };
+        /// <summary>Of a lake or the sea: by the shore and at the most, and how far the bed falls for each metre from the shore.</summary>
+        public double[] LakeDepthM { get; set; } = { 3, 18 };
+        public double LakeBedSlope { get; set; } = 0.06;
+        /// <summary>Where an army lands from the sea: how far the shore is from the objective, and how wide the beach is.</summary>
+        public double CoastFromObjectiveM { get; set; } = 700;
+        public double BeachWidthM { get; set; } = 200;
+        /// <summary>The most cover there is on the beach.</summary>
+        public double BeachCover { get; set; }
+        /// <summary>The least and the most cover that dunes and scrub give in a strip of this depth behind it, where the defenders are.</summary>
+        public double[] ShoreCover { get; set; } = { 0.25, 0.45 };
+        public double ShoreCoverDepthM { get; set; } = 250;
+        /// <summary>The share of green sites with a river or a lake, on a world nearly without water and on one that is all sea. Dry sites have a third of it.</summary>
+        public double[] WaterChance { get; set; } = { 0.4, 0.85 };
+        /// <summary>The share of volcanic sites with a stream or a lake of lava.</summary>
+        public double LavaChance { get; set; } = 0.75;
+        /// <summary>The share of battlefields where a second road meets the first at the objective. On half of these it goes on beyond it.</summary>
+        public double CrossroadsChance { get; set; } = 0.7;
     }
 
     /// <summary>Ground combat's tunable numbers. The game has no built-in values for them.</summary>

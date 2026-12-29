@@ -30,6 +30,8 @@ internal sealed class GroundFormationBuilder
     volatile bool _deleted;
     /// <summary>Goes up when something else is put on the table, so that what an order for the last one came to is not taken for it.</summary>
     volatile int _table;
+    bool _hideObsolete = true;
+    readonly GroundDesignButtons _buttons = new(GroundDesignKind.Group);
 
     public void NewGroup(string design)
     {
@@ -96,20 +98,26 @@ internal sealed class GroundFormationBuilder
 
     void List(GroundForcesView forces)
     {
+        GroundDesignUi.HideStockBox("hide-stock-groups");
+        if (forces.GroupDesigns.Any(g => g.Obsolete && !g.Deleted))
+        {
+            Kit.SameLineIfFits(130);
+            ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-groups", ref _hideObsolete);
+        }
         Kit.Eyebrow("Formations");
         if (Kit.Button("New formation", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(true, "", "", new(), new());
         Kit.Tip("A company, a battalion, an army: groups and other formations under one name.");
         // One's own first: under all those of the game data they would be out of sight.
-        foreach (var formation in forces.Formations.OrderBy(f => !f.Yours))
+        foreach (var formation in forces.Formations.Where(f => GroundDesignUi.Shown(f, forces)).OrderBy(f => !f.Yours))
             if (Row("formation-" + formation.Id, formation.Name, formation.Yours, WithSpeed(SpeedsOf(forces, formation), Contents(forces, formation.Groups, formation.Formations)), _formation && _id == formation.Id))
                 Open(formation);
         Kit.Eyebrow("Groups");
         if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
             Start(false, "", "", new(), new());
         Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
-        foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted).OrderBy(g => !g.Yours))
-            if (Row("group-" + group.Id, group.Name, group.Yours, WithSpeed(SpeedsOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
+        foreach (var group in ObsoleteDesignUi.Visible(forces.GroupDesigns.Where(GroundDesignUi.Shown), g => g.Obsolete, _hideObsolete).OrderBy(g => !g.Yours))
+            if (Row("group-" + group.Id, GroundDesignUi.Label(group.Name, group.Obsolete, group.Locked), group.Yours, WithSpeed(SpeedsOf(forces, group), Contents(forces, group)), !_formation && _id == group.Id))
                 Open(group);
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -136,7 +144,17 @@ internal sealed class GroundFormationBuilder
     internal static string SpeedOf(GroundForcesView forces, GroundFormationView formation)
         => Speed(forces.Slowest(forces.GroupDesigns.Where(g => formation.AllGroups.ContainsKey(g.Id)).SelectMany(g => g.Units.Keys))?.SpeedMs);
 
-    /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 300 km a day".</summary>
+    /// <summary>The line on how much faster a group of these units goes when it is not advancing, each time as fast as the slowest of them. Empty when it is no faster.</summary>
+    internal static string Faster(GroundForcesView forces, IEnumerable<string> units)
+    {
+        var designs = forces.Designs.Where(d => units.Contains(d.Id)).ToList();
+        if (designs.Count == 0 || designs.Any(d => d.Flies))
+            return "";
+        double speed = designs.Min(d => d.SpeedMs), leaves = designs.Min(d => d.WithdrawMs), flanks = designs.Min(d => d.FlankMs), fetches = designs.Min(d => d.SupplyMs);
+        return Math.Max(leaves, Math.Max(flanks, fetches)) <= speed ? "" : $"Away from the enemy: {Speed(leaves)} withdrawing, {Speed(flanks)} round a flank unseen, {Speed(fetches)} on supply runs.";
+    }
+
+    /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 35 km a day".</summary>
     internal static string SpeedsOf(GroundForcesView forces, GroundGroupDesignView group)
         => group.Flies ? SpeedOf(forces, group) : Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
 
@@ -145,29 +163,66 @@ internal sealed class GroundFormationBuilder
 
     static string Both(string fight, string map) => fight.Length > 0 && map.Length > 0 ? $"{fight}, {map}" : fight + map;
 
-    /// <summary>How fast an army of these groups marches on the map, as "300 km a day"; empty for none.</summary>
+    /// <summary>How fast an army of these groups marches on the map, as "35 km a day"; empty for none.</summary>
     static string MapSpeed(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
         => groups.Count > 0 ? $"{GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0} km a day" : "";
 
     /// <summary>
     /// The line on the map travel of an army of these groups, with why it walks when it does: a group of soldiers with no transport that has
-    /// seats for all of it, a group of soldiers and vehicles together, or guns with no vehicle with an engine to tow them.
+    /// seats for all of it, a group of soldiers and vehicles whose vehicles have too few seats, or guns with no vehicle with an engine to tow them.
     /// </summary>
-    static string MapTravel(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
+    internal static string MapTravel(GroundForcesView forces, IReadOnlyCollection<GroundMarchGroup> groups)
     {
         string line = $"Map travel: {MapSpeed(forces, groups)}";
         if (forces.MountedMarchKmPerDay > 0 && GroundMarch.AllRide(groups))
-            return line + ", as everybody rides or drives.";
+            return line + ", as everybody rides or drives" + (groups.Where(g => g.DriveShare > 0).Select(g => g.DriveShare).Distinct().Count() > 1 ? ", at the pace of the slowest vehicle." : ".");
         var pairs = GroundMarch.Pairs(groups);
         var why = new List<string>();
         if (groups.Where(g => g.OnFoot > 0 && !pairs.ContainsKey(g.Id)).Sum(g => g.OnFoot) is var walking && walking > 0)
             why.Add($"{walking} soldiers have no transport with seats for all of their group");
-        if (groups.Any(g => g.SoldiersAmongVehicles))
-            why.Add("a group of soldiers and vehicles together walks");
+        foreach (var g in groups.Where(g => g.SoldiersAmongVehicles > 0 && g.SeatsNeeded > g.Seats).DistinctBy(g => (g.SoldiersAmongVehicles, g.SeatsNeeded, g.Seats)))
+            why.Add($"{(groups.Count == 1 ? "its" : "in a group with vehicles")} {(g.SoldiersAmongVehicles == 1 ? "1 soldier needs" : $"{g.SoldiersAmongVehicles} soldiers need")} "
+                + $"{(g.SeatsNeeded == 1 ? "1 seat" : $"{g.SeatsNeeded} seats")} and its vehicles have {(g.Seats == 0 ? "none" : g.Seats)}");
         if (groups.Where(g => g.OnFoot == 0).Sum(g => g.Tow) < 0)
             why.Add("there are guns with no vehicle with an engine to tow them");
+        else if (groups.Any(g => g.SoldiersAmongVehicles > 0 && g.Tow < 0))
+            why.Add("a group with soldiers has guns and too few vehicles with an engine of its own to tow them");
         return line + (why.Count > 0 ? ": " + string.Join("; ", why) + "." : ".");
     }
+
+    /// <summary>The line on how far an army of these groups, each of so many of each unit design, gets on full tanks and with its tankers. Empty when none of it has an engine: those on foot need no fuel.</summary>
+    internal static string Range(GroundForcesView forces, IReadOnlyCollection<(IReadOnlyDictionary<string, int> Units, long Count)> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    {
+        if (GroundMarch.RangeKm(forces, units) is not { } km)
+            return "";
+        if (double.IsInfinity(km))
+            return "Range: unlimited, as its vehicles need no fuel.";
+        string days = $"{km / GroundMarch.KmPerDay(groups, forces.MarchKmPerDay, forces.MountedMarchKmPerDay):0.#}";
+        double tankers = units.Sum(u => u.Count * u.Units.Sum(m => m.Value * (forces.Designs.FirstOrDefault(d => d.Id == m.Key)?.CargoFuelKg ?? 0)));
+        return $"Range: {km:N0} km, {(days == "0" ? "less than 0.1 days" : days == "1" ? "about 1 day" : $"about {days} days")} of fuel{(tankers > 0 ? $", with {tankers:N0} kg that its tankers bring" : "")}.";
+    }
+
+    static void DrawRange(GroundForcesView forces, IReadOnlyCollection<(IReadOnlyDictionary<string, int> Units, long Count)> units, IReadOnlyCollection<GroundMarchGroup> groups)
+    {
+        if (Range(forces, units, groups) is not { Length: > 0 } range)
+            return;
+        Kit.Wrapped(range, Kit.Text, Kit.SmallPx);
+        Kit.Tip("On full tanks, until the first of its groups runs out, and in days at its map travel speed. The vehicles of a group share their fuel, and tankers fill up the others. Without fuel it goes on at the pace on foot, until a tanker or a colony of yours fills it up.");
+    }
+
+    /// <summary>What these units, so many of each design by id, have room for, in a sentence: soldiers in seats, and on vehicle decks vehicles and guns. Empty for nothing.</summary>
+    internal static string Carries(GroundForcesView forces, IEnumerable<KeyValuePair<string, long>> units)
+    {
+        var designs = units.Select(u => (Design: forces.Designs.FirstOrDefault(d => d.Id == u.Key), u.Value)).Where(u => u.Design != null).ToList();
+        long seats = designs.Sum(d => d.Value * d.Design!.Seats);
+        double deck = designs.Sum(d => d.Value * d.Design!.DeckKg);
+        return deck > 0 ? $"Takes across the sea: {(seats > 0 ? $"{seats:N0} soldiers in seats and " : "")}{GroundForcesWindow.Weight(deck)} of vehicles and guns on its vehicle decks."
+            : seats > 0 ? $"Has seats for {seats:N0} soldiers." : "";
+    }
+
+    /// <summary>The same for groups.</summary>
+    internal static string Carries(GroundForcesView forces, IEnumerable<(GroundGroupDesignView Group, long Count)> groups)
+        => Carries(forces, groups.SelectMany(g => g.Group.Units.Select(u => new KeyValuePair<string, long>(u.Key, u.Value * g.Count))));
 
     /// <summary>
     /// How a group of these units fares over the ground in a fight: a line on the one that holds it back most, and for a tooltip its speed on
@@ -205,9 +260,14 @@ internal sealed class GroundFormationBuilder
         bool saved = _formation ? forces.Formations.Any(f => f.Id == _id) : forces.GroupDesigns.Any(g => g.Id == _id && !g.Deleted);
         Kit.Eyebrow(saved ? $"Change your {what}" : $"A new {what}");
         Kit.BeginCard("formation-save", padding: 12);
-        ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
+        string save = saved ? "Save the changes" : $"Save the {what}";
+        const float gap = 10;
+        float saveW = Kit.Measure(save, Kit.BodyPx).X + Kit.BodyPx + 32, h = Kit.BodyPx + 14, top = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(top + (h - ImGui.GetFrameHeight()) / 2);
+        ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X - saveW - gap, 120, 360));
         if (ImGui.InputTextWithHint("##formation-name", $"Name of the {what}", ref _name, 60))
             _changed = true;
+        GroundUnitDesigner.ItemDrawn?.Invoke("group-name");
 
         // All its groups, with those of the formations in it.
         var all = new Dictionary<string, long>();
@@ -216,11 +276,27 @@ internal sealed class GroundFormationBuilder
                 all[id] = all.GetValueOrDefault(id) + count;
         var groups = all.Select(g => (Group: forces.GroupDesigns.FirstOrDefault(x => x.Id == g.Key), Count: g.Value)).Where(g => g.Group != null).ToList();
         long number = groups.Sum(g => g.Count);
-        string problem;
+        int people = _formation ? 0 : _parts.Where(p => Soldier(forces, p.Key)).Sum(p => p.Value), vehicles = _formation ? 0 : _parts.Values.Sum() - people;
+        string problem = _formation ? number == 0 ? "Put a group or a formation in it." : ""
+            : people + vehicles == 0 ? "Put a unit in it."
+            : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
+            : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
+        if (problem.Length == 0 && _name.Trim().Length == 0)
+            problem = "Give it a name to save it.";
+
+        // Beside the name, or under it where there is no room.
+        Kit.SameLineIfFits(saveW, gap);
+        if (ImGui.GetCursorPosY() < top + h)
+            ImGui.SetCursorPosY(top);
+        if (Kit.Button(save, Kit.Tone.Primary, Kit.Glyph.Check, saveW, h, enabled: problem.Length == 0 && (_changed || !saved)))
+            Watch(client, Save(client, saved ? _id : ""), order, id => _savedId = id);
+        GroundUnitDesigner.ItemDrawn?.Invoke("group-save");
+        if (problem.Length > 0)
+            Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
+
         if (_formation)
         {
             int most = forces.Raising.MostGroupsInArmy;
-            problem = number == 0 ? "Put a group or a formation in it." : "";
             Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
             if (groups.Count > 0 && groups.MinBy(g => forces.Slowest(g.Group!.Units.Keys)?.SpeedMs ?? double.MaxValue).Group is { } last && SpeedOf(forces, last) is { Length: > 0 } its)
                 Kit.Wrapped($"Speed in a fight: each group goes at its own, the slowest at {its} ({last.Name}).", Kit.Text, Kit.SmallPx);
@@ -232,22 +308,29 @@ internal sealed class GroundFormationBuilder
             // As an army of all its groups, each as many times as it is in it.
             var marching = groups.ToDictionary(g => g.Group!.Id, g => g.Count);
             if (marching.Count > 0)
-                Kit.Wrapped(MapTravel(forces, GroundMarch.Of(forces, marching)), Kit.Text, Kit.SmallPx);
+            {
+                var army = GroundMarch.Of(forces, marching);
+                Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
+                DrawRange(forces, groups.Select(g => (g.Group!.Units, g.Count)).ToList(), army);
+            }
+            if (Carries(forces, groups.Select(g => (g.Group!, g.Count))) is { Length: > 0 } carries)
+                Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
             if (number > most)
                 Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
         }
         else
         {
-            int people = _parts.Where(p => Soldier(forces, p.Key)).Sum(p => p.Value), vehicles = _parts.Values.Sum() - people;
-            problem = people + vehicles == 0 ? "Put a unit in it."
-                : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
-                : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
-            Kit.Wrapped($"{people} of {forces.Raising.MostPeopleInGroup} soldiers, {vehicles} of {forces.Raising.MostVehiclesInGroup} vehicles and guns. It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
+            Kit.Wrapped($"{people} {(people == 1 ? "soldier" : "soldiers")} (up to {forces.Raising.MostPeopleInGroup}), {vehicles} {(vehicles == 1 ? "vehicle or gun" : "vehicles and guns")} (up to {forces.Raising.MostVehiclesInGroup}). It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
             if (forces.Slowest(_parts.Keys) is { } slowest)
             {
                 bool alike = forces.Designs.Where(d => _parts.ContainsKey(d.Id)).All(d => d.SpeedMs == slowest.SpeedMs);
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
-                Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                Kit.Tip("When it advances on the enemy, with nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
+                if (Faster(forces, _parts.Keys) is { Length: > 0 } faster)
+                {
+                    Kit.Wrapped(faster, Kit.Text, Kit.SmallPx);
+                    Kit.Tip("On good level ground, as long as it is not near an enemy. More power for its weight makes its slowest vehicle faster here and on the map.");
+                }
                 if (CrossCountry(forces, _parts.Keys) is { } country)
                 {
                     Kit.Wrapped(country.Line, Kit.Text, Kit.SmallPx);
@@ -257,29 +340,39 @@ internal sealed class GroundFormationBuilder
             if (forces.Designs.Any(d => d.Flies && _parts.ContainsKey(d.Id)))
                 Kit.Wrapped("It flies: it is raised at an airfield, needs nothing but aircraft in it, and marches with no army.", Kit.Text, Kit.SmallPx);
             else if (people + vehicles > 0)
-                Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);
+            {
+                var army = new[] { GroundMarch.Of(forces, _parts, 1) };
+                Kit.Wrapped(MapTravel(forces, army), Kit.Text, Kit.SmallPx);
+                DrawRange(forces, new[] { ((IReadOnlyDictionary<string, int>)_parts, 1L) }, army);
+            }
+            if (Carries(forces, _parts.Select(p => new KeyValuePair<string, long>(p.Key, p.Value))) is { Length: > 0 } carries)
+                Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         }
-        if (problem.Length == 0 && _name.Trim().Length == 0)
-            problem = "Give it a name to save it.";
-        if (problem.Length > 0)
-            Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
 
-        if (Kit.Button(saved ? "Save the changes" : $"Save the {what}", Kit.Tone.Primary, Kit.Glyph.Check, enabled: problem.Length == 0 && (_changed || !saved)))
-            Watch(client, Save(client, saved ? _id : ""), order, id => _savedId = id);
         if (saved)
         {
-            Kit.SameLineIfFits(120);
             if (Kit.Button("Copy", Kit.Tone.Secondary, height: 0))
                 (_id, _from, _name, _changed) = ("", "", "", true);
             Kit.Tip("A new one with the same contents, under another name.");
             Kit.SameLineIfFits(120);
-            if (Kit.Button("Delete", Kit.Tone.Ghost))
-                Watch(client, new DeleteGroundFormationCommand(client.Session.FactionId, _id), order, _ => _deleted = true);
+            if (Kit.Button("Delete...", Kit.Tone.Ghost))
+                _buttons.Ask(_id);
+            Kit.Tip("Deletes it, also from the saved profile. You are asked first.");
+            // Copy clears _id part-way through this frame, so the saved group may no longer be found here.
+            if (!_formation && forces.GroupDesigns.FirstOrDefault(g => g.Id == _id) is { } savedGroup)
+            {
+                bool obsolete = savedGroup.Obsolete;
+                Kit.SameLineIfFits(130);
+                if (Kit.Button(ObsoleteDesignUi.ToggleLabel(obsolete), Kit.Tone.Ghost))
+                    Watch(client, GroundDesignUi.ToggleObsolete(GroundDesignKind.Group, client.Session.FactionId, _id, obsolete), order, _ => { });
+                Kit.Tip(GroundDesignUi.ObsoleteTip(GroundDesignKind.Group, obsolete));
+            }
             Kit.SameLineIfFits(190);
             if (Kit.Button("Raise an army with it", Kit.Tone.Secondary, Kit.Glyph.Army, enabled: !_changed))
                 raise(_id);
             Kit.Small(_changed ? "Not saved yet." : "Saved. Armies that stand already stay as they are.", _changed ? Kit.Warning : Kit.Success);
         }
+        _buttons.Question(client, forces, _ => _name, sent => Watch(sent, order, _ => _deleted = true), _ => { });
         Kit.EndCard();
 
         if (_formation)
@@ -292,23 +385,23 @@ internal sealed class GroundFormationBuilder
                 Kit.EndCard();
             }
             Kit.Eyebrow("Formations in it");
-            foreach (var formation in forces.Formations)
+            foreach (var formation in forces.Formations.Where(f => GroundDesignUi.Shown(f, forces) || _formations.ContainsKey(f.Id)))
             {
                 bool holds = _id.Length > 0 && Holds(forces, formation.Id, _id);
                 Part("formation", formation.Id, formation.Name, holds ? formation.Id == _id ? "This is the one on the table." : $"It holds {_name}, so it cannot be in it."
                     : Contents(forces, formation.Groups, formation.Formations), _formations, 60, !holds);
             }
             Kit.Eyebrow("Groups in it");
-            // A deleted one that is in it can still be taken out.
-            foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted && !g.Flies || _parts.ContainsKey(g.Id)))
+            // One that is hidden and in it can still be taken out.
+            foreach (var group in forces.GroupDesigns.Where(g => GroundDesignUi.Shown(g) && !g.Flies && !(g.Obsolete && _hideObsolete) || _parts.ContainsKey(g.Id)))
                 Part("group", group.Id, group.Name, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), _parts, 60, true);
         }
         else
             foreach (bool soldiers in new[] { true, false })
             {
                 Kit.Eyebrow(soldiers ? "Soldiers in it" : "Vehicles and guns in it");
-                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (!d.Deleted || _parts.ContainsKey(d.Id))))
-                    Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), soldiers ? "" : Speed(design.SpeedMs), _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
+                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers && (GroundDesignUi.Shown(d) && !(d.Obsolete && _hideObsolete) || _parts.ContainsKey(d.Id))))
+                    Part("unit", design.Id, GroundDesignUi.Label(design.Name, design.Obsolete, design.Locked) + (design.Yours ? " (yours)" : ""), soldiers ? "" : Speed(design.SpeedMs), _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
             }
         ImGui.Dummy(new Vector2(0, 6));
     }
@@ -317,10 +410,11 @@ internal sealed class GroundFormationBuilder
         ? new SaveGroundFormationCommand(client.Session.FactionId, new GroundFormationSpec(id, _name, new Dictionary<string, int>(_parts), new Dictionary<string, int>(_formations)))
         : new SaveGroundGroupCommand(client.Session.FactionId, new GroundGroupSpec(id, _name, new Dictionary<string, int>(_parts)));
 
-    void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done)
+    void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done) => Watch(client.SubmitCommandAsync(command), order, done);
+
+    void Watch(Task<CommandResult> sent, Action<Task<CommandResult>> order, Action<string> done)
     {
         int table = _table;
-        var sent = client.SubmitCommandAsync(command);
         order(sent);
         sent.ContinueWith(s =>
         {

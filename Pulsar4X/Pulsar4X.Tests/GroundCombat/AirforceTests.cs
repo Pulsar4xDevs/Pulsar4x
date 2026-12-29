@@ -199,7 +199,7 @@ public partial class AirforceTests
         Assert.That(aspects.Count(a => a == GroundAspect.Roof), Is.Positive);
         // It comes from Red's rear, where Blue looks.
         Assert.That(aspects.Count(a => a == GroundAspect.Front), Is.Positive);
-        Assert.That(aspects, Has.No.Member(GroundAspect.Rear));
+        Assert.That(aspects.Count(a => a == GroundAspect.Rear), Is.LessThan(aspects.Count(a => a == GroundAspect.Front)), "only of those who have turned to run");
     }
 
     [Test]
@@ -578,6 +578,7 @@ public partial class AirforceTests
         var forces = GroundForcesWindow.GetInstance();
         forces.Open(GroundForcesWindow.View.Air);
         screen.Frame(3);
+        Assert.That(((GroundAirbases)typeof(GroundForcesWindow).GetField("_airbases", HeadlessClient.Any)!.GetValue(forces)!).Picked, Is.Empty, "the player picks the aircraft");
         if (pictures != null)
             screen.Save(Path.Combine(pictures, "airfield.png"));
         forces.SetActive(false);

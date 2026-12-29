@@ -221,6 +221,8 @@ namespace Pulsar4X.Client
             public int[] Contents = Array.Empty<int>();
             /// <summary>Of a module with a figure of its own: the colour of each triangle.</summary>
             public Vector3[]? Colours;
+            /// <summary>Of a ship part with a figure (<see cref="ShipPartFigures"/>): what each triangle is made of.</summary>
+            public ShipPartPaint[]? Paints;
             public (int A, int B)[] Rims = Array.Empty<(int, int)>();
             /// <summary>The (up to) two triangles each rim edge borders, -1 for none: a rim between two faces turned away is hidden.</summary>
             public (int A, int B)[] RimFaces = Array.Empty<(int, int)>();
@@ -230,6 +232,12 @@ namespace Pulsar4X.Client
 
         ReplayModel3D? _solidModel;
         readonly List<SolidMesh?> _solidMeshes = new();
+        // Scratch of EnsureSolids and Index, kept because a design that is dragged about is a new model in every frame.
+        readonly List<SolidMeshes.SolidTri> _figureTris = new();
+        readonly List<ReplaySolid3D> _besideFigure = new();
+        readonly List<ShipPartPaint> _besidePaints = new();
+        readonly List<Vector3> _indexPoints = new();
+        readonly Dictionary<Vector3, int> _indexAt = new();
         /// <summary>The line along a cut (<see cref="XRayOptions.CutAwayAlpha"/>): that of the hull's wire, but strong.</summary>
         internal static readonly uint CutOutline = Rgba(0.75f, 0.85f, 1f, 0.85f);
         static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.3f, 0.4f, 0.85f));
@@ -415,8 +423,16 @@ namespace Pulsar4X.Client
             {
                 if (opt.ModuleMesh?.Invoke(m.SlotId) is { } figure)
                 {
-                    var own = Index(figure.Select(t => new SolidMeshes.SolidTri(t.A, t.B, t.C, t.Normal, 0)).ToList(), new());
-                    own.Colours = figure.Select(t => t.Colour).ToArray();
+                    var colours = new Vector3[figure.Count];
+                    _figureTris.Clear();
+                    for (int i = 0; i < figure.Count; i++)
+                    {
+                        var t = figure[i];
+                        _figureTris.Add(new SolidMeshes.SolidTri(t.A, t.B, t.C, t.Normal, 0));
+                        colours[i] = t.Colour;
+                    }
+                    var own = Index(_figureTris, new());
+                    own.Colours = colours;
                     _solidMeshes.Add(own);
                     continue;
                 }
@@ -425,12 +441,25 @@ namespace Pulsar4X.Client
                     _solidMeshes.Add(null);
                     continue;
                 }
+                var part = ShipPartFigures.Of(solids, true, _besideFigure);
                 var tris = new List<SolidMeshes.SolidTri>();
                 var rims = new List<(Vector3, Vector3)>();
                 int contents = 0;
-                foreach (var s in solids)
+                _besidePaints.Clear();
+                bool painted = part != null;
+                foreach (var s in part == null ? solids : _besideFigure)
+                {
                     SolidMeshes.Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
+                    var paint = ShipPartFigures.PaintOf(s.Solid);
+                    painted |= paint != null;
+                    while (_besidePaints.Count < tris.Count)
+                        _besidePaints.Add(paint ?? ShipPartPaint.Side);
+                }
                 var mesh = Index(tris, rims);
+                if (painted)
+                    mesh.Paints = _besidePaints.ToArray();
+                if (part is { } placed)
+                    AddFigure(mesh, placed);
                 if (m.Category == "Structure")
                     mesh.Struts = solids.Select(x =>
                     {
@@ -442,11 +471,44 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>The triangles and rims of <see cref="SolidMeshes.Tessellate"/> as one indexed mesh: corners at the same place are one corner.</summary>
-        static SolidMesh Index(List<SolidMeshes.SolidTri> tris, List<(Vector3, Vector3)> rims)
+        /// <summary>A ship part's figure where the part stands, after what <paramref name="mesh"/> has: the solids that it does not stand for.</summary>
+        static void AddFigure(SolidMesh mesh, ShipPartFigures.Placed placed)
         {
-            var points = new List<Vector3>();
-            var at = new Dictionary<Vector3, int>();
+            var figure = placed.Figure;
+            int points = mesh.Points.Length, tris = mesh.Tris.Length, count = figure.Triangles.Length;
+            Array.Resize(ref mesh.Points, points + figure.Points.Length);
+            for (int i = 0; i < figure.Points.Length; i++)
+                mesh.Points[points + i] = placed.Point(i);
+            Array.Resize(ref mesh.Tris, tris + count);
+            Array.Resize(ref mesh.Normals, tris + count);
+            Array.Resize(ref mesh.Centres, tris + count);
+            Array.Resize(ref mesh.Shades, tris + count);
+            Array.Resize(ref mesh.Contents, tris + count);
+            Array.Resize(ref mesh.Paints, tris + count);
+            for (int i = 0; i < count; i++)
+            {
+                var (a, b, c) = figure.Triangles[i];
+                int k = tris + i;
+                mesh.Tris[k] = (points + a, points + b, points + c);
+                mesh.Normals[k] = placed.Normal(i);
+                mesh.Centres[k] = (mesh.Points[points + a] + mesh.Points[points + b] + mesh.Points[points + c]) / 3f;
+                // Lit from one side, so its small shapes stand out; its faces turned away still show.
+                float light = Vector3.Dot(mesh.Normals[k], Light);
+                mesh.Shades[k] = 0.68f + (light > 0 ? 0.38f : 0.26f) * light;
+                mesh.Paints[k] = figure.Paints[i];
+            }
+        }
+
+        /// <summary>A ship part's face: its paint's colour, near to the module's one colour where that says something of it (damage, a part that does not fit, a choice).</summary>
+        static Vector3 PaintColour(ShipPartPaint paint, Vector3 side, bool marked)
+            => marked ? Vector3.Lerp(ShipPartFigures.Colour(paint, side), side, 0.6f) : ShipPartFigures.Colour(paint, side);
+
+        /// <summary>The triangles and rims of <see cref="SolidMeshes.Tessellate"/> as one indexed mesh: corners at the same place are one corner.</summary>
+        SolidMesh Index(List<SolidMeshes.SolidTri> tris, List<(Vector3, Vector3)> rims)
+        {
+            var (points, at) = (_indexPoints, _indexAt);
+            points.Clear();
+            at.Clear();
             int Corner(Vector3 p)
             {
                 if (!at.TryGetValue(p, out int i))
@@ -477,6 +539,9 @@ namespace Pulsar4X.Client
             for (int i = 0; i < rims.Count; i++)
                 mesh.Rims[i] = (Corner(rims[i].Item1), Corner(rims[i].Item2));
             mesh.Points = points.ToArray();
+            // A figure has none.
+            if (rims.Count == 0)
+                return mesh;
             // Which triangles each rim edge borders.
             var faces = new Dictionary<(int, int), (int A, int B)>();
             foreach (var (u, v) in mesh.Rims)
@@ -776,6 +841,7 @@ namespace Pulsar4X.Client
                     if (chunk.Facing.Length < mesh.Tris.Length)
                         chunk.Facing = new bool[mesh.Tris.Length];
                     var facing = chunk.Facing;
+                    bool marked = own != null || health < 0.999f || flash > 0f || m.Category.StartsWith("Ghost", StringComparison.Ordinal);
                     var contentsBase = own != null || health < 0.999f ? col : CategoryColour(m.Category);
                     for (int k = 0; k < mesh.Tris.Length; k++)
                     {
@@ -786,6 +852,8 @@ namespace Pulsar4X.Client
                         if (!inFront[ia] || !inFront[ib] || !inFront[ic])
                             continue;
                         var tc = mesh.Colours is { } colours && own == null && health >= 0.999f ? Vector3.Lerp(colours[k], new Vector3(1f, 1f, 0.75f), flash) : mesh.Contents[k] > 0 && !destroyed ? ContentsColour(contentsBase, mesh.Contents[k]) : col;
+                        if (mesh.Paints is { } paints)
+                            tc = PaintColour(paints[k], col, marked);
                         float sh = mesh.Shades[k];
                         tris.Add(new DrawTri(screen[ia], screen[ib], screen[ic], (depth[ia] + depth[ib] + depth[ic]) / 3f,
                             Rgba(tc.X * sh, tc.Y * sh, tc.Z * sh, alpha), depth[ia], depth[ib], depth[ic]));

@@ -148,7 +148,19 @@ public static class GroundFormations
         return id;
     }
 
-    /// <summary>Forgets a group or formation of a faction's own. Null, or why it is still needed.</summary>
+    /// <summary>Marks a group of a faction's own obsolete, or takes it back into use. Formations and armies that have it keep it. Null, or why it cannot be.</summary>
+    internal static string? SetObsolete(Game game, int factionId, string id, bool obsolete)
+    {
+        if (!game.StartingGameData.GroundGroups.TryGetValue(id, out var group) || group.OwnerFactionId != factionId || group.Deleted)
+            return "You have no such group.";
+        group.Obsolete = obsolete;
+        return null;
+    }
+
+    /// <summary>Why no more of a group is raised by itself, or null: its faction has marked it obsolete.</summary>
+    internal static string? WhyObsolete(GroundGroupBlueprint group) => group.Obsolete ? $"{group.Name} is obsolete, so no more of it can be raised. Take it back into use first." : null;
+
+    /// <summary>Forgets a group or formation of a faction's own. A group that an army or a battle has stays for that, off the lists. Null, or why it cannot be.</summary>
     internal static string? Delete(Game game, int factionId, string id)
     {
         var data = game.StartingGameData;
@@ -159,14 +171,14 @@ public static class GroundFormations
             data.GroundFormations = data.GroundFormations.Where(f => f.Key != id).ToDictionary(f => f.Key, f => f.Value);
             return null;
         }
-        if (!data.GroundGroups.TryGetValue(id, out var group) || group.OwnerFactionId != factionId)
+        if (!data.GroundGroups.TryGetValue(id, out var group) || group.OwnerFactionId != factionId || group.Deleted)
             return "You have no such group or formation.";
         // Armies and the reports of battles name their groups.
-        foreach (var system in game.Systems.ToArray())
-            if (system.GetAllEntitiesWithDataBlob<ArmyDB>().Any(a => a.TryGetDataBlob<ArmyDB>(out var army) && army.Groups.Any(g => g.GroupDesignId == id))
-                || system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Any(b => b.TryGetDataBlob<GroundBattleDB>(out var fought)
-                    && (fought.Battle.Armies.Any(a => a.Groups.Any(g => g.GroupDesignId == id)) || fought.Battle.Reports.Any(r => r.Sides.Any(s => s.Start.Any(g => g.GroupDesignId == id))))))
-                return "There are armies or battles with such a group.";
+        if (new GroundDesignUse(game).HasGroup(id))
+        {
+            group.Deleted = true;
+            return null;
+        }
         data.GroundGroups = data.GroundGroups.Where(g => g.Key != id).ToDictionary(g => g.Key, g => g.Value);
         return null;
     }

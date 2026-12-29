@@ -134,6 +134,28 @@ public class GroundCustomHullTests
         Assert.That(Centre(carrier, "troop-bench").X, Is.LessThan(Centre(carrier, "carrier-engine").X), "they get out at the back");
     }
 
+    /// <summary>The slow way, which looks at every corner of every face for every cell, is what the figures of all designs were made with.</summary>
+    [Test]
+    public void WhatAHullShows_IsTheSame_AsWithEveryCellLookedAtFromAllCorners([Values("tank", "supply-truck", "fighter-jet", "attack-rotorcraft")] string vehicle)
+    {
+        var skin = GroundFlight.IsAircraft(_data.GroundDesigns[vehicle], _data) ? new GroundCustomHullSpec { Material = "steel", FrontMm = 1.2, SidesMm = 1.2, RearMm = 1.2, RoofMm = 1.2, BellyMm = 1.2 } : new();
+        var faces = GroundSceneBuilder.Build(Draft(skin, PartsOf(vehicle)), _data).Scene.Hull!.Faces!;
+        Vec3d x = new(1, 0, 0), y = new(0, 1, 0), z = new(0, 0, 1);
+        foreach (var (across, up) in new[] { (y, z), (x, z), (x, y), (new Vec3d(0.6, 0.8, 0), z) })
+        {
+            const int cells = 80;
+            var seen = faces.Select(f => f.CornersM.Select(p => new Vec2d(p.Dot(across), p.Dot(up))).ToArray()).ToList();
+            double minX = seen.Min(f => f.Min(p => p.X)), maxX = seen.Max(f => f.Max(p => p.X)), minY = seen.Min(f => f.Min(p => p.Y)), maxY = seen.Max(f => f.Max(p => p.Y));
+            int shown = Enumerable.Range(0, cells * cells).Count(i => seen.Any(f =>
+            {
+                double atX = minX + (maxX - minX) * (i % cells + 0.5) / cells, atY = minY + (maxY - minY) * (i / cells + 0.5) / cells;
+                var angles = f.Select(q => Math.Atan2(q.Y - atY, q.X - atX)).Order().ToList();
+                return angles.Skip(1).Zip(angles, (a, b) => a - b).Append(angles[0] + 2 * Math.PI - angles[^1]).Max() <= Math.PI;
+            }));
+            Assert.That(GroundAim.ShownM2(faces, across, up), Is.EqualTo((maxX - minX) * (maxY - minY) * shown / (cells * cells)));
+        }
+    }
+
     [Test]
     public void AnAircraft_HasItsWingsAndStoresBelow_AndItsRotorOnTop()
     {
@@ -159,9 +181,11 @@ public class GroundCustomHullTests
         var spec = new GroundCustomHullSpec();
         var before = Draft(spec, PartsOf("tank"));
         var at = Centre(before, "tank-engine");
+        // The fuel tank behind the engine makes room for it, and the tracks go outside of that.
+        static bool Rests(GroundPartPlace p) => p.Component is not ("tank-engine" or "large-fuel-tank" or "tank-track");
         var after = Draft(spec with { Places = new[] { new GroundPartPlace("tank-engine", 1, at.X - 1, at.Y + 0.2, at.Z + 0.3) } }, PartsOf("tank"));
         Assert.That(Centre(after, "tank-engine"), Is.EqualTo(new Vec3d(Math.Round(at.X - 1, 3), Math.Round(at.Y + 0.2, 3), Math.Round(at.Z + 0.3, 3))));
-        Assert.That(after.CustomHull!.Spec.Places.Where(p => p.Component != "tank-engine"), Is.EqualTo(before.CustomHull!.Spec.Places.Where(p => p.Component != "tank-engine")));
+        Assert.That(after.CustomHull!.Spec.Places.Where(Rests), Is.EqualTo(before.CustomHull!.Spec.Places.Where(Rests)));
         IsWhole(after, "moved");
         Assert.That(Problem(after), Is.Null);
         Assert.That(after.CustomHull.Hull.MassKg, Is.GreaterThan(before.CustomHull.Hull.MassKg), "a longer hull");
@@ -215,7 +239,7 @@ public class GroundCustomHullTests
         double density = GroundSceneBuilder.Build(tank, _data).Scene.Materials.Single(m => m.Key == "armour-steel").DensityKgM3;
         double plates = GroundHullShape.Faces(hull.Hull.Hull!.Blocks).Sum(f => Math.Sqrt(DoubleArea(f).Dot(DoubleArea(f))) / 2 * Mm(f.Zone) / 1000 * density);
         Assert.That(hull.PlatesKg, Is.EqualTo(plates).Within(1));
-        Assert.That(hull.Hull.MassKg, Is.EqualTo(plates + 35 * hull.SurfaceM2).Within(1));
+        Assert.That(hull.Hull.MassKg, Is.EqualTo(plates + 35 * hull.SurfaceM2 + hull.MountKg).Within(1));
         Assert.That(GroundCustomHull.ViewOf(hull, spec, tank.PartsIn(_data)).LengthM, Is.InRange(5, 8.5));
 
         double Kg(GroundCustomHullSpec of) => Draft(of, PartsOf("tank")).CustomHull!.Hull.MassKg;
@@ -246,10 +270,11 @@ public class GroundCustomHullTests
     {
         string? Of(params string[] parts) => Problem(Draft(new GroundCustomHullSpec(), parts));
         Assert.That(Of("tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.EqualTo("It needs a crew."));
-        Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks or wheels."));
-        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
+        Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks, wheels or legs."));
+        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.EqualTo("The Tank engine has no fuel. Add a Fuel tank."));
+        Assert.That(Of("crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "aircraft-wing"), Does.Contain("not for both"));
-        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");
+        Assert.That(Of("crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");
         var empty = new GroundDesignSpec("Test", "", Array.Empty<string>(), 1) { CustomHull = new() };
         Assert.That(GroundDesigner.Problem(GroundDesigner.Draft(empty, _data, "test", 1), 1, _data, empty), Does.StartWith("Pick its components"));
     }

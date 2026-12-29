@@ -16,7 +16,7 @@ namespace Pulsar4X.Client
 
         static readonly string[] _panelTitles =
         {
-            "Production", "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Fleets and Ships", "Research", "Design", LedgerWindow.Title, GroundForcesWindow.Title,
+            "Production", LaunchPanel.Title, "Mining & Survey", "Stock & Logistics", "Market", "People", "Power", "Defence", "Fleets and Ships", "Research", "Design", LedgerWindow.Title, GroundForcesWindow.Title,
         };
 
         /// <summary>Ship plotting tools: they open in the detail pane's place, wider, and the card waits under them.</summary>
@@ -55,13 +55,13 @@ namespace Pulsar4X.Client
             }
         }
 
-        /// <summary>Screen x of the Navigator's left edge: the right edge of the map area.</summary>
+        /// <summary>Screen x of the Navigator's left edge, however far it is slid out: the right edge of the map area.</summary>
         internal static float RightEdge
         {
             get
             {
                 var work = ImGui.GetMainViewport();
-                return work.WorkPos.X + work.WorkSize.X - Navigator.Width;
+                return work.WorkPos.X + work.WorkSize.X - Navigator.ShownWidth;
             }
         }
 

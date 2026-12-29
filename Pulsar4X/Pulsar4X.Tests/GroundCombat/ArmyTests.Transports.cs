@@ -18,15 +18,15 @@ public partial class ArmyTests
         return Math.Acos(Pulsar4X.Orbital.Vector3.Dot(here, home) / here.Length() / home.Length()) * army.Blob<PositionDB>().Parent!.Blob<MassVolumeDB>().RadiusInM / 1000;
     }
 
-    [TestCase(2, 600)]
-    [TestCase(3, 300)]
+    [TestCase(2, 588)]
+    [TestCase(3, QuickMarchKmPerDay)]
     public void AnArmyMarchesAtTheSpeedOfItsTransports_OnlyWhenAllHaveASeat_AlsoAfterALoad(int sections, double kmPerDay)
     {
         var world = new World(_start);
         var army = GroundArmies.Raise(world.Colony("Red home"), "Riders", new Dictionary<string, int> { ["rifle-section"] = sections, ["troop-carrier-squad"] = 1, ["tank-squad"] = 1 }, ArmyPosture.Defend);
         Assert.That(GroundArmies.March(army, BlueSite), Is.True);
         var db = army.Blob<ArmyDB>();
-        Assert.That(db.KmPerDay, Is.EqualTo(kmPerDay));
+        Assert.That(db.KmPerDay, Is.EqualTo(kmPerDay).Within(0.5));
         var profile = db.Profile!;
         var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(profile.Days * 86400));
         world.Run(TimeSpan.FromHours(12));

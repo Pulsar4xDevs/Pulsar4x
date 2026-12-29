@@ -30,10 +30,27 @@ internal static class GroundFittings
         => data.GroundKitTemplates.GetValueOrDefault(part.Fitting != "" ? part.Fitting : part.Kind == GroundComponentKind.Engine ? part.Template : "");
 
     /// <summary>What is set for a property on the unit; when nothing is, what the component comes with: an engine has values of its own.</summary>
-    static double ValueOf(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
+    internal static double ValueOf(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values)
         => GroundKitDesigner.ValueOf(property, values?.ContainsKey(property.Id) == true ? values : part.TemplateValues);
 
     static bool AsItComes(GroundComponentBlueprint part, GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double>? values) => ValueOf(part, property, values) == ValueOf(part, property, null);
+
+    /// <summary>What is set for one of a component: its own value where it has one (<see cref="GroundKitPropertyBlueprint.Each"/>), and else that of all.</summary>
+    /// <param name="number">Which of them, from 1.</param>
+    static IReadOnlyDictionary<string, double>? ValuesOf(GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? values, int number)
+    {
+        if (values == null || !template.Properties.Any(p => p.Each && values.ContainsKey(GroundDesignSpec.OwnKey(p.Id, number))))
+            return values;
+        var its = new Dictionary<string, double>(values);
+        foreach (var property in template.Properties.Where(p => p.Each))
+            if (values.TryGetValue(GroundDesignSpec.OwnKey(property.Id, number), out double own))
+                its[property.Id] = own;
+        return its;
+    }
+
+    /// <summary>What is set for each of so many of a component. Only once when they cannot differ.</summary>
+    internal static List<IReadOnlyDictionary<string, double>?> ValuesOfEach(GroundKitTemplateBlueprint template, IReadOnlyDictionary<string, double>? values, int count)
+        => Enumerable.Range(1, template.Properties.Any(p => p.Each) ? Math.Max(1, count) : 1).Select(n => ValuesOf(template, values, n)).ToList();
 
     /// <summary>All components of a design as they are on it, without its own hull. What the data do not have is left out.</summary>
     public static IEnumerable<GroundComponentBlueprint> GearIn(this GroundDesignBlueprint design, ModDataStore data)
@@ -42,6 +59,7 @@ internal static class GroundFittings
             return design.Components.Where(data.GroundComponents.ContainsKey).Select(c => AsBefore(data.GroundComponents[c], design));
         var parts = new List<GroundComponentBlueprint>();
         var paired = new HashSet<string>();
+        var numbers = new Dictionary<string, int>();
         foreach (string id in design.Components)
         {
             if (!data.GroundComponents.TryGetValue(id, out var part))
@@ -54,7 +72,7 @@ internal static class GroundFittings
             }
             var values = fittings.GetValueOrDefault(id);
             if (template.Pair == null)
-                parts.Add(Fitted(part, template, 1, values));
+                parts.Add(Fitted(part, template, 1, ValuesOf(template, values, numbers[id] = numbers.GetValueOrDefault(id) + 1)));
             else if (template.Pair.Each)
                 parts.AddRange(Enumerable.Repeat(Fitted(part, template, 1, values), 2));
             else if (paired.Add(id))
@@ -150,9 +168,12 @@ internal static class GroundFittings
             int count = design.Components.Count(c => c == id);
             if ((template.Pair?.Most ?? template.Most) is { } most && count > most)
                 return $"There can be at most {most} of {part.Name}.";
-            var formulas = FormulasOf(part, template, count, fittings.GetValueOrDefault(id));
-            if (template.Checks.FirstOrDefault(c => formulas.Holds(c.When)) is { } wrong)
-                return formulas.Text(wrong.Text);
+            foreach (var values in ValuesOfEach(template, fittings.GetValueOrDefault(id), count))
+            {
+                var formulas = FormulasOf(part, template, count, values);
+                if (template.Checks.FirstOrDefault(c => formulas.Holds(c.When)) is { } wrong)
+                    return formulas.Text(wrong.Text);
+            }
         }
         return null;
     }
@@ -168,7 +189,15 @@ internal static class GroundFittings
             var power = FormulasOf(part, template, 1, values);
             return ("", template.Stats.Take(1).Select(s => new GroundStatView("Fitting", s.Name, power.Text(s.Text))).Concat(GroundKitDesigner.Facts(Fitted(part, template, 1, values), data).Skip(1)).ToList());
         }
-        var formulas = FormulasOf(part, template, template.Pair is { } pair ? Within(pair, count) : count, values);
+        // Those that are alike together: "1 reclining: ...", "3 sitting: ...". Those that are set by numbers go by which they are: "No. 1, 3: ...".
+        var each = template.Properties.Where(p => p.Each).ToList();
+        bool inWords = each.All(p => p.Options.Count > 0);
+        var kinds = ValuesOfEach(template, values, count).Select((v, i) => (Values: v, Number: i + 1))
+            .GroupBy(v => string.Join(", ", each.Select(p => ValueOf(part, p, v.Values) is var set && inWords ? p.Options[(int)set].ToLowerInvariant() : set.ToString("R", CultureInfo.InvariantCulture))))
+            .Select(g => (Named: inWords ? $"{g.Count()} {g.Key}" : "No. " + string.Join(", ", g.Select(v => v.Number)), Formulas: FormulasOf(part, template, count, g.First().Values))).ToList();
+        if (kinds.Count > 1)
+            return ("", template.Stats.Select(s => new GroundStatView("Fitting", s.Name, string.Join("\n", kinds.Where(k => k.Formulas.Holds(s.When)).Select(k => $"{k.Named}: {k.Formulas.Text(s.Text)}")))).Where(s => s.Value != "").ToList());
+        var formulas = template.Pair is { } pair ? FormulasOf(part, template, Within(pair, count), values) : kinds[0].Formulas;
         return (template.Pair == null ? "" : formulas.Text(template.Pair.Text),
             template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Fitting", s.Name, formulas.Text(s.Text))).ToList());
     }
@@ -182,6 +211,11 @@ internal static class GroundFittings
             if (!asked.TryGetValue(id, out var values) || !data.GroundComponents.TryGetValue(id, out var part) || TemplateOf(part, data) is not { } template)
                 continue;
             var set = template.Properties.Where(p => !AsItComes(part, p, values)).ToDictionary(p => p.Id, p => ValueOf(part, p, values));
+            // One that is as all are has none of its own.
+            foreach (var property in template.Properties.Where(p => p.Each))
+                for (int n = 1; n <= components.Count(c => c == id); n++)
+                    if (ValueOf(part, property, ValuesOf(template, values, n)) is var own && own != ValueOf(part, property, values))
+                        set[GroundDesignSpec.OwnKey(property.Id, n)] = own;
             if (set.Count > 0)
                 within[id] = set;
         }

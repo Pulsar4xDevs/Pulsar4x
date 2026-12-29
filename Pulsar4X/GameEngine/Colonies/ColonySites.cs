@@ -111,7 +111,9 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// A place for <paramref name="colony"/> from the game's master seed and the colony's id, so the same game makes the same
-        /// places: up to <see cref="Tries"/> points spread evenly over the band (±<see cref="MaxLatitudeDeg"/>), the first at least <see cref="MinSpacingM"/>
+        /// places. On a body with an ocean it is one of the ocean's shore sites (<see cref="OceanShores"/>) at least
+        /// <see cref="MinSpacingM"/> from every other colony on the body. On a body without one, or when no such shore is left, it
+        /// is anywhere on land: up to <see cref="Tries"/> points spread evenly over the band (±<see cref="MaxLatitudeDeg"/>), the first at least <see cref="MinSpacingM"/>
         /// from every other colony on the body, else (a small or crowded body) the one furthest from its nearest neighbour. A point
         /// in the sea of the body's surface (<see cref="BodySurfaces"/>) is passed over while any try finds dry ground
         /// (designer-fixes item 7: a colony is not founded in the ocean).
@@ -138,7 +140,21 @@ namespace Pulsar4X.Colonies
             }
 
             var surface = body.HasDataBlob<SystemBodyInfoDB>() ? BodySurfaces.SurfaceFor(body) : null;
+            double Gap(Vector3 up) => others.Count == 0
+                ? double.PositiveInfinity
+                : others.Min(o => Math.Acos(Math.Clamp(Vector3.Dot(o, up), -1, 1))) * radius;
+
             var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(seed), "colony-site", colony.Id));
+            if (surface != null)
+            {
+                var shores = OceanShores.Sites(surface).Where(s => Gap(Up(s.LatitudeDeg, s.LongitudeDeg)) >= MinSpacingM).ToList();
+                if (shores.Count > 0)
+                {
+                    var shore = shores[(int)(random.NextDouble() * shores.Count)];
+                    return (shore.LatitudeDeg, shore.LongitudeDeg);
+                }
+            }
+
             (double Lat, double Lon) best = (0, 0);
             double bestGap = -1;
             bool bestDry = false;
@@ -148,9 +164,7 @@ namespace Pulsar4X.Colonies
                 double lon = random.NextDouble() * 360 - 180;
                 var up = Up(lat, lon);
                 bool dry = surface == null || surface.SampleAt(up.X, up.Y, up.Z).Kind != Pulsar4X.Api.Surfaces.SurfaceKind.Ocean;
-                double gap = others.Count == 0
-                    ? double.PositiveInfinity
-                    : others.Min(o => Math.Acos(Math.Clamp(Vector3.Dot(o, up), -1, 1))) * radius;
+                double gap = Gap(up);
                 if (dry && !bestDry || dry == bestDry && gap > bestGap)
                 {
                     best = (lat, lon);

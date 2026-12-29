@@ -92,7 +92,7 @@ public partial class ArmyTests
     {
         // Picked in no good order: the designer finds room for them all. Six road wheels a side.
         "tank-track", "tank-track", "tank-track", "tank-track",
-        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
+        "shell-rack-105mm-he", "tank-track", "crewman", "crewman", "tank-engine", "large-fuel-tank", "crewman", "shell-rack-105mm-sabot", "tank-gun-105mm", "tank-track", "crewman",
     };
 
     [Test]
@@ -118,7 +118,7 @@ public partial class ArmyTests
         var saved = server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank));
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
         string id = saved.CommandId!;
-        Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank)).RejectionReason, Does.Contain("already"));
+        Assert.That(server.SubmitCommand(session, new SaveGroundDesignCommand(red, tank)).CommandId, Is.EqualTo(id), "it is overwritten while there are none");
         Assert.That(server.SubmitCommand(blue, new SaveGroundDesignCommand(red, tank with { Name = "Theirs" })).Accepted, Is.False);
         var forces = server.GetGroundForces(session);
         Assert.That(forces.GroupDesigns.Single(g => g.Id == id), Has.Property("Name").EqualTo("Mammoth").And.Property("Members").EqualTo(2).And.Property("Yours").True.And.Property("People").EqualTo(8));
@@ -148,17 +148,17 @@ public partial class ArmyTests
     }
 
     [Test]
-    public void TheDesigner_TellsHeadTorsoArmsAndLegsApart()
+    public void TheDesigner_TellsHeadChestBellyArmsAndLegsApart()
     {
         var world = new World(_start);
         var (made, session) = Client(world, "Red home");
         using var server = made;
         string Armour(params string[] parts) => string.Join("; ", server.PreviewGroundDesign(session, new GroundDesignSpec("Test", "species-human", parts, 5)).Stats
             .Where(s => s.Section == "Armour").Select(s => $"{s.Name}: {s.Value}"));
-        Assert.That(Armour("heavy-helmet", "chest-plates", "limb-guards"), Is.EqualTo("Head: 5 mm hard steel + 9 mm aramid; Torso: 6 mm hard steel; Arms: 8 mm aramid; Legs: 8 mm aramid"));
-        Assert.That(Armour("helmet", "rifle-plates"), Is.EqualTo("Head: 9 mm aramid; Torso: 6 mm hard steel; Arms: none; Legs, front and back: 6 mm hard steel; Legs, sides: none"));
+        Assert.That(Armour("heavy-helmet", "chest-plates", "limb-guards"), Is.EqualTo("Head: 5 mm hard steel + 9 mm aramid; Face: none; Neck and shoulders: none; Chest: 6 mm hard steel; Belly: none; Arms: 8 mm aramid; Hips: 8 mm aramid; Legs: 8 mm aramid"));
+        Assert.That(Armour("helmet", "rifle-plates"), Is.EqualTo("Head: 9 mm aramid; Face: none; Neck and shoulders: none; Chest: 6 mm hard steel; Belly: none; Arms: none; Hips: none; Legs: none"));
         var on = server.GetGroundForces(session).Components.Where(c => c.WornOn != "").ToDictionary(c => c.Id, c => c.WornOn);
-        Assert.That((on["helmet"], on["chest-vest"], on["limb-plates"], on["rifle-plates"], on["uniform"]), Is.EqualTo(("Head", "Torso", "Limbs", "Torso and limbs", "Whole body")));
+        Assert.That((on["helmet"], on["chest-vest"], on["limb-plates"], on["rifle-plates"], on["fragment-vest"], on["uniform"]), Is.EqualTo(("Head", "Chest and belly", "Arms and legs", "Chest", "Chest, belly and arms", "Whole body")));
         Assert.That(on.Keys, Does.Not.Contain("rifle"));
     }
 
@@ -187,7 +187,7 @@ public partial class ArmyTests
         TestContext.Out.WriteLine(string.Join("; ", heavy) + "\n" + string.Join("; ", light));
         double Percent(string value) => double.Parse(value[..value.IndexOf(' ')]);
         Assert.That(Percent(light["Visibility"]), Is.LessThan(Percent(heavy["Visibility"])));
-        Assert.That((heavy["Spotting range"], light["Spotting range"]), Is.EqualTo(("1200 m to a moving soldier, with plain eyes", "2050 m to a moving soldier, 170 % of plain eyes")));
+        Assert.That((heavy["Spotting range"], light["Spotting range"]), Is.EqualTo(("1400 m to a moving soldier, 115 % of plain eyes", "2350 m to a moving soldier, 196 % of plain eyes")));
     }
 
     [Test]

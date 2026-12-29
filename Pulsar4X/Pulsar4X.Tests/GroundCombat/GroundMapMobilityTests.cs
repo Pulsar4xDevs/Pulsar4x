@@ -22,12 +22,13 @@ public class GroundMapMobilityTests
     static readonly ClashTestField Field = new(coarse: true);
     static readonly GroundBattleRulesBlueprint Battle = Field.Data.GroundCombatRules[CoreIds.GroundCombatRules].Battle!;
     static readonly List<RoutePoint> East = new() { new(0, 0), new(0, 4) };
+    static readonly double Trucks = GroundHasteTests.KmPerDay(Field.Data, "supply-truck"), Tanks = GroundHasteTests.KmPerDay(Field.Data, "tank");
     static readonly double EastKm = LandRoutes.LengthKm(East, EarthM);
 
     byte[] _start = Array.Empty<byte>();
 
-    /// <summary>The colonies of <see cref="ArmyTests"/>, for the tests that need a game.</summary>
-    byte[] Start => _start.Length > 0 ? _start : _start = ArmyTests.NewWorld();
+    /// <summary>The colonies of <see cref="ArmyTests"/>, for the tests that need a game, with the pace on foot of the game data.</summary>
+    byte[] Start => _start.Length > 0 ? _start : _start = ArmyTests.NewWorld(marchKmPerDay: null);
 
     static Func<RoutePoint, SurfaceSample> All(SurfaceKind kind, double climb = 0)
         => p => new SurfaceSample(climb * p.LongitudeDeg * Math.PI / 180 * EarthM, kind, 0, 0, 0);
@@ -53,8 +54,8 @@ public class GroundMapMobilityTests
     public void FeetWheelsAndTracks_TakeTheirOwnTime(SurfaceKind ground, double climb, double feet, double wheels, double tracks)
     {
         Assert.That(Pace(ground, climb, "rifle-section"), Is.EqualTo(Battle.MarchKmPerDay * feet).Within(0.01).Percent);
-        Assert.That(Pace(ground, climb, "supply-column"), Is.EqualTo(Battle.MountedMarchKmPerDay * wheels).Within(0.01).Percent);
-        Assert.That(Pace(ground, climb, "tank-squad"), Is.EqualTo(Battle.MountedMarchKmPerDay * tracks).Within(0.01).Percent);
+        Assert.That(Pace(ground, climb, "supply-column"), Is.EqualTo(Trucks * wheels).Within(0.01).Percent);
+        Assert.That(Pace(ground, climb, "tank-squad"), Is.EqualTo(Tanks * tracks).Within(0.01).Percent);
     }
 
     [Test]
@@ -64,23 +65,22 @@ public class GroundMapMobilityTests
         SurfaceSample Halves(RoutePoint p) => new(0, p.LongitudeDeg < 2 ? SurfaceKind.Lowland : SurfaceKind.Sand, 0, 0, 0);
         double half = EastKm / 2;
         var mixed = March(East, Halves, "tank-squad", "supply-column")!;
-        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / 600).Within(1e-9));
-        Assert.That(mixed.Days, Is.EqualTo(half / 600 + half / 270).Within(1e-9), "on sand the trucks hold the tanks back");
-        Assert.That(mixed.KmAfter(half / 600 + 0.1), Is.EqualTo(half + 27).Within(1e-6));
-        Assert.That(March(East, Halves, "tank-squad")!.Days, Is.EqualTo(half / 600 + half / 510).Within(1e-9));
+        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / Trucks).Within(1e-9));
+        Assert.That(mixed.Days, Is.EqualTo(half / Trucks + half / (0.45 * Trucks)).Within(1e-9), "on sand the trucks hold the tanks back");
+        Assert.That(mixed.KmAfter(half / Trucks + 0.1), Is.EqualTo(half + 0.045 * Trucks).Within(1e-6));
+        Assert.That(March(East, Halves, "tank-squad")!.Days, Is.EqualTo(half / Tanks + half / (0.85 * Tanks)).Within(1e-9));
 
-        // Those on foot are slower than the trucks, until it goes up steeply through sand.
-        Assert.That(Pace(SurfaceKind.Sand, 0, "rifle-section", "rifle-section", "supply-column"), Is.EqualTo(240).Within(0.01));
-        Assert.That(Pace(SurfaceKind.Sand, 0.2, "rifle-section", "supply-column"), Is.EqualTo(600 * 0.45 / 2.4).Within(0.05).And.LessThan(300 * 0.8 / 1.7));
+        // Those on foot are slower than the trucks, also in sand.
+        Assert.That(Pace(SurfaceKind.Sand, 0, "rifle-section", "rifle-section", "supply-column"), Is.EqualTo(35 * 0.8).Within(0.01));
     }
 
     [Test]
     public void WhoRidesOrIsTowed_GoesOnWhatCarriesThem()
     {
         List<MarchMover> Movers(params string[] designs) => GroundTransports.MoversOf(Groups(designs), Field.Data, Battle).Select(m => m with { Pressure = 1 }).ToList();
-        MarchMover feet = new(GroundMobility.Feet, 300), wheels = new(GroundMobility.Wheels, 600), tracks = new(GroundMobility.Tracks, 600);
-        Assert.That(Movers("rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { tracks }), "both sections ride");
-        Assert.That(Movers("rifle-section", "rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { feet, tracks }), "one of them walks");
+        MarchMover feet = new(GroundMobility.Feet, 35), tracks = new(GroundMobility.Tracks, Tanks), wheels = new(GroundMobility.Wheels, Tanks), carriers = new(GroundMobility.Tracks, GroundHasteTests.KmPerDay(Field.Data, "troop-carrier"));
+        Assert.That(Movers("rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { carriers }), "both sections ride");
+        Assert.That(Movers("rifle-section", "rifle-section", "rifle-section", "troop-carrier-squad"), Is.EquivalentTo(new[] { feet, carriers }), "one of them walks");
         Assert.That(Movers("anti-tank-gun-team"), Is.EquivalentTo(new[] { feet }), "dragged by its crew");
         Assert.That(Movers("anti-tank-gun-team", "tank-squad"), Is.EquivalentTo(new[] { wheels, tracks }), "on its own wheels behind a tank");
         Assert.That(GroundTransports.MoversOf(Groups("troop-carrier-squad"), Field.Data, Battle).Single().Pressure, Is.LessThan(GroundTransports.MoversOf(Groups("tank-squad"), Field.Data, Battle).Single().Pressure), "a light vehicle sinks in less");
@@ -106,7 +106,7 @@ public class GroundMapMobilityTests
     public void AFordOrAShore_StopsNobody_AndTheSeaBedIsNoHill()
     {
         var narrows = March(East, p => p.LongitudeDeg is > 1 and < 1.5 ? new SurfaceSample(-3000, SurfaceKind.Ocean, 3000, 0, 0) : new SurfaceSample(0, SurfaceKind.Lowland, 0, 0, 0), "tank-squad")!;
-        Assert.That(narrows.Days, Is.EqualTo(EastKm / 600).Within(1e-9));
+        Assert.That(narrows.Days, Is.EqualTo(EastKm / Tanks).Within(1e-9));
     }
 
     [Test]
@@ -119,7 +119,7 @@ public class GroundMapMobilityTests
         world.Game.GroundCombat.Rules.Clash!.Mobility = new();
         var army = world.Raise("Red home", "Red army", ArmyPosture.Defend);
         Assert.That(GroundArmies.March(army, ArmyTests.BlueSite), Is.True);
-        AssertGoesAt300KmADay(world, army);
+        AssertGoesAtThePaceOnFoot(world, army);
     }
 
     [Test]
@@ -132,18 +132,18 @@ public class GroundMapMobilityTests
         army.Blob<ArmyDB>().Profile = null;
         GroundArmies.Plan(army, world.Now);
         world = new ArmyTests.World(ArmyTests.Save(world.Game));
-        AssertGoesAt300KmADay(world, world.Army("Red army"));
+        AssertGoesAtThePaceOnFoot(world, world.Army("Red army"));
     }
 
-    static void AssertGoesAt300KmADay(ArmyTests.World world, Entity army)
+    static void AssertGoesAtThePaceOnFoot(ArmyTests.World world, Entity army)
     {
         var db = army.Blob<ArmyDB>();
         double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(army)), km = LandRoutes.DistanceKm(ArmyTests.RedSite, ArmyTests.BlueSite, radius);
         Assert.That(db.Profile, Is.Null);
         var started = db.RouteStarted;
-        Assert.That(LandRoutes.DistanceKm(ArmyTests.RedSite, db.PlaceAt(started.AddDays(1), Battle, radius), radius), Is.EqualTo(300).Within(1e-6));
-        world.Run(TimeSpan.FromDays(3));
-        Assert.That((db.Marching, db.RouteStarted), Is.EqualTo((false, started.AddSeconds(Math.Ceiling(km / 300 * 86400)))));
+        Assert.That(LandRoutes.DistanceKm(ArmyTests.RedSite, db.PlaceAt(started.AddDays(1), Battle, radius), radius), Is.EqualTo(35).Within(1e-6));
+        world.Run(TimeSpan.FromDays(25));
+        Assert.That((db.Marching, db.RouteStarted), Is.EqualTo((false, started.AddSeconds(Math.Ceiling(km / 35 * 86400)))));
     }
 
     static ArmyDB Send(ArmyTests.World world, string colony, string name, RoutePoint to, params string[] groups)
@@ -157,6 +157,8 @@ public class GroundMapMobilityTests
     public void TwoArmiesMeet_WhenAndWhereTheGroundLetsThem()
     {
         var world = new ArmyTests.World(Start);
+        // They would run dry on the way (GroundFuelTests); this is about the ground.
+        world.Game.GroundCombat.Rules.Battle!.MarchFuelShare = 0;
         ArmyDB red = Send(world, "Red home", "Trucks", ArmyTests.BlueSite, "supply-column"), blue = Send(world, "Blue home", "Walkers", ArmyTests.RedSite, "rifle-section");
         double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(world.Army("Trucks"))), km = red.Profile!.Km;
         // Sand from Red's colony to about the middle, and lowland from there to Blue's: made up, so that the sum can be done by hand.
@@ -171,20 +173,22 @@ public class GroundMapMobilityTests
         foreach (string name in new[] { "Trucks", "Walkers" })
             GroundArmies.Plan(world.Army(name), world.Now);
 
-        // Red goes 270 km a day, all in sand. Blue goes 300 to the sand and 240 in it.
-        double toSand = (km - sandKm) / 300, days = toSand + (sandKm - 270 * toSand - 5) / (270 + 240);
+        // Red goes 270 km a day in the sand and 600 after it, where Blue comes to meet him at 35.
+        double toLowland = sandKm / 270, days = toLowland + (km - sandKm - 35 * toLowland - 5) / (600 + 35);
         var started = red.RouteStarted;
         world.Run(TimeSpan.FromDays(2));
         var battle = world.Battles.Single();
         Assert.That((battle.Armies[0].Arrives - started).TotalDays, Is.EqualTo(days).Within(2.0 / 1440));
         var site = world.Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Single().Blob<GroundBattleDB>().Site;
-        Assert.That(LandRoutes.DistanceKm(ArmyTests.RedSite, site, radius), Is.EqualTo(270 * days + 2.5).Within(1), "half-way between the two");
+        Assert.That(LandRoutes.DistanceKm(ArmyTests.RedSite, site, radius), Is.EqualTo(km - 35 * days - 2.5).Within(1), "half-way between the two");
     }
 
     [Test]
     public void OnEarthsOwnGround_NoMeetingIsMissed_AndOneLongJumpIsManyShortSteps()
     {
         var world = new ArmyTests.World(Start);
+        // They would run dry on the way (GroundFuelTests); this is about the ground.
+        world.Game.GroundCombat.Rules.Battle!.MarchFuelShare = 0;
         // Each at its own paces, and the raiders come from the side.
         ArmyDB red = Send(world, "Red home", "Red army", ArmyTests.BlueSite, "troop-truck-group", "tank-squad"), blue = Send(world, "Blue home", "Blue army", ArmyTests.RedSite, "rifle-section", "supply-column");
         Send(world, "Blue north", "Blue raiders", new RoutePoint(2, 19), "tank-squad");

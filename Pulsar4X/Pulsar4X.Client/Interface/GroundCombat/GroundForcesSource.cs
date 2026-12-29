@@ -46,5 +46,21 @@ internal static class GroundForcesSource
         return _tracks;
     }
 
-    public static void Refresh() => _stale = true;
+    /// <summary>Goes up when what there is on the ground was changed, as by an order: what was worked out from it is out of date then.</summary>
+    public static int Changes { get; private set; }
+
+    public static void Refresh()
+    {
+        _stale = true;
+        Changes++;
+    }
+
+    /// <summary>Goes up with each weapon that is saved. One can be another under the id that it had, so what was worked out for a list of parts is out of date then.</summary>
+    public static int KitSaves { get; private set; }
+
+    public static void KitSaved()
+    {
+        KitSaves++;
+        Refresh();
+    }
 }

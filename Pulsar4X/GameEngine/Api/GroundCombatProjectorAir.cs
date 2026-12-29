@@ -56,7 +56,7 @@ internal sealed partial class GroundCombatProjector
             Airfields.LoadsOf(group, _game.GroundCombat.Runner))
         {
             Role = role, Band = band, ReadyAt = group.ReadyAt, Rating = RatingOf(rating),
-            Stores = state.Ammo.Select(a => new GroundCountView(a.Key == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[a.Key].Name, a.Value)).ToList(),
+            Stores = state.Ammo.Select(a => new GroundCountView(a.Key == ClashRunner.Fuel ? "kg of fuel" : a.Key == ClashRunner.CargoFuel ? "kg of fuel for others" : data.GroundRounds[a.Key].Name, a.Value)).ToList(),
             Battles = battles.Where(b => b.Km <= rating.RadiusKm).Select(b => b.Name).ToList(),
             Bases = others.Select(o => new GroundAirMoveView(o.Id, o.GetName(factionId), Airfields.WhyNotMove(colony, group, o) ?? "")).ToList(),
         };
@@ -71,7 +71,8 @@ internal sealed partial class GroundCombatProjector
         var data = _game.StartingGameData;
         return data.GroundGroups[group.GroupDesignId].Members.Keys.SelectMany(d => data.GroundDesigns[d].GearIn(data)).Select(c => c.Lift).First(l => l != GroundLiftKind.None) switch
         {
-            GroundLiftKind.Rotors => GroundLift.Rotors,
+            // What hovers attacks as a helicopter does, and looks like one in the picture of a battle.
+            GroundLiftKind.Rotors or GroundLiftKind.FanPods or GroundLiftKind.FlappingWings => GroundLift.Rotors,
             GroundLiftKind.Thrusters => GroundLift.Thrusters,
             _ => GroundLift.Wings,
         };

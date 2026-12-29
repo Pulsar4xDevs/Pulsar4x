@@ -73,6 +73,11 @@ namespace Pulsar4X.Client
             _cloudTiles = old._cloudTiles;
             old._cloudTiles = null;
             _groundShownAt = old._groundShownAt;
+            // The ground as last built, and where its water and clouds are: worked out again only where the view of it has changed.
+            _patch = old._patch;
+            old._patch = null;
+            _waterAt = old._waterAt;
+            _coverAt = old._coverAt;
         }
 
         /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
@@ -629,7 +634,7 @@ namespace Pulsar4X.Client
                 double patchAlpha = 0;
                 if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
                 {
-                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle, entity.GetView<ColonyGroundView>());
                     // How far from the site's drawn place the patch can be drawn: its reach at the largest scale it can be seen at, and
                     // what the scale's spread over its depth moves it by, at its distance across from what the eye looks at.
                     double reachM = patch.ReachM + patch.TopM, most = eye.Scale(site.Z + reachM), least = eye.Scale(site.Z - reachM);
@@ -640,7 +645,7 @@ namespace Pulsar4X.Client
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
-                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye);
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready, eye, viewW, viewH);
                         drawer.Draw(renderer);
                     }
                 }

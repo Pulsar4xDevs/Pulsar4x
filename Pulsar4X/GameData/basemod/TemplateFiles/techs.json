@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, field repair, battlefield smoke and crew drill, and the Airfield.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, wider hull, shaped hull, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, field repair, battlefield smoke and crew drill, powered exoskeletons, heavy ordnance and atmospheric flight, and the Airfield.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -60,6 +60,9 @@
           "tech-field-repair",
           "tech-ground-obscurants",
           "tech-crew-drill",
+          "tech-powered-exoskeleton",
+          "tech-heavy-ordnance",
+          "tech-atmospheric-flight",
           "airfield"
         ]
       }
@@ -792,7 +795,7 @@
     "Payload": {
       "UniqueID": "tech-high-explosives",
       "Name": "High Explosives",
-      "Description": "Better explosive compounds increase the Relative effectiveness factor",
+      "Description": "Better explosive compounds increase the Relative effectiveness factor. Opens aircraft bombs over 250 kg and rockets over 80 mm. Needs Heavy Ordnance.",
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 10,
       "DataFormula": "1.66 + [Level] * 0.1",
@@ -924,7 +927,7 @@
     "Payload": {
       "UniqueID": "tech-guidance",
       "Name": "Guidance Tech",
-      "Description": "Enables different guidance options ordnance",
+      "Description": "Enables different guidance options for ordnance. Level 1 opens guided missiles, anti-air missiles and guided bombs for ground forces, level 2 their homing and advanced seekers. Needs Heavy Ordnance.",
       "Category": "tech-category-missiles-kinetic-weapons",
       "MaxLevel": 4,
       "DataFormula": "[Level]",
@@ -1059,7 +1062,7 @@
     "Payload": {
       "UniqueID": "tech-coherent-processing",
       "Name": "Coherent Processing",
-      "Description": "Matched filters and coherent integration: an active sensor knows the waveform of its own torch and pulls its echo out of noise that would bury an unknown signal. The processing gain on echoes, 1,000,000 at the start and x3.2 a level (echo range x1.33). Feeds active sensors, fire controls and active missile seekers. Needs Electromagnetic Sensors.",
+      "Description": "Matched filters and coherent integration: an active sensor knows the waveform of its own torch and pulls its echo out of noise that would bury an unknown signal. The processing gain on echoes, 1,000,000 at the start and x3.2 a level (echo range x1.33). Feeds active sensors, fire controls and active missile seekers. Opens the Air search radar of ground vehicles, which spots 10 % better at each level. Needs Electromagnetic Sensors.",
       "Category": "tech-category-sensors",
       "MaxLevel": 6,
       "DataFormula": "1000000 * Pow(10, [Level] * 0.5)",
@@ -1612,7 +1615,7 @@
     "Payload": {
       "UniqueID": "tech-armour-steel",
       "Name": "Armour Steel",
-      "Description": "Quenched and tempered armour plate: opens Armour Steel and the armour rolled from it, twice as strong as stainless steel for its thickness. Needs Industrial Base.",
+      "Description": "Quenched and tempered armour plate: opens Armour Steel and the armour rolled from it, twice as strong as stainless steel for its thickness. Ground vehicles need it for hulls of armour steel and hard steel. Needs Industrial Base.",
       "Category": "tech-category-defensive-systems",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1630,7 +1633,7 @@
     "Payload": {
       "UniqueID": "tech-composite-armour",
       "Name": "Composite Armour",
-      "Description": "Hull plate laid up from carbon fibre: opens Composite armour, the strongest for its mass, but its resin softens early in heat. Needs Composite Materials.",
+      "Description": "Hull plate laid up from carbon fibre: opens Composite armour, the strongest for its mass, but its resin softens early in heat. Ground vehicles and aircraft can have hulls of it too. Needs Composite Materials.",
       "Category": "tech-category-defensive-systems",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1648,7 +1651,7 @@
     "Payload": {
       "UniqueID": "tech-ceramic-armour",
       "Name": "Ceramic Armour",
-      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere. Needs Composite Armour.",
+      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere. Ground vehicles can have hulls of it too. Needs Composite Armour.",
       "Category": "tech-category-defensive-systems",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1766,14 +1769,15 @@
     "Payload": {
       "UniqueID": "tech-precision-manufacturing",
       "Name": "Precision Manufacturing",
-      "Description": "Clean halls, five-axis machining and electron-beam welding: opens the Precision Works, the specialist for pressure vessels and precision assemblies. A Factory makes both without it, slower. Needs Industrial Base.",
+      "Description": "Clean halls, five-axis machining and electron-beam welding: opens the Precision Works, the specialist for pressure vessels and precision assemblies. A Factory makes both without it, slower. Also opens the Gas turbine for ground vehicles, and Legged Locomotion. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 2000",
       "Unlocks": {
         "1": [
-          "precision-works"
+          "precision-works",
+          "tech-legged-locomotion"
         ]
       }
     }
@@ -2079,7 +2083,7 @@
     "Payload": {
       "UniqueID": "tech-ground-optics",
       "Name": "Battlefield Optics",
-      "Description": "Better glass, coatings and image processing. What field glasses, periscopes, scout optics, cameras and search radars add to plain eyes grows by 10 % at each level.",
+      "Description": "Better glass, coatings and image processing. What field glasses, periscopes, scout optics and cameras add to plain eyes grows by 10 % at each level.",
       "Category": "tech-category-ground-combat",
       "MaxLevel": 5,
       "DataFormula": "[Level]",
@@ -2103,6 +2107,81 @@
   {
     "Type": "Tech",
     "Payload": {
+      "UniqueID": "tech-heavy-ordnance",
+      "Name": "Heavy Ordnance",
+      "Description": "Guns too large for a soldier, and the vehicles that carry them. Level 1 opens guns over 20 mm and tracks for heavy vehicles, level 2 guns over 57 mm: tank cannon and howitzers. Leads on to High Explosives and Guidance Tech. Needs Industrial Base.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 2,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "tech-high-explosives",
+          "tech-guidance"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-atmospheric-flight",
+      "Name": "Atmospheric Flight",
+      "Description": "Aircraft for ground forces. Level 1 opens wings, propellers, rotors, turboshaft and jet engines, jet exhausts, bomb racks and rocket pods, level 2 afterburners. Leads on to Vectored Lift and Flapping-wing Flight. Needs Industrial Base.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 2,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "tech-vectored-lift",
+          "tech-flapping-flight"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-vectored-lift",
+      "Name": "Vectored Lift",
+      "Description": "Fans in ducts that tilt, down to hover and back to fly ahead, and the controls that keep them steady in between. Opens Ducted-fan pods in the ground unit designer. Needs Atmospheric Flight.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-legged-locomotion",
+      "Name": "Legged Locomotion",
+      "Description": "Joints, drives and balance for machines of many tonnes that walk. Opens Walker legs in the ground unit designer. Needs Precision Manufacturing.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-flapping-flight",
+      "Name": "Flapping-wing Flight",
+      "Description": "Slender ribbed wings that beat, twist and fold faster than the eye follows, and the joints that stand it. Opens Ornithopter wings in the ground unit designer. Needs Atmospheric Flight.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
       "UniqueID": "tech-crew-drill",
       "Name": "Crew Drill",
       "Description": "Simulators and gunnery practice. The guns of a vehicle or aircraft fire 4 % more aimed rounds at each level of it.",
@@ -2110,6 +2189,36 @@
       "MaxLevel": 5,
       "DataFormula": "[Level]",
       "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {}
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-powered-exoskeleton",
+      "Name": "Powered Exoskeletons",
+      "Description": "An open frame with servos and a battery that carries a heavy weapon and plates for the soldier in it. Opens Power Armour in the ground unit designer, with the open frame, light servos, light plates and a light weapon mount. Leads on to Power Armour. Needs Industrial Base.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 1,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "tech-power-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-power-armour",
+      "Name": "Power Armour",
+      "Description": "A closed suit round the soldier. Level 1 opens the closed frame, heavy servos, a heavy battery and life support for a vacuum and bad air, level 2 compact fuel cells, synthetic muscle and shells over 120 % of the usual thickness, level 3 the heavy weapon mount and shells over 160 %. Its shells are of armour steel, composite or ceramic, once those are known. Needs Powered Exoskeletons.",
+      "Category": "tech-category-ground-combat",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 3000",
       "Unlocks": {}
     }
   }

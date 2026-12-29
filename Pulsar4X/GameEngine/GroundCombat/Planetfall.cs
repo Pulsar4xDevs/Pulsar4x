@@ -70,7 +70,7 @@ public static class Planetfall
         double Each(string designId)
         {
             var design = data.GroundDesigns[designId];
-            return design.Species != "" ? RulesOf(game).BerthKgPerPerson : design.PartsIn(data).Sum(c => c.MassKg);
+            return design.Species != "" ? RulesOf(game).BerthKgPerPerson + (GroundPowerArmour.Is(design, data) ? design.PartsIn(data).Sum(c => c.MassKg) : 0) : design.PartsIn(data).Sum(c => c.MassKg);
         }
         return groups.SelectMany(g => g.Members).Where(IsLiving).Sum(m => m.Count * Each(m.DesignId));
     }
@@ -159,6 +159,10 @@ public static class Planetfall
             return "The army is fighting.";
         if (army.ReadyAt != null)
             return "The army is still mustering.";
+        if (army.Aboard)
+            return "The army is aboard a flotilla. It has to go ashore first.";
+        if (SeaTransports.CargoOf(entity) != null)
+            return "The flotilla has an army aboard, which has to go ashore first.";
         var game = ship.Manager.Game;
         double needs = BerthKg(game, army.Groups), room = CapacityKg(ship), free = Math.Max(0, room - TakenKg(ship));
         if (needs > free)
@@ -209,6 +213,7 @@ public static class Planetfall
         var body = GroundArmies.BodyOf(entity);
         string name = NameOf(entity);
         var groups = army.Groups.Where(g => g.Members.Any(IsLiving)).Select(g => ColonyAssaults.Rested(g, army.RouteStarted, at, game.GroundCombat.Runner)).ToList();
+        SeaTransports.GivesUp(entity, at);
         SetOut(ship, body, PlanetfallKind.Embark, name, groups, army.PlaceAt(at, GroundArmies.RulesOf(game), GroundArmies.RadiusM(body)), RulesOf(game).EmbarkMinutes, at);
         Tell(ship, at, $"{name} leaves {NameOf(body)} to go aboard {NameOf(ship)}.");
         entity.Destroy();
@@ -262,7 +267,7 @@ public static class Planetfall
     }
 
     /// <summary>So far from a place on the ground, east and north.</summary>
-    static RoutePoint Beside(RoutePoint place, double eastM, double northM, double radiusM)
+    internal static RoutePoint Beside(RoutePoint place, double eastM, double northM, double radiusM)
     {
         double latitude = Math.Clamp(place.LatitudeDeg + northM / radiusM * 180 / Math.PI, -89, 89);
         double longitude = place.LongitudeDeg + eastM / (radiusM * Math.Cos(latitude * Math.PI / 180)) * 180 / Math.PI;

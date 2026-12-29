@@ -16,11 +16,17 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 public sealed class ClashRunner
 {
-    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in supply points: a point is a kilogram of ammunition, fuel or spare parts.</summary>
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in supply points: a point is a kilogram of ammunition, spare parts, food or water.</summary>
     public const string Supplies = "supplies";
 
     /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel in its vehicles, in kilograms. Without any they stand still.</summary>
     public const string Fuel = "fuel";
+
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel that it has for other groups, in kilograms.</summary>
+    public const string CargoFuel = "fuel-cargo";
+
+    /// <summary>Whether a key in <see cref="GroupState.Ammo"/> is a stock in kilograms, and not a round.</summary>
+    internal static bool IsStock(string key) => key is Supplies or Fuel or CargoFuel;
 
     /// <summary>One round as the clash needs it.</summary>
     /// <param name="Index">Its place among the rounds this runner has met.</param>
@@ -28,7 +34,9 @@ public sealed class ClashRunner
     internal sealed record Shell(int Index, GroundRoundBlueprint Round, Shell? Fragment);
 
     /// <summary>A gun and the rounds it can fire that its design carries.</summary>
-    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells);
+    /// <param name="ShareWithoutLoader">Of its rate of fire (<see cref="GroundCrewWork.ShareWithoutLoader"/>).</param>
+    /// <param name="SeenMm">The calibre by which its fire gives it away (<see cref="GroundFireReveal.CalibreMm"/>).</param>
+    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells, double ShareWithoutLoader, double SeenMm);
 
     /// <summary>One ground design as the clash needs it.</summary>
     /// <param name="Index">Its place among the designs this runner has met.</param>
@@ -48,10 +56,31 @@ public sealed class ClashRunner
         public bool IsAntiAir { get; } = Weapons.Any(w => w.Gun.AirRangeM > 0);
         /// <summary>How far an aircraft spots those on the ground, against plain eyes.</summary>
         public double AirSight { get; init; }
+        /// <summary>The weight of vehicles and guns that it takes on its deck.</summary>
+        public double DeckKg { get; init; }
+        /// <summary>The fuel that it has for others.</summary>
+        public double CargoFuelKg { get; init; }
+        /// <summary>How many fuel tanks it has.</summary>
+        public int Tanks { get; init; }
+        /// <summary>What its crew can do at once.</summary>
+        public GroundCrewWork CrewWork { get; init; }
+        /// <summary>How far the gun mount of a vehicle turns, to both sides together (<see cref="Pulsar4X.Api.GroundGunMount.ArcDeg"/>). Null without one: <see cref="GroundClashRulesBlueprint.FireArcDeg"/> counts then.</summary>
+        public double? MountArcDeg { get; init; }
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
+        /// <summary>Its speed on good land when nothing but its engine holds it back, before what it is doing makes that faster (<see cref="HasteMs"/>); 0 for soldiers, vessels and what has no engine.</summary>
+        public double DriveMs { get; init; }
+        /// <summary>How fast it goes on good land at so many times the pace of an advance.</summary>
+        public double PaceMs(double haste) => haste > 1 ? Math.Max(SpeedMs, haste * DriveMs) : SpeedMs;
+        /// <summary>Its speed in a dash on good land; 0 for what does not go in dashes (<see cref="GroundDashRulesBlueprint"/>).</summary>
+        public double DashMs { get; init; }
         /// <summary>What it goes on (<see cref="GroundGoing.MobilityOf"/>).</summary>
         public GroundMobility? Mobility { get; init; }
+        /// <summary>How fast it goes on water, 0 for what does not; for a vessel that is its <see cref="SpeedMs"/>. And how deep it lies there.</summary>
+        public double WaterSpeedMs { get; init; }
+        public double DraftM { get; init; }
+        /// <summary>It floats or hovers, and does not go by the ways of those on land.</summary>
+        public bool OnWater => WaterSpeedMs > 0;
         /// <summary>How hard it presses on the ground (<see cref="GroundGoing.PressureOf"/>).</summary>
         public double Pressure { get; init; } = 1;
         /// <summary>The oxygen that its engines need.</summary>
@@ -95,6 +124,7 @@ public sealed class ClashRunner
     internal DuelTableSampler Sampler => _sampler;
     internal GroundCombatRulesBlueprint Rules { get; }
     internal GroundClashRulesBlueprint Clash { get; }
+    internal GroundCrewRulesBlueprint Crew { get; }
 
     /// <summary>Goes through the groups from last to first in every step, for the test that the order cannot matter.</summary>
     internal bool Backwards { get; init; }
@@ -106,6 +136,7 @@ public sealed class ClashRunner
         _sampler = sampler;
         Rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
         Clash = Rules.Clash ?? throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' has no {nameof(GroundCombatRulesBlueprint.Clash)}, so there are no clashes");
+        Crew = Rules.Battle?.Crew ?? new();
         if (Clash.DugInExposure.Count != 4 || Clash.DugInSuppression.Count != 4 || Clash.Strike.DugInExposure.Count != 4)
             throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' needs a value for each dug-in level, 0 to 3");
     }
@@ -138,7 +169,7 @@ public sealed class ClashRunner
         return null;
     }
 
-    /// <summary>What members carry when fresh: rounds by round id, and a truck's <see cref="Supplies"/>.</summary>
+    /// <summary>What members carry when fresh: rounds by round id, a truck's <see cref="Supplies"/>, their <see cref="Fuel"/> and a tanker's <see cref="CargoFuel"/>.</summary>
     public IReadOnlyDictionary<string, int> FullAmmo(IReadOnlyDictionary<string, int> members)
     {
         var ammo = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -151,6 +182,8 @@ public sealed class ClashRunner
                 ammo[Supplies] = ammo.GetValueOrDefault(Supplies) + (int)(count * piece.SuppliesKg);
             if (piece.FuelKg > 0)
                 ammo[Fuel] = ammo.GetValueOrDefault(Fuel) + (int)(count * piece.FuelKg);
+            if (piece.CargoFuelKg > 0)
+                ammo[CargoFuel] = ammo.GetValueOrDefault(CargoFuel) + (int)(count * piece.CargoFuelKg);
         }
         return ammo;
     }
@@ -194,16 +227,47 @@ public sealed class ClashRunner
     /// </summary>
     internal static double SpeedOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
     {
-        var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
-        if (person || engines.Count == 0)
-            return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
-        double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
-        double hauls = engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity : engines.Sum(e => e.HaulsKg) + hull;
-        return Math.Max(rules.PushedSpeedMs, rules.VehicleSpeedMs * Math.Min(1, hauls / parts.Sum(c => c.MassKg)));
+        if (person || parts.All(c => c.Kind != GroundComponentKind.Engine))
+            return person ? rules.PersonSpeedMs * GroundPowerArmour.PaceOf(parts) : rules.PushedSpeedMs;
+        if (GroundFloating.IsBoat(parts))
+            return Math.Max(rules.PushedSpeedMs, GroundFloating.SpeedOf(parts, rules));
+        return Math.Max(rules.PushedSpeedMs, FullSpeedOf(parts, rules) * Math.Min(1, HauledKg(parts) / parts.Sum(c => c.MassKg)));
     }
 
-    /// <summary>The oxygen in the air that a unit of these components needs to drive: that of its engine that needs most.</summary>
-    internal static double NeedsOxygenOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(c => c.NeedsOxygenKPa).Append(0).Max();
+    /// <summary>As <see cref="Piece.DriveMs"/>.</summary>
+    static double DriveMsOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
+        => person || GroundFloating.IsBoat(parts) || parts.All(c => c.Kind != GroundComponentKind.Engine) ? 0 : FullSpeedOf(parts, rules) * GroundGoing.PowerShare(parts, rules.Haste.Power);
+
+    /// <summary>As <see cref="Piece.DashMs"/>.</summary>
+    internal static double DashMsOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
+        => rules.Dash is not { } dash ? 0 : person ? dash.PersonMs * GroundPowerArmour.PaceOf(parts)
+            : GroundFloating.IsBoat(parts) || parts.All(c => c.Kind != GroundComponentKind.Engine) ? 0 : dash.VehicleMs * FullSpeedOf(parts, rules) / rules.VehicleSpeedMs * GroundGoing.PowerShare(parts, dash.Power);
+
+    /// <summary>How fast a group gets on in dashes when so many of its members have their turn. An engine that is too weak is no slower than its crew could push.</summary>
+    /// <param name="pace">How many times the usual part of their turn they run in.</param>
+    internal static double AdvanceMs(double dashMs, bool person, double share, GroundDashShareBlueprint how, GroundClashRulesBlueprint rules, double pace = 1)
+        => Math.Max(person ? 0 : rules.PushedSpeedMs * Math.Min(1, pace), dashMs * share * Math.Min(1, pace * (person ? how.PersonRuns : how.VehicleRuns)));
+
+    /// <summary>How fast a unit of these components advances on an enemy, on average.</summary>
+    internal static double AdvanceMs(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
+        => DashMsOf(parts, person, rules) is > 0 and var dash ? AdvanceMs(dash, person, rules.Dash!.Possible.Share, rules.Dash.Possible, rules) : SpeedOf(parts, person, rules);
+
+    /// <summary>How fast a unit of these components goes at so many times the pace of an advance (<see cref="GroundHasteRulesBlueprint"/>): no faster than in one for soldiers, vessels and guns that are pushed.</summary>
+    internal static double HasteMs(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, double haste, GroundClashRulesBlueprint rules)
+        => haste > 1 ? Math.Max(SpeedOf(parts, person, rules), haste * DriveMsOf(parts, person, rules)) : SpeedOf(parts, person, rules);
+
+    /// <summary>How fast a vehicle of these components goes with an engine that is strong enough.</summary>
+    internal static double FullSpeedOf(IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
+        => rules.VehicleSpeedMs * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PaceShare).DefaultIfEmpty(1).Min() * GroundFloating.FanShare(parts);
+
+    /// <summary>The weight that the engines of a vehicle move at full speed on what it goes on; infinite when nothing sets a limit. Less when a power supply is too small for its motors.</summary>
+    internal static double HauledKg(IReadOnlyCollection<GroundComponentBlueprint> parts)
+    {
+        var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
+        double hull = parts.Where(c => c.Kind == GroundComponentKind.Hull).Sum(c => c.HaulsKg);
+        return engines.Any(e => e.HaulsKg <= 0) && hull <= 0 ? double.PositiveInfinity
+            : (engines.Sum(e => e.HaulsKg) + hull) * GroundPropulsion.PoweredShare(parts) * parts.Where(c => c.Kind == GroundComponentKind.RunningGear).Select(c => c.PullShare).DefaultIfEmpty(1).Min();
+    }
 
     /// <summary>A design with what a group's techs do for it (<see cref="GroupState.Techs"/>). It looks the same, and is hit the same.</summary>
     internal Piece PieceOf(string designId, IReadOnlyDictionary<string, int>? techs)
@@ -255,13 +319,25 @@ public sealed class ClashRunner
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
             var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
             var weapons = guns.DistinctBy(g => g.UniqueID)
-                .Select(g => new Weapon(Fired(g, SkillOf(parts)), g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
+                .Select(g => (Gun: g, Shells: g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList()))
+                .Select(g => new Weapon(Fired(GroundGunMounts.Aimed(g.Gun, parts), SkillOf(parts)), g.Shells, GroundCrewWork.ShareWithoutLoader(g.Gun, Crew),
+                    Clash.FireReveal is { } reveal ? GroundFireReveal.CalibreMm(g.Gun, g.Shells.Select(s => s.Round), reveal) : 0)).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
-            return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
-                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
+            // On legs its hull is so much higher: it looks over more, and more of it is seen over what is before it.
+            tall += parts.Max(c => c.LegM);
+            // Of a vessel only what is over the water.
+            double draft = GroundFloating.DraftM(parts);
+            if (GroundFloating.IsBoat(parts))
+                tall = Math.Max(0.5 * tall, tall - draft);
+            double speed = SpeedOf(parts, target.IsPerson, Clash);
+            var (own, forOthers) = GroundPropulsion.FuelOf(parts, Rules.Battle?.OwnFuelKm ?? 0);
+            return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
+                parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
-                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
