@@ -18,6 +18,27 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Groups on contact win the firefight, then assault or break off, and reorganise (built, not played)
+
+2026-12-29, branch `feat/contact-drill`. [The rules](design/ground-combat-clash.md#contact-drill) are in `Clash.Drill` of `groundCombat.json`. Checked by `ClashDrillTests`. Defaults chosen:
+
+1. On contact a group halts and fires 1.5 times as fast for 3 minutes, for as much more ammunition. An attacker then goes on after 6 minutes at the most, unless it is suppressed.
+2. It assaults when the enemy it fires at is suppressed and its odds are at least 0.5, when its odds are 1.5 or better, or when it has fired for long enough.
+3. It breaks off at odds of 0.25 or worse, when it is also shaken, has lost 20 % since the contact or is still suppressed after 6 minutes. It goes back 400 m, once in a clash; the next time it leaves.
+4. After contact it reorganises for 5 minutes, at half pace and half fire. Only then does it fire fast again.
+5. Defenders fire fast and reorganise, but do not assault or break off. Groups that pin halt only while they fire fast.
+6. Trucks, artillery, observers, anti-aircraft guns, vessels, aircraft, transports with soldiers and fighting inside buildings have no part in it.
+7. The average pace of an advance goes by the threat: 1.1 with no contact likely, 1 when it is possible, 0.8 under fire, 1.5 on a suppressed enemy. 1.3 with no contact likely let vehicles leave pushed guns behind and cost attacks.
+8. With the drill, attackers no longer wait every other beat, and go on to their very place on the objective until their side has it.
+9. A saved game keeps the rules it was begun with, so it has no drill.
+
+Attacks at two to one succeed in 83 % instead of 95 %, a flank march in 40 % instead of 46 %, a frontal attack at even odds hardly ever as before, and a battle is shorter by a clash: [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+Groups neither all run nor all freeze; the phases are in a table there. Even battles lean a little to Red: 225 to 172 in 400, where without the drill it is about even. It does not come from the order of the groups (the
+reverse gives the same report); most likely from the ground of the test field, which is not the same on both sides. Not looked into.
+
+Median times before and after: 16.4 and 15.5 ms (24 groups, frontal), 17.0 and 18.3 (pin and flank), 11.4 and 12.2 (meeting), and 67 and 189 ms for 120 groups, which now fight in 79 % of the beats instead of 50 % and fire
+more than twice as much. That is over the 150 ms of `ClashTests.C5` until the next change.
+
 ### Groups on land move in dashes while the rest of them cover (built, not played)
 
 2026-12-29, branch `feat/adaptive-battle-steps`. [The rules](design/ground-combat-clash.md#dashes) are in `Clash.Dash` of `groundCombat.json`. Checked by `ClashDashTests`, and the designer by `DesignerStatsTabTests`. Defaults chosen:

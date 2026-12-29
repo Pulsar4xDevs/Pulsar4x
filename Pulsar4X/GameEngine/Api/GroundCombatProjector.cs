@@ -426,7 +426,7 @@ internal sealed partial class GroundCombatProjector
         static int Fit(PlaybackGroup g) => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out);
         GroundGroupFrame Frame(PlaybackGroup g, IReadOnlyList<PlaybackGroup> all) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
             Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
-            g.RidesIn < 0 ? Doing(g.State.Action) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
             g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
             { RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
@@ -460,6 +460,15 @@ internal sealed partial class GroundCombatProjector
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
         };
     }
+
+    static string Doing(GroupAction action, GroupDrill drill) => drill switch
+    {
+        GroupDrill.Firefight => "fights to win the firefight",
+        GroupDrill.Assault when action is GroupAction.Advance or GroupAction.Flank => "assaults",
+        GroupDrill.BreakOff => "breaks off",
+        GroupDrill.Reorganise => "reorganises",
+        _ => Doing(action),
+    };
 
     static string Doing(GroupAction action) => action switch
     {

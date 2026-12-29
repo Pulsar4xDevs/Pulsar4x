@@ -86,6 +86,30 @@ public class ClashMeasurements
         }
     }
 
+    /// <summary>How long the groups that fight were in each phase of the contact drill, by whether they attack, and what the log says of it.</summary>
+    static void Phases(ClashTestField field, string name, ClashReport[] reports)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            var minutes = new double[Enum.GetValues<GroupDrill>().Length];
+            var began = new int[minutes.Length];
+            foreach (var report in reports)
+            {
+                var ids = report.Sides[side].Start.Where(g => g.GroupDesignId != "supply-column").Select(g => g.Id).ToHashSet();
+                foreach (var frame in ClashPlayback.Frames(report, field.Rules.Beats).Skip(1))
+                    foreach (var g in frame.Where(g => ids.Contains(g.State.Id) && g.OnMap && !g.State.Withdrawn && g.State.Mood < GroupMood.Routing))
+                        minutes[(int)g.Drill] += field.Rules.BeatMinutes;
+                foreach (var d in report.Events.OfType<GroupDrilled>().Where(d => ids.Contains(d.GroupId)))
+                    began[(int)d.Phase]++;
+            }
+            double all = minutes.Sum();
+            Say($"  {name}, {reports[0].Sides[side].Name}: {string.Join(", ", Enum.GetValues<GroupDrill>().Select(p => FormattableString.Invariant($"{p} {minutes[(int)p] / all:P0} ({(double)began[(int)p] / reports.Length:0.0} times)")))}");
+        }
+        double Lines(Func<string, bool> of) => reports.Take(40).Average(r => (double)ClashLog.Lines(r, field.Data).Count(l => of(l.Text)));
+        string[] words = { " is in contact and ", " goes over to the assault", " breaks off", " reorganises" };
+        Say($"  {name}: {Lines(_ => true):0} lines in the log, {Lines(t => words.Any(t.Contains)):0} of them of the drill");
+    }
+
     internal static void Balance(ClashTestField field, string what, int seeds = 200, bool battlesToo = true)
     {
         Say($"--- {what} ({field.EngineId}) ---");
@@ -110,6 +134,7 @@ public class ClashMeasurements
             foreach (var report in reports)
                 sum.AppendData(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(report.Events)));
             string hash = Convert.ToHexString(sum.GetHashAndReset())[..12];
+            Phases(field, name, reports);
             Say($"{name}: Red takes the objective {(double)taken.Count / seeds:P1}, at beat {taken.Select(r => (double)r.Sides[0].ObjectiveBeat!).DefaultIfEmpty(0).Average():0.0}; out {reports.Average(r => ClashTestField.Out(r.Sides[0])):0.0} and {reports.Average(r => ClashTestField.Out(r.Sides[1])):0.0}; gives up {reports.Count(r => r.Sides[0].WithdrewBeat != null)} and {reports.Count(r => r.Sides[1].WithdrewBeat != null)}; rounds {reports.Average(r => r.Events.OfType<GroupFired>().Sum(f => (double)f.Rounds)):0}, hits {reports.Average(r => r.Events.OfType<GroupFired>().Sum(f => (double)f.Hits)):0.0}; events {hash}");
         }
         if (!battlesToo)

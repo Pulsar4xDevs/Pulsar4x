@@ -19,6 +19,8 @@ public class ClashStepTests
     {
         var field = new ClashTestField(coarse: true);
         field.Rules.Steps = new() { PerBeat = steps, HoldBeats = 100_000 };
+        // The contact drill goes by the minute and not by the beat.
+        field.Rules.Drill = null;
         change?.Invoke(field.Rules);
         field.Renew();
         return field;

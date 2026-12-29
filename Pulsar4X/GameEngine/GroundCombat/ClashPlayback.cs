@@ -12,6 +12,8 @@ public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool 
 {
     /// <summary>The id of the transport it sits in, or -1.</summary>
     public int RidesIn { get; init; } = -1;
+    /// <summary>The phase of its contact drill.</summary>
+    public GroupDrill Drill { get; init; }
 }
 
 /// <summary>
@@ -55,6 +57,9 @@ public static class ClashPlayback
                         break;
                     case GroupActed x:
                         Change(x.GroupId, g => g with { Action = x.Action });
+                        break;
+                    case GroupDrilled x:
+                        now[places[x.GroupId]] = now[places[x.GroupId]] with { Drill = x.Phase };
                         break;
                     case GroupSpotted x:
                         now[places[x.GroupId]] = now[places[x.GroupId]] with { Spotted = x.Seen };

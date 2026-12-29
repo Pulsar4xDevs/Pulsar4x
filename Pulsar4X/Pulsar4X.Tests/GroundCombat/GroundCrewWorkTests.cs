@@ -25,8 +25,8 @@ public class GroundCrewWorkTests
     public void Vehicles()
     {
         _field = new ClashTestField(coarse: true).InWholeBeats();
-        // A vehicle moves all the time or not at all, so that a beat shows what its crew can do on the move. In dashes it halts now and then (ClashDashTests).
-        _field.Rules.Dash = null;
+        // A vehicle moves all the time or not at all, so that a beat shows what its crew can do on the move. In dashes it halts now and then (ClashDashTests), and on contact to win the firefight (ClashDrillTests).
+        (_field.Rules.Dash, _field.Rules.Drill) = (null, null);
         var data = _field.Data;
         for (int crew = 1; crew <= 5; crew++)
         {

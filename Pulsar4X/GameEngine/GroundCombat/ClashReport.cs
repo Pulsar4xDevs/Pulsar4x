@@ -17,6 +17,10 @@ public sealed record GroupEntered(int Beat, int GroupId, Vec2d AtM) : GroupEvent
 /// <summary>A new action, given only when it changes.</summary>
 public sealed record GroupActed(int Beat, int GroupId, GroupAction Action) : GroupEvent(Beat, GroupId);
 
+/// <summary>A new phase of its contact drill.</summary>
+/// <param name="Reason">Such as "the enemy is suppressed"; empty when the drill is over.</param>
+public sealed record GroupDrilled(int Beat, int GroupId, GroupDrill Phase, string Reason) : GroupEvent(Beat, GroupId);
+
 /// <summary>The enemy finds the group, or loses sight of it.</summary>
 public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent(Beat, GroupId)
 {

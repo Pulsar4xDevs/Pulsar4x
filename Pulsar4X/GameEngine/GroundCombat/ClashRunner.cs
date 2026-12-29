@@ -241,8 +241,9 @@ public sealed class ClashRunner
             : GroundFloating.IsBoat(parts) || parts.All(c => c.Kind != GroundComponentKind.Engine) ? 0 : dash.VehicleMs * FullSpeedOf(parts, rules) / rules.VehicleSpeedMs * GroundGoing.PowerShare(parts, dash.Power);
 
     /// <summary>How fast a group gets on in dashes when so many of its members have their turn. An engine that is too weak is no slower than its crew could push.</summary>
-    internal static double AdvanceMs(double dashMs, bool person, double share, GroundDashShareBlueprint how, GroundClashRulesBlueprint rules)
-        => Math.Max(person ? 0 : rules.PushedSpeedMs, dashMs * share * (person ? how.PersonRuns : how.VehicleRuns));
+    /// <param name="pace">How many times the usual part of their turn they run in.</param>
+    internal static double AdvanceMs(double dashMs, bool person, double share, GroundDashShareBlueprint how, GroundClashRulesBlueprint rules, double pace = 1)
+        => Math.Max(person ? 0 : rules.PushedSpeedMs * Math.Min(1, pace), dashMs * share * Math.Min(1, pace * (person ? how.PersonRuns : how.VehicleRuns)));
 
     /// <summary>How fast a unit of these components advances on an enemy, on average.</summary>
     internal static double AdvanceMs(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)

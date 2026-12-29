@@ -17,6 +17,8 @@ public class ClashDashTests
     static ClashTestField Field(bool dashes = true)
     {
         var field = new ClashTestField(coarse: true);
+        // By itself: the contact drill makes an advance faster or slower by the threat.
+        field.Rules.Drill = null;
         if (!dashes)
             field.Rules.Dash = null;
         field.Renew();

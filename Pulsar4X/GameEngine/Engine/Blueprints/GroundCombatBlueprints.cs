@@ -766,6 +766,8 @@ namespace Pulsar4X.Blueprints
         public GroundHasteRulesBlueprint Haste { get; set; } = new();
         /// <summary>How groups on land cross the ground in dashes. Null, as in data from before there was this: all of them move all the time, at the speeds above.</summary>
         public GroundDashRulesBlueprint? Dash { get; set; }
+        /// <summary>What groups do on contact, and how much the threat counts for their advance. Null, as in data from before there was this: they go on as ordered, every other beat near an enemy.</summary>
+        public GroundDrillRulesBlueprint? Drill { get; set; }
         /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
@@ -946,6 +948,48 @@ namespace Pulsar4X.Blueprints
         public double CoveringPersonExposure { get; set; } = 1;
         /// <summary>How far wrong shooters are about where one in a dash will be, as a share of the way it goes while the round flies. Nothing for lasers and guided missiles.</summary>
         public double LeadErrorShare { get; set; }
+    }
+
+    /// <summary>
+    /// The contact drill of a fighting group on land: it wins the firefight, then assaults or breaks off, and reorganises when that is over. Each group goes by its own situation.
+    /// Defenders and those who pin the enemy from the front fire as the others do, but neither assault nor break off.
+    /// </summary>
+    public class GroundDrillRulesBlueprint
+    {
+        /// <summary>On contact it halts for so long, if it is not a defender, and fires so many times its usual rounds.</summary>
+        public double FirefightMinutes { get; set; }
+        public double FirefightFireShare { get; set; } = 1;
+        /// <summary>After so long an attacker who is neither suppressed nor losing goes on in any case.</summary>
+        public double MostFirefightMinutes { get; set; }
+        /// <summary>
+        /// The odds are what it can do to the enemy it can hurt most, over what all who can fire at it do to it, each of them sharing its fire out among all it sees. From these on it assaults.
+        /// </summary>
+        public double AssaultOdds { get; set; }
+        /// <summary>The same when the enemy it fires at is suppressed.</summary>
+        public double SuppressedEnemyOdds { get; set; }
+        /// <summary>
+        /// It is losing with odds as bad as this, when it is also shaken, has lost this share of those who were fit at the contact, or is still suppressed after <see cref="MostFirefightMinutes"/>.
+        /// </summary>
+        public double LosingOdds { get; set; }
+        public double LosingLossShare { get; set; } = 1;
+        /// <summary>So long it stays in an assault before fire that suppresses it makes it take up the firefight again.</summary>
+        public double LeastAssaultMinutes { get; set; }
+        /// <summary>How far it goes back when it breaks off, and how often it does so in a clash before it gives up the fight instead.</summary>
+        public double BreakOffM { get; set; }
+        public int MostBreakOffs { get; set; }
+        /// <summary>Contact is over when it has fired at nobody for so long, and nobody at it.</summary>
+        public double ContactLostMinutes { get; set; }
+        /// <summary>It then sorts itself out for so long, with so much of its fire and of its pace. Fire at it cuts that short.</summary>
+        public double ReorganiseMinutes { get; set; }
+        public double ReorganiseFireShare { get; set; } = 1;
+        public double ReorganisePace { get; set; } = 1;
+        /// <summary>
+        /// On the average speed of <see cref="GroundClashRulesBlueprint.Dash"/>, by shorter or longer pauses: when no contact is to be expected, when the enemy it fires at is suppressed or
+        /// runs, and under fire otherwise. Not for those who withdraw or hurry.
+        /// </summary>
+        public double UnlikelyPace { get; set; } = 1;
+        public double SuppressedEnemyPace { get; set; } = 1;
+        public double UnderFirePace { get; set; } = 1;
     }
 
     /// <summary>How a group moves in one kind of situation.</summary>

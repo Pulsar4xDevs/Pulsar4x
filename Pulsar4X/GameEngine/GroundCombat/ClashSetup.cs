@@ -44,6 +44,21 @@ public enum GroupMood
     Broken,
 }
 
+/// <summary>Where a group is in its contact drill (<see cref="GroundDrillRulesBlueprint"/>).</summary>
+public enum GroupDrill
+{
+    /// <summary>Not in contact, or a group that has no part in it.</summary>
+    None,
+    /// <summary>It fires to suppress the enemy, at a higher rate at first. An attacker halts for it.</summary>
+    Firefight,
+    /// <summary>It goes on in dashes.</summary>
+    Assault,
+    /// <summary>It goes back some way, out of a firefight that it was losing.</summary>
+    BreakOff,
+    /// <summary>The contact is over: it sorts out ammunition and casualties.</summary>
+    Reorganise,
+}
+
 /// <summary>How many members of one design are in one condition.</summary>
 public readonly record struct GroupMembers(string DesignId, GroundCondition Condition, int Count);
 

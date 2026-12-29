@@ -79,7 +79,7 @@ list above, so that groups turn, hide, stop and shoot back within the beat. Test
 | Smoke of batteries, supplies and fuel handed over | once a beat for each, or up to the limit for a beat |
 | Strikes, calls for them, aircraft | in the first step |
 | Whether the objective is taken | in the last step |
-| Every other beat, attackers near an enemy wait | by the beat |
+| Every other beat, attackers near an enemy wait | by the beat, and only those without the [contact drill](#contact-drill) |
 
 - **Suppression** counts `SuppressionShare` (0.6) in steps. In a whole beat it only tells on the next one; in steps it tells after a minute, and at full strength an attack at two to one, which
   should succeed, was pinned down in 41 % of the cases instead of 5 %.
@@ -193,6 +193,7 @@ On average it gets on by **speed of a dash x share that has its turn x part of t
 - **A dash** is 3 m/s for soldiers. A vehicle with 12.5 kW a tonne does 30 km/h. More power adds by its square root, up to 30 kW a tonne (46 km/h), and below 10 kW a tonne the speed falls in proportion (5 kW: 13 km/h).
   Running gear, ground, slope and power armour count as for any speed; suppression and members that cannot move make the pauses longer.
 - **The pauses are set so that an advance is as fast as before**: 0.8 m/s for soldiers and 1.6 m/s for a vehicle of usual power, in each of the three. A stronger vehicle now does advance faster.
+  The [contact drill](#contact-drill) then shortens or lengthens the pauses by the threat.
 - **Withdrawing, a flank unseen and supply runs** keep the paces [below](#faster-away-from-the-enemy). Everybody moves then, and vehicles run some 65 to 86 % of the time.
 - **Being hit.** At any moment as many are in a dash as it takes for the way that the group really went, so 19 % of the vehicles in an advance and 65 % in a withdrawal. Someone who runs stands up
   (`DashingPersonExposure` 1), and the others kneel in what cover there is (`CoveringPersonExposure` 0.45), which is together about the 0.6 of before. Shooters guess where a target in a dash will be, and are
@@ -204,7 +205,34 @@ On average it gets on by **speed of a dash x share that has its turn x part of t
 - **Pushed guns, vessels and whatever is on water** move as they did, and so does a group with one of them in it.
 - Data without `Dash`, such as saves from before there was one, fight exactly as before.
 
-A contact drill (win the firefight, assault, reorganise) and turns between groups are not in the game.
+Turns between groups, and soldiers who shelter behind their vehicles, are not in the game.
+
+### Contact drill
+
+What a group does when it meets the enemy: it stops and tries to win the firefight, then assaults or breaks off, and reorganises afterwards. Numbers: `Clash.Drill`. Code: `ClashStateDrill.cs`. Tests: `ClashDrillTests`.
+
+It is for groups that fight on foot or from vehicles, on land. Trucks, artillery, forward observers, anti-aircraft guns, vessels, aircraft, whoever is afloat, transports whose soldiers are in them or
+before them, and fighting inside buildings have no part in it. Each group decides for itself, by what everybody was at the start of the [step](#steps-of-a-beat).
+
+| Phase | Begins when | What it does | Ends |
+|---|---|---|---|
+| Firefight | it fired at somebody in the last step | Attackers halt. For the first `FirefightMinutes` (3) it fires `FirefightFireShare` (1.5) times as fast, for as many rounds | after 3 minutes at the least, and for attackers `MostFirefightMinutes` (6) at the most, unless they are suppressed |
+| Assault | attackers only: see below | on to the objective in dashes, firing | when it is suppressed after `LeastAssaultMinutes` (10): back to the firefight |
+| Breaking off | attackers only: see below | goes back up to `BreakOffM` (400 m) towards where it came from | there, or after 6 minutes |
+| Reorganising | it neither fired nor was fired at for `ContactLostMinutes` (5), or it got away | half its fire (`ReorganiseFireShare`) and half its pace (`ReorganisePace`) for `ReorganiseMinutes` (5) | then, or when a new firefight begins |
+
+- **It assaults** when it is not suppressed itself and one of these holds, by its *odds* - what it can do to the enemy it can hurt most, over what all who see it can do to it:
+  the enemy it fires at is suppressed or runs, and its odds are at least `SuppressedEnemyOdds` (0.5); its odds are `AssaultOdds` (1.5) or better; or it has fired for 6 minutes. So nobody lies there for ever.
+- **It breaks off** when its odds are `LosingOdds` (0.25) or worse and it is hurt: shaken, `LosingLossShare` (20 %) of those who were fit at the contact are out, or it is still suppressed after 6 minutes. It must be able to
+  move (not pinned), and the enemy must not stand between it and its way back. It does that `MostBreakOffs` (1) times in a clash; the next time it gives up and leaves, as with broken morale.
+- **Defenders hold.** They fire fast on contact, and reorganise when it is over. They neither assault nor break off by this; their morale still decides whether they stay.
+- **Groups that pin** halt only while they fire fast, and then go on to the place they fire from.
+- **Rapid fire** is for a group that has reorganised since the last time and has more than `ResupplyBelow` of its ammunition. A firefight that is taken up again is at the usual rate.
+- **The objective is cleared.** Until their side has it, attackers go on to their very place on it, not only to its edge. Without that two armies stopped either side of a crest and saw nothing of each other.
+- **How fast an advance is** now goes by the threat, on top of the [dashes](#dashes): 1.1 times when no contact is likely (`UnlikelyPace`), 1.5 times on an enemy who is suppressed (`SuppressedEnemyPace`), as before when contact is
+  possible, and 0.8 times under fire (`UnderFirePace`). For soldiers 0.88, 1.2, 0.8 and 0.64 m/s. Nobody gets faster than his dash allows.
+- **The log** has a line when a group halts to fire, assaults, breaks off or reorganises, and why, in place of the line that it holds, advances or withdraws: about one line in 15.
+- Data without `Drill`, such as saves from before there was one, fight to the last shot as before.
 
 ### Faster away from the enemy
 
@@ -539,17 +567,26 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 42 ms just before the steps, 76 ms with them, 82 ms with dashes too |
+| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 42 ms just before the steps, 76 ms with them, 67 to 82 ms with dashes too, 189 ms with the contact drill (it fights in 79 % of the beats instead of 50 %) |
 
-[Steps of a beat](#steps-of-a-beat), and after them [dashes](#dashes), moved the results on 29 December 2026. 200 seeds, and 100 even battles:
+[Steps of a beat](#steps-of-a-beat), after them [dashes](#dashes), and then the [contact drill](#contact-drill) moved the results on 29 December 2026. 200 seeds, and 100 even battles:
 
-| | Whole beats | In steps | In steps, with dashes |
-|---|---|---|---|
-| Frontal: objective taken, out of action | 3.0 %, 10.6 and 1.8 | 2.5 %, 9.0 and 1.4 | 3.5 %, 8.9 and 1.8 |
-| Pin and flank | 52.0 %, 6.7 and 7.6 | 42.0 %, 6.0 and 5.6 | 46.0 %, 6.0 and 5.9 |
-| Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 | 95.0 %, 6.9 and 7.1 |
-| Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 | 61.5 %, 6.0 and 6.1 |
-| Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 | 5.83, 43 and 51, 25.3 |
+| | Whole beats | In steps | In steps, with dashes | And with the contact drill |
+|---|---|---|---|---|
+| Frontal: objective taken, out of action | 3.0 %, 10.6 and 1.8 | 2.5 %, 9.0 and 1.4 | 3.5 %, 8.9 and 1.8 | 1.0 %, 8.9 and 1.4 |
+| Pin and flank | 52.0 %, 6.7 and 7.6 | 42.0 %, 6.0 and 5.6 | 46.0 %, 6.0 and 5.9 | 39.5 %, 6.1 and 5.4 |
+| Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 | 95.0 %, 6.9 and 7.1 | 82.5 %, 7.3 and 7.0 |
+| Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 | 61.5 %, 6.0 and 6.1 | 65.5 %, 6.7 and 7.3 |
+| Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 | 5.83, 43 and 51, 25.3 | 4.63, 57 and 42, 24.3 |
+
+How long groups that fight are in each phase of the drill, in per cent (the rest of the time they are not in contact):
+
+| | Firefight | Assault | Breaking off | Reorganising | None |
+|---|---|---|---|---|---|
+| Frontal: attackers, defenders | 31, 57 | 9, 0 | 3, 0 | 5, 2 | 52, 41 |
+| Pin and flank | 29, 45 | 10, 0 | 0.4, 0 | 2, 3 | 58, 52 |
+| Frontal, two to one | 18, 61 | 21, 0 | 1, 0 | 3, 2 | 58, 37 |
+| Two armies that meet: Red, Blue | 27, 30 | 13, 10 | 0.4, 0.4 | 2, 2 | 58, 58 |
 
 `ClashMeasurements` measures this and the times again; its tests run only by name.
 

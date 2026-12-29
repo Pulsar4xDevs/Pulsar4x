@@ -129,8 +129,8 @@ public class GroundHasteTests
     public void OnTheFlankMarch_TanksAreFast_AndInAnAdvanceTheyAreAsSlowAsEver()
     {
         double slow = Field.Rules.VehicleSpeedMs * BeatS, fastest = 0;
-        // In dashes about that, by their power.
-        double advance = 1.03 * slow;
+        // In dashes about that, by their power, and faster on a suppressed enemy.
+        double advance = 1.03 * slow * Field.Rules.Drill!.SuppressedEnemyPace;
         int advances = 0;
         foreach (var report in Battles(Field, ClashPlan.PinAndFlank, 6))
         {

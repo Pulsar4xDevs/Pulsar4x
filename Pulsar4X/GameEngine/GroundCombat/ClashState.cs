@@ -71,6 +71,8 @@ internal sealed partial class ClashState
         public double PaceMs;
         /// <summary>It moves in dashes in this step, and how: by turns and with what pauses (<see cref="GroundDashRulesBlueprint"/>).</summary>
         public GroundDashShareBlueprint? Dash;
+        /// <summary>On the average speed of those dashes, what the threat makes of it (<see cref="ClashState.Progress"/>).</summary>
+        public double Progress = 1;
         /// <summary>If it has moved, the share of its members that did: all of them, but for a group in dashes.</summary>
         public double Moving = 1;
         /// <summary>How fast it got on in this step, on average, and what the ground there leaves of a speed.</summary>
@@ -125,6 +127,17 @@ internal sealed partial class ClashState
         public int Screened, GaveAt = -1, RefuelledAt = -1;
         /// <summary>When the guns began to fire in this beat there was enough smoke where it stood: nobody lays more on it in the beat.</summary>
         public bool InSmoke;
+        /// <summary>The phase of its contact drill, for how many minutes, and the next one while all decide on theirs.</summary>
+        public GroupDrill Drill;
+        public double DrillMinutes;
+        public (GroupDrill Phase, string Reason) NextDrill;
+        /// <summary>It fires fast at the start of this firefight; and it has not done so since it last reorganised.</summary>
+        public bool Rapid, Ready = true;
+        /// <summary>The enemy that it last fired at with most effect.</summary>
+        public Group? Foe;
+        /// <summary>How many were fit when the contact began, how often it has broken off, and where to.</summary>
+        public int FitAtContact, BreakOffs;
+        public Vec2d BreaksOffTo;
         // As the events so far tell it.
         public (Vec2d At, Vec2d Facing) ToldPlace;
         public GroupAction ToldAction;
@@ -262,6 +275,7 @@ internal sealed partial class ClashState
         _shown = new float[_groups.Length, _groups.Length];
         _struckSuppression = new double[_groups.Length];
         _struckLost = new double[_groups.Length];
+        _targetsOf = new int[_groups.Length];
         _smoke = new double[_terrain.Columns * _terrain.Rows];
         _thermalSmoke = new double[_smoke.Length];
         _between = new (int, double, double)[_groups.Length, _groups.Length];
@@ -530,6 +544,7 @@ internal sealed partial class ClashState
             Fly(beatSeed);
         BailOut(_struckLost);
         PlanTrips();
+        Drill();
         for (int i = 0; i < _groups.Length; i++)
             Decide(InTurn(i));
         foreach (var g in _groups)
@@ -556,6 +571,8 @@ internal sealed partial class ClashState
         for (int i = 0; i < _groups.Length; i++)
             Fire(InTurn(i));
         Settle();
+        foreach (var g in _groups)
+            g.DrillMinutes += _stepS / 60;
     }
 
     /// <summary>
@@ -1246,6 +1263,11 @@ internal sealed partial class ClashState
             Act(g, GroupAction.Hold, null);
             return;
         }
+        if (g.Drill == GroupDrill.BreakOff)
+        {
+            Act(g, GroupAction.Withdraw, g.BreaksOffTo);
+            return;
+        }
         if (Loaded(g))
         {
             bool stops = g.Beached > 0 || g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
@@ -1301,8 +1323,9 @@ internal sealed partial class ClashState
         else if (g.Task != Task.Hold)
         {
             double left = Remaining(g);
-            bool there = g.Leg == g.Route.Length - 1 && (g.Task == Task.Artillery ? left < 50 : g.Task == Task.Pin ? left < 50 || inSight <= (g.Looks.Observer ? _rules.IndirectFire.ObserveFromM : PinFrom(g)) : left < _rules.ObjectiveRadiusM / 2);
-            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken || left < MeanRemaining(g) - _rules.WaitForOthersM || (inSight <= _rules.ContactM && (_beat + g.Index) % 2 == 1);
+            bool there = g.Task is Task.Assault or Task.Flank ? HasArrived(g)
+                : g.Leg == g.Route.Length - 1 && (left < 50 || g.Task == Task.Pin && inSight <= (g.Looks.Observer ? _rules.IndirectFire.ObserveFromM : PinFrom(g)));
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken || left < MeanRemaining(g) - _rules.WaitForOthersM || (Drills(g) ? HaltsToFire(g) : inSight <= _rules.ContactM && (_beat + g.Index) % 2 == 1);
             if (!there)
             {
                 action = wait ? GroupAction.Hold : g.Task == Task.Flank && g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance;
@@ -1714,6 +1737,7 @@ internal sealed partial class ClashState
             double haste = g.OnMap && g.GoTo != null ? Haste(g) : 1;
             g.Hurries = haste > 1;
             g.Dash = g.OnMap && g.GoTo != null ? DashOf(g) : null;
+            g.Progress = Progress(g);
             (g.Moving, g.WentMs) = (1, 0);
             bool rests = false;
             if (g.Dash is { Share: < 1 } dash && ByTurns(g) && !g.Hurries)
@@ -1813,7 +1837,7 @@ internal sealed partial class ClashState
         {
             double share = GroundGoing.ShareAt(piece, _terrain, cell, climb, _rules);
             double pace = share * (piece.OnWater && _terrain.Ground[cell] == Api.Surfaces.SurfaceKind.Ocean ? piece.SpeedMs
-                : haste <= 1 && g.Dash != null ? ClashRunner.AdvanceMs(piece.DashMs, piece.IsPerson, g.Moving, g.Dash, _rules) : piece.PaceMs(haste));
+                : haste <= 1 && g.Dash != null ? ClashRunner.AdvanceMs(piece.DashMs, piece.IsPerson, g.Moving, g.Dash, _rules, g.Progress) : piece.PaceMs(haste));
             if (pace < slowest)
                 (slowest, g.GroundShare) = (pace, share);
         }
@@ -1830,6 +1854,8 @@ internal sealed partial class ClashState
             return null;
         if (g.Hurries || g.Withdrawn || g.Action is GroupAction.Rout or GroupAction.Withdraw)
             return rules.Unlikely;
+        if (HasTheUpperHand(g))
+            return rules.Possible;
         if (g.QuietBeats < 1 - Tiny)
             return rules.UnderFire;
         bool possible = g.Spotted || g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank && (g.At - _setup.ObjectiveM).Length <= rules.PossibleWithinM;
@@ -1877,8 +1903,8 @@ internal sealed partial class ClashState
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
     Vec2d? InTheWay(Group g)
     {
-        // Those who fetch ammunition go away from him, and landing craft go in whoever is at the beach.
-        if (!g.Holds || g.FetchesFrom != null || g.Cargo.Count > 0 && Loaded(g) || g.Task == Task.Supply && !Loaded(g))
+        // Those who fetch ammunition or break off go away from him, and landing craft go in whoever is at the beach.
+        if (!g.Holds || g.FetchesFrom != null || g.Drill == GroupDrill.BreakOff || g.Cargo.Count > 0 && Loaded(g) || g.Task == Task.Supply && !Loaded(g))
             return null;
         double nearest = _rules.StandOffM;
         Vec2d? found = null;
@@ -2002,7 +2028,7 @@ internal sealed partial class ClashState
     double RoundsOf(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
     {
         double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * FireMoving(g)
-            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
+            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1) * DrillFireShare(g);
         return Crewed(g, piece, weapon) * weapon.Gun.RoundsPerBeat * share;
     }
 
@@ -2394,11 +2420,14 @@ internal sealed partial class ClashState
             g.HeldFireBeats = g.Shots.Count > 0 || g.Shells.Count > 0 ? 0 : g.HeldFireBeats + _share;
             if (g.HeldFireBeats == 0)
                 _contactAt = _beat;
+            double most = 0;
             foreach (var shot in g.Shots)
             {
                 TellFire(shot);
                 int target = Array.FindIndex(_groups, e => e.Start.Id == shot.TargetId);
                 incoming[target] += shot.Suppression;
+                if (shot.Suppression > most)
+                    (most, g.Foe) = (shot.Suppression, _groups[target]);
                 hit[target] = true;
                 if (shot.Aspect == GroundAspect.Side)
                     flanking[target] += shot.Suppression;

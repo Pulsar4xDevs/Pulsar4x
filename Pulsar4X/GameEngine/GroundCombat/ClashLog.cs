@@ -81,6 +81,8 @@ public static class ClashLog
             var ways = beat.Select(e => e.Event).OfType<GroupMoved>().GroupBy(m => m.GroupId, (id, moves) => (Id: id, Way: moves.Last().ToM - moves.First().FromM)).Where(m => m.Way != Vec2d.Zero)
                 .ToDictionary(m => m.Id, m => $" to the {Api.GroundCompass.Name(m.Way.X, m.Way.Y)}");
             string Way(int group) => ways.GetValueOrDefault(group, "");
+            // The line of the drill says as well that it stops, goes on or goes back.
+            var drilled = beat.Select(e => e.Event).OfType<GroupDrilled>().Where(d => d.Phase != GroupDrill.None).Select(d => d.GroupId).ToHashSet();
             bool Pursues(int group) => motions[beat.Key][places[group]] == Api.GroundMotion.Pursuing;
             string Results(IEnumerable<int> which) => ClashLog.Results(which.Select(i => (MemberHit)report.Events[i]), data);
             foreach (var (e, index) in beat)
@@ -91,6 +93,19 @@ public static class ClashLog
                 {
                     case GroupEntered x:
                         Tell($"{names[x.GroupId]} arrives.");
+                        break;
+                    case GroupDrilled { Phase: not GroupDrill.None } x:
+                        Tell($"{names[x.GroupId]} " + x.Phase switch
+                        {
+                            GroupDrill.Firefight => $"is in contact and {x.Reason}.",
+                            GroupDrill.Assault => $"goes over to the assault{Way(x.GroupId)}: {x.Reason}.",
+                            GroupDrill.BreakOff => $"breaks off{Way(x.GroupId)}: {x.Reason}.",
+                            _ => $"reorganises: {x.Reason}.",
+                        });
+                        break;
+                    case GroupActed { Action: GroupAction.Hold or GroupAction.Advance or GroupAction.Withdraw } x when drilled.Contains(x.GroupId):
+                        actions[x.GroupId] = x.Action;
+                        pursuing.Remove(x.GroupId);
                         break;
                     case GroupActed x:
                         Tell($"{names[x.GroupId]} " + x.Action switch
