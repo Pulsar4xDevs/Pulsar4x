@@ -50,21 +50,40 @@ namespace Pulsar4X.Client
             var line = place.Lines.First(l => l.Id == _lineId);
             var (colour, glyph) = LineLook(line);
 
+            float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
             Kit.IconTile(glyph, colour, 44);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
             Kit.Title($"Add a job to {line.Name}", Kit.HeroPx);
+            float headerRight = ImGui.GetItemRectMax().X;
             if (ZeroGUi.LineBadge(line) is { Length: > 0 } badge)
             {
                 ImGui.SameLine(0, 10);
                 Kit.Pill(badge, Kit.Violet);
+                headerRight = ImGui.GetItemRectMax().X;
                 Kit.Tip(ZeroGUi.LineTip(line));
             }
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small($"{place.Name} · {LineRate(line):N0} industry pts/day · {line.Jobs.Count} job(s) already queued");
+            headerRight = Math.Max(headerRight, ImGui.GetItemRectMax().X);
+            // A yard's slip stands at the right of the header, or under the name where there is no room.
+            float slipX = 0;
             if (line.IsShipyard)
-                LaunchLimitUi.DrawSlip(line.SlipSize, YardLimit(place, line));
+            {
+                slipX = right - LaunchLimitUi.SlipWidth(line.SlipSize);
+                if (slipX < headerRight + 12)
+                {
+                    slipX = 0;
+                    LaunchLimitUi.DrawSlip(line.SlipSize, YardLimit(place, line));
+                }
+            }
             ImGui.EndGroup();
+            if (slipX > 0)
+            {
+                ImGui.SameLine(slipX - ImGui.GetWindowPos().X);
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 8);
+                LaunchLimitUi.DrawSlip(line.SlipSize, YardLimit(place, line));
+            }
 
             if (line.Constructibles.Count == 0)
             {
@@ -204,7 +223,10 @@ namespace Pulsar4X.Client
             // The zero-G tag stands at the right of the second row.
             string tag = ZeroGUi.RecipeTag(line, design);
             float tagW = tag.Length > 0 ? Kit.Measure(tag, Kit.SmallPx).X + 8 : 0;
-            Kit.TextFit(min + new Vector2(14, 31), sub, inner - tagW, Kit.Faint, Kit.SmallPx);
+            // A ship says what it weighs, to set against the slip limit above; red when that is too much for it.
+            bool ship = design.IsShipDesign && design.Mass > 0;
+            Kit.TextFit(min + new Vector2(14, 31), ship ? LaunchLimitUi.Tonnes(design.Mass) : sub, inner - tagW,
+                !ship ? Kit.Faint : design.OverSlip ? Kit.Danger : Kit.Muted, ship ? Kit.BodyPx : Kit.SmallPx);
             if (tag.Length > 0)
                 Kit.TextAt(min + new Vector2(width - 14 - tagW + 8, 31), tag, line.IsZeroG ? Kit.Violet : Kit.Faint, Kit.SmallPx);
 

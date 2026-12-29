@@ -13,7 +13,7 @@ namespace Pulsar4X.Client
     {
         string? _buildRefusal;
 
-        private void MinesPage(List<Site> sites, IClientGalaxy galaxy)
+        private void MinesPage(List<Site> sites, List<Surveyor> surveyors, IClientGalaxy galaxy)
         {
             var colonies = sites.Where(s => s.Mining != null)
                 .OrderByDescending(s => s.HasMines)
@@ -32,7 +32,7 @@ namespace Pulsar4X.Client
                 return;
             }
             // One colony at a time, like Production: the switcher, the colonies whose mines are held back or stopped as
-            // tiles, then the chosen colony's card.
+            // tiles, then the survey of the chosen colony's body and the colony's card.
             bool manySystems = colonies.Select(c => c.SystemId).Distinct().Count() > 1;
             var options = colonies.Select(c => MineOption(galaxy, c, manySystems)).ToList();
             var selected = colonies.FirstOrDefault(c => c.Colony!.Id == _mineColonyId) ?? colonies[0];
@@ -42,8 +42,9 @@ namespace Pulsar4X.Client
             var worstFirst = options.Where(o => o.NeedsYou).OrderBy(o => o.Colour == Kit.Danger ? 0 : 1).ToList();
             if (PlaceSwitcher.Problems("mining-colony", "Mines that need you", worstFirst, selected.Colony.Id, out int picked))
                 _mineColonyId = picked;
-            ImGui.Dummy(new Vector2(0, 2));
             selected = colonies.FirstOrDefault(c => c.Colony!.Id == _mineColonyId) ?? selected;
+            SurveySection(selected, surveyors, galaxy);
+            Kit.Eyebrow("Mining");
             ColonyCard(selected, galaxy, compact: !selected.HasMines, onBodyPage: false);
         }
 
@@ -90,20 +91,10 @@ namespace Pulsar4X.Client
             Kit.Small(facts);
             ImGui.EndGroup();
 
-            // Actions on the right of the header.
-            float bodyW = onBodyPage ? 0 : Kit.Measure("Survey & deposits", Kit.BodyPx).X + Kit.BodyPx + 32 + 8;
+            // The action on the right of the header.
             float buildW = Kit.Measure("Build mines", Kit.BodyPx).X + Kit.BodyPx + 32;
-            ImGui.SameLine(ImGui.GetWindowWidth() - bodyW - buildW - 16);
+            ImGui.SameLine(ImGui.GetWindowWidth() - buildW - 16);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 4);
-            if (!onBodyPage)
-            {
-                if (Kit.Button($"Survey & deposits##body-{colonyId}", Kit.Tone.Ghost, Kit.Glyph.Globe))
-                    GoBody(site);
-                if (TutorialHighlight.On)
-                    TutorialHighlight.Item("mining-body", site.Body.Id);
-                Kit.Tip($"{site.Name}'s survey steps and every deposit known on it.");
-                ImGui.SameLine(0, 8);
-            }
             BuildMinesButton(site, m, galaxy);
 
             if (compact)
@@ -119,7 +110,7 @@ namespace Pulsar4X.Client
 
             ImGui.Dummy(new Vector2(0, 2));
             FactorCallout(site, m);
-            MineralTable(site, m, byProducts, dugAndByProducts, showAll: onBodyPage || _showUndug.Contains(colonyId));
+            MineralTable(site, m, byProducts, dugAndByProducts, onBodyPage);
             MineChips(m);
             Kit.EndCard();
         }
@@ -261,22 +252,35 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The colony's minerals as rows: what it is, its state, what it digs a year (after the factors), what is in store, how much
-        /// is left in the ground with a bar of the years left, and how easy it is. Dug minerals first. One table per layer, so a
-        /// layer's heading and note span the card. Unless <paramref name="showAll"/>, minerals no mine digs fold into one line.
+        /// is left in the ground with a bar of the years left, those years, and how easy it is. Dug minerals first. One table per
+        /// layer, so a layer's heading and note span the card. Except <paramref name="onBodyPage"/>, minerals no mine digs fold
+        /// away behind a button.
         /// </summary>
-        private void MineralTable(Site site, ColonyMiningView m, HashSet<string> byProducts, HashSet<string> dugAndByProducts, bool showAll)
+        private void MineralTable(Site site, ColonyMiningView m, HashSet<string> byProducts, HashSet<string> dugAndByProducts, bool onBodyPage)
         {
             var groups = GeoSurveyUi.GroupMining(m.Minerals, site.Survey).Where(g => g.Exists).ToList();
             if (groups.All(g => g.Rows.Count == 0))
             {
-                Kit.Small(GeoSurveyUi.HasRecon(site.Survey) ? "No minerals found here." : "The body is not surveyed, so its minerals are unknown.", Kit.Faint);
+                Kit.Small(GeoSurveyUi.HasRecon(site.Survey) ? "No minerals found here." : "Not surveyed", Kit.Faint);
                 return;
             }
             // With nothing dug, the undug rows are the whole story: show them.
-            bool fold = !showAll && m.Minerals.Any(r => r.CanMine);
+            bool unfolded = _showUndug.Contains(site.Colony!.Id);
+            bool fold = !onBodyPage && !unfolded && m.Minerals.Any(r => r.CanMine);
             int folded = fold ? m.Minerals.Count(r => !r.CanMine) : 0;
             bool headings = groups.Count > 1;
             bool first = true;
+            // The state and the years have no heading. They are as wide as their longest text, the same in every layer's table; a
+            // long state ("Digging + by-product") takes two lines in a narrow panel.
+            bool wide = ImGui.GetContentRegionAvail().X >= 800;
+            var shownRows = groups.SelectMany(g => g.Rows).Where(r => !fold || r.CanMine).ToList();
+            float stateW = shownRows.Max(r => Kit.Measure(RowState(r, byProducts, dugAndByProducts, m.NumberOfMines > 0).Word, Kit.SmallPx).X) + 1;
+            if (!wide)
+                stateW = MathF.Min(stateW, 70);
+            float yearsW = shownRows.Max(r => r.YearsToDepletion is { } y ? Kit.Measure(Years(y), Kit.SmallPx).X : 0);
+            // Room for the whole of "0.45 fair" beside its bar, which is shorter in a narrow panel.
+            float accessW = MathF.Max(Kit.Measure("ACCESSIBILITY", Kit.SmallPx).X,
+                (wide ? 56 : 28) + 8 + shownRows.Max(r => Kit.Measure(AccessText(r), Kit.SmallPx).X));
             foreach (var group in groups)
             {
                 if (headings)
@@ -286,8 +290,9 @@ namespace Pulsar4X.Client
                     if (group.Rows.Count == 0)
                     {
                         ImGui.SameLine(0, 10);
-                        Kit.Small(group.Locked ? group.Note.Replace("Locked: not surveyed (needs a survey station)",
-                            "not surveyed: a survey station on a colony here reveals it") : group.Note, group.Locked ? Kit.Warning : Kit.Faint);
+                        Kit.Small(LayerNote(group.Note), group.Locked ? Kit.Warning : Kit.Faint);
+                        if (group.Note == GeoSurveyUi.LockedNote)
+                            Kit.Tip("A survey station on a colony here surveys this layer.");
                     }
                 }
                 var rows = group.Rows.Where(r => !fold || r.CanMine)
@@ -295,21 +300,25 @@ namespace Pulsar4X.Client
                 if (rows.Count == 0)
                     continue;
                 var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoBordersInBody;
-                ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(6, 5));
-                if (ImGui.BeginTable($"##minerals-{site.Body.Id}-{group.Layer}", 5, flags))
+                ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(wide ? 6 : 4, 5));
+                if (ImGui.BeginTable($"##minerals-{site.Body.Id}-{group.Layer}", 7, flags))
                 {
-                    ImGui.TableSetupColumn("Mineral", ImGuiTableColumnFlags.None, 0.26f);
-                    ImGui.TableSetupColumn("Dug a year", ImGuiTableColumnFlags.None, 0.15f);
-                    ImGui.TableSetupColumn("In store", ImGuiTableColumnFlags.None, 0.14f);
-                    ImGui.TableSetupColumn("Left in the ground", ImGuiTableColumnFlags.None, 0.29f);
-                    ImGui.TableSetupColumn("Accessibility", ImGuiTableColumnFlags.None, 0.16f);
+                    ImGui.TableSetupColumn("Mineral", ImGuiTableColumnFlags.None, 0.23f);
+                    ImGui.TableSetupColumn("##state", ImGuiTableColumnFlags.WidthFixed, stateW);
+                    ImGui.TableSetupColumn("Dug a year", ImGuiTableColumnFlags.None, 0.14f);
+                    ImGui.TableSetupColumn("In store", ImGuiTableColumnFlags.None, 0.13f);
+                    ImGui.TableSetupColumn("Left in the ground", ImGuiTableColumnFlags.None, 0.24f);
+                    ImGui.TableSetupColumn("##years", ImGuiTableColumnFlags.WidthFixed, yearsW);
+                    ImGui.TableSetupColumn("Accessibility", ImGuiTableColumnFlags.WidthFixed, accessW);
                     if (first)
                     {
                         ImGui.TableNextRow();
                         HeaderCell("Mineral", "Each mineral the body holds, in the layers you have surveyed.");
+                        ImGui.TableNextColumn();
                         HeaderCell("Dug a year", "What the mines here dig of it in a year at today's power, staff, infrastructure and supply.", right: true);
                         HeaderCell("In store", "What this colony holds of it now.", right: true);
                         HeaderCell("Left in the ground", "What is left in the deposit, and the years until it runs out at what every colony on the body digs.");
+                        ImGui.TableNextColumn();
                         HeaderCell("Accessibility", AccessHelp);
                         first = false;
                     }
@@ -323,16 +332,21 @@ namespace Pulsar4X.Client
             {
                 string names = string.Join(", ", m.Minerals.Where(r => !r.CanMine).Select(r => r.Name).Take(6));
                 if (folded > 6) names += ", ...";
-                if (Kit.Button($"{folded} more mineral{(folded == 1 ? "" : "s")} here that no mine digs##undug-{site.Colony!.Id}", Kit.Tone.Ghost, Kit.Glyph.ChevronRight, px: Kit.SmallPx + 1))
+                if (Kit.Button($"See all minerals##undug-{site.Colony!.Id}", Kit.Tone.Ghost, Kit.Glyph.ChevronRight, px: Kit.SmallPx + 1))
                     _showUndug.Add(site.Colony!.Id);
-                Kit.Tip(names + ". Show them, with what is in the ground and how easy each is to dig.");
+                Kit.Tip($"{folded} more here that no mine digs: {names}.");
             }
-            else if (showAll && _showUndug.Contains(site.Colony!.Id) && m.Minerals.Any(r => !r.CanMine))
+            else if (!onBodyPage && unfolded && m.Minerals.Any(r => !r.CanMine))
             {
-                if (Kit.Button($"Hide the minerals no mine digs##undug-{site.Colony!.Id}", Kit.Tone.Ghost, Kit.Glyph.Up, px: Kit.SmallPx + 1))
+                if (Kit.Button($"Hide not dug##undug-{site.Colony!.Id}", Kit.Tone.Ghost, Kit.Glyph.Up, px: Kit.SmallPx + 1))
                     _showUndug.Remove(site.Colony!.Id);
             }
         }
+
+        static string AccessText(MineralMiningRow row) => $"{row.Accessibility:0.00} {Ease(row.Accessibility)}";
+
+        /// <summary>A layer's note in this panel's words.</summary>
+        static string LayerNote(string note) => note == GeoSurveyUi.LockedNote ? "not surveyed" : note;
 
         private static void HeaderCell(string text, string tip, bool right = false)
         {
@@ -365,11 +379,11 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             Kit.Dot(colour, 3.5f);
             ImGui.SameLine(0, 6);
-            Kit.Label(row.Name, row.CanMine ? Kit.Text : Kit.Muted);
+            Kit.Label(Kit.Fit(row.Name, ImGui.GetContentRegionAvail().X), row.CanMine ? Kit.Text : Kit.Muted);
             if (ImGui.IsItemHovered() && row.Description.Length > 0)
                 DisplayHelpers.DescriptiveTooltip(row.Name, "Mineral", row.Description);
-            ImGui.SameLine(0, 8);
-            Kit.Small(word, colour);
+            ImGui.TableNextColumn();
+            Kit.Wrapped(word, colour, Kit.SmallPx, ImGui.GetContentRegionAvail().X);
             Kit.Tip(why);
 
             double dug = row.AnnualProduction * m.OutputFactor;
@@ -382,8 +396,9 @@ namespace Pulsar4X.Client
             ImGui.TableNextColumn();
             if (row.AvailableToMine is not { } left)
             {
-                Kit.Small("amount not surveyed", Kit.Faint);
+                Kit.Small("not surveyed", Kit.Faint);
                 Kit.Tip("A crust survey gives the amount.");
+                ImGui.TableNextColumn();
             }
             else
             {
@@ -405,25 +420,27 @@ namespace Pulsar4X.Client
                 ImGui.Dummy(new Vector2(barW, line));
                 ImGui.SameLine(0, 10);
                 Kit.Label(Mass(left), Kit.Text);
+                string tip = row.YearsToDepletion is { } yrs
+                    ? $"{Mass(left)} left; every colony on the body digs {Mass(row.BodyAnnualProduction)} a year, so it lasts {Years(yrs)}."
+                    : $"{Mass(left)} left; nobody digs it.";
+                Kit.Tip(tip);
+                ImGui.TableNextColumn();
                 if (years.Length > 0)
                 {
-                    ImGui.SameLine(0, 6);
                     Kit.Small(years, barColour);
+                    Kit.Tip(tip);
                 }
-                Kit.Tip(row.YearsToDepletion is { } yrs
-                    ? $"{Mass(left)} left; every colony on the body digs {Mass(row.BodyAnnualProduction)} a year, so it lasts {Years(yrs)}."
-                    : $"{Mass(left)} left; nobody digs it.");
             }
 
             // Accessibility as a short bar and a word.
             ImGui.TableNextColumn();
-            float aw = MathF.Min(56, ImGui.GetContentRegionAvail().X * 0.5f);
+            float aw = MathF.Min(56, ImGui.GetContentRegionAvail().X - 8 - Kit.Measure(AccessText(row), Kit.SmallPx).X);
             var ap = ImGui.GetCursorScreenPos();
             float lh = ImGui.GetTextLineHeight();
             Kit.DrawBar(ImGui.GetWindowDrawList(), ap + new Vector2(0, lh * 0.5f - 3), new Vector2(aw, 6), (float)row.Accessibility, Kit.Teal);
             ImGui.Dummy(new Vector2(aw, lh));
             ImGui.SameLine(0, 8);
-            Kit.Small($"{row.Accessibility:0.00} {Ease(row.Accessibility)}");
+            Kit.Small(AccessText(row));
             Kit.Tip(AccessHelp);
         }
 

@@ -111,9 +111,9 @@ with an accent stripe), `BeginTile`/`EndTile` (a clickable surface with content 
 the outline id `<id>:<label>` (the switch is `prod-view:Lines|Schedule`).
 
 ### Add a job
-The line's icon and "Add a job to Factory" with its rate and queue length. Search, "Show obsolete" when any are, and chips:
+The line's icon and "Add a job to Factory" with its rate and queue length; a shipyard's slip limit at the header's right. Search, "Show obsolete" when any are, and chips:
 All, **Inputs on hand** (only what this place can start now), and one per category with its count. Then a **grid of design
-tiles**: name, kind, in the upper right corner the line's efficiency for it as a pill ("105%": green above 100, yellow below,
+tiles**: name, kind (a ship: its mass, red when over the slip), in the upper right corner the line's efficiency for it as a pill ("105%": green above 100, yellow below,
 red under 50), the time for one at that efficiency, and in the bottom right corner a dot with "inputs on hand" (green), "short: Plastic"
 (yellow) or "too big for the slip" (red). On hover (`DesignTip`): the first sentence of its description, up to six or seven
 inputs for one as bars with the short ones first, what makes up the efficiency (`ProductionEfficiency` in the engine: specialist,

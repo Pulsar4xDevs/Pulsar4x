@@ -143,8 +143,8 @@ public class ProductionCatalogTests
     }
 
     /// <summary>Pictures of the chosen design's card (longest description, most inputs, longest name), narrow and wide, in the folder in PULSAR_SHOTS. It checks nothing.</summary>
-    [Test, Explicit, Category("Slow")]
-    public void DrawChosen()
+    [TestCase(false), TestCase(true), Explicit, Category("Slow")]
+    public void DrawChosen(bool wide)
     {
         string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
         var (game, faction, colony) = LaunchPanelTests.Start();
@@ -153,7 +153,6 @@ public class ProductionCatalogTests
         var panel = ProductionPanel.GetInstance();
         void Set(string field, object? value) => typeof(ProductionPanel).GetField(field, HeadlessClient.Any)!.SetValue(panel, value);
         var lines = screen.Client.Galaxy.GetSystem(colony.Manager!.ManagerID)!.GetEntity(colony.Id)!.GetView<IndustryView>()!.ProductionLines;
-        foreach (bool wide in new[] { false, true })
         foreach (var line in lines.Where(l => l.Constructibles.Count > 0))
         {
             DockLayout.Wide = wide;
