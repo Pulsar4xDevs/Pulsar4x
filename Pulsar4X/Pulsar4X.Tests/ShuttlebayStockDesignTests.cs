@@ -115,7 +115,7 @@ public class ShuttlebayStockDesignTests
         double Class(ComponentDesign d) => Convert.ToDouble(d.TemplatePropertyValues.First(p => p.propName == "Shuttle Class").propValue);
         var smallest = bays.OrderBy(Count).First();
         Assert.That(smallest.UniqueID, Is.EqualTo("default-design-shuttlebay-light-1"));
-        Assert.That(smallest.Name, Is.EqualTo("Shuttlebay 1 Light"));
+        Assert.That(smallest.Name, Is.EqualTo("Cargo Shuttlebay 1 Light I"));
         Assert.That(Count(smallest), Is.EqualTo(1));
         Assert.That(Class(smallest), Is.EqualTo(1), "Light");
         Assert.That(bays.Any(d => d.UniqueID == "default-design-shuttlebay-light-2"), Is.False, "the old two-shuttle id is gone");

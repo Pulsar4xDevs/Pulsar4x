@@ -204,7 +204,7 @@ public class RefitPartsTests
                             (yard, lineId) = (entity, id);
         Assert.That(yard, Is.Not.Null, "no player shipyard");
         if (!yard!.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
-        var part = info.ComponentDesigns.Values.First(d => d.Name.StartsWith("Passenger Quarters")
+        var part = info.ComponentDesigns.Values.First(d => d.TemplateID == "passenger-hold"
             && d.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent));
         Assert.That(industry.ProductionLines.Values.Any(l => !IndustryTools.IsShipyardLine(l) && IndustryTools.LineAccepts(l, part)), Is.True,
             "a factory line builds the part");

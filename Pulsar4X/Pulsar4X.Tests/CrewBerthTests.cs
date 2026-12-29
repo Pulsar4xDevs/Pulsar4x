@@ -148,8 +148,8 @@ public class CrewBerthTests
         var store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
-        Assert.That(store.ComponentDesigns["default-design-crew-quarters-1"].Name, Is.EqualTo("Crew Bunk 1"));
-        Assert.That(store.ComponentDesigns["default-design-crew-quarters-7"].Name, Is.EqualTo("Crew Bunk 7"));
+        Assert.That(store.ComponentDesigns["default-design-crew-quarters-1"].Name, Is.EqualTo("Crew Quarters 1-berth I"));
+        Assert.That(store.ComponentDesigns["default-design-crew-quarters-7"].Name, Is.EqualTo("Crew Quarters 7-berth I"));
         var quarters = store.ComponentDesigns.Values.Where(d => d.UniqueID.StartsWith("default-design-crew-quarters")).ToList();
         Assert.That(quarters.Select(d => d.Name), Is.Unique);
     }

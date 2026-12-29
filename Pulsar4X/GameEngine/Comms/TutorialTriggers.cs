@@ -24,7 +24,7 @@ public static class TutorialTriggers
             TutorialTrigger.CameraPinned => "The map camera is pinned to the step's Focus entity (Zoom to this, or Pin).",
             TutorialTrigger.TargetClicked => "The player clicked one of the targets on the last level of the Targets chain.",
             TutorialTrigger.SurveyOrdered => "The tutorial ship or its fleet has a geo survey order (a goal or a plotted one) on the home planet's moon, or the moon is surveyed already.",
-            TutorialTrigger.JobQueued => "The home colony has a production job for the tutorial facility (Passive Sensor S50).",
+            TutorialTrigger.JobQueued => "The home colony has a production job for the tutorial facility (a passive sensor).",
             TutorialTrigger.IndustryHeadSeated => "The home colony's industry seat is filled.",
             TutorialTrigger.MakeTargetSet => $"The home colony's Make target for the tutorial item (Plastic) is exactly {TutorialDirector.TutorialMakeTarget}.",
             TutorialTrigger.MarketHeadSeated => "The home colony's market seat is filled.",

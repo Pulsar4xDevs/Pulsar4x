@@ -52,7 +52,7 @@ public enum TutorialTrigger
     /// survey on an empty-chair ship. Checked by the engine.
     /// </summary>
     SurveyOrdered,
-    /// <summary>The home colony has a job for the tutorial facility (Passive Sensor S50). Checked by the engine.</summary>
+    /// <summary>The home colony has a job for the tutorial facility (a passive sensor). Checked by the engine.</summary>
     JobQueued,
     /// <summary>The home colony's industry seat is filled. Checked by the engine.</summary>
     IndustryHeadSeated,

@@ -94,7 +94,8 @@ public class TutorialEarlyTechTests
         var firstJob = comms.Messages.Single(m => m.TutorialStepId == "first-job");
         if (!earth.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
         Assert.That(firstJob.SpeakerEntityId, Is.EqualTo(adminSpaceDB.CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
-        Assert.That(firstJob.Body, Does.Contain("Passive Sensor S50").And.Contain("Factory").And.Contain("Plastic").And.Not.Contain("{"));
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(firstJob.Body, Does.Contain(playerInfo.ComponentDesigns[TutorialDirector.TutorialFacilityId].Name).And.Contain("Factory").And.Contain("Plastic").And.Not.Contain("{"));
         Assert.That(comms.TutorialTargets, Does.Contain("production-new-job:" + factoryId)
             .And.EndWith("production-queue:" + TutorialDirector.TutorialFacilityId));
 

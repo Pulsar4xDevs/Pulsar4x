@@ -29,7 +29,7 @@ namespace Pulsar4X.Client
             ("{ship}", "the tutorial ship"),
             ("{item}", "the tutorial item (Plastic)"),
             ("{line}", "the line that makes the item"),
-            ("{facility}", "the first job's facility (Passive Sensor S50)"),
+            ("{facility}", "the first job's facility (a passive sensor)"),
             ("{facility-line}", "the line that makes the facility"),
             ("{prefab}", "the Prefab Warehouse, the player's own design first"),
             ("{prefab-line}", "the line that makes the prefab"),

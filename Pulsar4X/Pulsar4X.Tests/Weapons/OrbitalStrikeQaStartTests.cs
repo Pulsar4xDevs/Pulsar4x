@@ -40,8 +40,10 @@ public class OrbitalStrikeQaStartTests
         if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(factionInfoDB.Stances[colony.FactionOwnerID], Is.EqualTo(FactionStance.Hostile));
         var installations = GroundStrike.Installations(colony);
-        foreach (var name in new[] { "Warehouse", "Prefab Factory", "Iron Mine", "Beam Fire Control", "Laser Weapon", "Fission Plant 15 MW" })
+        foreach (var name in new[] { "Warehouse", "Prefab Factory", "Iron Mine", "Fission Plant 15 MW" })
             Assert.That(installations.Any(i => i.Design.Name == name), Is.True, name);
+        foreach (var id in new[] { "default-design-beam-fire-control", "default-design-laser-weapon" })
+            Assert.That(installations.Any(i => i.Design.UniqueID == id), Is.True, id);
 
         // The ship: the player's, in low orbit over Earth, each weapon on its own fire control, ammunition aboard.
         Assert.That(ship.FactionOwnerID, Is.EqualTo(player.Id));
@@ -54,7 +56,7 @@ public class OrbitalStrikeQaStartTests
         Assert.That(armed, Has.Count.EqualTo(3), "railgun, laser and missile tube, each on its own fire control");
         Assert.That(armed.Count(d => d.HasAttribute<KineticWeaponAtb>()), Is.EqualTo(1));
         Assert.That(armed.Count(d => d.HasAttribute<MissileLauncherAtb>()), Is.EqualTo(1));
-        Assert.That(armed.Count(d => d.Name == "Laser Weapon"), Is.EqualTo(1));
+        Assert.That(armed.Count(d => d.UniqueID == "default-design-laser-weapon"), Is.EqualTo(1));
         var railgun = armed.Single(d => d.HasAttribute<KineticWeaponAtb>()).GetAttribute<KineticWeaponAtb>();
         if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
