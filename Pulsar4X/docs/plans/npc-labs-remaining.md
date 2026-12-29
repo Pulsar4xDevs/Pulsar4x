@@ -30,6 +30,15 @@ Jon's ruling of 2 Dec 2026 still holds: NPCs use the player's rules, with the sa
 - NPCs do not trade surveys.
 - The fallback `NpcGeoPlan.TryQueueBuild` only assembles site-only designs. Every geo station and layer mine is site-only, so we left it as it is.
 
+## What a 180-day headless run showed
+
+We ran Warp Tech Start and Early Tech for 180 days (seed 12345, home system focused, stepped 5 days at a time) with an iron, a stainless steel and a consumer goods company chartered by Americas Compact on day 0. No brain faulted and no command was refused.
+
+- **Labs sit idle.** No NPC lab had a tech queued at day 90 or day 180. The blocs spent their two commands a pass on the Economy goal. Luna and Ceres held their labs for the runway guard. The companies researched for about a month before Survive stopped them.
+- **Little is built.** Each bloc waited the whole run for materials for City Farms. Luna gave up a second lab after 140 days. Companies queued a farm or two, but no NPC had more installations at day 180 than at the start.
+- **Companies lose money on trade.** After 180 days the three companies had 1.7 to 2.5 M of their 5 M left in Warp Tech Start and about 0.7 M in Early Tech. In Early Tech most of that went on hydrocarbons for the thermal plant. In Warp Tech Start the iron company kept buying food. We forced these charters, so there may have been no demand for their goods.
+- **Power holds.** Every NPC colony kept a positive power balance.
+
 ## Open questions
 
 1. **Need-aligned research.** Jon said later. The brain now picks the cheapest tech with a bonus for the profile's categories. Should it pick techs from what the faction's goals need?
@@ -40,3 +49,6 @@ Jon's ruling of 2 Dec 2026 still holds: NPCs use the player's rules, with the sa
 6. **Survey trade.** Should NPCs buy and sell surveys?
 7. **Expand.** What should Expand do beyond `CreateColonyCommand` on a surveyed body? Moving ships there is Kepler's area.
 8. **Unfocused systems.** Research, industry and construction run at a tenth of their rate in a system nobody watches (agent-notes). NPCs outside the home system grow slowly because of it.
+9. **Idle bloc labs.** Economy takes both of a bloc's commands. Should Research get a share of each pass?
+10. **Farms on Earth.** The blocs count 30 days of food in stock and so want a very large farm first. Is that what we want on Earth?
+11. **Company running costs.** Should the kits' fuel and food be cheaper to keep up, or should the brain buy less of them? These numbers are Tweaker's.
