@@ -64,7 +64,7 @@ public static class WarehouseRangeSlider
     /// <summary>
     /// Draw the four-handle track. Returns true when a bound handle was moved to a new value this frame.
     /// </summary>
-    public static bool Draw(string id, ref WarehouseRangeState state)
+    public static bool Draw(string id, ref WarehouseRangeState state, IReadOnlyList<(WarehouseHandle Handle, long Value)>? ghosts = null)
     {
         _drag.ClearFinished();
         _typedFinishedId = null;
@@ -233,6 +233,25 @@ public static class WarehouseRangeSlider
         DrawBand(draw, state, WarehouseHandle.MarketMin, WarehouseHandle.MarketMax, trackY, trackLeft, trackWidth, MarketFill);
         if (state.CanRecycle)
             DrawBand(draw, state, WarehouseHandle.IndustryMin, WarehouseHandle.IndustryMax, trackY, trackLeft, trackWidth, IndustryFill);
+
+        // The administrator's recommendation: faint hollow markers behind the real handles.
+        if (ghosts != null)
+            foreach (var (handle, value) in ghosts)
+            {
+                double shown = Math.Clamp((double)value, state.AxisMin, state.AxisMax);
+                float gx = (float)WarehouseRangeUi.ValueToPx(shown, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
+                bool isMarket = WarehouseTagLayout.IsMarket(handle);
+                var tint = isMarket ? MarketHandle : IndustryHandle;
+                draw.AddCircleFilled(new Vector2(gx, trackY), HandleRadius + 2f, Col(tint with { W = 0.18f }), 16);
+                draw.AddCircle(new Vector2(gx, trackY), HandleRadius + 2f, Col(tint with { W = 0.55f }), 16, 1.5f);
+                float dir = isMarket ? -1f : 1f;
+                draw.AddTriangleFilled(new Vector2(gx, trackY + dir * (HandleRadius + 3f)),
+                    new Vector2(gx - 4f, trackY + dir * (HandleRadius + 9f)), new Vector2(gx + 4f, trackY + dir * (HandleRadius + 9f)),
+                    Col(tint with { W = 0.5f }));
+                if (hot && hoverTag == null && hoverHandle == null && Math.Abs(io.MousePos.X - gx) <= HandleRadius + 2f
+                    && Math.Abs(io.MousePos.Y - trackY) <= HandleRadius + 9f)
+                    PlainText.Tooltip("Administrator recommends " + WarehouseTagLayout.Caption(handle, (int)Math.Min(int.MaxValue, value), state.MassPerUnitKg));
+            }
 
         float stockX = (float)WarehouseRangeUi.ValueToPx(state.Stock, state.AxisMin, state.AxisMax, trackLeft, trackWidth);
         draw.AddLine(

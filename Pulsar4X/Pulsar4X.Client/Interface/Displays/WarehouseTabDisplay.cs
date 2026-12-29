@@ -167,6 +167,14 @@ public static class WarehouseTabDisplay
         DrawRefusal(refusal);
     }
 
+    /// <summary>The rule was handed back to the administrator: drop the optimistic player edit and any held slider state.</summary>
+    internal static void HandedBack(string cargoId)
+    {
+        _playerEdited.Remove(cargoId);
+        _edits.Remove(cargoId);
+        _axes.Remove(cargoId);
+    }
+
     /// <summary>The rule was set by the administrator and the player has not edited it this session.</summary>
     internal static bool AdminBadge(WarehouseStockRow row) => WarehouseStockUi.ShowAdminBadge(row.AdminSet, _playerEdited.Contains(row.CargoId));
 
@@ -185,7 +193,7 @@ public static class WarehouseTabDisplay
             DrawRowHeader(row, industrySeatFilled);
         else if (!row.AdminSet)
             _playerEdited.Remove(row.CargoId);
-        DrawRowSlider(colonyId, row, showMin, showMax, uiState, ref refusal);
+        DrawRowSlider(colonyId, row, showMin, showMax, uiState, ref refusal, ghosts: !header && row.CanResetToAdmin ? row.Recommended : null);
         ImGui.PopID();
         if (header)
             ImGui.Separator();
@@ -220,17 +228,20 @@ public static class WarehouseTabDisplay
         }
     }
 
-    static void DrawRowSlider(int colonyId, WarehouseStockRow row, bool showMin, bool showMax, GlobalUIState uiState, ref string? refusal)
+    static void DrawRowSlider(int colonyId, WarehouseStockRow row, bool showMin, bool showMax, GlobalUIState uiState, ref string? refusal,
+        StockRecommendationView? ghosts = null)
     {
+        int? floor = _axes.TryGetValue(row.CargoId, out int axisFloor) ? axisFloor : null;
+        if (StockRuleOwnerUi.GhostAxis(ghosts) is int ghostFloor && ghostFloor > (floor ?? 0))
+            floor = ghostFloor;
         var state = WarehouseRangeUi.Layout(
             row.MarketMin, row.Min, row.IndustryMax, row.Max,
             row.Stock, row.Queued, showMin, showMax,
-            row.IsRecyclable, row.MaxAllowedMin, row.MassPerUnitKg,
-            _axes.TryGetValue(row.CargoId, out int axisFloor) ? axisFloor : null);
+            row.IsRecyclable, row.MaxAllowedMin, row.MassPerUnitKg, floor) with { Passive = row.IsPassive };
         if (_edits.TryGetValue(row.CargoId, out var edit))
-            state = edit with { MaxAllowedMin = row.MaxAllowedMin, CanRecycle = row.IsRecyclable, MassPerUnitKg = row.MassPerUnitKg };
+            state = edit with { MaxAllowedMin = row.MaxAllowedMin, CanRecycle = row.IsRecyclable, MassPerUnitKg = row.MassPerUnitKg, Passive = row.IsPassive };
 
-        bool moved = WarehouseRangeSlider.Draw(row.CargoId, ref state);
+        bool moved = WarehouseRangeSlider.Draw(row.CargoId, ref state, ghosts != null ? StockRuleOwnerUi.Ghosts(ghosts) : null);
         if (TutorialHighlight.On)
             TutorialHighlight.Item("warehouse-slider:" + row.CargoId);
         if (moved)

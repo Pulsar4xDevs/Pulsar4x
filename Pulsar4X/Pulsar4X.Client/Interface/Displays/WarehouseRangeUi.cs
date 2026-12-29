@@ -47,6 +47,8 @@ public readonly record struct WarehouseRangeState(
     public long Queued { get; init; }
     /// <summary>Mass of one unit in kg. Exactly 1 means the stock figures are kilograms and labels use kg/t/kt.</summary>
     public long MassPerUnitKg { get; init; }
+    /// <summary>The good is made passively here, so Make is where that producer pauses.</summary>
+    public bool Passive { get; init; }
 }
 
 /// <summary>The four warehouse bounds as the engine command takes them. Null is unset.</summary>
@@ -120,7 +122,11 @@ public static class WarehouseRangeUi
         };
 
     public static string? HandleTooltip(WarehouseRangeState state, WarehouseHandle handle)
-        => HandleTooltip(handle, state.IndustryMinEnabled, state.MarketMaxEnabled, state.CanRecycle);
+        => state.Passive && handle == WarehouseHandle.IndustryMin ? PassiveMakeTooltip
+            : HandleTooltip(handle, state.IndustryMinEnabled, state.MarketMaxEnabled, state.CanRecycle);
+
+    public const string PassiveMakeTooltip =
+        "Make: mines, farms and other producers that run on their own pause at this and resume below it. No industry head is needed.";
 
     /// <summary>
     /// Place the four handles on the axis. Unset industry min and market min sit at 0; unset market max
