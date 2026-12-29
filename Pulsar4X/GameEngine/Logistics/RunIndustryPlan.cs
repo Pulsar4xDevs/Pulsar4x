@@ -50,6 +50,9 @@ public class RunIndustryPlan : IGoalPlanner
                 // Multi-faction phase 7a: farms grow food on their own (ColonyNeeds.FarmDays); never a food job.
                 if (material.UniqueID == Pulsar4X.Colonies.ColonyNeeds.Good(managedEntity, Pulsar4X.Colonies.ColonyNeeds.FoodId))
                     continue;
+                // Tiered civilian goods are the player's choice; the NPC top-up leaves them alone.
+                if (material.CivilianTier != null)
+                    continue;
                 if (!CanPay(managedEntity, info, material))
                     continue;
 

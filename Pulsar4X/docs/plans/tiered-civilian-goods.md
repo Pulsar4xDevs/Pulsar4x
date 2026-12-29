@@ -1,6 +1,6 @@
 # Tiered civilian goods
 
-Status: plan, 30 Dec 2026. A trial on its own branch.
+Status: first slice built, 30 Dec 2026 (tests: `CivilianTiersTests`). A trial on its own branch.
 
 ## What we want
 
@@ -22,20 +22,20 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 
 ### Recipes
 
-| Good | Tier | Inputs | Output |
-|---|---|---|---|
-| Cultured Protein | food 1 | 1,000 water | 1,000 |
-| Fresh Produce | food 1 | 950 water + 50 fertiliser | 1,000 |
-| Prepared Meals | food 2 | 500 Food + 500 Cultured Protein | 1,000 |
-| Gourmet Cuisine | food 3 | 500 Prepared Meals + 500 Fresh Produce | 1,000 |
-| Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 |
-| Premium Goods | consumer 3 | 25 Quality Goods + 25 Carbon Fibre | 50 |
-| Fine Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 |
-| Rare Luxuries | luxury 3 | 10 Fine Luxuries + 10 Precision Assemblies | 20 |
-| Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 |
-| Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 |
+| Good | Tier | Inputs | Output | Points | kWh |
+|---|---|---|---|---|---|
+| Cultured Protein | food 1 | 1,000 water | 1,000 | 5 | 1000 |
+| Fresh Produce | food 1 | 950 water + 50 fertiliser | 1,000 | 5 | 1000 |
+| Prepared Meals | food 2 | 500 Food + 500 Cultured Protein | 1,000 | 5 | 500 |
+| Gourmet Cuisine | food 3 | 500 Prepared Meals + 500 Fresh Produce | 1,000 | 5 | 500 |
+| Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 | 25 | 200 |
+| Premium Goods | consumer 3 | 25 Quality Goods + 25 Control Units | 50 | 25 | 200 |
+| Fine Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 50 | 560 |
+| Rare Luxuries | luxury 3 | 10 Fine Luxuries + 10 Precision Assemblies | 20 | 50 | 560 |
+| Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 | 50 | 270 |
+| Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 50 | 270 |
 
-Food has no second edible good today, so we add two companion foods. They count as tier 1 food. Consumer and luxury goods combine with existing materials, so their batches keep the mass but add to the stock of that category.
+Food has no second edible good today, so we add two companion foods. They count as tier 1 food. Consumer and luxury goods combine with existing materials that every start already has, so their batches keep the mass but add to the stock of that category.
 
 A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard factory has 100 manufacturing points a day), so food batches are large and cheap: 5 points per 1,000 kg.
 
@@ -62,17 +62,42 @@ Tiers sit beside the food variety bonus. Variety rewards where plain food comes 
 | Tech | Parent | Levels | Cost (RP) | Unlocks |
 |---|---|---|---|---|
 | Food Processing | Agronomy 1 | 2 | 1,000 / 2,000 | Cultured Protein and Prepared Meals; Fresh Produce and Gourmet Cuisine |
-| Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods and Carbon Fibre |
+| Consumer Design | Industrial Base 1 | 2 | 1,000 / 2,000 | Quality Goods; Premium Goods |
 | Luxury Craft | Industrial Base 1 | 2 | 1,500 / 3,000 | Fine Luxuries; Rare Luxuries |
 | Diagnostic Medicine | Life Sciences 1 | 1 | 1,500 | Advanced Medical Supplies, Regenerative Therapy |
 | Regenerative Therapy | Diagnostic Medicine 1 | 1 | 3,000 | Regenerative Medicine |
 
+The five techs add 15,000 RP in all (8,000 RP for their first levels). Counted from the root, the whole food line costs 4,500 RP, consumer 3,500, luxury 5,000 and medical 5,000.
+
 ### Scenarios and NPCs
 
-We change no scenario. The new goods start locked, so every scenario starts and feeds its people as before. NPC AI is out of scope.
+We change no scenario. The new goods start locked, so every scenario starts and feeds its people as before. NPC AI is out of scope. NPCs may still research the new techs, as they pick the cheapest open ones, but the NPC top-up (`RunIndustryPlan`) never makes tiered goods.
+
+## What we built
+
+- `TemplateFiles/civilianGoods.json` holds the ten goods and `TemplateFiles/techs-civilian.json` the five techs; `techs.json` only links them to their parents.
+- `CivilianTiers` draws a need best tier first. `ColonyNeedsDB` keeps last month's bonus for each need.
+- The satisfaction breakdown shows "Food quality", "Consumer goods quality", "Medical supplies quality" and "Luxury goods quality".
+- The colony's needs view, the Colony Needs cargo filter, the good inspector and the industry map know the tiered goods.
 
 ## Defaults
 
 - Three tiers per category, counting the existing good as tier 1.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
 - Days of stock count every tier; the farms' food cap still counts plain Food only.
+- The player queues each tier and each companion food by hand, or with a stock rule's Make target.
+- Scrap from tiered consumer and luxury goods is reckoned as the plain good's.
+
+## Left out
+
+- Food traded from another faction as a required input: a recipe cannot ask for a blend's origin yet.
+- NPC production and trade of tiered goods. The NPC AI's food days and soldiers' rations still count plain Food only.
+- Blends on the tiered goods. Food variety reads the plain Food pile, so a colony that has turned all its plain Food into tiers loses that bonus.
+
+## Open questions
+
+1. A well-supplied colony already sits near 85 of 100, so the tier bonuses (up to +17.5 together) soon hit the cap. Should we lower the base or raise the cap?
+2. Should consumer and luxury goods also combine with companion goods of their own category, so their quantity stays flat as food's does?
+3. Should tiered food keep the variety of the food it was made from, or should tiers replace the variety bonus?
+4. Should medical tiers also improve growth and shortage deaths, beyond satisfaction?
+5. Should food tiers be made on the farms or in a kitchen building of their own instead of the factory?
