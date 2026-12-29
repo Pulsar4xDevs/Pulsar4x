@@ -162,6 +162,94 @@ public partial class ArmyTests
         CloseUnitDesigner(screen);
     }
 
+    /// <summary>With the box ticked nothing moves but what the player moves, a new part finds a free place, and it is saved with the design.</summary>
+    [Test]
+    public void KeepPartsInPlace_HoldsThemThroughEdits_AndIsSavedWithTheDesign()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID, 1360, 1400);
+        var units = OpenUnitDesigner(screen, "fuel-truck");
+        var hull = Field<GroundHullEditor>(units, "_hull");
+        Dictionary<string, GroundPartPlace> Places() => hull.Made!.Parts.ToDictionary(p => p.SlotId, p => p.Place);
+        GroundPlacedPartView Part(string slot) => hull.Made!.Parts.Single(p => p.SlotId == slot);
+        void Stay(Dictionary<string, GroundPartPlace> before, string what, params string[] but)
+        {
+            var now = Places();
+            Assert.That(before.Where(p => !but.Contains(p.Key)).Where(p => now[p.Key] != p.Value).Select(p => p.Key), Is.Empty, what);
+        }
+        Assert.That((hull.Spec.KeepPlaces, hull.Spec.Places.Count), Is.EqualTo((false, 0)), "off at first");
+        var start = Places();
+        PickCategory(screen, "Fuel & Power");
+        screen.Click("add-fuel-tank");
+        Assert.That(start.Any(p => Places()[p.Key] != p.Value), Is.True, "without it the others make room");
+        screen.Click("less-fuel-tank");
+        Assert.That(Places(), Is.EquivalentTo(start));
+
+        screen.Click("keep-places");
+        Stay(start, "ticked");
+        screen.Click("add-fuel-tank");
+        Stay(start, "one more");
+        Assert.That(hull.Made!.Parts, Has.Count.EqualTo(start.Count + 1));
+        Assert.That(hull.Made.Parts.Any(p => p.Overlaps), Is.False, "in a free place");
+
+        // Moved by hand.
+        var before = Places();
+        hull.Pick("fuel-tank.1");
+        screen.Frame(3);
+        ClickStep(screen, "place-X");
+        Assert.That(Places()["fuel-tank.1"].XM, Is.EqualTo(System.Math.Round(before["fuel-tank.1"].XM + 0.1, 3)));
+        Stay(before, "one was moved", "fuel-tank.1");
+
+        // Higher: it stands where it stood, at once.
+        before = Places();
+        var forces = GroundForcesSource.Get(screen.Client);
+        var height = forces.Fittings.Single(f => f.Id == "fuel-tank").Properties.Single(p => p.Id == "HeightM");
+        double Foot() => Part("tanker-tank.1").Place.ZM - Part("tanker-tank.1").SizeM[2] / 2;
+        double foot = Foot(), high = Part("tanker-tank.1").SizeM[2];
+        units.SetFitting("tanker-tank", height, height.Max);
+        screen.Frame();
+        Assert.That(Part("tanker-tank.1").SizeM[2], Is.GreaterThan(high));
+        Assert.That(Foot(), Is.EqualTo(foot).Within(0.001));
+        Stay(before, "another grew", "tanker-tank.1");
+
+        // One in another: both are red and stay, until it is to find a place by itself.
+        before = Places();
+        var tanker = before["tanker-tank.1"];
+        hull.Put(before["fuel-tank.1"] with { XM = tanker.XM, YM = tanker.YM, ZM = tanker.ZM });
+        screen.Frame(3);
+        Assert.That((Part("fuel-tank.1").Overlaps, Part("tanker-tank.1").Overlaps), Is.EqualTo((true, true)));
+        Stay(before, "one is in the way", "fuel-tank.1");
+        screen.Click("place-auto");
+        Assert.That(Part("fuel-tank.1").Overlaps, Is.False);
+        Stay(before, "it found a place", "fuel-tank.1");
+
+        // Taken out, and then saved and opened again.
+        screen.Click("inspect-remove");
+        Assert.That(Places(), Has.Count.EqualTo(start.Count));
+        Stay(before, "taken out", "fuel-tank.1");
+        before = Places();
+        typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Own fuel truck");
+        screen.Frame(3);
+        screen.Click("save-bar");
+        string saved = Field<string>(units, "_saved");
+        Assert.That(saved, Is.Not.Empty, Field<GroundDesignStats>(units, "_stats").Problem);
+        GroundForcesSource.Refresh();
+        DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, "tank");
+        screen.Frame(3);
+        Assert.That(hull.Spec.KeepPlaces, Is.False, "that of the other design");
+        DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, saved);
+        screen.Frame(3);
+        Assert.That(hull.Spec.KeepPlaces, Is.True);
+        Assert.That(Places(), Is.EquivalentTo(before));
+
+        // Unticked nothing jumps, and then they can be arranged anew.
+        screen.Click("keep-places");
+        Assert.That(Places(), Is.EquivalentTo(before));
+        screen.Click("re-auto-place");
+        Assert.That((hull.Spec.KeepPlaces, hull.Spec.Places.Count), Is.EqualTo((false, 0)));
+        CloseUnitDesigner(screen);
+    }
+
     static void PressDelete(HeadlessClient screen, int frames = 1)
     {
         ImGui.GetIO().AddKeyEvent(ImGuiKey.Delete, true);

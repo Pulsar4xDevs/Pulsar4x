@@ -18,6 +18,15 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### "Keep parts in place" in the Ground Unit designer (built, not played)
+
+2026-12-29, branch `feat/lock-part-layout`. A checkbox under *Re-auto-place* in the Design tab. `GroundHullEditor.Show` gives each part a place in `Places` as soon as it is there; the automatic layout is unchanged. Checked by `ArmyTests.KeepPartsInPlace_*`. Defaults chosen:
+
+1. Off at first, and saved with the design (`GroundCustomHullSpec.KeepPlaces`). Old designs load with it off.
+2. A part that is resized grows from its middle along and across, and up from where it stands (under the floor: down from where it hangs). If it then overlaps another, both turn red and neither is moved; *Place it automatically* finds a free place for that one alone.
+3. *Re-auto-place*, and another layout or engine place, still arrange everything anew. The parts then stay in their new places.
+4. After it is unticked the parts stay where they are until *Re-auto-place*, so nothing jumps. Which of them were moved by hand is not remembered apart.
+
 ### Delete takes out the selected part in the Ground Unit designer (built, not played)
 
 2026-12-29, branch `feat/delete-key-part`. The same code as *Remove* in the Inspect tab (`GroundUnitDesigner.Remove`). Checked by `ArmyTests.TheDeleteKey_*`. Defaults chosen:

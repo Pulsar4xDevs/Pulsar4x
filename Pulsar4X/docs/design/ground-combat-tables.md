@@ -137,6 +137,7 @@ they like, and `GroundHullWrap` puts the armour round it. In code and data it is
 - **Moving.** A part is picked in the list or by a click in the picture, and moved in the tab *Inspect* with figures and step buttons, or with its arrows in the picture. X is to the
   front, Y to the left, Z up from the floor. It then stays where it was put, and the others make room. Two parts in one place are red, and the
   design cannot be saved. *Re-auto-place* arranges everything anew, and so does another style. A saved design has all of its parts put in place.
+  With *Keep parts in place* (`GroundCustomHullSpec.KeepPlaces`, off at first, saved with the design) every part stays where it is through all edits, and a new one goes to a free place.
 - **Armour.** The hull follows its parts at once: a body with a sloped front, a turret when something stands above the deck, and pods, wings and tail
   for aircraft. One of `CustomHull.Materials`, with a thickness for each side. The turret has the same thickness as the hull, because the damage
   engine's plates know the side they face (`HullZone`) and not the block they are on.

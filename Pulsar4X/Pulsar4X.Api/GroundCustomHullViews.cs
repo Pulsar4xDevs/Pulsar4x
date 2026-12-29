@@ -48,6 +48,8 @@ public sealed record GroundCustomHullSpec
     public double ClearanceM { get; init; } = 0.05;
     /// <summary>The parts that stay where they were put. A saved design has all of its parts here.</summary>
     public IReadOnlyList<GroundPartPlace> Places { get; init; } = Array.Empty<GroundPartPlace>();
+    /// <summary>In the designer every part gets a place in <see cref="Places"/> as soon as it is there, so that no change of the design moves the others.</summary>
+    public bool KeepPlaces { get; init; }
 
     /// <summary>Whether two are the same hull, their places included.</summary>
     public static bool Same(GroundCustomHullSpec? a, GroundCustomHullSpec? b)

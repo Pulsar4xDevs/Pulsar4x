@@ -60,13 +60,24 @@ internal sealed class GroundHullEditor
             Armour(0);
     }
 
-    /// <summary>What the engine made of it. The places of parts that were taken out go.</summary>
-    public void Show(GroundCustomHullView? made)
+    /// <summary>What the engine made of it. The places of parts that were taken out go. True: parts that are to stay got their places, and it is to be made again with them.</summary>
+    public bool Show(GroundCustomHullView? made)
     {
+        var before = Made;
         Made = made;
         if (On && Spec.Places.Any(p => !IsThere(p)))
             Spec = Spec with { Places = Spec.Places.Where(IsThere).ToList() };
+        if (!On || !Spec.KeepPlaces || made == null)
+            return false;
+        // One that got higher or lower still stands where it stood, or hangs where it hung under the floor. New ones stay where they were arranged.
+        var places = Spec.Places.Select(p => p with { ZM = Math.Round(p.ZM + (p.ZM < 0 ? -1 : 1) * Higher(p.Component) / 2, 3) })
+            .Concat(made.Parts.Select(p => p.Place).Where(p => !Spec.Places.Any(o => o.Component == p.Component && o.Number == p.Number))).ToList();
+        if (places.SequenceEqual(Spec.Places))
+            return false;
+        Spec = Spec with { Places = places };
+        return true;
 
+        double Higher(string component) => before?.Parts.FirstOrDefault(p => p.Place.Component == component) is { } old ? made.Parts.First(p => p.Place.Component == component).SizeM[2] - old.SizeM[2] : 0;
         bool IsThere(GroundPartPlace place) => made != null && made.Parts.Any(p => p.Place.Component == place.Component && p.Place.Number == place.Number);
     }
 
@@ -115,6 +126,12 @@ internal sealed class GroundHullEditor
             ArrangeAll();
         GroundUnitDesigner.ItemDrawn?.Invoke("re-auto-place");
         Kit.Tip(Spec.Places.Count == 0 ? "No part was moved by hand." : $"Arranges all parts anew, also the {Spec.Places.Count} that stay where they were put.");
+        bool keep = Spec.KeepPlaces;
+        if (ImGui.Checkbox("Keep parts in place##hull-keep", ref keep))
+            Spec = Spec with { KeepPlaces = keep };
+        GroundUnitDesigner.ItemDrawn?.Invoke("keep-places");
+        Kit.Tip("Parts stay where they are when others are added, taken out, resized or moved. A new part goes to a free place. You can still move parts yourself, and the hull is still wrapped round them.\n"
+            + "Parts that grow into one another turn red, and are not moved for you. Saved with the design. After you untick it, parts stay until Re-auto-place.");
         ImGui.Spacing();
     }
 
@@ -122,7 +139,7 @@ internal sealed class GroundHullEditor
     public void Place(GroundPlacedPartView part)
     {
         if (part.Overlaps)
-            Kit.Wrapped("Another part is in the same place. Move one of the two.", Kit.Danger, Kit.SmallPx);
+            Kit.Wrapped("Another part is in the same place. Move one of the two" + (part.Moved ? ", or let this one find a free place with \"Place it automatically\"." : "."), Kit.Danger, Kit.SmallPx);
         var (x, y, z) = (part.Place.XM, part.Place.YM, part.Place.ZM);
         bool Axis(string label, string tip, ref double at)
         {

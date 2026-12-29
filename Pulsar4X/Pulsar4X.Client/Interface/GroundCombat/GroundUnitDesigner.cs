@@ -220,7 +220,8 @@ internal sealed class GroundUnitDesigner
             _saved = "";
         _shown = spec;
         _stats = client.PreviewGroundDesign(_shown);
-        _hull.Show(_stats.Hull);
+        if (_hull.Show(_stats.Hull))
+            Refresh(client, forces);
     }
 
     /// <summary>A tab whose content scrolls under it.</summary>
@@ -910,7 +911,7 @@ internal sealed class GroundUnitDesigner
             DisplayHelpers.Header("Arrangement", "The parts find their places by themselves, and the armour is wrapped round them.\nPick a part to move it: in the list below, or in the picture.");
             _hull.Arrangement();
         }
-        DisplayHelpers.Header("Components", "What it is made of. Click one to see its stats" + (_hull.On ? " and move it.\nRed ones are in the way of another part; blue ones stay where you put them." : "."));
+        DisplayHelpers.Header("Components", "What it is made of. Click one to see its stats" + (_hull.On ? " and move it.\nRed ones are in the way of another part; blue ones stay where they are." : "."));
         var table = OnTable(forces);
         if (table.Count == 0)
             Kit.Wrapped("None yet. Add some from the Parts list.", Kit.Muted, Kit.SmallPx);
