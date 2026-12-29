@@ -89,8 +89,42 @@ public class CivilianTiersTests
                 Assert.That(_info.Data.CargoGoods.Contains(t.UniqueID), Is.True, t.UniqueID);
                 foreach (var input in t.ResourceCosts.Keys)
                     Assert.That(_info.Data.CargoGoods.Contains(input), Is.True, $"{t.UniqueID} needs {input}");
-                Assert.That(t.ResourceCosts.Values.Sum(), Is.EqualTo(t.OutputAmount), t.UniqueID + " keeps its mass");
+                Assert.That(t.ResourceCosts.Values.Sum(), Is.GreaterThanOrEqualTo(t.OutputAmount), t.UniqueID + " makes no mass");
             }
+    }
+
+    double Embodied(string id, Func<ProcessedMaterial, double> own)
+    {
+        if (!_game.StartingGameData.ProcessedMaterials.TryGetValue(id, out var m) || m.OutputAmount == 0)
+            return 0;
+        return (own(m) + m.ResourceCosts.Sum(kv => kv.Value * Embodied(kv.Key, own))) / m.OutputAmount;
+    }
+
+    [Test]
+    public void EveryKiloOfTieredFood_ComesFromFarmFood()
+    {
+        foreach (var food in CivilianTiers.Of(_earth, ColonyNeeds.FoodId))
+        {
+            double farm = Embodied(food.UniqueID, m => m.UniqueID == ColonyNeeds.FoodId ? m.OutputAmount : 0);
+            Assert.That(farm, Is.EqualTo(1).Within(1e-9), food.UniqueID);
+        }
+    }
+
+    [Test]
+    public void EachTier_CostsMorePerKilo_ThanTheOneBelow()
+    {
+        ResearchAll();
+        var energy = EmbodiedEnergy.For(_info.Data);
+        foreach (var need in Needs)
+        {
+            string below = need;
+            foreach (var tier in CivilianTiers.Of(_earth, need).Where(t => t.CivilianTier!.Tier > 1).Reverse())
+            {
+                Assert.That(Embodied(tier.UniqueID, m => m.IndustryPointCosts), Is.GreaterThan(Embodied(below, m => m.IndustryPointCosts)), tier.UniqueID);
+                Assert.That(energy.PerUnit(tier.UniqueID), Is.GreaterThan(energy.PerUnit(below)), tier.UniqueID);
+                below = tier.UniqueID;
+            }
+        }
     }
 
     [Test]

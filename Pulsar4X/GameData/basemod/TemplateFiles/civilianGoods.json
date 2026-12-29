@@ -4,7 +4,7 @@
     "Payload": {
       "UniqueID": "cultured-protein",
       "Name": "Cultured Protein",
-      "Description": "Protein grown in vats from water and power. Counts as tier 1 food and goes into Prepared Meals.",
+      "Description": "Protein cultured from plain Food, kilogram for kilogram. Counts as tier 1 food and goes into Prepared Meals.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 1,
@@ -14,7 +14,7 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "water": 1000
+        "food": 1000
       },
       "IndustryPointCosts": 5,
       "EnergyCost": 1000,
@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "fresh-produce",
       "Name": "Fresh Produce",
-      "Description": "Fruit and vegetables grown from water and a little fertiliser. Counts as tier 1 food and goes into Gourmet Cuisine.",
+      "Description": "Fruit and vegetables grown on from plain Food, kilogram for kilogram, with a little fertiliser. Counts as tier 1 food and goes into Gourmet Cuisine.",
       "CivilianTier": {
         "Need": "food",
         "Tier": 1,
@@ -39,7 +39,7 @@
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "water": 950,
+        "food": 1000,
         "fertiliser": 50
       },
       "IndustryPointCosts": 5,
@@ -145,8 +145,8 @@
         "quality-goods": 25,
         "control-unit": 25
       },
-      "IndustryPointCosts": 25,
-      "EnergyCost": 200,
+      "IndustryPointCosts": 50,
+      "EnergyCost": 500,
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 50
@@ -170,8 +170,8 @@
         "luxury-goods": 10,
         "titanium": 10
       },
-      "IndustryPointCosts": 50,
-      "EnergyCost": 560,
+      "IndustryPointCosts": 120,
+      "EnergyCost": 1000,
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 20
@@ -195,8 +195,8 @@
         "fine-luxuries": 10,
         "precision-assembly": 10
       },
-      "IndustryPointCosts": 50,
-      "EnergyCost": 560,
+      "IndustryPointCosts": 120,
+      "EnergyCost": 1200,
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 20
@@ -247,8 +247,8 @@
         "advanced-medical-supplies": 10,
         "precision-assembly": 10
       },
-      "IndustryPointCosts": 50,
-      "EnergyCost": 270,
+      "IndustryPointCosts": 100,
+      "EnergyCost": 500,
       "IndustryTypeID": "manufacturing",
       "Sector": "bio",
       "ZeroG": "bonus",

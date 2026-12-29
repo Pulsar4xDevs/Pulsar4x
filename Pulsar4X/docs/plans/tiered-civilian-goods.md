@@ -24,20 +24,39 @@ Each tier is an ordinary processed material with an optional `CivilianTier` entr
 
 | Good | Tier | Inputs | Output | Points | kWh |
 |---|---|---|---|---|---|
-| Cultured Protein | food 1 | 1,000 water | 1,000 | 5 | 1000 |
-| Fresh Produce | food 1 | 950 water + 50 fertiliser | 1,000 | 5 | 1000 |
+| Cultured Protein | food 1 | 1,000 Food | 1,000 | 5 | 1000 |
+| Fresh Produce | food 1 | 1,000 Food + 50 fertiliser | 1,000 | 5 | 1000 |
 | Prepared Meals | food 2 | 500 Food + 500 Cultured Protein | 1,000 | 5 | 500 |
 | Gourmet Cuisine | food 3 | 500 Prepared Meals + 500 Fresh Produce | 1,000 | 5 | 500 |
 | Quality Goods | consumer 2 | 25 Consumer Goods + 25 Electronics | 50 | 25 | 200 |
-| Premium Goods | consumer 3 | 25 Quality Goods + 25 Control Units | 50 | 25 | 200 |
-| Fine Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 50 | 560 |
-| Rare Luxuries | luxury 3 | 10 Fine Luxuries + 10 Precision Assemblies | 20 | 50 | 560 |
+| Premium Goods | consumer 3 | 25 Quality Goods + 25 Control Units | 50 | 50 | 500 |
+| Fine Luxuries | luxury 2 | 10 Luxury Goods + 10 Titanium | 20 | 120 | 1000 |
+| Rare Luxuries | luxury 3 | 10 Fine Luxuries + 10 Precision Assemblies | 20 | 120 | 1200 |
 | Advanced Medical Supplies | medical 2 | 10 Medical Supplies + 10 Control Units | 20 | 50 | 270 |
-| Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 50 | 270 |
+| Regenerative Medicine | medical 3 | 10 Advanced Medical Supplies + 10 Precision Assemblies | 20 | 100 | 500 |
 
-Food has no second edible good today, so we add two companion foods. They count as tier 1 food. Consumer and luxury goods combine with existing materials that every start already has, so their batches keep the mass but add to the stock of that category.
+Food has no second edible good today, so we add two companion foods. They count as tier 1 food. We make them from plain Food, kilogram for kilogram, so every kilogram of tiered food traces back to the farms and the whole chain keeps the total food flat. The fertiliser in Fresh Produce adds no edible mass. Consumer and luxury goods combine with existing materials that every start already has, so their batches keep the mass but add to the stock of that category.
 
 A colony eats far more food than goods (8,000 people eat 4,000 kg a day, and a standard factory has 100 manufacturing points a day), so food batches are large and cheap: 5 points per 1,000 kg.
+
+### Cost per kilogram
+
+Each tier costs more per kilogram than the one below, counting the inputs' own costs.
+
+| Good | Industry points | kWh |
+|---|---|---|
+| Food | 1.000 | 1.2 |
+| Prepared Meals | 1.007 | 2.2 |
+| Gourmet Cuisine | 1.036 | 2.9 |
+| Consumer Goods | 2.7 | 12.6 |
+| Quality Goods | 4.2 | 19.3 |
+| Premium Goods | 5.3 | 25.5 |
+| Luxury Goods | 7.0 | 62.0 |
+| Fine Luxuries | 9.5 | 81.8 |
+| Rare Luxuries | 12.1 | 106.9 |
+| Medical Supplies | 6.3 | 30.3 |
+| Advanced Medical Supplies | 7.8 | 34.5 |
+| Regenerative Medicine | 10.3 | 48.3 |
 
 ### Bonus
 
@@ -71,7 +90,7 @@ The five techs add 15,000 RP in all (8,000 RP for their first levels). Counted f
 
 ### Scenarios and NPCs
 
-We change no scenario. The new goods start locked, so every scenario starts and feeds its people as before. NPC AI is out of scope. NPCs may still research the new techs, as they pick the cheapest open ones, but the NPC top-up (`RunIndustryPlan`) never makes tiered goods.
+We change no scenario. The new goods start locked, so every scenario starts and feeds its people as before. NPC AI is out of scope. NPCs may still research the new techs, as they pick the cheapest open ones, but the NPC top-up (`RunIndustryPlan`) never makes tiered goods. Only Offer stock calls that top-up, and only on colonies that are not the player's, so the guard does not stop a player's warehouse administrator: the administrator makes a tiered good when a queued job needs it as an input.
 
 ## What we built
 
@@ -83,6 +102,7 @@ We change no scenario. The new goods start locked, so every scenario starts and 
 ## Defaults
 
 - Three tiers per category, counting the existing good as tier 1.
+- Companion foods are made from plain Food 1:1.
 - The bonus is satisfaction only; growth, deaths and migration stay as they are.
 - Days of stock count every tier; the farms' food cap still counts plain Food only.
 - The player queues each tier and each companion food by hand, or with a stock rule's Make target.
