@@ -410,7 +410,8 @@ public class CargoInDropPodsTests
         Assert.That(ids.IndexOf("migration"), Is.EqualTo(step + 1), "the migration note follows it");
         var pods = TutorialDirector.Steps[step];
         Assert.That(pods.Speaker, Is.EqualTo(CommsSpeakerRole.Captain));
-        Assert.That(pods.Body, Does.Contain("Pack in drop pods").And.Contain("Prefab Spaceport"));
+        Assert.That(pods.Body, Does.Contain("Pack in drop pods").And.Contain("Prefab Spaceport").And.Contain("Cargo Shuttlebay is optional"));
+        Assert.That(pods.Trigger, Is.EqualTo(TutorialTrigger.Acknowledge), "the shuttlebay is only a tip");
         Assert.That(pods.Targets, Is.EqualTo("transfer-pack"));
     }
 }
