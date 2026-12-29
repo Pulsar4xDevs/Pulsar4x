@@ -14,7 +14,7 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>Days between the faction's passes at Normal difficulty.</summary>
         public double IntervalDays = 30;
 
-        /// <summary>Commands a pass at Normal difficulty, for every goal but Survive.</summary>
+        /// <summary>Commands a pass at Normal difficulty, for every goal but Survive and Research.</summary>
         public int CommandsPerPass = 3;
 
         /// <summary>Base weight of each goal the profile has. A goal not listed is off. Survive is always on and always first.</summary>
@@ -70,6 +70,12 @@ namespace Pulsar4X.Factions.Ai
 
         /// <summary>Survive's own command allowance a pass (the guard and the food run must not wait on the profile's budget).</summary>
         public const int SurviveCommandsPerPass = 4;
+
+        /// <summary>
+        /// Research's own command allowance a pass, for every profile with the Research goal: enough to staff a lab and queue a tech,
+        /// whatever Economy spends of the profile's budget.
+        /// </summary>
+        public const int ResearchCommandsPerPass = 2;
 
         /// <summary>A brain faction's first pass comes within this many days of the start, staggered by faction id.</summary>
         public const int StaggerDays = 30;

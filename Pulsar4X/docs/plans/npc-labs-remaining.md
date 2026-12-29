@@ -48,6 +48,13 @@ Jon asked on 30 Dec 2026 that the blocs start with enough food in stock and enou
 - **The brain's farm threshold** (Built). Where a colony's farms feed it, `EconomyPlanner` wants another farm only below three quarters of the food those farms grow up to, if that is less than the profile's days. The farms themselves are unchanged.
 - **The same 180-day run again.** No bloc chased a farm. Americas Compact kept 143 days of food and the other two 169. Americas Compact and Sino-Pacific Coalition now waited for a second lab and Euro Consortium for an Electronics Fab, and none was built. Euro Consortium queued a tech on its first pass, the other two on their second. The companies ended with less money (1.3 to 1.9 M in Warp Tech Start), and the Early Tech steel company had no power at day 180.
 
+## Research's own commands
+
+Ada asked on 30 Dec 2026 that Research get commands of its own each pass, as Survive has, so Economy cannot use up the whole budget.
+
+- **The allowance** (Built). Every profile with the Research goal gives it two commands a pass (`ResearchCommandsPerPass`), enough to staff one lab and queue a tech. Research runs after the other goals and neither takes from nor adds to their budget, so it is never passed over. The Survive gate and the lab runway guard still stop it.
+- **The same 180-day run again, on top of the food fix.** Every bloc queued two techs on its first pass and had a lab working at day 90 and day 180. By day 180 each bloc had queued three or four techs, and Euro Consortium's second lab was working in Warp Tech Start. The research cost each of Americas Compact and Sino-Pacific Coalition about 1.2 M. Luna, Ceres and the companies were unchanged: the runway guard and Survive hold their labs.
+
 ## Open questions
 
 1. **Need-aligned research.** Jon said later. The brain now picks the cheapest tech with a bonus for the profile's categories. Should it pick techs from what the faction's goals need?
@@ -58,6 +65,6 @@ Jon asked on 30 Dec 2026 that the blocs start with enough food in stock and enou
 6. **Survey trade.** Should NPCs buy and sell surveys?
 7. **Expand.** What should Expand do beyond `CreateColonyCommand` on a surveyed body? Moving ships there is Kepler's area.
 8. **Unfocused systems.** Research, industry and construction run at a tenth of their rate in a system nobody watches (agent-notes). NPCs outside the home system grow slowly because of it.
-9. **Idle bloc labs.** Economy takes both of a bloc's commands. Should Research get a share of each pass?
+9. **Research's allowance.** Research now has two commands of its own a pass. Should that number differ by profile or difficulty? A bloc wants three techs on each lab, so its queue fills over two passes.
 10. **Farms on Earth.** The blocs now start fed. Their people grow about 3% every 90 days, so the farms will be outgrown in time. Should the blocs add smaller farms then instead of a whole City Farms?
 11. **Company running costs.** Should the kits' fuel and food be cheaper to keep up, or should the brain buy less of them? These numbers are Tweaker's.

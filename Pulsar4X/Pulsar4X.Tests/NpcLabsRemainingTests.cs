@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.People;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -16,6 +17,7 @@ using Pulsar4X.Factions.Ai;
 using Pulsar4X.Industry;
 using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
 
@@ -218,6 +220,42 @@ public class NpcLabsRemainingTests
 
         storage.RemoveCargoByUnit(food, storage.GetUnitsStored(food, false) / 2);
         Assert.That(WantsAFarm(EconomyContext(game, faction)), Is.True, "a store that is running down");
+    }
+
+    [TestCase(FactionAiProfileKind.BureaucraticBloc)]
+    [TestCase(FactionAiProfileKind.ColonyEconomy)]
+    [TestCase(FactionAiProfileKind.NarrowCompany)]
+    [TestCase(FactionAiProfileKind.NimbleExpansion)]
+    public void Research_HasCommandsOfItsOwn_WhenEconomyUsesUpThePass(FactionAiProfileKind kind)
+    {
+        var game = FactionAiTests.NewGame(12345678);
+        var now = game.TimePulse.GameGlobalDateTime;
+        FactionAi.Tick(game, now);
+        var faction = FactionAiTests.Faction(game, "Americas Compact");
+        var info = faction.Blob<FactionInfoDB>();
+        var db = FactionAi.Attach(game, faction, kind);
+        Assert.That(db.Profile.Has(FactionGoalType.Research), Is.True);
+        info.Money.AddIncome(now, TransactionCategory.Trade, "test", 1_000_000_000_000m);
+        var lab = NpcGeoPlan.Labs(game, faction.Id).Single().Blob<ResearcherDB>();
+        while (lab.TechQueue.TryDequeue(out _)) { }
+        // Bids to withdraw keep Economy first and use up every command of the pass.
+        var busy = new FactionAiBuildIntent { ColonyId = info.Colonies.First().Id, Releasing = true };
+        for (int i = 0; i < 10; i++)
+            busy.RaisedBid["test-" + i] = null;
+        db.Builds.Add(busy);
+        db.PassedOver[FactionGoalType.Research] = 3; // left over from an older save
+
+        var ctx = FactionAi.RunPass(game, faction, now.AddDays(1))!;
+        string log = string.Join("\n", db.Log.Select(d => d.ToString()));
+        Assert.That(db.Faults, Is.Zero, log);
+        Assert.That(ctx.SurviveActive || ctx.LabsStopped, Is.False, log);
+        int Sent(FactionGoalType goal) => db.Log.Count(d => d.Goal == goal && d.Action.EndsWith("Command"));
+        Assert.That(Sent(FactionGoalType.Economy), Is.EqualTo(db.Profile.CommandsPerPass), "Economy used the whole shared budget: " + log);
+        Assert.That(Sent(FactionGoalType.Research), Is.InRange(1, FactionAiSettings.ResearchCommandsPerPass), log);
+        Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Research && d.Action == nameof(AddTechToQueueCommand) && d.Accepted), Is.True, log);
+        Assert.That(lab.TechQueue.Count, Is.GreaterThan(0));
+        Assert.That(db.PassedOver.ContainsKey(FactionGoalType.Research), Is.False);
+        Assert.That(ctx.CommandsLeft, Is.Zero, "Research's allowance is not handed to the other goals");
     }
 
     [TestCase(WarpTechStart)]
