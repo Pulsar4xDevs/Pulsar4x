@@ -59,6 +59,8 @@ public partial class SeaTransportTests
         }
         foreach (string name in new[] { "Flotilla", "Expedition" })
             Assert.That(StartOf(battle, name).Select(g => map.Afloat(g.PositionM) && g.DugIn == 0), Is.All.True, name);
+        var guards = StartOf(battle, "Coast guard");
+        Assert.That(StartOf(battle, "Flotilla").Concat(StartOf(battle, "Expedition")).Min(g => guards.Min(o => (o.PositionM - g.PositionM).Length)), Is.GreaterThanOrEqualTo(rules.Battle.LeastDeploymentGapM));
         Assert.That(battle.Reports[0].Sides[1 - battle.Landing.Side].ObjectiveBeat, Is.Null, "it waits for them there");
         Assert.That(Events<GroupMounted>(battle, "Expedition").Where(e => e.Beat == 0).Select(e => e.GroupId).Distinct().Count(), Is.EqualTo(Company.Values.Sum()), "all are aboard");
     }

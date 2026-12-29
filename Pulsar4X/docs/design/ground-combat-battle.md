@@ -79,8 +79,25 @@ Arrivals and contacts are worked out to the second and booked as interrupts, not
 of another time is out of date and does nothing. Any change of an army books again.
 
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
-enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
+enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
+
+### Where armies deploy
+
+Tests in `DeploymentTests`. `GroundArmies.WaysIn` settles the ways of the two armies that begin a battle before either is placed:
+
+| How they met | Ways in |
+|---|---|
+| Both marched, from ways at least 90° apart | as they marched |
+| Both marched, from ways up to 45° apart: one has caught the other | the one behind as it marched, the one ahead over the opposite edge |
+| Both marched, from ways 45° to 90° apart | the one behind as it marched, the one ahead turned until it is 90° from it |
+| One stood there | the other as it marched; the one that stood has its home behind it, or the opposite edge when the enemy comes from there |
+
+Who is ahead goes by where they are on the map, and by the pace, the slower one ahead, when they are level. A landing comes from the sea, and whoever holds the shore is on the land side.
+
+Then `GroundBattle.Deploy` places each army that joins, also later, and measures from its groups to those of the enemy. Nobody is placed nearer than `Battle.LeastDeploymentGapM` (1,000 m) in `groundCombat.json`. When somebody
+would be, the army takes the first of these that is far enough: its start line instead of the objective, a side (90°), a corner (135°), the opposite edge. Groups that are still too near go to the nearest place that is not. An army that waits
+overnight for its first clash is checked again in the morning. One that comes during a clash enters over its edge, further along it when the enemy is near by then (`ClashSetup.EntryGapM`). An army turns to the enemy when he is more than 30° off its front.
 
 ### Reinforcing an army
 

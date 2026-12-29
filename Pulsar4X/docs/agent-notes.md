@@ -29,6 +29,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 5. Stock: a sight for the troop carrier, tank, amphibious carrier, hovercraft, patrol boat and gunboat; a periscope for the tank and amphibious carrier; a third of the crew, the commander, for the hovercraft. The tank dashes some 3 % slower for it, and an army with tanks marches 588 km a day instead of 600. The AI builds the stock units, so it has them too.
 6. An old save gets the new error, the hidden settings and the sight as a part. It keeps its designs, stock ones too, and its commander's optics work as they did.
 
+### Opposing armies no longer deploy on top of each other (built, not played)
+
+2026-12-30, branch `fix/deploy-spacing`. In a save of Jon's a fast army caught a slow one from behind; both came over the south edge, 75 m apart. [How the ways are chosen now](design/ground-combat-battle.md#where-armies-deploy). Checked by `DeploymentTests`. No new game is needed; that save loads and fights on. Defaults chosen:
+
+1. No group is deployed nearer than 1,000 m to an enemy group: `LeastDeploymentGapM` under `Battle` in `groundCombat.json`. That is past the range of rifles and of contact (800 m), and less than the 1,850 m between an attacker and a defender on the objective, so usual battles are as before.
+2. Ways up to 45° apart count as caught from behind: opposite edges, the one ahead on the far one. From 45° to 90° the one ahead turns to 90°.
+3. Who is ahead goes by place, and by the slower pace only when they are level.
+4. An army that joins later and would be too near tries its start line, 90°, 135° and then the opposite edge. It goes home over the edge that it got, and the log names that one.
+5. When both sides are dug in as defenders, the one that joins second stands on its start line. They used to be posted past each other on the objective.
+6. In a landing nobody changes edge: groups that are too near only move away.
+7. Who comes during a clash enters further along the edge when the enemy is near it by then.
+8. Not covered: groups that ran and form up again in the night go to their own start line as before, also when the enemy has followed them.
+9. Battles that had begun in a save keep their places. Saves from before get the 1,000 m.
+
 ### Hostile Neighbour, a start with an enemy next door (built, not played)
 
 2026-12-29, branch `feat/rival-scenario`. `GameData/scenarios/hostile-neighbour`: pick *Hostile Neighbour* in the scenario list of New game. It is data only, on top of Early Tech. Checked by `HostileNeighbourStartTests`. Defaults chosen:
@@ -589,6 +603,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 ### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
 
 Seen 2026-12-30, job aim-optics, on the laptop. The clicks down x = 568 do not find the badge of the second army (expected its id, was -1). It is the same with the stock units from before that job, which changes nothing of the map. Not run on the commit before, not looked into.
+
+### SeaTransportTests.TheShoreFiresOnTheCraft_AndThoseAboardGoDownWithThem fails
+
+Seen 2026-12-30, job deploy-spacing. The army has lost 63 at the end, and the events of those who went down with their craft add up to 66. It fails too with that job's gap and turning switched off; not run on the commit before. Not looked into.
 
 ### A battle of vessels at a shore can end without a shot, and those who were there first win
 

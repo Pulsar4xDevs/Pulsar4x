@@ -54,6 +54,42 @@ public sealed class BattleTerrain
 
     public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
 
+    /// <summary>
+    /// A point, or when that is too near to any of the others, the nearest place to it in an open cell that is not. Where there is none, the one that is
+    /// furthest from them.
+    /// </summary>
+    /// <param name="onEdge">Only along the edge of the map.</param>
+    public Vec2d Apart(Vec2d p, bool[] open, IReadOnlyCollection<Vec2d> others, double leastM, bool onEdge = false)
+    {
+        double Gap(Vec2d at)
+        {
+            double gap = double.PositiveInfinity;
+            foreach (var other in others)
+                gap = Math.Min(gap, (other - at).Length);
+            return gap;
+        }
+        var (furthest, widest) = (p, Gap(p));
+        if (widest >= leastM)
+            return p;
+        Vec2d? found = null;
+        double nearest = double.PositiveInfinity;
+        for (int cell = 0; cell < open.Length; cell++)
+        {
+            int column = cell % Columns, row = cell / Columns;
+            if (!open[cell] || onEdge && column > 0 && row > 0 && column < Columns - 1 && row < Rows - 1)
+                continue;
+            var at = MiddleOf(cell);
+            if (onEdge)
+                at = new Vec2d(column == 0 ? 0 : column == Columns - 1 ? LengthM : at.X, row == 0 ? 0 : row == Rows - 1 ? WidthM : at.Y);
+            double gap = Gap(at), away = (at - p).Length;
+            if (gap >= leastM && away < nearest)
+                (found, nearest) = (at, away);
+            if (gap > widest)
+                (furthest, widest) = (at, gap);
+        }
+        return found ?? furthest;
+    }
+
     /// <summary>Where a line from a point leaves the map, in a direction: 0 is east, 90 north.</summary>
     public Vec2d Edge(Vec2d from, double towardsDeg)
     {
