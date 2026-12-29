@@ -82,6 +82,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
                 [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
                 [typeof(SetSpaceportFuelCommand)] = TranslateSpaceportFuel,
+                [typeof(SetLaunchPadFuelCommand)] = TranslateSpaceportFuel,
                 [typeof(SetSpaceportStyleCommand)] = TranslateSpaceportStyle,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
@@ -1091,14 +1092,16 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok("");
         }
 
-        /// <summary>ADA-352: the launch fuel of the faction's own colony's Spaceport.</summary>
+        /// <summary>ADA-352: the launch fuel of the faction's own colony's Spaceport, or of one of its pads.</summary>
         private CommandResult TranslateSpaceportFuel(Entity faction, Entity commanded, GameCommand command)
         {
             if (!commanded.HasDataBlob<ColonyInfoDB>())
                 return CommandResult.Reject("Not a colony.");
             if (commanded.FactionOwnerID != faction.Id)
                 return CommandResult.Reject("The colony is not yours.");
-            string? refusal = Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
+            string? refusal = command is SetLaunchPadFuelCommand pad
+                ? Pulsar4X.Storage.SpaceportFuel.SetPadFuel(commanded, pad.PadId, pad.FuelId)
+                : Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
             return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
         }
 

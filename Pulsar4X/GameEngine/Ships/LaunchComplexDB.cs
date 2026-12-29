@@ -36,9 +36,13 @@ namespace Pulsar4X.Ships
         [JsonProperty]
         public string? LaunchFuelId { get; set; }
 
+        /// <summary>Cargo id of the propellant picked for this pad alone, over <see cref="LaunchFuelId"/>. Null until one is (<see cref="Pulsar4X.Storage.SpaceportFuel.SetPadFuel"/>).</summary>
+        [JsonProperty]
+        public string? PickedFuelId { get; set; }
+
         /// <summary>The launch fuel, checked by <see cref="LaunchComplexAtb.NormalizeLaunchFuel"/>: rp-1 unless the id is an allowed propellant.</summary>
         [JsonIgnore]
-        public string LaunchFuel => LaunchComplexAtb.NormalizeLaunchFuel(LaunchFuelId);
+        public string LaunchFuel => LaunchComplexAtb.NormalizeLaunchFuel(PickedFuelId ?? LaunchFuelId);
     }
 
     public class LaunchQueueEntry

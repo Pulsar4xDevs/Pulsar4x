@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using ImGuiNET;
 using Pulsar4X.Api;
@@ -84,7 +85,7 @@ public static class LaunchLimitUi
     public static string SideBySide(LaunchLimitView limit)
         => limit.OnSurface ? $"Slip {Slip(limit)} | Pads {Pads(limit)}{Marker(limit)}" : NoSurfaceCap;
 
-    /// <summary><see cref="SideBySide"/> on one line for a place on the ground, the capping limit in the warning colour, <see cref="Tip"/> on hover.</summary>
+    /// <summary><see cref="SideBySide"/> on one line for a place on the ground, the capping limit in the warning colour, <see cref="Tooltip"/> on hover.</summary>
     public static void Draw(LaunchLimitView limit)
     {
         var cap = Limiting(limit);
@@ -100,32 +101,59 @@ public static class LaunchLimitUi
             Kit.Small(Marker(limit), Kit.Warning);
         }
         ImGui.EndGroup();
-        Kit.Tip(Tip(limit));
+        Tooltip(limit);
     }
 
-    /// <summary>The place's own figures, then <see cref="Explain"/>. Broken into lines, as a kit tooltip does not wrap.</summary>
+    /// <summary>
+    /// <see cref="Tip"/> drawn, for the item before it: the figure, the slip and the pads as bars against the most this world allows,
+    /// and what to do about it.
+    /// </summary>
+    public static void Tooltip(LaunchLimitView limit)
+    {
+        if (!limit.OnSurface)
+        {
+            Kit.Tip(NoSurfaceCap);
+            return;
+        }
+        if (!Kit.BeginBarTip($"Largest ship you can launch from {limit.BodyName}", Largest(limit), limit.Largest_kg > 0 ? null : Kit.Warning))
+            return;
+        var cap = Limiting(limit);
+        double slip = limit.HasGroundYard ? limit.Slip_kg : 0, pads = limit.ReachesOrbit ? limit.Pad_kg : 0;
+        // Against the ceiling here, or the larger of the two where there is none.
+        double full = double.IsFinite(limit.BodyCap_kg) && limit.BodyCap_kg > 0 ? limit.BodyCap_kg : Math.Max(slip, pads);
+        Kit.BarTipRow("Shipyard slip", Slip(limit), Share(slip), cap == Cap.Slip ? Kit.Warning : null);
+        Kit.BarTipRow("Launch pads", Pads(limit), Share(pads), cap == Cap.Pads ? Kit.Warning : null);
+        Kit.EndBarTip(Advice(limit), Ceiling(limit));
+
+        float Share(double kg) => double.IsPositiveInfinity(kg) ? 1 : full > 0 && double.IsFinite(full) ? (float)(kg / full) : 0;
+    }
+
+    /// <summary>The same in a few plain lines, for a tooltip that is only text.</summary>
     public static string Tip(LaunchLimitView limit)
+        => limit.OnSurface ? $"Largest ship from {limit.BodyName}: {Largest(limit)}\n{SideBySide(limit)}\n{Advice(limit)}\n{Ceiling(limit)}" : NoSurfaceCap;
+
+    /// <summary>What would let a heavier ship leave from here.</summary>
+    public static string Advice(LaunchLimitView limit)
     {
-        if (!limit.OnSurface)
-            return Explain(limit);
-        string orbital = limit.OrbitalSlip_kg > 0 ? $"\nYard in orbit: hulls up to {Tonnes(limit.OrbitalSlip_kg)}, no surface cap" : "";
-        return $"Largest ship built and launched from {limit.BodyName}: {Largest(limit)} ({LargestNote(limit)})\n"
-               + $"{SideBySide(limit)}{orbital}\n\n{Explain(limit)}";
+        if (limit.Pad_kg <= 0)
+            return "Build a Spaceport to launch ships from here.";
+        if (!limit.ReachesOrbit)
+            return $"These pads fall short of orbit. Build a Spaceport rated for {Speed(limit.LowOrbitDv_mps)} or more.";
+        if (!limit.HasGroundYard)
+            return "Build a shipyard on the ground to build ships here.";
+        if (limit.Largest_kg >= limit.BodyCap_kg * 0.999)
+            return "This is as heavy as a ship gets here. Build larger ones in orbit.";
+        return Limiting(limit) switch
+        {
+            Cap.Slip => "For heavier ships, build a shipyard with a bigger slip.",
+            Cap.Pads => "For heavier ships, build a Spaceport with bigger launch pads.",
+            _ => "For heavier ships, you need a bigger slip and bigger launch pads.",
+        };
     }
 
-    /// <summary>The rule: why the limit differs from the Earth rating.</summary>
-    public static string Explain(LaunchLimitView limit)
-    {
-        if (!limit.OnSurface)
-            return NoSurfaceCap;
-        return $"Pads and ground slips are rated for Earth, where none takes more than {Tonnes(limit.EarthCap_kg)}.\n"
-               + $"The climb from {limit.BodyName} takes {Speed(limit.ClimbDv_mps)}, so a rating counts x{Factor(limit)} here: at most {Tonnes(limit.BodyCap_kg)}.\n"
-               + "The same top rating takes about 220 t on Earth, 380 t on Mars and 825 t on Luna.\n"
-               + "A ship must fit both the slip that builds it and the pad that launches it.\n"
-               + "A pad's rating is its payload class, up to twice that with rated delta-v to spare.\n"
-               + $"The Spaceport's rated delta-v must also reach low orbit: {Speed(limit.LowOrbitDv_mps)} here.\n"
-               + "Drydocks in orbit and station yards have no surface cap.";
-    }
+    /// <summary>The most this world allows, whatever is built on it.</summary>
+    public static string Ceiling(LaunchLimitView limit)
+        => limit.OnSurface ? $"No ship over {Tonnes(limit.BodyCap_kg)} can leave {limit.BodyName}'s surface. Yards in orbit have no such ceiling." : NoSurfaceCap;
 
     public static string Factor(LaunchLimitView limit) => limit.Factor.ToString("0.##", CultureInfo.InvariantCulture);
 

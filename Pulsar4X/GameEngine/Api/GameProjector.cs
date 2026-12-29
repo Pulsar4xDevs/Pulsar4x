@@ -3680,8 +3680,10 @@ namespace Pulsar4X.Engine.Api
             var pads = new List<LaunchPadStateView>();
             if (entity.TryGetDataBlob<LaunchComplexDB>(out var launch))
             {
-                foreach (var pad in launch.Pads.Values)
+                var nextLaunches = LaunchComplexProcessor.NextLaunches(entity);
+                foreach (var (padKey, pad) in launch.Pads)
                 {
+                    bool due = nextLaunches.TryGetValue(padKey, out var next);
                     ShipDesign? padDesign = pad.ShipDesignId != null && factionInfo.ShipDesigns.TryGetValue(pad.ShipDesignId, out var onPad)
                         ? onPad : null;
                     int required = padDesign?.CrewReq ?? 0;
@@ -3689,7 +3691,11 @@ namespace Pulsar4X.Engine.Api
                     pads.Add(new LaunchPadStateView((long)SurfaceLimits.Pad_kg(entity, pad), pad.ShipDesignId == null)
                     {
                         ReachesOrbit = SurfaceLimits.Reaches(entity, pad.RatedDv_mps),
+                        Id = padKey,
+                        LaunchFuelId = pad.LaunchFuel,
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
+                        NextLaunch = due ? next.At : null,
+                        NextShipName = due ? next.Ship : "",
                         ShipName = pad.ShipName ?? "",
                         ShipDesignName = padDesign?.Name ?? "",
                         ShipMass = (long)pad.ShipMass,
@@ -3734,7 +3740,8 @@ namespace Pulsar4X.Engine.Api
             {
                 double optionVe = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, id);
                 options.Add(new SpaceportFuelOption(id, LaunchComplexProcessor.FuelName(colony, id), optionVe,
-                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe)));
+                    Pulsar4X.Storage.SpaceportFuel.FuelPerKg(up, optionVe))
+                    { Available_kg = Pulsar4X.Storage.SpaceportFuel.Available_kg(colony, id) });
             }
             string fuel = Pulsar4X.Storage.SpaceportFuel.FuelIdOf(colony);
             double ve = Pulsar4X.Storage.SpaceportFuel.ExhaustVelocity_mps(colony, fuel);

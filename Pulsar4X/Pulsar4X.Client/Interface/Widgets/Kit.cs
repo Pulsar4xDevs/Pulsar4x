@@ -159,6 +159,53 @@ public static class Kit
             DisplayHelpers.SetTooltipUnformatted(text);
     }
 
+    /// <summary>How wide the content of a <see cref="BeginBarTip"/> tooltip is.</summary>
+    const float BarTipWidth = 300f;
+
+    /// <summary>
+    /// A drawn tooltip for the item before it: a small heading over the figure, then <see cref="BarTipRow"/>s and
+    /// <see cref="EndBarTip"/>. False, with nothing to end, when the pointer is not on the item.
+    /// </summary>
+    public static bool BeginBarTip(string heading, string figure, Vector4? figureColour = null)
+    {
+        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort))
+            return false;
+        ImGui.PushStyleColor(ImGuiCol.PopupBg, Surface);
+        ImGui.PushStyleColor(ImGuiCol.Border, Line);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
+        ImGui.BeginTooltip();
+        Small(heading);
+        Title(figure, HeroPx, figureColour);
+        return true;
+    }
+
+    /// <summary>A name and its value over a thin bar. With a <paramref name="mark"/> all of it is in that colour: the row to look at.</summary>
+    public static void BarTipRow(string name, string value, float fraction, Vector4? mark = null, bool faint = false)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        TextAt(p, name, mark ?? (faint ? Faint : Muted), SmallPx + 1);
+        TextAt(p + new Vector2(BarTipWidth - Measure(value, SmallPx + 1).X, 0), value, mark ?? (faint ? Faint : Text), SmallPx + 1);
+        ImGui.Dummy(new Vector2(BarTipWidth, SmallPx + 2));
+        Bar(fraction, mark ?? (faint ? Faint : Teal), BarTipWidth, 5f);
+    }
+
+    /// <summary>Closes the tooltip with a line on what to make of it and a fainter one under it.</summary>
+    public static void EndBarTip(string advice, string note)
+    {
+        ImGui.Dummy(new Vector2(BarTipWidth, 0));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + BarTipWidth);
+        if (advice.Length > 0)
+            Label(advice, Text, SmallPx + 1);
+        if (note.Length > 0)
+            Small(note, Faint);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
+        ImGui.PopStyleVar(3);
+        ImGui.PopStyleColor(2);
+    }
+
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
     public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand, Contract, Army, Launch }

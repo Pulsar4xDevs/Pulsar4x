@@ -469,7 +469,8 @@ namespace Pulsar4X.Client
                     holds + (hulls > 0 ? $"{hulls} hull(s) waiting" : "no hull waiting"), hulls > 0 || slipCaps ? Kit.Warning : Kit.Violet, Kit.Glyph.Rocket, width, clickable: true,
                     valueColour: slipCaps ? Kit.Warning : null))
                 Go(Page.Facilities);
-            Kit.Tip(limitTip);
+            if (limitTip.Length > 0)
+                LaunchLimitUi.Tooltip(industry.LaunchLimit!);
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-pads", "Launch pads", industry.Pads.Count == 0 ? "none" : $"{freePads} of {industry.Pads.Count} free",
                     inOrbit ? "hulls go straight into orbit" : industry.Pads.Count == 0 ? "hulls cannot leave the yard" : lifts + (industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready"),

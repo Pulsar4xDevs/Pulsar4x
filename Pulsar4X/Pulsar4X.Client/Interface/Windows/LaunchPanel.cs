@@ -105,7 +105,7 @@ namespace Pulsar4X.Client
             if (ImGui.BeginChild("##launch-body", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.None))
             {
                 Hulls(place);
-                Pads(place.Industry);
+                Pads(place.Entity.Id, place.Industry);
                 ShipSize(place.Industry);
                 LaunchFuel(place.Entity.Id, place.Industry.SpaceportFuel, place.Entity.GetView<ColonyView>()?.SpaceportStyle ?? default);
                 ImGui.Dummy(new Vector2(0, 8));
@@ -182,15 +182,53 @@ namespace Pulsar4X.Client
             Kit.StatTile("kpi-size", "Largest ship from here", limit == null ? "none" : limit.OnSurface ? LaunchLimitUi.Largest(limit) : "no limit",
                 limit == null ? "" : limit.OnSurface ? LaunchLimitUi.LargestNote(limit) : "no surface cap in orbit",
                 limit is { OnSurface: true, Largest_kg: <= 0 } ? Kit.Warning : Kit.Success, Kit.Glyph.Up, width);
-            Kit.Tip(limit == null ? "" : LaunchLimitUi.Tip(limit));
+            if (limit != null)
+                LaunchLimitUi.Tooltip(limit);
             ImGui.SameLine(0, 10);
 
+            // The fuels the pads burn, or the one for cargo with no pad.
             var fuel = industry.SpaceportFuel;
-            bool empty = fuel is { Available_kg: <= 0 };
-            Kit.StatTile("kpi-fuel", "Launch fuel in store", fuel == null ? "none" : $"{fuel.Available_kg / 1000:N0} tonnes",
-                fuel == null ? "no Spaceport on the ground" : empty ? $"no {fuel.FuelName}: nothing launches" : fuel.FuelName,
-                empty ? Kit.Danger : Kit.Faint, Kit.Glyph.Box, width);
+            var burned = fuel == null ? new List<SpaceportFuelOption>()
+                : fuel.Options.Where(o => pads.Count == 0 ? o.FuelId == fuel.FuelId : pads.Any(p => p.LaunchFuelId == o.FuelId)).ToList();
+            var missing = burned.Where(o => o.Available_kg <= 0).ToList();
+            string names = string.Join(", ", burned.Select(o => o.Name));
+            Kit.StatTile("kpi-fuel", "Launch fuel in store", burned.Count == 0 ? "none" : $"{burned.Sum(o => o.Available_kg) / 1000:N0} tonnes",
+                fuel == null ? "no Spaceport on the ground" : missing.Count > 0 ? "no " + string.Join(" or ", missing.Select(o => o.Name)) : names,
+                missing.Count > 0 ? Kit.Danger : Kit.Faint, Kit.Glyph.Box, width);
+            if (fuel != null)
+                FuelTooltip(fuel, burned, missing, pads.Count > 0);
         }
+
+        /// <summary>Each launch fuel with a bar of the mass its stock lifts, against the one that lifts the most: those the pads burn, then the others faint.</summary>
+        private static void FuelTooltip(SpaceportFuelView fuel, List<SpaceportFuelOption> burned, List<SpaceportFuelOption> missing, bool hasPads)
+        {
+            if (!Kit.BeginBarTip(hasPads ? "Fuel your launch pads can burn" : "Fuel the Spaceport can burn", LaunchLimitUi.Tonnes(Rounded(burned.Sum(o => o.Available_kg))),
+                    missing.Count > 0 ? Kit.Danger : null))
+                return;
+            double most = fuel.Options.Max(Lifts_kg);
+            foreach (var option in burned.Concat(fuel.Options.Except(burned)))
+            {
+                bool used = burned.Contains(option);
+                Kit.BarTipRow(used ? option.Name : option.Name + " (not in use)", option.Available_kg > 0 ? $"{LaunchLimitUi.Tonnes(Rounded(option.Available_kg))}, lifts {LaunchLimitUi.Tonnes(Rounded(Lifts_kg(option)))}" : "none",
+                    most > 0 ? (float)(Lifts_kg(option) / most) : 0, missing.Contains(option) ? Kit.Danger : null, faint: !used);
+            }
+            Kit.EndBarTip(FuelAdvice(burned, hasPads), hasPads ? $"Cargo burns {fuel.FuelName} from the same store." : "");
+        }
+
+        /// <summary>What the fuel in store is good for, or which one is out.</summary>
+        internal static string FuelAdvice(IReadOnlyList<SpaceportFuelOption> burned, bool hasPads)
+        {
+            var missing = burned.Where(o => o.Available_kg <= 0).Select(o => o.Name).ToList();
+            if (missing.Count > 0)
+                return hasPads ? $"Pads set to {string.Join(" or ", missing)} cannot launch until you stock some." : $"Stock some {missing[0]} to lift cargo.";
+            return $"Enough to lift about {LaunchLimitUi.Tonnes(Rounded(burned.Sum(Lifts_kg)))} of {(hasPads ? "ships" : "cargo")} to low orbit.";
+        }
+
+        /// <summary>The mass, kg, that the colony's stock of this fuel puts in low orbit.</summary>
+        private static double Lifts_kg(SpaceportFuelOption fuel) => fuel.UpKgPerKg > 0 ? fuel.Available_kg / fuel.UpKgPerKg : 0;
+
+        /// <summary>To the tonne.</summary>
+        private static double Rounded(double kg) => Math.Round(kg / 1000) * 1000;
 
         // ---- What waits, and the pads --------------------------------------------------------------------------------
 
@@ -218,7 +256,7 @@ namespace Pulsar4X.Client
             Kit.EndCard();
         }
 
-        private static void Pads(IndustryView industry)
+        private static void Pads(int colonyId, IndustryView industry)
         {
             var pads = industry.Pads;
             bool inOrbit = industry.LaunchLimit is { OnSurface: false };
@@ -237,35 +275,110 @@ namespace Pulsar4X.Client
             for (int i = 0; i < pads.Count; i++)
             {
                 if (i % columns != 0) ImGui.SameLine(0, 10);
-                PadTile(pads[i], i, tileW);
+                PadTile(colonyId, pads[i], i, tileW, industry.SpaceportFuel?.Options ?? Array.Empty<SpaceportFuelOption>());
             }
         }
 
-        private static void PadTile(LaunchPadStateView pad, int index, float width)
+        private static void PadTile(int colonyId, LaunchPadStateView pad, int index, float width, IReadOnlyList<SpaceportFuelOption> fuels)
         {
-            var size = new Vector2(width, 128);
-            Vector4 light;
-            string status;
-            if (!pad.ReachesOrbit) { light = Kit.Danger; status = "cannot reach low orbit"; }
-            else if (pad.Free) { light = Kit.Success; status = "ready for the next hull"; }
-            else if (pad.FundsReason.Length > 0) { light = Kit.Danger; status = pad.FundsReason; }
-            else if (pad.Reason.Length > 0) { light = Kit.Danger; status = pad.Reason; }
-            else if (pad.CrewShort) { light = Kit.Warning; status = "launching short of crew"; }
-            else { light = Kit.Accent; status = "launching"; }
+            var size = new Vector2(width, 130);
+            var (next, light, tip) = NextLaunch(pad);
             Kit.BeginTile("##pad-" + index, size, out var min, out _);
             var dl = ImGui.GetWindowDrawList();
             // The pad seen from above: a ring with a status light in its middle.
-            var c = min + new Vector2(30, 30);
-            dl.AddCircle(c, 16, Kit.U32(Kit.Alpha(light, 0.6f)), 32, 2f);
-            dl.AddCircle(c, 10, Kit.U32(Kit.Alpha(light, 0.3f)), 32, 1.5f);
-            dl.AddCircleFilled(c, 5, Kit.U32(light));
-            Kit.TextAt(min + new Vector2(56, 14), $"Launch pad {index + 1}", Kit.Text, Kit.BodyPx + 1);
-            Kit.TextAt(min + new Vector2(56, 33), pad.LaunchFuel.Length > 0 ? "burns " + pad.LaunchFuel : "launch pad", Kit.Faint, Kit.SmallPx);
-            Kit.TextAt(min + new Vector2(16, 58), Mass(pad.MaxTonnage), Kit.Text, Kit.HeroPx);
-            Kit.TextFit(min + new Vector2(16, 86), pad.Free ? "the most it lifts · empty" : $"lifts · {pad.ShipName} ({Mass(pad.ShipMass)})", width - 30, Kit.Faint, Kit.SmallPx);
-            Kit.TextFit(min + new Vector2(16, 102), status, width - 30, light, Kit.SmallPx);
+            var c = min + new Vector2(28, 26);
+            dl.AddCircle(c, 14, Kit.U32(Kit.Alpha(light, 0.6f)), 32, 2f);
+            dl.AddCircle(c, 9, Kit.U32(Kit.Alpha(light, 0.3f)), 32, 1.5f);
+            dl.AddCircleFilled(c, 4.5f, Kit.U32(light));
+            Kit.TextAt(min + new Vector2(52, 17), $"Launch pad {index + 1}", Kit.Text, Kit.BodyPx + 1);
+            PadLine(min + new Vector2(16, 52), "Capacity: ", Mass(pad.MaxTonnage), Kit.Text, width - 30);
+            PadLine(min + new Vector2(16, 74), "Next Launch: ", next, light, width - 30);
+            bool onFuel = false;
+            if (fuels.Count == 0)
+                PadLine(min + new Vector2(16, 98), "Fuel: ", pad.LaunchFuel.Length > 0 ? pad.LaunchFuel : "none", Kit.Text, width - 30);
+            else
+                onFuel = PadFuel(min + new Vector2(16, 98), colonyId, pad, fuels, width - 30);
             Kit.EndTile(min, size);
-            Kit.Tip(pad.CrewShort ? pad.CrewWarning : status);
+            if (!onFuel)
+                Kit.Tip(tip);
+        }
+
+        /// <summary>
+        /// "Fuel:", the drop down that picks this pad's launch fuel, and how much of it the colony has: a pad has no tank of its own.
+        /// True with the pointer on the drop down.
+        /// </summary>
+        private static bool PadFuel(Vector2 pos, int colonyId, LaunchPadStateView pad, IReadOnlyList<SpaceportFuelOption> fuels, float width)
+        {
+            const string label = "Fuel: ";
+            float x = Kit.Measure(label, Kit.BodyPx).X;
+            float comboW = fuels.Max(f => Kit.Measure(f.Name, Kit.BodyPx).X) + 42;
+            Kit.TextAt(pos, label, Kit.Faint);
+            var burning = fuels.FirstOrDefault(f => f.FuelId == pad.LaunchFuelId);
+            bool empty = burning is { Available_kg: <= 0 };
+
+            ImGui.SetCursorScreenPos(pos + new Vector2(x, -4));
+            ImGui.SetNextItemWidth(comboW);
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4));
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6f);
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 8f);
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, Kit.Line);
+            ImGui.PushStyleColor(ImGuiCol.Button, Kit.Sunken);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Kit.Line);
+            ImGui.PushStyleColor(ImGuiCol.PopupBg, Kit.Surface);
+            ImGui.PushStyleColor(ImGuiCol.Header, Kit.Alpha(Kit.Accent, 0.22f));
+            ImGui.PushStyleColor(ImGuiCol.HeaderHovered, Kit.SurfaceHover);
+            bool open = ImGui.BeginCombo("##pad-fuel-" + pad.Id, pad.LaunchFuel);
+            bool hovered = ImGui.IsItemHovered();
+            if (open)
+            {
+                float stockX = fuels.Max(f => Kit.Measure(f.Name, Kit.BodyPx).X) + 24;
+                foreach (var option in fuels)
+                {
+                    bool chosen = option.FuelId == pad.LaunchFuelId;
+                    string stock = Stock(option);
+                    var size = new Vector2(stockX + Kit.Measure(stock, Kit.SmallPx).X + 8, 0);
+                    if (ImGui.Selectable($"{option.Name}##{option.FuelId}", chosen, ImGuiSelectableFlags.None, size) && !chosen)
+                        _uiState.GameClient?.SubmitCommandAsync(new SetLaunchPadFuelCommand(colonyId, pad.Id, option.FuelId));
+                    Kit.Tip($"Burns {option.UpKgPerKg * 1000:N0} kg for each tonne lifted to low orbit.");
+                    ImGui.SameLine(stockX);
+                    Kit.Small(stock, option.Available_kg > 0 ? Kit.Muted : Kit.Danger);
+                }
+                ImGui.EndCombo();
+            }
+            ImGui.PopStyleColor(7);
+            ImGui.PopStyleVar(3);
+            if (burning != null)
+                Kit.TextFit(pos + new Vector2(x + comboW + 8, 1), Stock(burning), width - x - comboW - 8, empty ? Kit.Danger : Kit.Faint, Kit.SmallPx);
+            return hovered || open;
+        }
+
+        private static string Stock(SpaceportFuelOption fuel) => fuel.Available_kg > 0 ? LaunchLimitUi.Tonnes(Rounded(fuel.Available_kg)) + " in store" : "none in store";
+
+        private static void PadLine(Vector2 pos, string label, string value, Vector4 colour, float width)
+        {
+            Kit.TextAt(pos, label, Kit.Faint);
+            float labelW = Kit.Measure(label, Kit.BodyPx).X;
+            Kit.TextFit(pos + new Vector2(labelW, 0), value, width - labelW, colour);
+        }
+
+        /// <summary>The pad's "Next Launch": the date its next ship goes up, "Available" with none due, or why its ship is held.</summary>
+        internal static (string Text, Vector4 Colour, string Tip) NextLaunch(LaunchPadStateView pad)
+        {
+            if (!pad.ReachesOrbit)
+                return ("Cannot reach low orbit", Kit.Danger, "This pad is rated too low to reach low orbit from here.");
+            if (Held(pad))
+            {
+                string reason = pad.FundsReason.Length > 0 ? pad.FundsReason : pad.Reason;
+                return (reason, Kit.Danger, $"{pad.ShipName} is held: {reason}");
+            }
+            if (pad.NextLaunch is { } at)
+            {
+                string tip = $"Launches {DateDisplay.FormatDateTime(at)}: {pad.NextShipName}";
+                return (DateDisplay.FormatDate(at), pad.CrewShort ? Kit.Warning : Kit.Accent, pad.CrewShort ? $"{tip}\n{pad.CrewWarning}" : tip);
+            }
+            return pad.Free ? ("Available", Kit.Success, "No ship is due on this pad.")
+                : ("Waiting", Kit.Warning, $"{pad.ShipName} is on the pad, with no launch date yet.");
         }
 
         // ---- Ship size -----------------------------------------------------------------------------------------------
@@ -281,7 +394,6 @@ namespace Pulsar4X.Client
                 Kit.Small(LaunchLimitUi.NoSurfaceCap);
                 return;
             }
-            string tip = LaunchLimitUi.Tip(limit);
             string most = "at most " + LaunchLimitUi.Tonnes(limit.BodyCap_kg);
             var cap = LaunchLimitUi.Limiting(limit);
             bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
@@ -290,17 +402,17 @@ namespace Pulsar4X.Client
             Kit.StatTile("limit-slip", "Ground slips hold", limit.HasGroundYard ? LaunchLimitUi.Tonnes(limit.Slip_kg) : "no yard",
                 slipCaps ? "limits ship size here" : $"{most} on {limit.BodyName}", slipCaps ? Kit.Warning : Kit.Faint, Kit.Glyph.Wrench, w,
                 valueColour: slipCaps ? Kit.Warning : null);
-            Kit.Tip(tip);
+            Kit.Tip("The heaviest hull your shipyards on the ground can build.");
             ImGui.SameLine(0, 10);
             Kit.StatTile("limit-pad", "Launch pads lift", limit.Pad_kg > 0 ? LaunchLimitUi.Tonnes(limit.Pad_kg) : "no pad",
                 !limit.ReachesOrbit ? "cannot reach low orbit" : padsCap ? "limits ship size here" : $"{most} from {limit.BodyName}",
                 !limit.ReachesOrbit ? Kit.Danger : padsCap ? Kit.Warning : Kit.Faint, Kit.Glyph.Up, w,
                 valueColour: padsCap ? Kit.Warning : null);
-            Kit.Tip(tip);
+            Kit.Tip("The heaviest ship your best launch pad can lift.");
             ImGui.SameLine(0, 10);
             Kit.StatTile("limit-climb", "Climb to orbit", LaunchLimitUi.Speed(limit.ClimbDv_mps), $"x{LaunchLimitUi.Factor(limit)} the Earth rating",
                 Kit.Faint, Kit.Glyph.Globe, w);
-            Kit.Tip(tip);
+            Kit.Tip($"The speed a rocket needs to leave {limit.BodyName}.\nWhere the climb is easier, slips and pads take heavier ships.");
         }
 
         // ---- The Spaceport's options ---------------------------------------------------------------------------------
@@ -319,8 +431,8 @@ namespace Pulsar4X.Client
                 Kit.EndCard();
                 return;
             }
-            Kit.Label("Launch fuel", Kit.Text, Kit.BodyPx + 1);
-            Kit.Small("What the Spaceport burns to lift cargo and ships to low orbit, and to land cargo.", Kit.Faint);
+            Kit.Label("Cargo fuel", Kit.Text, Kit.BodyPx + 1);
+            Kit.Small("What the Spaceport burns to lift and land cargo. Picking one here also sets every launch pad to it.", Kit.Faint);
             bool first = true;
             foreach (var option in fuel.Options)
             {

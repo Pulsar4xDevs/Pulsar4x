@@ -2726,7 +2726,11 @@ public sealed record SpaceportFuelView(string FuelId, string FuelName, IReadOnly
 }
 
 /// <summary>One launch fuel a Spaceport may burn: id, display name, exhaust velocity (m/s) and the kg it burns per kg lifted to low orbit.</summary>
-public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg);
+public sealed record SpaceportFuelOption(string FuelId, string Name, double ExhaustVelocity_mps, double UpKgPerKg)
+{
+    /// <summary>How much of it the colony may burn now, kg.</summary>
+    public double Available_kg { get; init; }
+}
 
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
@@ -2743,8 +2747,20 @@ public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
     /// <summary>Mass of the ship on the pad, kg (the same unit as <see cref="MaxTonnage"/>). 0 when free.</summary>
     public long ShipMass { get; init; }
 
-    /// <summary>Display name of the propellant this pad burns, from its Spaceport design.</summary>
+    /// <summary>The pad's id at its colony, for <see cref="SetLaunchPadFuelCommand"/>.</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>Id of the propellant this pad burns: one of <see cref="SpaceportFuelView.Options"/>.</summary>
+    public string LaunchFuelId { get; init; } = "";
+
+    /// <summary>Display name of the propellant this pad burns.</summary>
     public string LaunchFuel { get; init; } = "";
+
+    /// <summary>When this pad next sends a ship up. Null when nothing is due on it, or its ship is held.</summary>
+    public DateTime? NextLaunch { get; init; }
+
+    /// <summary>The ship that goes up at <see cref="NextLaunch"/>: on the pad, in the queue or still in a yard. "A, B" when it sends two up on that run. Empty when none is due.</summary>
+    public string NextShipName { get; init; } = "";
 
     /// <summary>Why the ship on this pad has not launched, e.g. "Not enough RP-1". Empty when it can go or the pad is free.</summary>
     public string Reason { get; init; } = "";

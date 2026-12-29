@@ -8,12 +8,18 @@ or a finished hull waiting (`LaunchPanel.Launches`). A place with a held launch 
 
 Top to bottom, for one place:
 
-- **Headline tiles**: Launch pads (free of total, held), Waiting to launch, Largest ship from here (and what limits it),
-  Launch fuel in store.
+- **Headline tiles**: Launch pads (free of total, held), Waiting to launch, Largest ship from here (what limits it; on hover the slip
+  and pads as bars, and what to build for more: `LaunchLimitUi.Tooltip`),
+  Launch fuel in store (all the fuels the pads burn; on hover the mass each fuel's stock lifts, as bars).
 - **Finished hulls waiting to launch**: each with why it cannot go, or that it takes the next free pad.
-- **Launch pads**: a tile each, with its status light, what it lifts and the ship on it. None: a yellow callout.
+- **Launch pads**: a tile each, with its status light and three lines. None: a yellow callout.
+  - Capacity: the heaviest ship it lifts here.
+  - Next Launch: the date of the daily run that sends its next ship up (`LaunchComplexProcessor.NextLaunches`), "Available"
+    with none due, or why the ship on it is held. The ship's name and the hour are in the tooltip.
+  - Fuel: a drop down that sets this pad's launch fuel alone (`SetLaunchPadFuelCommand`), and how much of it the colony has. A
+    pad has no tank: every pad burns from the colony's store.
 - **What limits ship size**: the ground slips, the pads and the climb, the capping one in yellow.
-- **Spaceport**: the launch fuel, what it burns up and down a tonne, and the Spaceport's look on the map.
+- **Spaceport**: the cargo fuel (picking one sets every pad too), what it burns up and down a tonne, and the Spaceport's look on the map.
 
 **Ways in**: the function bar (key 8), the Launch pads tile on Production's board, **Open Launch** on its Facilities page, and
 the Launch tile on a colony's card.

@@ -112,6 +112,8 @@ public class SaveRoundTripTests
         Assert.That(pads.Count, Is.EqualTo(4), "the default Spaceport's 4 launch pads");
         foreach (var pad in pads.Values)
             pad.LaunchFuelId = "methalox";
+        string picked = pads.Keys.Last();
+        pads[picked].PickedFuelId = "hydrolox";
 
         string json = Game.Save(game);
         Assert.That(json, Does.Contain("\"LaunchFuelId\""));
@@ -121,7 +123,8 @@ public class SaveRoundTripTests
         if (!loadedColony.TryGetDataBlob<Pulsar4X.Ships.LaunchComplexDB>(out var loadedColonyLaunchComplexDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Ships.LaunchComplexDB));
         var loadedPads = loadedColonyLaunchComplexDB.Pads;
         Assert.That(loadedPads.Keys, Is.EquivalentTo(pads.Keys));
-        Assert.That(loadedPads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("methalox"));
+        Assert.That(loadedPads.Where(p => p.Key != picked).Select(p => p.Value.LaunchFuel), Is.All.EqualTo("methalox"));
+        Assert.That(loadedPads[picked].LaunchFuel, Is.EqualTo("hydrolox"), "picked for that pad alone");
     }
 
     static Entity SolEntity(Game game, int id)

@@ -312,6 +312,9 @@ public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLe
 /// </summary>
 public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
 
+/// <summary>The launch fuel of one of the colony's launch pads (<see cref="LaunchPadStateView.Id"/>): rp-1, methalox or hydrolox. Cargo and the other pads keep theirs.</summary>
+public sealed record SetLaunchPadFuelCommand(int TargetEntityId, string PadId, string FuelId) : GameCommand(TargetEntityId);
+
 /// <summary>How the colony's Spaceport and its shuttles look on the map (<see cref="SpaceportStyle"/>): looks only, no effect on the game.</summary>
 public sealed record SetSpaceportStyleCommand(int TargetEntityId, SpaceportStyle Style) : GameCommand(TargetEntityId);
 

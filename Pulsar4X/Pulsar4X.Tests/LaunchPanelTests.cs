@@ -38,7 +38,7 @@ public class LaunchPanelTests
     {
         Assert.That(colony.TryGetDataBlob<IndustryAbilityDB>(out var industry), Is.True);
         var yard = industry!.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("ship-assembly"));
-        yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = "none", Name = "Light Hull", Mass = 1_000 });
+        yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = "default-ship-design-freighter", Name = "Light Hull", Mass = 1_000 });
         yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = "none", Name = "Heavy Hull", Mass = 900_000_000 });
     }
 
@@ -67,6 +67,31 @@ public class LaunchPanelTests
             Assert.That(LaunchPanel.Launches(bare with { LaunchLimit = new LaunchLimitView(true) { HasGroundYard = true } }), Is.True, "its hulls need a pad");
             Assert.That(LaunchPanel.Launches(bare with { LaunchLimit = new LaunchLimitView(false) { OrbitalSlip_kg = 1000 } }), Is.False, "a yard in orbit needs none");
             Assert.That(LaunchPanel.Launches(new IndustryView(new[] { hull })), Is.True);
+        });
+    }
+
+    [Test]
+    public void APad_ShowsItsDate_OrAvailable_OrWhyItsShipIsHeld()
+    {
+        var at = new DateTime(2050, 1, 2, 4, 0, 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(LaunchPanel.NextLaunch(new LaunchPadStateView(1000, true)).Text, Is.EqualTo("Available"));
+            Assert.That(LaunchPanel.NextLaunch(new LaunchPadStateView(1000, true) { NextLaunch = at, NextShipName = "Hermes" }).Text, Is.EqualTo(DateDisplay.FormatDate(at)));
+            Assert.That(LaunchPanel.NextLaunch(new LaunchPadStateView(1000, false) { ShipName = "Hermes", Reason = "Not enough RP-1" }).Text, Is.EqualTo("Not enough RP-1"));
+            Assert.That(LaunchPanel.NextLaunch(new LaunchPadStateView(0, true) { ReachesOrbit = false }).Text, Is.EqualTo("Cannot reach low orbit"));
+        });
+    }
+
+    [Test]
+    public void TheFuelTip_SaysWhatTheStoreLifts_OrWhichFuelIsOut()
+    {
+        var rp1 = new SpaceportFuelOption("rp-1", "RP-1", 3510, 10) { Available_kg = 50_000 };
+        var hydrolox = new SpaceportFuelOption("hydrolox", "Hydrolox", 4462, 5) { Available_kg = 10_000 };
+        Assert.Multiple(() =>
+        {
+            Assert.That(LaunchPanel.FuelAdvice(new[] { rp1, hydrolox }, true), Does.Contain("about 7 t of ships"));
+            Assert.That(LaunchPanel.FuelAdvice(new[] { rp1, hydrolox with { Available_kg = 0 } }, true), Does.StartWith("Pads set to Hydrolox cannot launch"));
         });
     }
 
@@ -110,6 +135,21 @@ public class LaunchPanelTests
         LaunchPanel.GetInstance().Open(colony.Id);
         screen.Frame(20);
         screen.Save(Path.Combine(folder, "launch-1.png"));
+        // The pointer on "Largest ship from here", then on the second pad's fuel.
+        ImGuiNET.ImGui.GetIO().AddMousePosEvent(300, 280);
+        screen.Frame(30);
+        screen.Save(Path.Combine(folder, "launch-4-largest.png"));
+        screen.Click(610, 506);
+        screen.Frame(5);
+        screen.Save(Path.Combine(folder, "launch-5-fuel.png"));
+        screen.Click(580, 580);
+        screen.Client.Update();
+        ImGuiNET.ImGui.GetIO().AddMousePosEvent(600, 280);
+        screen.Frame(30);
+        screen.Save(Path.Combine(folder, "launch-6-picked.png"));
+        ImGuiNET.ImGui.GetIO().AddMousePosEvent(1200, 900);
+        Assert.That(colony.TryGetDataBlob<LaunchComplexDB>(out var launch), Is.True);
+        TestContext.Out.WriteLine("Pads burn " + string.Join(", ", launch!.Pads.Values.Select(p => p.LaunchFuel)));
         FinishHulls(colony);
         game.TimePulse.TimeStep();
         screen.Client.Update();

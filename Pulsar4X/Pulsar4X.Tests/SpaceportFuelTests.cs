@@ -260,6 +260,29 @@ public class SpaceportFuelTests
     }
 
     [Test]
+    public void OnePadsCommand_LeavesCargoAndTheOtherPadsAlone_UntilTheSpaceportsIsPicked()
+    {
+        var (earth, _) = ColonyAndShip("Earth", 1e6);
+        var launch = new LaunchComplexDB("first", new LaunchPad { MaxTonnage = 100_000, LaunchFuelId = "rp-1" });
+        launch.Pads["second"] = new LaunchPad { MaxTonnage = 100_000, LaunchFuelId = "rp-1" };
+        earth.SetDataBlob(launch);
+        earth.SetDataBlob(new IndustryAbilityDB(new Dictionary<string, IndustryAbilityDB.ProductionLine>()));
+        var translator = new CommandTranslator(_game);
+        bool Set(string pad, string fuel) => translator.Translate(_faction, earth, new SetLaunchPadFuelCommand(earth.Id, pad, fuel)).Accepted;
+
+        Assert.That(Set("first", "ntp"), Is.False, "not a launch fuel");
+        Assert.That(Set("third", "hydrolox"), Is.False, "no such pad");
+        Assert.That(Set("first", "hydrolox"), Is.True);
+        Assert.That(launch.Pads.Values.Select(p => p.LaunchFuel), Is.EqualTo(new[] { "hydrolox", "rp-1" }));
+        Assert.That(SpaceportFuel.FuelIdOf(earth), Is.EqualTo("rp-1"), "cargo keeps its fuel, though it follows the first pad's design");
+        var pads = new GameProjector(_game).ProjectEntity(earth, _faction.Id).GetView<IndustryView>()!.Pads;
+        Assert.That(pads.Select(p => (p.Id, p.LaunchFuelId)), Is.EqualTo(new[] { ("first", "hydrolox"), ("second", "rp-1") }));
+
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportFuelCommand(earth.Id, "methalox")).Accepted, Is.True);
+        Assert.That(launch.Pads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("methalox"));
+    }
+
+    [Test]
     public void TheProductionTabsCommand_PicksTheFuel_ForCargoAndPads()
     {
         var (earth, ship) = ColonyAndShip("Earth", 1e6);
