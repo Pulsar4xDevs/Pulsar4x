@@ -56,7 +56,11 @@ public partial class ArmyTests
     [OneTimeSetUp]
     public void ThreeColonies() => _start = NewWorld();
 
-    internal static byte[] NewWorld(bool retired = true)
+    /// <summary>The pace on foot in the wars of these tests, several times the real one: armies meet after a day, and what is tested is the fighting.</summary>
+    internal const double QuickMarchKmPerDay = 300;
+
+    /// <param name="marchKmPerDay">The pace on foot; null for that of the game data.</param>
+    internal static byte[] NewWorld(bool retired = true, double? marchKmPerDay = QuickMarchKmPerDay)
     {
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
@@ -64,6 +68,8 @@ public partial class ArmyTests
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
         if (retired)
             RetiredRoster.AddTo(store);
+        if (marchKmPerDay is { } march)
+            store.GroundCombatRules[CoreIds.GroundCombatRules].Battle!.MarchKmPerDay = march;
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         var (game, red) = (created.game, created.faction);
         var home = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == red.Id);
@@ -351,10 +357,10 @@ public partial class ArmyTests
         var body = army.Blob<PositionDB>().Parent!;
         Assert.That(GroundArmies.March(army, BlueSite), Is.True);
         double radius = body.Blob<MassVolumeDB>().RadiusInM, km = LandRoutes.DistanceKm(RedSite, BlueSite, radius);
-        // Part of the way is sand: 300 km a day are only for open and level ground.
+        // Part of the way is sand: the full pace is only for open and level ground.
         var profile = db.Profile!;
         Assert.That(profile.Km, Is.EqualTo(km).Within(1e-6));
-        Assert.That(profile.Days, Is.GreaterThan(km / 300 * 1.05));
+        Assert.That(profile.Days, Is.GreaterThan(km / QuickMarchKmPerDay * 1.05));
         var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(profile.Days * 86400));
 
         world.Run(TimeSpan.FromDays(1));

@@ -19,7 +19,7 @@ public partial class ArmyTests
     }
 
     [TestCase(2, 600)]
-    [TestCase(3, 300)]
+    [TestCase(3, QuickMarchKmPerDay)]
     public void AnArmyMarchesAtTheSpeedOfItsTransports_OnlyWhenAllHaveASeat_AlsoAfterALoad(int sections, double kmPerDay)
     {
         var world = new World(_start);

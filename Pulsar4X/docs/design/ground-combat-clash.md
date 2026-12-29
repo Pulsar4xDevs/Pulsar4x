@@ -348,7 +348,8 @@ Trucks and groups with supplies still give to whoever is beside them and has les
 A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and 10 seats, in
 groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `Ride` and `BailOut` what comes of it, and the numbers are in `Clash.Transport`.
 
-- **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides.
+- **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides in another, and in a clash its soldiers walk beside its
+  vehicles. On the march they [ride in them](ground-combat-battle.md#armies) when all have a seat. Other groups get only the seats that its own soldiers leave free.
 - **They sit in it from the start** when their army attacks or has orders to leave, and the transport is within `MountWithinM` (1000 m) and no enemy within `DismountFromEnemyM`. Defenders
   stay in their trenches. Nobody gets in again in the same clash.
 - **Riding**, they are not on the map: nobody sees them, shoots at them or is shot at by them. Only what happens to their vehicles counts. The transport takes over their task and way, goes at

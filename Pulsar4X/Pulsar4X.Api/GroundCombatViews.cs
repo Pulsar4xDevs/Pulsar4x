@@ -356,6 +356,9 @@ public sealed record GroundDesignView(string Id, string Name, string Species, IR
     public double DeckKg { get; init; }
     /// <summary>It has an engine, so it drives and can tow a gun on the march.</summary>
     public bool HasEngine { get; init; }
+    /// <summary>What its tanks hold, and what it burns for a kilometre across country; both 0 for one that needs no fuel.</summary>
+    public double FuelKg { get; init; }
+    public double FuelKgPerKm { get; init; }
     /// <summary>Why the faction cannot build it yet: the research that it lacks for some part of it. Empty when it can.</summary>
     public string Locked { get; init; } = "";
     /// <summary>As <see cref="GroundComponentView.OutOfSight"/>, for any part of it.</summary>

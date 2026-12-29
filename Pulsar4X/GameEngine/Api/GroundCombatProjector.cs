@@ -109,7 +109,7 @@ internal sealed partial class GroundCombatProjector
                     Counts(groups),
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
-                    KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Sum(g => GroundTransports.OnFoot(g, data)), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
+                    KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
                     FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
@@ -186,6 +186,7 @@ internal sealed partial class GroundCombatProjector
                         : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
                     Seats = d.GearIn(data).Sum(c => c.Seats), DeckKg = d.GearIn(data).Sum(c => c.DeckKg), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
+                    FuelKg = d.GearIn(data).Sum(c => c.FuelKg), FuelKgPerKm = d.GearIn(data).Sum(c => c.FuelKgPerKm),
                     Locked = GroundDesigner.NotResearched(d, _game, factionId) ?? "", OutOfSight = HiddenDesign(d), Obsolete = d.Obsolete,
                     PowerArmour = GroundPowerArmour.Is(d, data), SeatsTaken = GroundPowerArmour.SeatsFor(d, data), MarchShare = d.Species == "" ? 1 : GroundPowerArmour.PaceOf(d.GearIn(data)),
                 }).ToList(),

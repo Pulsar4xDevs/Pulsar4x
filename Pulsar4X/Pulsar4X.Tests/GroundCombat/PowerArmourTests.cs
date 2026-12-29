@@ -191,8 +191,8 @@ public class PowerArmourTests
         });
         var march = GroundTransports.MarchOf(suits[0], data);
         Assert.That((march.OnFoot, march.SeatsNeeded), Is.EqualTo((4, 12)));
-        Assert.That(GroundMarch.Pairs(new[] { march, new GroundMarchGroup(9001, 0, 11, false, 1) }), Is.Empty);
-        Assert.That(GroundMarch.Pairs(new[] { march, new GroundMarchGroup(9001, 0, 12, false, 1) }), Has.Count.EqualTo(1));
+        Assert.That(GroundMarch.Pairs(new[] { march, new GroundMarchGroup(9001, 0, 11, 0, 1) }), Is.Empty);
+        Assert.That(GroundMarch.Pairs(new[] { march, new GroundMarchGroup(9001, 0, 12, 0, 1) }), Has.Count.EqualTo(1));
     }
 
     /// <summary>The actuators set the pace of a march, and what the client works out is what the engine does.</summary>

@@ -326,7 +326,8 @@ public class NpcGroundCombatAiTests
         NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
         var db = army.Need<ArmyDB>();
         Assert.That((db.Crossing?.FlotillaId, db.Posture), Is.EqualTo(((int?)flotilla.Id, ArmyPosture.Attack)), "one that there is already is used at once");
-        for (int i = 0; i < 40 && !(db.Aboard && flotilla.Need<ArmyDB>().Marching); i++)
+        // On foot to the coast, which takes a week or two.
+        for (int i = 0; i < 120 && !(db.Aboard && flotilla.Need<ArmyDB>().Marching); i++)
             game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddHours(6));
         Assert.That(db.Aboard, Is.True);
         // As after a defeat: no goal any more, and back at some shore.

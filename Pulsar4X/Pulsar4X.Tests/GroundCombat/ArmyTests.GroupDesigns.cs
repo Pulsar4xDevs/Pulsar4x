@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -197,6 +198,9 @@ public partial class ArmyTests
             return result.CommandId!;
         }
         string riders = Saved(new SaveGroundGroupCommand(red, new GroundGroupSpec("", "Riders", new Dictionary<string, int> { ["rifle-soldier"] = 8, ["troop-truck"] = 1 })));
+        string crowded = Saved(new SaveGroundGroupCommand(red, new GroundGroupSpec("", "Crowded", new Dictionary<string, int> { ["rifle-soldier"] = 12, ["troop-truck"] = 1 })));
+        string gunners = Saved(new SaveGroundGroupCommand(red, new GroundGroupSpec("", "Gunners", new Dictionary<string, int> { ["rifle-soldier"] = 2, ["troop-truck"] = 1, ["anti-tank-gun"] = 2 })));
+        string shared = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Shared", new Dictionary<string, int> { [riders] = 1, ["rifle-section"] = 1 }, _none)));
         string carried = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Carried", new Dictionary<string, int> { ["rifle-section"] = 2, ["troop-carrier-squad"] = 1 }, _none)));
         string tooMany = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Too many", new Dictionary<string, int> { ["rifle-section"] = 3, ["troop-carrier-squad"] = 1 }, _none)));
         string nested = Saved(new SaveGroundFormationCommand(red, new GroundFormationSpec("", "Nested", new Dictionary<string, int> { ["tank-squad"] = 1 }, new Dictionary<string, int> { [carried] = 1 })));
@@ -218,7 +222,8 @@ public partial class ArmyTests
         var expected = new Dictionary<string, double>
         {
             ["rifle-section"] = rules.MarchKmPerDay, ["tank-squad"] = rules.MountedMarchKmPerDay, ["troop-carrier-squad"] = rules.MountedMarchKmPerDay,
-            ["anti-tank-gun-team"] = rules.MarchKmPerDay, ["medical-team"] = rules.MarchKmPerDay, [riders] = rules.MarchKmPerDay,
+            ["anti-tank-gun-team"] = rules.MarchKmPerDay, ["medical-team"] = rules.MarchKmPerDay, [riders] = rules.MountedMarchKmPerDay,
+            [crowded] = rules.MarchKmPerDay, [gunners] = rules.MarchKmPerDay,
         };
         foreach (var (group, km) in expected)
         {
@@ -232,6 +237,7 @@ public partial class ArmyTests
         {
             ["mechanised-company"] = rules.MountedMarchKmPerDay, ["tank-company"] = rules.MountedMarchKmPerDay,
             ["rifle-company"] = rules.MarchKmPerDay, [carried] = rules.MountedMarchKmPerDay, [tooMany] = rules.MarchKmPerDay, [nested] = rules.MountedMarchKmPerDay,
+            [shared] = rules.MarchKmPerDay,
         };
         foreach (var (formation, km) in formations)
         {
@@ -240,6 +246,24 @@ public partial class ArmyTests
             Assert.That(GroundMarch.KmPerDay(GroundMarch.Of(forces, view.AllGroups), forces.MarchKmPerDay, forces.MountedMarchKmPerDay), Is.EqualTo(km), formation);
             Assert.That(GroundFormationBuilder.SpeedsOf(forces, view), Does.EndWith($", {km:0} km a day"), formation);
         }
+
+        // Why it walks, in words, and how far it gets on its fuel.
+        string Travel(params (string Id, int Count)[] units) => GroundFormationBuilder.MapTravel(forces, new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
+        string Range(params (string Id, int Count)[] units) => GroundFormationBuilder.Range(forces, units.Select(u => u.Id), new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
+        double walk = rules.MarchKmPerDay, ride = rules.MountedMarchKmPerDay;
+        Assert.That(Travel(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo($"Map travel: {ride:0} km a day, as everybody rides or drives."));
+        Assert.That(Travel(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Map travel: {walk:0} km a day: its 12 soldiers need 12 seats and its vehicles have 10."));
+        Assert.That(Travel(("rifle-soldier", 1), ("tank", 1)), Is.EqualTo($"Map travel: {walk:0} km a day: its 1 soldier needs 1 seat and its vehicles have none."));
+        Assert.That(Travel(("rifle-soldier", 2), ("troop-truck", 1), ("anti-tank-gun", 2)), Is.EqualTo($"Map travel: {walk:0} km a day: there are guns with no vehicle with an engine to tow them."));
+        Assert.That(Range(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo("Range: 300 km, about 0.5 days of fuel."));
+        Assert.That(Range(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Range: 300 km, about {300 / walk:0.#} {(walk == 300 ? "day" : "days")} of fuel."), "the days are those at its own pace");
+        Assert.That(Range(("tank", 1), ("troop-truck", 1)), Is.EqualTo("Range: 167 km, about 0.3 days of fuel."), "the tank runs out first");
+        Assert.That(Range(("rifle-soldier", 8)), Is.Empty, "nobody on foot needs fuel");
+        Assert.That(Range(("anti-tank-gun", 1)), Is.Empty);
+        // A micro-reactor burns none, and what drives beside it still does.
+        var reactor = forces with { Designs = forces.Designs.Select(d => d.Id == "tank" ? d with { FuelKg = 0, FuelKgPerKm = 0 } : d).ToList() };
+        Assert.That(GroundFormationBuilder.Range(reactor, new[] { "tank" }, Array.Empty<GroundMarchGroup>()), Is.EqualTo("Range: unlimited, as its vehicles need no fuel."));
+        Assert.That(GroundMarch.RangeKm(reactor, new[] { "tank", "troop-truck" }), Is.EqualTo(300).Within(1e-9));
 
         // Nothing in it: no speed, and no error.
         Assert.That(GroundMarch.Of(forces, new Dictionary<string, long>()), Is.Empty);

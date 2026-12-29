@@ -488,7 +488,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Small(army.DeckKg > 0 ? $"Sails {army.KmPerDay:0} km a day. Room for {army.Seats} soldiers and {Weight(army.DeckKg)} of vehicles and guns."
             : $"Marches {army.KmPerDay:0} km a day over open, level ground." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
         Kit.Tip(army.DeckKg > 0 ? "It takes an army across the sea: soldiers in its seats, and vehicles and guns on its vehicle decks. Order an army to a place across the sea, and a free flotilla with room for it comes for it."
-            : "An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.\nSand, rock, ice and climbs slow a march. On each stretch the army waits for whoever is slowest there: trucks on wheels lose most, tracks least.");
+            : "An army keeps together. When there is a transport with room for every group on foot, a seat in its own vehicles for every soldier of a group that has some, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.\nSand, rock, ice and climbs slow a march. On each stretch the army waits for whoever is slowest there: trucks on wheels lose most, tracks least.");
         if (army.Going.Length > 0)
             Kit.Wrapped(army.Going, Kit.Text, Kit.SmallPx);
         var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
