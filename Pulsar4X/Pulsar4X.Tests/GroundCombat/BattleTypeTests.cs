@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.GroundCombat;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+/// <summary>Which type a battle is, and how those without an objective go: search and destroy, and pursuit. How the armies of a game come to them is in <see cref="DeploymentTests"/>.</summary>
+[TestFixture]
+public class BattleTypeTests
+{
+    static readonly BattleStart Open = new(false, false, false, false, null);
+
+    // ----- which type -----
+
+    [Test]
+    public void AMeetingInTheOpen_IsSearchAndDestroy_AndTheSpecialCasesComeBeforePursuit()
+    {
+        Assert.That(BattleTypes.Of(Open).Type, Is.EqualTo(GroundBattleType.SearchAndDestroy));
+        Assert.That(BattleTypes.Of(Open with { Caught = 1 }).Type, Is.EqualTo(GroundBattleType.Pursuit));
+        foreach (var special in new[] { Open with { Landing = true }, Open with { NearColony = true }, Open with { BySea = true }, Open with { DugIn = true } })
+        {
+            Assert.That(BattleTypes.Of(special).Type, Is.EqualTo(GroundBattleType.Objective), special.ToString());
+            Assert.That(BattleTypes.Of(special with { Caught = 0 }).Type, Is.EqualTo(GroundBattleType.Objective), special + " and caught");
+        }
+        Assert.That(BattleTypes.All.Select(k => k.Type), Is.EquivalentTo(Enum.GetValues<GroundBattleType>()));
+        Assert.That(BattleTypes.All.Select(k => k.Goal), Has.All.Not.Empty);
+    }
+
+    // ----- fields -----
+
+    static GroundBattle Battle(ClashTestField field, GroundBattleType type, ArmyPosture red, ArmyPosture blue, IReadOnlyList<GroupState>? reds = null, IReadOnlyList<GroupState>? blues = null, int seed = 1)
+    {
+        var terrain = field.Terrain(seed);
+        if (type == GroundBattleType.Pursuit)
+        {
+            var (length, width) = (field.Rules.Terrain.LengthM, field.Rules.Terrain.WidthM);
+            field.Rules.Terrain.LengthM = field.Rules.Terrain.WidthM = Types(field).PursuitFieldM;
+            terrain = field.Terrain(seed);
+            (field.Rules.Terrain.LengthM, field.Rules.Terrain.WidthM) = (length, width);
+        }
+        var battle = new GroundBattle
+        {
+            Type = type, CaughtSide = type == GroundBattleType.Pursuit ? 1 : null, Seed = Pulsar4X.Engine.SeedTree.Root(seed), AirDensityKgM3 = 1.225, Terrain = terrain, ObjectiveM = terrain.CrestM,
+            SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact,
+        };
+        battle.Join(field.Runner, 0, "Red army", reds ?? field.Force(1, terrain.CrestM, true, 0), red, 180, ClashTestField.Contact, 250);
+        battle.Join(field.Runner, 1, "Blue army", blues ?? field.Force(1, terrain.CrestM, false, 0), blue, 0, ClashTestField.Contact, 250);
+        return battle;
+    }
+
+    static GroundBattleTypeRulesBlueprint Types(ClashTestField field) => field.Data.GroundCombatRules[CoreIds.GroundCombatRules].Battle!.Types;
+
+    static List<GroupState> Groups(ClashTestField field, string group, int count, double morale = 100)
+        => Enumerable.Range(1, count).Select(i => GroupState.Fresh(i, field.Data.GroundGroups[group], 1, default, 0, 0, field.Runner) with { Morale = morale }).ToList();
+
+    static ClashReport Clash(ClashTestField field, GroundBattle battle)
+    {
+        battle.OpenWindow(field.Runner);
+        return battle.CloseWindow(field.Runner);
+    }
+
+    // ----- search and destroy -----
+
+    [Test]
+    public void TheOneWithOrdersToAttack_FindsAnEnemyWhoWaits_AndNobodyTakesAnObjective()
+    {
+        var field = new ClashTestField();
+        var battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, ArmyPosture.Defend);
+        battle.OpenWindow(field.Runner);
+        Assert.That(battle.Armies.Select(a => a.Plan), Is.EqualTo(new[] { ClashPlan.Sweep, ClashPlan.Hold }));
+        Assert.That(battle.GapM(battle.Armies[0]), Is.GreaterThanOrEqualTo(1000));
+        var report = battle.CloseWindow(field.Runner);
+        Assert.That(report.Events.OfType<GroupFired>(), Is.Not.Empty, "they fight");
+        field.Fight(battle);
+        Assert.That(battle.Over && battle.Winner != null, Is.True);
+        Assert.That(battle.Reports.SelectMany(r => r.Events).OfType<ObjectiveTaken>(), Is.Empty);
+        Assert.That((battle.Holder, battle.HasObjective), Is.EqualTo(((int?)null, false)));
+        TestContext.Out.WriteLine(BattleLog.Write(battle, field.Data));
+    }
+
+    /// <summary>The enemy goes somewhere else on the map, and until somebody has seen him the sweep goes the same way as before.</summary>
+    [Test]
+    public void TheSweep_DoesNotKnowWhereAnUnseenEnemyIs()
+    {
+        var field = new ClashTestField();
+        List<ClashEvent> Until(double blueY)
+        {
+            var terrain = field.Terrain(1);
+            var crest = terrain.CrestM;
+            var report = field.Runner.Run(new ClashSetup(1, 0, terrain, 1.225, crest, new[]
+            {
+                new ClashSide("Red", ClashPlan.Sweep, new Vec2d(0, crest.Y), field.Force(1, crest + new Vec2d(-2300, 0), true, 0)),
+                new ClashSide("Blue", ClashPlan.Hold, new Vec2d(terrain.LengthM, crest.Y), new[] { GroupState.Fresh(101, field.Data.GroundGroups["rifle-section"], 1, new Vec2d(terrain.LengthM - 300, blueY), 180, 0, field.Runner) }),
+            }) { HasObjective = false });
+            return report.Events.TakeWhile(e => e is not GroupSpotted).Where(e => e is GroupMoved { GroupId: < 100 }).ToList();
+        }
+        List<ClashEvent> north = Until(3700), south = Until(300);
+        int same = Math.Min(north.Count, south.Count);
+        Assert.That(same, Is.GreaterThan(60), "they go a long way before they see anybody");
+        Assert.That(north.Take(same), Is.EqualTo(south.Take(same)));
+    }
+
+    [Test]
+    public void TheSweep_GoesOverTheWholeField()
+    {
+        var field = new ClashTestField();
+        var terrain = field.Terrain(1);
+        var crest = terrain.CrestM;
+        var report = field.Runner.Run(new ClashSetup(1, 0, terrain, 1.225, crest, new[]
+        {
+            new ClashSide("Red", ClashPlan.Sweep, new Vec2d(0, crest.Y), field.Force(1, crest + new Vec2d(-2300, 0), true, 0)),
+            new ClashSide("Blue", ClashPlan.Hold, new Vec2d(terrain.LengthM, crest.Y), Array.Empty<GroupState>()),
+        }) { HasObjective = false });
+        var trail = report.Events.OfType<GroupMoved>().Select(m => m.ToM).ToList();
+        // But for the ground behind its start line.
+        for (double x = 1500; x < terrain.LengthM; x += 500)
+            for (double y = 250; y < terrain.WidthM; y += 500)
+                Assert.That(trail.Min(p => (p - new Vec2d(x, y)).Length), Is.LessThan(500), $"somebody has been near {x}, {y}");
+    }
+
+    [Test]
+    public void WhenNobodyIsFound_ItEnds_AndWhoLookedHoldsTheField()
+    {
+        // Red looks for an enemy with next to nobody, whom it is made not to see.
+        var field = new ClashTestField();
+        field.Rules.SpotRangeM = 1e-3;
+        var battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, ArmyPosture.Defend);
+        field.Fight(battle);
+        Assert.That((battle.Winner, battle.ClashIndex), Is.EqualTo(((int?)0, 2)));
+
+        // And when nobody goes the first day is the last, and the stronger one has the field.
+        battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Defend, ArmyPosture.Defend, reds: Groups(field, "rifle-section", 3));
+        field.Fight(battle);
+        Assert.That((battle.Winner, battle.ClashIndex), Is.EqualTo(((int?)1, 1)));
+    }
+
+    [Test]
+    public void ItNeverGoesOnForLongerThanTheRulesAllow()
+    {
+        var field = new ClashTestField();
+        Types(field).MostClashes = 1;
+        var battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, ArmyPosture.Attack);
+        Clash(field, battle);
+        Assert.That(battle.Over && battle.Winner != null, Is.True);
+    }
+
+    [Test]
+    public void TheWeakerSideWaits_WhenTheOtherComes_AndOrdersToDefendAreKept()
+    {
+        var field = new ClashTestField();
+        ClashPlan?[] Plans(ArmyPosture red, ArmyPosture blue)
+        {
+            var battle = Battle(field, GroundBattleType.SearchAndDestroy, red, blue, reds: Groups(field, "rifle-section", 3));
+            battle.OpenWindow(field.Runner);
+            Assert.That(battle.GapM(battle.Armies[0]), Is.GreaterThanOrEqualTo(1000));
+            return battle.Armies.Select(a => a.Plan).ToArray();
+        }
+        Assert.That(Plans(ArmyPosture.Attack, ArmyPosture.Attack), Is.EqualTo(new ClashPlan?[] { ClashPlan.Hold, ClashPlan.Sweep }));
+        Assert.That(Plans(ArmyPosture.Attack, ArmyPosture.Defend), Is.EqualTo(new ClashPlan?[] { ClashPlan.Sweep, ClashPlan.Hold }), "nobody else would go");
+        Assert.That(Plans(ArmyPosture.Withdraw, ArmyPosture.Attack), Is.EqualTo(new ClashPlan?[] { ClashPlan.Withdraw, ClashPlan.Pursue }));
+        Assert.That(Plans(ArmyPosture.Withdraw, ArmyPosture.Defend), Is.EqualTo(new ClashPlan?[] { ClashPlan.Withdraw, ClashPlan.Hold }));
+    }
+
+    // ----- pursuit -----
+
+    [Test]
+    public void TheOneThatWasCaught_StartsInTheMiddle_AndThePursuerAtItsEdge()
+    {
+        var field = new ClashTestField();
+        var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw);
+        BattleArmy red = battle.Armies[0], blue = battle.Armies[1];
+        Assert.That((red.Caught, blue.Caught), Is.EqualTo((false, true)));
+        Assert.That(battle.Terrain.WidthM, Is.EqualTo(6000));
+        Assert.That(blue.Groups.Where(g => g.GroupDesignId == "rifle-section").Select(g => Math.Abs(g.PositionM.X - battle.ObjectiveM.X)), Has.All.LessThan(150));
+        Assert.That(red.Groups.Max(g => g.PositionM.X), Is.LessThan(400));
+        Assert.That(battle.GapM(red), Is.GreaterThan(2000));
+        Assert.That(battle.HomeOf(blue, field.Rules).X, Is.EqualTo(6000).Within(60), "it leaves away from the pursuer");
+        Assert.That(battle.Notes[^1].Text, Does.Contain("caught").And.Contain(GroundCompass.Name(0)));
+
+        // Those who come later keep their distance as anywhere.
+        for (int deg = 0; deg < 360; deg += 45)
+            foreach (int side in new[] { 0, 1 })
+            {
+                battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw);
+                var relief = battle.Join(field.Runner, side, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, deg, battle.WindowOpens, 300);
+                Assert.That(relief.Caught, Is.False);
+                Assert.That(battle.GapM(relief), Is.GreaterThanOrEqualTo(1000), $"side {side} from {deg}");
+            }
+    }
+
+    [Test]
+    public void FastPursuersCatchWhoRuns_AndSlowOnesDoNot()
+    {
+        var field = new ClashTestField();
+        (int Lost, GroundBattle Battle) Chase(string group, int count)
+        {
+            var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw, Groups(field, group, count), Groups(field, "rifle-section", 8));
+            var report = Clash(field, battle);
+            TestContext.Out.WriteLine(BattleLog.Write(battle, field.Data));
+            return (ClashTestField.Out(report.Sides[1]), battle);
+        }
+        var (toTanks, fast) = Chase("tank-squad", 6);
+        var (toFoot, slow) = Chase("rifle-section", 16);
+        Assert.That(toFoot, Is.Zero, "on foot nobody catches up");
+        Assert.That(toTanks, Is.GreaterThan(20), "of 80");
+        foreach (var battle in new[] { fast, slow })
+            Assert.That((battle.Over, battle.Winner), Is.EqualTo((true, (int?)0)), "the pursuer has the field in any case");
+    }
+
+    [Test]
+    public void FasterPursuersGoAhead_OfTheSlowOnes()
+    {
+        var field = new ClashTestField();
+        var both = Groups(field, "tank-squad", 3).Concat(Groups(field, "rifle-section", 6)).ToList();
+        var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw, both, Groups(field, "rifle-section", 6));
+        var report = Clash(field, battle);
+        double Furthest(int beat, Func<int, bool> of) => report.Events.OfType<GroupMoved>().Where(m => m.Beat <= beat && m.GroupId < 2000 && of(m.GroupId % 1000)).Max(m => m.ToM.X);
+        Assert.That(Furthest(5, id => id <= 3), Is.GreaterThan(Furthest(5, id => id > 3) + 1000));
+    }
+
+    [Test]
+    public void OrdersOfAPlayerAreKept_AlsoByOneThatWasCaught()
+    {
+        var field = new ClashTestField();
+        foreach (var (posture, plan) in new[] { (ArmyPosture.Withdraw, ClashPlan.Withdraw), (ArmyPosture.Defend, ClashPlan.Hold), (ArmyPosture.Attack, ClashPlan.Sweep) })
+        {
+            var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, posture);
+            battle.OpenWindow(field.Runner);
+            Assert.That(battle.Armies[1].Plan, Is.EqualTo(plan));
+        }
+    }
+
+    [TestCase(1.0, 1.0, 90, 1.0, false, true)]
+    [TestCase(0.6, 1.0, 90, 1.0, false, false, TestName = "Fight or run: too weak")]
+    [TestCase(0.6, 3.0, 90, 1.0, false, true, TestName = "Fight or run: cannot get away")]
+    [TestCase(0.8, 1.0, 40, 1.0, false, false, TestName = "Fight or run: low morale")]
+    [TestCase(0.8, 1.0, 90, 1.0, true, false, TestName = "Fight or run: hungry")]
+    [TestCase(0.8, 1.0, 90, 0.2, false, false, TestName = "Fight or run: short of ammunition")]
+    [TestCase(5.0, 3.0, 90, 0.05, false, false, TestName = "Fight or run: nothing to fire")]
+    public void TheAiDecides_ByStrengthSpeedMoraleAndSupply(double odds, double speed, double morale, double ammo, bool hungry, bool fights)
+        => Assert.That(BattleTypes.FightOrRun(odds, speed, morale, ammo, hungry, new GroundBattleTypeRulesBlueprint()).Fights, Is.EqualTo(fights));
+
+    [Test]
+    public void AnArmyOfTheAi_GetsItsOrdersForTheDay()
+    {
+        var field = new ClashTestField();
+        ArmyPosture Orders(GroundBattleType type, ArmyPosture posture, int groups, int number)
+        {
+            var battle = Battle(field, type, ArmyPosture.Attack, posture, Groups(field, "rifle-section", 10), Groups(field, "rifle-section", groups));
+            NpcGroundCombatAi.OrdersInTheOpen(battle, battle.Armies[number], field.Runner, battle.WindowOpens);
+            return battle.Armies[number].Posture;
+        }
+        Assert.That(Orders(GroundBattleType.Pursuit, ArmyPosture.Withdraw, 4, 1), Is.EqualTo(ArmyPosture.Withdraw), "it runs");
+        Assert.That(Orders(GroundBattleType.Pursuit, ArmyPosture.Withdraw, 9, 1), Is.EqualTo(ArmyPosture.Defend), "it turns");
+        Assert.That(Orders(GroundBattleType.Pursuit, ArmyPosture.Withdraw, 15, 1), Is.EqualTo(ArmyPosture.Attack), "and goes for them");
+        Assert.That(Orders(GroundBattleType.SearchAndDestroy, ArmyPosture.Defend, 15, 1), Is.EqualTo(ArmyPosture.Attack), "the stronger goes to look");
+        Assert.That(Orders(GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, 5, 1), Is.EqualTo(ArmyPosture.Defend), "the weaker waits");
+        Assert.That(Orders(GroundBattleType.SearchAndDestroy, ArmyPosture.Withdraw, 15, 1), Is.EqualTo(ArmyPosture.Withdraw), "one that was told to go goes");
+    }
+
+    // ----- older data and saves -----
+
+    [Test]
+    public void ABattleOfASaveFromBefore_IsForAnObjective_AndGoesOnAsItBegan()
+    {
+        var field = new ClashTestField();
+        var battle = field.Battle(1);
+        var old = JObject.Parse(JsonConvert.SerializeObject(battle));
+        Assert.That(old.Remove(nameof(GroundBattle.Type)) && old.Remove(nameof(GroundBattle.CaughtSide)), Is.True);
+        foreach (var army in old[nameof(GroundBattle.Armies)]!)
+            Assert.That(((JObject)army).Remove(nameof(BattleArmy.Caught)), Is.True);
+        var loaded = old.ToObject<GroundBattle>()!;
+        Assert.That((loaded.Type, loaded.HasObjective), Is.EqualTo((GroundBattleType.Objective, true)));
+        loaded.OpenWindow(field.Runner);
+        Assert.That(loaded.Armies.Select(a => a.Plan), Has.All.EqualTo(ClashPlan.Frontal));
+
+        // And one of the new types stays what it is.
+        battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw);
+        loaded = JsonConvert.DeserializeObject<GroundBattle>(JsonConvert.SerializeObject(battle))!;
+        Assert.That((loaded.Type, loaded.CaughtSide, loaded.Armies[1].Caught), Is.EqualTo((GroundBattleType.Pursuit, (int?)1, true)));
+    }
+
+    [Test]
+    public void RulesFromBeforeThereWereTypes_GetTheNumbersOfTheGameData()
+    {
+        var field = new ClashTestField();
+        var battle = JObject.FromObject(new GroundBattleRulesBlueprint());
+        Assert.That(battle.Remove(nameof(GroundBattleRulesBlueprint.Types)), Is.True);
+        Assert.That(JsonConvert.SerializeObject(battle.ToObject<GroundBattleRulesBlueprint>()!.Types), Is.EqualTo(JsonConvert.SerializeObject(Types(field))));
+        Assert.That(JsonConvert.SerializeObject(new GroundClashRulesBlueprint().Search), Is.EqualTo(JsonConvert.SerializeObject(field.Rules.Search)));
+    }
+}
