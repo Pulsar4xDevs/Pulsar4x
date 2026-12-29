@@ -60,20 +60,18 @@ namespace Pulsar4X.Client
                 .Where(p => p.GuiHint == Pulsar4X.DataStructures.GuiHint.GuiTextDisplay)
                 .Select(p => FormattableString.Invariant($"{p.Name} {p.Value:0.###}")));
 
-            ComponentDetailPreview.AutotestShow3D = false;
             yield return SettleFrames;
             Log($"Shuttlebay default: Shuttle Count {designer.ComponentDesignProperties["Shuttle Count"].Value}, Shuttle Class {designer.ComponentDesignProperties["Shuttle Class"].Value}; shown stats: {Stats()}");
-            Shot("sb-designer-default-1-shuttle-2d");
+            Shot("sb-designer-default-1-shuttle");
             yield return 2;
 
             foreach (var (count, cls, tag) in new[] { (6, 2, "6-standard"), (2, 0, "2-drop"), (3, 1, "3-light") })
             {
                 Set("Shuttle Count", count);
                 Set("Shuttle Class", cls);
-                ComponentDetailPreview.AutotestShow3D = false;
                 yield return SettleFrames;
                 Log($"Shuttlebay {tag}: {Stats()}; volume {designer.VolumeM3Value:0} m3");
-                Shot($"sb-designer-{tag}-2d");
+                Shot($"sb-designer-{tag}");
                 yield return 2;
             }
 
@@ -82,7 +80,6 @@ namespace Pulsar4X.Client
             {
                 Set("Shuttle Count", count);
                 Set("Shuttle Class", 2);
-                ComponentDetailPreview.AutotestShow3D = true;
                 yield return SettleFrames;
                 var view = ComponentDetailPreview.AutotestView3D;
                 foreach (var (angle, yaw, pitch) in new[] { ("iso", 215f, 25f), ("front", 0f, 8f), ("side", 90f, 8f), ("rear", 180f, 8f), ("iso-front", 325f, 25f), ("top", 90f, 89.5f) })
@@ -93,7 +90,6 @@ namespace Pulsar4X.Client
                     yield return 2;
                 }
             }
-            ComponentDetailPreview.AutotestShow3D = false;
 
             // ---- the Spaceport designer ----
             if (ComponentDesignWindow.SelectTemplate("spaceport"))
