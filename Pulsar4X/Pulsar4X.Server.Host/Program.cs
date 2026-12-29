@@ -384,9 +384,61 @@ public static class Program
             Out($"admin channel on 127.0.0.1:{admin.Port} (port and token in {Path.GetFullPath(adminFile)})");
         }
 
+        // The discovery file: a client on this computer finds this server by it (its build, ports, how to start it again).
+        // Kept up to date when the host console starts or stops the browser UI; removed when the server stops.
+        string discoveryDir = ServerDiscovery.DefaultDirectory();
+        string? gameName = null;
+        try { gameName = host.GetLobby().GameName; } catch (Exception) { }
+        var discovery = new ServerDiscoveryRecord
+        {
+            Pid = Environment.ProcessId,
+            ProcessStartUtc = ProcessStartUtc(),
+            StartedUtc = DateTime.UtcNow,
+            Version = System.Reflection.Assembly.GetEntryAssembly()?
+                .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion,
+            GamePort = host.Port,
+            Bind = bind,
+            GameName = gameName,
+            Save = save != null ? Path.GetFullPath(save) : null,
+            Scenario = scenario,
+            WebDemo = webDemo,
+            Args = args,
+            ExecutablePath = Environment.ProcessPath,
+            EntryAssembly = System.Reflection.Assembly.GetEntryAssembly()?.Location,
+            ViaDotnet = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").Equals("dotnet", StringComparison.OrdinalIgnoreCase),
+            WorkingDirectory = Environment.CurrentDirectory,
+            AdminFile = adminFile != null ? Path.GetFullPath(adminFile) : null,
+        };
+        var discoveryGate = new object();
+        bool discoveryRemoved = false;
+        void WriteDiscovery()
+        {
+            lock (discoveryGate)
+            {
+                if (discoveryRemoved) return;
+                var webSettings = web.Settings;
+                discovery = web.Port is { } servedPort
+                    ? discovery with { WebPort = servedPort, WebBind = webSettings.Bind, WebUrl = ServerDiscovery.WebUrlFor(webSettings.Bind, servedPort) }
+                    : discovery with { WebPort = null, WebBind = null, WebUrl = null };
+                try { ServerDiscovery.Write(discoveryDir, discovery); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Err("could not write the discovery file: " + e.Message); }
+            }
+        }
+        void RemoveDiscovery()
+        {
+            lock (discoveryGate)
+            {
+                discoveryRemoved = true;
+                ServerDiscovery.Delete(discoveryDir, Environment.ProcessId);
+            }
+        }
+        web.StateChanged += WriteDiscovery;
+        WriteDiscovery();
+
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Set(); };
         // Windows close / any other runtime exit: let the save below finish first (bounded).
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { stop.Set(); finished.Wait(TimeSpan.FromSeconds(60)); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { stop.Set(); finished.Wait(TimeSpan.FromSeconds(60)); RemoveDiscovery(); };
         // SIGTERM and SIGINT stop the server through the same save-then-exit path instead of the runtime's default exit.
         using var term = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Set(); });
         using var intr = OperatingSystem.IsWindows() ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, c => { c.Cancel = true; stop.Set(); });
@@ -407,6 +459,7 @@ public static class Program
         else Out($"saved to {saver.DefaultPath}");
         if (!game.Autosaver.WaitIdle(TimeSpan.FromSeconds(30))) Err("an autosave was still being written at exit");
         Thread.Sleep(100);   // let the admin Shutdown reply reach the console
+        RemoveDiscovery();
         admin?.Dispose();
         host.Dispose();   // closes every client, browsers included, so the web host has nobody left to wait for
         web.Dispose();
@@ -417,6 +470,16 @@ public static class Program
     }
 
     static volatile bool savedForStop;
+
+    static DateTime? ProcessStartUtc()
+    {
+        try
+        {
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            return self.StartTime.ToUniversalTime();
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return null; }
+    }
 
     // Console output that cannot kill the server: when the launching client dies, its end of a redirected stdout/stderr
     // pipe closes and further writes throw. The game keeps running regardless.

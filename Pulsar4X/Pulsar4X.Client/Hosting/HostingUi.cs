@@ -36,6 +36,12 @@ internal static class HostingUi
         return _runningCached;
     }
 
+    private static RunningServerList? _running;
+
+    /// <summary>The Pulsar4X servers running on this computer, for the main menu's cards (rescanned in the background).</summary>
+    public static RunningServerList RunningServers
+        => _running ??= new RunningServerList(() => RunningServerScan.Scan(RunningServerScan.Directories(PulsarMainWindow.GetAppDataPath())));
+
     private static bool _startupChecked;
 
     /// <summary>Once per run: the server an earlier client run left running, or null. A stale record is cleared by the check.</summary>

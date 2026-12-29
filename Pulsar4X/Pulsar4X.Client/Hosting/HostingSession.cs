@@ -155,6 +155,14 @@ public sealed class HostingSession
         return null;
     }
 
+    /// <summary>Makes <paramref name="record"/> this client's hosted server (remembered on disk for reattach) and attaches to
+    /// it: used when the main menu restarts the server this client was hosting.</summary>
+    public void Adopt(HostedServerRecord record)
+    {
+        _store.Save(record);
+        Attach(record);
+    }
+
     /// <summary>Takes over a running server (this run's or an earlier client's) and starts polling it.</summary>
     public void Attach(HostedServerRecord record)
     {

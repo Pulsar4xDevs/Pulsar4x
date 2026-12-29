@@ -59,6 +59,9 @@ public sealed class WebServerController : IDisposable
         (_host, _server, _tokens, _settings, _recent, _log) = (host, server, tokens, settings, recent, log);
     }
 
+    /// <summary>Raised after the browser UI started, stopped or failed to start (outside the state lock).</summary>
+    public event Action? StateChanged;
+
     public AdminWebState State { get { lock (_gate) return _state; } }
     public AdminWebSettings Settings { get { lock (_gate) return _settings; } }
 
@@ -131,6 +134,7 @@ public sealed class WebServerController : IDisposable
             string why = $"could not start the browser UI on {settings.Bind}:{settings.Port}: {e.Message}";
             lock (_gate) { _state = AdminWebState.Error; _error = why; _web = null; }
             _log(why, true);
+            StateChanged?.Invoke();
             return AdminResult.Fail(why);
         }
         lock (_gate) { _web = web; _state = AdminWebState.Running; }
@@ -139,6 +143,7 @@ public sealed class WebServerController : IDisposable
             + (settings.LocalJoin ? "(a browser on this machine joins without a token)" : "(join with a faction's token)")
             + (settings.Newcomers ? ", newcomers may found a faction" : ""), false);
         if (!local) _log("the browser UI is plain HTTP: keep it on a trusted network, or put a VPN or a TLS proxy in front of it", false);
+        StateChanged?.Invoke();
         return AdminResult.Ok();
     }
 
@@ -149,6 +154,7 @@ public sealed class WebServerController : IDisposable
         if (web == null) return;
         web.Dispose();
         _log("browser UI: stopped", false);
+        StateChanged?.Invoke();
     }
 
     /// <summary>What the console shows: state, settings, the browsers connected and the server's recent output.</summary>

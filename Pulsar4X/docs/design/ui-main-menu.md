@@ -19,6 +19,13 @@ and "Quickstart" first, had no Resume at all, never said when the game was last 
 - New game, Quickstart, Load game: rows with a glyph, the name and one line on what each does. Load is faded with "No saves
   yet" when there are none.
 - Quiet links under them: Send feedback (F8 key cap), Discord, Exit. The version at the bottom right.
+- Right of the column, "Running on this computer": a card for each Pulsar4X.Server.Host running here (one started by
+  hand, perhaps an old build). Found by the discovery file each server writes to `<LocalApplicationData>/Pulsar4X/servers/<pid>.json`
+  (`ServerDiscovery`, Pulsar4X.Api), and on Linux by the /proc command line of a server too old to write one; rescanned
+  in the background every 3 s. The card gives name, address, uptime, pid and build, warns when the build is not the
+  client's ("Older build", "Different build", "Unknown build", or "Rebuilt since it started" — restart to pick up
+  changes), and has Monitor (the Host Console when it has an admin channel, else a read-only monitor of its web
+  endpoints), Open in browser, Stop and Restart (both confirmed).
 
 ## Game menu (in a game: Esc or the strip's menu button)
 
