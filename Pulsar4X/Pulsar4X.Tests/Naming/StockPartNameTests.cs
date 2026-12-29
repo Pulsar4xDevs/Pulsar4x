@@ -53,9 +53,6 @@ public class StockPartNameTests
             var designer = ComponentDesignFromJson.Designer(faction, data, blueprint);
             designer.EvalAll();
             var facts = DesignNaming.ComponentFacts(designer);
-            // The general cargo hold template is being renamed "Cargo Hold"; its stock parts already carry that name.
-            if (facts.TemplateId == "general-cargo-hold" && facts.TemplateName == "General Cargo Hold")
-                facts = facts with { TemplateName = "Cargo Hold" };
             string expected = AutoNaming.ComponentName(rules.ComponentRuleFor(blueprint.TemplateId), facts, existing);
             existing.Add(expected);
             checkedParts++;
