@@ -142,6 +142,7 @@
         "SpotAreaPower": 0.34,
         "StillSpotShare": 0.5,
         "FiringSpotShare": 2.5,
+        "FireReveal": { "ReferenceMm": 20, "Chance": 0.6, "ChancePower": 0.3, "MostChance": 0.95, "FallsOffM": 1500, "FallsOffPower": 0.5, "LaserMm": 4, "LaserKJ": 100 },
         "MovingPersonExposure": 0.6,
         "StillPersonExposure": 0.35,
         "PinnedPersonExposure": 0.6,

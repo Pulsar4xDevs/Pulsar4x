@@ -659,6 +659,32 @@ namespace Pulsar4X.Client.Rendering
                 ShipModelCache.Shared.Prewarm(client, designs);
         }
 
+        // The system version its colonies' patches were last asked for ahead of time, and whether it has any.
+        int _prewarmedColonies = -1;
+        bool _hasColonyPatch;
+
+        /// <summary>
+        /// While this system is the one drawn, has the ground patches of our colonies built in the background and their texture atlas painted and
+        /// uploaded, so that the first zoom to a colony waits for neither.
+        /// </summary>
+        void PrewarmColonies()
+        {
+            if (!_isDisplayed || _state.GameClient?.Galaxy.GetSystem(_systemId!) is not { } system)
+                return;
+            if (_prewarmedColonies != system.Version)
+            {
+                _prewarmedColonies = system.Version;
+                foreach (var entity in system.Entities)
+                    if (entity.GetView<ColonyLayoutView>() is { } layout && ColonyPin.Site(entity) != null)
+                    {
+                        ColonyGroundPatchCache.Shared.Prewarm(entity.Id, layout, entity.GetView<ColonyView>()!.SpaceportStyle, entity.GetView<ColonyGroundView>());
+                        _hasColonyPatch = true;
+                    }
+            }
+            if (_hasColonyPatch)
+                ColonyTextureAtlas.Shared.Texture(_window.Renderer);
+        }
+
         /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
         bool _isDisplayed;
 
@@ -669,6 +695,7 @@ namespace Pulsar4X.Client.Rendering
 
             SyncIcons();
             PrewarmShipModels();
+            PrewarmColonies();
 
             // The galaxy clock only moves on server pushes; re-run the physics pass (orbit tail
             // indexes, warp curves) when it does.

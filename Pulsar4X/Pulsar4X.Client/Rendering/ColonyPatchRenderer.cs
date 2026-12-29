@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Pulsar4X.Orbital;
 using SDL3;
 
@@ -14,7 +15,7 @@ namespace Pulsar4X.Client.Rendering
     /// much different scales, since the texture is laid flat across each triangle on screen. Light: the ground as the planet's own
     /// surface is lit there (<see cref="SphereDrawer.Shade"/> of the site's up toward the star, so the patch has the planet's day and
     /// night), a facility's faces by their own turn to the star but never brighter than the ground they stand on, with a little light
-    /// from the viewer's side. One instance per drawn colony: it keeps its buffers.
+    /// from the viewer's side. One instance per drawn colony: it keeps its buffers, and its last build while nothing in it changes.
     /// </summary>
     public sealed class ColonyPatchRenderer
     {
@@ -39,6 +40,14 @@ namespace Pulsar4X.Client.Rendering
         int _groundDrawn;
         ColonyGroundPatch? _groundPatch;
         (byte r, byte g, byte b) _groundColour;
+
+        // What was last built: the same again (paused, or between game ticks with the camera still) is drawn as it is.
+        readonly record struct Inputs(ColonyGroundPatch Patch, ColonySurfaceFrame Frame, double Cx, double Cy, double Ppm, (double x, double y, double z) Light,
+            (byte r, byte g, byte b) Ground, float Alpha, bool Textured, bool Baked, SurfaceEye Eye, int ViewW, int ViewH);
+        Inputs? _built;
+
+        /// <summary>True when the last <see cref="Build"/> kept the one before it.</summary>
+        public bool LastReused { get; private set; }
 
         /// <summary>Where the ground of a site's baked textures come from; the map's by default.</summary>
         public ColonyGroundTextures GroundTextures { get; init; } = ColonyGroundTextures.Shared;
@@ -69,11 +78,21 @@ namespace Pulsar4X.Client.Rendering
         /// with <paramref name="ppm"/> pixels per metre, its site frame <paramref name="frame"/> in the view, lit from the view direction
         /// <paramref name="lightView"/> ((0, 0, 0): no star, lit from the viewer), its ground in <paramref name="ground"/>, all at
         /// <paramref name="alpha"/>. Not <paramref name="textured"/> (its atlas is not painted yet), it is drawn in plain colours. Seen from
-        /// <paramref name="eye"/> (in the same frame, metres from the planet's centre; none: orthographic).
+        /// <paramref name="eye"/> (in the same frame, metres from the planet's centre; none: orthographic). What is wholly outside a window of
+        /// <paramref name="viewW"/> × <paramref name="viewH"/> pixels is left out (0: no window, all is kept).
         /// </summary>
         public void Build(ColonyGroundPatch patch, in ColonySurfaceFrame frame, double cx, double cy, double ppm,
-            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha, bool textured = true, SurfaceEye eye = default)
+            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha, bool textured = true, SurfaceEye eye = default,
+            int viewW = 0, int viewH = 0)
         {
+            // The ground of a site with its baked texture once that is ready (whatever the zoom: it is smooth at any), lit corner by corner.
+            bool baked = GroundTextures.Ready(patch, ground);
+            var inputs = new Inputs(patch, frame, cx, cy, ppm, lightView, ground, alpha, textured, baked, eye, viewW, viewH);
+            LastReused = inputs == _built;
+            if (LastReused)
+                return;
+            _built = inputs;
+
             var mesh = patch.Mesh;
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
             if (_sx.Length < corners)
@@ -130,6 +149,8 @@ namespace Pulsar4X.Client.Rendering
                 double facing = perspective ? -nx * _vx[a] - ny * _vy[a] + nz * (eyeM - _sz[a]) : nz;
                 if (facing <= 0 || _sz[a] >= near && _sz[b] >= near && _sz[c] >= near)
                     continue;
+                if (viewW > 0 && Outside(a, b, c))
+                    continue;
                 _depth[_count] = _sz[a] + _sz[b] + _sz[c] - (k < lands ? GroundFirst : k < ways ? WaysNext
                     : Under(p[3 * a + 2] - (k < bases.Length ? bases[k] : 0), normals[3 * k + 2]));
                 _order[_count] = k;
@@ -140,8 +161,6 @@ namespace Pulsar4X.Client.Rendering
             var palette = patch.Palette;
             _drawn = 0;
             _groundDrawn = 0;
-            // The ground of a site with its baked texture once that is ready (whatever the zoom: it is smooth at any), lit corner by corner.
-            bool baked = GroundTextures.Ready(patch, ground);
             (_groundPatch, _groundColour) = baked ? (patch, ground) : (null, default);
             double half = patch.GroundHalfM;
             var groundNormals = patch.GroundNormals;
@@ -204,6 +223,17 @@ namespace Pulsar4X.Client.Rendering
 
                 SDL.FColor Lit(System.Numerics.Vector3 tone)
                     => new() { R = Math.Min(1f, r * shade * tone.X), G = Math.Min(1f, g * shade * tone.Y), B = Math.Min(1f, bl * shade * tone.Z), A = alpha };
+            }
+
+            // Whether a triangle, all in front of the near plane, is wholly off one side of the window (a little to spare for the sphere's bend).
+            bool Outside(int a, int b, int c)
+            {
+                const float spare = 16;
+                if (_sz[a] >= near || _sz[b] >= near || _sz[c] >= near)
+                    return false;
+                return _sx[a] < -spare && _sx[b] < -spare && _sx[c] < -spare || _sy[a] < -spare && _sy[b] < -spare && _sy[c] < -spare
+                    || _sx[a] > viewW + spare && _sx[b] > viewW + spare && _sx[c] > viewW + spare
+                    || _sy[a] > viewH + spare && _sy[b] > viewH + spare && _sy[c] > viewH + spare;
             }
 
             // The drawn size at a depth from what the eye looks at over the orthographic one (SurfaceEye.Scale).
@@ -349,6 +379,28 @@ namespace Pulsar4X.Client.Rendering
                     Grow(ref _vertices, ref _indices, Math.Max(3 * tris, 2 * _vertices.Length));
             }
         }
+
+        /// <summary>
+        /// Builds <paramref name="patch"/> as seen from close by, over and over and to nowhere, on a background thread: the runtime compiles code in
+        /// full only once it has run many times, and until then a colony flown to for the first time takes several times as long a frame.
+        /// </summary>
+        internal static void WarmUp(ColonyGroundPatch patch)
+        {
+            // Seen from 30° over the horizon; without its ground, so that no texture is baked for this.
+            var up = new Vector3(0, Math.Sqrt(3) / 2, 0.5);
+            var frame = new ColonySurfaceFrame(up, new Vector3(1, 0, 0), new Vector3(0, 0.5, -Math.Sqrt(3) / 2), 6e6);
+            var eye = new SurfaceEye(up * frame.RadiusM, patch.SpanM);
+            var renderer = new ColonyPatchRenderer();
+            var bare = patch with { Ground = null };
+            for (int i = 0; i < WarmUpBuilds; i++)
+            {
+                renderer.Build(bare, frame, i, 0, 1, (0, 0, 1), (120, 110, 100), 1, true, eye);
+                // The full compiling waits for a pause in the first.
+                Thread.Sleep(10);
+            }
+        }
+
+        const int WarmUpBuilds = 80;
 
         static void Grow(ref SDL.Vertex[] vertices, ref int[] indices, int size)
         {

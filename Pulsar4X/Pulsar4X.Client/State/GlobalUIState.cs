@@ -98,6 +98,10 @@ namespace Pulsar4X.Client
             if (activation.CameraZoom is { } zoom)
                 Camera.ZoomLevel = zoom;
 
+            // The first asking takes the longest: now, behind the loading picture, and not when the first planet is zoomed to.
+            if (GameClient != null)
+                GroundForcesSource.Get(GameClient);
+
             RaiseGameLoaded();
             TimeControl.GetInstance().SetActive(false);
             StatusStrip.GetInstance().SetActive();

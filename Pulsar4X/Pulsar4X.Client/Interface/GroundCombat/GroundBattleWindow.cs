@@ -481,7 +481,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             return player.State(group)?.Action ?? "";
         var next = clash.Frames[Math.Min((int)player.At + 1, clash.Beats)][group];
         double east = next.XM - now.XM, north = next.YM - now.YM;
-        bool inSight = !player.Unseen(group, player.Beat);
+        bool inSight = !player.Hidden(group, player.Beat);
         string text = GroundSymbols.MotionName(motion) + (!inSight || player.AtEnd ? "" : Math.Abs(east) + Math.Abs(north) > 1 ? $" to the {GroundCompass.Name(east, north)}"
             : now.Suppression >= clash.PinnedAt ? ", but pinned where it is" : ", but not moving");
         if (GroundSymbols.GoesBack(motion) && clash.Groups[group].Home is >= 0 and var home)
@@ -521,7 +521,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (fire.Hits > 0)
                 dl.AddCircle(to, 14 + (float)(now * 3 % 1) * 6, Kit.U32(new Vector4(1, 0.6f, 0.2f, 0.8f)), 20, 2);
             // Of an enemy who fires unseen only the hits show.
-            if (player.Unseen(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from) || Vector2.Distance(from, to) < 1)
+            if (player.Hidden(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from) || Vector2.Distance(from, to) < 1)
                 continue;
             var colour = GroundSymbols.Side(player.Clash.Groups[fire.From].Side, battle.YourSide);
             bool picked = _group == fire.From || _group == fire.To;
@@ -601,7 +601,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             var aim = bursts.Aggregate(Vector2.Zero, (sum, b) => sum + b) / bursts.Count;
             Directs(dl, player, battle, places, at, fire.Observer, fire.AirObserver, aim);
             // Of an enemy who fires unseen only the bursts show.
-            if (player.Unseen(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from))
+            if (player.Hidden(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from))
                 continue;
             var colour = GroundSymbols.Side(player.Clash.Groups[fire.From].Side, battle.YourSide);
             var top = (from + aim) / 2 - new Vector2(0, MathF.Min(140, 0.35f * Vector2.Distance(from, aim)));
@@ -673,7 +673,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                         text += $", fights {clash.Air[fight.Other].Name}";
                 }
             foreach (var fire in sortie.Fire)
-                if (fire.Beat == player.Beat && !player.Unseen(fire.From, fire.Beat) && places.TryGetValue(fire.From, out var from) && t < GroundAir3D.Release)
+                if (fire.Beat == player.Beat && !player.Hidden(fire.From, fire.Beat) && places.TryGetValue(fire.From, out var from) && t < GroundAir3D.Release)
                     dl.AddLine(from, c, Kit.U32(fire.Hits > 0 ? new Vector4(1, 0.5f, 0.2f, 0.9f) : new Vector4(1, 0.92f, 0.55f, 0.7f)), fire.Missiles ? 2 : 1.2f);
             if (player.SeenBy is not { } side || side == air.Side)
                 foreach (var find in sortie.Found)
@@ -866,7 +866,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 if (frame.Withdrawn)
                     Kit.Small("It has given up the fight.", Kit.Warning);
                 if (player.IsEnemy(_group))
-                    Kit.Small(player.Unseen(_group, player.Beat) ? "Out of sight. This is how it was last seen." : "Your side sees it.");
+                    Kit.Small(player.Hidden(_group, player.Beat) ? "Out of sight. This is how it was last seen." : "Your side sees it.");
                 else
                     Kit.Small(frame.Spotted ? "The enemy knows where it is." : "The enemy does not see it.");
                 Kit.Eyebrow("Members");
