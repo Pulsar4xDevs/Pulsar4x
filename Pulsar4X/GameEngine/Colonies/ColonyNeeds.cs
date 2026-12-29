@@ -791,7 +791,7 @@ namespace Pulsar4X.Colonies
             string foodId = Good(colony, FoodId);
             long own = (long)Math.Ceiling(FoodPerDay(colony) * WarnDays);
             if (Pulsar4X.Logistics.StockRules.Get(colony, foodId)?.Min is long make)
-                return make + own;
+                return Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colony) ? make : make + own;
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(foodId, out var row) && row.Max > 0)
                 return Math.Max(row.Max, own);
             return Math.Max(30_000, (long)Math.Ceiling(FoodPerDay(colony) * HoldDays));

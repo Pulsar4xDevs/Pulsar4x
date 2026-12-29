@@ -157,7 +157,7 @@ public class RunMarketPlan : IGoalPlanner
         {
             item.Row.NoSlot = false;
             // Nothing is ever offered at an ask of 0 or less (an older save's leftover row would give it away).
-            long sellQuantity = item.Row.Ask <= 0 ? 0
+            long sellQuantity = item.Row.Ask <= 0 || StockRules.AdminSellsNothing(managedEntity, item.Row, item.CargoId) ? 0
                 : Math.Max(0, item.Stock - item.SellHold - StockRules.PendingRecycle(managedEntity, item.CargoId));
             long buyQuantity = BuyQuantityOf(managedEntity, item, npcEconomy, ref remainingSpare);
             // A bid at 0 never trades, so a row with only that has nothing to buy either.

@@ -22,6 +22,14 @@ public readonly record struct WarehouseStockRow(
     public bool IsRecyclable { get; init; }
     public StockListingState ListingState { get; init; }
     public bool AdminSet { get; init; }
+    /// <summary>The administrator can take this player-set rule back.</summary>
+    public bool CanResetToAdmin { get; init; }
+    /// <summary>The administrator's recommendation for a player-set rule; null when it would set none.</summary>
+    public StockRecommendationView? Recommended { get; init; }
+    /// <summary>Who makes the good on its own here; empty when nobody does.</summary>
+    public string PassiveProducer { get; init; } = "";
+    public bool PassivePaused { get; init; }
+    public bool IsPassive => !string.IsNullOrEmpty(PassiveProducer);
     public long? MaxAllowedMin { get; init; }
     /// <summary>Mass of one unit in kg; exactly 1 means the figures are kilograms (compact kg/t/kt labels).</summary>
     public long MassPerUnitKg { get; init; }
@@ -153,6 +161,10 @@ public static class WarehouseStockUi
                     IsColonyNeed = rule.IsColonyNeed,
                     ListingState = rule.ListingState,
                     AdminSet = rule.AdminSet,
+                    CanResetToAdmin = rule.CanResetToAdmin,
+                    Recommended = rule.Recommended,
+                    PassiveProducer = rule.PassiveProducer ?? "",
+                    PassivePaused = rule.PassivePaused,
                     MaxAllowedMin = rule.MaxAllowedMin,
                     MassPerUnitKg = rule.MassPerUnitKg,
                 };
@@ -198,8 +210,11 @@ public static class WarehouseStockUi
         }
 
         var rows = new List<WarehouseStockRow>(byId.Count);
-        foreach (var row in byId.Values)
+        foreach (var found in byId.Values)
         {
+            var row = found;
+            if (storage != null && !row.IsPassive && storage.PassiveProducers != null && storage.PassiveProducers.TryGetValue(row.CargoId, out var producer))
+                row = row with { PassiveProducer = producer };
             if (storage != null && storage.ProducedLastMonth.TryGetValue(row.CargoId, out long produced))
                 rows.Add(row with { ProducedLastMonth = produced });
             else

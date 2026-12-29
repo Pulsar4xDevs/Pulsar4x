@@ -2062,6 +2062,9 @@ public sealed record CargoStorageView(
     /// <summary>True when the colony administrator manages the warehouse (<see cref="SetAdminManagesWarehouse"/>).</summary>
     public bool AdminManagesWarehouse { get; init; }
 
+    /// <summary>Goods the colony makes on its own, by cargo id, with who makes them ("Mines", "Farms", ...). Their Make needs no industry head.</summary>
+    public IReadOnlyDictionary<string, string> PassiveProducers { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Market listing slots in use (relocations excluded). 0 without a logistics office.</summary>
     public int MarketSlotsUsed { get; init; }
 
@@ -2162,12 +2165,27 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
     /// <summary>True when the colony administrator set this rule (it may adjust it); false once the player sets it.</summary>
     public bool AdminSet { get; init; }
 
+    /// <summary>True when the colony has an administrator's recommendation for this rule and can take it back (<see cref="ResetStockRuleToAdminCommand"/>).</summary>
+    public bool CanResetToAdmin { get; init; }
+
+    /// <summary>What the administrator would set for a player-set rule. Null when it would set no rule, or the rule is its own.</summary>
+    public StockRecommendationView? Recommended { get; init; }
+
+    /// <summary>Who makes this good on its own here ("Mines", "Farms", ...), stopping at Make with no industry head. Empty when nobody does.</summary>
+    public string PassiveProducer { get; init; } = "";
+
+    /// <summary>True while <see cref="PassiveProducer"/> is stopped at Make.</summary>
+    public bool PassivePaused { get; init; }
+
     /// <summary>
     /// How the last market pass scored this item for a listing slot, e.g. "value 1,200 x fills 1.25 x holding 1.25 =
     /// 1,875". Null when it has no market row or no pass has run since load.
     /// </summary>
     public string? SlotScore { get; init; }
 }
+
+/// <summary>The administrator's recommended bounds for a stock rule. Null = unset.</summary>
+public sealed record StockRecommendationView(long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax);
 
 /// <summary>A warehouse rule's market standing.</summary>
 public enum StockListingState
