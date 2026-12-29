@@ -182,7 +182,17 @@ public interface IHostAdminChannel : IDisposable
 
     /// <summary>Found a newcomer's faction in a free system. Its token is then in the tokens file (the console's slot list).</summary>
     Task<Pulsar4X.Api.Net.AdminNewcomerResult> AddNewcomerAsync(string name, CancellationToken ct = default);
+
+    /// <summary>The game's new-empire rules and the requests waiting for the host to place them; null when the server did not answer
+    /// (or is too old to say).</summary>
+    Task<HostNewEmpires?> GetNewEmpiresAsync(CancellationToken ct = default) => Task.FromResult<HostNewEmpires?>(null);
+
+    /// <summary>Place a waiting new empire in one of the systems it was offered; <paramref name="systemId"/> null lets the game choose.</summary>
+    Task<HostAdminResult> PlaceNewEmpireAsync(string requestId, string? systemId, CancellationToken ct = default) => Task.FromResult(HostAdminResult.Unsupported);
 }
+
+/// <summary>The game's new-empire rules (host-only among them) and the requests the host is to place.</summary>
+public sealed record HostNewEmpires(Pulsar4X.Api.NewEmpirePolicy Policy, IReadOnlyList<Pulsar4X.Api.PendingNewEmpire> Pending);
 
 /// <summary>A player's side of SM consent: the prompt to answer, the shared SM log, and the answer.</summary>
 public interface ISmConsentClient : IDisposable

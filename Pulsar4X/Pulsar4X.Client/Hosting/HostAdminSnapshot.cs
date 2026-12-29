@@ -23,6 +23,9 @@ public sealed record HostAdminSnapshot(
     /// <summary>The browser UI and the server's recent output at the last poll (null until it answered).</summary>
     public Pulsar4X.Api.Net.AdminWebStatus? Web { get; init; }
 
+    /// <summary>The new-empire rules and the requests waiting for the host, at the last poll (null until it answered).</summary>
+    public HostNewEmpires? NewEmpires { get; init; }
+
     public static readonly HostAdminSnapshot Empty = new(null, null, Array.Empty<SmLogEntry>(), null);
 
     /// <summary>Whether the clock reading is too old to show as live (the poll runs about once a second).</summary>

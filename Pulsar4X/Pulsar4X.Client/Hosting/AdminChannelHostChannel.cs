@@ -195,6 +195,14 @@ public sealed class AdminChannelHostChannel : IHostAdminChannel
 
     public Task<AdminWebStatus?> GetWebStatusAsync(CancellationToken ct = default) => Run(c => c.GetWebStatusAsync());
 
+    public async Task<HostNewEmpires?> GetNewEmpiresAsync(CancellationToken ct = default)
+        => await Run(c => c.GetStatusAsync()).ConfigureAwait(false) is { NewEmpires: { } policy } status
+            ? new HostNewEmpires(policy, status.PendingEmpires ?? Array.Empty<PendingNewEmpire>())
+            : null;
+
+    public async Task<HostAdminResult> PlaceNewEmpireAsync(string requestId, string? systemId, CancellationToken ct = default)
+        => Client == null ? HostAdminResult.Unsupported : HostAdminMapping.ToResult(await Run(c => c.PlaceNewEmpireAsync(requestId, systemId)).ConfigureAwait(false));
+
     public async Task<HostAdminResult> ControlWebAsync(AdminWebControlRequest request, CancellationToken ct = default)
         => Client == null ? HostAdminResult.Unsupported : HostAdminMapping.ToResult(await Run(c => c.ControlWebAsync(request)).ConfigureAwait(false));
 

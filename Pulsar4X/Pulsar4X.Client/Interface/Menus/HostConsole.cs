@@ -97,6 +97,7 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
         ImGui.Separator();
         DrawSlots(session, view, record);
         ImGui.Separator();
+        DrawNewEmpires(session, view);
         DrawClock(session, view);
         ImGui.Separator();
         DrawTimeRules(session, view);
@@ -252,6 +253,68 @@ public class HostConsole : UniquePulsarGuiWindow<HostConsole>
             PlainText.Tooltip("Founds a new player's faction in a free star system, further from the others the more advanced they are. Its slot and token then appear above.");
         if (_newcomerBusy) ImGui.TextDisabled("Founding the faction (this can take a while)...");
         else if (_newcomerMessage != null) PlainText.Wrapped(_newcomerMessage);
+    }
+
+    // A waiting request's chosen system (by request id), and the last answer from the server.
+    private readonly System.Collections.Generic.Dictionary<string, int> _placeChoice = new();
+    private string? _placeMessage;
+
+    /// <summary>Host-only and the new-empire rules, a way to watch the game, and the requests waiting for the host to place them.</summary>
+    private void DrawNewEmpires(HostingSession session, HostConsoleView view)
+    {
+        if (session.AdminSnapshot.NewEmpires is not { } empires) return;
+        var policy = empires.Policy;
+        if (policy.HostOnly)
+        {
+            ImGui.TextUnformatted("Host only: you play no empire. Every human faction above is a seat for players.");
+            if (session.Reveal is { Stage: SmRevealStage.Idle } flow)
+            {
+                bool running = view.Status == HostServerStatus.Running;
+                ImGui.BeginDisabled(flow.DisabledReason(running, view.SmSession, DateTime.UtcNow) != null);
+                if (ImGui.Button("Watch the game (whole map)"))
+                    _ = flow.RequestAsync(running, view.SmThreshold?.TimeoutSeconds ?? 60, DateTime.UtcNow, nameof(Pulsar4X.Api.SmActionKind.Observe), view.SmSession);
+                ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    PlainText.Tooltip("Opens Space Master Observe: every faction and system, read-only, while the clock runs.\nIn a host-only game it needs no vote; the players see it in the SM log.");
+            }
+        }
+        ImGui.TextUnformatted(!policy.Enabled ? "New empires: off."
+            : "New empires: on, " + policy.Spawn switch
+            {
+                Pulsar4X.Api.NewEmpireSpawn.Premades => $"in pre-made starts (then a new home system), up to {policy.Premades} set aside",
+                Pulsar4X.Api.NewEmpireSpawn.Host => $"placed by you (the game chooses after {policy.HostTimeoutSeconds} s, or when no console is open)",
+                _ => "in a new home system far from the others",
+            } + (policy.AllowMidGame ? ", also mid-game." : ", only before the clock first runs."));
+
+        foreach (var pending in empires.Pending)
+        {
+            ImGui.PushID(pending.Id);
+            int left = Math.Max(0, (int)Math.Ceiling((pending.DeadlineUtc - DateTime.UtcNow).TotalSeconds));
+            ImGui.TextUnformatted($"\"{HostDisplayText.Safe(pending.Name)}\"" + (pending.PlayerName is { } who ? $" ({HostDisplayText.Safe(who)})" : "")
+                + $" asks for a new empire. {left} s left.");
+            var names = pending.Choices.Select(c => HostDisplayText.Safe(c.Name)).ToArray();
+            int pick = _placeChoice.TryGetValue(pending.Id, out int p) ? Math.Clamp(p, 0, Math.Max(0, names.Length - 1)) : 0;
+            ImGui.SetNextItemWidth(220);
+            if (names.Length > 0 && ImGui.Combo("##place", ref pick, names, names.Length)) _placeChoice[pending.Id] = pick;
+            ImGui.SameLine();
+            if (ImGui.Button("Place here") && names.Length > 0) PlaceEmpire(session, pending.Id, pending.Choices[pick].SystemId);
+            ImGui.SameLine();
+            if (ImGui.Button("Let the game choose")) PlaceEmpire(session, pending.Id, null);
+            ImGui.PopID();
+        }
+        if (_placeMessage != null) PlainText.Wrapped(_placeMessage);
+        ImGui.Separator();
+    }
+
+    private void PlaceEmpire(HostingSession session, string requestId, string? systemId)
+    {
+        var admin = session.Admin;
+        _placeMessage = "Placing the empire...";
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var r = await admin.PlaceNewEmpireAsync(requestId, systemId).ConfigureAwait(false);
+            _placeMessage = r.Success ? "Placed. The new faction's slot appears above in a moment." : r.Reason ?? "The empire could not be placed.";
+        });
     }
 
     private void MakeJoinCode(HostingSession session, int factionId)

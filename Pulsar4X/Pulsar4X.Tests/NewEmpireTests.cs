@@ -161,6 +161,31 @@ public class NewEmpireTests
     }
 
     [Test]
+    public async Task The_host_console_sees_the_request_and_places_it_over_the_admin_channel()
+    {
+        Open(new NewEmpirePolicy { Enabled = true, Spawn = NewEmpireSpawn.Host });
+        using var admin = new AdminControlHost(_server);
+        admin.Start();
+        _server.HostConsoleOnline = () => admin.ConsoleConnected;
+        using var console = await AdminChannelClient.ConnectAsync(admin.Port, admin.Token);
+        Assert.That(() => admin.ConsoleConnected, Is.True.After(5_000, 20));
+
+        var waiting = Task.Run(() => _server.StartNewEmpireAsync(new NewEmpireRequest("Over The Wire")));
+        AdminStatus? status = null;
+        for (int i = 0; i < 600 && status?.PendingEmpires is not { Count: > 0 }; i++)
+        {
+            status = await console.GetStatusAsync();
+            if (status?.PendingEmpires is not { Count: > 0 }) await Task.Delay(50);
+        }
+        Assert.That(status!.NewEmpires!.Spawn, Is.EqualTo(NewEmpireSpawn.Host));
+        var pending = status.PendingEmpires!.Single();
+        Assert.That((await console.PlaceNewEmpireAsync(pending.Id, pending.Choices[1].SystemId))!.Success, Is.True);
+        var (id, refusal, _) = await waiting;
+        Assert.That(id, Is.Not.Null, refusal);
+        Assert.That(Home(id!.Value), Is.EqualTo(pending.Choices[1].SystemId));
+    }
+
+    [Test]
     public void With_no_host_console_or_no_answer_in_time_the_game_chooses()
     {
         Open(new NewEmpirePolicy { Enabled = true, Spawn = NewEmpireSpawn.Host, HostTimeoutSeconds = 10 });

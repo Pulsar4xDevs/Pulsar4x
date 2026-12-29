@@ -348,6 +348,8 @@ public sealed class HostingSession
         {
             var clock = await admin.GetClockAsync().ConfigureAwait(false);
             var smSession = await admin.GetSmSessionAsync().ConfigureAwait(false);
+            // Every round: a request waiting to be placed has a deadline.
+            var empires = await admin.GetNewEmpiresAsync().ConfigureAwait(false);
             var threshold = _snapshot.SmThreshold;
             var log = _snapshot.SmLog;
             var policy = _snapshot.TimePolicy;
@@ -364,7 +366,7 @@ public sealed class HostingSession
                 _snapshot = new HostAdminSnapshot(clock ?? _snapshot.Clock, threshold, log, clock != null ? DateTime.UtcNow : _snapshot.ClockAtUtc)
                 {
                     SmSession = smSession ?? _snapshot.SmSession, SmSessionAtUtc = smSession != null ? DateTime.UtcNow : _snapshot.SmSessionAtUtc,
-                    TimePolicy = policy, Web = web,
+                    TimePolicy = policy, Web = web, NewEmpires = empires ?? _snapshot.NewEmpires,
                 };
         }
         catch (Exception e) when (e is System.IO.IOException or ObjectDisposedException) { }
