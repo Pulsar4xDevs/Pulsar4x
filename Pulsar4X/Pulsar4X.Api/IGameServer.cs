@@ -61,6 +61,10 @@ public interface IGameServer
     /// <summary>This faction's armies, the ground battles it has a side in, and what it can raise and send where. Does not change any state.</summary>
     GroundForcesView GetGroundForces(PlayerSession session);
 
+    /// <summary>What a <see cref="MarchArmyCommand"/> to this colony would come to if it were given now: the way, the time, fuel, food and water. Does not change any state. It looks for
+    /// the way over the planet and goes it day by day: call it off the frame.</summary>
+    GroundMarchForecast PreviewMarch(PlayerSession session, int armyId, int colonyId);
+
     /// <summary>What a soldier or vehicle put together like this would be: what is wrong with it, its armour, guns and price, and, with
     /// <see cref="GroundDesignSpec.TestAgainst"/>, how it does against another design. That takes up to some seconds the first time: call it off
     /// the frame then. Does not change any state; <see cref="SaveGroundDesignCommand"/> saves it.</summary>

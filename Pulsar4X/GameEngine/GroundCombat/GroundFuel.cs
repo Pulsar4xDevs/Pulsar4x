@@ -19,11 +19,11 @@ namespace Pulsar4X.GroundCombat;
 internal static class GroundFuel
 {
     /// <summary>What a group burns for a km on the march, with those of its vehicles that can drive.</summary>
-    static double KgPerKm(GroupState g, ClashRunner runner)
+    internal static double KgPerKm(GroupState g, ClashRunner runner)
         => GroundTransports.Living(g).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Count))
             .Where(m => m.Piece.Driven && m.Piece.Mobility is not (GroundMobility.Boat or GroundMobility.Hover)).Sum(m => m.Count * m.Piece.FuelKgPerKm);
 
-    static double Holds(GroupState g, ClashRunner runner, Func<ClashRunner.Piece, double> tanks) => GroundTransports.Living(g).Sum(m => m.Count * tanks(runner.PieceOf(m.DesignId)));
+    internal static double Holds(GroupState g, ClashRunner runner, Func<ClashRunner.Piece, double> tanks) => GroundTransports.Living(g).Sum(m => m.Count * tanks(runner.PieceOf(m.DesignId)));
 
     static int Has(GroupState g, string what) => g.Ammo.GetValueOrDefault(what);
 
@@ -35,7 +35,7 @@ internal static class GroundFuel
         => groups.Any(g => IsDry(g) && KgPerKm(g, runner) > 0) ? double.PositiveInfinity
             : GroundMarch.SharedRangeKm(groups.Select(g => ((double)Has(g, ClashRunner.Fuel), KgPerKm(g, runner))), groups.Sum(g => Has(g, ClashRunner.CargoFuel)));
 
-    static GroupState With(GroupState g, string what, int kg) => g with { Ammo = new SortedDictionary<string, int>(g.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal) { [what] = kg } };
+    internal static GroupState With(GroupState g, string what, int kg) => g with { Ammo = new SortedDictionary<string, int>(g.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal) { [what] = kg } };
 
     /// <summary>The groups after so many km. What a group lacks for them comes from the tankers, which then fill those that would get the least far.</summary>
     public static List<GroupState> Burn(IReadOnlyCollection<GroupState> groups, ClashRunner runner, double km)
@@ -106,12 +106,16 @@ internal static class GroundFuel
 
     /// <summary>The colony of its faction that an army is at or next to, or null.</summary>
     public static Entity? ColonyAt(Entity entity, DateTime at)
+        => entity.TryGetDataBlob<ArmyDB>(out var army) && !army.Aboard && GroundArmies.BodyOf(entity) is { } body ? ColonyAt(army, entity.FactionOwnerID, at, body) : null;
+
+    /// <summary>The same for an army that need not be in the game (<see cref="MarchForecast"/>).</summary>
+    internal static Entity? ColonyAt(ArmyDB army, int factionId, DateTime at, Entity body)
     {
-        if (!entity.TryGetDataBlob<ArmyDB>(out var army) || army.Aboard || entity.Manager.Game.GroundCombat.Rules.Battle is not { } rules || GroundArmies.BodyOf(entity) is not { } body)
+        if (army.Aboard || body.Manager.Game.GroundCombat.Rules.Battle is not { } rules)
             return null;
         double radius = GroundArmies.RadiusM(body);
         var here = army.PlaceAt(at, rules, radius);
-        return entity.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.IsValid && c.FactionOwnerID == entity.FactionOwnerID && c.Need<ColonyInfoDB>().PlanetEntity == body)
+        return body.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.IsValid && c.FactionOwnerID == factionId && c.Need<ColonyInfoDB>().PlanetEntity == body)
             .Select(c => (Colony: c, Km: GroundArmies.SiteOf(c) is { } site ? LandRoutes.DistanceKm(here, site, radius) : double.PositiveInfinity))
             .Where(c => c.Km <= rules.ColonyReachKm).OrderBy(c => c.Km).ThenBy(c => c.Colony.Id).Select(c => c.Colony).FirstOrDefault();
     }
@@ -120,7 +124,8 @@ internal static class GroundFuel
     /// Fills what an army lacks from the stock of a colony: fuel with its hydrocarbons, the tanks of its vehicles first and then the tankers, and supply points with the goods that
     /// ammunition is made of. As much as there is of each.
     /// </summary>
-    public static void Restock(ArmyDB army, Entity colony)
+    /// <param name="drawn">For a look ahead: the colony keeps its stock, and what would be taken of it is added up here, by colony and good.</param>
+    public static void Restock(ArmyDB army, Entity colony, Dictionary<(int Colony, string Good), double>? drawn = null)
     {
         var game = colony.Manager.Game;
         var runner = game.GroundCombat.Runner;
@@ -130,16 +135,32 @@ internal static class GroundFuel
             double wanted = lacks.Sum();
             if (wanted <= 0)
                 return;
-            double share = game.Settings.FreeArmies ? 1 : goodsPerKg.Where(g => g.Value > 0).Select(g => ArmyRaising.StockKg(colony, g.Key) / (wanted * g.Value)).Append(1).Min();
+            double Stock(string good) => Math.Max(0, ArmyRaising.StockKg(colony, good) - (drawn?.GetValueOrDefault((colony.Id, good)) ?? 0));
+            double share = game.Settings.FreeArmies ? 1 : goodsPerKg.Where(g => g.Value > 0).Select(g => Stock(g.Key) / (wanted * g.Value)).Append(1).Min();
             if (!game.Settings.FreeArmies)
                 foreach (var (good, perKg) in goodsPerKg)
-                    GroundArmyUpkeep.DrawByGoodId(colony, good, share * wanted * perKg);
+                    if (drawn != null)
+                        drawn[(colony.Id, good)] = drawn.GetValueOrDefault((colony.Id, good)) + share * wanted * perKg;
+                    else
+                        GroundArmyUpkeep.DrawByGoodId(colony, good, share * wanted * perKg);
             army.Groups = army.Groups.Select((g, i) => (int)(share * lacks[i]) is > 0 and var given ? With(g, what, Has(g, what) + given) : g).ToList();
         }
         var fuel = new Dictionary<string, double> { [GroundArmyUpkeep.CampaignFuelId] = 1 };
         Fill(ClashRunner.Fuel, p => p.FuelKg, fuel);
         Fill(ClashRunner.CargoFuel, p => p.CargoFuelKg, fuel);
         Fill(ClashRunner.Supplies, p => p.SuppliesKg, game.GroundCombat.Rules.Raising?.GoodsPerKg.GetValueOrDefault(GroundComponentKind.Ammunition) ?? new());
+    }
+
+    /// <summary>What a day brings an army on the map besides its food: it pays for its march, is filled up at a colony, and goes on at the pace that it can keep now. Returns the colony that it is at, or null.</summary>
+    internal static Entity? Tend(ArmyDB army, int factionId, DateTime at, Entity body, Dictionary<(int Colony, string Good), double>? drawn = null)
+    {
+        Settle(army, at, body);
+        var colony = ColonyAt(army, factionId, at, body);
+        // While it musters it gets its kit as it was paid for.
+        if (colony != null && army.ReadyAt == null)
+            Restock(army, colony, drawn);
+        ChangePace(army, at, body);
+        return colony;
     }
 
     /// <summary>One day of an army on the map: it pays for its march, is filled up at a colony, and eats for the time since it last did.</summary>
@@ -153,16 +174,9 @@ internal static class GroundFuel
         if (army.BattleId >= 0 || army.AssaultId >= 0 || army.Groups.Count == 0 || GroundArmies.BodyOf(entity) is not { } body)
             return;
         var game = entity.Manager.Game;
-        Settle(army, at, body);
-        var colony = ColonyAt(entity, at);
-        // While it musters it gets its kit as it was paid for.
-        if (colony != null && army.ReadyAt == null)
-            Restock(army, colony);
+        var colony = Tend(army, entity.FactionOwnerID, at, body);
         if (army.Marching && !army.Aboard)
-        {
-            ChangePace(army, at, body);
             GroundArmies.Plan(entity, at);
-        }
         army.Groups = GroundRations.Feed(army, colony != null, days, game);
     }
 }

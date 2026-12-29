@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### An army's card says before the march whether it gets there (built, not played)
+
+2026-12-29, branch `feat/march-preview` (AT-167). Under *March* in the Overview stand the time and the way to the place that is picked, and whether fuel, food and water last: [the forecast](design/ground-combat-battle.md#the-forecast-of-a-march). No game rule has changed. Checked by `MarchForecastTests` and `SeaTransportTests.AForecast_...`, which give the order afterwards and compare. Defaults chosen:
+
+1. Green when it arrives with fuel and food, yellow when either runs out, red when it cannot go. *March* is off only when the order would be refused, and the second line then has the reason of the order. That includes a crossing for which no flotilla is there, free or large enough.
+2. The time counts from now: with the rest of the muster, and for a crossing with the wait for the flotilla and going aboard and ashore. Under two days it is in hours.
+3. Food runs out when the carried rations are gone too, as nobody is worse off before. The tooltip has both times.
+4. An army that walks anyway loses no time without fuel, and is told so. It is still yellow.
+5. A tank squad gets some km further than its tanks say: the daily refill reaches 25 km from the colony. The tooltip says so.
+6. Enemies on the way are not counted, and the tooltip says that and nothing more.
+7. It is worked out beside the frames, one at a time, and again after an order and every 5 s while the clock runs (30 s while it stands). A way over the sea takes 0.5 to 1 s, so it is looked for less often.
+
+Left out: the Map tab has no way to order a march, so there is nothing there to put it under. Nor does the list *Then marches to* of a new army have one.
+
 ### Vehicles go faster when they are not advancing on the enemy, and power for their weight counts there and on the map (built, not played)
 
 2026-12-29, branch `feat/vehicle-speeds`. An advance keeps its pace (1.6 m/s): [in a fight](design/ground-combat-clash.md#faster-away-from-the-enemy), [on the map](design/ground-combat-battle.md#armies). The figures are in `groundCombat.json`, `Clash.Haste` and `Battle.MarchPower`. Checked by `GroundHasteTests`, `TransportTests` and `ArmyTests.GroupsAndFormationsShowTheMapTravelSpeed...`. Defaults chosen:

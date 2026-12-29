@@ -79,6 +79,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public GroundForcesView GetGroundForces()
         => Inner.GetGroundForces();
 
+    public GroundMarchForecast PreviewMarch(int armyId, int colonyId)
+        => Inner.PreviewMarch(armyId, colonyId);
+
     public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
         => Inner.PreviewGroundDesign(design);
 

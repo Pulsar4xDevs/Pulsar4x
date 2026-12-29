@@ -67,6 +67,12 @@ Defaults of slice 2 of terrain and mobility:
 - **Food and water.** 10.5 kg for each person and day. Within reach of a colony that comes from its stock; elsewhere from the supply points, twice as much for those who walk. With none left they have rations for `RationDays` (3), and then
   morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (25). It comes back twice as fast.
 
+### The forecast of a march
+
+`IGameServer.PreviewMarch` says what an order to march would come to (`MarchForecast`, shown by `MarchForecasts` in the client). A copy of the `ArmyDB` goes all the way by the same steps as the real one: `GroundFuel.Tend` on each day,
+`RunsDry` and `ChangePace` between them, `GroundRations.Feed`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
+(`drawn` of `GroundFuel.Restock`), so nothing in the game changes. A change of the steps in `GroundArmies.Plan`, `GroundFuel.Day` or `SeaTransports.GoesOn` belongs there as well. It does not look at hostile armies.
+
 ### Arrivals and meetings
 
 Arrivals and contacts are worked out to the second and booked as interrupts, not polled. `NextEvent` holds the booked time, so an interrupt
