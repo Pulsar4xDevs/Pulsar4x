@@ -388,7 +388,7 @@ public class BatteryTests
     [Test]
     public void SaveRoundTrip_KeepsTheCharge_AndRefreshesDemandAndRatesOnLoad()
     {
-        _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 200000)));   // a 200 t pack: a 100 t pack was already drained to a rounding remainder in one day, and the second factory and level-2 offices (30 Dec 2026) finish it off
+        _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
         // Fuel plants no longer charge the batteries (28 Dec 2026), so start the pack full; one day draws it
         // only part way down.
         ColonyPowerProcessor.FillBatteries(_earth);
