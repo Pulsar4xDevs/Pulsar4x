@@ -31,7 +31,7 @@ public partial class ArmyTests
         ("attack-rotorcraft", "rocket-load-70mm", "FillPercent", 50, 200, true), ("light-scout-tank", "scout-optics", "AperturePercent", 50, 200, true), ("light-scout-tank", "scout-optics", "Thermal", 0, 1, false), ("anti-air-vehicle", "air-search-radar", "AperturePercent", 50, 200, true),
         ("recon-jet", "recon-camera-suite", "AperturePercent", 50, 200, true), ("tank", "smoke-dischargers", "Salvos", 1, 4, false), ("recovery-truck", "recovery-rig", "SizePercent", 50, 200, true),
         ("rifle-soldier", "rifle-magazines", "FillPercent", 50, 200, false),
-        ("tank", "tank-engine", "PowerKw", 100, 1200, true), ("tank", "tank-engine", "FuelKg", 100, 1500, true), ("troop-carrier", "carrier-engine", "PowerKw", 60, 800, true), ("supply-truck", "truck-engine", "PowerKw", 40, 500, true),
+        ("tank", "tank-engine", "PowerKw", 100, 1200, true), ("tank", "large-fuel-tank", "FuelKg", 100, 1500, true), ("fuel-truck", "tanker-tank", "FuelKg", 500, 2000, true), ("troop-carrier", "carrier-engine", "PowerKw", 60, 800, true), ("supply-truck", "truck-engine", "PowerKw", 40, 500, true),
         ("fighter-jet", "jet-engine", "ThrustKn", 20, 120, true), ("fighter-jet", "jet-engine", "BypassPercent", 0, 100, true), ("attack-rotorcraft", "turboshaft-engine", "ShaftKw", 600, 5000, true),
         ("lift-gunship", "rocket-turbopump", "ThrustKn", 60, 400, true), ("fighter-jet", "jet-exhaust", "WidthPercent", 70, 140, false), ("fighter-jet", "jet-exhaust", "Afterburner", 0, 1, false),
     };

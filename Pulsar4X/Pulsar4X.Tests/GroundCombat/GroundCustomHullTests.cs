@@ -181,9 +181,11 @@ public class GroundCustomHullTests
         var spec = new GroundCustomHullSpec();
         var before = Draft(spec, PartsOf("tank"));
         var at = Centre(before, "tank-engine");
+        // The fuel tank behind the engine makes room for it, and the tracks go outside of that.
+        static bool Rests(GroundPartPlace p) => p.Component is not ("tank-engine" or "large-fuel-tank" or "tank-track");
         var after = Draft(spec with { Places = new[] { new GroundPartPlace("tank-engine", 1, at.X - 1, at.Y + 0.2, at.Z + 0.3) } }, PartsOf("tank"));
         Assert.That(Centre(after, "tank-engine"), Is.EqualTo(new Vec3d(Math.Round(at.X - 1, 3), Math.Round(at.Y + 0.2, 3), Math.Round(at.Z + 0.3, 3))));
-        Assert.That(after.CustomHull!.Spec.Places.Where(p => p.Component != "tank-engine"), Is.EqualTo(before.CustomHull!.Spec.Places.Where(p => p.Component != "tank-engine")));
+        Assert.That(after.CustomHull!.Spec.Places.Where(Rests), Is.EqualTo(before.CustomHull!.Spec.Places.Where(Rests)));
         IsWhole(after, "moved");
         Assert.That(Problem(after), Is.Null);
         Assert.That(after.CustomHull.Hull.MassKg, Is.GreaterThan(before.CustomHull.Hull.MassKg), "a longer hull");
@@ -269,9 +271,10 @@ public class GroundCustomHullTests
         string? Of(params string[] parts) => Problem(Draft(new GroundCustomHullSpec(), parts));
         Assert.That(Of("tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.EqualTo("It needs a crew."));
         Assert.That(Of("crewman", "tank-engine", "tank-gun-75mm"), Is.EqualTo("It has an engine and no tracks, wheels or legs."));
-        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
+        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.EqualTo("The Tank engine has no fuel. Add a Fuel tank."));
+        Assert.That(Of("crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track"), Does.StartWith("It needs a gun, supplies"));
         Assert.That(Of("crewman", "tank-engine", "tank-track", "aircraft-wing"), Does.Contain("not for both"));
-        Assert.That(Of("crewman", "tank-engine", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");
+        Assert.That(Of("crewman", "tank-engine", "large-fuel-tank", "tank-track", "tank-track", "tank-gun-75mm"), Is.Null, "the shells come with the gun");
         var empty = new GroundDesignSpec("Test", "", Array.Empty<string>(), 1) { CustomHull = new() };
         Assert.That(GroundDesigner.Problem(GroundDesigner.Draft(empty, _data, "test", 1), 1, _data, empty), Does.StartWith("Pick its components"));
     }

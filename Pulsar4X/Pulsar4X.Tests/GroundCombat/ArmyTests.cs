@@ -69,7 +69,11 @@ public partial class ArmyTests
         if (retired)
             RetiredRoster.AddTo(store);
         if (marchKmPerDay is { } march)
-            store.GroundCombatRules[CoreIds.GroundCombatRules].Battle!.MarchKmPerDay = march;
+        {
+            // Such a march is of no real length: it takes no fuel and makes nobody hungry.
+            var battle = store.GroundCombatRules[CoreIds.GroundCombatRules].Battle!;
+            (battle.MarchKmPerDay, battle.MarchFuelShare, battle.HungerMoralePerDay) = (march, 0, 0);
+        }
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         var (game, red) = (created.game, created.faction);
         var home = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == red.Id);
@@ -397,8 +401,8 @@ public partial class ArmyTests
         var world = new World(_start);
         var red = world.Raise("Red home", "Red army", ArmyPosture.Attack);
         GroundArmies.March(red, BlueSite);
-        // One tank squad more than Red, so that it is Blue who wins, and not nobody.
-        GroundArmies.March(GroundArmies.Raise(world.Colony("Blue home"), "Blue army", new Dictionary<string, int>(TestForce) { ["tank-squad"] = 4 }, ArmyPosture.Attack), RedSite);
+        // Three tank squads more than Red, so that it is Blue who wins.
+        GroundArmies.March(GroundArmies.Raise(world.Colony("Blue home"), "Blue army", new Dictionary<string, int>(TestForce) { ["tank-squad"] = 6 }, ArmyPosture.Attack), RedSite);
         // 200 km behind the battle, where it arrives on the third day.
         Assert.That(GroundArmies.March(world.Raise("Blue north", "Blue raiders", ArmyPosture.Defend), new RoutePoint(2, 19)), Is.True);
         world.Run(TimeSpan.FromDays(3));

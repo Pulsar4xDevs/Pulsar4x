@@ -194,7 +194,7 @@ public class GroundMoversTests
         Assert.That(With("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60)), Does.StartWith("Its engine is too weak for its legs").And.Contain("and it has 60 kW"));
         Assert.That(With("tank", new[] { "tank-track" }, new[] { "walker-legs" }, ("walker-legs", "LegPairs", 1)), Does.StartWith("Its legs carry"));
         foreach (string engine in new[] { "combustion-engine", "electric-drive", "gas-turbine" })
-            Assert.That(With("troop-carrier", new[] { "light-track", "carrier-engine" }, new[] { "walker-legs", engine }, (engine, "PowerKw", 600)), Is.Null, engine);
+            Assert.That(With("troop-carrier", new[] { "light-track", "carrier-engine" }, engine == "electric-drive" ? new[] { "walker-legs", engine, "power-supply" } : new[] { "walker-legs", engine }, (engine, "PowerKw", 600)), Is.Null, engine);
         // The power that it asks for is enough.
         string said = With("troop-carrier", new[] { "light-track" }, new[] { "walker-legs" }, ("carrier-engine", "PowerKw", 60))!;
         double asked = double.Parse(said.Split("they need ")[1].Split(' ')[0]);

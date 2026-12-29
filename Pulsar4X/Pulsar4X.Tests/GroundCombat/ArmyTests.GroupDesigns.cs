@@ -249,7 +249,8 @@ public partial class ArmyTests
 
         // Why it walks, in words, and how far it gets on its fuel.
         string Travel(params (string Id, int Count)[] units) => GroundFormationBuilder.MapTravel(forces, new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
-        string Range(params (string Id, int Count)[] units) => GroundFormationBuilder.Range(forces, units.Select(u => u.Id), new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
+        (IReadOnlyDictionary<string, int>, long) Many(params (string Id, int Count)[] units) => (units.ToDictionary(u => u.Id, u => u.Count), 1);
+        string Range(params (string Id, int Count)[] units) => GroundFormationBuilder.Range(forces, new[] { Many(units) }, new[] { GroundMarch.Of(forces, units.ToDictionary(u => u.Id, u => u.Count), 1) });
         double walk = rules.MarchKmPerDay, ride = rules.MountedMarchKmPerDay;
         Assert.That(Travel(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo($"Map travel: {ride:0} km a day, as everybody rides or drives."));
         Assert.That(Travel(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Map travel: {walk:0} km a day: its 12 soldiers need 12 seats and its vehicles have 10."));
@@ -257,13 +258,16 @@ public partial class ArmyTests
         Assert.That(Travel(("rifle-soldier", 2), ("troop-truck", 1), ("anti-tank-gun", 2)), Is.EqualTo($"Map travel: {walk:0} km a day: there are guns with no vehicle with an engine to tow them."));
         Assert.That(Range(("rifle-soldier", 8), ("troop-truck", 1)), Is.EqualTo("Range: 300 km, about 0.5 days of fuel."));
         Assert.That(Range(("rifle-soldier", 12), ("troop-truck", 1)), Is.EqualTo($"Range: 300 km, about {300 / walk:0.#} {(walk == 300 ? "day" : "days")} of fuel."), "the days are those at its own pace");
-        Assert.That(Range(("tank", 1), ("troop-truck", 1)), Is.EqualTo("Range: 167 km, about 0.3 days of fuel."), "the tank runs out first");
+        Assert.That(Range(("tank", 1), ("troop-truck", 1)), Is.EqualTo("Range: 186 km, about 0.3 days of fuel."), "they share their fuel");
+        Assert.That(GroundMarch.RangeKm(forces, new[] { Many(("tank", 1)), Many(("troop-truck", 1)) }), Is.EqualTo(500 / 3.0).Within(1e-9), "in two groups the tank runs out first");
+        Assert.That(GroundMarch.RangeKm(forces, new[] { Many(("tank", 1)), Many(("troop-truck", 1)), Many(("fuel-truck", 1)) }), Is.EqualTo((500 + 150 + 150 + 2000) / 4.0).Within(1e-9), "the tanker fills all up");
+        Assert.That(Range(("tank", 3), ("fuel-truck", 1)), Is.EqualTo("Range: 384 km, about 0.6 days of fuel, with 2,000 kg that its tankers bring."));
         Assert.That(Range(("rifle-soldier", 8)), Is.Empty, "nobody on foot needs fuel");
         Assert.That(Range(("anti-tank-gun", 1)), Is.Empty);
         // A micro-reactor burns none, and what drives beside it still does.
         var reactor = forces with { Designs = forces.Designs.Select(d => d.Id == "tank" ? d with { FuelKg = 0, FuelKgPerKm = 0 } : d).ToList() };
-        Assert.That(GroundFormationBuilder.Range(reactor, new[] { "tank" }, Array.Empty<GroundMarchGroup>()), Is.EqualTo("Range: unlimited, as its vehicles need no fuel."));
-        Assert.That(GroundMarch.RangeKm(reactor, new[] { "tank", "troop-truck" }), Is.EqualTo(300).Within(1e-9));
+        Assert.That(GroundFormationBuilder.Range(reactor, new[] { Many(("tank", 1)) }, Array.Empty<GroundMarchGroup>()), Is.EqualTo("Range: unlimited, as its vehicles need no fuel."));
+        Assert.That(GroundMarch.RangeKm(reactor, new[] { Many(("tank", 1)), Many(("troop-truck", 1)) }), Is.EqualTo(300).Within(1e-9));
 
         // Nothing in it: no speed, and no error.
         Assert.That(GroundMarch.Of(forces, new Dictionary<string, long>()), Is.Empty);
