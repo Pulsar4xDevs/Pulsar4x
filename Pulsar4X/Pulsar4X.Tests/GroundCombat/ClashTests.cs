@@ -126,7 +126,7 @@ public class ClashTests
     }
 
     [Test]
-    public void C5_AClashOf120Groups_TakesLessThan150Milliseconds()
+    public void C5_AClashOf120Groups_TakesLessThan120Milliseconds()
     {
         var field = new ClashTestField();
         var one = field.Meeting(1);
@@ -148,7 +148,7 @@ public class ClashTests
         }).OrderBy(t => t).ToList();
         var report = field.Runner.Run(setup);
         TestContext.Out.WriteLine(FormattableString.Invariant($"120 groups: median {times[10]:0.0} ms, least {times[0]:0.0}, most {times[^1]:0.0}; {report.Events.Count} events, {report.Events.OfType<GroupFired>().Count()} of them fire"));
-        Assert.That(times[10], Is.LessThan(150));
+        Assert.That(times[10], Is.LessThan(120));
     }
 
     static void AssertSame(ClashReport a, ClashReport b, string why)

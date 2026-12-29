@@ -567,7 +567,7 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 42 ms just before the steps, 76 ms with them, 67 to 82 ms with dashes too, 189 ms with the contact drill (it fights in 79 % of the beats instead of 50 %) |
+| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms, and 120 ms since the pass over its [speed](#what-a-clash-costs) | 29 ms; 42 ms just before the steps, 76 ms with them, 67 to 82 ms with dashes too, 189 ms with the contact drill (it fights in 79 % of the beats instead of 50 %), 69 ms since the pass |
 
 [Steps of a beat](#steps-of-a-beat), after them [dashes](#dashes), and then the [contact drill](#contact-drill) moved the results on 29 December 2026. 200 seeds, and 100 even battles:
 
@@ -601,6 +601,28 @@ These are first values, set by trying them out. What was learnt on the way:
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
   digging in then helps little. The test uses lines within each other's arc, and no trucks.
+
+## What a clash costs
+
+Median times in Release with DamageSim3D's tables, 29 December 2026 (`ClashMeasurements.Timings`):
+
+| Fight | Before the contact drill | With it | After the pass over its speed |
+|---|---|---|---|
+| 24 groups, frontal | 16.4 ms | 15.5 ms | 7.8 ms |
+| 24 groups, pin and flank | 17.0 ms | 18.3 ms | 8.4 ms |
+| 24 groups, meeting | 11.4 ms | 12.2 ms | 6.2 ms |
+| 120 groups, meeting | 67 ms | 189 ms | 69 ms |
+
+None of it is an approximation: the reports of 360 mixed clashes, with artillery, aircraft, smoke, transports and armies that leave, were the same to the last digit before and after, with the drill, without it and in whole beats. What to keep to:
+
+- **A line of sight is worked out when somebody asks** (`ClashState.Shown`), by where both stood when all last looked round. Never read `_shown` itself.
+- **Spotting stops when nothing more can change.** One that is spotted stays so as long as one enemy sees it, and the last who did is asked first. For one that is not, only enemies count who could find it with this roll.
+- **Sight comes last** among conditions, after sides, distances and arcs. `_bySide` has the groups of a side.
+- **Smoke** thins only in the cells that have some (`_smokeIn`), so add to it by `AddSmoke`.
+- **What a group can carry** is kept until its members change (`Room`), which `CountMembers` has to be told.
+
+In a clash of 120 groups firing takes most now (some 15 ms), then spotting (13) and deciding (10). A report is as long as before, 0.5 MB of plain text for 24 groups and 3 MB for 120, and is saved zipped. Rounding the
+numbers in its events would make it shorter, but fuel is worked out from them after a clash, so a battle could go on differently once it was saved and loaded.
 
 ## Known limits
 

@@ -18,6 +18,11 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### A clash takes half the time or less, with the same results
+
+2026-12-29, branch `feat/contact-drill`. 24 groups take 6 to 8 ms instead of 12 to 18, and 120 groups 69 ms instead of 189: lines of sight only when asked for, spotting that stops when it is settled, smoke by the cells that have some, and
+loops over one side only. No approximations; how that was checked, and what to keep to, is under [What a clash costs](design/ground-combat-clash.md#what-a-clash-costs). The limit of `ClashTests.C5` is 120 ms instead of 150.
+
 ### Groups on contact win the firefight, then assault or break off, and reorganise (built, not played)
 
 2026-12-29, branch `feat/contact-drill`. [The rules](design/ground-combat-clash.md#contact-drill) are in `Clash.Drill` of `groundCombat.json`. Checked by `ClashDrillTests`. Defaults chosen:
@@ -37,7 +42,7 @@ Groups neither all run nor all freeze; the phases are in a table there. Even bat
 reverse gives the same report); most likely from the ground of the test field, which is not the same on both sides. Not looked into.
 
 Median times before and after: 16.4 and 15.5 ms (24 groups, frontal), 17.0 and 18.3 (pin and flank), 11.4 and 12.2 (meeting), and 67 and 189 ms for 120 groups, which now fight in 79 % of the beats instead of 50 % and fire
-more than twice as much. That is over the 150 ms of `ClashTests.C5` until the next change.
+more than twice as much. The next change (above) brought that back to 69 ms.
 
 ### Groups on land move in dashes while the rest of them cover (built, not played)
 
@@ -559,6 +564,11 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 
+### BattleTerrainTests.InAClash_ATruckOnTheRoad fails
+
+Seen 29 December 2026, job contact-drill. On a road the truck goes 1.5 times as far in its first three moves as beside it, where the test wants `RoadSpeed`, 1.3. It is the same with `Clash.Drill` null, so it is older. Perhaps it leaves the map in the
+third move since vehicles withdraw faster; not looked into.
+
 ### RetreatTests and D2 fail on the fixed test field
 
 Seen 28 December 2026, job proc-battle-maps. `RetreatTests.EachArmyOfABattle_GoesBackOverTheEdgeItCameBy`: in seed 4, clash 3, supply columns go 56 to 406 m straight along the edge of the map, 4 and 26 m of it away from home. `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 32 % where 28 % is the most. Both use the field of `ClashTestField`, which is the old one and has no water and no roads, so the new ground should have no part in it. Not run on the commit before.
@@ -577,7 +587,7 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 
 ### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
 
-2026-12-29: the limit is 150 ms since battles are fought in steps, and it takes 76 ms in Release. In Debug it was not measured again.
+2026-12-29: the limit is 120 ms, and it takes 69 ms in Release. In Debug it was not measured again.
 
 2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.
 
