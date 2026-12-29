@@ -25,6 +25,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly string[] _views = { "Overview", "Map", "Raise", "Formations", "Air" };
     static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Globe, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Rocket };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
+    /// <summary>The orders on an army's card: the postures, and one that is none.</summary>
+    static readonly string[] _orders = _postures.Append("Reinforce").ToArray();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have, and what waits for research, is left out.</summary>
     static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["supply-column"] = 1 };
@@ -39,12 +41,17 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     View _view;
     string _notice = "", _name = "";
     int _home = -1, _goal = -1, _posture;
+    /// <summary>The army that the groups of the form are for, or -1 for a new one.</summary>
+    int _forArmy = -1;
     /// <summary>An army was raised by the form's last order. Set on whichever thread the order ends.</summary>
     volatile bool _raised;
     /// <summary>By battle, what the missiles of a fleet that is to support it are aimed at.</summary>
     readonly Dictionary<int, AttackProfile> _aims = new();
     /// <summary>The fleet picked for each battle, and the place picked for each army.</summary>
     readonly Dictionary<int, int> _fleets = new(), _goals = new(), _targets = new();
+    /// <summary>The armies whose cards show whom they could reinforce, and by army the one picked for that.</summary>
+    readonly HashSet<int> _reinforcing = new();
+    readonly Dictionary<int, int> _others = new();
     /// <summary>By ship, the place picked for its troops to go down to, and the latitude and longitude typed in for any other. By army, the ship picked for it.</summary>
     readonly Dictionary<int, int> _landings = new(), _carriers = new(), _flotillas = new();
     readonly Dictionary<int, Vector2> _typed = new();
@@ -507,10 +514,22 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         }
         Kit.Tip("Where it is on its planet, and where it goes.");
 
-        int posture = (int)army.Posture;
-        if (Kit.Segmented("posture" + army.Id, ref posture, _postures))
-            Order(client, new SetArmyPostureCommand(army.Id, (GroundPosture)posture));
-        Kit.Tip(PostureTip);
+        bool fights = army.BattleId >= 0 || army.AssaultId >= 0;
+        bool reinforces = !fights && (army.ReinforcesId >= 0 || _reinforcing.Contains(army.Id));
+        int order = reinforces ? _postures.Length : (int)army.Posture;
+        if (Kit.Segmented("posture" + army.Id, ref order, fights ? _postures : _orders))
+        {
+            if (order == _postures.Length)
+                _reinforcing.Add(army.Id);
+            else
+            {
+                _reinforcing.Remove(army.Id);
+                Order(client, new SetArmyPostureCommand(army.Id, (GroundPosture)order));
+            }
+        }
+        Kit.Tip(PostureTip + "\nReinforce: marches to another army of yours on this planet and joins it.");
+        if (reinforces)
+            Reinforce(client, army);
         // The place picked for it, or -1 for one that cannot be sent anywhere now.
         int goal = -1;
         GroundMarchForecast? march = null;
@@ -526,7 +545,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             if (Kit.Button("Watch the assault", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
                 GroundSiegeWindow.GetInstance().Open(army.AssaultId);
         }
-        else if (forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList() is { Count: > 0 } places)
+        else if (!reinforces && forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList() is { Count: > 0 } places)
         {
             Kit.SameLineIfFits(290, 12);
             goal = Pick("##goal", places, _goals.GetValueOrDefault(army.Id, -1), 180);
@@ -589,6 +608,28 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         ImGui.PopID();
     }
 
+    /// <summary>The army that this one is to join.</summary>
+    void Reinforce(IGameClient client, GroundArmyView army)
+    {
+        if (army.Others.Count == 0)
+        {
+            Kit.Wrapped($"You have no other army on {army.BodyName}.", Kit.Faint, Kit.SmallPx);
+            return;
+        }
+        int other = Pick("##reinforce", army.Others.OrderBy(o => o.Refusal.Length > 0).Select(o => (o.ArmyId, o.Name)).ToList(), _others.GetValueOrDefault(army.Id, army.ReinforcesId), 240);
+        _others[army.Id] = other;
+        string refusal = army.Others.First(o => o.ArmyId == other).Refusal;
+        ImGui.SameLine();
+        if (Kit.Button("March and join", Kit.Tone.Primary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: refusal.Length == 0 && army.ReinforcesId != other))
+        {
+            _reinforcing.Remove(army.Id);
+            Order(client, new ReinforceArmyCommand(army.Id, other));
+        }
+        Kit.Tip("It goes there by land, and after the other army when that moves. There its groups join that army, which keeps its name and orders, and this army is gone. Pick another order to call it off: then it stops where it is.");
+        if (refusal.Length > 0)
+            Kit.Wrapped(refusal, Kit.Faint, Kit.SmallPx);
+    }
+
     /// <summary>What an army needs aboard a flotilla, as the end of a sentence.</summary>
     static string SeaNeeds(GroundArmyView army)
         => $": it needs {army.SeaSeats} seats" + (army.SeaDeckKg > 0 ? $" and {Weight(army.SeaDeckKg)} of vehicle deck" : "");
@@ -616,13 +657,19 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
         Kit.Eyebrow("The army");
         Kit.BeginCard("raise-who", padding: 12);
-        ImGui.SetNextItemWidth(240);
-        ImGui.InputText("Name", ref _name, 60);
         _home = Pick("Raised at", homes.Select(s => (s.ColonyId, $"{s.Name} on {s.BodyName}")).ToList(), _home, 240);
         var home = homes.First(s => s.ColonyId == _home);
-        _goal = Pick("Then marches to", forces.Sites.Where(s => s.BodyId == home.BodyId && s.ColonyId != _home).Select(s => (s.ColonyId, SiteName(s))).Prepend((-1, "nowhere, it stays")).ToList(), _goal, 240);
-        Kit.Segmented("raise-posture", ref _posture, _postures);
-        Kit.Tip(PostureTip);
+        _forArmy = Pick("Groups for", forces.Armies.Where(a => a.Yours && a.TakesGroupsAtId == _home).Select(a => (a.Id, a.Name)).Prepend((-1, "a new army")).ToList(), _forArmy, 240);
+        Kit.Tip("A new army, or one of yours that stands at this colony. The groups cost the same and take as long to muster. When they are ready they join it, and follow it when it has left.");
+        var forArmy = forces.Armies.FirstOrDefault(a => a.Id == _forArmy);
+        if (forArmy == null)
+        {
+            ImGui.SetNextItemWidth(240);
+            ImGui.InputText("Name", ref _name, 60);
+            _goal = Pick("Then marches to", forces.Sites.Where(s => s.BodyId == home.BodyId && s.ColonyId != _home).Select(s => (s.ColonyId, SiteName(s))).Prepend((-1, "nowhere, it stays")).ToList(), _goal, 240);
+            Kit.Segmented("raise-posture", ref _posture, _postures);
+            Kit.Tip(PostureTip);
+        }
         Kit.EndCard();
 
         int most = forces.Raising.MostGroupsInArmy;
@@ -645,12 +692,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         var counts = forces.GroupDesigns.ToDictionary(d => d.Id, d => _groups.GetValueOrDefault(d.Id) + forces.Formations.Sum(f => _formations.GetValueOrDefault(f.Id) * f.AllGroups.GetValueOrDefault(d.Id)));
         var chosen = forces.GroupDesigns.Where(d => counts[d.Id] > 0).ToList();
         long people = chosen.Sum(d => counts[d.Id] * d.People), size = chosen.Sum(d => counts[d.Id]);
-        Kit.Small($"{size:N0} of at most {most} groups", size > most ? Kit.Danger : Kit.Muted);
+        int has = forArmy?.Groups.Sum(g => g.Count) ?? 0;
+        Kit.Small(forArmy == null ? $"{size:N0} of at most {most} groups" : $"{size:N0} new groups and the {has} of {forArmy.Name}, of at most {most}", has + size > most ? Kit.Danger : Kit.Muted);
         if (GroundFormationBuilder.Carries(forces, chosen.Select(d => (d, (long)counts[d.Id]))) is { Length: > 0 } carries)
             Kit.Wrapped(carries, Kit.Text, Kit.SmallPx);
         bool enough = true;
         if (forces.Raising.Free)
-            Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in it.", Kit.Success, Kit.SmallPx);
+            Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in {(forArmy == null ? "it" : "the new groups")}.", Kit.Success, Kit.SmallPx);
         else
         {
             string trainedTip = home.HasTrainingBase
@@ -662,12 +710,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
                     enough &= Price(name, kg, home.StockKg.GetValueOrDefault(good), Weight, $"From the stock of {home.Name}.");
             Kit.Small($"Ready after {forces.Raising.Days(chosen.Sum(d => counts[d.Id] * d.KitKg)):0.0} days");
         }
-        if (Kit.Button("Raise the army", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: enough && size > 0 && size <= most))
+        if (Kit.Button(forArmy == null ? "Raise the army" : $"Add to {forArmy.Name}", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: enough && size > 0 && has + size <= most))
             Watch(RaiseAndSend(client, new RaiseArmyCommand(_home, _name, chosen.Where(d => _groups.GetValueOrDefault(d.Id) > 0).ToDictionary(d => d.Id, d => _groups[d.Id]), (GroundPosture)_posture)
             {
                 Formations = forces.Formations.Where(f => _formations.GetValueOrDefault(f.Id) > 0).ToDictionary(f => f.Id, f => _formations[f.Id]),
-            }, _goal));
-        Kit.Tip(size == 0 ? "It needs at least one group." : size > most ? $"An army has at most {most} groups." : enough ? "" : $"{home.Name} does not have enough of what is red.");
+                ForArmyId = _forArmy,
+            }, forArmy == null ? _goal : -1));
+        Kit.Tip(size == 0 ? "It needs at least one group." : has + size > most ? $"An army has at most {most} groups." : enough ? "" : $"{home.Name} does not have enough of what is red.");
         Kit.EndCard();
     }
 

@@ -150,6 +150,12 @@ public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Co
 {
     /// <summary>And how many of each formation, by its id (<see cref="GroundFormationView.Id"/>), with all that is in it.</summary>
     public System.Collections.Generic.IReadOnlyDictionary<string, int> Formations { get; init; } = new System.Collections.Generic.Dictionary<string, int>();
+
+    /// <summary>
+    /// An army of the faction that stands at the colony and gets the groups (<see cref="GroundArmyView.TakesGroupsAtId"/>), or -1 for a new army. They cost the same and muster as long, and join it when they are
+    /// ready; name and posture do not count then.
+    /// </summary>
+    public int ForArmyId { get; init; } = -1;
 }
 
 /// <summary>
@@ -219,6 +225,12 @@ public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCo
 
 /// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
 public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// "Reinforce": an army marches over land to another one of its faction on the same body and becomes part of it, which keeps its name and posture. It goes after that when it moves, and stops when it is
+/// gone. An order to march or a posture calls it off. Targets the army that marches.
+/// </summary>
+public sealed record ReinforceArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
 
 /// <summary>Disband an army that is not in combat, returning surviving soldiers to its home colony. Targets the army.</summary>
 public sealed record DisbandArmyCommand(int TargetEntityId) : GameCommand(TargetEntityId);

@@ -218,6 +218,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetGroundGroupObsoleteCommand)] = TranslateSetGroundObsolete,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
+                [typeof(ReinforceArmyCommand)] = TranslateReinforceArmy,
                 [typeof(DisbandArmyCommand)] = TranslateDisbandArmy,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
                 [typeof(BoardShipCommand)] = TranslateBoardShip,
@@ -4343,7 +4344,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The game data have no rules for ground battles.");
             if (!commanded.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg == null || colony.SiteLongitudeDeg == null)
                 return CommandResult.Reject("An army is raised at a colony that has a place on its body.");
-            if (string.IsNullOrWhiteSpace(raise.Name))
+            if (raise.ForArmyId < 0 && string.IsNullOrWhiteSpace(raise.Name))
                 return CommandResult.Reject("The army needs a name.");
             var data = _game.StartingGameData;
             if (raise.Groups.Values.Concat(raise.Formations.Values).Any(count => count < 0)
@@ -4372,6 +4373,14 @@ namespace Pulsar4X.Engine.Api
             int most = rules.Clash!.MostGroupsPerSide;
             if (groups.Values.Any(count => count > most) || groups.Values.Sum() > most)
                 return CommandResult.Reject($"An army has at most {most} groups, and this one would have {groups.Values.Sum(count => (long)count):N0}.");
+            Entity? reinforced = null;
+            if (raise.ForArmyId >= 0)
+            {
+                if (!TryResolve(raise.ForArmyId, out reinforced) || !reinforced.IsValid)
+                    return CommandResult.Reject("There is no such army of yours.");
+                if (Reinforcements.Refusal(commanded, reinforced, groups) is { } whyNot)
+                    return CommandResult.Reject(whyNot);
+            }
             TimeSpan muster = default;
             if (rules.Raising is { } raising && !_game.Settings.FreeArmies && faction != _game.GameMasterFaction)
             {
@@ -4381,7 +4390,8 @@ namespace Pulsar4X.Engine.Api
                 ArmyRaising.Pay(commanded, cost);
                 muster = cost.MusterTime(raising);
             }
-            var army = GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
+            var army = reinforced != null ? Reinforcements.Raise(commanded, reinforced, groups, muster)
+                : GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
@@ -4536,6 +4546,12 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Only an army takes this order.");
             GroundArmies.SetPosture(commanded, (ArmyPosture)((SetArmyPostureCommand)command).Posture);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateReinforceArmy(Entity faction, Entity commanded, GameCommand command)
+        {
+            string? refusal = TryResolve(((ReinforceArmyCommand)command).ArmyId, out var target) && target.IsValid ? Reinforcements.Order(commanded, target) : "There is no such army of yours.";
+            return refusal != null ? CommandResult.Reject(refusal) : CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateDisbandArmy(Entity faction, Entity commanded, GameCommand command)

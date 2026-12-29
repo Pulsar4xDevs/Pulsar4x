@@ -70,13 +70,18 @@ public static class GroundArmies
     /// <summary>A new army at any place on a body. One without a home colony of its faction there has no supplies but its own.</summary>
     internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, int homeColonyId = -1, TimeSpan muster = default)
     {
-        var game = body.Manager.Game;
         var at = body.Manager.ManagerSubpulses.NextSafeInterruptTime;
+        return Place(factionId, body, site, name, Fresh(body.Manager.Game, groups), posture, homeColonyId, at, muster > TimeSpan.Zero ? at + muster : null);
+    }
+
+    /// <summary>So many groups of each design at full strength.</summary>
+    internal static List<GroupState> Fresh(Game game, IReadOnlyDictionary<string, int> groups)
+    {
         var fresh = new List<GroupState>();
         foreach (var (group, count) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
             for (int i = 0; i < count; i++)
                 fresh.Add(GroupState.Fresh(fresh.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, game.GroundCombat.Runner));
-        return Place(factionId, body, site, name, fresh, posture, homeColonyId, at, muster > TimeSpan.Zero ? at + muster : null);
+        return fresh;
     }
 
     /// <summary>An army of groups that there are already, such as those that have just landed.</summary>
@@ -111,13 +116,19 @@ public static class GroundArmies
             return "The army is fighting inside a colony. It takes orders again when that is decided, within the hour.";
         if (army.Aboard)
             return SeaTransports.Sail(entity, to, at);
+        // Neither does it join another army then, unless this is refused.
+        int joins = army.ReinforcesId;
+        army.ReinforcesId = -1;
         if (March(entity, to, at))
         {
             // It has other orders now than to cross the sea, or to take an army across.
             SeaTransports.GivesUp(entity, at);
             return null;
         }
-        return NoWay(GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game))) ?? SeaTransports.Cross(entity, to, at);
+        var refusal = NoWay(GroundTransports.GoesOver(army.Groups, game.StartingGameData, RulesOf(game))) ?? SeaTransports.Cross(entity, to, at);
+        if (refusal != null)
+            army.ReinforcesId = joins;
+        return refusal;
     }
 
     /// <summary>Why an army that finds no way by itself cannot go; null for one that goes over land, which a flotilla may take there.</summary>
@@ -208,7 +219,7 @@ public static class GroundArmies
 
     /// <summary>
     /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
-    /// that is over.
+    /// that is over. One that was on its way to join another army stops.
     /// </summary>
     public static void SetPosture(Entity entity, ArmyPosture posture)
     {
@@ -217,7 +228,12 @@ public static class GroundArmies
         if (army.BattleId >= 0 && entity.Manager.TryGetEntityById(army.BattleId, out var battle))
             battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Posture = posture;
         else
-            Plan(entity, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
+        {
+            var at = entity.Manager.ManagerSubpulses.NextSafeInterruptTime;
+            if (army.ReinforcesId >= 0)
+                Reinforcements.Stop(entity, at);
+            Plan(entity, at);
+        }
     }
 
     /// <summary>Puts the positions of a system's armies and battles where they are at a time, as the colonies' are.</summary>
@@ -242,7 +258,7 @@ public static class GroundArmies
     /// the gap between them where each goes fastest, so none can pass a meeting by.
     /// </summary>
     /// <param name="otherKmPerDay">How fast the other one goes, at most.</param>
-    static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
+    internal static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
     {
         var rules = RulesOf(entity.Manager.Game);
         double radius = RadiusM(BodyOf(entity)), closing = army.Fastest(rules) + otherKmPerDay;
@@ -316,6 +332,8 @@ public static class GroundArmies
             next = done;
         if (GroundFuel.RunsDry(army, BodyOf(entity)) is { } dry && !(next < dry))
             next = dry;
+        if (army.ReadyAt == null && Reinforcements.ReachesAt(entity, at) is { } reaches && !(next < reaches))
+            next = reaches;
         if (next is not { } then)
             return;
         // Not in the second that is under way: the queue has passed it.
@@ -359,7 +377,7 @@ public static class GroundArmies
                 goal = null;
             }
             if (goal == null)
-                Plan(entity, at);
+                Reinforcements.GoesOn(entity, at);
             return;
         }
         // Whoever it met may have turned away since: then it goes on, with a new plan.
@@ -380,6 +398,8 @@ public static class GroundArmies
             ColonyAssaults.Begin(colony, entity, at);
             return;
         }
+        if (Reinforcements.Arrives(entity, at))
+            return;
         if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
         {
             GroundFuel.Settle(army, at, body);
@@ -394,7 +414,7 @@ public static class GroundArmies
             GroundFuel.Settle(army, at, body);
             GroundFuel.ChangePace(army, at, body);
         }
-        Plan(entity, at);
+        Reinforcements.GoesOn(entity, at);
     }
 
     // ----- battles -----
@@ -513,7 +533,8 @@ public static class GroundArmies
 
         var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, fromDeg, at,
             army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
-        army.GoesOnTo = army.Marching && carriedBy == 0 ? army.Route[^1] : null;
+        // One that is to join another army goes after that when it has won.
+        army.GoesOnTo = army.Marching && carriedBy == 0 && army.ReinforcesId < 0 ? army.Route[^1] : null;
         army.Groups = new();
         army.BattleId = battle.Id;
         army.NumberInBattle = joined.Number;
@@ -620,6 +641,7 @@ public static class GroundArmies
         {
             army.NoContactBefore = at.AddHours(RulesOf(game).HoursToBreakAway);
             army.Posture = ArmyPosture.Withdraw;
+            army.ReinforcesId = -1;
         }
         var road = army.SupplyRoute;
         army.SupplyRoute = null;
@@ -640,7 +662,7 @@ public static class GroundArmies
             if (Order(entity, end, at) == null)
                 return;
         }
-        Plan(entity, at);
+        Reinforcements.GoesOn(entity, at);
     }
 
     static void Tell(Entity battle, DateTime at, string what)

@@ -263,6 +263,7 @@ public static class SeaTransports
             GivesUp(entity, at);
         army.Crossing = new SeaCrossing(flotilla.Id, way.Approach[^1], way.Sea, way.Ashore);
         its.ServesId = entity.Id;
+        army.ReinforcesId = -1;
         GroundArmies.SetOut(army, way.Approach, at, body);
         GroundArmies.SetOut(its, way.Fetch, at, body);
         GroundArmies.Plan(flotilla, at);

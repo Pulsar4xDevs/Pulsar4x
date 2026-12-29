@@ -96,11 +96,12 @@ internal sealed partial class GroundCombatProjector
                 var goal = army.Route[^1];
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
                     .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
+                string? joins = Reinforcements.GoalOf(entity)?.GetName(factionId);
                 string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
                     : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
                     : FerryOf(entity, army, Place, rules, factionId) is { Length: > 0 } ferry ? ferry
-                    : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
-                    : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                    : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (joins != null ? $", and then joins {joins}" : army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
+                    : army.Marching ? $"marches to {(joins != null ? "join " + joins : Place(goal))}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
                 bool afloat = SeaTransports.IsFlotilla(groups, data);
                 SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
                 var other = SeaTransports.PartnerOf(entity);
@@ -124,6 +125,9 @@ internal sealed partial class GroundCombatProjector
                     NoLanding = army.Aboard && other != null ? SeaTransports.LandingRefusal(entity, system.StarSysDateTime, out _) ?? "" : "",
                     Flotillas = afloat || army.Aboard ? Array.Empty<GroundFlotillaView>() : SeaTransports.FlotillasFor(entity)
                         .Select(f => new GroundFlotillaView(f.Entity.Id, f.Entity.GetName(factionId), f.Room.Seats, f.Room.DeckKg, SeaTransports.Refusal(entity, f.Entity) ?? "")).ToList(),
+                    ReinforcesId = army.ReinforcesId, TakesGroupsAtId = Reinforcements.TakesGroupsAt(entity, system.StarSysDateTime)?.Id ?? -1,
+                    Others = mine.Where(o => o != entity && o.FactionOwnerID == entity.FactionOwnerID && BodyOf(o) == body)
+                        .Select(o => new GroundReinforceView(o.Id, o.GetName(factionId), Reinforcements.Refusal(entity, o) ?? "")).ToList(),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
             }

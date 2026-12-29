@@ -543,6 +543,12 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public bool HasArmyAboard { get; init; }
     /// <summary>The faction's flotillas on the same body, for an army that is not one itself.</summary>
     public IReadOnlyList<GroundFlotillaView> Flotillas { get; init; } = Array.Empty<GroundFlotillaView>();
+    /// <summary>The army that it is on its way to join, or will when it has mustered, or -1.</summary>
+    public int ReinforcesId { get; init; } = -1;
+    /// <summary>The other armies of its faction on the same body, which it could join.</summary>
+    public IReadOnlyList<GroundReinforceView> Others { get; init; } = Array.Empty<GroundReinforceView>();
+    /// <summary>The colony of its faction where it stands and can be given new groups (<see cref="RaiseArmyCommand.ForArmyId"/>), or -1.</summary>
+    public int TakesGroupsAtId { get; init; } = -1;
     /// <summary>The faction's ships in orbit of the body it stands on.</summary>
     public IReadOnlyList<GroundEmbarkView> Ships { get; init; } = Array.Empty<GroundEmbarkView>();
     public int FactionId { get; init; } = -1;
@@ -565,6 +571,10 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     /// <summary>What the ground makes of its pace on this march, in a sentence. Empty when it makes nothing of it, or the army stands.</summary>
     public string Going { get; init; } = "";
 }
+
+/// <summary>An army that another one could join.</summary>
+/// <param name="Refusal">Why it cannot; empty when it can. Whether a way leads there, only the order says.</param>
+public sealed record GroundReinforceView(int ArmyId, string Name, string Refusal);
 
 /// <summary>How far an army on the march is at a time, as a share of the way it had left, 0 to 1.</summary>
 public readonly record struct GroundProgress(DateTime At, double Share);

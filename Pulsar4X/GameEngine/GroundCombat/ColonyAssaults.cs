@@ -192,7 +192,7 @@ public static class ColonyAssaults
                     continue;
                 GoesIn(side, entity.Id, entity.Need<NameDB>().DefaultName, fit);
                 stayedOutside.AddRange(StayOutside(parties.Count, its.Groups, fit, runner));
-                (its.AssaultId, its.NextEvent) = (colony.Id, null);
+                (its.AssaultId, its.NextEvent, its.ReinforcesId) = (colony.Id, null, -1);
                 // Whoever was still on the road to it is in it now.
                 its.StandAt(site, at);
             }

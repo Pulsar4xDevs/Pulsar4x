@@ -61,6 +61,9 @@ public class ArmyDB : BaseDataBlob
     /// <summary>The army that this flotilla fetches or carries, or -1: the other end of its <see cref="Crossing"/>.</summary>
     [JsonProperty] public int ServesId { get; internal set; } = -1;
 
+    /// <summary>The army that it is on its way to and becomes part of there, or will when it is ready (<see cref="Reinforcements"/>), or -1.</summary>
+    [JsonProperty] public int ReinforcesId { get; internal set; } = -1;
+
     /// <summary>It is aboard a flotilla. It is wherever that is, on the same route, and meets nobody.</summary>
     [JsonIgnore] public bool Aboard => Crossing is { Aboard: true };
 
@@ -105,7 +108,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
     };
 }
 

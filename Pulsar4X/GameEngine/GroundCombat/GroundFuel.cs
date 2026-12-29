@@ -176,7 +176,7 @@ internal static class GroundFuel
         var game = entity.Manager.Game;
         var colony = Tend(army, entity.FactionOwnerID, at, body);
         if (army.Marching && !army.Aboard)
-            GroundArmies.Plan(entity, at);
+            Reinforcements.GoesOn(entity, at);
         army.Groups = GroundRations.Feed(army, colony != null, days, game);
     }
 }

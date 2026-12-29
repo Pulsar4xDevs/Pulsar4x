@@ -82,6 +82,15 @@ Two hostile armies within 5 km begin a battle, or join the one that is there. Th
 enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
 
+### Reinforcing an army
+
+`Reinforcements`, tests in `ReinforcementTests`. An army with the order (`ReinforceArmyCommand`, saved as `ArmyDB.ReinforcesId`) marches to another one of its faction on the body. Within `ContactKm` its groups go over as they are, with
+new numbers: who is hurt, ammunition, fuel and supplies are each group's own. Both pay for their march first, and an army that is joined on the march goes on at the pace that it can keep then. It keeps its name, posture, goal and home.
+
+`GoesOn` looks where the other army is, at each event and once a day, and marches again when that is somewhere else. `ReachesAt` works out when the two meet, for `GroundArmies.Plan`. When they cannot join there, the army stops and stays one of its own.
+
+`RaiseArmyCommand.ForArmyId` raises groups for an army that stands at the colony. They cost and muster as a new army does, and are one until they are ready: then they have the order above.
+
 ### Across the sea
 
 Code: `SeaTransports` (what fits, orders, going aboard and ashore, losses) and `SeaRoutes` (the way). Tests: `SeaTransportTests`.
@@ -242,7 +251,7 @@ which is not quite the speed the round had in the clash; the window shows both. 
 burst of an artillery shell, when its battle began before shots were kept, or when the mod data have changed since. The window then says which.
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
-`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
+`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`, `ReinforceArmyCommand`,
 `SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `EmbarkArmyCommand`, `LandTroopsCommand`, `DropPodAssaultCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
 `SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
 the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
@@ -256,7 +265,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
     that has been fought opens in the playback window.
   - *Map*: a planet unfolded flat, picked from those with a colony or an army of the player's, with colonies, armies, their ways and missions (`GroundFlatMap`).
     The wheel zooms, a drag moves it, a click on an army tells more. *Show on the globe* goes to the planet on the system map; *Map* on an army's card comes here.
-  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
+  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has. The groups can also be for an army that stands there.
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
     designers do.
 - **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).

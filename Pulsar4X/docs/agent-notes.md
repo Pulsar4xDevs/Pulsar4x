@@ -18,6 +18,21 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Armies can be reinforced: one joins another, or new groups are added at a colony (built, not played)
+
+2026-12-29, branch `feat/reinforce-army`. [The rules](design/ground-combat-battle.md#reinforcing-an-army), in `Reinforcements`. Checked by `ReinforcementTests`. Defaults chosen:
+
+1. *Reinforce* is a fourth choice beside the postures on an army's card, but an order and no posture (`ArmyDB.ReinforcesId`). The army that is joined keeps its name, posture, orders and home.
+2. They join within 5 km of each other (`ContactKm`), and at once when they are that near already.
+3. When the other army moves, the way is worked out again at each event and once a day. When it is gone, the army stops where it is, within a day, and the log says so.
+4. Another posture or a march calls it off. With another posture the army stops where it is.
+5. Over land only, or over water for a flotilla. An army does not cross the sea for it by itself, and a flotilla and a land army do not join.
+6. Refused for either army while it is in a battle or assault, musters, or has to do with a crossing; for a target that is itself on its way to join another; and above 60 groups. The limit is looked at again on arrival, and then the army stays one of its own.
+7. When the other one is in a battle on arrival, the army fights in it by the usual rules. After a victory it still joins; after a defeat it goes home and does not.
+8. New groups for an army at a colony cost the same people, goods and time. They muster as "Reinforcements for ..." and join when they are ready, and follow the army when it has left. Free armies join at once.
+9. New groups share the time that the other army has stood there, so they count as dug in, and as rested before an assault or when they embark.
+10. An army of an old save joins nobody. Computer factions do not use any of this.
+
 ### A clash takes half the time or less, with the same results
 
 2026-12-29, branch `feat/contact-drill`. 24 groups take 6 to 8 ms instead of 12 to 18, and 120 groups 69 ms instead of 189: lines of sight only when asked for, spotting that stops when it is settled, smoke by the cells that have some, and

@@ -220,5 +220,10 @@ namespace Pulsar4X.Events
         /// <summary>An army goes aboard a flotilla, goes ashore from it, is lost with it, or cannot cross the sea after all (<see cref="Pulsar4X.GroundCombat.SeaTransports"/>).</summary>
         SeaTransport,
         #endregion
+
+        #region Reinforcing armies (appended so saved ordinals stay put)
+        /// <summary>An army has joined another one, or cannot join it after all (<see cref="Pulsar4X.GroundCombat.Reinforcements"/>).</summary>
+        ArmyReinforcement,
+        #endregion
     }
 }
