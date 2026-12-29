@@ -286,6 +286,7 @@ public static class GroundKitDesigner
     /// of blades, and a track that can be shorter, whose road wheels are counted anew in the designs that have it, so that each keeps its length.
     /// The stock crew and benches get the room that people take now, and the designs that it has keep them as they were.
     /// The engines of its ground vehicles had their fuel tanks and power supplies in them once: those become parts of their own (<see cref="GroundTankSplit"/>).
+    /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
     /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
@@ -333,6 +334,7 @@ public static class GroundKitDesigner
                 (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
         }
         GroundTankSplit.AfterLoad(data, current.Data);
+        GroundTankShape.AfterLoad(data);
         foreach (var design in data.GroundDesigns.Values)
             design.Components = GroundPropulsion.WithExhausts(design.Components, data);
     }

@@ -440,7 +440,7 @@
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of diesel a km across country" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country" },
         { "Name": "Air", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" }
       ],
       "Component": {
@@ -499,7 +499,7 @@
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of diesel a km across country" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country" },
         { "Name": "Air", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" }
       ],
       "Component": {
@@ -600,7 +600,7 @@
         { "Name": "Weight", "Text": "{MassKg:#,0} kg" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" },
-        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg of diesel a km across country, from a fuel tank" },
+        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg of fuel a km across country, from a fuel tank" },
         { "Name": "Fuel", "When": "Source = 1", "Text": "none, and none to bring up" },
         { "Name": "Air", "When": "Source = 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight, unless its fuel tanks have oxygen of their own" },
         { "Name": "Air", "When": "Source = 1", "Text": "needs none, and runs in a vacuum" }
@@ -629,25 +629,26 @@
       "Kind": "Fitting",
       "Description": "Fuel for the engine or the fuel cell of a vehicle, or for other vehicles. Several can be on one vehicle, and each is hit by itself: a tank that is holed loses what was in it.",
       "Properties": [
-        { "Id": "FuelKg", "Name": "Holds", "Unit": "kg", "Description": "The fuel in it when full. It counts in its weight.", "Min": 20, "Max": 2000, "Step": 10, "Default": 300, "Log": true },
-        { "Id": "Fuel", "Name": "Fuel", "Description": "Diesel goes further. Engines burn 30 % more petrol, and it takes more room.", "Default": 0, "Options": [ "Diesel", "Petrol" ] },
-        { "Id": "OwnOxygen", "Name": "Has oxygen in it", "Description": "Its engine runs anywhere, on airless worlds too, when all of its tanks have oxygen. The oxygen shares the tank with the fuel and weighs 3.4 times as much, so the same tank goes less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "LengthM", "Name": "Length", "Unit": "m", "Description": "Along the vehicle. The larger the tank, the more fuel is in it, which counts in its weight.", "Min": 0.2, "Max": 2.4, "Step": 0.01, "Default": 0.82 },
+        { "Id": "WidthM", "Name": "Width", "Unit": "m", "Description": "Across the vehicle. A tank that is wider than the rest makes the hull wider.", "Min": 0.2, "Max": 1.8, "Step": 0.01, "Default": 0.76 },
+        { "Id": "HeightM", "Name": "Height", "Unit": "m", "Description": "A tank that is higher than the rest makes the hull higher.", "Min": 0.2, "Max": 1.2, "Step": 0.01, "Default": 0.63 },
+        { "Id": "OwnOxygen", "Name": "Has oxygen in it", "Description": "Its engine runs anywhere, on airless worlds too, when all of its tanks have oxygen. The oxygen shares the tank with the fuel and weighs 3.4 times as much, so the same tank is a little heavier and goes about a quarter as far.", "Default": 0, "Toggle": true },
         { "Id": "ForOthers", "Name": "Carries fuel for others", "Description": "What is in it goes to the other vehicles of the army, in battle and on the march. Its own engine needs another tank.", "Default": 0, "Toggle": true }
       ],
       "Formulas": {
-        "BurnShare": "if(Fuel = 0, 1, 0.3 / 0.23) * if(OwnOxygen != 0, 4.4, 1)",
+        "BurnShare": "if(OwnOxygen != 0, 4.4, 1)",
+        "VolumeM3": "LengthM * WidthM * HeightM",
+        "KgPerM3": "if(OwnOxygen != 0, 1000, 840)",
+        "FuelKg": "Round(VolumeM3 / 1.1 * KgPerM3, 0)",
+        "Litres": "1000 * VolumeM3 / 1.1",
         "MassKg": "FuelKg * if(OwnOxygen != 0, 1.15, 1.05)",
-        "VolumeM3": "1.1 * FuelKg / if(OwnOxygen != 0, 1000, if(Fuel = 0, 840, 750))",
-        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
-        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
-        "LengthM": "1.1 * WidthM",
         "HitPoints": "Round(Min(60, 10 + 0.04 * MassKg), 0)"
       },
       "Stats": [
-        { "Name": "Holds", "When": "OwnOxygen = 0", "Text": "{FuelKg:#,0} kg of fuel" },
-        { "Name": "Holds", "When": "OwnOxygen != 0", "Text": "{FuelKg:#,0} kg of fuel and oxygen" },
+        { "Name": "Holds", "When": "OwnOxygen = 0", "Text": "{FuelKg:#,0} kg of fuel, {Litres:#,0} litres" },
+        { "Name": "Holds", "When": "OwnOxygen != 0", "Text": "{FuelKg:#,0} kg of fuel and oxygen, {Litres:#,0} litres" },
         { "Name": "For", "When": "ForOthers != 0", "Text": "the other vehicles of its army" },
-        { "Name": "Engines burn", "When": "BurnShare != 1", "Text": "{BurnShare:0.0} times as much of it as of diesel" },
+        { "Name": "Engines burn", "When": "OwnOxygen != 0", "Text": "{BurnShare:0.0} times as many kg, since most of it is oxygen" },
         { "Name": "Weight", "Text": "{MassKg:#,0} kg when full" },
         { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
         { "Name": "Hit points", "Text": "{HitPoints:0}" }
@@ -662,10 +663,10 @@
         "FuelForOthers": "=ForOthers"
       },
       "Presets": [
-        { "Name": "Light truck", "Values": { "FuelKg": 150 } },
-        { "Name": "Troop carrier", "Values": { "FuelKg": 300 } },
-        { "Name": "Tank", "Values": { "FuelKg": 500 } },
-        { "Name": "Tanker", "Values": { "FuelKg": 2000, "ForOthers": 1 } }
+        { "Name": "Light truck", "Values": { "LengthM": 0.67, "WidthM": 0.6, "HeightM": 0.49 } },
+        { "Name": "Troop carrier", "Values": { "LengthM": 0.82, "WidthM": 0.76, "HeightM": 0.63 } },
+        { "Name": "Tank", "Values": { "LengthM": 0.98, "WidthM": 0.89, "HeightM": 0.75 } },
+        { "Name": "Tanker", "Values": { "LengthM": 1.79, "WidthM": 1.54, "HeightM": 0.95, "ForOthers": 1 } }
       ]
     }
   },

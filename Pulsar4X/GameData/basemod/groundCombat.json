@@ -1210,7 +1210,7 @@
       "SizeM": [1.24, 0.91, 0.74],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 420, "Fuel": 0, "FuelKg": 500, "Casing": 1 }
+      "TemplateValues": { "PowerKw": 420, "FuelKg": 500, "Casing": 1 }
     }
   },
   {
@@ -1611,7 +1611,7 @@
       "SizeM": [0.78, 0.75, 0.63],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 180, "Fuel": 0, "FuelKg": 300, "Casing": 1.1 }
+      "TemplateValues": { "PowerKw": 180, "FuelKg": 300, "Casing": 1.1 }
     }
   },
   {
@@ -1670,7 +1670,7 @@
       "SizeM": [0.88, 0.71, 0.71],
       "Material": "steel",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 80, "Fuel": 0, "FuelKg": 150, "Casing": 1.2 }
+      "TemplateValues": { "PowerKw": 80, "FuelKg": 150, "Casing": 1.2 }
     }
   },
   {
@@ -1679,7 +1679,7 @@
       "UniqueID": "combustion-engine",
       "Name": "Combustion engine",
       "Template": "combustion-engine",
-      "TemplateValues": { "PowerKw": 200, "Fuel": 0, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
+      "TemplateValues": { "PowerKw": 200, "FuelKg": 300, "OwnOxygen": 0, "Casing": 1 },
       "Kind": "Engine",
       "FuelKgPerKm": 1.314,
       "HaulsKg": 20000,
@@ -1729,12 +1729,12 @@
       "UniqueID": "fuel-tank",
       "Name": "Fuel tank",
       "Fitting": "fuel-tank",
-      "TemplateValues": { "FuelKg": 300, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": { "LengthM": 0.82, "WidthM": 0.76, "HeightM": 0.63, "OwnOxygen": 0, "ForOthers": 0 },
       "Kind": "FuelTank",
       "FuelKg": 300,
       "MassKg": 315,
       "HitPoints": 23,
-      "SizeM": [0.83, 0.75, 0.63],
+      "SizeM": [0.82, 0.76, 0.63],
       "Material": "steel"
     }
   },
@@ -1745,12 +1745,12 @@
       "Name": "Small fuel tank",
       "Superseded": true,
       "Fitting": "fuel-tank",
-      "TemplateValues": { "FuelKg": 150, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": { "LengthM": 0.67, "WidthM": 0.6, "HeightM": 0.49, "OwnOxygen": 0, "ForOthers": 0 },
       "Kind": "FuelTank",
       "FuelKg": 150,
       "MassKg": 157.5,
       "HitPoints": 16,
-      "SizeM": [0.66, 0.6, 0.5],
+      "SizeM": [0.67, 0.6, 0.49],
       "Material": "steel"
     }
   },
@@ -1761,7 +1761,7 @@
       "Name": "Large fuel tank",
       "Superseded": true,
       "Fitting": "fuel-tank",
-      "TemplateValues": { "FuelKg": 500, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 0 },
+      "TemplateValues": { "LengthM": 0.98, "WidthM": 0.89, "HeightM": 0.75, "OwnOxygen": 0, "ForOthers": 0 },
       "Kind": "FuelTank",
       "FuelKg": 500,
       "MassKg": 525,
@@ -1776,13 +1776,13 @@
       "UniqueID": "tanker-tank",
       "Name": "Tanker tank",
       "Fitting": "fuel-tank",
-      "TemplateValues": { "FuelKg": 2000, "Fuel": 0, "OwnOxygen": 0, "ForOthers": 1 },
+      "TemplateValues": { "LengthM": 1.79, "WidthM": 1.54, "HeightM": 0.95, "OwnOxygen": 0, "ForOthers": 1 },
       "Kind": "FuelTank",
       "FuelKg": 2000,
       "FuelForOthers": true,
       "MassKg": 2100,
       "HitPoints": 60,
-      "SizeM": [1.74, 1.58, 0.95],
+      "SizeM": [1.79, 1.54, 0.95],
       "Material": "steel"
     }
   },

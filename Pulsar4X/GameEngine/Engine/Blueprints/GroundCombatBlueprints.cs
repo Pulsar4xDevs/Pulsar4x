@@ -373,11 +373,11 @@ namespace Pulsar4X.Blueprints
         public int Rounds { get; set; }
         /// <summary>
         /// Fuel tank: what it holds. The engine of an aircraft: the fuel that goes with it. The engine of a ground vehicle has none, unless it is from before tanks were parts of their own.
-        /// What an engine or a fuel cell burns across country, of diesel for one that takes it from a <see cref="GroundComponentKind.FuelTank"/>.
+        /// What an engine or a fuel cell burns across country, of plain fuel for one that takes it from a <see cref="GroundComponentKind.FuelTank"/>.
         /// </summary>
         public double FuelKg { get; set; }
         public double FuelKgPerKm { get; set; }
-        /// <summary>Fuel tank only: how much of what is in it an engine burns, against diesel. More for petrol, and far more when oxygen shares the tank.</summary>
+        /// <summary>Fuel tank only: how much of what is in it an engine burns, against plain fuel: far more when oxygen shares the tank.</summary>
         public double FuelBurnShare { get; set; } = 1;
         /// <summary>Fuel tank only: there is oxygen in it, so that an engine that has only such tanks needs none from the air.</summary>
         public bool OwnOxygen { get; set; }

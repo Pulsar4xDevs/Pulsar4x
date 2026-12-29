@@ -659,6 +659,8 @@ namespace Pulsar4X.Factions
 
                 resolvedParts = GroundPropulsion.WithExhausts(resolvedParts, data);
                 (resolvedParts, var fittings) = GroundTankSplit.WithTanks(resolvedParts, (saved.Fittings ?? new()).ToDictionary(f => ResolveGroundComponentRef(data, faction.Id, f.Key) ?? f.Key, f => f.Value), data);
+                if (!saved.TanksBySize)
+                    fittings = GroundTankShape.BySize(fittings, data);
                 var spec = new GroundDesignSpec(saved.Name, saved.Species ?? "", saved.Fittings == null ? GroundFittings.Renewed(resolvedParts, data) : saved.CountsRoadWheels ? resolvedParts : GroundFittings.Recounted(resolvedParts, data), saved.Members)
                 {
                     Fittings = fittings.ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value),
@@ -997,6 +999,7 @@ namespace Pulsar4X.Factions
                 Species = spec.Species ?? "",
                 Components = encodedComponents,
                 CountsRoadWheels = true,
+                TanksBySize = true,
                 Members = named ? 0 : group?.Members[id] ?? 0,
                 Fittings = spec.Fittings.Where(f => data.GroundComponents.ContainsKey(f.Key)).ToDictionary(f => Encoded(f.Key), f => new Dictionary<string, double>(f.Value)),
                 CustomHull = spec.CustomHull is not { } hull ? null : hull with { Places = hull.Places.Select(p => p with { Component = Encoded(p.Component) }).ToList() },

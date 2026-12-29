@@ -13,13 +13,13 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 internal static class GroundTankSplit
 {
-    const string Tank = "fuel-tank", Supply = "power-supply";
+    const string Tank = "fuel-tank", Supply = "power-supply", WithTank = "with-tank-";
 
     /// <summary>What was set on an engine then and is set on its tank or its power supply now. An engine keeps them in its <see cref="GroundComponentBlueprint.TemplateValues"/>, for old designs to come.</summary>
     static readonly string[] _moved = { "Fuel", "FuelKg", "OwnOxygen", "Source" };
 
-    /// <summary>It has its fuel or its power supply in it.</summary>
-    static bool IsWhole(GroundComponentBlueprint part) => GroundPropulsion.OfTheGround(part) && (part.FuelKg > 0 || part.NeedsKw <= 0 && GroundPropulsion.DriveOf(part) == GroundDrive.Electric);
+    /// <summary>It has its fuel or its power supply in it, and is not one that was left so for good.</summary>
+    static bool IsWhole(GroundComponentBlueprint part) => GroundPropulsion.OfTheGround(part) && !part.UniqueID.StartsWith(WithTank, StringComparison.Ordinal) && (part.FuelKg > 0 || part.NeedsKw <= 0 && GroundPropulsion.DriveOf(part) == GroundDrive.Electric);
 
     /// <summary>Converts the engines and designs of a save.</summary>
     /// <param name="current">What its mods have now.</param>
@@ -47,10 +47,10 @@ internal static class GroundTankSplit
             foreach (string id in design.Components.Where(whole.ContainsKey).Distinct())
             {
                 var before = whole[id].Copy();
-                (before.UniqueID, before.Name, before.Superseded) = ("with-tank-" + id, before.Name + " with its tank", true);
+                (before.UniqueID, before.Name, before.Superseded) = (WithTank + id, before.Name + " with its tank", true);
                 kept[before.UniqueID] = before;
             }
-            string Renamed(string id) => whole.ContainsKey(id) ? "with-tank-" + id : id;
+            string Renamed(string id) => whole.ContainsKey(id) ? WithTank + id : id;
             GroundCustomHullSpec? Moved(GroundCustomHullSpec? spec) => spec == null ? null : spec with { Places = spec.Places.Select(p => p with { Component = Renamed(p.Component) }).ToList() };
             design.Components = design.Components.Select(Renamed).ToList();
             if (design.SizesBefore != null)
@@ -101,10 +101,9 @@ internal static class GroundTankSplit
         if (burning.Count > 0)
         {
             renewed.AddRange(Enumerable.Repeat(Tank, burning.Count));
-            set[Tank] = new()
-            {
-                ["FuelKg"] = burning.Average(e => Of(e, "FuelKg", e.FuelKg > 0 ? e.FuelKg : tank.FuelKg)), ["Fuel"] = Of(burning[0], "Fuel", 0), ["OwnOxygen"] = Of(burning[0], "OwnOxygen", 0), ["ForOthers"] = 0,
-            };
+            double oxygen = Of(burning[0], "OwnOxygen", 0);
+            set[Tank] = GroundTankShape.Holding(burning.Average(e => Of(e, "FuelKg", e.FuelKg > 0 ? e.FuelKg : tank.FuelKg)), oxygen != 0);
+            (set[Tank]["OwnOxygen"], set[Tank]["ForOthers"]) = (oxygen, 0);
         }
         foreach (var engine in engines)
             foreach (string property in _moved)

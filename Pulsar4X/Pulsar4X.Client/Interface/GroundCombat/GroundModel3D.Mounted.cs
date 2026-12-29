@@ -250,7 +250,7 @@ internal sealed partial class GroundModel3D
                 // The straps round the tank, and its cap.
                 foreach (float along in new[] { 0.22f, 0.7f })
                     Box(At(along, -1, -0.86f), At(along + 0.05f, 1, 0.83f), GroundPaint.Metal, sides: 0.08f * half.Y);
-                Round(At(0.5f, 0.5f, 0.8f), At(0.5f, 0.5f, 0.95f), 0.12f * half.Y, GroundPaint.Metal);
+                Round(At(0.5f, 0.5f, 0.8f), At(0.5f, 0.5f, 0.95f), 0.12f * MathF.Min(half.X, half.Y), GroundPaint.Metal);
                 break;
             case GroundPartForm.Motor:
                 Round(At(0.05f, 0, -0.1f), At(0.88f, 0, -0.1f), 0.8f * MathF.Min(half.Y, half.Z), GroundPaint.Metal, GroundPaint.Dark)

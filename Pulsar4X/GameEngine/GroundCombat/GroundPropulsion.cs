@@ -59,7 +59,7 @@ internal static class GroundPropulsion
         => parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(p => p.NeedsKw) is > 0 and var needs ? Math.Min(1, parts.Where(p => p.Kind == GroundComponentKind.PowerSupply).Sum(p => p.PowerKw) / needs) : 1;
 
     /// <summary>
-    /// What one engine burns a kilometre, of what is in the tanks of its unit. An electric motor burns what its share of the fuel cells does. Tanks with different fuels are emptied together.
+    /// What one engine burns a kilometre, of what is in the tanks of its unit. An electric motor burns what its share of the fuel cells does. Tanks with and without oxygen are emptied together.
     /// </summary>
     static double BurnOf(GroundComponentBlueprint engine, IReadOnlyCollection<GroundComponentBlueprint> parts)
     {
