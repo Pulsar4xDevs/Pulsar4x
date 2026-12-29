@@ -183,7 +183,7 @@ internal sealed partial class GroundCombatProjector
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)
                 {
                     Deleted = d.Deleted, Fittings = (d.Fittings ?? new()).ToDictionary(f => f.Key, f => (IReadOnlyDictionary<string, double>)f.Value), CustomHull = d.CustomHull?.Asked ?? d.CustomHull?.Spec, Flies = GroundFlight.IsAircraft(d, data), SpeedMs = GroundFlight.IsAircraft(d, data) ? AirSpeedOf(d.PartsIn(data).ToList())
-                        : ClashRunner.SpeedOf(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
+                        : ClashRunner.AdvanceMs(d.PartsIn(data).ToList(), d.Species != "", _game.GroundCombat.Rules.Clash!),
                     WithdrawMs = HasteOf(d, r => r.WithdrawPace), FlankMs = HasteOf(d, r => r.FlankPace), SupplyMs = HasteOf(d, r => r.SupplyPace), DriveShare = GroundTransports.DriveShareOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Battle),
                     Mobility = GroundGoing.ViewOf(GroundGoing.MobilityOf(d.GearIn(data), d.Species != ""), _game.GroundCombat.Rules.Clash!, GroundGoing.PressureOf(d.PartsIn(data).ToList(), _game.GroundCombat.Rules.Clash!)),
                     Seats = d.GearIn(data).Sum(c => c.Seats), DeckKg = d.GearIn(data).Sum(c => c.DeckKg), HasEngine = d.GearIn(data).Any(c => c.Kind == Blueprints.GroundComponentKind.Engine),
@@ -202,7 +202,7 @@ internal sealed partial class GroundCombatProjector
     {
         var (data, clash) = (_game.StartingGameData, _game.GroundCombat.Rules.Clash!);
         var parts = design.PartsIn(data).ToList();
-        return GroundFlight.IsAircraft(design, data) ? AirSpeedOf(parts) : ClashRunner.HasteMs(parts, design.Species != "", pace(clash.Haste), clash);
+        return GroundFlight.IsAircraft(design, data) ? AirSpeedOf(parts) : Math.Max(ClashRunner.AdvanceMs(parts, design.Species != "", clash), ClashRunner.HasteMs(parts, design.Species != "", pace(clash.Haste), clash));
     }
 
     /// <summary>How fast an aircraft flies on Earth; one that cannot fly there, as fast as what lifts it is made for.</summary>

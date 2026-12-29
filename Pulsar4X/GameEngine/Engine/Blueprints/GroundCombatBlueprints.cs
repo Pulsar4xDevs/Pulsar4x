@@ -764,6 +764,8 @@ namespace Pulsar4X.Blueprints
         public double PushedSpeedMs { get; set; }
         /// <summary>How much faster vehicles go when they do not advance on the enemy. Data from before there was this: no faster.</summary>
         public GroundHasteRulesBlueprint Haste { get; set; } = new();
+        /// <summary>How groups on land cross the ground in dashes. Null, as in data from before there was this: all of them move all the time, at the speeds above.</summary>
+        public GroundDashRulesBlueprint? Dash { get; set; }
         /// <summary>By kind of ground, on 1; 0 cannot be crossed, by anybody. The other values are for what <see cref="Mobility"/> says nothing of.</summary>
         public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
         /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less. For what <see cref="Mobility"/> says nothing of.</summary>
@@ -918,6 +920,42 @@ namespace Pulsar4X.Blueprints
         public double WaryWithinM { get; set; }
         /// <summary>What the power of the engine makes of these speeds.</summary>
         public GroundPowerPaceBlueprint Power { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Fire and movement in a group on land: part of it goes in short dashes with pauses between, while the rest stay and cover. On average it gets on by the speed of a dash,
+    /// times the share of its members that move, times the share of their time in which they run. Guns that are pushed and whatever is on water move as they did, and so does whoever is in a group with them.
+    /// </summary>
+    public class GroundDashRulesBlueprint
+    {
+        /// <summary>The speed in a dash on good ground: of a person, and of a vehicle with <see cref="GroundPowerPaceBlueprint.Usual"/> power and usual running gear.</summary>
+        public double PersonMs { get; set; }
+        public double VehicleMs { get; set; }
+        public GroundPowerPaceBlueprint Power { get; set; } = new();
+        /// <summary>When no contact is to be expected, and for all who withdraw, run away, march round a flank unseen or drive for supplies.</summary>
+        public GroundDashShareBlueprint Unlikely { get; set; } = new();
+        /// <summary>With a known enemy within <see cref="PossibleWithinM"/>, when it is spotted itself, and for an attacker so near to the objective.</summary>
+        public GroundDashShareBlueprint Possible { get; set; } = new();
+        /// <summary>When it was shot at within the last beat.</summary>
+        public GroundDashShareBlueprint UnderFire { get; set; } = new();
+        public double PossibleWithinM { get; set; }
+        /// <summary>The fire of those whose turn it is to move, on that of the others. They aim as on the move.</summary>
+        public double MovingFireShare { get; set; }
+        /// <summary>How much of a standing person can be hit in a dash, and while they cover the others or rest between two dashes.</summary>
+        public double DashingPersonExposure { get; set; } = 1;
+        public double CoveringPersonExposure { get; set; } = 1;
+        /// <summary>How far wrong shooters are about where one in a dash will be, as a share of the way it goes while the round flies. Nothing for lasers and guided missiles.</summary>
+        public double LeadErrorShare { get; set; }
+    }
+
+    /// <summary>How a group moves in one kind of situation.</summary>
+    public class GroundDashShareBlueprint
+    {
+        /// <summary>The members whose turn it is to move, on all. One that is alone moves in that share of the steps of a beat instead.</summary>
+        public double Share { get; set; } = 1;
+        /// <summary>The share of that turn in which they run, soldiers and vehicles; the rest is pauses.</summary>
+        public double PersonRuns { get; set; } = 1;
+        public double VehicleRuns { get; set; } = 1;
     }
 
     /// <summary>

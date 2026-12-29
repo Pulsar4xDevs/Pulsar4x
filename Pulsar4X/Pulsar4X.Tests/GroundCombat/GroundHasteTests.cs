@@ -89,7 +89,7 @@ public class GroundHasteTests
             Assert.That(went, Is.EqualTo(expected).Within(1e-6), group);
             Assert.That(went / slow, Is.InRange(3, 4.5), group);
         }
-        Assert.That(Leaves(Field, "rifle-section", FarOff)[0], Is.EqualTo(Field.Rules.PersonSpeedMs * BeatS).Within(1e-6));
+        Assert.That(Leaves(Field, "rifle-section", FarOff)[0], Is.EqualTo(Field.Rules.PersonSpeedMs * BeatS).Within(1).Percent);
         Assert.That(ClashRunner.HasteMs(Parts("gunboat"), false, 4, Field.Rules), Is.EqualTo(ClashRunner.SpeedOf(Parts("gunboat"), false, Field.Rules)), "vessels");
         Assert.That(ClashRunner.HasteMs(Parts("anti-tank-gun"), false, 4, Field.Rules), Is.EqualTo(Field.Rules.PushedSpeedMs), "guns are pushed");
     }
@@ -129,6 +129,8 @@ public class GroundHasteTests
     public void OnTheFlankMarch_TanksAreFast_AndInAnAdvanceTheyAreAsSlowAsEver()
     {
         double slow = Field.Rules.VehicleSpeedMs * BeatS, fastest = 0;
+        // In dashes about that, by their power.
+        double advance = 1.03 * slow;
         int advances = 0;
         foreach (var report in Battles(Field, ClashPlan.PinAndFlank, 6))
         {
@@ -151,7 +153,7 @@ public class GroundHasteTests
                 else if (doing.GetValueOrDefault(moved.GroupId) == GroupAction.Advance && !away.Contains(moved.GroupId))
                 {
                     advances++;
-                    Assert.That(went, Is.LessThanOrEqualTo(slow + 1e-6), "an advance");
+                    Assert.That(went, Is.LessThanOrEqualTo(advance), "an advance");
                 }
             }
         }
@@ -208,7 +210,7 @@ public class GroundHasteTests
             Assert.That(GroundTransports.DriveShareOf(Parts(design), battle), Is.EqualTo(1), design);
 
         var old = new ClashTestField(coarse: true);
-        old.Rules.Haste = clash.Haste;
+        (old.Rules.Haste, old.Rules.Dash) = (clash.Haste, clash.Dash);
         old.Renew();
         Assert.That(Leaves(old, "tank-squad", FarOff)[0], Is.EqualTo(old.Rules.VehicleSpeedMs * BeatS).Within(1e-6));
     }

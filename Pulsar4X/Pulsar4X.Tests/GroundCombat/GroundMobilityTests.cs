@@ -21,6 +21,8 @@ public class GroundMobilityTests
     {
         var field = new ClashTestField(coarse: true);
         field.Rules.Haste = new();
+        // Nor in dashes, whose speed hangs on the engine (ClashDashTests).
+        field.Rules.Dash = null;
         field.Renew();
         return field;
     }

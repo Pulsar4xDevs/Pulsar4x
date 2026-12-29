@@ -18,6 +18,23 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Groups on land move in dashes while the rest of them cover (built, not played)
+
+2026-12-29, branch `feat/adaptive-battle-steps`. [The rules](design/ground-combat-clash.md#dashes) are in `Clash.Dash` of `groundCombat.json`. Checked by `ClashDashTests`, and the designer by `DesignerStatsTabTests`. Defaults chosen:
+
+1. All move when no contact is likely, half when it is possible and a third under fire. Contact is possible for a group that is spotted, has a known enemy within 1500 m, or attacks within 1500 m of the objective. Under fire is a shot at it within the last beat.
+2. A dash is 3 m/s for soldiers, and 30 km/h for a vehicle with 12.5 kW a tonne, the stock truck and tank. More power counts by its square root up to 30 kW a tonne.
+3. The pauses keep an advance at 0.8 and 1.6 m/s for those. A vehicle with more power now advances faster too, and one with less slower as before. The paces for withdrawing, flanking unseen and supply runs are untouched.
+4. Being hit goes by who is in a dash at a moment, fire by whose turn it is. Those whose turn it is fire a quarter; 0 gave about the same results.
+5. A dash is harder to hit by what shooters get wrong about its speed: a fifth of the way the target goes while the round flies.
+6. One vehicle alone moves in every other step (every third under fire). In a mixed group each kind runs as long as its own dash takes for the common pace, and with soldiers in it a group still does not hurry.
+7. Guns that are pushed, vessels, aircraft, anything on water, fighting inside buildings and the speed on the map are as they were.
+8. The Stats tab has a row *Dash speed*, for soldiers too. *Away from the enemy* and *Supply runs* are in the popup of the speed, which is the average of an advance.
+9. A saved game keeps the rules it was begun with, so it has no dashes.
+
+Balance against the steps alone is within chance, a little better for attackers (two to one 95 % instead of 91 %): [Acceptance](design/ground-combat-clash.md#acceptance-24-december-2026).
+A clash takes some 7 to 17 % longer than with the steps alone: 19.0, 19.5 and 13.2 ms for 24 groups, 82 ms for 120.
+
 ### Battles are fought in steps of a minute while the sides are in contact (built, not played)
 
 2026-12-29, branch `feat/adaptive-battle-steps`. [What counts how in a step](design/ground-combat-clash.md#steps-of-a-beat), in `Clash.Steps` of `groundCombat.json`. Checked by `ClashStepTests`. Defaults chosen:
@@ -52,7 +69,7 @@ For a later pass, by their share of the time: line of sight (`Look`, `BattleTerr
 In a fight
 
 1. Withdrawing and routing 3 times the pace of an advance, a flank march and artillery changing its place 3 times, supply runs 4 times (`WithdrawPace`, `FlankPace`, `SupplyPace`). Supply runs are vehicles on the way to a truck and back, and trucks that follow the line or fall back.
-2. Power multiplies these: in proportion below 10 kW a tonne, by the square root above it, and by no more than 1.5 (from 22.5 kW a tonne). It does nothing for an advance.
+2. Power multiplies these: in proportion below 10 kW a tonne, by the square root above it, and by no more than 1.5 (from 22.5 kW a tonne). It did nothing for an advance until there were dashes, see above.
 3. Within 800 m (`WaryWithinM`) of an enemy that is spotted or in sight, a group goes at the pace of an advance for the rest of the beat. This is looked at after each cell, so nobody drives past an enemy in one beat. For a group that leaves or fetches only enemies ahead count; on a flank march those all round do, and there a group that is spotted is slow too. The last leg of a flank march is an advance.
 4. A group with a soldier on foot, a gun without an engine or a vessel in it never goes faster. Neither does anything on water. Hovercraft on land do.
 

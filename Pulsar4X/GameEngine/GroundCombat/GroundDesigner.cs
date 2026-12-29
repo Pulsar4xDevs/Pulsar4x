@@ -395,7 +395,8 @@ public static class GroundDesigner
             bool flies = parts.Any(p => p.Lift != GroundLiftKind.None);
             var push = GroundPropulsion.Of(parts);
             double fuel = parts.Where(p => !p.FuelForOthers).Sum(p => p.FuelKg), burns = flies ? push.FuelKgPerKm : GroundPropulsion.BurnOf(parts);
-            double speed = ClashRunner.SpeedOf(parts, false, clash);
+            double speed = ClashRunner.AdvanceMs(parts, false, clash), dashes = ClashRunner.DashMsOf(parts, false, clash);
+            bool weak = driven && ClashRunner.HauledKg(parts) < kg;
             bool stalls = GroundWorlds.Stalls(on, parts);
             if (flies)
             {
@@ -428,18 +429,20 @@ public static class GroundDesigner
             }
             else if (!GroundFloating.IsBoat(parts))
                 Add("Unit", GroundWorlds.SpeedName(parts, clash), $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
-                : speed < ClashRunner.FullSpeedOf(parts, clash) ? $", too heavy for its engine: at up to {Weight(ClashRunner.HauledKg(parts))} it would do {ClashRunner.FullSpeedOf(parts, clash) * 3.6:0.0} km/h" : "") + (stalls ? ", where its engine runs" : ""),
-                    brief: $"{(stalls ? 0 : speed * 3.6):0.0} km/h" + (!driven ? ", pushed by its crew" : !stalls && speed < ClashRunner.FullSpeedOf(parts, clash) ? ", too heavy for its engine" : ""),
-                    warns: stalls || driven && speed < ClashRunner.FullSpeedOf(parts, clash), tip: driven ? AboutSpeed() : "");
+                : weak ? $", too heavy for its engine: at up to {Weight(ClashRunner.HauledKg(parts))} it would do {speed * kg / ClashRunner.HauledKg(parts) * 3.6:0.0} km/h" : "") + (stalls ? ", where its engine runs" : ""),
+                    brief: $"{(stalls ? 0 : speed * 3.6):0.0} km/h" + (!driven ? ", pushed by its crew" : !stalls && weak ? ", too heavy for its engine" : ""),
+                    warns: stalls || weak, tip: driven ? AboutSpeed() : "");
             if (driven && !flies && !stalls)
             {
+                string advance = GroundWorlds.SpeedName(parts, clash);
+                if (dashes > 0)
+                    Dashes(dashes);
                 double Haste(double pace) => ClashRunner.HasteMs(parts, false, pace, clash);
                 double leaves = Haste(clash.Haste.WithdrawPace), flanks = Haste(clash.Haste.FlankPace), fetches = Haste(clash.Haste.SupplyPace);
                 if (Math.Max(leaves, flanks) > speed)
-                    Add("Unit", "Away from the enemy", $"{leaves * 3.6:0.0} km/h when it withdraws, {flanks * 3.6:0.0} km/h round a flank while nobody has spotted it",
-                        brief: $"{leaves * 3.6:0.0} km/h" + (Math.Abs(leaves - flanks) < 0.01 ? "" : $", {flanks * 3.6:0.0} on a flank"), tip: $"On good level ground; sand, woods, slopes and damage slow it down as always. Within {clash.Haste.WaryWithinM:0} m of an enemy ahead it goes on at the speed of an advance.");
+                    Add("Unit", "Away from the enemy", $"{leaves * 3.6:0.0} km/h when it withdraws, {flanks * 3.6:0.0} km/h round a flank while nobody has spotted it", under: advance, tip: $"On good level ground; sand, woods, slopes and damage slow it down as always. Within {clash.Haste.WaryWithinM:0} m of an enemy ahead it goes on at the speed of an advance.");
                 if (fetches > speed)
-                    Add("Unit", "Supply runs", $"{fetches * 3.6:0.0} km/h on the way to supplies and back, and as a truck behind the line", brief: $"{fetches * 3.6:0.0} km/h");
+                    Add("Unit", "Supply runs", $"{fetches * 3.6:0.0} km/h on the way to supplies and back, and as a truck behind the line", under: advance);
             }
             if (GroundFloating.SpeedOf(parts, clash) is > 0 and var afloat)
             {
@@ -477,8 +480,11 @@ public static class GroundDesigner
         }
         else
         {
-            double pace = ClashRunner.SpeedOf(parts, true, clash);
-            Add("Unit", "Speed in a fight", $"{pace * 3.6:0.0} km/h" + (powered ? $"; it marches at {100 * GroundPowerArmour.PaceOf(parts):0} % of the pace of soldiers" : ""), brief: $"{pace * 3.6:0.0} km/h");
+            double pace = ClashRunner.AdvanceMs(parts, true, clash);
+            Add("Unit", "Speed in a fight", $"{pace * 3.6:0.0} km/h" + (powered ? $"; it marches at {100 * GroundPowerArmour.PaceOf(parts):0} % of the pace of soldiers" : ""), brief: $"{pace * 3.6:0.0} km/h",
+                tip: clash.Dash == null ? "" : "This is the average: they go in dashes, some at a time while the others cover them.");
+            if (ClashRunner.DashMsOf(parts, true, clash) is > 0 and var runs)
+                Dashes(runs);
             CrossCountry(pace);
             if (battle != null)
                 Add("Unit", "Map speed", $"{battle.MarchKmPerDay * GroundPowerArmour.PaceOf(parts):0} km a day on foot", brief: $"{battle.MarchKmPerDay * GroundPowerArmour.PaceOf(parts):0} km a day");
@@ -651,9 +657,16 @@ public static class GroundDesigner
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
         string MaterialName(string id) => id.Replace('-', ' ');
 
+        void Dashes(double ms) => Add("Unit", "Dash speed", $"{ms * 3.6:0.0} km/h", tip: $"On good level ground. A group crosses the ground in short dashes, with pauses between: all of it when no contact is likely, {100 * clash.Dash!.Possible.Share:0} % at a time when it is possible, and {100 * clash.Dash.UnderFire.Share:0} % under fire, while the others halt and cover. One that is alone moves and halts by turns."
+            + (person ? "" : $" A vehicle with {10 * clash.Dash.Power.Usual:0.#} kW a tonne does about {clash.Dash.VehicleMs * 3.6:0} km/h, and more power makes it faster, up to about {10 * Math.Pow(clash.Dash.Power.Most, 1 / clash.Dash.Power.Returns):0} kW a tonne. The faster it is, the harder it is to hit in a dash."));
+
         // What more power does for it, and what it does not.
         string AboutSpeed()
         {
+            if (ClashRunner.DashMsOf(parts, false, clash) > 0)
+                return "This is its average speed when it advances on the enemy, pauses and the time in which it covers others included. It grows with the speed of a dash: the running gear and about 10 kW a tonne make a usual one, and more power a faster one, though each further kW adds less. Away from the enemy, on supply runs and on the map it is faster."
+                    + (ClashRunner.HauledKg(parts) is var pulls && double.IsFinite(pulls) && parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw) is > 0 and var has ? $" It has {has / (kg / 1000):0.0} kW a tonne." : "")
+                    + (GroundWorlds.Stalls(on, parts) ? $" {onWorld} its engine does not run for want of oxygen; where it runs, the vehicle does {ClashRunner.AdvanceMs(parts, false, clash) * 3.6:0.0} km/h." : "");
             double top = ClashRunner.FullSpeedOf(parts, clash) * 3.6, hauls = ClashRunner.HauledKg(parts), kw = parts.Where(p => p.Kind == GroundComponentKind.Engine).Sum(GroundCustomHull.PowerKw);
             return $"This is its speed when it advances on the enemy. It takes about 10 kW a tonne; more adds nothing to it, as its running gear sets the top speed, {top:0.0} km/h for this one."
                 + (Math.Max(clash.Haste.WithdrawPace, clash.Haste.SupplyPace) > 1 ? " More power does make it faster away from the enemy, on supply runs and on the map, though each further kW adds less." : "")

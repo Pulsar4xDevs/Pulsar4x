@@ -62,27 +62,32 @@ public class DesignerStatsTabTests
         var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = world.Colony("Red home").FactionOwnerID }).Session!;
         GroundStatSheet.Row Speed(string on) => GroundStatSheet.Arrange(StatsOf(server, session, "hovercraft", on).Stats).Single(r => r.Title == "Speed on land");
         var (home, moon) = (Speed("earth-like"), Speed("airless-moon"));
-        Assert.That((home.Value, home.Warns, home.Lines.Count), Is.EqualTo(("15.0 km/h", false, 0)));
+        Assert.That(home.Warns, Is.False);
+        Assert.That(home.Lines.Select(l => l.Name), Is.EqualTo(new[] { "Away from the enemy", "Supply runs" }));
         Assert.That((moon.Value, moon.Warns), Is.EqualTo(("0.0 km/h", true)));
-        Assert.That(moon.Lines.Select(l => l.Value), Is.EqualTo(new[] { "15.0 km/h, where its engine runs", "0.0 km/h in a fight" }));
-        Assert.That(home.Note, Does.Contain("about 10 kW a tonne").And.Contain("running gear").And.Contain("faster away from the enemy"));
+        Assert.That(moon.Lines.Select(l => l.Value), Is.EqualTo(new[] { $"{home.Value}, where its engine runs", "0.0 km/h in a fight" }));
+        Assert.That(home.Note, Does.Contain("about 10 kW a tonne").And.Contain("running gear").And.Contain("Away from the enemy"));
         Assert.That(StatsOf(server, session, "hovercraft", "airless-moon").SpeedMs, Is.Zero, "no chart");
     }
 
     [Test]
-    public void TheFasterSpeeds_AndTheMapSpeed_HaveShortRows()
+    public void DashesAndTheMapSpeed_HaveShortRows_AndTheFasterSpeedsAreInThePopup()
     {
         var world = new ArmyTests.World(_start);
         using var server = new EngineGameServer(world.Game);
         var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = world.Colony("Red home").FactionOwnerID }).Session!;
-        string[] Rows(string design, string on = "earth-like") => GroundStatSheet.Arrange(StatsOf(server, session, design, on).Stats).Where(r => r.Title is "Away from the enemy" or "Supply runs" or "Map speed").Select(r => $"{r.Title}: {r.Value}").ToArray();
+        System.Collections.Generic.List<GroundStatSheet.Row> All(string design, string on = "earth-like") => GroundStatSheet.Arrange(StatsOf(server, session, design, on).Stats);
+        string[] Rows(string design, string on = "earth-like") => All(design, on).Where(r => r.Title is "Dash speed" or "Away from the enemy" or "Supply runs" or "Map speed").Select(r => $"{r.Title}: {r.Value}").ToArray();
         foreach (string design in new[] { "supply-truck", "tank", "gunboat", "rifle-soldier" })
             TestContext.Out.WriteLine($"{design}: {string.Join("; ", Rows(design))}");
         var view = server.GetGroundForces(session).Designs.Single(d => d.Id == "tank");
-        Assert.That(Rows("tank"), Is.EqualTo(new[] { $"Away from the enemy: {view.WithdrawMs * 3.6:0.0} km/h", $"Supply runs: {view.SupplyMs * 3.6:0.0} km/h", $"Map speed: {GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank"):0} km a day" }));
+        Assert.That(Rows("tank"), Is.EqualTo(new[] { "Dash speed: 30.3 km/h", $"Map speed: {GroundHasteTests.KmPerDay(world.Game.StartingGameData, "tank"):0} km a day" }));
+        var speed = All("tank").Single(r => r.Title == "Speed in a fight");
+        Assert.That(speed.Lines.Select(l => l.Name), Is.EqualTo(new[] { "Away from the enemy", "Supply runs" }));
+        Assert.That((speed.Lines[0].Value, speed.Lines[1].Value), Is.EqualTo(($"{view.WithdrawMs * 3.6:0.0} km/h when it withdraws, {view.FlankMs * 3.6:0.0} km/h round a flank while nobody has spotted it", $"{view.SupplyMs * 3.6:0.0} km/h on the way to supplies and back, and as a truck behind the line")));
         Assert.That(Rows("hovercraft", "airless-moon"), Has.Length.EqualTo(1), "its engine does not run in a fight there");
         Assert.That(Rows("gunboat"), Is.EqualTo(new[] { "Map speed: 600 km a day" }));
-        Assert.That(Rows("rifle-soldier"), Has.Length.EqualTo(1).And.All.StartsWith("Map speed"));
+        Assert.That(Rows("rifle-soldier"), Has.Length.EqualTo(2).And.Member("Dash speed: 10.8 km/h"));
     }
 
     [TestCase(1360), TestCase(700)]

@@ -236,7 +236,7 @@ public class GroundKitEngineTests
             Assert.That(preview.Problem, Is.Empty, design);
             var unit = preview.Stats.Where(s => s.Section == "Unit").ToDictionary(s => s.Name, s => s.Value);
             TestContext.Out.WriteLine($"{design}: {string.Join("; ", unit.Select(u => $"{u.Key}: {u.Value}"))}");
-            Assert.That(unit["Speed in a fight"], Is.EqualTo("5.8 km/h"));
+            Assert.That(double.Parse(unit["Speed in a fight"].Split(' ')[0]), Is.InRange(5.5, 7), "by its power");
             Assert.That(unit["Fuel"], design == "tank" ? Is.EqualTo("it needs none") : Does.EndWith(" km"));
             Assert.That(unit.ContainsKey("Air"), Is.EqualTo(design != "tank"));
             Assert.That(server.PreviewGroundDesign(blue, spec).Problem, Does.Contain("another faction"));
@@ -293,10 +293,17 @@ public class GroundKitEngineTests
     [Test]
     public void AnEngineThatIsTooWeak_IsSlower_AndNoneIsFasterThanTheStockEngine()
     {
-        var stock = Drives(Field(new ClashTestField(coarse: true).Data.GroundComponents["tank-engine"]), EarthOxygenKPa);
-        var strong = Drives(Field(Make(Combustion, "Tank")), EarthOxygenKPa);
-        var strongest = Drives(Field(Make(Turbine, "Heavy tank", ("PowerKw", 1000), ("ExchangerPercent", 0))), EarthOxygenKPa);
-        var weakField = Field(Make(Combustion, "Tank", ("PowerKw", 150)));
+        // Without dashes, which a strong engine does make faster (ClashDashTests).
+        static ClashTestField AtOnePace(ClashTestField field)
+        {
+            field.Rules.Dash = null;
+            field.Renew();
+            return field;
+        }
+        var stock = Drives(AtOnePace(Field(new ClashTestField(coarse: true).Data.GroundComponents["tank-engine"])), EarthOxygenKPa);
+        var strong = Drives(AtOnePace(Field(Make(Combustion, "Tank"))), EarthOxygenKPa);
+        var strongest = Drives(AtOnePace(Field(Make(Turbine, "Heavy tank", ("PowerKw", 1000), ("ExchangerPercent", 0)))), EarthOxygenKPa);
+        var weakField = AtOnePace(Field(Make(Combustion, "Tank", ("PowerKw", 150))));
         var weak = Drives(weakField, EarthOxygenKPa);
         TestContext.Out.WriteLine($"metres in the best beat: stock {stock.Max():0}, strong {strong.Max():0}, strongest {strongest.Max():0}, weak {weak.Max():0}");
         // But for what a lighter or heavier engine does to the pressure under the tracks.

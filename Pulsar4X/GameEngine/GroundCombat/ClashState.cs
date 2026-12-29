@@ -69,6 +69,14 @@ internal sealed partial class ClashState
         public bool Hurries, Wary;
         /// <summary>How fast it goes now, on the ground there.</summary>
         public double PaceMs;
+        /// <summary>It moves in dashes in this step, and how: by turns and with what pauses (<see cref="GroundDashRulesBlueprint"/>).</summary>
+        public GroundDashShareBlueprint? Dash;
+        /// <summary>If it has moved, the share of its members that did: all of them, but for a group in dashes.</summary>
+        public double Moving = 1;
+        /// <summary>How fast it got on in this step, on average, and what the ground there leaves of a speed.</summary>
+        public double WentMs, GroundShare = 1;
+        /// <summary>For one that is alone, how much of its next turn to move has come up.</summary>
+        public double Turn = 0.5;
         public double Suppression, Morale, DugIn;
         public GroupMood Mood;
         /// <summary>Beats since somebody last shot at it.</summary>
@@ -1639,7 +1647,8 @@ internal sealed partial class ClashState
             if (piece.CrewWork.Crew > 0)
             {
                 int hurt = CrewHurt(g, m);
-                if (g.Moved && piece.CrewWork.MovingArcDeg(hurt, _runner.Crew) is < 360 and var arc && Dot(way, g.Facing) < Math.Cos(arc / 2 * Math.PI / 180) * way.Length)
+                // While part of them move, the others look all round.
+                if (g.Moved && g.Moving >= 1 && piece.CrewWork.MovingArcDeg(hurt, _runner.Crew) is < 360 and var arc && Dot(way, g.Facing) < Math.Cos(arc / 2 * Math.PI / 180) * way.Length)
                     continue;
                 if (piece.CrewWork.HasCommander(hurt))
                     sight *= _runner.Crew.CommanderSightShare;
@@ -1704,7 +1713,16 @@ internal sealed partial class ClashState
             g.Moved = g.Blocked = g.Wary = false;
             double haste = g.OnMap && g.GoTo != null ? Haste(g) : 1;
             g.Hurries = haste > 1;
-            g.PaceMs = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, Next(g, goal), haste) : 0;
+            g.Dash = g.OnMap && g.GoTo != null ? DashOf(g) : null;
+            (g.Moving, g.WentMs) = (1, 0);
+            bool rests = false;
+            if (g.Dash is { Share: < 1 } dash && ByTurns(g) && !g.Hurries)
+            {
+                rests = (g.Turn += dash.Share) < 1 - Tiny;
+                if (!rests)
+                    g.Turn--;
+            }
+            g.PaceMs = g.OnMap && !rests && g.GoTo is { } goal ? SpeedOf(g, Next(g, goal), haste) : 0;
             g.ToGoM = g.PaceMs * _stepS;
             if (g.OnMap && g.FaceTo is { } threat)
             {
@@ -1732,6 +1750,7 @@ internal sealed partial class ClashState
         }
         foreach (var g in _groups)
         {
+            g.WentMs /= _stepS;
             g.Trail.Add((g.At - before[g.Index], _stepS));
             while (g.Trail.Count > 1 && g.Trail.Skip(1).Sum(t => t.S) >= _beatS - Tiny)
                 g.Trail.RemoveAt(0);
@@ -1788,9 +1807,49 @@ internal sealed partial class ClashState
         if (g.Alive.Count == 0)
             return 0;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double slowest = Stuck(g) ? 0 : g.Kinds.Min(k => (k.Piece.OnWater && _terrain.Ground[cell] == Api.Surfaces.SurfaceKind.Ocean ? k.Piece.SpeedMs : k.Piece.PaceMs(haste)) * GroundGoing.ShareAt(k.Piece, _terrain, cell, climb, _rules));
+        g.Moving = haste > 1 || g.Dash == null || ByTurns(g) ? 1 : g.Dash.Share;
+        double slowest = Stuck(g) ? 0 : double.PositiveInfinity;
+        foreach (var (piece, _) in g.Kinds)
+        {
+            double share = GroundGoing.ShareAt(piece, _terrain, cell, climb, _rules);
+            double pace = share * (piece.OnWater && _terrain.Ground[cell] == Api.Surfaces.SurfaceKind.Ocean ? piece.SpeedMs
+                : haste <= 1 && g.Dash != null ? ClashRunner.AdvanceMs(piece.DashMs, piece.IsPerson, g.Moving, g.Dash, _rules) : piece.PaceMs(haste));
+            if (pace < slowest)
+                (slowest, g.GroundShare) = (pace, share);
+        }
         return slowest * (1 - 0.5 * stuck / g.Alive.Count) * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
+
+    /// <summary>
+    /// How a group crosses the ground now, by how likely it is to be shot at, or null when it does not go in dashes: with a vessel or a gun that is pushed in it, and on water. Those who
+    /// leave go all at once.
+    /// </summary>
+    GroundDashShareBlueprint? DashOf(Group g)
+    {
+        if (_rules.Dash is not { } rules || g.Kinds.Any(k => k.Piece.DashMs <= 0 || k.Piece.OnWater && _terrain.Ground[_terrain.CellAt(g.At)] == Api.Surfaces.SurfaceKind.Ocean))
+            return null;
+        if (g.Hurries || g.Withdrawn || g.Action is GroupAction.Rout or GroupAction.Withdraw)
+            return rules.Unlikely;
+        if (g.QuietBeats < 1 - Tiny)
+            return rules.UnderFire;
+        bool possible = g.Spotted || g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank && (g.At - _setup.ObjectiveM).Length <= rules.PossibleWithinM;
+        foreach (var e in _groups)
+            possible |= e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length <= rules.PossibleWithinM;
+        return possible ? rules.Possible : rules.Unlikely;
+    }
+
+    /// <summary>One that is alone has nobody who covers it: it moves in one step and halts in another. In a whole beat it does both, as a group would.</summary>
+    bool ByTurns(Group g) => _steps > 1 && g.Alive.Count == 1;
+
+    /// <summary>How fast a member of a group goes in a dash on the ground there, and the share of its members of that kind who are in one at a moment of this step.</summary>
+    static (double Ms, double Share) Dashing(Group g, ClashRunner.Piece piece)
+        => piece.DashMs * g.GroundShare is > 0 and var ms ? (ms, Math.Min(1, g.WentMs / ms)) : (0, 0);
+
+    /// <summary>What a group fires in this step, on what it would from a halt, as far as movement goes.</summary>
+    double FireMoving(Group g) => !g.Moved ? 1 : 1 - g.Moving + g.Moving * (g.Dash == null ? _rules.MovingFireShare : _rules.Dash!.MovingFireShare);
+
+    /// <summary>The share of that which those fire who are halted and cover the others.</summary>
+    double FireFromAHalt(Group g) => !g.Moved ? 1 : g.Moving >= 1 ? 0 : (1 - g.Moving) / FireMoving(g);
 
     /// <summary>
     /// How many times the pace of an advance the vehicles of a group make now, by what it is doing (<see cref="GroundHasteRulesBlueprint"/>). Near an enemy it goes
@@ -1850,6 +1909,7 @@ internal sealed partial class ClashState
             return;
         }
         (g.Facing, g.At, g.Moved, g.DugIn) = (Towards(g.At, goal), to, true, 0);
+        g.WentMs += step;
         g.ToGoM = step < left || g.Around.Count > 1 ? g.ToGoM - step : 0;
         if (g.Action != GroupAction.Rout && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
             g.GoTo = g.Route[++g.Leg];
@@ -1941,7 +2001,7 @@ internal sealed partial class ClashState
     /// <summary>The rounds that all guns of a kind in a group get off in a beat, as it is now.</summary>
     double RoundsOf(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
     {
-        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
+        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * FireMoving(g)
             * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
         return Crewed(g, piece, weapon) * weapon.Gun.RoundsPerBeat * share;
     }
@@ -1950,7 +2010,7 @@ internal sealed partial class ClashState
     /// How many guns of a kind a group fires, by what their crews can do: one whose gunner loads it as well counts for less, and one whose only
     /// crew member is driving for nothing.
     /// </summary>
-    static double Crewed(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
+    double Crewed(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
     {
         double guns = 0;
         foreach (int m in g.Alive)
@@ -1958,7 +2018,7 @@ internal sealed partial class ClashState
             if (g.Pieces[m] != piece || !Usable(g.Conditions[m]))
                 continue;
             int hurt = CrewHurt(g, m);
-            guns += piece.CrewWork.Crew == 0 ? 1 : g.Moved && piece.CrewWork.IsAlone(hurt) ? 0 : piece.CrewWork.HasLoader(hurt) ? 1 : weapon.ShareWithoutLoader;
+            guns += piece.CrewWork.Crew == 0 ? 1 : g.Moved && piece.CrewWork.IsAlone(hurt) ? FireFromAHalt(g) : piece.CrewWork.HasLoader(hurt) ? 1 : weapon.ShareWithoutLoader;
         }
         return guns;
     }
@@ -2227,15 +2287,28 @@ internal sealed partial class ClashState
         double area = (above ? piece.TopM2 : (view == 2 ? piece.SideM2 : piece.FrontM2) * shown) * (1 - _terrain.Cover[_terrain.CellAt(e.At)]);
         if (e.Cargo.Count > 0 && Loaded(e))
             area *= _rules.Landing.CraftExposure;
+        var (dashMs, inDash) = e.Moved && e.Dash != null ? Dashing(e, piece) : (0, 0);
         if (piece.IsPerson)
-            area *= (e.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(e) ? _rules.PinnedPersonExposure : 1);
+            area *= PersonExposure(e, inDash);
         // Of the blast as well: a fragment stands for it on one person.
         double fragments = round.Burst == null ? 0 : Math.Min(1, area * GroundBursts.HitsPerM2(round.Burst, _rules) * (dugIn ? round.Burst.DugInShare[level] : 1));
         if (dugIn && !above)
             area *= _rules.DugInExposure[level];
         // Each pellet has the same chance. They fly close together, so that they come as fewer hits of several each.
         double pellets = PelletsOn(round, area, range);
-        double hit = HitChance(area, gun, round, range, piece.IsPerson, g.Moved, _rules) * round.Pellets / pellets;
+        double halted = FireFromAHalt(g);
+        double Hits(double shown, double leadM) => (halted >= 1 ? 0 : (1 - halted) * HitChance(shown, gun, round, range, piece.IsPerson, true, _rules, leadM))
+            + (halted <= 0 ? 0 : halted * HitChance(shown, gun, round, range, piece.IsPerson, false, _rules, leadM));
+        double hit;
+        if (inDash > 0)
+        {
+            // Those in a dash stand up, and shooters have to guess where they will be. The others are where they are.
+            double leadM = round.Beam != null || gun.Profiles.Count > 0 ? 0 : _rules.Dash!.LeadErrorShare * dashMs * range / round.MuzzleSpeedMs, all = piece.IsPerson ? area / PersonExposure(e, inDash) : area;
+            hit = inDash * Hits(piece.IsPerson ? all * PersonExposure(e, 1) : all, leadM) + (1 - inDash) * Hits(piece.IsPerson ? all * PersonExposure(e, 0) : all, 0);
+        }
+        else
+            hit = Hits(area, 0);
+        hit *= round.Pellets / pellets;
 
         // As in a room, whoever aims through smoke hits less.
         double aim = 1 - (1 - _rules.Smoke.HitShare) * Haze(g, e) / 100;
@@ -2257,13 +2330,19 @@ internal sealed partial class ClashState
         return new Aim(hit, fragments, view, band, slowing, dugIn && !above ? _rules.DugInSuppression[level] : 1, profile, pellets);
     }
 
+    /// <summary>How much of a standing person can be hit in a group as it is now, when this share of them are in a dash at a moment.</summary>
+    double PersonExposure(Group g, double inDash)
+        => (!g.Moved ? _rules.StillPersonExposure : _rules.Dash is { } dash && g.Dash != null ? inDash * dash.DashingPersonExposure + (1 - inDash) * dash.CoveringPersonExposure : _rules.MovingPersonExposure)
+            * (Pinned(g) ? _rules.PinnedPersonExposure : 1);
+
     /// <summary>The chance that one round, or one pellet of buckshot, hits a target that shows this area, in clear air.</summary>
     /// <param name="moved">The shooters are on the move: scopes and bipods are of no use to them.</param>
-    internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules)
+    /// <param name="leadM">How far wrong they are, one sigma, about how far the target will have got.</param>
+    internal static double HitChance(double areaM2, GroundComponentBlueprint gun, GroundRoundBlueprint round, double range, bool person, bool moved, GroundClashRulesBlueprint rules, double leadM = 0)
     {
         double spread = (moved && gun.MovingSpreadMrad > 0 ? gun.MovingSpreadMrad : gun.SpreadMrad) / 1000 * range, pattern = round.PatternMrad / 1000 * range;
         double place = (person ? rules.PersonPlaceErrorM : rules.VehiclePlaceErrorM) * (moved ? 1 : gun.PlaceErrorShare);
-        return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern)));
+        return 1 - Math.Exp(-areaM2 / (2 * Math.PI * (spread * spread + place * place + pattern * pattern + leadM * leadM)));
     }
 
     /// <summary>How many pellets of a cartridge hit a target that shows this area when it is in the middle of the pattern: at least 1, and all of them close by.</summary>

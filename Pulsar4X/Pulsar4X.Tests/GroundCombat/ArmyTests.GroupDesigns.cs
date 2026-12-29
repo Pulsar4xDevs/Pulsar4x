@@ -27,8 +27,8 @@ public partial class ArmyTests
 
         var forces = server.GetGroundForces(session);
         GroundDesignView Slowest(string group) => forces.Slowest(forces.GroupDesigns.Single(g => g.Id == group).Units.Keys)!;
-        Assert.That((Slowest(tanks).Id, Slowest(tanks).SpeedMs), Is.EqualTo(("tank", rules.VehicleSpeedMs)));
-        Assert.That((Slowest(escorted).Id, Slowest(escorted).SpeedMs), Is.EqualTo(("rifle-soldier", rules.PersonSpeedMs)));
+        Assert.That((Slowest(tanks).Id, Math.Round(Slowest(tanks).SpeedMs, 1)), Is.EqualTo(("tank", rules.VehicleSpeedMs)));
+        Assert.That((Slowest(escorted).Id, Math.Round(Slowest(escorted).SpeedMs, 1)), Is.EqualTo(("rifle-soldier", rules.PersonSpeedMs)));
         Assert.That((Slowest(guns).Id, Slowest(guns).SpeedMs), Is.EqualTo(("anti-tank-gun", rules.PushedSpeedMs)));
         Assert.That(forces.Slowest(new string[0]), Is.Null);
 

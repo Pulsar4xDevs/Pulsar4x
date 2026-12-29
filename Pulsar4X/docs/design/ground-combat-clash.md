@@ -138,7 +138,7 @@ Defaults that were chosen, 29 December 2026:
 5. A gun without a `Loading` value (launchers, lasers, aircraft guns, old data) needs no loader. Guns designed in older games have kept theirs.
 6. A save from before this gets the numbers of the class, which are those of the mod data.
 7. A wound takes away the last job on the list, whoever was hit.
-8. The halving of fire on the move (`MovingFireShare`) stays on top, for every crew.
+8. What fire on the move costs stays on top, for every crew: by the share that moves in [dashes](#dashes), otherwise half (`MovingFireShare`).
 9. Vessels and hovercraft go by the same steps as other vehicles. Aircraft do not.
 10. The arcs are about enemies on the ground. An anti-aircraft vehicle sees aircraft all round, but a lone operator fires at none on the move, and the loader counts.
 11. Seats have their jobs in the order of the crew's numbers, as they are arranged: the first in the hull, the next at the gun. In a turreted land vehicle
@@ -177,9 +177,38 @@ vehicle without running gear. `Boat` is for [vessels](#on-water). In the game da
 
 The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by the same table, but knows no woods.
 
+### Dashes
+
+A group on land crosses the ground by fire and movement: part of it goes in short dashes with pauses between, and the rest halt and cover. It is worked out by shares, not for each member, and
+says nothing of what other groups do. Numbers: `Clash.Dash`. Code: `ClashState.DashOf`. Tests: `ClashDashTests`.
+
+On average it gets on by **speed of a dash x share that has its turn x part of that turn in which it runs**:
+
+| | When | Share | Soldiers run | Vehicles run |
+|---|---|---|---|---|
+| `Unlikely` | none of the below, and all who leave, flank unseen or drive for supplies | 1 | 26.7 % | 19.2 % |
+| `Possible` | it is spotted, knows of an enemy within `PossibleWithinM` (1500 m), or attacks and is so near to the objective | 0.5 | 53.3 % | 38.4 % |
+| `UnderFire` | it was shot at within the last beat | 0.33 | 80 % | 58 % |
+
+- **A dash** is 3 m/s for soldiers. A vehicle with 12.5 kW a tonne does 30 km/h. More power adds by its square root, up to 30 kW a tonne (46 km/h), and below 10 kW a tonne the speed falls in proportion (5 kW: 13 km/h).
+  Running gear, ground, slope and power armour count as for any speed; suppression and members that cannot move make the pauses longer.
+- **The pauses are set so that an advance is as fast as before**: 0.8 m/s for soldiers and 1.6 m/s for a vehicle of usual power, in each of the three. A stronger vehicle now does advance faster.
+- **Withdrawing, a flank unseen and supply runs** keep the paces [below](#faster-away-from-the-enemy). Everybody moves then, and vehicles run some 65 to 86 % of the time.
+- **Being hit.** At any moment as many are in a dash as it takes for the way that the group really went, so 19 % of the vehicles in an advance and 65 % in a withdrawal. Someone who runs stands up
+  (`DashingPersonExposure` 1), and the others kneel in what cover there is (`CoveringPersonExposure` 0.45), which is together about the 0.6 of before. Shooters guess where a target in a dash will be, and are
+  wrong by `LeadErrorShare` (0.2) of the way it goes while the round flies: for a tank gun at 1000 m some 1 m. Lasers and guided missiles are not.
+- **Fire.** Those who cover fire in full and aim as from a halt. Those whose turn it is fire a quarter (`MovingFireShare` 0.25), aimed as on the move. So a group fires 62 % of its rounds while contact is possible, and
+  75 % under fire, instead of half of them. While some halt, the group looks all round, and a driver who is alone in the vehicle fires when it is their turn to cover.
+- **One that is alone** takes turns with itself: in half of the [steps](#steps-of-a-beat) it goes twice as far, and in the others it halts and fires. A beat without steps has the average of both.
+- **Mixed groups** go at the pace of the slowest, and each kind runs as much of the time as its own dash needs for that. As before, a group with soldiers in it does not hurry.
+- **Pushed guns, vessels and whatever is on water** move as they did, and so does a group with one of them in it.
+- Data without `Dash`, such as saves from before there was one, fight exactly as before.
+
+A contact drill (win the firefight, assault, reorganise) and turns between groups are not in the game.
+
 ### Faster away from the enemy
 
-`VehicleSpeedMs` (1.6) is the careful pace of an advance. `Clash.Haste` says how many times that vehicles with an engine do otherwise. Tests: `GroundHasteTests`.
+`VehicleSpeedMs` (1.6) is the careful pace of an advance, on average ([dashes](#dashes)). `Clash.Haste` says how many times that vehicles with an engine do otherwise. Tests: `GroundHasteTests`.
 
 | What the group does | Times | Tank, 12.7 kW a tonne |
 |---|---|---|
@@ -188,7 +217,7 @@ The [march on the map](ground-combat-battle.md#the-ground-on-the-march) goes by 
 | Goes round a flank, or is artillery that changes its place, and nobody has spotted it | `FlankPace` 3 | 19.5 km/h |
 | Drives to a truck for supplies and back, or is a truck that follows the line or falls back | `SupplyPace` 4 | 26.0 km/h |
 
-- **Power** (`Haste.Power`, `GroundGoing.PowerShare`) multiplies the faster ones, not the advance. 1 is the power for full speed in an advance, about 10 kW a tonne. Half of
+- **Power** (`Haste.Power`, `GroundGoing.PowerShare`) multiplies these; an advance has the power of its [dashes](#dashes). 1 is the power for full speed in an advance, about 10 kW a tonne. Half of
   it gives half the speed. Beyond it the speed grows with the square root (`Returns` 0.5), up to `Most` (1.5).
 - **Near an enemy** (`WaryWithinM`, 800 m) who is spotted or in line of sight, a group goes on at the pace of an advance for the rest of the step. That is looked at after every
   cell, so nobody can dash past him while he cannot fire. For a group that leaves or fetches supplies only enemies ahead count.
@@ -510,17 +539,17 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 76 ms with steps (42 ms just before them) |
+| C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms | 29 ms; 42 ms just before the steps, 76 ms with them, 82 ms with dashes too |
 
-[Steps of a beat](#steps-of-a-beat) moved the results on 29 December 2026. 200 seeds, and 100 even battles:
+[Steps of a beat](#steps-of-a-beat), and after them [dashes](#dashes), moved the results on 29 December 2026. 200 seeds, and 100 even battles:
 
-| | Whole beats | In steps |
-|---|---|---|
-| Frontal: objective taken, out of action | 3.0 %, 10.6 and 1.8 | 2.5 %, 9.0 and 1.4 |
-| Pin and flank | 52.0 %, 6.7 and 7.6 | 42.0 %, 6.0 and 5.6 |
-| Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 |
-| Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 |
-| Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 |
+| | Whole beats | In steps | In steps, with dashes |
+|---|---|---|---|
+| Frontal: objective taken, out of action | 3.0 %, 10.6 and 1.8 | 2.5 %, 9.0 and 1.4 | 3.5 %, 8.9 and 1.8 |
+| Pin and flank | 52.0 %, 6.7 and 7.6 | 42.0 %, 6.0 and 5.6 | 46.0 %, 6.0 and 5.9 |
+| Frontal, two to one | 95.5 %, 9.4 and 7.9 | 91.0 %, 7.8 and 6.7 | 95.0 %, 6.9 and 7.1 |
+| Two armies that meet | 51.0 %, 8.4 and 7.7 | 56.5 %, 6.1 and 5.5 | 61.5 %, 6.0 and 6.1 |
+| Even battles: clashes, won by Red and Blue, out in all | 4.97, 52 and 47, 25.7 | 5.67, 45 and 55, 25.1 | 5.83, 43 and 51, 25.3 |
 
 `ClashMeasurements` measures this and the times again; its tests run only by name.
 

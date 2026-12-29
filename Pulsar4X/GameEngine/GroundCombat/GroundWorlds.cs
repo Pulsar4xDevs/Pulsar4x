@@ -99,7 +99,7 @@ internal static class GroundWorlds
                 with { Title = "Engine", Place = "Unit", Under = breathes ? section : "", Brief = breathes ? "" : $"DOES NOT RUN: it needs {needs:0.#} kPa of oxygen, and the air has {on.OxygenKPa:0.#}", Warns = !breathes };
         }
         var clash = rules.Clash!;
-        yield return Row(GroundFloating.IsBoat(parts) ? "Speed there on water" : "Speed there", $"{(breathes ? ClashRunner.SpeedOf(parts, false, clash) * 3.6 : 0):0.0} km/h in a fight") with { Under = SpeedName(parts, clash), Repeats = breathes };
+        yield return Row(GroundFloating.IsBoat(parts) ? "Speed there on water" : "Speed there", $"{(breathes ? ClashRunner.AdvanceMs(parts, false, clash) * 3.6 : 0):0.0} km/h in a fight") with { Under = SpeedName(parts, clash), Repeats = breathes };
         // Beside how it fares over the ground, when that is known.
         string ground = parts.Any(p => p.Kind == GroundComponentKind.RunningGear) && GroundGoing.MobilityOf(parts, false) is { } goes && clash.Mobility.ContainsKey(goes) ? "Cross-country" : section;
         if (parts.Sum(GroundGoing.ContactM2) is > 0 and var contact)
