@@ -65,13 +65,17 @@ Defaults of slice 2 of terrain and mobility:
   `MarchKmPerDay` until it has fuel again. That moment is booked like an arrival. Vessels and hovercraft burn none on the map.
 - **At a colony** of its faction, within `ColonyReachKm` (25 km), an army is filled up from the hydrocarbons there, and its supply points from the goods of ammunition: before it sets out, when it arrives, and every day.
 - **Food and water.** 10.5 kg for each person and day. Within reach of a colony that comes from its stock; elsewhere from the supply points, twice as much for those who walk. With none left they have rations for `RationDays` (3), and then
-  morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (25). It comes back twice as fast.
+  morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (40). It comes back twice as fast. The floor is above the morale at which an army gives up a battle, a group routs and an army withdraws (30 each), so
+  hungry troops are shaken and fight worse, but they fight. A save with the old floor of 25 gets the new one, and its armies what hunger had taken past it, but not what fighting took (`GroundRations.AfterLoad`).
+- **Rest.** An army that stands at a colony of its faction, and is not hungry, gets back `MoralePerNight` (35) a day, up to what its losses allow (`GroundRations.Rest`).
 
 ### The forecast of a march
 
 `IGameServer.PreviewMarch` says what an order to march would come to (`MarchForecast`, shown by `MarchForecasts` in the client). A copy of the `ArmyDB` goes all the way by the same steps as the real one: `GroundFuel.Tend` on each day,
 `RunsDry` and `ChangePace` between them, `GroundRations.Feed`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
 (`drawn` of `GroundFuel.Restock`), so nothing in the game changes. A change of the steps in `GroundArmies.Plan`, `GroundFuel.Day` or `SeaTransports.GoesOn` belongs there as well. It does not look at hostile armies.
+
+`MarchForecast.Trip` goes the same steps for the computer: a given way there, some days on the spot, and back or not. It says how much food and fuel the army lacks for that with a margin. The army need not be in the game. One takes a few milliseconds at the most.
 
 ### Arrivals and meetings
 
@@ -194,6 +198,17 @@ What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `Ser
 
 Nothing is charged when the data have no `Raising`, for the Space Master's faction, or while `GameSettings.FreeArmies` is on. That is the
 Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` itself does not, so a scenario raises what it likes.
+
+### Computer factions on land
+
+`NpcGroundCombatAi` looks once a day in a war, and `NpcMarchPlans` sees to food and fuel. Tests in `NpcGroundCombatAiTests`.
+
+- **Strength** is people and tonnage by the morale of each group. The computer leaves its own trucks out. Hostile armies in a battle still guard their colony.
+- **Worn armies** (mean morale below 60, or rations eaten) go home, and stay until they have 90 % of the morale that their losses allow and nobody is hungry. They defend the colony that they are at. Armies with nothing to do in the field go home as well.
+- **No army sets out without the food and fuel for its trip**: the way there, 3 days before the enemy colony, the way back, and 15 % on top. The way back does not count when the enemy colony has the stock to feed it for 30 days and to fill its tanks. For a
+  sally, or help to a colony of its own, the way there is enough. Of the enemy colonies that it is strong enough for it takes the nearest that it can get to like this.
+- **An army for an attack** is raised with the supply and fuel columns for its trip, those that the trucks need themselves counted, and 20 % on top. It has as many rifle sections as the colony can pay with all that, and rides when it can have carriers.
+- **An army at home that lacks trucks** gets them as a reinforcement. When the colony cannot pay for them, the army stays.
 
 ## Between clashes
 

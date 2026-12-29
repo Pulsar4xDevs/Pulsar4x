@@ -345,7 +345,7 @@
         "ColonyReachKm": 25,
         "RationDays": 3,
         "HungerMoralePerDay": 10,
-        "HungerMoraleFloor": 25,
+        "HungerMoraleFloor": 40,
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SupplyCutKm": 20,

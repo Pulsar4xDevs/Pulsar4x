@@ -5,6 +5,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.GroundCombat;
@@ -52,16 +53,61 @@ internal static class GroundRations
     /// <summary>What hunger has taken of the morale of a group that has been without food for so many days, those on carried rations with them.</summary>
     static double MoraleLost(double days, GroundBattleRulesBlueprint rules) => Math.Max(0, days - rules.RationDays) * rules.HungerMoralePerDay;
 
+    /// <summary>After so many days without food hunger takes no more, and they are not counted any further.</summary>
+    static double MostHungryDays(GroundBattleRulesBlueprint rules) => rules.RationDays + (rules.HungerMoralePerDay > 0 ? (100 - rules.HungerMoraleFloor) / rules.HungerMoralePerDay : 0);
+
     /// <summary>A group that gets a share of its food for some days. With all of it the rations fill up again and the morale that hunger took comes back, twice as fast as it went.</summary>
     public static GroupState Eat(GroupState g, double fed, double days, GroundBattleRulesBlueprint rules, GroundClashRulesBlueprint clash, ModDataStore data)
     {
         if (fed >= 1 && g.HungryDays <= 0 || PeopleIn(g, data) == 0)
             return g;
-        double most = rules.RationDays + (rules.HungerMoralePerDay > 0 ? (100 - rules.HungerMoraleFloor) / rules.HungerMoralePerDay : 0);
+        double most = MostHungryDays(rules);
         double hungry = fed >= 1 ? Math.Max(0, g.HungryDays - 2 * days) : Math.Min(most, g.HungryDays + days * (1 - fed));
         double change = MoraleLost(g.HungryDays, rules) - MoraleLost(hungry, rules);
         double morale = change < 0 ? Math.Max(Math.Min(g.Morale, rules.HungerMoraleFloor), g.Morale + change) : Math.Min(100, g.Morale + change);
         var mood = g.Mood == GroupMood.Steady && change < 0 && morale < clash.ShakenBelow ? GroupMood.Shaken : g.Mood == GroupMood.Shaken && change > 0 && morale >= clash.ShakenBelow ? GroupMood.Steady : g.Mood;
         return g with { HungryDays = hungry, Morale = morale, Mood = mood };
+    }
+
+    /// <summary>What days of rest at a colony give a group that is not hungry: as much morale as the nights of a battle with the road home open, and no more than its losses allow.</summary>
+    public static GroupState Rest(GroupState g, double days, GroundBattleRulesBlueprint rules, GroundClashRulesBlueprint clash)
+    {
+        double morale = Math.Min(MostMorale(g, rules), g.Morale + rules.MoralePerNight * days);
+        if (g.HungryDays > 0 || morale <= g.Morale)
+            return g;
+        var mood = g.Mood is not (GroupMood.Shaken or GroupMood.Routing) ? g.Mood : morale >= clash.ShakenBelow ? GroupMood.Steady : morale >= clash.RalliesAt ? GroupMood.Shaken : g.Mood;
+        return g with { Morale = morale, Mood = mood };
+    }
+
+    /// <summary>The morale that a group can get back to with the losses it has had.</summary>
+    public static double MostMorale(GroupState g, GroundBattleRulesBlueprint rules)
+        => 100 - rules.MoraleCapPerLoss * g.CountWithAny(GroundCondition.Out) / Math.Max(1, g.Members.Sum(m => m.Count));
+
+    /// <summary>The floor in the data until 30 December 2026. It was below the morale at which an army gives up a battle, so a starving one never fought.</summary>
+    const double OldFloor = 25;
+
+    /// <summary>
+    /// A save with the old floor gets the one that its mods have now, and its hungry groups the morale that hunger has taken past it. What fighting took stays gone: a group whose morale hunger
+    /// alone does not explain comes out below the floor, and one that is above it already gets nothing.
+    /// </summary>
+    /// <param name="current">The rules of its mods as they are now.</param>
+    internal static void AfterLoad(Game game, GroundBattleRulesBlueprint? current)
+    {
+        if (game.StartingGameData.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Battle is not { HungerMoraleFloor: OldFloor } rules || current is not { HungerMoraleFloor: > OldFloor })
+            return;
+        rules.HungerMoraleFloor = current.HungerMoraleFloor;
+        GroupState Lifted(GroupState g)
+        {
+            double days = Math.Min(g.HungryDays, MostHungryDays(rules)), back = MoraleLost(g.HungryDays, rules) - MoraleLost(days, rules);
+            return back <= 0 ? g : g with { HungryDays = days, Morale = Math.Max(g.Morale, Math.Min(rules.HungerMoraleFloor, g.Morale + back)) };
+        }
+        foreach (var system in game.Systems)
+        {
+            foreach (var army in system.GetAllEntitiesWithDataBlob<ArmyDB>().Select(a => a.Need<ArmyDB>()))
+                army.Groups = army.Groups.Select(Lifted).ToList();
+            // Those of an army in a battle are there.
+            foreach (var army in system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Select(b => b.Need<GroundBattleDB>().Battle).Where(b => !b.Over).SelectMany(b => b.Armies))
+                army.Groups = army.Groups.Select(Lifted).ToList();
+        }
     }
 }

@@ -1406,9 +1406,12 @@ namespace Pulsar4X.Blueprints
         public double ColonyReachKm { get; set; } = 25;
         /// <summary>How long an army without food lives on what everybody carries.</summary>
         public double RationDays { get; set; } = 3;
-        /// <summary>The morale that each day without food takes after that, and the floor that hunger alone brings nobody below.</summary>
+        /// <summary>
+        /// The morale that each day without food takes after that, and the floor that hunger alone brings nobody below. The floor has to stay above
+        /// <see cref="GivesUpBelowMorale"/>, <see cref="GroundClashRulesBlueprint.RoutsBelow"/> and <see cref="GroundClashRulesBlueprint.ArmyWithdrawsBelowMorale"/>, or a hungry army runs from every battle.
+        /// </summary>
         public double HungerMoralePerDay { get; set; } = 10;
-        public double HungerMoraleFloor { get; set; } = 25;
+        public double HungerMoraleFloor { get; set; } = 40;
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>

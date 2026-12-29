@@ -186,7 +186,7 @@ public class NpcGroundCombatAiTests
 
         // Case 2: NPC garrison is clearly stronger (20 rifle sections vs 10 = 2.0x >= 1.25x) -> sallies out to intercept!
         GroundArmies.Disband(smallGuard);
-        var bigGuard = GroundArmies.Raise(blocColony, "Big Guard", new Dictionary<string, int> { ["rifle-section"] = 20 }, ArmyPosture.Defend);
+        var bigGuard = GroundArmies.Raise(blocColony, "Big Guard", new Dictionary<string, int> { ["rifle-section"] = 20, ["supply-column"] = 5, ["fuel-column"] = 1 }, ArmyPosture.Defend);
 
         NpcGroundCombatAi.RunFaction(game, blocFaction, now);
         Assert.That(bigGuard.Need<ArmyDB>().Marching, Is.True, "clearly stronger garrison (>= 1.25x) should sally out to intercept");
@@ -211,7 +211,7 @@ public class NpcGroundCombatAiTests
         sister.Need<NameDB>().SetName(blocFaction.Id, "Sister Base");
 
         // 1. Offensive attack when at war and no immediate threat to home: strong NPC army marches on enemy colony!
-        var striker = GroundArmies.Raise(blocColony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10 }, ArmyPosture.Defend);
+        var striker = GroundArmies.Raise(blocColony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10, ["supply-column"] = 9, ["fuel-column"] = 5 }, ArmyPosture.Defend);
         NpcGroundCombatAi.RunFaction(game, blocFaction, now);
         Assert.That(striker.Need<ArmyDB>().Marching, Is.True, "NPC at war should launch same-body offensive march");
         Assert.That(striker.Need<ArmyDB>().Posture, Is.EqualTo(ArmyPosture.Attack));
@@ -223,7 +223,7 @@ public class NpcGroundCombatAiTests
         GroundArmies.Disband(striker);
         var threat = GroundArmies.Raise(earth, "Invader", new Dictionary<string, int> { ["rifle-section"] = 12 }, ArmyPosture.Attack);
         Assert.That(GroundArmies.March(threat, GroundArmies.SiteOf(blocColony)!.Value, now), Is.True);
-        var sisterArmy = GroundArmies.Raise(sister, "Sister Guard", new Dictionary<string, int> { ["rifle-section"] = 8 }, ArmyPosture.Defend);
+        var sisterArmy = GroundArmies.Raise(sister, "Sister Guard", new Dictionary<string, int> { ["rifle-section"] = 8, ["supply-column"] = 3, ["fuel-column"] = 1 }, ArmyPosture.Defend);
 
         NpcGroundCombatAi.RunFaction(game, blocFaction, now);
         Assert.That(sisterArmy.Need<ArmyDB>().Marching, Is.True, "idle army at sister colony should march to reinforce threatened colony");
@@ -235,13 +235,139 @@ public class NpcGroundCombatAiTests
         GroundArmies.Disband(sisterArmy);
         ColonyCapture.Take(blocColony, player.Id, now);
         Assert.That(blocColony.FactionOwnerID, Is.EqualTo(player.Id));
-        var retaker = GroundArmies.Raise(sister, "Liberation Force", new Dictionary<string, int> { ["rifle-section"] = 10 }, ArmyPosture.Defend);
+        var retaker = GroundArmies.Raise(sister, "Liberation Force", new Dictionary<string, int> { ["rifle-section"] = 10, ["supply-column"] = 6, ["fuel-column"] = 3 }, ArmyPosture.Defend);
 
         NpcGroundCombatAi.RunFaction(game, blocFaction, now);
         Assert.That(retaker.Need<ArmyDB>().Marching, Is.True, "NPC should march to retake recently lost colony");
         Assert.That(retaker.Need<ArmyDB>().Posture, Is.EqualTo(ArmyPosture.Attack));
         double retakeDist = LandRoutes.DistanceKm(retaker.Need<ArmyDB>().Route[^1], GroundArmies.SiteOf(blocColony)!.Value, GroundArmies.RadiusM(planet));
         Assert.That(retakeDist, Is.LessThan(25.0));
+    }
+
+    // ----- food, fuel and rest -----
+
+    /// <summary>The bloc and the player at war, 370 km apart over land, and nobody has an army. The test calls the AI.</summary>
+    static (Game Game, Entity Bloc, Entity Colony, Entity Earth) AtWarOverLand()
+    {
+        var (game, player, earth, bloc, colony) = CreateWarpWorld();
+        game.Settings.FactionAiEnabled = false;
+        bloc.Need<FactionInfoDB>().Stances[player.Id] = FactionStance.Hostile;
+        player.Need<FactionInfoDB>().Stances[bloc.Id] = FactionStance.Hostile;
+        ColonySites.Place(earth, 40.0, -100.0);
+        ColonySites.Place(colony, 43.0, -98.0);
+        return (game, bloc, colony, earth);
+    }
+
+    static Entity Strike(Entity colony, int supplyColumns = 9, int fuelColumns = 5)
+        => GroundArmies.Raise(colony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10, ["supply-column"] = supplyColumns, ["fuel-column"] = fuelColumns }, ArmyPosture.Defend);
+
+    static void Check(Game game, Entity bloc) => NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
+
+    static void Days(Game game, double days)
+    {
+        game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddDays(days));
+        Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.ExceptionText ?? "");
+    }
+
+    static bool GoesTo(Entity army, Entity colony)
+        => army.Need<ArmyDB>() is { Marching: true } db && LandRoutes.DistanceKm(db.Route[^1], GroundArmies.SiteOf(colony)!.Value, GroundArmies.RadiusM(GroundArmies.BodyOf(army))) < NpcGroundCombatAi.SameGoalToleranceKm;
+
+    [Test]
+    public void AnArmyWithoutTheFoodForTheWay_StaysAtHome_UntilItsColonyCanPayForTrucks()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        var goods = bloc.Need<FactionInfoDB>().Data.CargoGoods;
+        GroundArmyUpkeep.DrawByGoodId(colony, "iron", ArmyRaising.StockKg(colony, "iron"));
+        var army = Strike(colony, 0, 0);
+        var db = army.Need<ArmyDB>();
+        Check(game, bloc);
+        List<Entity> Armies() => colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && a.FactionOwnerID == bloc.Id).ToList();
+        Assert.That((db.Marching, Armies().Count), Is.EqualTo((false, 1)), "no iron, no trucks, no march");
+
+        foreach (var (id, kg) in new[] { ("iron", 600_000.0), ("structural-steel", 100_000.0), ("light-structure", 20_000.0), ("precision-assembly", 100_000.0) })
+            CargoTransferProcessor.AddRemoveCargoMass(colony, goods.GetAny(id)!, kg);
+        int trained = GroundTraining.TrainedSoldiers(colony);
+        double iron = ArmyRaising.StockKg(colony, "iron");
+        Check(game, bloc);
+        var trucks = Armies().Single(a => a != army);
+        Assert.That(trucks.Need<ArmyDB>().ReinforcesId, Is.EqualTo(army.Id));
+        Assert.That((GroundTraining.TrainedSoldiers(colony) < trained, ArmyRaising.StockKg(colony, "iron") < iron), Is.EqualTo((true, true)), "they are paid for");
+        Check(game, bloc);
+        Assert.That((db.Marching, Armies().Count(a => a.Need<ArmyDB>().ReinforcesId == army.Id)), Is.EqualTo((false, 1)), "it waits for them, and gets no second lot");
+
+        double hungry = 0;
+        bool went = false;
+        for (int day = 0; day < 40 && !(went && !db.Marching); day++)
+        {
+            Days(game, 1);
+            Check(game, bloc);
+            if (!army.IsValid || db.AssaultId >= 0 || earth.FactionOwnerID == bloc.Id)
+                break;
+            if (!went && db.Marching)
+                TestContext.Out.WriteLine($"day {day}: " + string.Join(", ", db.Groups.GroupBy(g => g.GroupDesignId).Select(g => $"{g.Count()} {g.Key}")));
+            went |= GoesTo(army, earth);
+            hungry = Math.Max(hungry, db.Groups.Max(g => g.HungryDays));
+        }
+        Assert.That(went, Is.True);
+        Assert.That(hungry, Is.Zero, "and nobody goes hungry on the way");
+    }
+
+    [Test]
+    public void AHungryArmy_GoesHome_AndIsNotSentOutAgainBeforeItHasRecovered()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        var army = Strike(colony);
+        var db = army.Need<ArmyDB>();
+        var rules = GroundArmies.RulesOf(game);
+        Check(game, bloc);
+        Assert.That(GoesTo(army, earth), Is.True);
+        Days(game, 2);
+        double fresh = NpcGroundCombatAi.EstimateStrength(db.Groups, game.StartingGameData);
+        db.Groups = db.Groups.Select(g => g with { HungryDays = 9, Morale = rules.HungerMoraleFloor, Mood = GroupMood.Shaken }).ToList();
+        Assert.That(NpcGroundCombatAi.EstimateStrength(db.Groups, game.StartingGameData), Is.EqualTo(fresh * rules.HungerMoraleFloor / 100).Within(0.01), "morale counts");
+        Check(game, bloc);
+        Assert.That((GoesTo(army, colony), db.Posture), Is.EqualTo((true, ArmyPosture.Withdraw)));
+
+        bool rested = false;
+        for (int day = 0; day < 20 && !GoesTo(army, earth); day++)
+        {
+            Days(game, 1);
+            bool fit = NpcGroundCombatAi.Recovered(db, rules);
+            Check(game, bloc);
+            rested |= !db.Marching;
+            if (!fit || !rested)
+                Assert.That(GoesTo(army, earth), Is.False, $"day {day}");
+        }
+        Assert.That((rested, GoesTo(army, earth)), Is.EqualTo((true, true)), "it rests at home, and then it goes again");
+        Assert.That(db.Groups.Min(g => g.Morale), Is.GreaterThan(90));
+    }
+
+    [Test]
+    public void AGuardThatIsInABattle_StillCounts()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        var guard = GroundArmies.Raise(earth, "Guard", new Dictionary<string, int> { ["rifle-section"] = 12 }, ArmyPosture.Defend);
+        var few = GroundArmies.Place(bloc.Id, GroundArmies.BodyOf(guard), GroundArmies.SiteOf(earth)!.Value, "Few", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Defend);
+        game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(10));
+        Assert.That((guard.Need<ArmyDB>().BattleId >= 0, few.Need<ArmyDB>().BattleId >= 0), Is.EqualTo((true, true)));
+        var army = Strike(colony);
+        Check(game, bloc);
+        Assert.That(army.Need<ArmyDB>().Marching, Is.False, "100 men and their trucks do not go against 120");
+    }
+
+    [Test]
+    public void Rest_BringsBackTheMoraleThatFightingTook_AsFarAsTheLossesAllow()
+    {
+        var (game, _, colony, _) = AtWarOverLand();
+        var army = Strike(colony, 0, 0);
+        var db = army.Need<ArmyDB>();
+        var hurt = db.Groups[1] with { Morale = 35, Mood = GroupMood.Shaken, Members = new List<GroupMembers> { new("rifle-soldier", GroundCondition.NoEffect, 8), new("rifle-soldier", GroundCondition.Out, 2) } };
+        db.Groups = db.Groups.Select((g, i) => i == 1 ? hurt : g with { Morale = 35, Mood = GroupMood.Shaken }).ToList();
+        Assert.That(NpcGroundCombatAi.Worn(db, game.GroundCombat.Rules), Is.True);
+        Days(game, 4);
+        Assert.That((db.Groups[0].Morale, db.Groups[0].Mood), Is.EqualTo((100.0, GroupMood.Steady)));
+        Assert.That(db.Groups[1].Morale, Is.EqualTo(100 - 0.2 * GroundArmies.RulesOf(game).MoraleCapPerLoss).Within(1e-6));
+        Assert.That(NpcGroundCombatAi.Recovered(db, GroundArmies.RulesOf(game)), Is.True);
     }
 
     static readonly RoutePoint Mozambique = new(-15.1, 40.4), Madagascar = new(-18.9, 46.9);
@@ -258,7 +384,7 @@ public class NpcGroundCombatAiTests
         var goods = bloc.Need<FactionInfoDB>().Data.CargoGoods;
         foreach (var (id, kg) in new[] { ("iron", 400_000.0), ("structural-steel", 100_000.0), ("light-structure", 20_000.0), ("precision-assembly", 100_000.0) })
             CargoTransferProcessor.AddRemoveCargoMass(colony, goods.GetAny(id)!, kg);
-        var army = GroundArmies.Raise(colony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10 }, ArmyPosture.Defend);
+        var army = GroundArmies.Raise(colony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10, ["supply-column"] = 5, ["fuel-column"] = 1 }, ArmyPosture.Defend);
         return (game, bloc, colony, earth, army);
     }
 
@@ -285,7 +411,9 @@ public class NpcGroundCombatAiTests
             Assert.That(game.TimePulse.LastFault, Is.Null);
             NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
             aboard |= db.Aboard;
-            Assert.That(Flotillas(bloc, colony), Has.Count.EqualTo(1), $"day {day}");
+            // Once it is ashore, the next army may get a larger one.
+            if (!aboard || db.Crossing != null)
+                Assert.That(Flotillas(bloc, colony), Has.Count.EqualTo(1), $"day {day}");
             Assert.That(colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Count(a => a.IsValid && a.FactionOwnerID == bloc.Id && a.Need<ArmyDB>().Crossing != null), Is.LessThanOrEqualTo(NpcGroundCombatAi.MaxSeaCrossingsPerBody));
         }
         Assert.That(aboard, Is.True, "it went aboard");

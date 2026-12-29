@@ -12,6 +12,15 @@ using Pulsar4X.Galaxy;
 
 namespace Pulsar4X.GroundCombat;
 
+/// <summary>What a trip takes of an army (<see cref="MarchForecast.Trip"/>).</summary>
+/// <param name="FoodKg">The food and water that it needs on it, away from colonies.</param>
+/// <param name="FoodShortKg">How much more of it the army would have to carry, with the margin; 0 when it has enough.</param>
+/// <param name="FuelShortKg">The same for fuel.</param>
+internal sealed record MarchTrip(TimeSpan Time, double FoodKg, double FoodShortKg, double FuelShortKg)
+{
+    public bool Lasts => FoodShortKg <= 0 && FuelShortKg <= 0;
+}
+
 /// <summary>
 /// What a march would come to if it were ordered now (<see cref="GroundArmies.Order(Entity, RoutePoint)"/>). A copy of the army goes all the way by the engine's own steps, with its fuel, its food
 /// and its refills day by day, and nothing in the game changes. It does not look at hostile armies, so it cannot give one away.
@@ -40,15 +49,20 @@ internal sealed class MarchForecast
     TimeSpan _marched, _fuelled, _crawl;
     DateTime? _suppliesEnd, _foodEnds;
 
-    MarchForecast(Entity entity, DateTime at)
+    /// <summary>The food and water that it needs away from colonies, and what of it its supplies do not cover.</summary>
+    double _neededKg, _lackedKg;
+
+    MarchForecast(Entity body, int factionId, ArmyDB army, DateTime at)
     {
-        (_game, _body, _factionId, _army) = (entity.Manager.Game, GroundArmies.BodyOf(entity), entity.FactionOwnerID, (ArmyDB)entity.Need<ArmyDB>().Clone());
+        (_game, _body, _factionId, _army) = (body.Manager.Game, body, factionId, (ArmyDB)army.Clone());
         (_rules, _radius, _leaves) = (GroundArmies.RulesOf(_game), GroundArmies.RadiusM(_body), _army.ReadyAt ?? at);
         _at = _leaves;
         // Until it is ready its colony feeds it.
         if (_army.ReadyAt != null)
             (_army.ReadyAt, _army.FedAt) = (null, _leaves);
-        _nextDay = entity.Manager.ManagerSubpulses.HotLoopProcessorsNextRun.TryGetValue(typeof(ArmyDB), out var next) && next is { } day ? day : at.AddDays(1);
+        // None is planned before there is any army.
+        var runs = body.Manager.ManagerSubpulses.HotLoopProcessorsNextRun;
+        _nextDay = runs.ContainsKey(typeof(ArmyDB)) && runs[typeof(ArmyDB)] is { } day ? day : at.AddDays(1);
         while (_nextDay <= _leaves)
             _nextDay = _nextDay.AddDays(1);
     }
@@ -60,12 +74,38 @@ internal sealed class MarchForecast
         if (army.BattleId >= 0 || army.AssaultId >= 0 || army.Groups.Count == 0)
             return new() { Refusal = "The army is fighting." };
         var at = entity.Manager.ManagerSubpulses.NextSafeInterruptTime;
-        var march = new MarchForecast(entity, at);
+        var march = new MarchForecast(GroundArmies.BodyOf(entity), entity.FactionOwnerID, army, at);
         var place = army.PlaceAt(at, march._rules, march._radius);
         string goal = colony.GetName(entity.FactionOwnerID);
         if (!army.Aboard && LandRoutes.DistanceKm(place, to, march._radius) < 0.1)
             return new() { There = true, Goal = goal };
         return march.Go(entity, at, place, to) with { Goal = goal, GoalIsYours = colony.FactionOwnerID == entity.FactionOwnerID, AsOf = at };
+    }
+
+    /// <summary>
+    /// What an army would lack for a trip over land, by the same steps: there, some days on the spot, and back the same way or not. Its rations count for it. It need not be in the game, so
+    /// that one can be put together for a trip, and the way is given, so that several can be tried without looking for it again.
+    /// </summary>
+    /// <param name="margin">This share of all the food and fuel that it takes is to be left over at the end.</param>
+    public static MarchTrip Trip(Entity body, int factionId, ArmyDB army, List<RoutePoint> route, DateTime at, double daysThere, bool back, double margin)
+    {
+        var march = new MarchForecast(body, factionId, army, at);
+        var its = march._army;
+        GroundFuel.Settle(its, march._at, body);
+        its.StandAt(route[0], march._at);
+        march.Refill();
+        var runner = march._game.GroundCombat.Runner;
+        double km = LandRoutes.LengthKm(route, march._radius) * (back ? 2 : 1) * (1 + margin), burns = its.Groups.Sum(g => GroundFuel.KgPerKm(g, runner)) * march._rules.MarchFuelShare;
+        double fuelShort = burns <= 0 || march.RangeKm() is not { } range ? 0 : Math.Max(0, km - range) * burns;
+        double rations = (march._rules.RationDays - its.Groups.Max(g => g.HungryDays)) * GroundRations.KgPerDay(new ArmyDB { Groups = its.Groups, Route = route }, march._game.StartingGameData);
+
+        march.March(route);
+        march.Wait(march._at.AddDays(daysThere));
+        if (back)
+            march.March(Enumerable.Reverse(route).ToList());
+        march.Eat(GroundFuel.ColonyAt(its, factionId, march._at, body) != null);
+        double left = march.Has(ClashRunner.Supplies) + rations - march._lackedKg;
+        return new MarchTrip(march._at - march._leaves, march._neededKg, Math.Max(0, margin * march._neededKg - left), fuelShort);
     }
 
     GroundMarchForecast Go(Entity entity, DateTime at, RoutePoint place, RoutePoint to)
@@ -239,6 +279,7 @@ internal sealed class MarchForecast
             return;
         double needs = atColony ? 0 : GroundRations.KgPerDay(_army, _game.StartingGameData) * days, has = Has(ClashRunner.Supplies), hungry = _army.Groups.Max(g => g.HungryDays);
         _army.Groups = GroundRations.Feed(_army, atColony, days, _game);
+        (_neededKg, _lackedKg) = (_neededKg + needs, _lackedKg + Math.Max(0, needs - has));
         if (needs <= has)
             return;
         var empty = since.AddDays(days * has / needs);

@@ -596,6 +596,34 @@ public class GroundFuelTests
         Assert.That(Has(army, ClashRunner.Supplies), Is.LessThan(had));
     }
 
+    /// <summary>Hunger alone must not make an army give up a battle, or its groups run from one: it fights worse, but it fights.</summary>
+    [Test]
+    public void TheFloorOfHunger_IsAboveTheLimitsAtWhichArmiesGiveUpAndRun()
+    {
+        var world = new ArmyTests.World(_start);
+        var rules = world.Game.GroundCombat.Rules;
+        double limit = new[] { rules.Battle!.GivesUpBelowMorale, rules.Clash!.RoutsBelow, rules.Clash.ArmyWithdrawsBelowMorale }.Max();
+        Assert.That(rules.Battle.HungerMoraleFloor, Is.GreaterThan(limit).And.LessThan(rules.Clash.ShakenBelow));
+        Assert.That(new Pulsar4X.Blueprints.GroundBattleRulesBlueprint().HungerMoraleFloor, Is.EqualTo(rules.Battle.HungerMoraleFloor), "data without a floor get the same");
+    }
+
+    [Test]
+    public void ASaveWithTheOldFloor_GetsTheNewOne_AndItsHungryArmiesTheirMorale_ButNotWhatFightingTook()
+    {
+        var world = new ArmyTests.World(_start);
+        GroundArmies.RulesOf(world.Game).HungerMoraleFloor = 25;
+        var army = Out(world, ("rifle-section", 6));
+        // Starved; starved and then beaten; hungry for 8 days, and beaten; got its will back in a battle; beaten and not hungry; just hungry.
+        var had = new[] { (25.0, 10.5), (12.0, 10.5), (28.0, 8.0), (75.0, 10.5), (20.0, 0.0), (80.0, 5.0) };
+        Army(army).Groups = Army(army).Groups.Select((g, i) => g with { Morale = had[i].Item1, HungryDays = had[i].Item2 }).ToList();
+        var loaded = new ArmyTests.World(ArmyTests.Save(world.Game));
+        Assert.That(GroundArmies.RulesOf(loaded.Game).HungerMoraleFloor, Is.EqualTo(40));
+        var groups = Army(loaded.Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single()).Groups;
+        Assert.That(groups.Select(g => (g.Morale, g.HungryDays)), Is.EqualTo(new[] { (40.0, 9.0), (27.0, 9.0), (28.0, 8.0), (75.0, 9.0), (20.0, 0.0), (80.0, 5.0) }));
+        var again = Army(new ArmyTests.World(ArmyTests.Save(loaded.Game)).Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single()).Groups;
+        Assert.That(again.Select(g => (g.Morale, g.HungryDays)), Is.EqualTo(groups.Select(g => (g.Morale, g.HungryDays))), "only once");
+    }
+
     [Test]
     public void WithoutFood_MoraleGoesDownDayByDay_ToAFloor_AndComesBack()
     {

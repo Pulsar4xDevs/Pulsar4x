@@ -18,6 +18,30 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Hungry armies still fight, and the computer plans the food and fuel of its armies (built, not played)
+
+2026-12-30, branch `fix/ai-logistics`. Hunger took morale to 25, below the 30 at which an army gives up a battle, so a starving army ran from every one; and the computer turned it round again before it had recovered. How it works now: [fuel, food and water](design/ground-combat-battle.md#fuel-food-and-water) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Checked by `GroundFuelTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
+
+Hunger and rest
+
+1. `HungerMoraleFloor` is 40, in the data and in the code. A test holds it above `GivesUpBelowMorale`, `RoutsBelow` and `ArmyWithdrawsBelowMorale` (all 30) and below `ShakenBelow` (60).
+2. A save with exactly the old floor of 25 gets the new one when it is loaded. Its groups get back only what hunger had taken past the new floor. Who also lost morale in a fight stays below 40, and nobody is lifted above it. Groups in an unfinished battle are treated the same.
+3. New, for the player's armies too: an army that stands at a colony of its own and is not hungry gets back `MoralePerNight` (35) a day, as far as its losses allow. Morale lost in a battle never came back before once the battle was over, so a beaten army could not have recovered.
+
+What the computer does
+
+4. Worn is a mean morale below 60, or anybody who has eaten all the rations. Such an army goes home on *Withdraw*. Recovered is 90 % of the morale that its losses allow, and nobody hungry. Until then it only defends the colony that it is at.
+5. Strength counts the morale of each group, and broken groups for nothing. Its own supply and fuel columns do not count. Those of an enemy still do, so it overrates an enemy with many trucks.
+6. Guards are the hostile armies within 10 km of a colony, and those of that colony that are in a battle or an assault.
+7. A trip to an enemy colony is the way there, 3 days before it and the way back, with 15 % more food and fuel than that takes. The way back is left out when the stock of the colony could feed the army for 30 days and fill its tanks. For a sally, or help to a colony of its own, only the way there counts. Nobody sets out without that; it tries the three nearest colonies.
+8. It raises trucks for 20 % more instead of 15 %, or a day more on the way would keep the army at home. Trucks eat and burn fuel too, and that is counted.
+9. It takes the most rifle sections that it can pay all the trucks for, and carries the food for the way back too when that leaves at least half of those. They ride when carriers are researched and can be paid.
+10. An army that stands at home without the trucks gets them as reinforcements when the colony can pay. When it cannot, the computer raises a second garrison and stays at home.
+11. An attack waits until the training course is over. With no hostile army on the body and none of its own, its first army is one for an attack, with trucks, and not a garrison.
+12. Over the sea it counts a march of at most 500 km before it raises a flotilla or looks for a way, and the forecast of the whole crossing before the order.
+
+Known limits: the computer's building work takes iron before the army does. Once that is gone it can pay no trucks and stays at home, as in the save this was found in. An army that is under way is not called back when a stronger guard turns up. Two armies that both hold and do not engage still stand opposite each other.
+
 ### Ship parts have figures, as ground parts do (built, not played)
 
 2026-12-30, branch `feat/ship-part-visuals`. `ShipPartFigures` (GameEngine/Damage) makes a part's look from its shape zones: `ZoneSolid3D.ZoneId`, a view hint set in `ZoneSolids.Of`, says which zone a solid is. `XRayRenderer` draws them in the ship, component and hull designers and in Hit Replay (DamageSim3D drops the zone ids, so `DamageReplayRecord.WithZones` puts them back); `ShipMapModels.Figured` puts plainer ones on the map. Sizes, layout, damage, fit and picking still go by the solids. Checked by `ShipPartFigureTests`, which fails when a template's zone gets an id that `Known` lacks (the part would fall back to plain boxes). Defaults chosen:
@@ -119,7 +143,7 @@ What is left: with the camera moving, the colony's triangles (about 3 ms) and th
 4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
 5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
 6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
-7. The ground AI first looks after two weeks. It raises 200 riflemen on day 15, sends them on foot on day 18, and they storm an unguarded base on about day 49 and take it. A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+7. The ground AI first looks after two weeks. On day 15 it raises 80 riflemen with 40 supply trucks and 14 fuel trucks, sends them on foot on day 21, and they storm an unguarded base on about day 51 and take it (until 2026-12-30: 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
@@ -128,9 +152,9 @@ Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that c
 1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
 2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
 3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
-4. The AI needed no change. It puts its first 200 in a garrison on day 15, trains 200 more and raises them as a *Strike Force* on day 51, then trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
+4. The AI needed no change. With a guard at your base it puts its first 200 in a garrison on day 15, trains 200 more and raises them as a second garrison on day 51, as it has no iron for trucks by then, and trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
 
-Seen, not changed: riflemen without troop carriers (those need Heavy Ordnance) take no food trucks, and arrive at the lowest morale after a month on foot. The rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
+Seen, not changed: the rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 
 ### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
 
@@ -384,15 +408,15 @@ Battle
 Food and water
 
 18. 0.5 kg of food and 10 kg of water for each person and day (as a colony gives), 1 kg being 1 supply point. Twice that for soldiers who walk while the army marches.
-19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 25 (`HungerMoraleFloor`), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
+19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 40 (`HungerMoraleFloor`; 25 until 2026-12-30), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
 20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
 21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.
 
 Computer factions
 
-22. An army raised to attack gets troop carriers for all its riflemen, a supply column and a fuel column; without the trucks when they are not researched or cannot be paid; on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
+22. An army raised to attack gets troop carriers for all its riflemen, and the supply and fuel columns that its trip takes (since 2026-12-30, [see above](#hungry-armies-still-fight-and-the-computer-plans-the-food-and-fuel-of-its-armies-built-not-played)); on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
 
-Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel, or count its range before it sets out. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
+Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
 
 ### Mixed groups ride in their own vehicles, soldiers walk 35 km a day, and the group builder shows the range (built, not played)
 

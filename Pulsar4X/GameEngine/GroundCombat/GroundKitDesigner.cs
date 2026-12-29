@@ -311,7 +311,7 @@ public static class GroundKitDesigner
     /// Fuel tanks were set by the kilogram for a time, and are by their size now (<see cref="GroundTankShape"/>).
     /// The scope and support of a gun that no soldier can carry are not shown there either, a gunner's sight can be had, and the error about where people are shrinks with the distance as it does now
     /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
-    /// All other rules of a fight stay as they are.
+    /// Hunger brings nobody below the floor that it has now (<see cref="GroundRations.AfterLoad"/>). All other rules of a fight stay as they are.
     /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
@@ -324,6 +324,7 @@ public static class GroundKitDesigner
             (clash.PersonPlaceErrorFullAtM, clash.PersonPlaceErrorLeastM) = (newer.PersonPlaceErrorFullAtM, newer.PersonPlaceErrorLeastM);
         if (data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash is { FireReveal: null } unseen)
             unseen.FireReveal = current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Clash?.FireReveal;
+        GroundRations.AfterLoad(game, current.Data.GroundCombatRules.GetValueOrDefault(CoreIds.GroundCombatRules)?.Battle);
         var before = new Dictionary<string, int>();
         foreach (var (id, template) in current.Data.GroundKitTemplates)
         {
