@@ -107,6 +107,29 @@ public static class ServerHostCommand
         }
         if (s.TimeRules is { } rules)
             args.AddRange(rules.ToArguments());
+        if (s.HostOnly)
+            args.Add("--host-only");
+        if (s.NewEmpires is { } empires)
+        {
+            args.Add("--new-empires");
+            args.Add(empires.Enabled ? "on" : "off");
+            if (empires.Enabled)
+            {
+                args.Add("--new-empire-spawn");
+                args.Add(empires.Spawn.ToString().ToLowerInvariant());
+                if (empires.Spawn == Pulsar4X.Api.NewEmpireSpawn.Premades)
+                {
+                    args.Add("--new-empire-premades");
+                    args.Add(empires.Premades.ToString(CultureInfo.InvariantCulture));
+                }
+                if (empires.Spawn == Pulsar4X.Api.NewEmpireSpawn.Host)
+                {
+                    args.Add("--new-empire-host-timeout");
+                    args.Add(empires.HostTimeoutSeconds.ToString(CultureInfo.InvariantCulture));
+                }
+                args.Add(empires.AllowMidGame ? "--allow-new-empires-midgame" : "--no-new-empires-midgame");
+            }
+        }
         return args;
     }
 

@@ -215,6 +215,11 @@ namespace Pulsar4X.Engine
         [JsonProperty]
         public List<Pulsar4X.Factions.PremadeStart> PremadeStarts { get; set; } = new();
 
+        /// <summary>The pre-made starts were set aside once (<see cref="Pulsar4X.Factions.NewcomerSpawner.ReservePremades"/>): a restart
+        /// does not set aside more when they are all taken. Saved.</summary>
+        [JsonProperty]
+        public bool PremadesSetAside { get; set; }
+
         /// <summary>The faction whose player controls the clock, when set by the server host; otherwise the first human
         /// (<see cref="LocalHumanFactionId"/>). Not saved: a server sets it at start.</summary>
         [JsonIgnore]

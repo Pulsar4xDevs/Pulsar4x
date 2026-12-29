@@ -78,6 +78,14 @@ public sealed record HostSettings
     /// <summary>The clock mode and halt rules to start with; null keeps the save's (or a new game's defaults).</summary>
     public HostTimeRules? TimeRules { get; init; }
 
+    /// <summary>The host plays no empire (<c>--host-only</c>): every human faction is a seat for players, the host runs the game
+    /// from the Host Console and may watch it there. Saved with the game: once on, a restarted server stays host-only.</summary>
+    public bool HostOnly { get; init; }
+
+    /// <summary>Whether and where players may found new empires when they join (<c>--new-empires</c> and the rest); null omits the
+    /// flags so the server keeps the save's rules (off for a game that never had them).</summary>
+    public NewEmpirePolicy? NewEmpires { get; init; }
+
     /// <summary>Player-facing problems; empty when the settings can be used. <paramref name="humanFactionIds"/>
     /// (when known) are the save's human factions, which the slots must come from.</summary>
     public IReadOnlyList<string> Validate(IReadOnlyCollection<int>? humanFactionIds = null)
@@ -113,7 +121,9 @@ public sealed record HostSettings
         }
         if (TimeRules?.Validate() is { } timeError)
             errors.Add(timeError);
-        if (AutoJoin && string.IsNullOrWhiteSpace(PlayerName))
+        if (NewEmpires?.Validate() is { } empireError)
+            errors.Add(empireError);
+        if (AutoJoin && !HostOnly && string.IsNullOrWhiteSpace(PlayerName))
             errors.Add("Enter the name you join with.");
         if (AutosaveEnabled is false && (AutosaveIntervalDays != null || AutosaveCount != null))
             errors.Add("Autosave interval and count cannot be set when autosave is off.");

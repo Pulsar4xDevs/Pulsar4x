@@ -250,8 +250,9 @@ public static class Program
             HostTimeoutSeconds = newEmpireHostTimeout ?? empires.HostTimeoutSeconds,
         };
         if (server.SetNewEmpirePolicy(empires) is { } empireProblem) { Err("new empires: " + empireProblem); return 2; }
-        // Pre-made starts are set aside when the game begins: a new game only, never a loaded one.
-        if (scenario != null && empires.Spawn == NewEmpireSpawn.Premades && empires.Premades > 0)
+        // Pre-made starts are set aside once, while the game is still at its start date (a new game, or the save the desktop
+        // client writes for one); never again once they were.
+        if (empires.Spawn == NewEmpireSpawn.Premades && empires.Premades > 0 && !game.PremadesSetAside && !server.ClockHasStarted)
         {
             int made = Pulsar4X.Factions.NewcomerSpawner.ReservePremades(game, server.Newcomers, empires.Premades);
             Out($"new empires: set aside {made} pre-made start(s)");

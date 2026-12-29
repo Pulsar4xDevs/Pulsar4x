@@ -40,6 +40,20 @@ public sealed class HostSettingsDraft
     public bool TimeRulesOverride;
     public HostTimeRulesDraft Time = new();
 
+    /// <summary>The host plays no empire. Auto-join is then off whatever its box says.</summary>
+    public bool HostOnly;
+
+    /// <summary>When false (Host a Save default), omit the new-empire flags so the server keeps the save's rules. New Game sets it.</summary>
+    public bool NewEmpiresOverride;
+    public bool NewEmpiresEnabled;
+    public NewEmpireSpawn NewEmpireSpawn = NewEmpireSpawn.Fresh;
+    public int NewEmpirePremades = DefaultPremades;
+    public bool NewEmpiresMidGame;
+    public int NewEmpireHostTimeoutSeconds = NewEmpirePolicy.DefaultHostTimeoutSeconds;
+
+    /// <summary>How many starts "pre-made" sets aside unless the host says otherwise.</summary>
+    public const int DefaultPremades = 4;
+
     /// <summary>The settings, or null with the problems in <paramref name="errors"/>.</summary>
     public HostSettings? TryBuild(IReadOnlyCollection<int>? humanFactionIds, out IReadOnlyList<string> errors)
     {
@@ -51,7 +65,15 @@ public sealed class HostSettingsDraft
             Port = Port,
             Bind = (Bind ?? "").Trim(),
             Slots = slots,
-            AutoJoin = AutoJoin,
+            AutoJoin = AutoJoin && !HostOnly,
+            HostOnly = HostOnly,
+            NewEmpires = NewEmpiresOverride
+                ? new NewEmpirePolicy
+                {
+                    HostOnly = HostOnly, Enabled = NewEmpiresEnabled, AllowMidGame = NewEmpiresMidGame, Spawn = NewEmpireSpawn,
+                    Premades = NewEmpirePremades, HostTimeoutSeconds = NewEmpireHostTimeoutSeconds,
+                }
+                : null,
             RequireModHash = RequireModHash,
             PlayerName = (PlayerName ?? "").Trim(),
             SmConsent = SmChoice switch

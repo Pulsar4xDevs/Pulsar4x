@@ -188,6 +188,7 @@ public static class NewcomerSpawner
                 SystemBodyFactory.MakeHomeworld(game, site.Body, homeworld);
             game.PremadeStarts.Add(new PremadeStart(site.System.ID, site.Body.Id, site.System.NameDB?.DefaultName ?? site.System.ID));
         }
+        game.PremadesSetAside = true;
         return made;
     }
 

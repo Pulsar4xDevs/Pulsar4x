@@ -537,7 +537,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     // Multiplayer hosting (docs/plans/in-client-hosting.md).
     bool _host;
-    readonly Pulsar4X.Client.Hosting.HostSettingsDraft _hostDraft = new();
+    readonly Pulsar4X.Client.Hosting.HostSettingsDraft _hostDraft = new() { NewEmpiresOverride = true };
     System.Collections.Generic.IReadOnlyList<string> _hostProblems = System.Array.Empty<string>();
     bool _autosaveEnabled = true;
     int _autosaveDays = AutosaveSettings.DefaultIntervalDays;

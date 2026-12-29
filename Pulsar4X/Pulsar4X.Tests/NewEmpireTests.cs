@@ -138,6 +138,7 @@ public class NewEmpireTests
         NewcomerSpawner.ReservePremades(_game, _server.Newcomers, 1);
         var loaded = Game.Load(Game.Save(_game));
         Assert.That(loaded.PremadeStarts, Is.EqualTo(_game.PremadeStarts));
+        Assert.That(loaded.PremadesSetAside, Is.True);
     }
 
     [Test]

@@ -22,8 +22,15 @@ internal static class HostSettingsPanel
         ImGui.InputTextWithHint("Player slots", "every human faction in the save", ref draft.SlotsText, 128);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Faction ids to open, comma separated. Blank opens every human faction in the save.");
-        ImGui.InputText("Your name", ref draft.PlayerName, 64);
-        ImGui.Checkbox("Join as the starting faction when the server is up", ref draft.AutoJoin);
+        ImGui.Checkbox("Host only (no empire for the host)", ref draft.HostOnly);
+        if (ImGui.IsItemHovered())
+            PlainText.Tooltip("You play no empire: every human faction is a seat for players, and you run the game from the Host Console.\n"
+                + "You can watch the whole map from there (Space Master Observe, no vote needed). Saved with the game.");
+        if (!draft.HostOnly)
+        {
+            ImGui.InputText("Your name", ref draft.PlayerName, 64);
+            ImGui.Checkbox("Join as the starting faction when the server is up", ref draft.AutoJoin);
+        }
         ImGui.Checkbox("Require players to have the same mods", ref draft.RequireModHash);
 
         // Space Master consent: how many connected players must approve before the host can Reveal (SM view).
@@ -49,6 +56,10 @@ internal static class HostSettingsPanel
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("When nobody else is connected, wait this long (1h, 30m, 5s, or 0) before approving SM.\n0 = no wait (passes at once if only you are connected). Up to 7 days.");
         }
+
+        ImGui.Separator();
+        if (allowKeepSaveSm) ImGui.Checkbox("Change the save's new-empire rules", ref draft.NewEmpiresOverride);
+        if (!allowKeepSaveSm || draft.NewEmpiresOverride) NewEmpiresPanel(draft);
 
         ImGui.Separator();
         ImGui.Checkbox("Serve the browser UI (play in a web browser)", ref draft.Web.Enabled);
@@ -85,5 +96,36 @@ internal static class HostSettingsPanel
         }
         ImGui.PopID();
         return errors;
+    }
+
+    /// <summary>Whether players may found new empires when they join, where those start, and whether also mid-game.</summary>
+    static void NewEmpiresPanel(HostSettingsDraft draft)
+    {
+        ImGui.Checkbox("Players may start a new empire when they join", ref draft.NewEmpiresEnabled);
+        if (ImGui.IsItemHovered())
+            PlainText.Tooltip("A joining player can found an empire of their own (name, species) instead of taking a free one.\n"
+                + "It gets the same start as the game's own empires: no catch-up bonus. Saved with the game.");
+        if (!draft.NewEmpiresEnabled) return;
+        string[] spawns = { "A new home system far from the others", "Pre-made starts set aside now", "I place each one (Host Console)" };
+        int spawn = (int)draft.NewEmpireSpawn;
+        ImGui.SetNextItemWidth(280);
+        if (ImGui.Combo("New empires start in", ref spawn, spawns, spawns.Length)) draft.NewEmpireSpawn = (Pulsar4X.Api.NewEmpireSpawn)spawn;
+        if (draft.NewEmpireSpawn == Pulsar4X.Api.NewEmpireSpawn.Premades)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt($"Pre-made starts (0-{Pulsar4X.Api.NewEmpirePolicy.MaxPremades})", ref draft.NewEmpirePremades);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip("Free home systems set aside when the game begins; a player may pick one.\nWhen they are all taken, new empires get a new home system.");
+        }
+        if (draft.NewEmpireSpawn == Pulsar4X.Api.NewEmpireSpawn.Host)
+        {
+            ImGui.SetNextItemWidth(100);
+            ImGui.InputInt("Seconds to place one", ref draft.NewEmpireHostTimeoutSeconds);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip("The Host Console offers a few free systems for each request.\nWith no console open, or no answer in time, the game picks a new home system.");
+        }
+        ImGui.Checkbox("Also after the clock has started (mid-game)", ref draft.NewEmpiresMidGame);
+        if (ImGui.IsItemHovered())
+            PlainText.Tooltip("Off: new empires only while the game is still at its start date.");
     }
 }
