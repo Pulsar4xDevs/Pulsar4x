@@ -564,6 +564,7 @@ public class GroundFuelTests
         var world = new ArmyTests.World(_start);
         var data = world.Game.StartingGameData;
         var walkers = Out(world, ("rifle-section", 4), ("supply-column", 1));
+        Assert.That(GroundRations.KgPerPersonPerDay, Is.EqualTo(2), "1.5 kg of water and half a kilo of food");
         // 40 riflemen and 8 in the trucks.
         double standing = GroundRations.KgPerDay(Army(walkers), data);
         Assert.That(standing, Is.EqualTo(48 * GroundRations.KgPerPersonPerDay).Within(1e-6));
@@ -577,7 +578,7 @@ public class GroundFuelTests
         var riders = Out(world, ("rifle-section", 2), ("troop-carrier-squad", 1));
         double sitting = GroundRations.KgPerDay(Army(riders), data);
         Assert.That(GroundArmies.March(riders, new RoutePoint(-3, 24)), Is.True);
-        Assert.That(GroundRations.KgPerDay(Army(riders), data), Is.EqualTo(sitting), "nobody walks");
+        Assert.That(GroundRations.KgPerDay(Army(riders), data), Is.EqualTo(sitting).And.EqualTo(2 * GroundArmyUpkeep.SoldiersIn(Army(riders).Groups, data)).Within(1e-6), "nobody walks, and the crews eat as at rest");
     }
 
     /// <summary>Nothing was planned for the days of an army in a save from before they counted.</summary>

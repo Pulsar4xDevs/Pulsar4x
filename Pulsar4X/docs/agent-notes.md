@@ -143,7 +143,7 @@ What is left: with the camera moving, the colony's triangles (about 3 ms) and th
 4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
 5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
 6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
-7. The ground AI first looks after two weeks. On day 15 it raises 80 riflemen with 40 supply trucks and 14 fuel trucks, sends them on foot on day 21, and they storm an unguarded base on about day 51 and take it (until 2026-12-30: 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
@@ -407,7 +407,7 @@ Battle
 
 Food and water
 
-18. 0.5 kg of food and 10 kg of water for each person and day (as a colony gives), 1 kg being 1 supply point. Twice that for soldiers who walk while the army marches.
+18. 0.5 kg of food and 1.5 kg of water for each person and day (10 kg until 2026-12-30, as the people of a colony use), also from the stock of a colony, 1 kg being 1 supply point. Twice that, 4 kg, for soldiers who walk while the army marches; those who ride and the crews of vehicles stay at 2 kg.
 19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 40 (`HungerMoraleFloor`; 25 until 2026-12-30), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
 20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
 21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.

@@ -17,7 +17,9 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 internal static class GroundRations
 {
-    public const double KgPerPersonPerDay = ColonyNeeds.FoodPerPersonPerDay + ColonyNeeds.WaterPerPersonPerDay;
+    /// <summary>Water for a soldier, at a colony too. Less than the comfort of its people (<see cref="ColonyNeeds.WaterPerPersonPerDay"/>).</summary>
+    public const double WaterPerPersonPerDay = 1.5;
+    public const double KgPerPersonPerDay = ColonyNeeds.FoodPerPersonPerDay + WaterPerPersonPerDay;
 
     /// <summary>Soldiers and the crews of vehicles.</summary>
     public static int PeopleIn(GroupState g, ModDataStore data) => GroundArmyUpkeep.SoldiersIn(new[] { g }, data);

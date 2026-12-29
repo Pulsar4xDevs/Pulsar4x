@@ -154,7 +154,7 @@ public class GroundTrainingAndUpkeepTests
         double food0 = StockKg(ColonyNeeds.FoodId), water0 = StockKg(ColonyNeeds.WaterId), iron0 = StockKg("iron"), prec0 = StockKg("precision-assembly"), fuel0 = StockKg("hydrocarbons");
         GroundArmyUpkeep.ConsumeSupplies(earth, 1, now);
         Assert.That(food0 - StockKg(ColonyNeeds.FoodId), Is.EqualTo(112 * 0.5).Within(2));
-        Assert.That(water0 - StockKg(ColonyNeeds.WaterId), Is.EqualTo(112 * 10.0).Within(10));
+        Assert.That(water0 - StockKg(ColonyNeeds.WaterId), Is.EqualTo(112 * 1.5).Within(2));
         Assert.That(iron0 - StockKg("iron"), Is.EqualTo(0).Within(0.1));
         Assert.That(prec0 - StockKg("precision-assembly"), Is.EqualTo(0).Within(0.1));
         Assert.That(fuel0 - StockKg("hydrocarbons"), Is.EqualTo(0).Within(0.1));

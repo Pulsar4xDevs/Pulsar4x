@@ -41,7 +41,7 @@ internal static class NpcMarchPlans
         var game = colony.Manager.Game;
         double personDays = DaysOfLoot * GroundArmyUpkeep.SoldiersIn(groups, game.StartingGameData);
         return ArmyRaising.StockKg(colony, ColonyNeeds.FoodId) >= personDays * ColonyNeeds.FoodPerPersonPerDay
-            && ArmyRaising.StockKg(colony, ColonyNeeds.WaterId) >= personDays * ColonyNeeds.WaterPerPersonPerDay
+            && ArmyRaising.StockKg(colony, ColonyNeeds.WaterId) >= personDays * GroundRations.WaterPerPersonPerDay
             && ArmyRaising.StockKg(colony, GroundArmyUpkeep.CampaignFuelId) >= groups.Sum(g => GroundFuel.Holds(g, game.GroundCombat.Runner, p => p.FuelKg));
     }
 
