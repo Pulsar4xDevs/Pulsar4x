@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Pulsar4X.Api;
 using Pulsar4X.Engine;
+using Pulsar4X.Interfaces;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Modding;
@@ -55,10 +57,12 @@ namespace Pulsar4X.Colonies
         }
 
         /// <summary>
-        /// Draws a need: tiers above 1 best first, then the plain good, then tier 1 companions. Returns the units drawn;
-        /// <paramref name="points"/> is the sum of units x their tier points, so points / need is the weighted bonus.
+        /// Draws a need: tiers above 1 best first, then the tier 1 goods. Tier 1 foods are eaten in proportion to their
+        /// stock; other needs take the plain good first. Returns the units drawn; <paramref name="points"/> is the sum of
+        /// units x their tier points, so points / need is the weighted bonus. <paramref name="diet"/>, when given, gathers
+        /// the blend of the food drawn.
         /// </summary>
-        internal static double Draw(Entity colony, string need, double amount, out double points)
+        internal static double Draw(Entity colony, string need, double amount, out double points, Dictionary<string, double>? diet = null)
         {
             points = 0;
             var goods = Of(colony, need);
@@ -70,33 +74,106 @@ namespace Pulsar4X.Colonies
             {
                 if (good.CivilianTier!.Tier <= 1 || left <= 0)
                     break;
-                long taken = Take(known, storage, good.UniqueID, left);
+                long taken = Take(known, storage, good.UniqueID, left, diet);
                 points += taken * Points(good.CivilianTier.Multiplier);
                 got += taken;
                 left -= taken;
             }
-            long plain = (long)ColonyNeeds.Draw(colony, need, left);
-            got += plain;
-            left -= plain;
+            if (left <= 0)
+                return got;
+            string plainId = ColonyNeeds.Good(colony, need);
+            var staples = new List<string> { plainId };
             foreach (var good in goods)
+                if (good.CivilianTier!.Tier <= 1)
+                    staples.Add(good.UniqueID);
+            long held = 0;
+            foreach (var id in staples)
+                held += Held(known, storage, id);
+            if (held > left && Held(known, storage, plainId) < held)
+            {
+                long share = left;
+                foreach (var id in staples)
+                {
+                    long taken = Take(known, storage, id, Math.Min(left, (long)Math.Floor((double)share * Held(known, storage, id) / held)), diet);
+                    got += taken;
+                    left -= taken;
+                }
+            }
+            foreach (var id in staples)
             {
                 if (left <= 0)
                     break;
-                if (good.CivilianTier!.Tier > 1)
-                    continue;
-                long taken = Take(known, storage, good.UniqueID, left);
+                long taken = Take(known, storage, id, left, diet);
                 got += taken;
                 left -= taken;
             }
             return got;
         }
 
-        static long Take(CargoDefinitionsLibrary known, CargoStorageDB storage, string id, long want)
+        static long Held(CargoDefinitionsLibrary known, CargoStorageDB storage, string id)
+            => known.GetAny(id) is { } cargo ? storage.GetUnitsStored(cargo, false) : 0;
+
+        static long Take(CargoDefinitionsLibrary known, CargoStorageDB storage, string id, long want, Dictionary<string, double>? diet)
         {
-            if (known.GetAny(id) is not { } cargo)
+            if (want <= 0 || known.GetAny(id) is not { } cargo)
                 return 0;
             long have = storage.GetUnitsStored(cargo, false);
-            return have > 0 ? storage.RemoveCargoByUnit(cargo, Math.Min(want, have)) : 0;
+            if (have <= 0)
+                return 0;
+            var mix = diet != null ? Blends.Of(storage, cargo) : null;
+            long taken = storage.RemoveCargoByUnit(cargo, Math.Min(want, have));
+            if (diet != null && mix != null)
+                Gather(diet, mix, taken);
+            return taken;
+        }
+
+        static void Gather(Dictionary<string, double> into, IReadOnlyDictionary<string, double> mix, double kg)
+        {
+            foreach (var (tag, share) in mix)
+                into[tag] = into.GetValueOrDefault(tag) + share * kg;
+        }
+
+        /// <summary>The blend of all the food in a colony's store, every kind and tier by mass.</summary>
+        public static Dictionary<string, double> Pantry(Entity colony)
+        {
+            var mix = new Dictionary<string, double>(StringComparer.Ordinal);
+            if (!Owner(colony, out var known, out var storage))
+                return mix;
+            foreach (var id in Of(colony, ColonyNeeds.FoodId).Select(g => g.UniqueID).Prepend(ColonyNeeds.Good(colony, ColonyNeeds.FoodId)))
+                if (known.GetAny(id) is { } cargo && storage.GetUnitsStored(cargo, false) is long have && have > 0)
+                    Gather(mix, Blends.Of(storage, cargo), have);
+            return BlendMath.Normalise(mix);
+        }
+
+        /// <summary>True for a tiered or farm food.</summary>
+        public static bool IsFood(ICargoable? cargo) => cargo is ProcessedMaterial { CivilianTier.Need: ColonyNeeds.FoodId };
+
+        /// <summary>Before a food job takes its inputs: each blended input's mix and what the job still needs of it.</summary>
+        internal static List<(string Id, Dictionary<string, double> Mix, long Before)>? BeforeTake(Entity colony, CargoStorageDB storage,
+            IConstructableDesign design, IDictionary<string, long> remaining)
+        {
+            if (design is not ProcessedMaterial { CivilianTier: { Need: ColonyNeeds.FoodId, Tier: > 1 } } || !Owner(colony, out var known, out _))
+                return null;
+            var take = new List<(string, Dictionary<string, double>, long)>();
+            foreach (var (id, kg) in remaining)
+                if (kg > 0 && known.GetAny(id) is { } input && Blends.IsBlended(input))
+                    take.Add((id, new Dictionary<string, double>(Blends.Of(storage, input)), kg));
+            return take.Count > 0 ? take : null;
+        }
+
+        /// <summary>After a food job took its inputs: blends their mixes into the job's <see cref="IndustryJob.InputBlend"/>.</summary>
+        internal static void AfterTake(IndustryJob job, List<(string Id, Dictionary<string, double> Mix, long Before)>? take, IDictionary<string, long> remaining)
+        {
+            if (take == null)
+                return;
+            foreach (var (id, mix, before) in take)
+            {
+                long taken = before - (remaining.TryGetValue(id, out var left) ? left : 0);
+                if (taken <= 0)
+                    continue;
+                job.InputBlend = BlendMath.Mix(job.InputBlend, job.InputBlendKg, mix, taken);
+                job.InputBlendKg += taken;
+            }
         }
 
         static bool Owner(Entity colony, out CargoDefinitionsLibrary known, out CargoStorageDB storage)

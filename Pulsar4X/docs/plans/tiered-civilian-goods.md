@@ -87,11 +87,13 @@ The points are 10 x (multiplier - 1), weighted by the share of the need each tie
 
 ### Consumption
 
-People take the best tier in stock first and fall back to lower tiers for the rest. Companion foods are eaten after plain Food, so they stay available for recipes. The bonus is counted over the month and shows as its own line in the satisfaction breakdown, only while that need is met.
+People take the best tier in stock first and fall back to lower tiers for the rest. The tier 1 foods are eaten side by side, in proportion to their stock. The bonus is counted over the month and shows as its own line in the satisfaction breakdown, only while that need is met.
 
 ### Food variety
 
-Tiers sit beside the food variety bonus. Variety rewards where plain food comes from; tiers reward what we make of it. Keeping both leaves existing scenarios as they are.
+Tiers sit beside the food variety bonus. Each farm food carries a tag of its origin and kind, such as "Earth HQ Fish", so a new kind or a new origin each adds a type. Combined food keeps the blend of the ingredients it was made from. Variety is measured once, over all the food people ate last month (before the first month, over the whole store). The tier bonus rewards the preparation and variety rewards the range of ingredients, so the two add up and neither counts the other.
+
+To keep the names apart from the blend grades (Fresh, Gourmet; Fine, Rare), the top food tier is Banquet Cuisine and the luxury tiers are Artisan Luxuries and Exquisite Luxuries.
 
 ### Research
 

@@ -283,8 +283,10 @@ namespace Pulsar4X.Industry
                         var blendTake = ScrapRecycling.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
 
                         //Note: this is editing batchjob.ResourcesRequired variable (as ref resourceCosts).
+                        var foodTake = Pulsar4X.Colonies.CivilianTiers.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
                         ConsumeResources(stockpile, ref resourceCosts);
                         ScrapRecycling.AfterTake(batchJob, blendTake, resourceCosts);
+                        Pulsar4X.Colonies.CivilianTiers.AfterTake(batchJob, foodTake, resourceCosts);
                         //we calculate the difference between the design resources and the amount of resources we've squirreled away.
 
                         // this is the total of the resources that we don't have access to for this item.

@@ -78,6 +78,10 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public double ConsumerTierBonus { get; internal set; }
         [JsonProperty] public double MedicalTierBonus { get; internal set; }
         [JsonProperty] public double LuxuryTierBonus { get; internal set; }
+        /// <summary>The blend of the food eaten since the last satisfaction tick, kg by tag.</summary>
+        [JsonProperty] public Dictionary<string, double> MonthDiet { get; internal set; } = new();
+        /// <summary>Last month's diet, as shares; empty before the first month.</summary>
+        [JsonProperty] public Dictionary<string, double> Diet { get; internal set; } = new();
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -97,6 +101,7 @@ namespace Pulsar4X.Colonies
             MonthFoodTierPoints = db.MonthFoodTierPoints; MonthFoodNeeded = db.MonthFoodNeeded;
             FoodTierBonus = db.FoodTierBonus; ConsumerTierBonus = db.ConsumerTierBonus;
             MedicalTierBonus = db.MedicalTierBonus; LuxuryTierBonus = db.LuxuryTierBonus;
+            MonthDiet = new Dictionary<string, double>(db.MonthDiet); Diet = new Dictionary<string, double>(db.Diet);
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -382,7 +387,7 @@ namespace Pulsar4X.Colonies
                 AirSeparation.RunDays(colony, 1);
                 FarmDays(colony, 1);
 
-                gotFood += CivilianTiers.Draw(colony, FoodId, people * FoodPerPersonPerDay, out double foodPoints);
+                gotFood += CivilianTiers.Draw(colony, FoodId, people * FoodPerPersonPerDay, out double foodPoints, db.MonthDiet);
                 db.MonthFoodTierPoints += foodPoints;
                 db.MonthFoodNeeded += Math.Ceiling(people * FoodPerPersonPerDay);
                 double dayComfort = people * WaterPerPersonPerDay;
@@ -470,6 +475,8 @@ namespace Pulsar4X.Colonies
                 db.MonthWaterKg = db.MonthPeopleDays = 0;
                 db.FoodTierBonus = db.MonthFoodNeeded > 0 ? db.MonthFoodTierPoints / db.MonthFoodNeeded : 0;
                 db.MonthFoodTierPoints = db.MonthFoodNeeded = 0;
+                db.Diet = BlendMath.Cap(db.MonthDiet);
+                db.MonthDiet = new Dictionary<string, double>();
                 DrawGoods(colony, db, months);
                 db.SatisfactionTarget = Target(colony, db);
                 db.Satisfaction = Math.Clamp(db.Satisfaction + 0.2 * (db.SatisfactionTarget - db.Satisfaction), 0, 100);
@@ -527,9 +534,7 @@ namespace Pulsar4X.Colonies
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
             // Food variety (slice 3): a colony that eats from its stores gains up to +6 for a varied pantry, with diminishing returns.
-            if (Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
-                && pantry.GetUnitsStored(food, false) > 0
-                && Math.Round(BlendMath.VarietyBonus(Blends.Of(pantry, food)), 1) is double variety && variety >= 0.5)
+            if (Math.Round(BlendMath.VarietyBonus(DietOf(colony, db)), 1) is double variety && variety >= 0.5)
                 parts.Add(("Food variety", variety));
             if (game != null && Pulsar4X.Factions.FactionSpending.PaysWages(game, colony.FactionOwnerID)
                 && colony.TryGetDataBlob<ColonyWorkforceDB>(out var wf) && wf.Employed > 0
@@ -549,6 +554,10 @@ namespace Pulsar4X.Colonies
                 parts.Add(("Bombarded from orbit", Pulsar4X.Weapons.GroundStrike.BombardedSatisfaction));
             return parts;
         }
+
+        /// <summary>The blend of the food people ate last month, every kind and tier; before the first month, the store's.</summary>
+        public static IReadOnlyDictionary<string, double> DietOf(Entity colony, ColonyNeedsDB db)
+            => db.Diet.Count > 0 ? db.Diet : CivilianTiers.Pantry(colony);
 
         static void AddTier(List<(string, double)> parts, string label, double bonus)
         {

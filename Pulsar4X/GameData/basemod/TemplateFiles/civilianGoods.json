@@ -146,7 +146,14 @@
       "IndustryTypeID": "manufacturing",
       "Sector": "bio",
       "WealthCost": 0,
-      "OutputAmount": 1000
+      "OutputAmount": 1000,
+      "Blend": {
+        "Kind": "Origin",
+        "Default": {
+          "Field Crops": 1,
+          "Fish": 1
+        }
+      }
     }
   },
   {
@@ -173,7 +180,16 @@
       "IndustryTypeID": "manufacturing",
       "Sector": "bio",
       "WealthCost": 0,
-      "OutputAmount": 1000
+      "OutputAmount": 1000,
+      "Blend": {
+        "Kind": "Origin",
+        "Default": {
+          "Field Crops": 1,
+          "Fish": 1,
+          "Hydroponic Greens": 1,
+          "Lab Protein": 1
+        }
+      }
     }
   },
   {

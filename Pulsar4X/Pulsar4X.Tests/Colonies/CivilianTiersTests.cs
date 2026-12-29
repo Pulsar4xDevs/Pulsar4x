@@ -210,12 +210,51 @@ public class CivilianTiersTests
         RunDays(1);
         Assert.That(Stock("banquet-cuisine"), Is.Zero);
         Assert.That(Stock("prepared-meals"), Is.Zero);
-        Assert.That(Stock(ColonyNeeds.FoodId), Is.EqualTo(day * 2 + 2 * (day / 4)));
-        Assert.That(Stock("fish"), Is.EqualTo(day), "a companion is eaten after plain Food");
+        Assert.That(Stock(ColonyNeeds.FoodId) + Stock("fish"), Is.EqualTo(day * 3 + 2 * (day / 4)));
+        Assert.That(Stock("fish"), Is.LessThan(day), "tier 1 foods are eaten side by side");
         SetStock(ColonyNeeds.FoodId, 0);
+        SetStock("fish", day);
         RunDays(1);
         Assert.That(Stock("fish"), Is.Zero);
         Assert.That(Db.ShortSince, Is.Null);
+    }
+
+    [Test]
+    public void CombinedFood_KeepsItsIngredientsVariety_AndVarietyCountsTheWholeDiet()
+    {
+        ResearchAll();
+        Db.FarmsPaused = true;
+        long day = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(_earth));
+        SetStock(ColonyNeeds.FoodId, 0);
+        SetStock(FarmKinds.CropsId, 1000);
+        Blends.Set(_storage, Good(FarmKinds.CropsId), new Dictionary<string, double> { ["A Crops"] = 0.5, ["B Crops"] = 0.5 });
+        SetStock(FarmKinds.FishId, 1000);
+        Blends.Set(_storage, Good(FarmKinds.FishId), new Dictionary<string, double> { ["C Fish"] = 1 });
+        var industry = _earth.Blob<IndustryAbilityDB>();
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+        var line = industry.ProductionLines.Values.First(l => IndustryTools.LineAccepts(l, _info.IndustryDesigns["prepared-meals"]));
+        var job = new IndustryJob(_info, "prepared-meals");
+        job.InitialiseJob(1, false);
+        line.Jobs.Add(job);
+        for (int i = 0; i < 10 && job.NumberCompleted < 1; i++)
+        {
+            ColonyPowerProcessor.Recalc(_earth);
+            new IndustryProcessor().ProcessEntity(_earth, 0);
+        }
+        var mix = Blends.Of(_storage, Good("prepared-meals"));
+        Assert.That(mix["C Fish"], Is.EqualTo(0.5).Within(1e-6));
+        Assert.That(mix["A Crops"], Is.EqualTo(0.25).Within(1e-6));
+
+        SetStock(FarmKinds.CropsId, 0);
+        SetStock(FarmKinds.FishId, 0);
+        var kept = new Dictionary<string, double>(mix);
+        SetStock("prepared-meals", day * 40);
+        Blends.Set(_storage, Good("prepared-meals"), kept);
+        RunDays(31);
+        var parts = ColonyNeeds.Breakdown(_earth, Db).ToDictionary(p => p.Label, p => p.Delta);
+        Assert.That(parts["Food variety"], Is.EqualTo(Math.Round(Pulsar4X.Api.BlendMath.VarietyBonus(kept), 1)));
+        Assert.That(parts["Food quality"], Is.EqualTo(2.5));
     }
 
     [Test]
