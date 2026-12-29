@@ -18,6 +18,32 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### The first zoom to a colony took seconds, and its view was slow (faster)
+
+2026-12-30, branch `perf/colony-view`. Measured in Release in the real game, offscreen on the GPU at 1920 x 1080, on a copy of Jon's save `groundTest1`: Earth HQ clicked in the navigator 3 s after the load. Before and after ran in turn, three times each, on a busy laptop (load 14 to 19); the middle run of each, milliseconds:
+
+| | before | after |
+|---|---|---|
+| the click itself | 1161 (577 to 2013) | 5 |
+| the worst frame of the first zoom | 1236 (648 to 2216) | 120 (117 to 156) |
+| time in frames over 33 ms, first 4 s | 2389 | 528 |
+| a frame at rest, paused | 7.6 | 3.9 |
+| a frame while the camera turns | 8.9 | 8.7 |
+| a frame while it zooms | 10.0 | 9.0 |
+| a frame with the clock running | 11.4 | 10.0 |
+
+Nearly all of the click was building the colony's ground patch on the UI thread, in code not compiled in full yet (some 80 ms once it is). Then the first question for the armies on the ground took 150 ms or more, and the drawing ran 20 to 40 ms a frame until it was compiled. Screenshots before the click, on arrival and after turning were the same in every pixel; the offscreen pictures show only the lower left two thirds of the window. The checks are in `ColonyGroundPatchTests`. Defaults chosen:
+
+1. The patches of our colonies in the system on screen are built in the background after a load, each on a thread of its own (`ColonyGroundPatchCache.Prewarm`). Who clicks sooner waits for the rest of it.
+2. The colony textures are painted and uploaded then too: 50 MB of video memory from the load on, not from the first zoom.
+3. After the first patch the drawing code is run 80 times to nowhere on that background thread, a second or two of one core once per run of the game, so that it is compiled by the first zoom.
+4. The armies are asked for once behind the loading picture, which lasts that much longer.
+5. A colony's triangles are kept while nothing in them changes, and those wholly outside the window are left out.
+6. A planet's icon hands its ground on when the clock replaces it.
+7. Painting the colony textures and baking a site's ground take at most half of the cores.
+
+What is left: with the camera moving, the colony's triangles (about 3 ms) and the planet's ground (about 2 ms) are worked out each frame. The first zoom still has a few frames of 30 to 120 ms: the entity card's first showing (about 40 ms), and the planet's close ground, map and texture uploads. A colony whose layout changes after it was first shown is still built again on the UI thread, some 80 ms.
+
 ### Aim at people by distance, and gunner's and commander's optics for vehicles (built, not played)
 
 2026-12-30, branch `feat/aim-optics`. Shooters were 5 m wrong about where a person is at every distance, and vehicle guns had no optics that help to aim. [Aim and sights](design/ground-combat-clash.md#aim-and-sights) has the rules and what was measured. Checked by `GroundAimTests`. Defaults chosen:

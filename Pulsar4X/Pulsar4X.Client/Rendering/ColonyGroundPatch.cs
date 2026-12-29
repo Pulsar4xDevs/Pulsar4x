@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
@@ -957,7 +959,8 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// Colony ground patch 1223: the built patches, one per colony, kept while its layout's revision
     /// (<see cref="ColonyGroundPatchBuilder.Revision"/>) is unchanged, so a patch is built once per layout change and not each frame.
-    /// The same layout view object (the projector keeps one per layout) skips even the revision. UI thread only.
+    /// The same layout view object (the projector keeps one per layout) skips even the revision. <see cref="Prewarm"/> builds one in the
+    /// background before it is asked for. UI thread only.
     /// </summary>
     public sealed class ColonyGroundPatchCache
     {
@@ -971,6 +974,8 @@ namespace Pulsar4X.Client.Rendering
         }
 
         readonly Dictionary<int, Entry> _entries = new();
+        readonly Dictionary<int, (ColonyLayoutView View, SpaceportStyle? Style, ColonyGroundView? Ground, Task<ColonyGroundPatch> Building)> _prewarmed = new();
+        static bool s_drawingWarmedUp;
 
         /// <summary>Patches built so far (for tests).</summary>
         public int Builds { get; private set; }
@@ -989,10 +994,27 @@ namespace Pulsar4X.Client.Rendering
                     return entry.Patch;
                 }
             }
-            var patch = ColonyGroundPatchBuilder.Build(view, style, ground);
+            var patch = _prewarmed.Remove(colonyId, out var ahead) && ReferenceEquals(ahead.View, view) && ahead.Style == style && ReferenceEquals(ahead.Ground, ground)
+                ? ahead.Building.GetAwaiter().GetResult() : ColonyGroundPatchBuilder.Build(view, style, ground);
             Builds++;
             _entries[colonyId] = new Entry { View = view, Patch = patch, Style = style };
             return patch;
+        }
+
+        /// <summary>Starts building the patch of colony <paramref name="colonyId"/> in the background when it has none yet, so that it is there when the
+        /// colony is first zoomed to; <see cref="Get"/> asked sooner waits for the rest of it.</summary>
+        public void Prewarm(int colonyId, ColonyLayoutView view, SpaceportStyle? style = null, ColonyGroundView? ground = null)
+        {
+            if (_entries.ContainsKey(colonyId) || _prewarmed.TryGetValue(colonyId, out var ahead) && ReferenceEquals(ahead.View, view) && ahead.Style == style
+                && ReferenceEquals(ahead.Ground, ground))
+                return;
+            // On a thread of its own: just after a load the pool is busy with the textures.
+            var building = Task.Factory.StartNew(() => ColonyGroundPatchBuilder.Build(view, style, ground), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _prewarmed[colonyId] = (view, style, ground, building);
+            if (s_drawingWarmedUp)
+                return;
+            s_drawingWarmedUp = true;
+            building.ContinueWith(b => ColonyPatchRenderer.WarmUp(b.Result), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.LongRunning, TaskScheduler.Default);
         }
 
         /// <summary>
@@ -1003,6 +1025,10 @@ namespace Pulsar4X.Client.Rendering
             => view != null ? Get(colonyId, view, style, ground).Pad : ColonyPadAnchor.SiteCentre;
 
         /// <summary>Forgets every patch (a new game).</summary>
-        public void Clear() => _entries.Clear();
+        public void Clear()
+        {
+            _entries.Clear();
+            _prewarmed.Clear();
+        }
     }
 }
