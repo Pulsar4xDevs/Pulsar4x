@@ -441,24 +441,24 @@ namespace Pulsar4X.Client
                     _solidMeshes.Add(null);
                     continue;
                 }
-                var part = ShipPartFigures.Of(solids, true, _besideFigure);
+                var look = ShipPartFigures.LookOf(solids, true, _besideFigure);
                 var tris = new List<SolidMeshes.SolidTri>();
                 var rims = new List<(Vector3, Vector3)>();
                 int contents = 0;
                 _besidePaints.Clear();
-                bool painted = part != null;
-                foreach (var s in part == null ? solids : _besideFigure)
+                foreach (var s in look.Solids)
                 {
                     SolidMeshes.Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
-                    var paint = ShipPartFigures.PaintOf(s.Solid);
-                    painted |= paint != null;
+                    if (!look.Painted)
+                        continue;
+                    var paint = ShipPartFigures.Look.PaintOf(s);
                     while (_besidePaints.Count < tris.Count)
-                        _besidePaints.Add(paint ?? ShipPartPaint.Side);
+                        _besidePaints.Add(paint);
                 }
                 var mesh = Index(tris, rims);
-                if (painted)
+                if (look.Painted)
                     mesh.Paints = _besidePaints.ToArray();
-                if (part is { } placed)
+                if (look.Figure is { } placed)
                     AddFigure(mesh, placed);
                 if (m.Category == "Structure")
                     mesh.Struts = solids.Select(x =>

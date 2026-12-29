@@ -32,8 +32,20 @@ namespace Pulsar4X.Damage
             static bool IsYard(Components.ComponentDesign d) => Stations.SlipKg(d) > 0;
 
             var solids = new List<(ZoneSolid3D Solid, ExternalPartKind Kind)>();
-            void Add(SolidForm form, ExternalPartKind kind, Vec3d centre, Vec3d axis, double length, double width, double height, bool domed = false)
-                => solids.Add((new ZoneSolid3D(form, centre, axis, length, width, height, length * width * height) { Domed = domed }, kind));
+            var near = new List<ShipMapModels.Part>();
+            void Add(SolidForm form, ExternalPartKind kind, Vec3d centre, Vec3d axis, double length, double width, double height, bool domed = false, string? zone = null)
+            {
+                var solid = new ZoneSolid3D(form, centre, axis, length, width, height, length * width * height) { Domed = domed };
+                solids.Add((solid, kind));
+                // Close up each piece is drawn as the ship part it stands for.
+                zone ??= kind switch
+                {
+                    ExternalPartKind.Truss or ExternalPartKind.Weapon => ShipPartFigures.Frame,
+                    ExternalPartKind.Solar => ShipPartFigures.SolarCells,
+                    _ => ShipPartFigures.Body,
+                };
+                near.Add(new ShipMapModels.Part(new[] { new ReplaySolid3D(solid with { ZoneId = zone }, 0, 1, null, false) }, CategoryOf(kind), kind));
+            }
             void Box(ExternalPartKind kind, double x, double y, double z, double lx, double ly, double lz)
                 => Add(SolidForm.Column, kind, new Vec3d(x, y, z), Vec3d.Fore, lx, ly, lz);
 
@@ -49,7 +61,7 @@ namespace Pulsar4X.Damage
             double hubR = Math.Max(3, Math.Cbrt(rest / (6 * Math.PI)));
             double drumR = Math.Max(2, Math.Cbrt(holds / (16 * Math.PI)));
             double hubL = Math.Max(8 * hubR, holds > 0 ? 4 * drumR + 6 * hubR : 0);
-            Add(SolidForm.Cylinder, ExternalPartKind.Habitat, Vec3d.Zero, Vec3d.Fore, hubL, 2 * hubR, 2 * hubR);
+            Add(SolidForm.Cylinder, ExternalPartKind.Habitat, Vec3d.Zero, Vec3d.Fore, hubL, 2 * hubR, 2 * hubR, zone: "pressure-hull");
             foreach (double x in new[] { -hubL / 2, 0.02 * hubL, hubL / 2 })
                 Add(SolidForm.Cylinder, ExternalPartKind.Truss, new Vec3d(x, 0, 0), Vec3d.Fore, 0.5 * hubR, 2.3 * hubR, 2.3 * hubR);
 
@@ -58,7 +70,7 @@ namespace Pulsar4X.Damage
                 foreach (var (y, z) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
                 {
                     double off = (hubR + drumR) * Math.Sqrt(0.5) + 0.3;
-                    Add(SolidForm.Cylinder, ExternalPartKind.Cargo, new Vec3d(-hubL / 2 + 2 * drumR + 0.5 * hubR, y * off, z * off), Vec3d.Fore, 4 * drumR, 2 * drumR, 2 * drumR, domed: true);
+                    Add(SolidForm.Cylinder, ExternalPartKind.Cargo, new Vec3d(-hubL / 2 + 2 * drumR + 0.5 * hubR, y * off, z * off), Vec3d.Fore, 4 * drumR, 2 * drumR, 2 * drumR, domed: true, zone: "bay");
                 }
 
             // The habitation ring: a tube an eighth of its radius, or a bare hoop with no quarters.
@@ -97,7 +109,7 @@ namespace Pulsar4X.Damage
                     double z = 1.8 * hubR + shopR + i / 2 * (2 * shopR + 1);
                     if (i + 2 >= Math.Min(shops, 8))
                         Arm(up, side, z);
-                    Add(SolidForm.Cylinder, ExternalPartKind.Sensor, new Vec3d(armX, 0, side * z), Vec3d.Fore, 4 * shopR, 2 * shopR, 2 * shopR, domed: true);
+                    Add(SolidForm.Cylinder, ExternalPartKind.Sensor, new Vec3d(armX, 0, side * z), Vec3d.Fore, 4 * shopR, 2 * shopR, 2 * shopR, domed: true, zone: "housing");
                 }
             }
             else
@@ -135,7 +147,7 @@ namespace Pulsar4X.Damage
             if (tanks > 0)
             {
                 double tankR = Math.Max(1.5, Math.Cbrt(tanks / (4 * Math.PI)));
-                Add(SolidForm.Cylinder, ExternalPartKind.Tank, new Vec3d(aft - 2 * tankR, 0, 0), Vec3d.Fore, 4 * tankR, 2 * tankR, 2 * tankR, domed: true);
+                Add(SolidForm.Cylinder, ExternalPartKind.Tank, new Vec3d(aft - 2 * tankR, 0, 0), Vec3d.Fore, 4 * tankR, 2 * tankR, 2 * tankR, domed: true, zone: "tank-shell");
                 aft -= 4 * tankR;
             }
             if (reactors > 0)
@@ -144,12 +156,13 @@ namespace Pulsar4X.Damage
                 foreach (int y in new[] { 1, -1 })
                     foreach (int z in new[] { 1, -1 })
                         Box(ExternalPartKind.Truss, aft - boom / 2, y * armW / 2, z * armW / 2, boom, bar, bar);
-                Add(SolidForm.Cylinder, ExternalPartKind.Reactor, new Vec3d(aft - boom - 1.5 * reactorR, 0, 0), Vec3d.Fore, 3 * reactorR, 2 * reactorR, 2 * reactorR, domed: true);
+                Add(SolidForm.Cylinder, ExternalPartKind.Reactor, new Vec3d(aft - boom - 1.5 * reactorR, 0, 0), Vec3d.Fore, 3 * reactorR, 2 * reactorR, 2 * reactorR, domed: true, zone: "shield");
             }
 
             var (r, g, b) = ShipMapModels.HullColourOf(design);
-            return new ShipMapModel(ShipMapModels.MeshOf(solids, true), ShipMapModels.MeshOf(solids, false), r, g, b)
+            return new ShipMapModel(ShipMapModels.FarMeshOf(solids), ShipMapModels.NearMeshOf(near), r, g, b)
             {
+                Mid = ShipMapModels.NearMeshOf(near, false),
                 ShuttleBays = CargoShuttles.BaysOf(design),
                 // A visiting shuttle hovers beside the drums.
                 DockingPoints = new[] { 1, -1 }.Select(side => new DockingPoint(-hubL / 4, side * (hubR + 2 * drumR + 4), 0, side, false)).ToArray(),
@@ -176,5 +189,17 @@ namespace Pulsar4X.Damage
                 }
             }
         }
+
+        /// <summary>The designers' category of a station's piece.</summary>
+        static string CategoryOf(ExternalPartKind kind) => kind switch
+        {
+            ExternalPartKind.Habitat => "Bridge",
+            ExternalPartKind.Cargo => "Cargo",
+            ExternalPartKind.Tank => "FuelTank",
+            ExternalPartKind.Reactor or ExternalPartKind.Solar => "Reactor",
+            ExternalPartKind.Sensor or ExternalPartKind.Antenna => "Sensor",
+            ExternalPartKind.Radiator => "Engine",
+            _ => "Other",
+        };
     }
 }

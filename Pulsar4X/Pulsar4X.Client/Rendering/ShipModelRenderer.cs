@@ -44,7 +44,7 @@ namespace Pulsar4X.Client.Rendering
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is, as do the bare tanks and cargo bays of a ship with no armour; other parts their
-        /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
+        /// <see cref="ExternalPartColours"/>; a triangle with a colour of its own (<see cref="Mesh3D.Colours"/>) that colour; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
         /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
@@ -150,7 +150,22 @@ namespace Pulsar4X.Client.Rendering
                 double ndoth = Math.Max(0, wnx * hx + wny * hy + nz * hz);
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl, bareSpec = 0f;
-                if (ShipMapModel.IsArmour(part))
+                uint own = k < ownTris ? mesh.Colours?[k] ?? 0 : with!.Colours?[k - ownTris] ?? 0;
+                if (own != 0)
+                {
+                    // A part as the designer draws it. A hull colour its owner chose still goes on the tanks and cargo bays.
+                    if (livery?.Primary != null && MeshColour.Face(own) == MeshColour.Body && (ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                    {
+                        (r, g, bl) = (soot * hr, soot * hg, soot * hb);
+                        bareSpec = primarySpec * soot;
+                    }
+                    else
+                    {
+                        var (or, og, ob) = MeshColour.Rgb(own);
+                        (r, g, bl) = (soot * or, soot * og, soot * ob);
+                    }
+                }
+                else if (ShipMapModel.IsArmour(part))
                 {
                     (r, g, bl) = (hr, hg, hb);
                     bareSpec = primarySpec;

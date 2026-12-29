@@ -16,8 +16,8 @@ namespace Pulsar4X.Damage
 {
     /// <summary>
     /// A ship design as the system map's 3D model (<see cref="ShipMapModel"/>): the hull lofted as the designers' 3D view lofts
-    /// it (<see cref="DesignModel3D"/>) and the solids of every part that shows outside the hull (the same parts as
-    /// <see cref="ShipExternalParts"/>), tessellated as the X-ray renderer does (<see cref="SolidMeshes"/>). Internal parts are
+    /// it (<see cref="DesignModel3D"/>) and every part that shows outside the hull (the same parts as
+    /// <see cref="ShipExternalParts"/>), drawn near as the X-ray renderer draws it (<see cref="ShipPartFigures.LookOf"/>). Internal parts are
     /// left out: the map draws the hull opaque. A warp drive is always internal, but its ring and the ends of its spokes stand
     /// outside the hull, so its module is taken too (what lies inside the hull is dropped like any straddling part's).
     /// A ship with no armour (<see cref="ShipDesign.IsUnarmoured"/>, ADA-410) has no hull: every part is in its model, and its truss.
@@ -28,7 +28,7 @@ namespace Pulsar4X.Damage
         /// <summary>Sides of each hull station's ellipse in the coarse model (the fine one has <see cref="DesignModel3D.Segments"/>).</summary>
         public const int CoarseSegments = 8;
 
-        /// <summary>Sides round a part's round sections: a part is a few pixels across on the map, so half the X-ray view's.</summary>
+        /// <summary>Sides round a part's round sections in the far and middle models: a part is a few pixels across there, so half the X-ray view's.</summary>
         public const int PartSegments = 8;
 
         /// <summary>
@@ -73,8 +73,10 @@ namespace Pulsar4X.Damage
             var (r, g, b) = HullColourOf(design);
             var coarse = design.IsUnarmoured ? BareMeshOf(scene, true, kinds) : MeshOf(scene, CoarseSegments, true, kinds, internalSlots);
             var fine = design.IsUnarmoured ? BareMeshOf(scene, false, kinds) : MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots);
+            var mid = design.IsUnarmoured ? BareMeshOf(scene, false, kinds, false) : MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots, false);
             return new ShipMapModel(coarse, fine, r, g, b)
             {
+                Mid = mid,
                 // Plumes job: where each engine's exhaust leaves, for the map's plume while the engines fire.
                 Nozzles = EngineNozzles.Of(DesignModel3D.From(scene, CoarseSegments)),
                 // Shuttle job: where the cargo shuttles leave and come back.
@@ -84,31 +86,28 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>
-        /// The hull at <paramref name="segments"/> sides and the parts outside it: as their solids, or each as one box round what
-        /// shows outside when <paramref name="coarse"/>.
+        /// The hull at <paramref name="segments"/> sides and the parts outside it: as the designers draw them (<see cref="ShipPartFigures.LookOf"/>),
+        /// or each as one box round what shows outside when <paramref name="coarse"/>.
         /// </summary>
-        static Mesh3D MeshOf(ShipScene scene, int segments, bool coarse, Dictionary<string, ExternalPartKind> kinds, HashSet<string> internalSlots)
+        static Mesh3D MeshOf(ShipScene scene, int segments, bool coarse, Dictionary<string, ExternalPartKind> kinds, HashSet<string> internalSlots, bool fine = true)
         {
             var model = DesignModel3D.From(scene, segments);
-            var points = new List<float>(model.Vertices.Count * 3);
-            var triangles = new List<int>();
-            var normals = new List<float>();
-            var parts = new List<byte>();
+            var mesh = new Builder(!coarse);
             foreach (var v in model.Vertices)
             {
-                points.Add((float)v.X);
-                points.Add((float)v.Y);
-                points.Add((float)v.Z);
+                mesh.Points.Add((float)v.X);
+                mesh.Points.Add((float)v.Y);
+                mesh.Points.Add((float)v.Z);
             }
             foreach (var p in model.Plates)
             {
-                triangles.Add(p.A);
-                triangles.Add(p.B);
-                triangles.Add(p.C);
-                normals.Add((float)p.Normal.X);
-                normals.Add((float)p.Normal.Y);
-                normals.Add((float)p.Normal.Z);
-                parts.Add(p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull);
+                mesh.Triangles.Add(p.A);
+                mesh.Triangles.Add(p.B);
+                mesh.Triangles.Add(p.C);
+                mesh.Normals.Add((float)p.Normal.X);
+                mesh.Normals.Add((float)p.Normal.Y);
+                mesh.Normals.Add((float)p.Normal.Z);
+                mesh.Parts.Add(p.Name == DesignModel3D.DoorPlateName ? ShipMapModel.DoorClosed : ShipMapModel.Hull);
             }
             // Shuttlebay rework 1219: the doors open too, drawn instead of the closed ones while the ship's shuttles fly.
             if (scene.Hull is { Stations.Count: >= 2 } body)
@@ -120,12 +119,13 @@ namespace Pulsar4X.Damage
                     var normal = Vector3.Cross(vb - va, vc - va);
                     if (normal.LengthSquared() < 1e-12f)
                         continue;
-                    AddTriangle(va, vb, vc, Vector3.Normalize(normal), ShipMapModel.DoorOpen, points, triangles, normals, parts);
+                    mesh.Add(va, vb, vc, Vector3.Normalize(normal), ShipMapModel.DoorOpen);
                 }
 
             var solidTris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();
             var outside = new List<SolidMeshes.SolidTri>();
+            var faces = new List<Face>();
             foreach (var module in model.Modules)
             {
                 if (!kinds.TryGetValue(module.SlotId, out var kind) || module.Solids == null)
@@ -133,45 +133,93 @@ namespace Pulsar4X.Damage
                 // An internal part is hidden by the hull, except a warp drive's ring (the torus DesignModel3D draws its beads as).
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
+                // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
+                bool Hidden(SolidMeshes.SolidTri t) => Inside(scene.Hull, t.A) && Inside(scene.Hull, t.B) && Inside(scene.Hull, t.C);
+                if (!coarse)
+                {
+                    Faces(module.Solids, module.Category, faces, fine);
+                    mesh.NextModule();
+                    foreach (var f in faces)
+                        if (!Hidden(f.Tri))
+                            mesh.Add(f.Tri.A, f.Tri.B, f.Tri.C, f.Tri.Normal, (byte)kind, f.Colour);
+                    continue;
+                }
                 solidTris.Clear();
                 // A warp ring's box would be a slab across the ship: the coarse model has the ring too, with fewer sides.
                 bool ring = module.Solids.Any(s => s.Solid.Form == SolidForm.Torus);
-                foreach (var solid in coarse ? module.Solids : Figured(module.Solids, kind, solidTris))
+                foreach (var solid in module.Solids)
                     if (!solid.IsContents)
-                        SolidMeshes.Tessellate(solid, 0, solidTris, rims, coarse && ring ? PartSegments / 2 : PartSegments);
-                // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
+                        SolidMeshes.Tessellate(solid, 0, solidTris, rims, ring ? PartSegments / 2 : PartSegments);
                 outside.Clear();
                 foreach (var t in solidTris)
-                    if (!(Inside(scene.Hull, t.A) && Inside(scene.Hull, t.B) && Inside(scene.Hull, t.C)))
+                    if (!Hidden(t))
                         outside.Add(t);
                 if (outside.Count == 0)
                     continue;
-                if (coarse && !ring)
-                    AddBox(outside, kind, points, triangles, normals, parts);
+                if (!ring)
+                    AddBox(outside, kind, mesh);
                 else
                     foreach (var t in outside)
-                        AddTriangle(t.A, t.B, t.C, t.Normal, (byte)kind, points, triangles, normals, parts);
+                        mesh.Add(t.A, t.B, t.C, t.Normal, (byte)kind);
             }
-            return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+            return mesh.ToMesh();
         }
 
+        /// <summary>A triangle of a part in the near model, and its colour.</summary>
+        internal readonly record struct Face(SolidMeshes.SolidTri Tri, uint Colour);
+
         /// <summary>
-        /// The figure of an engine, a weapon or a sensor (<see cref="ShipPartFigures"/>, without its small detail) into <paramref name="tris"/>,
-        /// for the fine model: they are what stands outside the hull. The solids still to be drawn are returned. The big bodies of a ship with
-        /// no armour keep theirs: the map paints plating, windows and markings on them.
+        /// A part as the designers' 3D view draws it (<see cref="ShipPartFigures.LookOf"/>), with all its detail and in its colours, into
+        /// <paramref name="faces"/>. Whether it has a figure.
         /// </summary>
-        internal static IReadOnlyList<ReplaySolid3D> Figured(IReadOnlyList<ReplaySolid3D> solids, ExternalPartKind kind, List<SolidMeshes.SolidTri> tris)
+        internal static bool Faces(IReadOnlyList<ReplaySolid3D> solids, string category, List<Face> faces, bool fine = true)
         {
-            var rest = new List<ReplaySolid3D>();
-            if (kind is not (ExternalPartKind.Engine or ExternalPartKind.Weapon or ExternalPartKind.Sensor or ExternalPartKind.Antenna or ExternalPartKind.Other)
-                || ShipPartFigures.Of(solids, false, rest) is not { } placed)
-                return solids;
-            for (int i = 0; i < placed.Figure.Triangles.Length; i++)
+            faces.Clear();
+            var look = ShipPartFigures.LookOf(solids, fine, new List<ReplaySolid3D>());
+            var side = ShipPartFigures.CategoryColour(category) ?? ShipPartFigures.CategoryColour("Other")!.Value;
+            uint ColourOf(ShipPartPaint paint)
             {
-                var (a, b, c) = placed.Figure.Triangles[i];
-                tris.Add(new SolidMeshes.SolidTri(placed.Point(a), placed.Point(b), placed.Point(c), placed.Normal(i), 0));
+                var c = look.Painted ? ShipPartFigures.Colour(paint, side) : side;
+                uint face = paint switch
+                {
+                    ShipPartPaint.Side or ShipPartPaint.SideDark or ShipPartPaint.SidePale or ShipPartPaint.Oxidiser => MeshColour.Body,
+                    _ => MeshColour.Plain,
+                };
+                return MeshColour.Of(c.X, c.Y, c.Z, face);
             }
-            return rest;
+            var tris = new List<SolidMeshes.SolidTri>();
+            var rims = new List<(Vector3, Vector3)>();
+            foreach (var solid in look.Solids)
+            {
+                if (solid.IsContents)
+                    continue;
+                tris.Clear();
+                rims.Clear();
+                SolidMeshes.Tessellate(solid, 0, tris, rims, fine ? SolidMeshes.RingSegments : PartSegments);
+                uint colour = ColourOf(ShipPartFigures.Look.PaintOf(solid));
+                foreach (var t in tris)
+                    faces.Add(new Face(t, colour));
+            }
+            if (look.Figure is not { } placed)
+                return false;
+            var figure = placed.Figure;
+            var points = new Vector3[figure.Points.Length];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = placed.Point(i);
+            var colours = new uint[Enum.GetValues<ShipPartPaint>().Length];
+            for (int i = 0; i < colours.Length; i++)
+                colours[i] = ColourOf((ShipPartPaint)i);
+            for (int i = 0; i < figure.Triangles.Length; i++)
+            {
+                var (a, b, c) = figure.Triangles[i];
+                Vector3 pa = points[a], pb = points[b], pc = points[c];
+                var normal = placed.Normal(i);
+                // A sliver with no width, as at a tank's pole, is not drawn.
+                if (Math.Abs(Vector3.Dot(pb - pa, normal)) > 1e-3f || Math.Abs(Vector3.Dot(pc - pa, normal)) > 1e-3f)
+                    continue;
+                faces.Add(new Face(new SolidMeshes.SolidTri(pa, pb, pc, normal, 0), colours[(int)figure.Paints[i]]));
+            }
+            return true;
         }
 
         /// <summary>What a part is on a ship with no armour, where the parts a hull would hide show too.</summary>
@@ -184,87 +232,192 @@ namespace Pulsar4X.Damage
             _ => ShipExternalParts.KindOf(category),
         };
 
-        /// <summary>A ship with no armour: every part's solids and its spine truss (<see cref="SpineTruss"/>), in <see cref="Slices"/>.</summary>
-        static Mesh3D BareMeshOf(ShipScene scene, bool coarse, Dictionary<string, ExternalPartKind> kinds)
+        /// <summary>
+        /// The core of a solid whose part is drawn as a figure: the figure stands a little in from the solid's skin, so only what is
+        /// well inside it is surely hidden.
+        /// </summary>
+        static ZoneSolid3D Core(ZoneSolid3D s)
+        {
+            const double k = 0.75;
+            return s with
+            {
+                LengthM = s.LengthM * 0.9, WidthM = s.WidthM * k, HeightM = s.HeightM * k,
+                Section = s.Section?.Select(p => new Vec2d(p.X * k, p.Y * k)).ToList(),
+            };
+        }
+
+        /// <summary>A ship with no armour: every part and its spine truss (<see cref="SpineTruss"/>), in <see cref="Slices"/>.</summary>
+        static Mesh3D BareMeshOf(ShipScene scene, bool coarse, Dictionary<string, ExternalPartKind> kinds, bool fine = true)
         {
             var model = DesignModel3D.From(scene, CoarseSegments);
-            var points = new List<float>();
-            var triangles = new List<int>();
-            var normals = new List<float>();
-            var parts = new List<byte>();
+            var mesh = new Builder(!coarse);
             float slice = (float)Math.Max(0.25, (scene.Hull?.LengthM ?? 0) / Slices);
             var tris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();
             // The truss runs through the bigger parts, and a bay's doors are set into it: what is inside a solid cannot be seen, and would
             // be sorted in front of it here and there.
-            var bodies = model.Modules.Where(m => kinds.ContainsKey(m.SlotId) && m.Solids != null).SelectMany(m => m.Solids!)
-                .Where(s => !s.IsContents && s.Solid.Form is SolidForm.Column or SolidForm.Cylinder && !s.Solid.Dish).Select(s => s.Solid).ToList();
+            var bodies = new List<(ZoneSolid3D Solid, ZoneSolid3D Hides)>();
+            var looks = new Dictionary<string, List<Face>>(StringComparer.Ordinal);
             foreach (var module in model.Modules)
             {
-                // Not the supports: they are sized to the parts' boxes, and those between round tanks would hang in space.
+                if (module.Solids == null)
+                    continue;
+                bool figured = false;
+                if (!coarse)
+                {
+                    var faces = new List<Face>();
+                    figured = Faces(module.Solids, module.Category, faces, fine);
+                    looks[module.SlotId] = faces;
+                }
+                if (!kinds.ContainsKey(module.SlotId))
+                    continue;
+                foreach (var s in module.Solids)
+                    if (!s.IsContents && s.Solid.Form is SolidForm.Column or SolidForm.Cylinder && !s.Solid.Dish)
+                        bodies.Add((s.Solid, figured ? Core(s.Solid) : s.Solid));
+            }
+            foreach (var module in model.Modules)
+            {
                 bool spine = module.SlotId == SpineTruss.SlotId;
                 var kind = ExternalPartKind.Truss;
-                if (!spine && !kinds.TryGetValue(module.SlotId, out kind) || module.Solids == null)
+                // Far off, not the supports: they are sized to the parts' boxes, and those between round tanks would hang in space.
+                if (!spine && !kinds.TryGetValue(module.SlotId, out kind))
+                {
+                    if (coarse || !ShipSupports.IsSupportSlot(module.SlotId))
+                        continue;
+                    kind = ExternalPartKind.Truss;
+                }
+                if (module.Solids == null)
                     continue;
+                if (!coarse && !spine)
+                {
+                    var own = module.Solids.Select(s => s.Solid).ToHashSet();
+                    bool support = ShipSupports.IsSupportSlot(module.SlotId);
+                    var others = Near(bodies.Where(b => !own.Contains(b.Solid)).Select(b => support ? b.Solid : b.Hides).ToList(), looks[module.SlotId]);
+                    mesh.NextModule();
+                    foreach (var f in looks[module.SlotId])
+                        AddSliced(f.Tri, slice, (byte)kind, others, 0.01f, mesh, f.Colour);
+                    continue;
+                }
                 bool ring = module.Solids.Any(s => s.Solid.Form == SolidForm.Torus);
-                // The big round bodies a hull would hide are seen close up.
-                bool body = kind is ExternalPartKind.Tank or ExternalPartKind.Cargo or ExternalPartKind.Habitat;
-                int segments = coarse ? ring ? PartSegments / 2 : PartSegments : body ? SolidMeshes.RingSegments : PartSegments;
-                tris.Clear();
-                var solids = coarse ? module.Solids : Figured(module.Solids, kind, tris);
-                var figured = tris.Count > 0 ? bodies.Where(b => !module.Solids.Any(s => ReferenceEquals(s.Solid, b))).ToList() : bodies;
-                foreach (var t in tris)
-                    AddSliced(t, slice, (byte)kind, figured, 0.01f, points, triangles, normals, parts);
+                int segments = coarse ? ring ? PartSegments / 2 : PartSegments : fine ? SolidMeshes.RingSegments : PartSegments;
+                uint colour = 0;
+                if (!coarse)
+                {
+                    mesh.NextModule();
+                    colour = looks[module.SlotId].Count > 0 ? looks[module.SlotId][0].Colour : 0;
+                }
                 // Far off only the truss's longerons are thick enough to see.
-                foreach (var solid in solids.Take(spine && coarse ? 4 : int.MaxValue))
+                foreach (var solid in module.Solids.Take(spine && coarse ? 4 : int.MaxValue))
                 {
                     if (solid.IsContents)
                         continue;
                     tris.Clear();
                     SolidMeshes.Tessellate(solid, 0, tris, rims, segments);
-                    var others = bodies.Where(b => !ReferenceEquals(b, solid.Solid)).ToList();
+                    // The truss runs into the parts: it is hidden wherever it is inside a part's solid.
+                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid.Solid)).Select(b => b.Solid).ToList();
                     var axis = new Vector3((float)solid.Solid.AxisM.X, (float)solid.Solid.AxisM.Y, (float)solid.Solid.AxisM.Z);
                     // A bar is hidden where its middle is, so one lying in a part's skin does not show through it in patches.
                     float reach = spine ? -(float)solid.Solid.WidthM / 2 : 0.01f;
                     foreach (var t in tris)
                         // The ends of the truss's bars are inside its joints.
                         if (!spine || Math.Abs(Vector3.Dot(t.Normal, axis)) < 0.9f)
-                            AddSliced(t, slice, (byte)kind, others, reach, points, triangles, normals, parts);
+                            AddSliced(t, slice, (byte)kind, others, reach, mesh, colour);
                 }
             }
-            return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+            return mesh.ToMesh();
         }
 
-        /// <summary>A station's solids (<see cref="StationModel"/>) as a mesh, in slices as a ship's with no armour.</summary>
-        /// <param name="figures">What some of the parts are drawn as, instead of the solids that they have (<see cref="Figured"/>).</param>
-        internal static Mesh3D MeshOf(List<(ZoneSolid3D Solid, ExternalPartKind Kind)> solids, bool coarse,
-            List<(List<SolidMeshes.SolidTri> Tris, HashSet<ZoneSolid3D> Solids, ExternalPartKind Kind)>? figures = null)
+        /// <summary>A part of a station or of a ship built from hull sections, for the near model.</summary>
+        internal sealed record Part(IReadOnlyList<ReplaySolid3D> Solids, string Category, ExternalPartKind Kind);
+
+        /// <summary>A station's or a hull-built ship's solids as a plain mesh, in slices as a ship's with no armour.</summary>
+        internal static Mesh3D FarMeshOf(List<(ZoneSolid3D Solid, ExternalPartKind Kind)> solids)
         {
-            var points = new List<float>();
-            var triangles = new List<int>();
-            var normals = new List<float>();
-            var parts = new List<byte>();
-            float slice = (float)Math.Max(0.25, solids.Max(s => Math.Abs(s.Solid.CenterM.X) + s.Solid.LengthM * Math.Abs(s.Solid.AxisM.X) / 2) * 4 / Slices);
+            var mesh = new Builder(false);
+            float slice = SliceOf(solids.Select(s => s.Solid));
             var tris = new List<SolidMeshes.SolidTri>();
             var rims = new List<(Vector3, Vector3)>();
             var bodies = solids.Where(s => s.Solid.Form == SolidForm.Cylinder && s.Solid.BendM == null).Select(s => s.Solid).ToList();
-            foreach (var (figure, own, kind) in figures ?? new())
-            {
-                var others = bodies.Where(b => !own.Contains(b)).ToList();
-                foreach (var t in figure)
-                    AddSliced(t, slice, (byte)kind, others, 0.01f, points, triangles, normals, parts);
-            }
             foreach (var (solid, kind) in solids)
             {
-                if (figures != null && figures.Any(f => f.Solids.Contains(solid)))
-                    continue;
                 tris.Clear();
-                SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, coarse ? PartSegments : SolidMeshes.RingSegments);
+                SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, PartSegments);
                 var others = bodies.Where(b => !ReferenceEquals(b, solid)).ToList();
                 foreach (var t in tris)
-                    AddSliced(t, slice, (byte)kind, others, 0.01f, points, triangles, normals, parts);
+                    AddSliced(t, slice, (byte)kind, others, 0.01f, mesh);
             }
-            return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+            return mesh.ToMesh();
+        }
+
+        /// <summary>
+        /// The near model of a station or a ship built from hull sections: each part as the designers draw it. Hull sections are the hull,
+        /// in its colour and livery.
+        /// </summary>
+        internal static Mesh3D NearMeshOf(List<Part> parts, bool fine = true)
+        {
+            var mesh = new Builder(true);
+            float slice = SliceOf(parts.SelectMany(p => p.Solids).Select(s => s.Solid));
+            var tris = new List<SolidMeshes.SolidTri>();
+            var rims = new List<(Vector3, Vector3)>();
+            var looks = new List<Face>?[parts.Count];
+            var bodies = new List<(int Part, ZoneSolid3D Solid, ZoneSolid3D Hides)>();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var part = parts[i];
+                bool figured = false;
+                if ((byte)part.Kind != ShipMapModel.Hull)
+                {
+                    looks[i] = new List<Face>();
+                    figured = Faces(part.Solids, part.Category, looks[i]!, fine);
+                }
+                foreach (var s in part.Solids.Select(s => s.Solid).Distinct())
+                    if (s.Form == SolidForm.Cylinder && s.BendM == null)
+                        bodies.Add((i, s, figured ? Core(s) : s));
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var part = parts[i];
+                mesh.NextModule();
+                if (looks[i] is { } faces)
+                {
+                    int own = i;
+                    var others = Near(bodies.Where(b => b.Part != own).Select(b => b.Hides).ToList(), faces);
+                    foreach (var f in faces)
+                        AddSliced(f.Tri, slice, (byte)part.Kind, others, 0.01f, mesh, f.Colour);
+                    continue;
+                }
+                foreach (var solid in part.Solids.Select(s => s.Solid).Distinct())
+                {
+                    tris.Clear();
+                    SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, fine ? SolidMeshes.RingSegments : PartSegments);
+                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid)).Select(b => b.Hides).ToList();
+                    foreach (var t in tris)
+                        AddSliced(t, slice, (byte)part.Kind, others, 0.01f, mesh);
+                }
+            }
+            return mesh.ToMesh();
+        }
+
+        static float SliceOf(IEnumerable<ZoneSolid3D> solids)
+            => (float)Math.Max(0.25, solids.Max(s => Math.Abs(s.CenterM.X) + s.LengthM * Math.Abs(s.AxisM.X) / 2) * 4 / Slices);
+
+        /// <summary>The bodies of <paramref name="bodies"/> that reach into the box round <paramref name="faces"/>.</summary>
+        static List<ZoneSolid3D> Near(List<ZoneSolid3D> bodies, List<Face> faces)
+        {
+            if (faces.Count == 0)
+                return new List<ZoneSolid3D>();
+            Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+            foreach (var f in faces)
+            {
+                min = Vector3.Min(min, Vector3.Min(f.Tri.A, Vector3.Min(f.Tri.B, f.Tri.C)));
+                max = Vector3.Max(max, Vector3.Max(f.Tri.A, Vector3.Max(f.Tri.B, f.Tri.C)));
+            }
+            return bodies.Where(s =>
+            {
+                var c = new Vector3((float)s.CenterM.X, (float)s.CenterM.Y, (float)s.CenterM.Z);
+                float r = (float)(0.5 * Math.Sqrt(s.LengthM * s.LengthM + s.WidthM * s.WidthM + s.HeightM * s.HeightM)) + 0.1f;
+                return c.X + r >= min.X && c.X - r <= max.X && c.Y + r >= min.Y && c.Y - r <= max.Y && c.Z + r >= min.Z && c.Z - r <= max.Z;
+            }).ToList();
         }
 
         /// <summary>Whether a point is inside a box or cylinder; not said of the rounded ends of a tank.</summary>
@@ -297,25 +450,38 @@ namespace Pulsar4X.Damage
         /// neighbouring faces still share their corners. A piece is left out when the space
         /// <paramref name="reach"/> metres in front of it is wholly inside one of <paramref name="bodies"/>.
         /// </summary>
-        static void AddSliced(SolidMeshes.SolidTri t, float slice, byte part, List<ZoneSolid3D> bodies, float reach, List<float> points, List<int> triangles, List<float> normals, List<byte> parts)
+        static void AddSliced(SolidMeshes.SolidTri t, float slice, byte part, List<ZoneSolid3D> bodies, float reach, Builder mesh, uint colour = 0)
         {
             float min = Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)), max = Math.Max(t.A.X, Math.Max(t.B.X, t.C.X));
             // A corner a hair past a cut does not start another slice.
             float eps = 0.01f * slice;
             int first = (int)MathF.Floor((min + eps) / slice), last = Math.Max(first, (int)MathF.Ceiling((max - eps) / slice) - 1);
+            // A short piece of a part's figure that only crosses a cut stays whole.
+            if (first == last || colour != 0 && max - min <= slice)
+            {
+                var centre = (t.A + t.B + t.C) / 3;
+                foreach (var s in bodies)
+                    if (Hides(s, t.A, centre) && Hides(s, t.B, centre) && Hides(s, t.C, centre))
+                        return;
+                if (Vector3.Cross(t.B - t.A, t.C - t.A).LengthSquared() > 1e-14f)
+                    mesh.Add(t.A, t.B, t.C, t.Normal, part, colour);
+                return;
+            }
             var rest = new List<Vector3> { t.A, t.B, t.C };
             for (int i = first; i <= last; i++)
             {
                 var piece = i == last ? rest : Side(rest, (i + 1) * slice, -1);
-                // Asked a little in from the piece's corners: they may lie right on the body's own skin.
                 var middle = piece.Count == 0 ? Vector3.Zero : piece.Aggregate(Vector3.Add) / piece.Count;
-                bool seen = !bodies.Any(s => piece.All(p => Inside(s, p + 0.05f * (middle - p) + reach * t.Normal)));
+                bool seen = !bodies.Any(s => piece.All(p => Hides(s, p, middle)));
                 for (int k = 2; seen && k < piece.Count; k++)
                     if (Vector3.Cross(piece[k - 1] - piece[0], piece[k] - piece[0]).LengthSquared() > 1e-14f)
-                        AddTriangle(piece[0], piece[k - 1], piece[k], t.Normal, part, points, triangles, normals, parts);
+                        mesh.Add(piece[0], piece[k - 1], piece[k], t.Normal, part, colour);
                 if (i < last)
                     rest = Side(rest, (i + 1) * slice, 1);
             }
+
+            // Asked a little in from the piece's corners: they may lie right on the body's own skin.
+            bool Hides(ZoneSolid3D s, Vector3 p, Vector3 middle) => Inside(s, p + 0.05f * (middle - p) + reach * t.Normal);
 
             // The part of a convex polygon aft (-1) or fore (1) of a plane across the ship.
             static List<Vector3> Side(List<Vector3> polygon, float x, int way)
@@ -334,31 +500,99 @@ namespace Pulsar4X.Damage
             }
         }
 
-        /// <summary>A triangle wound counter-clockwise seen from the side its normal points to (Tessellate's face either way).</summary>
-        static void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, byte part,
-            List<float> points, List<int> triangles, List<float> normals, List<byte> parts)
+        /// <summary>A model's mesh as it is put together; with <paramref name="coloured"/>, each triangle's colour too.</summary>
+        sealed class Builder(bool coloured)
         {
-            if (Vector3.Dot(Vector3.Cross(b - a, c - a), normal) < 0)
-                (b, c) = (c, b);
-            int first = points.Count / 3;
-            foreach (var p in new[] { a, b, c })
+            public readonly List<float> Points = new(), Normals = new();
+            public readonly List<int> Triangles = new();
+            public readonly List<byte> Parts = new();
+            readonly List<uint> _colours = new();
+            readonly List<ushort> _modules = new();
+            ushort _module;
+
+            public void NextModule() => _module++;
+
+            /// <summary>A triangle wound counter-clockwise seen from the side its normal points to (Tessellate's face either way).</summary>
+            public void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, byte part, uint colour = 0)
             {
-                points.Add(p.X);
-                points.Add(p.Y);
-                points.Add(p.Z);
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), normal) < 0)
+                    (b, c) = (c, b);
+                int first = Points.Count / 3;
+                Point(a);
+                Point(b);
+                Point(c);
+                Triangles.Add(first);
+                Triangles.Add(first + 1);
+                Triangles.Add(first + 2);
+                Normals.Add(normal.X);
+                Normals.Add(normal.Y);
+                Normals.Add(normal.Z);
+                if (coloured)
+                {
+                    Pad();
+                    _colours.Add(colour);
+                    _modules.Add(colour == 0 ? (ushort)0 : _module);
+                }
+                Parts.Add(part);
             }
-            triangles.Add(first);
-            triangles.Add(first + 1);
-            triangles.Add(first + 2);
-            normals.Add(normal.X);
-            normals.Add(normal.Y);
-            normals.Add(normal.Z);
-            parts.Add(part);
+
+            void Point(Vector3 p)
+            {
+                Points.Add(p.X);
+                Points.Add(p.Y);
+                Points.Add(p.Z);
+            }
+
+            /// <summary>Corners at one place are one corner, so the map turns each once.</summary>
+            void Weld()
+            {
+                var at = new Dictionary<Vector3, int>(Points.Count / 6);
+                var map = new int[Points.Count / 3];
+                var kept = new List<float>(Points.Count / 2);
+                for (int i = 0; i < map.Length; i++)
+                {
+                    var p = new Vector3(Points[3 * i], Points[3 * i + 1], Points[3 * i + 2]);
+                    if (!at.TryGetValue(p, out int k))
+                    {
+                        at[p] = k = kept.Count / 3;
+                        kept.Add(p.X);
+                        kept.Add(p.Y);
+                        kept.Add(p.Z);
+                    }
+                    map[i] = k;
+                }
+                for (int i = 0; i < Triangles.Count; i++)
+                    Triangles[i] = map[Triangles[i]];
+                Points.Clear();
+                Points.AddRange(kept);
+            }
+
+            void Pad()
+            {
+                while (_colours.Count < Parts.Count)
+                {
+                    _colours.Add(0);
+                    _modules.Add(0);
+                }
+            }
+
+            public Mesh3D ToMesh()
+            {
+                if (coloured)
+                {
+                    Pad();
+                    Weld();
+                }
+                return new Mesh3D(Points.ToArray(), Triangles.ToArray(), Normals.ToArray(), Parts.ToArray())
+                {
+                    Colours = coloured ? _colours.ToArray() : null,
+                    Modules = coloured ? _modules.ToArray() : null,
+                };
+            }
         }
 
         /// <summary>One box round <paramref name="tris"/>' corners, twelve triangles facing out.</summary>
-        static void AddBox(List<SolidMeshes.SolidTri> tris, ExternalPartKind kind,
-            List<float> points, List<int> triangles, List<float> normals, List<byte> parts)
+        static void AddBox(List<SolidMeshes.SolidTri> tris, ExternalPartKind kind, Builder mesh)
         {
             var min = new Vector3(float.MaxValue);
             var max = new Vector3(float.MinValue);
@@ -378,8 +612,8 @@ namespace Pulsar4X.Damage
             };
             foreach (var (a, b, c, d, n) in faces)
             {
-                AddTriangle(Corner(a), Corner(b), Corner(c), n, (byte)kind, points, triangles, normals, parts);
-                AddTriangle(Corner(a), Corner(c), Corner(d), n, (byte)kind, points, triangles, normals, parts);
+                mesh.Add(Corner(a), Corner(b), Corner(c), n, (byte)kind);
+                mesh.Add(Corner(a), Corner(c), Corner(d), n, (byte)kind);
             }
         }
 

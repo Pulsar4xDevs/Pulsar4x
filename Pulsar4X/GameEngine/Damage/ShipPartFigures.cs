@@ -64,13 +64,15 @@ namespace Pulsar4X.Damage
 
         /// <summary>The zone ids of solids that are drawn as they are, in one paint: a warp drive's ring, the plate that a part is mounted on, a solar array.</summary>
         public const string Ring = "ring", RingBlock = "ring-block", RingPylon = "ring-pylon", MountPlate = "mount-plate", SolarHub = "solar-hub", SolarBoom = "solar-boom", SolarCells = "solar-cells";
+        /// <summary>A station's frame, and a plain body of one.</summary>
+        public const string Frame = "station-frame", Body = "station-body";
 
         /// <summary>What such a solid is made of; null for any other.</summary>
         public static ShipPartPaint? PaintOf(ZoneSolid3D solid) => solid.ZoneId switch
         {
             Ring => ShipPartPaint.SideDark,
-            RingBlock => ShipPartPaint.Side,
-            RingPylon or MountPlate or SolarBoom => ShipPartPaint.Steel,
+            RingBlock or Body => ShipPartPaint.Side,
+            RingPylon or MountPlate or SolarBoom or Frame => ShipPartPaint.Steel,
             SolarHub or "gimbal" => ShipPartPaint.Metal,
             SolarCells or "panels" => ShipPartPaint.Cell,
             _ => null,
@@ -138,6 +140,55 @@ namespace Pulsar4X.Damage
             }
             return new Placed(figure, V(first.CenterM), V(frame.Axis), V(frame.Across), V(frame.Up));
         }
+
+        /// <summary>
+        /// What a part is drawn as, in every view: its figure, if it has one, and the solids drawn as they are. <see cref="Painted"/>
+        /// when its faces have paints (<see cref="Colour"/>); else the part is in its category's one colour.
+        /// </summary>
+        public readonly record struct Look(Placed? Figure, IReadOnlyList<ReplaySolid3D> Solids, bool Painted)
+        {
+            /// <summary>What one of <see cref="Solids"/> is made of.</summary>
+            public static ShipPartPaint PaintOf(ReplaySolid3D solid) => ShipPartFigures.PaintOf(solid.Solid) ?? ShipPartPaint.Side;
+        }
+
+        /// <summary>
+        /// The one choice of how a part looks, for the designers' 3D views and the map's near model alike.
+        /// <paramref name="rest"/> is scratch for the solids beside the figure.
+        /// </summary>
+        public static Look LookOf(IReadOnlyList<ReplaySolid3D> solids, bool fine, List<ReplaySolid3D> rest)
+        {
+            var figure = Of(solids, fine, rest);
+            IReadOnlyList<ReplaySolid3D> drawn = figure == null ? solids : rest;
+            bool painted = figure != null;
+            for (int i = 0; !painted && i < drawn.Count; i++)
+                painted = PaintOf(drawn[i].Solid) != null;
+            return new Look(figure, drawn, painted);
+        }
+
+        /// <summary>The colour of a ship part's category (<see cref="DesignModel3D.CategoryOf"/>); null for a word that is no ship part's.</summary>
+        public static Vector3? CategoryColour(string category) => category switch
+        {
+            "Reactor" => new Vector3(0.70f, 0.45f, 0.95f),
+            "Engine" => new Vector3(0.95f, 0.50f, 0.15f),
+            "FuelTank" => new Vector3(0.25f, 0.80f, 0.35f),
+            "Magazine" => new Vector3(0.95f, 0.30f, 0.80f),
+            "Bridge" => new Vector3(0.30f, 0.55f, 1.00f),
+            "Sensor" => new Vector3(0.25f, 0.85f, 0.90f),
+            "Weapon" => new Vector3(0.90f, 0.20f, 0.25f),
+            "Cargo" => new Vector3(0.60f, 0.45f, 0.28f),
+            // Structural supports: bright, as they are thin.
+            "Structure" => new Vector3(1.00f, 0.85f, 0.30f),
+            // Hull sections, and a part being dragged onto one (HullAssemblyEditor).
+            "HullSection" => new Vector3(0.72f, 0.76f, 0.84f),
+            "HullSectionGood" => new Vector3(0.35f, 0.95f, 0.55f),
+            "HullSectionTight" => new Vector3(1.00f, 0.65f, 0.20f),
+            "HullSectionLoose" => new Vector3(0.65f, 0.70f, 0.80f),
+            "GhostGood" => new Vector3(0.35f, 0.95f, 0.55f),
+            "GhostTight" => new Vector3(1.00f, 0.65f, 0.20f),
+            "GhostLoose" => new Vector3(0.65f, 0.70f, 0.80f),
+            "Other" => new Vector3(0.58f, 0.60f, 0.66f),
+            _ => null,
+        };
 
         /// <summary>The colour of a face of a part whose category has <paramref name="side"/>.</summary>
         public static Vector3 Colour(ShipPartPaint paint, Vector3 side) => paint switch
