@@ -79,6 +79,10 @@ public interface IGameLifecycle
     /// Default: not supported, so other implementations and test doubles keep compiling.</summary>
     Task<LobbyInfo?> GetLobbyAsync(string host, int port) => Task.FromResult<LobbyInfo?>(null);
 
+    /// <summary>Found a new empire on a server whose lobby offers it (<see cref="LobbyInfo.NewEmpires"/>); the answer carries its
+    /// token. Null if the server can't be reached. Default: not supported.</summary>
+    Task<NewEmpireResult?> StartNewEmpireAsync(string host, int port, NewEmpireRequest request) => Task.FromResult<NewEmpireResult?>(null);
+
     /// <summary>Connect to a multiplayer server, bind to the chosen slot with its token, and bring the UI up
     /// on it. The implementation sends the client's mod-manifest hash with the connect request.</summary>
     JoinResult JoinServer(JoinServerRequest request) => new(false, "Joining servers is not supported here.", null);

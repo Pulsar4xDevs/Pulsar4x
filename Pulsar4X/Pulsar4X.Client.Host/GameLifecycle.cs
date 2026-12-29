@@ -596,6 +596,13 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         return probe.GetLobbyAsync(new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
     }
 
+    public async Task<NewEmpireResult?> StartNewEmpireAsync(string host, int port, NewEmpireRequest request)
+    {
+        // The host may be placing the empire: allow its longest time to answer, and a little more.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(NewEmpirePolicy.MaxHostTimeoutSeconds + 60));
+        return await new Pulsar4X.Api.Clients.RemoteGameServer(host, port).StartNewEmpireAsync(request, cts.Token).ConfigureAwait(false);
+    }
+
     public JoinResult JoinServer(JoinServerRequest request)
     {
         Pulsar4X.Api.Clients.MultiplayerAdapter? remote = null;
