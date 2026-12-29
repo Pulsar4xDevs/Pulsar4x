@@ -24,6 +24,9 @@ namespace Pulsar4X.Client
         bool _autoInstall = QueueConstructionOnCompletion.Default;
         string? _queueRefusal;
         bool _scrollToDesign;
+        /// <summary>What is installed at the place whose catalog is drawn this frame.</summary>
+        InstalledCounts _installed = new(null, null);
+        float _tileH = 88;
 
         private void ResetForms()
         {
@@ -127,6 +130,7 @@ namespace Pulsar4X.Client
                             || d.ComponentType.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 .ToList();
             var chosen = line.Constructibles.FirstOrDefault(d => d.DesignId == _designId);
+            _installed = InstalledCounts.At(place.Entity, _uiState.GameClient?.Galaxy);
 
             // With a design chosen, the grid scrolls on its own above its panel, so the panel and its Queue button stay in view.
             if (chosen != null)
@@ -155,6 +159,8 @@ namespace Pulsar4X.Client
             float gridW = ImGui.GetContentRegionAvail().X;
             int columns = Math.Max(1, (int)((gridW + 10) / 230));
             float tileW = (gridW - (columns - 1) * 10) / columns;
+            // Facilities carry a line for how many are installed here.
+            _tileH = designs.Any(InstalledCounts.IsFacility) ? 104 : 88;
             for (int i = 0; i < designs.Count; i++)
             {
                 if (i % columns != 0)
@@ -165,7 +171,7 @@ namespace Pulsar4X.Client
 
         private void DesignTile(ProductionLineView line, ConstructibleItemView design, float width, Vector4 colour)
         {
-            var size = new Vector2(width, 88);
+            var size = new Vector2(width, _tileH);
             bool selected = design.DesignId == _designId;
             bool clicked = Kit.BeginTile("##design-" + design.DesignId, size, out var min, out _, selected);
             if (TutorialHighlight.On)
@@ -202,6 +208,10 @@ namespace Pulsar4X.Client
             if (tag.Length > 0)
                 Kit.TextAt(min + new Vector2(width - 14 - tagW + 8, 31), tag, line.IsZeroG ? Kit.Violet : Kit.Faint, Kit.SmallPx);
 
+            if (InstalledCounts.IsFacility(design))
+                Kit.TextFit(min + new Vector2(14, 49), _installed.Text(design.DesignId), inner,
+                    _installed.Count(design.DesignId) > 0 ? Kit.Accent : Kit.Faint, Kit.SmallPx);
+
             // Bottom row: how long one takes, and in the right corner whether the inputs for one are here.
             var row = min + new Vector2(14, size.Y - 14 - Kit.SmallPx);
             Kit.DrawGlyph(dl, Kit.Glyph.Clock, row + new Vector2(6, 7), 12, Kit.U32(Kit.Muted));
@@ -233,7 +243,7 @@ namespace Pulsar4X.Client
         /// A design on hover: what it is in a sentence, its inputs for one as bars (the short ones first), and what queueing it
         /// means now. The whole description is in the panel that a click opens.
         /// </summary>
-        private static void DesignTip(ProductionLineView line, ConstructibleItemView design)
+        private void DesignTip(ProductionLineView line, ConstructibleItemView design)
         {
             string kind = design.TemplateName.Length > 0 && design.TemplateName != design.Name ? design.TemplateName : Category(design);
             if (!Kit.BeginBarTip(kind, design.Name, null, Kit.TitlePx, Gist(design.Description)))
@@ -251,6 +261,13 @@ namespace Pulsar4X.Client
             }
             if (inputs.Count > shown)
                 Kit.Small($"and {inputs.Count - shown} more" + (inputs.Skip(shown).All(c => c.Available >= c.PerUnit) ? ", all here" : ""), Kit.Faint);
+            if (InstalledCounts.IsFacility(design))
+            {
+                Kit.Rule(2);
+                Kit.TipRow("Installed here", $"{_installed.Count(design.DesignId):N0}", Kit.Text, Kit.Text);
+                if (_installed.OthersText(design.DesignId, design.TemplateName) is { Length: > 0 } others)
+                    Kit.Wrapped(others, Kit.Muted, Kit.SmallPx, 300);
+            }
             EfficiencyRows(design);
             Kit.EndBarTip(DesignAdvice(design), DesignFacts(line, design));
         }
@@ -355,6 +372,11 @@ namespace Pulsar4X.Client
             // Left: what it is, and how many.
             ImGui.BeginGroup();
             GoodInspectorWindow.Link(design.DesignId, design.Name, entityId, px: 20, width: left - 10);
+            if (InstalledCounts.IsFacility(design))
+            {
+                Kit.Small($"{_installed.Text(design.DesignId)} at {place.Name}", _installed.Count(design.DesignId) > 0 ? Kit.Accent : Kit.Muted);
+                Kit.Tip(_installed.Tip(design.DesignId, design.TemplateName));
+            }
             if (design.Description.Length > 0)
                 Kit.WrappedFit(design.Description, left - 14, 4, Kit.Muted, Kit.SmallPx);
             if (ZeroGUi.RecipeNote(line, design) is { Length: > 0 } zeroG)

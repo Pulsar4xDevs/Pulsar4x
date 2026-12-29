@@ -414,7 +414,16 @@ namespace Pulsar4X.Client
                 }
             }
 
-            float buttonAreaHeight = 50f;
+            var colonyIds = new List<int>(construction.ColoniesInRange.Count);
+            foreach (var colony in construction.ColoniesInRange)
+                colonyIds.Add(colony.EntityId);
+            int colonyId = construction.IsShip ? PickedColony(entityId, colonyIds) : 0;
+            bool hasColony = !construction.IsShip || colonyId != 0;
+            var installed = InstalledCounts.At(construction.IsShip ? colonyId : entityId, uiState.GameClient?.Galaxy);
+            int extra = installed != null ? 1 : 0;
+            string? selectedId = selectedCrate?.DesignId ?? selectedSite?.DesignId;
+
+            float buttonAreaHeight = installed != null && selectedId != null ? 72f : 50f;
             Vector2 tableSize = new Vector2(-1, ImGui.GetContentRegionAvail().Y - buttonAreaHeight);
 
             if (ImGui.BeginChild("DesignsTableArea", tableSize, ImGuiChildFlags.None))
@@ -428,10 +437,12 @@ namespace Pulsar4X.Client
                         : "No installation crates in the warehouse.");
                     ImGui.PopStyleColor();
                 }
-                else if (ImGui.BeginTable("CratesTable", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(-1, 140)))
+                else if (ImGui.BeginTable("CratesTable", 2 + extra, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY, new Vector2(-1, 140)))
                 {
                     ImGui.TableSetupColumn("Crate", ImGuiTableColumnFlags.WidthStretch);
                     ImGui.TableSetupColumn("Mount cost", ImGuiTableColumnFlags.WidthFixed, 90);
+                    if (installed != null)
+                        ImGui.TableSetupColumn("Installed", ImGuiTableColumnFlags.WidthFixed, 90);
                     ImGui.TableSetupScrollFreeze(0, 1);
                     ImGui.TableHeadersRow();
 
@@ -446,10 +457,16 @@ namespace Pulsar4X.Client
                             _selectedSiteId = "";
                         }
                         if (ImGui.IsItemHovered())
-                            PlainText.Tooltip($"{crate.Name}\nMount cost: {crate.MountCost:N0} installation points");
+                            PlainText.Tooltip($"{crate.Name}\nMount cost: {crate.MountCost:N0} installation points"
+                                + (installed != null ? "\n" + installed.Tip(crate.DesignId) : ""));
 
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted($"{crate.MountCost:N0}");
+                        if (installed != null)
+                        {
+                            ImGui.TableNextColumn();
+                            ImGui.TextUnformatted(installed.Text(crate.DesignId));
+                        }
                     }
                     ImGui.EndTable();
                 }
@@ -465,10 +482,12 @@ namespace Pulsar4X.Client
                     ImGui.TextWrapped("No site-only designs.");
                     ImGui.PopStyleColor();
                 }
-                else if (ImGui.BeginTable("SitesTable", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
+                else if (ImGui.BeginTable("SitesTable", 3 + extra, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollY))
                 {
                     ImGui.TableSetupColumn("Design", ImGuiTableColumnFlags.WidthStretch);
                     ImGui.TableSetupColumn("Cost", ImGuiTableColumnFlags.WidthFixed, 70);
+                    if (installed != null)
+                        ImGui.TableSetupColumn("Installed", ImGuiTableColumnFlags.WidthFixed, 90);
                     ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthStretch);
                     ImGui.TableSetupScrollFreeze(0, 1);
                     ImGui.TableHeadersRow();
@@ -494,6 +513,8 @@ namespace Pulsar4X.Client
                         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                         {
                             string tip = $"{site.Name}\nAssemble cost: {site.IndustryPointCosts:N0} installation points";
+                            if (installed != null)
+                                tip += "\n" + installed.Tip(site.DesignId);
                             if (missing.Length > 0)
                                 tip += $"\nMissing: {missing}";
                             if (site.IsObsolete)
@@ -503,6 +524,11 @@ namespace Pulsar4X.Client
 
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted($"{site.IndustryPointCosts:N0}");
+                        if (installed != null)
+                        {
+                            ImGui.TableNextColumn();
+                            ImGui.TextUnformatted(installed.Text(site.DesignId));
+                        }
 
                         ImGui.TableNextColumn();
                         ImGui.PushStyleColor(ImGuiCol.Text, missing.Length > 0 ? Styles.BadColor : Styles.DescriptiveColor);
@@ -518,11 +544,12 @@ namespace Pulsar4X.Client
             ImGui.Separator();
             ImGui.Spacing();
 
-            var colonyIds = new List<int>(construction.ColoniesInRange.Count);
-            foreach (var colony in construction.ColoniesInRange)
-                colonyIds.Add(colony.EntityId);
-            int colonyId = construction.IsShip ? PickedColony(entityId, colonyIds) : 0;
-            bool hasColony = !construction.IsShip || colonyId != 0;
+            if (installed != null && selectedId != null)
+            {
+                ImGui.TextUnformatted($"{installed.Text(selectedId)} at {installed.PlaceName}");
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(installed.Tip(selectedId));
+            }
             bool hasSelection = (selectedCrate != null || selectedSite != null) && hasColony;
             if (!hasSelection)
                 ImGui.BeginDisabled();
