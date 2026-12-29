@@ -74,8 +74,8 @@ Each tier costs more per kilogram than the one below, counting the inputs' own c
 | Good | Industry points | kWh |
 |---|---|---|
 | Food | 1.000 | 1.2 |
-| Prepared Meals | 1.005 | 1.4 |
-| Banquet Cuisine | 1.008 | 2.2 |
+| Prepared Meals | 1.005 | 1.7 |
+| Banquet Cuisine | 1.008 | 1.9 |
 | Consumer Goods | 2.7 | 12.6 |
 | Quality Goods | 4.2 | 19.3 |
 | Premium Goods | 5.1 | 32.3 |
@@ -88,7 +88,7 @@ Each tier costs more per kilogram than the one below, counting the inputs' own c
 
 ### Room under the cap
 
-We keep the 0-100 scale and make room for the tiers by lowering the basic bonuses. Consumer goods, medical supplies and luxuries met give +5 each instead of +10. Plenty of water and food variety now top out at +6 instead of +10. Shortage penalties stay as they are. The tier bonuses keep their size: they are still reckoned on 10 points.
+We keep the 0-100 scale and make room for the tiers by lowering the basic bonuses. Consumer goods, medical supplies and luxuries met give +5 each instead of +10. Plenty of water and food variety now top out at +6 instead of +10. Shortage penalties stay as they are. The tier bonuses keep their size: they are still reckoned on 10 points. Basic colonies now grow a little more slowly and no longer reach the +5 % output bonus above 80 satisfaction on their own; we leave both as they are.
 
 ### Bonus
 
@@ -165,6 +165,7 @@ We change no scenario's colonies. The new goods start locked for the player and 
 
 ## Left out
 
+- Medical tiers are satisfaction only for now. Later they may also improve growth and shortage deaths.
 - Food traded from another faction as a required input: a recipe cannot ask for a blend's origin yet.
 - NPC production and trade of tiered goods. The NPC AI's food days and soldiers' rations still count plain Food only.
 - Blends on the consumer, luxury and medical tiers.
@@ -173,5 +174,5 @@ We change no scenario's colonies. The new goods start locked for the player and 
 ## Open questions
 
 1. Should the field farm gain a bonus on habitable worlds, and should the Hydroponics Hall use more power than a Farm?
-2. Should a basic colony still reach the +5 % output bonus above 80 satisfaction, which now needs tiers or variety?
-3. Should medical tiers also improve growth and shortage deaths, beyond satisfaction?
+2. Is 10 % of each kind the right mix for the food tiers?
+3. Should starting stock count as a kind of its own, or be seeded with the kinds its colony grows?
