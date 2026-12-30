@@ -240,12 +240,9 @@ public static class ShipSceneBuilder
             RoundBalls(volumes, storedVolumes, liveParts, data);
         ShapeBays(volumes, storedVolumes, lozenges, doors);
         var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
-        // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
-        hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid is { Section: null } && v.ZoneId != "strut").Select(v => v.Solid!), margin);
         var doorParts = doors.Select(d => layout.Find(d.SlotId)).Where(slot => slot != null).Select(slot => (slot!.RectM.MinX, slot.RectM.MaxX)).ToList();
-        hull = Slopes(hull, plan, layout.Ends.SideSlope, doorParts);
-        // Lateral moulding (armour-standoff-1219): the section comes in round the parts across the ship, as the plan's sides do along it.
-        hull = Mould(hull, layout, liveSlots, volumes, insideSlots, margin, layout.Ends, doorParts);
+        var cache = ShipSceneCache.For(layout);
+        hull = cache.ShapedHull(hull, plan, layout, liveSlots, volumes, insideSlots, margin, doorParts);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
         if (!posed)
