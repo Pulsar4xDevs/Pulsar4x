@@ -238,6 +238,7 @@ the scene, the hull, duel tables, clashes, marches, costs and stats.
 | `fitting-bench` | troop bench | 2 to 10 seats |
 | `fitting-vehicle-deck` | vehicle deck | 10 to 120 t of vehicles and guns; only a vessel or a hovercraft can have it, and it must float, go and lie as deep as with a full deck |
 | `fitting-supplies` | supply pack, rack and crate | capacity |
+| `fitting-ration-pack`, `-ration-box` | ration pack; ration box | kg of food and water: 2 to 24 in steps of 2; 10 to 600 in steps of 10. A box grows with it |
 | `fitting-ammunition` | every magazine, belt, box and rack, those of one's own weapons too | rounds in each |
 | `fitting-optics` | periscope, scout optics, observer kit, fire-direction suite, reconnaissance cameras, air search radar | aperture, thermal channel |
 | `fitting-gun-sight` | gunner's sight, one on a vehicle or vessel with a gun | aperture: larger aims better and weighs more |

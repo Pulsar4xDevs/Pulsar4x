@@ -155,6 +155,8 @@ public static class GroundDesigner
             // With thrusters it flies wherever the gravity is low enough, and is judged where it is raised.
             if (flies && GroundFlight.Rate(parts, air, parts.Any(p => p.Lift == GroundLiftKind.Thrusters) ? FlightWorld.Earth with { GravityMs2 = GroundWorlds.LowGravityMs2 } : FlightWorld.Earth) is { Problem.Length: > 0 } rating)
                 return rating.Problem;
+            if (flies && parts.FirstOrDefault(p => p.RationsKg > 0) is { } unneeded)
+                return $"{unneeded.Name} is for a unit on the ground: the crew of an aircraft eats at its base. Take it off.";
             if (flies && guns.Count == 0 && parts.All(p => !p.Observer))
                 return "An aircraft needs a gun, a rack for bombs, rockets or missiles, or cameras.";
             if ((flies || guns.Count == 0) && parts.FirstOrDefault(GroundGunMounts.IsSight) is { } sight)
@@ -633,6 +635,15 @@ public static class GroundDesigner
             Add("Supplies", "What they do", "refill the magazines of others, repair vehicles, and feed the troops away from home: a round takes one point for each kilogram it weighs, and so do food and water", under: "Supply points");
         }
 
+        if (parts.Sum(p => p.RationsKg) is > 0 and var rations)
+        {
+            int crew = parts.Count(p => p.Kind == GroundComponentKind.Crew);
+            double days = rations / GroundRations.KgPerPersonPerDay;
+            string lasts = person ? $"{days:0.#} days at rest or riding, {days / 2:0.#} days marching on foot" : crew == 0 ? $"{days:0.#} days for one person" : $"{days / crew:0.#} days for its crew of {crew}";
+            Add("Rations", "Food and water", $"{rations:0.#} kg: {lasts}", brief: person ? $"{days:0.#} days, {days / 2:0.#} marching" : crew == 0 ? $"{rations:0.#} kg" : $"{days / crew:0.#} days for the crew");
+            Add("Rations", "What they do", $"feed the people of its army away from a colony, before its supply points do, and are never used for ammunition or repairs. All share them. A colony fills them up with food and water." + (battle == null ? "" : $" They come on top of the {battle.RationDays:0.#} days of food that everybody has in the pockets."), under: "Food and water");
+        }
+
         if (!person && GroundPropulsion.FuelOf(parts, battle?.OwnFuelKm ?? 0).ForOthersKg is > 0 and var forOthers)
         {
             Add("Tanker", "Fuel for others", $"{forOthers:#,0} kg" + (parts.Any(p => p.FuelForOthers) ? "" : $": what it has beyond {battle!.OwnFuelKm:0} km of its own"), brief: $"{forOthers:#,0} kg");
@@ -799,6 +810,7 @@ public static class GroundDesigner
                 c.MedicalCare > 0 ? $"medic for {c.MedicalCare:0.#} people: fewer die, and more of the wounded come back" : "",
                 c.RepairSkill > 0 ? $"mechanic for {c.RepairSkill:0.#} vehicle{(c.RepairSkill == 1 ? "" : "s")}: fewer are lost, and more are repaired" : "",
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
+                c.RationsKg > 0 ? $"{c.RationsKg:0.#} kg of food and water, for people only" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",
             }.Where(t => t != "")),
             GroundComponentKind.PoweredFrame => $"{(c.Closed ? "a closed frame, which a shell all round and life support seal" : "an open frame, which cannot be sealed")}; {c.StandoffM * 100:0} cm round the pilot; takes {c.SeatsTaken} seats of soldiers in a transport",

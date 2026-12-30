@@ -11,8 +11,8 @@ using Pulsar4X.Modding;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// Food and water of armies away from a colony of their faction. They come out of the supply points of the army, a point for a kilogram, and those who walk on the march need twice as much.
-/// Without any left everybody lives on carried rations for some days, and then morale goes down day by day, to a floor: hunger wears an army out and does not stop it.
+/// Food and water of armies away from a colony of their faction. They come out of the ration packs and boxes of the army first (<see cref="ClashRunner.Rations"/>), which are for nothing else, and then out of its
+/// supply points, a point for a kilogram. All share what there is, and those who walk on the march need twice as much. Without any left everybody lives on what each has in the pockets for some days, and then morale goes down day by day, to a floor: hunger wears an army out and does not stop it.
 /// At a colony its stock feeds them (<see cref="GroundArmyUpkeep.ConsumeSupplies"/>).
 /// </summary>
 internal static class GroundRations
@@ -20,6 +20,35 @@ internal static class GroundRations
     /// <summary>Water for a soldier, at a colony too. Less than the comfort of its people (<see cref="ColonyNeeds.WaterPerPersonPerDay"/>).</summary>
     public const double WaterPerPersonPerDay = 1.5;
     public const double KgPerPersonPerDay = ColonyNeeds.FoodPerPersonPerDay + WaterPerPersonPerDay;
+
+    /// <summary>What a kilogram in a ration pack or box is, by cargo good: what an army eats at a colony, in the same mix.</summary>
+    internal static readonly IReadOnlyDictionary<string, double> GoodsPerKg = new Dictionary<string, double>
+    {
+        [ColonyNeeds.FoodId] = ColonyNeeds.FoodPerPersonPerDay / KgPerPersonPerDay, [ColonyNeeds.WaterId] = WaterPerPersonPerDay / KgPerPersonPerDay,
+    };
+
+    /// <summary>What is left in the ration packs and boxes of some groups, in kilograms.</summary>
+    public static int In(IEnumerable<GroupState> groups) => groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Rations));
+
+    /// <summary>The groups after they have eaten so much out of their ration packs and boxes, each the same share of what it has. Together they lose no more to rounding than half a kilogram.</summary>
+    public static List<GroupState> Eaten(IReadOnlyCollection<GroupState> groups, double kg)
+    {
+        double had = In(groups), left = had <= 0 ? 0 : Math.Max(0, 1 - kg / had);
+        int before = 0, kept = 0;
+        return groups.Select(g =>
+        {
+            if (kg <= 0 || g.Ammo.GetValueOrDefault(ClashRunner.Rations) is not (> 0 and var has))
+                return g;
+            before += has;
+            int upTo = (int)Math.Round(before * left), its = upTo - kept;
+            kept = upTo;
+            return GroundFuel.With(g, ClashRunner.Rations, its);
+        }).ToList();
+    }
+
+    /// <summary>A group that has lost some of its people and vehicles leaves the rations behind that the others have no room for.</summary>
+    public static GroupState Carried(GroupState g, ClashRunner runner)
+        => g.Ammo.GetValueOrDefault(ClashRunner.Rations) is > 0 and var has && (int)GroundFuel.Holds(g, runner, p => p.RationsKg) is var room && room < has ? GroundFuel.With(g, ClashRunner.Rations, room) : g;
 
     /// <summary>Soldiers and the crews of vehicles.</summary>
     public static int PeopleIn(GroupState g, ModDataStore data) => GroundArmyUpkeep.SoldiersIn(new[] { g }, data);
@@ -37,25 +66,26 @@ internal static class GroundRations
         return people * KgPerPersonPerDay;
     }
 
-    /// <summary>The groups of an army after some days: fed by the colony that it is at, or from its own supply points as far as they go.</summary>
+    /// <summary>The groups of an army after some days: fed by the colony that it is at, or from its own rations and then its supply points as far as they go.</summary>
     public static List<GroupState> Feed(ArmyDB army, bool atColony, double days, Game game)
     {
         var data = game.StartingGameData;
         var rules = GroundArmies.RulesOf(game);
         double needs = atColony ? 0 : KgPerDay(army, data) * days, has = army.Groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies));
-        double fed = needs <= 0 ? 1 : Math.Min(1, has / needs), left = has <= 0 ? 0 : Math.Max(0, 1 - needs / has);
-        return army.Groups.Select(g =>
+        double rations = Math.Min(needs, In(army.Groups)), rest = needs - rations;
+        double fed = needs <= 0 ? 1 : Math.Min(1, (rations + has) / needs), left = has <= 0 ? 0 : Math.Max(0, 1 - rest / has);
+        return Eaten(army.Groups, rations).Select(g =>
         {
-            if (needs > 0 && g.Ammo.GetValueOrDefault(ClashRunner.Supplies) is > 0 and var points)
+            if (rest > 0 && g.Ammo.GetValueOrDefault(ClashRunner.Supplies) is > 0 and var points)
                 g = g with { Ammo = new SortedDictionary<string, int>(g.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal) { [ClashRunner.Supplies] = (int)(points * left) } };
             return Eat(g, fed, days, rules, game.GroundCombat.Rules.Clash!, data);
         }).ToList();
     }
 
-    /// <summary>What hunger has taken of the morale of a group that has been without food for so many days, those on carried rations with them.</summary>
+    /// <summary>What hunger has taken of the morale of a group that has been without food for so many days, those on what everybody has in the pockets with them.</summary>
     static double MoraleLost(double days, GroundBattleRulesBlueprint rules) => Math.Max(0, days - rules.RationDays) * rules.HungerMoralePerDay;
 
-    /// <summary>The rations of a group are gone.</summary>
+    /// <summary>What everybody has in the pockets is gone too.</summary>
     public static bool IsStarving(double hungryDays, GroundBattleRulesBlueprint rules) => hungryDays > rules.RationDays;
 
     /// <summary>The morale of a group that rest would bring to <paramref name="rested"/>: one that starves gets none back above the floor of hunger.</summary>

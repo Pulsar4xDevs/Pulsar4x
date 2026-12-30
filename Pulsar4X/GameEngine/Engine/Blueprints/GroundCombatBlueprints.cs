@@ -465,6 +465,11 @@ namespace Pulsar4X.Blueprints
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, spare parts, food or water. Fuel is not among them: tankers bring that.</summary>
         public double SupplyPoints { get; set; }
         /// <summary>
+        /// Equipment only: kilograms of food and water, of which a colony fills it up. They feed people and are never spent on ammunition or repairs
+        /// (<see cref="Pulsar4X.GroundCombat.GroundRations"/>). They are no <see cref="SupplyPoints"/>, so a fighting vehicle with them is no support vehicle.
+        /// </summary>
+        public double RationsKg { get; set; }
+        /// <summary>
         /// Equipment only: it makes its unit a medic, who can look after so many people. In a clash some of those who would die stay alive, but
         /// out of it, and losses shake their group less (<see cref="GroundCareRulesBlueprint"/>). After it more of the wounded come back.
         /// </summary>

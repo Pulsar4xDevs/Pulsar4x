@@ -49,16 +49,19 @@ public static class ColonyAssaults
 
     // ----- who goes in -----
 
-    /// <summary>A group as it is after some time in quiet at a place, or aboard a ship: rested, with all its ammunition drawn.</summary>
+    /// <summary>A group as it is after some time in quiet at a place, or aboard a ship: rested, with all its ammunition drawn. Of rations it has what it had: only a colony has more.</summary>
     internal static GroupState Rested(GroupState g, DateTime since, DateTime at, ClashRunner runner)
     {
         var battle = runner.Rules.Battle!;
         int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
         double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * Math.Max(0, (at - since).TotalDays)));
+        var ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)));
+        if (ammo.TryGetValue(ClashRunner.Rations, out int rations))
+            ammo = ammo.ToDictionary(a => a.Key, a => a.Key == ClashRunner.Rations ? Math.Min(rations, g.Ammo.GetValueOrDefault(a.Key)) : a.Value);
         return g with
         {
             Morale = morale, Mood = ClashState.MoodOf(GroupMood.Steady, morale, lost, all, runner.Clash), Suppression = 0, DugIn = 0, Withdrawn = false, Action = GroupAction.Hold,
-            Ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))),
+            Ammo = ammo,
         };
     }
 
@@ -77,9 +80,14 @@ public static class ColonyAssaults
         foreach (var g in groups.Where(g => g.Members.Any(m => IsLiving(m) && IsPerson(m, runner))))
         {
             // The dead soldiers count for how the others feel, the vehicles do not.
-            var people = Rested(g with { Members = g.Members.Where(m => IsPerson(m, runner)).ToList() }, since, at, runner);
+            var parked = Parked(g, runner);
+            var people = Rested(g with
+            {
+                Members = g.Members.Where(m => IsPerson(m, runner)).ToList(),
+                Ammo = parked == null ? g.Ammo : g.Ammo.ToDictionary(a => a.Key, a => a.Value - parked.Ammo.GetValueOrDefault(a.Key)),
+            }, since, at, runner);
             if (people.Mood < GroupMood.Routing)
-                fit.Add(Parked(g, runner) == null ? people : people with { Members = people.Members.Where(IsLiving).ToList() });
+                fit.Add(parked == null ? people : people with { Members = people.Members.Where(IsLiving).ToList() });
         }
         return fit;
     }

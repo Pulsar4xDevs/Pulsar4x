@@ -64,11 +64,22 @@ Defaults of slice 2 of terrain and mobility:
 - **Fuel.** Every vehicle that can drive burns its `FuelKgPerKm` for a km (times `MarchFuelShare`), and the vehicles of a group share what they have. Tankers of the army fill those who would get the least far. When a group is dry the army goes at
   `MarchKmPerDay` until it has fuel again. That moment is booked like an arrival. Vessels and hovercraft burn none on the map.
 - **At a colony** of its faction, within `ColonyReachKm` (25 km), an army is filled up from the hydrocarbons there, and its supply points from the goods of ammunition: before it sets out, when it arrives, and every day.
-- **Food and water.** 2 kg for each person and day: 0.5 of food and 1.5 of water (`GroundRations.WaterPerPersonPerDay`), less water than the 10 that the people of a colony use. Within reach of a colony that comes from its stock; elsewhere from the supply points. Those who march on foot need twice as much, 4 kg; soldiers who ride and the crews of vehicles stay at 2. With none left they have rations for `RationDays` (3), and then
+- **Food and water.** 2 kg for each person and day: 0.5 of food and 1.5 of water (`GroundRations.WaterPerPersonPerDay`), less water than the 10 that the people of a colony use. Within reach of a colony that comes from its stock; elsewhere from its [rations](#rations-taken-along), and then from the supply points. Those who march on foot need twice as much, 4 kg; soldiers who ride and the crews of vehicles stay at 2. With none left they have what everybody has in the pockets, for `RationDays` (3), and then
   morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (40). It comes back twice as fast. The floor is above the morale at which an army gives up a battle, a group routs and an army withdraws (30 each), so
   hungry troops are shaken and fight worse, but they fight. A save with the old floor of 25 gets the new one, and its armies what hunger had taken past it, but not what fighting took (`GroundRations.AfterLoad`).
 - **Rest.** An army that stands at a colony of its faction, and is not hungry, gets back `MoralePerNight` (35) a day, up to what its losses allow (`GroundRations.Rest`).
 - **Who starves does not take heart.** While the rations of a group are gone, neither quiet beats of a clash, outside or in a building, nor a night in a battle without food lift its morale above `HungerMoraleFloor` (`GroundRations.AfterRest`). What it has above that it keeps until hunger or the enemy takes it.
+
+### Rations taken along
+
+A [ration pack or ration box](ground-combat-tables.md#designing-a-unit) is food and water for people and nothing else: no ammunition, no repairs, no fuel. What a group has is in its `Ammo` under `ClashRunner.Rations`, in kg, beside its supplies and fuel. Tests: `GroundFuelTests`, `MarchForecastTests`.
+
+- **Order.** Away from a colony an army eats its rations first, then supply points, then the 3 days that everybody has. The whole army shares them. So hunger, and with it desertion, comes later by as many days as they last.
+- **At a colony** they are filled when fuel is, a quarter of each kg from its food and three quarters from its water. When there is not enough of one, less of both is taken. As with fuel nothing is held back for the colonists. The first load is part of the price of the army, in the same goods. Free armies pay nothing.
+- **In a battle** food comes up from home while the road is open, and the rations stay as they are. When it is cut, people eat them at night before the trucks' supplies. They are not filled up before the battle is over.
+- **Going along.** They stay with an army that is joined, split up or carried. Soldiers who go into a building or a ship take what they can carry of them, and the vehicles that stay outside keep the rest. Resting before an assault or on a ship fills up ammunition, supplies and fuel, but not these.
+  After a battle or a drop, what the survivors cannot carry is left behind. Armies aboard spaceships do not eat their own rations.
+- **A hit** on a ration box takes none of them, and they do not burn or explode.
 
 ### Home, and armies without one
 
@@ -89,7 +100,7 @@ Defaults of slice 2 of terrain and mobility:
 `RunsDry` and `ChangePace` between them, `GroundRations.Feed`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
 (`drawn` of `GroundFuel.Restock`), so nothing in the game changes. A change of the steps in `GroundArmies.Plan`, `GroundFuel.Day` or `SeaTransports.GoesOn` belongs there as well. It does not look at hostile armies.
 
-`MarchForecast.Trip` goes the same steps for the computer: a given way there, some days on the spot, and back or not. It says how much food and fuel the army lacks for that with a margin. The army need not be in the game. One takes a few milliseconds at the most.
+`MarchForecast.Trip` goes the same steps for the computer: a given way there, some days on the spot, and back or not. It says how much food, beyond its rations, and fuel the army lacks for that with a margin. The army need not be in the game. One takes a few milliseconds at the most.
 
 ### Arrivals and meetings
 

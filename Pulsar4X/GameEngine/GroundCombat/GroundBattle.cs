@@ -881,8 +881,11 @@ public sealed class GroundBattle
         double fuelLeft = groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel)) + tankers * trips;
         // While trucks come up from home so does food. When they do not, the army lives on what it has with it.
         double foodKg = army.RouteOpen ? 0 : groups.Sum(g => GroundRations.PeopleIn(g, runner.Data)) * GroundRations.KgPerPersonPerDay;
-        double fed = foodKg <= 0 ? 1 : Math.Min(1, left / foodKg);
-        left -= fed * foodKg;
+        // First what is for nothing else.
+        double rations = Math.Min(foodKg, GroundRations.In(groups)), eaten = Math.Min(left, foodKg - rations);
+        double fed = foodKg <= 0 ? 1 : Math.Min(1, (rations + eaten) / foodKg);
+        left -= eaten;
+        groups = GroundRations.Eaten(groups, rations);
 
         // First the wounded and the vehicles that were knocked out: whoever is back by the morning needs ammunition like the others.
         double mechanics = GroundCare.Coverage(GroundCare.Of(groups, people: false, runner), groups.Sum(g => g.Members.Where(m => IsBroken(m, runner)).Sum(m => m.Count)));
@@ -1034,7 +1037,7 @@ public sealed class GroundBattle
         Notes.Add(new BattleNote(WindowOpens, FormattableString.Invariant($"{army.Name} of {SideNames[army.Side]}, {(army.RouteOpen ? "supply route open" : "SUPPLY ROUTE CUT")}: ")
             + FormattableString.Invariant($"{groups.Count(g => g.Mood != GroupMood.Broken && Armed(g, runner))} of {army.Brought} fighting groups fit, ")
             + FormattableString.Invariant($"ammunition {100 * Has(IsAmmo) / Math.Max(1, Could(IsAmmo)):0} %, fuel {100 * Has(IsFuel) / Math.Max(1, Could(IsFuel)):0} %, ")
-            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {(cargo > 0 ? $"{keptFuel * cargo:0} kg of fuel on the tankers; " : "")}{(fed < 1 ? "FOOD IS SHORT; " : "")}{wounded - recovered} wounded taken away, {(recovered > 0 ? $"{recovered} more back in their groups thanks to the medics, " : "")}{repaired} repairs.")));
+            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {(cargo > 0 ? $"{keptFuel * cargo:0} kg of fuel on the tankers; " : "")}{(GroundRations.In(groups) is > 0 and var packed ? $"{packed} kg of rations left; " : "")}{(fed < 1 ? "FOOD IS SHORT; " : "")}{wounded - recovered} wounded taken away, {(recovered > 0 ? $"{recovered} more back in their groups thanks to the medics, " : "")}{repaired} repairs.")));
     }
 
     /// <summary>A vehicle with something that mechanics can put right.</summary>
@@ -1117,6 +1120,6 @@ public sealed class GroundBattle
                 return new GroupMembers(m.DesignId, cameBack ? GroundCondition.NoEffect : m.Condition & ~GroundCondition.CarriedOff, 1);
             }).GroupBy(m => (m.DesignId, m.Condition)).OrderBy(m => m.Key.DesignId, StringComparer.Ordinal).ThenBy(m => m.Key.Condition)
                 .Select(m => new GroupMembers(m.Key.DesignId, m.Key.Condition, m.Count())).ToList(),
-        }).Where(g => g.CountWithAny(GroundCondition.Out) < g.Members.Sum(m => m.Count)).ToList();
+        }).Where(g => g.CountWithAny(GroundCondition.Out) < g.Members.Sum(m => m.Count)).Select(g => GroundRations.Carried(g, runner)).ToList();
     }
 }

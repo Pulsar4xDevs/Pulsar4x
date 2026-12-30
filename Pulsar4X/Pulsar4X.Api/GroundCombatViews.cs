@@ -178,6 +178,8 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Observer { get; init; }
     /// <summary>For equipment: what it holds for others.</summary>
     public double SupplyPoints { get; init; }
+    /// <summary>For equipment: kilograms of food and water, for people only.</summary>
+    public double RationsKg { get; init; }
     /// <summary>For equipment: how many people it lets a medic look after, and how many vehicles a mechanic.</summary>
     public double MedicalCare { get; init; }
     public double RepairSkill { get; init; }
@@ -905,7 +907,7 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
 /// <param name="Mood">Steady, shaken, routing or broken.</param>
 /// <param name="DugIn">0 to 3; the part after the point is work on the next level.</param>
 /// <param name="Members">By design and condition.</param>
-/// <param name="Ammo">Rounds by name, supply points, and fuel in kilograms.</param>
+/// <param name="Ammo">Rounds by name, supply points, and fuel and rations in kilograms.</param>
 public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bool OnMap, bool Spotted, bool Withdrawn, int Fit, double Suppression, double Morale, double DugIn,
     string Mood, string Action, IReadOnlyList<GroundCountView> Members, IReadOnlyList<GroundCountView> Ammo)
 {
