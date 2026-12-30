@@ -1768,6 +1768,19 @@ internal sealed partial class ClashState
         return least;
     }
 
+    /// <summary>What a group has left for all its guns together, by weight, as a share of what it can carry. 1 without a gun. One launcher that is empty leaves the rifles of the others.</summary>
+    double AllAmmoLeft(Group g)
+    {
+        double left = 0, full = 0;
+        foreach (string round in g.Guns.SelectMany(p => p.Magazine.Keys).Distinct())
+        {
+            double kg = Math.Max(1e-3, _runner.Data.GroundRounds[round].CartridgeKg);
+            full += kg * Room(g, round);
+            left += kg * g.Ammo.GetValueOrDefault(round);
+        }
+        return full > 0 ? left / full : 1;
+    }
+
     /// <summary>
     /// A group without guns stays behind the line of the formation that it supports and out of the enemy's reach, the further the more levels up it is; the support vehicles of a fighting
     /// group stay behind that one. It goes back when the line does, when an enemy comes near
@@ -3114,8 +3127,10 @@ internal sealed partial class ClashState
             return "its will to fight is gone";
         if (g.Start.HungryDays >= rules.HungryDays)
             return "it is starving";
+        if (AllAmmoLeft(g) < rules.AmmoShare)
+            return "it is out of ammunition";
         var home = Towards(g.At, g.HomeM);
-        return g.Force.CutOff || _bySide[1 - g.Side].Any(e => e.Holds && (e.At - g.At).Length is > Tiny and var distance && distance <= rules.CutOffWithinM && Dot(e.At - g.At, home) >= CosFront * distance && e.Task != Task.Supply && CanFight(e))
+        return _bySide[1 - g.Side].Any(e => e.Holds && (e.At - g.At).Length is > Tiny and var distance && distance <= rules.CutOffWithinM && Dot(e.At - g.At, home) >= CosFront * distance && e.Task != Task.Supply && CanFight(e))
             ? "it is cut off" : null;
     }
 

@@ -292,7 +292,7 @@ public partial class NavalUnitTests
         {
             var groups = new[] { "patrol-boat-squad", "patrol-boat-squad", "gunboat-squad", "hovercraft-squad", "amphibious-squad", "rifle-section", "rifle-section", "tank-squad" }
                 .Select((g, i) => GroupState.Fresh(i + 1, field.Data.GroundGroups[g], 1, map.CrestM, 0, 0, field.Runner)).ToList();
-            battle.Join(field.Runner, side, side == 0 ? "Red army" : "Blue army", groups, side == 0 ? ArmyPosture.Attack : ArmyPosture.Defend, side == 0 ? 180 : 0, ClashTestField.Contact, 100);
+            battle.Join(field.Runner, side, side == 0 ? "Red army" : "Blue army", groups, side == 0 ? ArmyPosture.Attack : ArmyPosture.Defend, side == 0 ? 180 : 0, ClashTestField.Contact);
         }
         return battle;
     }

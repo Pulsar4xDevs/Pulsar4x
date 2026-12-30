@@ -130,7 +130,7 @@ public class GroundTrainingAndUpkeepTests
     }
 
     [Test]
-    public void ArmyConsumables_PeacetimeFoodWater_AndCampaignAmmoFuel()
+    public void ArmyConsumables_AreFoodAndWater_WhereTheArmyIs_AndNothingOnceItHasGone()
     {
         var (game, player, earth) = CreateScenario("Pulsar4x.Scenario.WarpTechStart");
         var data = player.Need<FactionInfoDB>().Data;
@@ -150,7 +150,7 @@ public class GroundTrainingAndUpkeepTests
         var army = GroundArmies.Raise(earth, "Armoured Column", new Dictionary<string, int> { ["rifle-section"] = 10, ["tank-squad"] = 1 }, ArmyPosture.Defend);
         var now = game.TimePulse.GameGlobalDateTime;
 
-        // Peacetime (at home): draws food & water, NOT campaign iron/precision/fuel
+        // At home: food and water, and no goods of ammunition, as its magazines are full
         double food0 = StockKg(ColonyNeeds.FoodId), water0 = StockKg(ColonyNeeds.WaterId), iron0 = StockKg("iron"), prec0 = StockKg("precision-assembly"), fuel0 = StockKg("hydrocarbons");
         GroundArmyUpkeep.ConsumeSupplies(earth, 1, now);
         Assert.That(food0 - StockKg(ColonyNeeds.FoodId), Is.EqualTo(112 * 0.5).Within(2));
@@ -159,18 +159,19 @@ public class GroundTrainingAndUpkeepTests
         Assert.That(prec0 - StockKg("precision-assembly"), Is.EqualTo(0).Within(0.1));
         Assert.That(fuel0 - StockKg("hydrocarbons"), Is.EqualTo(0).Within(0.1));
 
-        // On campaign (marching): also draws iron and precision-assembly. Its fuel is in its tanks.
+        // On the march, once out of reach of the colony, it lives on what it carries.
         var earthBlocs = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID != player.Id && c.Need<ColonyInfoDB>().PlanetEntity == earth.Need<ColonyInfoDB>().PlanetEntity)
             .ToList();
         bool marched = earthBlocs.Any(b => GroundArmies.SiteOf(b) is { } s && GroundArmies.March(army, s, now));
         Assert.That(marched, Is.True, "expected at least one land-reachable Earth bloc");
 
-        double iron1 = StockKg("iron"), prec1 = StockKg("precision-assembly"), fuel1 = StockKg("hydrocarbons");
-        GroundArmyUpkeep.ConsumeSupplies(earth, 1, now);
-        Assert.That(iron1 - StockKg("iron"), Is.GreaterThanOrEqualTo(112 * 1.0 - 1));
-        Assert.That(prec1 - StockKg("precision-assembly"), Is.GreaterThan(0));
-        Assert.That(fuel1 - StockKg("hydrocarbons"), Is.EqualTo(0).Within(0.1));
+        var then = now.AddDays(2);
+        Assert.That(GroundFuel.ColonyAt(army, then), Is.Null);
+        double[] All() => new[] { ColonyNeeds.FoodId, ColonyNeeds.WaterId, "iron", "precision-assembly", "hydrocarbons" }.Select(StockKg).ToArray();
+        var before = All();
+        GroundArmyUpkeep.ConsumeSupplies(earth, 1, then);
+        Assert.That(All(), Is.EqualTo(before));
     }
 
     [Test]

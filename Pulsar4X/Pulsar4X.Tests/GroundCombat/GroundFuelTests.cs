@@ -430,8 +430,8 @@ public class GroundFuelTests
             var battle = new GroundBattle { Seed = 1, AirDensityKgM3 = 1.2, OxygenKPa = 21, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact };
             GroupState Group(string of) => GroupState.Fresh(1, field.Data.GroundGroups[of], 1, default, 0, 0, field.Runner);
             var tanks = Drained(Group("tank-squad"), 600);
-            battle.Join(field.Runner, 0, "Red army", new[] { tanks }.Concat(trucks.Select(Group)).ToList(), ArmyPosture.Defend, 180, ClashTestField.Contact, 250);
-            battle.Join(field.Runner, 1, "Blue army", new[] { Group("rifle-section") }, ArmyPosture.Defend, 0, ClashTestField.Contact, 250);
+            battle.Join(field.Runner, 0, "Red army", new[] { tanks }.Concat(trucks.Select(Group)).ToList(), ArmyPosture.Defend, 180, ClashTestField.Contact);
+            battle.Join(field.Runner, 1, "Blue army", new[] { Group("rifle-section") }, ArmyPosture.Defend, 0, ClashTestField.Contact);
             battle.OpenWindow(field.Runner);
             battle.CloseWindow(field.Runner);
             battle.OpenWindow(field.Runner);
@@ -641,7 +641,7 @@ public class GroundFuelTests
         Assert.That(First().Morale, Is.EqualTo(rules.HungerMoraleFloor).Within(0.01));
         Assert.That(First().Members.Sum(m => m.Count), Is.EqualTo(10), "nobody starves");
         Assert.That(GroundArmies.March(army, new RoutePoint(-3, 23)), Is.True, "nor does it stop them");
-        Army(army).Groups = GroundRations.Feed(Army(army), true, 100, world.Game);
+        Army(army).Groups = GroundRations.Feed(Army(army), world.Colony("Red home"), 100, world.Game);
         Assert.That((First().Morale, First().HungryDays, First().Mood), Is.EqualTo((100.0, 0.0, GroupMood.Steady)));
     }
 
@@ -710,7 +710,7 @@ public class GroundFuelTests
         var rules = GroundArmies.RulesOf(world.Game);
         world.Game.Settings.FreeArmies = true;
         string fed = Save(world, Soldier("Fed rifleman"));
-        void Eat(Entity army, double days) => Army(army).Groups = GroundRations.Feed(Army(army), false, days, world.Game);
+        void Eat(Entity army, double days) => Army(army).Groups = GroundRations.Feed(Army(army), null, days, world.Game);
 
         var supplied = Out(world, (fed, 1), ("supply-column", 1));
         double aDay = PeopleOf(supplied, world) * 2;
@@ -777,36 +777,35 @@ public class GroundFuelTests
         Assert.That((Has(army, ClashRunner.Rations), Stock(ColonyNeeds.FoodId)), Is.EqualTo((80, 490.0)), "free armies pay nothing");
     }
 
-    /// <summary>A night in a battle with the road home cut: rations go to people, and not to magazines, whatever these lack.</summary>
+    /// <summary>A night in a battle: rations go to people, and not to magazines, whatever these lack.</summary>
     [Test]
-    public void InABattle_RationsFeedThoseCutOff_AndNeverFillAMagazine()
+    public void InABattle_RationsFeedPeople_AndNeverFillAMagazine()
     {
         var world = new ArmyTests.World(_start);
         var runner = world.Game.GroundCombat.Runner;
         string fed = Save(world, Soldier("Fed rifleman"));
         var terrain = new ClashTestField(coarse: true).Terrain(1);
-        (List<GroupState> Groups, string Note) Morning(bool open, params string[] of)
+        (List<GroupState> Groups, string Note) Morning(bool atColony, params string[] of)
         {
             var battle = new GroundBattle { Seed = 1, AirDensityKgM3 = 1.2, OxygenKPa = 21, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact };
             GroupState Group(string id) => GroupState.Fresh(1, world.Game.StartingGameData.GroundGroups[id], 1, default, 0, 0, runner);
             // Nothing but rations: whatever is in a magazine in the morning came out of them.
             GroupState Empty(GroupState g) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, a => a.Key == ClashRunner.Rations ? a.Value : 0) };
-            battle.Join(runner, 0, "Red army", of.Select(id => Empty(Group(id))).ToList(), ArmyPosture.Defend, 180, ClashTestField.Contact, 250);
-            battle.Join(runner, 1, "Blue army", new[] { Empty(Group("rifle-section")) }, ArmyPosture.Defend, 0, ClashTestField.Contact, 250);
-            battle.Armies[0].RouteOpen = open;
+            battle.Join(runner, 0, "Red army", of.Select(id => Empty(Group(id))).ToList(), ArmyPosture.Defend, 180, ClashTestField.Contact);
+            battle.Join(runner, 1, "Blue army", new[] { Empty(Group("rifle-section")) }, ArmyPosture.Defend, 0, ClashTestField.Contact);
             battle.OpenWindow(runner);
             battle.CloseWindow(runner);
-            battle.Armies[0].RouteOpen = open;
+            battle.Armies[0].FedByColony = atColony;
             battle.OpenWindow(runner);
-            return (battle.Armies[0].Groups, battle.Notes.First(n => n.Text.StartsWith("Red army") && n.Text.Contains("supply route", StringComparison.OrdinalIgnoreCase)).Text);
+            return (battle.Armies[0].Groups, battle.Notes.First(n => n.Text.StartsWith("Red army") && n.Text.Contains("on its own supplies")).Text);
         }
-        var (cut, note) = Morning(false, fed);
+        var (alone, note) = Morning(false, fed);
         TestContext.Out.WriteLine(note);
-        Assert.That(GroundRations.PeopleIn(cut[0], world.Game.StartingGameData), Is.EqualTo(10), "nobody has anything to fire");
-        Assert.That((cut[0].Ammo[ClashRunner.Rations], cut[0].HungryDays, cut[0].Ammo["round-rifle"]), Is.EqualTo((60, 0.0, 0)));
+        Assert.That(GroundRations.PeopleIn(alone[0], world.Game.StartingGameData), Is.EqualTo(10), "nobody has anything to fire");
+        Assert.That((alone[0].Ammo[ClashRunner.Rations], alone[0].HungryDays, alone[0].Ammo["round-rifle"]), Is.EqualTo((60, 0.0, 0)));
         Assert.That(note, Does.Contain("60 kg of rations left").And.Not.Contain("FOOD IS SHORT"));
         Assert.That(Morning(false, "rifle-section").Groups[0].HungryDays, Is.EqualTo(1));
-        Assert.That(Morning(true, fed).Groups[0].Ammo[ClashRunner.Rations], Is.EqualTo(80), "while the road is open food comes up from home");
+        Assert.That(Morning(true, fed).Groups[0].Ammo[ClashRunner.Rations], Is.EqualTo(80), "near a colony that has food they eat that");
     }
 
     /// <summary>Into a building or a ship and out again, with the vehicles left outside: no rations come out of nowhere, and none are lost but what the survivors cannot carry.</summary>

@@ -13,7 +13,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// Food and water of armies away from a colony of their faction. They come out of the ration packs and boxes of the army first (<see cref="ClashRunner.Rations"/>), which are for nothing else, and then out of its
 /// supply points, a point for a kilogram. All share what there is, and those who walk on the march need twice as much. Without any left everybody lives on what each has in the pockets for some days, and then morale goes down day by day, to a floor: hunger wears an army out and does not stop it.
-/// At a colony its stock feeds them (<see cref="GroundArmyUpkeep.ConsumeSupplies"/>).
+/// At a colony its stock feeds them, as long as it has any (<see cref="GroundArmyUpkeep.ConsumeSupplies"/>).
 /// </summary>
 internal static class GroundRations
 {
@@ -66,12 +66,18 @@ internal static class GroundRations
         return people * KgPerPersonPerDay;
     }
 
-    /// <summary>The groups of an army after some days: fed by the colony that it is at, or from its own rations and then its supply points as far as they go.</summary>
-    public static List<GroupState> Feed(ArmyDB army, bool atColony, double days, Game game)
+    /// <summary>Whether a colony has so many kilograms of food and water for an army in stock.</summary>
+    public static bool Feeds(Entity colony, double kg) => colony.Manager.Game.Settings.FreeArmies || GoodsPerKg.All(g => ArmyRaising.StockKg(colony, g.Key) >= kg * g.Value);
+
+    /// <summary>The groups of an army after some days: fed by the colony that it is at when that has the food, or from its own rations and then its supply points as far as they go.</summary>
+    public static List<GroupState> Feed(ArmyDB army, Entity? colony, double days, Game game)
     {
         var data = game.StartingGameData;
         var rules = GroundArmies.RulesOf(game);
-        double needs = atColony ? 0 : KgPerDay(army, data) * days, has = army.Groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies));
+        double needs = KgPerDay(army, data) * days;
+        if (colony != null && Feeds(colony, needs))
+            needs = 0;
+        double has = army.Groups.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies));
         double rations = Math.Min(needs, In(army.Groups)), rest = needs - rations;
         double fed = needs <= 0 ? 1 : Math.Min(1, (rations + has) / needs), left = has <= 0 ? 0 : Math.Max(0, 1 - rest / has);
         return Eaten(army.Groups, rations).Select(g =>
@@ -108,7 +114,7 @@ internal static class GroundRations
         return g with { HungryDays = hungry, Morale = morale, Mood = mood };
     }
 
-    /// <summary>What days of rest at a colony give a group that is not hungry: as much morale as the nights of a battle with the road home open, and no more than its losses allow.</summary>
+    /// <summary>What days of rest at a colony give a group that is not hungry: as much morale as the nights of a battle to those who have food and ammunition, and no more than its losses allow.</summary>
     public static GroupState Rest(GroupState g, double days, GroundBattleRulesBlueprint rules, GroundClashRulesBlueprint clash)
     {
         double morale = Math.Min(MostMorale(g, rules), g.Morale + rules.MoralePerNight * days);

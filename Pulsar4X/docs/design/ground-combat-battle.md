@@ -63,8 +63,10 @@ Defaults of slice 2 of terrain and mobility:
 
 - **Fuel.** Every vehicle that can drive burns its `FuelKgPerKm` for a km (times `MarchFuelShare`), and the vehicles of a group share what they have. Tankers of the army fill those who would get the least far. When a group is dry the army goes at
   `MarchKmPerDay` until it has fuel again. That moment is booked like an arrival. Vessels and hovercraft burn none on the map.
-- **At a colony** of its faction, within `ColonyReachKm` (25 km), an army is filled up from the hydrocarbons there, and its supply points from the goods of ammunition: before it sets out, when it arrives, and every day.
-- **Food and water.** 2 kg for each person and day: 0.5 of food and 1.5 of water (`GroundRations.WaterPerPersonPerDay`), less water than the 10 that the people of a colony use. Within reach of a colony that comes from its stock; elsewhere from its [rations](#rations-taken-along), and then from the supply points. Those who march on foot need twice as much, 4 kg; soldiers who ride and the crews of vehicles stay at 2. With none left they have what everybody has in the pockets, for `RationDays` (3), and then
+- **One rule for supplies.** Armies live on what they carry, on the map and in a battle. Only a colony of their faction within `ColonyReachKm` (25 km) gives them more, out of its real stock (`GroundFuel.ColonyAt`, `Restock`). Nothing comes up from a home further off, and nobody has to keep a road open.
+- **At a colony** within that reach an army gets fuel from the hydrocarbons there, and its magazines and then its supply points from the goods of ammunition: before it sets out, when it arrives, every day, and before each night of a battle.
+- **From its own trucks** (`GroundRefit`), each day on the map and each night of a battle: supply points fill magazines and pay for repairs, tankers fill tanks, everybody by the same share of what is missing. On the map vehicles are repaired only while the army stands. Repairs take supply points beside a colony too.
+- **Food and water.** 2 kg for each person and day: 0.5 of food and 1.5 of water (`GroundRations.WaterPerPersonPerDay`), less water than the 10 that the people of a colony use. Within reach of a colony that comes from its stock, as long as that has both; elsewhere from its [rations](#rations-taken-along), and then from the supply points. Those who march on foot need twice as much, 4 kg; soldiers who ride and the crews of vehicles stay at 2. With none left they have what everybody has in the pockets, for `RationDays` (3), and then
   morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (40). It comes back twice as fast. The floor is above the morale at which an army gives up a battle, a group routs and an army withdraws (30 each), so
   hungry troops are shaken and fight worse, but they fight. A save with the old floor of 25 gets the new one, and its armies what hunger had taken past it, but not what fighting took (`GroundRations.AfterLoad`).
 - **Rest.** An army that stands at a colony of its faction, and is not hungry, gets back `MoralePerNight` (35) a day, up to what its losses allow (`GroundRations.Rest`).
@@ -76,8 +78,8 @@ A [ration pack or ration box](ground-combat-tables.md#designing-a-unit) is food 
 
 - **Order.** Away from a colony an army eats its rations first, then supply points, then the 3 days that everybody has. The whole army shares them. So hunger, and with it desertion, comes later by as many days as they last.
 - **At a colony** they are filled when fuel is, a quarter of each kg from its food and three quarters from its water. When there is not enough of one, less of both is taken. As with fuel nothing is held back for the colonists. The first load is part of the price of the army, in the same goods. Free armies pay nothing.
-- **In a battle** food comes up from home while the road is open, and the rations stay as they are. When it is cut, people eat them at night before the trucks' supplies. They are not filled up before the battle is over.
-- **Going along.** They stay with an army that is joined, split up or carried. Soldiers who go into a building or a ship take what they can carry of them, and the vehicles that stay outside keep the rest. Resting before an assault or on a ship fills up ammunition, supplies and fuel, but not these.
+- **In a battle** it is the same: at night people eat from a colony within reach, else their rations, then the trucks' supplies.
+- **Going along.** They stay with an army that is joined, split up or carried. Soldiers who go into a building or a ship take what they can carry of them, and the vehicles that stay outside keep the rest. Troops who land or board from a spaceship draw ammunition, supplies and fuel from it, but not these. An assault over land is fought with the ammunition that the army has.
   After a battle or a drop, what the survivors cannot carry is left behind. Armies aboard spaceships do not eat their own rations.
 - **A hit** on a ration box takes none of them, and they do not burn or explode.
 
@@ -87,7 +89,7 @@ A [ration pack or ration box](ground-combat-tables.md#designing-a-unit) is food 
 
 - **A lost home.** When the home colony of an army is no longer its faction's, the army belongs to the nearest one of its faction on the body that it can get to: by itself, or with a flotilla of its faction there that has the room, busy or not. That is looked at when a colony changes hands, once a day,
   at each step of a battle, and after a load, which puts older saves right. An army on *Withdraw* that was marching to the lost colony turns to the new one. Nobody goes home to a colony of somebody else.
-- **Homeless** is an army with no such colony on the body, also a landing force whose home is on another planet. It gets no supplies by road. If it was withdrawing to the lost colony it stops and defends. A colony that is taken, taken back or founded gives it a home again.
+- **Homeless** is an army with no such colony on the body, also a landing force whose home is on another planet. It has only what it carries. If it was withdrawing to the lost colony it stops and defends. A colony that is taken, taken back or founded gives it a home again.
 - **Beaten, it surrenders**: all that is left of it are [prisoners](#prisoners), instead of nobody meeting it for a day. That goes for one that leaves the field, by order or because its heart is gone, while the enemy stays, and for attackers beaten in a colony. When both sides leave, nobody takes it: it stays there on *Defend* and has the day.
 - **Desertion.** When its rations are gone as well (more than `RationDays` without food), `DesertersPerDay` (0.1) of the starving people leave each day, also between the clashes of a battle. Parts of a person are carried over (`ArmyDB.DesertersDue`). A vehicle is left behind when its crew has gone. With fewer than `DisbandsBelow` (10) people,
   and in no battle, the army is no more. Deserters are nobody's prisoners.
@@ -97,10 +99,10 @@ A [ration pack or ration box](ground-combat-tables.md#designing-a-unit) is food 
 ### The forecast of a march
 
 `IGameServer.PreviewMarch` says what an order to march would come to (`MarchForecast`, shown by `MarchForecasts` in the client). A copy of the `ArmyDB` goes all the way by the same steps as the real one: `GroundFuel.Tend` on each day,
-`RunsDry` and `ChangePace` between them, `GroundRations.Feed`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
+`RunsDry` and `ChangePace` between them, `GroundRations.Feed`, `GroundRefit.Day`, and for a crossing the flotilla and the way of `SeaTransports.Across` or `FromAboard`, which the order uses too. What it would take from a colony is only added up
 (`drawn` of `GroundFuel.Restock`), so nothing in the game changes. A change of the steps in `GroundArmies.Plan`, `GroundFuel.Day` or `SeaTransports.GoesOn` belongs there as well. It does not look at hostile armies.
 
-`MarchForecast.Trip` goes the same steps for the computer: a given way there, some days on the spot, and back or not. It says how much food, beyond its rations, and fuel the army lacks for that with a margin. The army need not be in the game. One takes a few milliseconds at the most.
+`MarchForecast.Trip` goes the same steps for the computer: a given way there, some days on the spot, and back or not. It says how much food, beyond its rations, and fuel the army lacks for that with a margin; the days on the spot count the fuel of a battle (`FuelShareADay`). The army need not be in the game. One takes a few milliseconds at the most.
 
 ### Arrivals and meetings
 
@@ -303,7 +305,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **Outmatched** (`IsOutmatched`): all its armies on the body and the trained soldiers of its colonies are together weaker than the hostile armies there. Then it attacks nobody and makes no sallies, armies in the field and in battles away from home go home on *Withdraw*,
   those at home dig in, and it raises whom it has trained until the garrisons are as many as the base houses (200). It stays so until it has been 1.25 times as strong for 5 days (`OutmatchedUntil`, saved).
 - **A new army for an attack** waits until the pool is full again after the guard was taken from it. Against hostile armies that are stronger than a full pool it raises a second garrison instead.
-- **Worn armies** (mean morale below 60, or rations eaten) go home, and stay until they have 90 % of the morale that their losses allow and nobody is hungry. They defend the colony that they are at. Armies with nothing to do in the field go home as well.
+- **Worn armies** (mean morale below 60, rations eaten, or less than 30 % of their ammunition) go home, and stay until they have 90 % of the morale that their losses allow and nobody is hungry. They defend the colony that they are at. Armies with nothing to do in the field go home as well.
 - **No army sets out without the food and fuel for its trip**: the way there, 3 days before the enemy colony, the way back, and 15 % on top. The way back does not count when the enemy colony has the stock to feed it for 30 days and to fill its tanks. For a
   sally, or help to a colony of its own, the way there is enough. Of the enemy colonies that it is strong enough for it takes the nearest that it can get to like this.
 - **An army for an attack** is raised with the supply and fuel columns for its trip, those that the trucks need themselves counted, and 20 % on top. It has as many rifle sections as the colony can pay with all that, and rides when it can have carriers.
@@ -312,9 +314,8 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 
 ## Between clashes
 
-- **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
-  20 km of the road cuts it. Ammunition, repairs, and food when the road is cut come out of the same load. Fuel comes the same way, but only with tankers.
-- **Morale** comes back by 35 in a night, by 10 when cut off. Losses and each clash fought lower how far.
+- **Supply.** An army has [what it carries](#fuel-food-and-water): food, ammunition, care and repairs come out of the load of its trucks, fuel out of its tankers. One within 25 km of a colony of its faction is filled up from that first. The log says "supplied from ..." or "on its own supplies".
+- **Morale** comes back by 35 in a night (`MoralePerNight`), and by 10 (`MoralePerNightShort`) in a group that is starving or has less than 30 % of its ammunition (`Types.ShortOfAmmoBelow`). Losses and each clash fought lower how far.
 - **Wounded** are taken away, marked `CarriedOff`; when the battle is over half of them come back, and none of the dead. Broken vehicles may be repaired. Those who stayed dig in to level 2 by morning.
 - **[Medics](ground-combat-clash.md#medics-and-mechanics)** who can look after all the wounded have a quarter of them back in their groups by the
   morning, and bring home 80 % of the rest instead of half. They use 5 supply points for each; without any their care counts for half.
@@ -507,8 +508,11 @@ Seeds 1 to 200, the same forces as for one clash:
 | E1 playback to the end | the positions and member counts saved | the same |
 | E2 a logged hit fired again | the logged result, also after saving and loading | the same |
 
+**D2 since 31 December 2026.** There is no supply route to cut any more. The test gives Red half its rounds and empty trucks, and all else as usual: it wins 10.5 % against 51.5 %. The median battle lasts 3 clashes.
+
 ## Not done
 
+- Vehicles that bring supplies from a base to the front. They would unload into the groups' stock, and nothing else changes: `GroundArmies.FillUp` in a battle, `GroundFuel.Day` on the map.
 - Disbanding an army, and getting its people back. Its running costs.
 - Reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.

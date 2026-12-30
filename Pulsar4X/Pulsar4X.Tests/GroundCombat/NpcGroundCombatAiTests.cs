@@ -475,7 +475,7 @@ public class NpcGroundCombatAiTests
         for (int day = 0; day < 20 && !GoesTo(army, earth); day++)
         {
             Days(game, 1);
-            bool fit = NpcGroundCombatAi.Recovered(db, rules);
+            bool fit = NpcGroundCombatAi.Recovered(db, game.GroundCombat.Runner);
             Check(game, bloc);
             rested |= !db.Marching;
             if (!fit || !rested)
@@ -506,11 +506,11 @@ public class NpcGroundCombatAiTests
         var db = army.Need<ArmyDB>();
         var hurt = db.Groups[1] with { Morale = 35, Mood = GroupMood.Shaken, Members = new List<GroupMembers> { new("rifle-soldier", GroundCondition.NoEffect, 8), new("rifle-soldier", GroundCondition.Out, 2) } };
         db.Groups = db.Groups.Select((g, i) => i == 1 ? hurt : g with { Morale = 35, Mood = GroupMood.Shaken }).ToList();
-        Assert.That(NpcGroundCombatAi.Worn(db, game.GroundCombat.Rules), Is.True);
+        Assert.That(NpcGroundCombatAi.Worn(db, game.GroundCombat.Runner), Is.True);
         Days(game, 4);
         Assert.That((db.Groups[0].Morale, db.Groups[0].Mood), Is.EqualTo((100.0, GroupMood.Steady)));
         Assert.That(db.Groups[1].Morale, Is.EqualTo(100 - 0.2 * GroundArmies.RulesOf(game).MoraleCapPerLoss).Within(1e-6));
-        Assert.That(NpcGroundCombatAi.Recovered(db, GroundArmies.RulesOf(game)), Is.True);
+        Assert.That(NpcGroundCombatAi.Recovered(db, game.GroundCombat.Runner), Is.True);
     }
 
     static readonly RoutePoint Mozambique = new(-15.1, 40.4), Madagascar = new(-18.9, 46.9);

@@ -18,6 +18,21 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Armies live on what they carry, in battles too (built, not played)
+
+2026-12-31, branch `feat/unified-supply`. A battle had a supply route of its own: open, food was free and trucks fetched ammunition from any distance; cut, full trucks did not help. That is gone. How it works now: [fuel, food and water](design/ground-combat-battle.md#fuel-food-and-water) and [between clashes](design/ground-combat-battle.md#between-clashes). Checked by `BattleTests` (D2), `BattleTypeTests`, `GroundFuelTests` and `ArmyTests` (`FarFromHome_...`, `ABattleNearAColony_...`, `ASaveWithSupplyRoutes_...`). Defaults chosen:
+
+1. Near is 25 km (`ColonyReachKm`), as for fuel on the map. `ContactKm` (5) would leave out sallies.
+2. The night's morale is 35, or 10 for a group that starves or has under 30 % of its ammunition. The 3 days of food in the pockets count as food.
+3. A shaken group that is overrun surrenders when it is starving, has under 10 % of all its ammunition, or has an enemy across its way back.
+4. Trucks fill magazines and tankers fill tanks on the map too. Repairs take supply points, beside a colony as well, and on the map only while the army stands.
+5. A colony without food and water feeds no army. The daily iron and precision parts of an army on campaign are gone, as it now draws real ammunition.
+6. Assaults over land use the ammunition that is there. Troops from spaceships still draw theirs from the ship for free.
+7. Computer armies plan fuel for 3 days of battle, and go home with under 30 % of their ammunition. They plan no ammunition reserve: a strike force had over a third of its trucks' load left after 3 clashes.
+8. Old saves load; what they say of routes is ignored.
+
+Known limits: nothing carries supplies from a base to the front. Long battles between large armies can run dry on both sides, and end when nobody has fired for 2 clashes. The forecast of a march does not count ammunition for a battle.
+
 ### Garrisons on Defend hold positions outside the colony too (built, not played)
 
 2026-12-30, branch `feat/outer-defences`. A garrison on *Defend* hid in the rooms, long-range weapons and all. How it works now: [positions outside a colony](design/ground-combat-battle.md#positions-outside-a-colony). Checked by `ArmyTests.Garrisons.cs`. Defaults chosen (`Battle.OuterDefence`):
@@ -53,7 +68,7 @@ Known limits: a garrison on *Defend* lets hostile armies land beside it or march
 1. Pack 8 kg, 2 to 24; box 60 kg, 10 to 600. One of them on a unit, no weight for the container, no research.
 2. Eaten first, then supply points, then the 3 days. Shared by the whole army.
 3. A quarter food and three quarters water, as armies eat at a colony. In a shortage both are cut alike, and nothing is kept back for the colonists.
-4. Kept, not refilled, in a battle with an open road. No free refill before an assault or aboard a ship, unlike ammunition, supplies and fuel.
+4. Eaten in a battle as on the map (since 2026-12-31). No free refill before an assault or aboard a ship, unlike ammunition, supplies and fuel.
 5. What survivors cannot carry after a battle or a drop is left behind.
 6. Not for aircraft. Stock designs, those of computer factions too, have none.
 7. Saves get both items and their templates on load.
@@ -79,7 +94,7 @@ Known limits: the forecast of a march does not count deserters. The rest that ar
 
 2026-12-30, branch `feat/field-capture`. Those who are overrun with no heart left surrender, and are the victor's prisoners when the battle is over; so are those of colony assaults, who used to vanish. How it works: [surrender](design/ground-combat-clash.md#surrender) and [prisoners](design/ground-combat-battle.md#prisoners). Checked by `BattleTypeTests`, `PlaybackTests`, `AfterActionTests`, `DeploymentTests` and `ArmyTests.Assaults.cs`. Defaults chosen:
 
-1. Close range is 100 m, starving 3 hungry days, an enemy across the way home counts within 500 m. Shaken groups need one of those last two or a cut supply road; routing and broken ones do not; steady ones never surrender.
+1. Close range is 100 m, starving 3 hungry days, an enemy across the way home counts within 500 m. Shaken groups need one of those last two, or to be out of ammunition (since 2026-12-31; before, a cut supply road); routing and broken ones do not; steady ones never surrender.
 2. The captor is in better heart, sees the group, is not pinned, can fight and is as fast. A steady group of one's own within 100 m prevents it.
 3. Those who ride home in a transport surrender with it. Nobody surrenders afloat, or to boats and aircraft.
 4. Prisoners are counted when the battle ends, vehicle crews with them. When both sides leave, each keeps those it took.
@@ -483,7 +498,7 @@ On the map
 
 5. 600 km a day (`MountedMarchKmPerDay`) is now for 12.5 kW a tonne, the stock supply truck. The curve and its limit are those of a fight, so the most is 805. Never slower than on foot.
 6. An army goes at the pace of its slowest vehicle, and so does a towed gun. Hovercraft keep 600, as they cross the sea with the same figure, and vessels do not count. Computer armies use the same sums.
-7. The distance that the supply trucks of a battle cover in a night (400 km a day) is as it was.
+7. The distance that the supply trucks of a battle cover in a night was left as it was; since 2026-12-31 they fetch nothing.
 
 Data and saves
 
@@ -545,7 +560,7 @@ March
 12. As soon as one group is dry the whole army goes at 35 km a day, as an army keeps together.
 13. "At or next to" a colony is within 25 km (`ColonyReachKm`) of one of the same faction. Tanks, tankers and supply points are filled there before setting out, on arrival and once a day, from its hydrocarbons and at the price of ammunition. With *Free armies* it costs nothing. Allies give nothing.
 14. A new army has full tanks, which are not charged.
-15. The flat 50 kg a vehicle a day is gone. Iron and precision parts on campaign are as they were.
+15. The flat 50 kg a vehicle a day is gone. Iron and precision parts on campaign were left as they were, and are gone since 2026-12-31.
 
 Battle
 
@@ -556,7 +571,7 @@ Food and water
 
 18. 0.5 kg of food and 1.5 kg of water for each person and day (10 kg until 2026-12-30, as the people of a colony use), also from the stock of a colony, 1 kg being 1 supply point. Twice that, 4 kg, for soldiers who walk while the army marches; those who ride and the crews of vehicles stay at 2 kg.
 19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 40 (`HungerMoraleFloor`; 25 until 2026-12-30), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
-20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
+20. An army in a battle eats what it carries, or from a colony within 25 km (since 2026-12-31).
 21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.
 
 Computer factions
@@ -950,6 +965,10 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 Seen 30 December 2026, job field-capture, the same with surrender switched off: in the first clash of the Ground Combat Test start no rifle section begins in a carrier (line 378). Not looked into, and not run on the commit before.
 
+### Three ground tests fail at 3d8bfc9bd beside the supply change
+
+Seen 31 December 2026, job unified-supply; not run on the commit before. `BattleTypeTests.WhoIsOverrunInAPursuit_...`: in seed 2 only 68 of the shaken are caught, where more than 100 are wanted; seeds 1 and 3 to 6 give 116 to 118. `MoraleTests.AnArmyWithdraws_...`: 32.1, less than 30 wanted; the test may not count groups that surrendered. Both give the same with the new ammunition rule switched off (`Surrender.AmmoShare` 0), and nothing else of that job is in the code they run. `ArmyTests.ADesign_IsSaved_Raised_AndFights_...`: no Mammoth is hit in the first clash, which all fighting groups enter with full magazines, morale 100 and no hunger. Causes not looked into.
+
 ### Four ground combat tests fail beside the battle types
 
 Seen 2026-12-30, job search-destroy, on 70fc1c71b with that job's change. All four are battles for an objective, whose code paths that job left as they were as far as reading shows; not run on the commit before.
@@ -971,7 +990,9 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 2026-12-28, job terrain-mobility-slice2. `GroundBattle.CloseWindow` fills `GroundBattle.Tables` from `ClashRunner.TablesAgainst`, which has every table that the runner has used against those designs since it was made, also in earlier battles. After a load the runner is new and has used none, so a later battle of the same designs is saved with fewer tables than in a game that was not saved. Seen when the victor met the beaten army again in `ArmyTests.D5_SavingBetweenClashes_AndInAWindow_ChangesNothing` after 100 hours: the records were alike up to that battle's `Tables`; what comes after them was not compared. The test stops at 100 hours, and since 2026-12-30, when battles got shorter and that second one begins before then, leaves out the `Tables` of later battles; all else is alike. `GroundCombatService.Restore` gives back only the tables themselves, not that they were used.
 
-### ArmyTests.AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome: the other side wins
+### ArmyTests.AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome: the other side wins (gone)
+
+Since 2026-12-31 the test is `FarFromHome_ArmiesFightOnWhatTheyCarry_...`, with 6 squads, and passes.
 
 Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 

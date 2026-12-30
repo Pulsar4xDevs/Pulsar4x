@@ -17,14 +17,10 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Active army upkeep: counting living soldiers, computing daily wages with over-capacity billeting surcharge,
-/// drawing food and water from the colony that an army is at, and active-campaign ammo and spares from its home colony. Its fuel, and its food away from colonies, are <see cref="GroundFuel"/>'s.
+/// drawing food and water from the colony that an army is at. What it is filled up with there is <see cref="GroundFuel"/>'s, and its food away from colonies <see cref="GroundRations"/>'.
 /// </summary>
 public static class GroundArmyUpkeep
 {
-    public const double CampaignIronKgPerSoldierPerDay = 1.0;
-    public const double CampaignPrecisionKgPerSoldierPerDay = 0.05;
-    public const string CampaignIronId = "iron";
-    public const string CampaignPrecisionId = "precision-assembly";
     public const string CampaignFuelId = "hydrocarbons";
 
     /// <summary>Living personnel (infantry soldiers and vehicle crew) across the given groups.</summary>
@@ -71,25 +67,6 @@ public static class GroundArmyUpkeep
             }
         }
         return army.Groups;
-    }
-
-    /// <summary>Whether an army is currently on active campaign (marching, fighting, assaulting, or deployed away from its home colony).</summary>
-    public static bool IsOnCampaign(Entity armyEntity, ArmyDB army, Entity homeColony, DateTime now)
-    {
-        if (army.Marching || army.BattleId >= 0 || army.AssaultId >= 0)
-            return true;
-        if (!homeColony.IsValid || !homeColony.TryGetDataBlob<ColonyInfoDB>(out var ci)
-            || ci.SiteLatitudeDeg is not { } lat || ci.SiteLongitudeDeg is not { } lon)
-            return true;
-        if (!armyEntity.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent == null || pos.Parent != ci.PlanetEntity)
-            return true;
-        if (armyEntity.Manager.Game.GroundCombat.Rules.Battle is not { } rules)
-            return false;
-        double radiusM = pos.Parent.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 1;
-        var at = army.PlaceAt(now, rules, radiusM);
-        var homeSite = new RoutePoint(lat, lon);
-        double distKm = LandRoutes.DistanceKm(at, homeSite, radiusM);
-        return distKm > rules.ContactKm;
     }
 
     /// <summary>
@@ -180,8 +157,7 @@ public static class GroundArmyUpkeep
     }
 
     /// <summary>
-    /// Daily supply draw on <paramref name="colony"/>: food and water for the armies that are at it, and for those from it that are in a fight with the road to it open;
-    /// and ammo and spares for those from it that are on active campaign.
+    /// Daily supply draw on <paramref name="colony"/>: food and water for the armies that are within reach of it, in a fight or not.
     /// Handles empty stock or missing goods gracefully.
     /// </summary>
     public static void ConsumeSupplies(Entity colony, int days, DateTime now)
@@ -197,47 +173,19 @@ public static class GroundArmyUpkeep
                 continue;
             if (!armyEnt.TryGetDataBlob<ArmyDB>(out var army))
                 continue;
-            bool isHome = army.HomeColonyId == colony.Id, eats = EatsFrom(armyEnt, army, colony, now);
-            if (!isHome && !eats)
+            if (GroundFuel.ColonyAt(armyEnt, now) != colony)
                 continue;
 
-            var groups = ActiveGroupsOf(armyEnt, army).ToList();
-            int soldiers = SoldiersIn(groups, data);
+            int soldiers = SoldiersIn(ActiveGroupsOf(armyEnt, army), data);
             if (soldiers <= 0)
                 continue;
 
             // Food as for the people of the colony, and the water ration of armies.
-            double gotWater = 0;
-            if (eats)
-            {
-                ColonyNeeds.Draw(colony, ColonyNeeds.FoodId, soldiers * ColonyNeeds.FoodPerPersonPerDay * days);
-                gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, soldiers * GroundRations.WaterPerPersonPerDay * days);
-            }
-            if (!isHome)
-                continue;
-
-            bool onCampaign = IsOnCampaign(armyEnt, army, colony, now);
-            if (!onCampaign && gotWater > 0)
+            ColonyNeeds.Draw(colony, ColonyNeeds.FoodId, soldiers * ColonyNeeds.FoodPerPersonPerDay * days);
+            double gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, soldiers * GroundRations.WaterPerPersonPerDay * days);
+            if (gotWater > 0)
                 WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
-
-            // Active campaign: small daily ammo/spares when available.
-            if (onCampaign)
-            {
-                DrawByGoodId(colony, CampaignIronId, soldiers * CampaignIronKgPerSoldierPerDay * days);
-                DrawByGoodId(colony, CampaignPrecisionId, soldiers * CampaignPrecisionKgPerSoldierPerDay * days);
-            }
         }
-    }
-
-    /// <summary>Whether an army lives on the stock of a colony: it is at it or next to it, or, in a fight, comes from it and its supply road is open.</summary>
-    static bool EatsFrom(Entity armyEntity, ArmyDB army, Entity colony, DateTime now)
-    {
-        if (army.AssaultId >= 0)
-            return army.HomeColonyId == colony.Id;
-        if (army.BattleId >= 0)
-            return army.HomeColonyId == colony.Id && armyEntity.Manager.TryGetEntityById(army.BattleId, out var battle) && battle.TryGetDataBlob<GroundBattleDB>(out var fought)
-                && fought.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle) is { RouteOpen: true };
-        return GroundFuel.ColonyAt(armyEntity, now) == colony;
     }
 
     internal static double DrawByGoodId(Entity colony, string goodId, double needKg)

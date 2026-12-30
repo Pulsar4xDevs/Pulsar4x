@@ -179,8 +179,8 @@ sealed class ClashTestField
         {
             Seed = SeedTree.Root(seed), AirDensityKgM3 = AirDensityKgM3, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = Contact,
         };
-        battle.Join(Runner, 0, "Red army", Force(1, terrain.CrestM, true, 0).Take(side0Groups).ToList(), ArmyPosture.Attack, 180, Contact, 250);
-        battle.Join(Runner, 1, "Blue army", Force(1, terrain.CrestM, false, 0), ArmyPosture.Attack, 0, Contact, 250);
+        battle.Join(Runner, 0, "Red army", Force(1, terrain.CrestM, true, 0).Take(side0Groups).ToList(), ArmyPosture.Attack, 180, Contact);
+        battle.Join(Runner, 1, "Blue army", Force(1, terrain.CrestM, false, 0), ArmyPosture.Attack, 0, Contact);
         return battle;
     }
 

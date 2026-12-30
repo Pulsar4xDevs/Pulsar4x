@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -398,7 +400,7 @@ public partial class ArmyTests
     }
 
     [Test]
-    public void AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome()
+    public void FarFromHome_ArmiesFightOnWhatTheyCarry_WhoeverIsOnTheRoad_AndTheBeatenGoHome()
     {
         var world = new World(_start);
         var red = world.Raise("Red home", "Red army", ArmyPosture.Attack);
@@ -409,17 +411,20 @@ public partial class ArmyTests
         Assert.That(GroundArmies.March(world.Raise("Blue north", "Blue raiders", ArmyPosture.Defend), new RoutePoint(2, 19)), Is.True);
         world.Run(TimeSpan.FromDays(3));
         Assert.That(world.Army("Blue raiders").Blob<ArmyDB>().Marching, Is.False);
-        var raiders = world.Army("Blue raiders").Blob<ArmyDB>().RouteStarted;
         var battle = world.Battles.Single();
         for (int i = 0; i < 40 && !battle.Over; i++)
             world.Run(TimeSpan.FromHours(6));
-        var nights = battle.Notes.Where(n => n.Text.StartsWith("Red army") && n.Text.Contains("supply route", StringComparison.OrdinalIgnoreCase)).ToList();
+        var nights = battle.Notes.Where(n => n.Text.Contains("supply points on the trucks")).ToList();
         TestContext.Out.WriteLine(BattleLog.Write(battle, world.Game.StartingGameData));
-        Assert.That(nights[0].Text, Does.Contain("supply route open"));
         Assert.That(battle.Armies, Has.Count.EqualTo(2), "the raiders keep out of the battle");
-        Assert.That(nights.Where(n => n.At > raiders), Is.Not.Empty);
-        foreach (var night in nights)
-            Assert.That(night.Text.Contains("SUPPLY ROUTE CUT"), Is.EqualTo(night.At > raiders), night.Text);
+        Assert.That(nights, Is.Not.Empty);
+        Assert.That(nights.Select(n => n.Text), Has.All.Contains("on its own supplies"));
+        foreach (string army in new[] { "Red army", "Blue army" })
+        {
+            var stock = nights.Where(n => n.Text.StartsWith(army)).Select(n => int.Parse(n.Text[..n.Text.IndexOf(" supply points")].Split(' ')[^1])).ToList();
+            Assert.That(stock, Is.Ordered.Descending, "nothing comes up from home");
+            Assert.That(stock, Has.All.LessThan(9600), "a full column of 4 trucks");
+        }
 
         Assert.That(battle.Over, Is.True);
         Assert.That(battle.SideNames[battle.Winner!.Value], Is.EqualTo("Blue"));
@@ -427,6 +432,36 @@ public partial class ArmyTests
         Assert.That((beaten.BattleId, beaten.Posture, beaten.Route[^1]), Is.EqualTo((-1, ArmyPosture.Withdraw, RedSite)), "the beaten army is on its way home");
         Assert.That(beaten.Groups, Is.Not.Empty);
         Assert.That((victor.BattleId, victor.Posture, victor.Route[^1]), Is.EqualTo((-1, ArmyPosture.Attack, RedSite)), "and the victor goes on to where it was going");
+    }
+
+    /// <summary>A battle within reach of Red's colony, and of none of Blue's: Red is filled up every night, from goods that are gone from the colony then.</summary>
+    [Test]
+    public void ABattleNearAColony_IsSuppliedFromItsStock_AndOnlyOnTheSideWhoseColonyItIs()
+    {
+        var world = new World(_start);
+        world.Game.GroundCombat.Rules.Clash!.Surrender.WithinM = 0;
+        world.Game.GroundCombat.Rules.Battle!.GivesUpBelowMorale = 0;
+        var home = world.Colony("Red home");
+        var goods = world.Game.Factions[home.FactionOwnerID].Blob<FactionInfoDB>().Data.CargoGoods;
+        foreach (var good in new[] { "iron", "precision-assembly", Pulsar4X.Colonies.ColonyNeeds.FoodId, Pulsar4X.Colonies.ColonyNeeds.WaterId })
+            Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(home, goods.GetAny(good)!, 50_000);
+        var place = new RoutePoint(RedSite.LatitudeDeg, RedSite.LongitudeDeg + 0.15);
+        Entity Army(string colony, string name)
+        {
+            var army = GroundArmies.Place(world.Colony(colony).FactionOwnerID, GroundArmies.BodyOf(home), place, name, TestForce, ArmyPosture.Attack, world.Colony(colony).Id);
+            army.Blob<ArmyDB>().Groups = army.Blob<ArmyDB>().Groups.Select(g => g.Ammo.ContainsKey(ClashRunner.Supplies) ? GroundFuel.With(g, ClashRunner.Supplies, 0) : g).ToList();
+            return army;
+        }
+        var (red, _) = (Army("Red home", "Red army"), Army("Blue home", "Blue army"));
+        double iron = ArmyRaising.StockKg(home, "iron");
+        world.Run(TimeSpan.FromHours(30));
+        var battle = world.Battles.Single();
+        string Night(string army) => battle.Notes.First(n => n.Text.StartsWith(army) && n.Text.Contains("supply points on the trucks")).Text;
+        TestContext.Out.WriteLine(Night("Red army") + "\n" + Night("Blue army"));
+        Assert.That(GroundFuel.ColonyAt(red, world.Now), Is.EqualTo(home));
+        Assert.That(Night("Red army"), Does.Contain("supplied from " + home.Blob<NameDB>().DefaultName).And.Not.Contain(" 0 supply points"));
+        Assert.That(Night("Blue army"), Does.Contain("on its own supplies").And.Contain(" 0 supply points"));
+        Assert.That(iron - ArmyRaising.StockKg(home, "iron"), Is.GreaterThan(1000), "out of real stock");
     }
 
     [Test]
@@ -633,6 +668,36 @@ public partial class ArmyTests
         string saved = RecordAfter(war, w => ToTheEnd(w, all - hours));
         Assert.That(saved.Split("\"ClashIndex\"").Length, Is.GreaterThan(3), "it was a war of several clashes");
         SameRecord(saved, unsaved);
+    }
+
+    /// <summary>A save from when battles had a supply route: the war goes on as it does from a new one.</summary>
+    [Test]
+    public void ASaveWithSupplyRoutes_IsLoaded_AndTheWarGoesOn()
+    {
+        var war = SaveAfter(_start, w => w.War().Run(TimeSpan.FromHours(43)));
+        string Text(byte[] zipped)
+        {
+            using var text = new StreamReader(new GZipStream(new MemoryStream(zipped), CompressionMode.Decompress));
+            return text.ReadToEnd();
+        }
+        byte[] Zipped(string text)
+        {
+            using var bytes = new MemoryStream();
+            using (var writer = new StreamWriter(new GZipStream(bytes, CompressionLevel.Fastest)))
+                writer.Write(text);
+            return bytes.ToArray();
+        }
+        string Swapped(string text, string now, string before)
+        {
+            Assert.That(text, Does.Contain(now));
+            return text.Replace(now, before);
+        }
+        string old = Swapped(Text(war), "\"MoralePerNightShort\":10.0,", "\"MoralePerNightCutOff\":10.0,\"TruckKmPerDay\":400.0,\"SupplyCutKm\":20.0,");
+        old = Swapped(old, "\"AmmoShare\":0.1,", "");
+        old = Regex.Replace(old, "(?<=\"Battle\":\")H4sI[^\"]+", m => Convert.ToBase64String(Zipped(Swapped(Text(Convert.FromBase64String(m.Value)), "\"Posture\":", "\"RouteOpen\":false,\"RouteKm\":300.0,\"Posture\":"))));
+        Assert.That(old, Does.Contain("\"SupplyRoute\":").And.Not.Contain("RoadFromHome"));
+        void On(World w) => w.Run(TimeSpan.FromHours(30));
+        SameRecord(RecordAfter(Zipped(old), On), RecordAfter(war, On));
     }
 
     /// <summary>The records are some megabytes: a failure shows only where they part.</summary>

@@ -96,14 +96,16 @@ internal sealed class MarchForecast
         march.Refill();
         var runner = march._game.GroundCombat.Runner;
         double km = LandRoutes.LengthKm(route, march._radius) * (back ? 2 : 1) * (1 + margin), burns = its.Groups.Sum(g => GroundFuel.KgPerKm(g, runner)) * march._rules.MarchFuelShare;
-        double fuelShort = burns <= 0 || march.RangeKm() is not { } range ? 0 : Math.Max(0, km - range) * burns;
+        // Days on the spot are days of a battle, in which engines run too, and nobody brings fuel.
+        double fights = daysThere * march._rules.FuelShareADay * its.Groups.Sum(g => GroundFuel.Holds(g, runner, p => p.FuelKg)) * (1 + margin);
+        double fuelShort = burns <= 0 || march.RangeKm() is not { } range ? 0 : Math.Max(0, (km - range) * burns + fights);
         double rations = (march._rules.RationDays - its.Groups.Max(g => g.HungryDays)) * GroundRations.KgPerDay(new ArmyDB { Groups = its.Groups, Route = route }, march._game.StartingGameData);
 
         march.March(route);
         march.Wait(march._at.AddDays(daysThere));
         if (back)
             march.March(Enumerable.Reverse(route).ToList());
-        march.Eat(GroundFuel.ColonyAt(its, factionId, march._at, body) != null);
+        march.Eat(GroundFuel.ColonyAt(its, factionId, march._at, body));
         double left = march.Has(ClashRunner.Rations) + march.Has(ClashRunner.Supplies) + rations - march._lackedKg;
         return new MarchTrip(march._at - march._leaves, march._neededKg, Math.Max(0, margin * march._neededKg - left), fuelShort);
     }
@@ -142,7 +144,7 @@ internal sealed class MarchForecast
         else
             Cross(flotilla!.Need<ArmyDB>(), way!, here);
         if (_days < MostDays)
-            Eat(GroundFuel.ColonyAt(_army, _factionId, _at, _body) != null);
+            Eat(GroundFuel.ColonyAt(_army, _factionId, _at, _body));
         return new()
         {
             Leaves = _leaves, Arrives = _at, Km = _km, SeaKm = way == null ? 0 : LandRoutes.LengthKm(way.Sea, _radius), Flotilla = flotilla?.GetName(_factionId) ?? "",
@@ -265,20 +267,24 @@ internal sealed class MarchForecast
     /// <summary>As <see cref="GroundFuel.Day"/>.</summary>
     void Day()
     {
-        Eat(GroundFuel.Tend(_army, _factionId, _at, _body, _drawn) != null);
+        Eat(GroundFuel.Tend(_army, _factionId, _at, _body, _drawn));
+        GroundRefit.Day(_army, _at, _body);
         _nextDay = _nextDay.AddDays(1);
         _days++;
     }
 
-    void Eat(bool atColony)
+    void Eat(Entity? colony)
     {
         var since = _army.FedAt ?? _at;
         _army.FedAt = _at;
         double days = (_at - since).TotalDays;
         if (days <= 0)
             return;
-        double needs = atColony ? 0 : GroundRations.KgPerDay(_army, _game.StartingGameData) * days, has = Has(ClashRunner.Rations) + Has(ClashRunner.Supplies), hungry = _army.Groups.Max(g => g.HungryDays);
-        _army.Groups = GroundRations.Feed(_army, atColony, days, _game);
+        double needs = GroundRations.KgPerDay(_army, _game.StartingGameData) * days;
+        if (colony != null && GroundRations.Feeds(colony, needs))
+            needs = 0;
+        double has = Has(ClashRunner.Rations) + Has(ClashRunner.Supplies), hungry = _army.Groups.Max(g => g.HungryDays);
+        _army.Groups = GroundRations.Feed(_army, colony, days, _game);
         (_neededKg, _lackedKg) = (_neededKg + needs, _lackedKg + Math.Max(0, needs - has));
         if (needs <= has)
             return;

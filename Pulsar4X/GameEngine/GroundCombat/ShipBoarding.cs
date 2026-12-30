@@ -220,7 +220,7 @@ public static class ShipBoarding
         List<GroupState> TakeFit(ShipTroopsDB troops)
         {
             troops.Groups = troops.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
-            var fit = ColonyAssaults.Fit(game, troops.Groups, troops.Since, at);
+            var fit = ColonyAssaults.Fit(game, troops.Groups.Select(g => ColonyAssaults.Rearmed(g, runner)), troops.Since, at);
             // Theirs is the next party.
             stayedAboard.AddRange(ColonyAssaults.StayOutside(parties.Count + 1, troops.Groups, fit, runner));
             for (int i = 0; i < fit.Count; i++)

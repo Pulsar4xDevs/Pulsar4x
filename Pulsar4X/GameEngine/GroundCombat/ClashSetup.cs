@@ -130,11 +130,7 @@ public enum ClashPlan
 }
 
 /// <summary>Part of a side with its own way home and its own plan: an army that came by its own road.</summary>
-public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds)
-{
-    /// <summary>The enemy has cut the road that its supplies come by.</summary>
-    public bool CutOff { get; init; }
-}
+public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds);
 
 /// <param name="HomeM">Where its withdrawing groups leave the map.</param>
 /// <param name="Groups">All its groups, those that enter later included.</param>

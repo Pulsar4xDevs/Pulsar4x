@@ -49,21 +49,21 @@ public static class ColonyAssaults
 
     // ----- who goes in -----
 
-    /// <summary>A group as it is after some time in quiet at a place, or aboard a ship: rested, with all its ammunition drawn. Of rations it has what it had: only a colony has more.</summary>
+    /// <summary>A group as it is after some time in quiet at a place, or aboard a ship: rested, with the ammunition that it had.</summary>
     internal static GroupState Rested(GroupState g, DateTime since, DateTime at, ClashRunner runner)
     {
         var battle = runner.Rules.Battle!;
         int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
         double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * Math.Max(0, (at - since).TotalDays)));
-        var ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)));
-        if (ammo.TryGetValue(ClashRunner.Rations, out int rations))
-            ammo = ammo.ToDictionary(a => a.Key, a => a.Key == ClashRunner.Rations ? Math.Min(rations, g.Ammo.GetValueOrDefault(a.Key)) : a.Value);
         return g with
         {
             Morale = morale, Mood = ClashState.MoodOf(GroupMood.Steady, morale, lost, all, runner.Clash), Suppression = 0, DugIn = 0, Withdrawn = false, Action = GroupAction.Hold,
-            Ammo = ammo,
         };
     }
+
+    /// <summary>A group with all its ammunition, supplies and fuel drawn from the ship that it is aboard. Of rations it has what it had: only a colony has more.</summary>
+    internal static GroupState Rearmed(GroupState g, ClashRunner runner)
+        => g with { Ammo = GroundRefit.Full(g, runner).ToDictionary(a => a.Key, a => a.Key == ClashRunner.Rations ? Math.Min(a.Value, g.Ammo.GetValueOrDefault(a.Key)) : a.Value) };
 
     static bool IsPerson(GroupMembers m, ClashRunner runner) => runner.PieceOf(m.DesignId).IsPerson;
     internal static int LivingPeople(IEnumerable<GroupState> groups, ClashRunner runner)
@@ -84,7 +84,7 @@ public static class ColonyAssaults
             var people = Rested(g with
             {
                 Members = g.Members.Where(m => IsPerson(m, runner)).ToList(),
-                Ammo = parked == null ? g.Ammo : g.Ammo.ToDictionary(a => a.Key, a => a.Value - parked.Ammo.GetValueOrDefault(a.Key)),
+                Ammo = parked == null ? g.Ammo : g.Ammo.Select(a => (a.Key, Left: a.Value - parked.Ammo.GetValueOrDefault(a.Key))).Where(a => a.Left > 0 || !ClashRunner.IsStock(a.Key)).ToDictionary(a => a.Key, a => a.Left),
             }, since, at, runner);
             if (people.Mood < GroupMood.Routing)
                 fit.Add(parked == null ? people : people with { Members = people.Members.Where(IsLiving).ToList() });

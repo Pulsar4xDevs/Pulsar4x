@@ -681,7 +681,7 @@ count as 0. This replaces slice 2's fixed limit of half the groups.
 
 A group that is overrun lays down its arms when it has no heart left to fight and cannot get away. Numbers: `Clash.Surrender`. Code: `ClashState.Surrender`. Tests: `BattleTypeTests`. It is looked at when each step is over, for both sides alike.
 
-1. **It is ready to.** It routs or is broken; or it is shaken and has been hungry for `HungryDays` (3); or it is shaken and cut off: the supply road of its army is cut, or an enemy who still fights stands within `CutOffWithinM` (500 m) in the
+1. **It is ready to.** It routs or is broken; or it is shaken and has been hungry for `HungryDays` (3); or it is shaken and has less than `AmmoShare` (0.1) of all its ammunition, by weight; or it is shaken and cut off: an enemy who still fights stands within `CutOffWithinM` (500 m) in the
    direction of its own edge (45° to each side). A steady group never surrenders, however it stands with it.
 2. **An enemy is upon it**, within `WithinM` (100 m; 0 switches surrender off). The enemy has spotted and sees it, is in better heart, not pinned, can fight, and is at least as fast. One that is pinned or cannot move gets away from nobody. Boats and aircraft take nobody prisoner.
 3. **No help is as near**: no steady group of its own that can fight and is not pinned.

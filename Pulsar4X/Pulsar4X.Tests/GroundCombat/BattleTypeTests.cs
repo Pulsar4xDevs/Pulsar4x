@@ -50,8 +50,8 @@ public class BattleTypeTests
             Type = type, CaughtSide = type == GroundBattleType.Pursuit ? 1 : null, Seed = Pulsar4X.Engine.SeedTree.Root(seed), AirDensityKgM3 = 1.225, Terrain = terrain, ObjectiveM = terrain.CrestM,
             SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact,
         };
-        battle.Join(field.Runner, 0, "Red army", reds ?? field.Force(1, terrain.CrestM, true, 0), red, 180, ClashTestField.Contact, 250);
-        battle.Join(field.Runner, 1, "Blue army", blues ?? field.Force(1, terrain.CrestM, false, 0), blue, 0, ClashTestField.Contact, 250);
+        battle.Join(field.Runner, 0, "Red army", reds ?? field.Force(1, terrain.CrestM, true, 0), red, 180, ClashTestField.Contact);
+        battle.Join(field.Runner, 1, "Blue army", blues ?? field.Force(1, terrain.CrestM, false, 0), blue, 0, ClashTestField.Contact);
         return battle;
     }
 
@@ -189,7 +189,7 @@ public class BattleTypeTests
             foreach (int side in new[] { 0, 1 })
             {
                 battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw);
-                var relief = battle.Join(field.Runner, side, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, deg, battle.WindowOpens, 300);
+                var relief = battle.Join(field.Runner, side, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, deg, battle.WindowOpens);
                 Assert.That(relief.Caught, Is.False);
                 Assert.That(battle.GapM(relief), Is.GreaterThanOrEqualTo(1000), $"side {side} from {deg}");
             }
@@ -270,15 +270,16 @@ public class BattleTypeTests
     static List<GroupState> Runners(ClashTestField field, double morale, double hungryDays = 0)
         => Groups(field, "rifle-section", 12, morale).Select(g => g with { HungryDays = hungryDays, Mood = morale < 30 ? GroupMood.Routing : morale < 60 ? GroupMood.Shaken : GroupMood.Steady }).ToList();
 
+    static GroupState WithoutRounds(GroupState g) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, _ => 0) };
+
     /// <summary>The staged pursuit: 12 rifle sections, 120 people, that run from 6 tank squads, or from 16 rifle sections as fast as they are.</summary>
     [Test]
     public void WhoIsOverrunInAPursuit_Surrenders_AndWhoCanGetAwayDoes()
     {
         var field = new ClashTestField();
-        (int Out, int Prisoners) Chase(string what, string group, int count, int seed, List<GroupState> runners, bool open = true)
+        (int Out, int Prisoners) Chase(string what, string group, int count, int seed, List<GroupState> runners)
         {
             var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw, Groups(field, group, count), runners, seed);
-            battle.Armies[1].RouteOpen = open;
             var report = Clash(field, battle);
             Assert.That((battle.Over, battle.Winner), Is.EqualTo((true, (int?)0)));
             var (lost, caught) = (ClashTestField.Out(report.Sides[1]), battle.Prisoners(1, field.Runner));
@@ -294,7 +295,7 @@ public class BattleTypeTests
             Assert.That(healthy, Is.InRange(1, 119), "some of them get away");
             foreach (int caught in new[]
                      {
-                         Chase("shaken", "tank-squad", 6, seed, Runners(field, 45)).Prisoners, Chase("shaken and cut off", "tank-squad", 6, seed, Runners(field, 45), open: false).Prisoners,
+                         Chase("shaken", "tank-squad", 6, seed, Runners(field, 45)).Prisoners, Chase("shaken and out of ammunition", "tank-squad", 6, seed, Runners(field, 45).Select(WithoutRounds).ToList()).Prisoners,
                          Chase("starving", "tank-squad", 6, seed, Runners(field, 45, 6)).Prisoners, Chase("routing", "tank-squad", 6, seed, Runners(field, 20)).Prisoners,
                      })
                 Assert.That(caught, Is.GreaterThan(100).And.GreaterThan(healthy));
@@ -311,22 +312,24 @@ public class BattleTypeTests
     {
         var field = new ClashTestField().InWholeBeats();
         SupplyTests.AddTruck(field, "armed-tanker", 10, "tanker-tank", "coaxial-machine-gun", "machine-gun-belts");
-        string? Why(double morale, string enemy = "tank-squad", double hungryDays = 0, bool cutOff = false, double enemyAtM = -60, string? help = null, bool redRuns = false)
+        string? Why(double morale, string enemy = "tank-squad", double hungryDays = 0, bool outOfAmmo = false, double enemyAtM = -60, string? help = null, bool redRuns = false)
         {
             var terrain = field.Terrain(1);
             var at = terrain.CrestM;
             var weak = Runners(field, morale, hungryDays)[0] with { Id = 101, PositionM = at, FacingDeg = 180, Suppression = 100 };
+            if (outOfAmmo)
+                weak = WithoutRounds(weak);
             var weaks = new List<GroupState> { weak };
             if (help != null)
                 weaks.Add(GroupState.Fresh(102, field.Data.GroundGroups[help], 1, at + new Vec2d(0, 40), 180, 0, field.Runner) with { Ammo = new Dictionary<string, int> { [ClashRunner.Fuel] = 0 } });
             var strong = new[] { GroupState.Fresh(1, field.Data.GroundGroups[enemy], 1, at + new Vec2d(enemyAtM, 0), 0, 0, field.Runner) };
             var one = new ClashSide("Strong", ClashPlan.Hold, new Vec2d(0, at.Y), strong);
             var home = new Vec2d(terrain.LengthM, at.Y);
-            var other = new ClashSide("Weak", ClashPlan.Withdraw, home, weaks) { Forces = new[] { new ClashForce(home, ClashPlan.Withdraw, weaks.Select(g => g.Id).ToArray()) { CutOff = cutOff } } };
+            var other = new ClashSide("Weak", ClashPlan.Withdraw, home, weaks);
             var report = field.Runner.Run(new ClashSetup(1, 0, terrain, 1.225, at, redRuns ? new[] { other, one } : new[] { one, other }) { HasObjective = false });
             return report.Events.OfType<GroupLaidDownArms>().FirstOrDefault(e => e.Beat == 0 && e.GroupId == 101)?.Reason;
         }
-        const string Heart = "its will to fight is gone", Starving = "it is starving", CutOff = "it is cut off";
+        const string Heart = "its will to fight is gone", Starving = "it is starving", CutOff = "it is cut off", OutOfAmmo = "it is out of ammunition";
         Assert.That(Why(20), Is.EqualTo(Heart));
         Assert.That(Why(20, redRuns: true), Is.EqualTo(Heart), "either side");
         Assert.That(Why(20, enemy: "rifle-section"), Is.EqualTo(Heart), "to people on foot as well");
@@ -336,10 +339,10 @@ public class BattleTypeTests
         Assert.That(Why(20, enemy: "supply-column"), Is.Null, "nobody surrenders to a truck");
         Assert.That(Why(20, enemyAtM: -400), Is.Null, "too far");
         Assert.That(Why(55, hungryDays: 3), Is.EqualTo(Starving));
-        Assert.That(Why(55, cutOff: true), Is.EqualTo(CutOff), "the supply road is cut");
+        Assert.That(Why(55, outOfAmmo: true), Is.EqualTo(OutOfAmmo));
         Assert.That(Why(55, enemyAtM: 60), Is.EqualTo(CutOff), "the enemy is on its way home");
         Assert.That(Why(55), Is.Null, "the way home is open");
-        Assert.That(Why(100, hungryDays: 6, cutOff: true), Is.Null, "it has not lost heart");
+        Assert.That(Why(100, hungryDays: 6, outOfAmmo: true), Is.Null, "it has not lost heart");
     }
 
     [Test]
@@ -373,7 +376,7 @@ public class BattleTypeTests
         static GroupState Gave(GroupState g) => g with { Surrendered = true, Withdrawn = true };
         // Red wins. Of Red a section had surrendered, and one of an army that has left; of Blue a section and a tank squad.
         var battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, ArmyPosture.Defend, Groups(field, "rifle-section", 6), Groups(field, "rifle-section", 1).Concat(Groups(field, "tank-squad", 1).Select(g => g with { Id = 2 })).ToList());
-        battle.Join(field.Runner, 0, "Red scouts", Groups(field, "rifle-section", 2), ArmyPosture.Attack, 180, battle.WindowOpens, 300);
+        battle.Join(field.Runner, 0, "Red scouts", Groups(field, "rifle-section", 2), ArmyPosture.Attack, 180, battle.WindowOpens);
         BattleArmy red = battle.Armies[0], blue = battle.Armies[1], scouts = battle.Armies[2];
         red.Groups[0] = Gave(red.Groups[0]);
         scouts.Groups = scouts.Groups.Select((g, i) => i == 0 ? Gave(g) with { Members = new[] { new GroupMembers(g.Members[0].DesignId, GroundCondition.NoEffect, 9), new GroupMembers(g.Members[0].DesignId, GroundCondition.Out | GroundCondition.CarriedOff, 1) } } : g).ToList();
@@ -406,7 +409,6 @@ public class BattleTypeTests
         (double Clash, double Night) Rests(double morale, double hungryDays)
         {
             var battle = Battle(field, GroundBattleType.Objective, ArmyPosture.Defend, ArmyPosture.Defend, Groups(field, "rifle-section", 4), Runners(field, morale, hungryDays).Take(4).ToList());
-            battle.Armies[1].RouteOpen = false;
             var report = Clash(field, battle);
             Assert.That(report.Events.OfType<GroupFired>(), Is.Empty);
             battle.OpenWindow(field.Runner);

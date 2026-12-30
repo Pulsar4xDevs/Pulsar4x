@@ -926,7 +926,7 @@ namespace Pulsar4X.Blueprints
     }
 
     /// <summary>
-    /// When a group in the open surrenders: its will to fight is gone, or it is shaken and starving or cut off; an enemy with more will to fight is upon it; it cannot get away from him, and no steady
+    /// When a group in the open surrenders: its will to fight is gone, or it is shaken and starving, out of ammunition or cut off; an enemy with more will to fight is upon it; it cannot get away from him, and no steady
     /// group of its own side is there to help. Saves and data from before there were any get these numbers.
     /// </summary>
     public class GroundSurrenderRulesBlueprint
@@ -935,7 +935,9 @@ namespace Pulsar4X.Blueprints
         public double WithinM { get; set; } = 100;
         /// <summary>It is starving after so many days without food.</summary>
         public double HungryDays { get; set; } = 3;
-        /// <summary>It is cut off by an enemy this near who stands towards its way home, also when supplies still come up behind him.</summary>
+        /// <summary>It is out of ammunition with less than this share of what its guns can have.</summary>
+        public double AmmoShare { get; set; } = 0.1;
+        /// <summary>It is cut off by an enemy this near who stands towards its way home, whatever it still has with it.</summary>
         public double CutOffWithinM { get; set; } = 500;
     }
 
@@ -1428,10 +1430,10 @@ namespace Pulsar4X.Blueprints
         public double PullBackM { get; set; }
         /// <summary>What is left of a group's suppression in the morning.</summary>
         public double SuppressionKept { get; set; }
-        /// <summary>Morale gained in a night by a group whose army has its supply route.</summary>
+        /// <summary>Morale gained in a night by a group that has food and ammunition.</summary>
         public double MoralePerNight { get; set; }
-        /// <summary>And by one whose army is cut off.</summary>
-        public double MoralePerNightCutOff { get; set; }
+        /// <summary>And by one that has nothing left to eat, or less than <see cref="GroundBattleTypeRulesBlueprint.ShortOfAmmoBelow"/> of its ammunition.</summary>
+        public double MoralePerNightShort { get; set; } = 10;
         /// <summary>The most morale a group can get back is 100 less this times the share of its members that are gone.</summary>
         public double MoraleCapPerLoss { get; set; }
         /// <summary>And less this for each clash its army has been in: nobody goes on for ever.</summary>
@@ -1462,11 +1464,6 @@ namespace Pulsar4X.Blueprints
         public double MostRepairedAfterBattle { get; set; }
 
         // ----- supply -----
-        /// <summary>
-        /// How far a supply truck drives in a day. What an army's trucks bring up in a night is their load times the round trips this makes to
-        /// the head of its route, when that is open.
-        /// </summary>
-        public double TruckKmPerDay { get; set; }
         /// <summary>Share of its fuel that a vehicle burns in a day at the front, on top of what it drives in a clash.</summary>
         public double FuelShareADay { get; set; }
         /// <summary>
@@ -1513,8 +1510,6 @@ namespace Pulsar4X.Blueprints
         public double SallyKm { get; set; } = 25;
         /// <summary>Who of a garrison with orders to defend is outside its colony. Data and saves from before there was this get the numbers of the class.</summary>
         public GroundOuterDefenceRulesBlueprint OuterDefence { get; set; } = new();
-        /// <summary>A hostile army this near the road from an army's home to its battle cuts its supplies.</summary>
-        public double SupplyCutKm { get; set; }
         /// <summary>An army that has stood this long with orders to defend is dug in as after a night.</summary>
         public double HoursToDigIn { get; set; }
         /// <summary>An army that has left a battle meets nobody for this long.</summary>

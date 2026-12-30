@@ -227,7 +227,7 @@ public static class Planetfall
         var at = ship.Manager.ManagerSubpulses.NextSafeInterruptTime;
         var body = BodyBelow(ship, out _)!;
         var troops = ship.Need<ShipTroopsDB>();
-        var groups = troops.Groups.Where(g => g.Members.Any(IsLiving)).Select((g, i) => ColonyAssaults.Rested(g, troops.Since, at, game.GroundCombat.Runner) with { Id = i + 1 }).ToList();
+        var groups = troops.Groups.Where(g => g.Members.Any(IsLiving)).Select((g, i) => ColonyAssaults.Rearmed(ColonyAssaults.Rested(g, troops.Since, at, game.GroundCombat.Runner), game.GroundCombat.Runner) with { Id = i + 1 }).ToList();
         string name = troops.ArmyName.Length > 0 ? troops.ArmyName : NameOf(ship) + " landing force";
         (troops.Groups, troops.ArmyName) = (new(), "");
         SetOut(ship, body, kind, name, groups, to, kind == PlanetfallKind.Drop ? rules.PodMinutes : rules.LanderMinutes, at);

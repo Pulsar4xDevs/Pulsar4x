@@ -559,7 +559,7 @@ public static class GroundArmies
 
     /// <summary>
     /// Which way an army comes to a battle: the way it marched, or for one that stood there, where its home is, which it has behind it. Null when it has no road there. This
-    /// also finds that road, for its supplies.
+    /// also finds that road, by which it goes home when it is beaten.
     /// </summary>
     static (double? Deg, bool Marched) WayOf(Entity entity, RoutePoint site, DateTime at)
     {
@@ -568,12 +568,12 @@ public static class GroundArmies
         var rules = RulesOf(game);
         var body = BodyOf(entity);
         double radius = RadiusM(body);
-        army.SupplyRoute = ArmyHomes.HomeOf(entity) is { } home && SiteOf(home) is { } homeSite
+        army.RoadFromHome = ArmyHomes.HomeOf(entity) is { } home && SiteOf(home) is { } homeSite
             ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, site, game.GroundCombat.Rules, GroundTransports.GoesOver(army.Groups, game.StartingGameData, rules)) : null;
         double marchedKm = army.MarchedKm(at, rules);
         if (army.Marching && marchedKm > rules.ContactKm)
             return (LandRoutes.DirectionDeg(site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius)), true);
-        return (army.SupplyRoute is { } road && LandRoutes.LengthKm(road, radius) > rules.ContactKm ? LandRoutes.DirectionDeg(site, road[^2]) : null, false);
+        return (army.RoadFromHome is { } road && LandRoutes.LengthKm(road, radius) > rules.ContactKm ? LandRoutes.DirectionDeg(site, road[^2]) : null, false);
     }
 
     static double CosDeg(double deg) => Math.Cos(deg * Math.PI / 180);
@@ -656,7 +656,7 @@ public static class GroundArmies
         }
 
         var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, goes.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, comesFrom, at,
-            army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
+            dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
         // Soldiers inside whose vehicles are out there find them by the number that those have now.
         army.HeldInside = army.HeldInside.Select(g => goes.FindIndex(o => o.Id == g.Id) is >= 0 and var i ? g with { Id = joined.Groups[i].Id } : g).ToList();
         // One that is attacked at its colony goes back there when it has won, as after a sally.
@@ -678,20 +678,18 @@ public static class GroundArmies
             SeaTransports.GoesOn(entity, at);
     }
 
-    /// <summary>Whether supplies can come up: its home is still its faction's, and no hostile army outside the battle is near the road.</summary>
-    static bool SuppliesComeUp(Entity entity, DateTime at)
+    /// <summary>
+    /// Before a night in a battle: one near a colony of its faction is filled up from the stock there, as on the map (<see cref="GroundFuel.ColonyAt(Entity, DateTime)"/>). All others have what they carry. Vehicles that
+    /// bring supplies to an army in a battle would unload here.
+    /// </summary>
+    static void FillUp(Entity entity, BattleArmy army, DateTime at)
     {
-        var army = entity.Need<ArmyDB>();
-        var game = entity.Manager.Game;
-        var rules = RulesOf(game);
-        var body = BodyOf(entity);
-        double radius = RadiusM(body);
-        if (army.SupplyRoute is not { } road || ArmyHomes.HomeOf(entity) == null)
-            return false;
-        double length = LandRoutes.LengthKm(road, radius);
-        int looks = Math.Max(2, (int)Math.Ceiling(length / rules.SupplyCutKm) + 1);
-        return !FreeArmies(body).Where(a => Hostile(game, a.Entity.FactionOwnerID, entity.FactionOwnerID)).Select(a => a.Army.PlaceAt(at, rules, radius))
-            .Any(enemy => Enumerable.Range(0, looks).Any(i => LandRoutes.DistanceKm(enemy, LandRoutes.At(road, length * i / (looks - 1.0), radius), radius) <= rules.SupplyCutKm));
+        var colony = GroundFuel.ColonyAt(entity, at);
+        var own = army.Groups.Where(g => !g.Surrendered).ToList();
+        army.SuppliedBy = colony?.GetDefaultName();
+        army.FedByColony = colony != null && GroundRations.Feeds(colony, own.Sum(g => GroundRations.PeopleIn(g, colony.Manager.Game.StartingGameData)) * GroundRations.KgPerPersonPerDay);
+        if (colony != null)
+            army.Groups = GroundFuel.Restock(own, colony).Concat(army.Groups.Where(g => g.Surrendered)).ToList();
     }
 
     /// <summary>A battle's window opens or closes, or a battle that is long over is forgotten.</summary>
@@ -715,7 +713,10 @@ public static class GroundArmies
                 army.Homeless = ArmyHomes.MustSurrender(its, at);
                 // A day has gone by since the last clash.
                 if (!battle.WindowOpen && battle.ClashIndex > 0)
+                {
                     army.Groups = ArmyHomes.Desert(its, army.Groups, rules.HoursBetweenClashes / 24, at);
+                    FillUp(its, army, at);
+                }
             }
         if (battle.WindowOpen)
         {
@@ -729,8 +730,6 @@ public static class GroundArmies
         }
         else
         {
-            foreach (var army in battle.Armies.Where(a => !a.Gone))
-                army.RouteOpen = ArmyOf(army, entity) is { } its && SuppliesComeUp(its, at);
             if (!battle.HasObjective && game.Settings.FactionAiEnabled)
                 foreach (var army in battle.Armies.Where(a => !a.Gone && !a.Leaving).OrderByDescending(a => a.Caught))
                     if (ArmyOf(army, entity) is { } its && NpcGroundCombatAi.IsNpcGroundFaction(game, game.Factions[its.FactionOwnerID]))
@@ -799,15 +798,15 @@ public static class GroundArmies
             army.Posture = ArmyPosture.Withdraw;
             (army.ReinforcesId, army.SallyFromId) = (-1, -1);
         }
-        var road = army.SupplyRoute;
-        army.SupplyRoute = null;
+        var road = army.RoadFromHome;
+        army.RoadFromHome = null;
         army.RouteStarted = at;
         var next = SeaTransports.GoalOf(entity) ?? army.GoesOnTo;
         if (!stays)
         {
             SeaTransports.GivesUp(entity, at);
             bool homeless = ArmyHomes.Look(entity, at);
-            // The road that it had its supplies by, if that still leads to its home.
+            // The road that it came by, if that still leads to its home.
             var back = road != null && ArmyHomes.HomeOf(entity) is { } home && SiteOf(home) == road[0] ? Enumerable.Reverse(road).ToList() : SeaTransports.WayHome(entity, at) ?? ArmyHomes.Nearest(entity, at)?.Way;
             if (back != null)
                 SetOut(army, back, at, BodyOf(entity));

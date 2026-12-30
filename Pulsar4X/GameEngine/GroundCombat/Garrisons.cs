@@ -167,7 +167,7 @@ internal static class Garrisons
         // Told to attack meanwhile, it goes on with that from here.
         if (held && army.Posture == ArmyPosture.Attack)
             return false;
-        (army.SallyFromId, army.GoesOnTo, army.SupplyRoute, army.Posture) = (-1, null, null, ArmyPosture.Defend);
+        (army.SallyFromId, army.GoesOnTo, army.RoadFromHome, army.Posture) = (-1, null, null, ArmyPosture.Defend);
         if (!held)
         {
             army.DrivenInAt = colony.Id;

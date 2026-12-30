@@ -365,8 +365,8 @@ public class GroundKitEngineTests
             };
             GroupState Group(string of, int count) => GroupState.Fresh(1, field.Data.GroundGroups[of], count, default, 0, 0, field.Runner);
             // No trucks, so nothing comes up in the night. Those who defend only have to be there.
-            battle.Join(field.Runner, 0, "Red army", new[] { Group("test", 1) }, ArmyPosture.Attack, 180, ClashTestField.Contact, 250);
-            battle.Join(field.Runner, 1, "Blue army", new[] { Group("rifle-section", 1) }, ArmyPosture.Defend, 0, ClashTestField.Contact, 250);
+            battle.Join(field.Runner, 0, "Red army", new[] { Group("test", 1) }, ArmyPosture.Attack, 180, ClashTestField.Contact);
+            battle.Join(field.Runner, 1, "Blue army", new[] { Group("rifle-section", 1) }, ArmyPosture.Defend, 0, ClashTestField.Contact);
             battle.OpenWindow(field.Runner);
             Assert.That(battle.Armies[0].Plan, Is.EqualTo(ClashPlan.Frontal));
             var report = battle.CloseWindow(field.Runner);

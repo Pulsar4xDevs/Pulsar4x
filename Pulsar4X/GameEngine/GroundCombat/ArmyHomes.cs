@@ -70,7 +70,7 @@ internal static class ArmyHomes
         {
             army.HomeColonyId = nearest?.Colony.Id ?? -1;
             if (army.BattleId >= 0)
-                SupplyFrom(entity, army, nearest?.Way);
+                army.RoadFromHome = nearest?.Way is { } way ? Enumerable.Reverse(way).ToList() : null;
             else if (found && army.AssaultId < 0 && !army.Aboard && army.Marching && army.Posture == ArmyPosture.Withdraw && GroundArmies.SiteOf(had) is { } lost
                 && GroundArmies.BodyOf(entity) is var body && LandRoutes.DistanceKm(army.Route[^1], lost, GroundArmies.RadiusM(body)) <= GroundArmies.RulesOf(entity.Manager.Game).ContactKm)
                 TurnBack(entity, army, nearest?.Way, body, at);
@@ -78,14 +78,6 @@ internal static class ArmyHomes
         if (nearest == null && !army.Homeless)
             Tell(entity, at, $"{NameOf(entity)} is homeless: there is no colony of its own on {NameOf(GroundArmies.BodyOf(entity))} that it can reach. Beaten, it will surrender, and when its food is gone its people will desert.");
         return army.Homeless = nearest == null;
-    }
-
-    /// <summary>In a battle supplies come from the new home from now on, or none do.</summary>
-    static void SupplyFrom(Entity entity, ArmyDB army, List<RoutePoint>? way)
-    {
-        army.SupplyRoute = way == null ? null : Enumerable.Reverse(way).ToList();
-        if (entity.Manager.TryGetEntityById(army.BattleId, out var battle) && battle.TryGetDataBlob<GroundBattleDB>(out var db) && db.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle) is { } its)
-            its.RouteKm = way == null ? 0 : LandRoutes.LengthKm(way, GroundArmies.RadiusM(GroundArmies.BodyOf(entity)));
     }
 
     static void TurnBack(Entity entity, ArmyDB army, List<RoutePoint>? way, Entity body, DateTime at)

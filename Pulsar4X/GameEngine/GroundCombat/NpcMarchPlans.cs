@@ -8,7 +8,7 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// How a computer faction sees to the food, water and fuel of an army before it marches (<see cref="NpcGroundCombatAi"/>). An army goes to an enemy colony with enough for the way there, some days
-/// before it, and the way back; or without the way back when the colony has the stock to feed it. To a place of its own, or to meet an enemy near one, only the way there counts.
+/// of battle before it, and the way back, since nothing is brought up to it; or without the way back when the colony has the stock to feed it. To a place of its own, or to meet an enemy near one, only the way there counts.
 /// </summary>
 internal static class NpcMarchPlans
 {
@@ -78,7 +78,8 @@ internal static class NpcMarchPlans
                 return true;
             }
             if (!Add(SupplyGroup, trip.FoodShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Rations) + g.Ammo.GetValueOrDefault(ClashRunner.Supplies) - (1 + RaisingMargin) * trip.Time.TotalDays * GroundRations.KgPerPersonPerDay * GroundRations.PeopleIn(g, game.StartingGameData))
-                || !Add(FuelGroup, trip.FuelShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Fuel) + g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel) - km * GroundFuel.KgPerKm(g, game.GroundCombat.Runner)))
+                || !Add(FuelGroup, trip.FuelShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Fuel) + g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel) - km * GroundFuel.KgPerKm(g, game.GroundCombat.Runner)
+                    - (1 + RaisingMargin) * DaysThere * rules.FuelShareADay * GroundFuel.Holds(g, game.GroundCombat.Runner, p => p.FuelKg)))
                 return null;
         }
         return null;

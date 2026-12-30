@@ -71,9 +71,9 @@ public class RetreatTests
         {
             var battle = field.Battle(seed);
             battle.Armies.Clear();
-            battle.Join(field.Runner, 0, "Red army", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 135, ClashTestField.Contact, 250);
-            battle.Join(field.Runner, 1, "Blue army", field.Force(1, battle.ObjectiveM, false, 0), ArmyPosture.Attack, -45, ClashTestField.Contact, 250);
-            battle.Join(field.Runner, 0, "Red relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 200, ClashTestField.Contact.AddDays(1).AddMinutes(61), 250);
+            battle.Join(field.Runner, 0, "Red army", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 135, ClashTestField.Contact);
+            battle.Join(field.Runner, 1, "Blue army", field.Force(1, battle.ObjectiveM, false, 0), ArmyPosture.Attack, -45, ClashTestField.Contact);
+            battle.Join(field.Runner, 0, "Red relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 200, ClashTestField.Contact.AddDays(1).AddMinutes(61));
             field.Fight(battle, most: 4);
             foreach (var report in battle.Reports)
                 foreach (var step in StepsBack(report, id => battle.HomeOf(battle.Armies.Single(a => a.Number == id / 1000), field.Rules)))

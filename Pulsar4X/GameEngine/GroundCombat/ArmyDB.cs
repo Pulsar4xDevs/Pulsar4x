@@ -12,7 +12,7 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 public class ArmyDB : BaseDataBlob
 {
-    /// <summary>The colony it draws its supplies from, or -1.</summary>
+    /// <summary>The colony it belongs to and goes home to, or -1. Supplies it gets at any colony of its faction (<see cref="GroundFuel.ColonyAt(Entity, DateTime)"/>).</summary>
     [JsonProperty] public int HomeColonyId { get; internal set; } = -1;
 
     /// <summary>Its groups; none while they are in a battle (<see cref="BattleArmy.Groups"/>, and <see cref="HeldInside"/>).</summary>
@@ -46,7 +46,7 @@ public class ArmyDB : BaseDataBlob
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public MarchProfile? Profile { get; internal set; }
 
     /// <summary>The road from its home to the battle it is in, or null when there is none.</summary>
-    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint>? SupplyRoute { get; internal set; }
+    [JsonProperty("SupplyRoute"), JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint>? RoadFromHome { get; internal set; }
 
     /// <summary>The entity of the battle it is in, or -1, and its number there (<see cref="BattleArmy.Number"/>).</summary>
     [JsonProperty] public int BattleId { get; internal set; } = -1;
@@ -125,7 +125,7 @@ public class ArmyDB : BaseDataBlob
     public override object Clone() => new ArmyDB
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
-        SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
+        RoadFromHome = RoadFromHome == null ? null : new(RoadFromHome), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
         NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, SallyFromId = SallyFromId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
         Homeless = Homeless, Deserting = Deserting, DesertersDue = DesertersDue,
         OutsideOf = OutsideOf, HeldInside = new(HeldInside), DrivenInAt = DrivenInAt,

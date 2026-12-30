@@ -157,7 +157,7 @@
         "StandOffM": 80,
         "WaitForOthersM": 250,
         "Search": { "LaneM": 500, "HuntWithinM": 2000 },
-        "Surrender": { "WithinM": 100, "HungryDays": 3, "CutOffWithinM": 500 },
+        "Surrender": { "WithinM": 100, "HungryDays": 3, "AmmoShare": 0.1, "CutOffWithinM": 500 },
         "PinFromM": 500,
         "VehiclePinFromM": 1200,
         "FlankShare": 0.5,
@@ -340,7 +340,7 @@
         "PullBackM": 500,
         "SuppressionKept": 0.25,
         "MoralePerNight": 35,
-        "MoralePerNightCutOff": 10,
+        "MoralePerNightShort": 10,
         "MoraleCapPerLoss": 80,
         "MoraleCapPerClash": 4,
         "DugInByMorning": 2,
@@ -356,7 +356,6 @@
         "MostRepairKgSaved": 0.5,
         "MostRepairedAfterBattle": 0.8,
 
-        "TruckKmPerDay": 400,
         "FuelShareADay": 0.15,
         "OwnFuelKm": 500,
 
@@ -378,7 +377,6 @@
         "ContactKm": 5,
         "SallyKm": 25,
         "OuterDefence": { "LongRangeM": 900, "MostPeopleShare": 0.6, "LeastPeopleShare": 0.25, "DugIn": [ 1, 2 ] },
-        "SupplyCutKm": 20,
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,
         "BoardingBaseHours": 2,

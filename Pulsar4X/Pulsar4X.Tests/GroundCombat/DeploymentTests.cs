@@ -207,7 +207,7 @@ public class DeploymentTests
                 }
                 if (battle.Over)
                     continue;
-                var relief = battle.Join(field.Runner, side, "Relief", field.Force(1, battle.ObjectiveM, true, 0), posture, deg, battle.WindowOpens.AddHours(clashes == 0 ? 0 : -2), 300, dugIn);
+                var relief = battle.Join(field.Runner, side, "Relief", field.Force(1, battle.ObjectiveM, true, 0), posture, deg, battle.WindowOpens.AddHours(clashes == 0 ? 0 : -2), dugIn);
                 Assert.That(battle.GapM(relief), Is.GreaterThanOrEqualTo(least), $"side {side} from {deg}");
                 battle.OpenWindow(field.Runner);
                 if (!battle.Over && !relief.Gone)
@@ -236,7 +236,7 @@ public class DeploymentTests
                 battle.OpenWindow(field.Runner);
                 if (battle.Over)
                     continue;
-                battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, deg, battle.WindowOpens.AddMinutes(121), 300);
+                battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, deg, battle.WindowOpens.AddMinutes(121));
                 var report = battle.CloseWindow(field.Runner);
                 // Where Red's groups are, as the clash goes on, but for those with nobody left.
                 var red = report.Sides[0].Start.Where(g => g.CountWithAny(GroundCondition.Out) < g.Members.Sum(m => m.Count)).ToDictionary(g => g.Id, g => g.PositionM);
@@ -264,7 +264,7 @@ public class DeploymentTests
     {
         var field = new ClashTestField();
         var battle = field.Battle(1);
-        var relief = battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 180, battle.WindowOpens, 300);
+        var relief = battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 180, battle.WindowOpens);
         Assert.That(Between(relief.FromDeg, 180), Is.EqualTo(90).Within(1e-6));
         Vec2d own = Middle(relief), enemy = Middle(battle.Armies[0]);
         Assert.That(Between(relief.Groups[0].FacingDeg, Math.Atan2(enemy.Y - own.Y, enemy.X - own.X) * 180 / Math.PI), Is.LessThan(30));
@@ -278,7 +278,7 @@ public class DeploymentTests
         var terrain = field.Terrain(1);
         var battle = new GroundBattle { Seed = 1, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact };
         foreach (int side in new[] { 0, 1 })
-            battle.Join(field.Runner, side, battle.SideNames[side], field.Force(1, terrain.CrestM, true, 0), ArmyPosture.Defend, 180 * (1 - side), ClashTestField.Contact, 100, dugIn: 2);
+            battle.Join(field.Runner, side, battle.SideNames[side], field.Force(1, terrain.CrestM, true, 0), ArmyPosture.Defend, 180 * (1 - side), ClashTestField.Contact, dugIn: 2);
         Assert.That(battle.GapM(battle.Armies[0]), Is.GreaterThanOrEqualTo(RulesOf(field).LeastDeploymentGapM));
         Assert.That(battle.Armies.Select(a => a.FromDeg), Is.EqualTo(new[] { 180.0, 0.0 }));
     }
@@ -293,7 +293,7 @@ public class DeploymentTests
         {
             RulesOf(field).LeastDeploymentGapM = least;
             var battle = field.Battle(1);
-            var relief = battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 90, battle.WindowOpens, 300);
+            var relief = battle.Join(field.Runner, 1, "Relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 90, battle.WindowOpens);
             Assert.That(battle.GapM(relief), Is.GreaterThanOrEqualTo(least));
             return relief;
         }
