@@ -102,7 +102,7 @@ Known limits: the forecast of a march does not count deserters. The rest that ar
 6. Freed groups whose army has left join another of their side. Those carried off wounded earlier go home.
 7. Militia led away leave the colony's population. A garrison that lays down its arms counts its vehicle crews.
 
-Known limits: a side is the faction of its first army, also when allies fight in it. Truck crews of a boarded ship's troops are still not counted. Even battles are shorter, 2.92 clashes instead of 3.54. `BattleTests.D1_..._AndD2_...` still fails, as below: Red cut off wins 44.0 % of 49.5; with surrender switched off 39.5 % of 47.0. `ClashTests.C1_..._AndC2_...` still fails in C2: 19.5 points where 14.7 is the most, and 15.9 where 14.9 is with surrender switched off. Its floor for flanking is 25 % instead of 30 %, as 1000 seeds give 29.9 (30.3 without surrender).
+Known limits: a side is the faction of its first army, also when allies fight in it. Truck crews of a boarded ship's troops are still not counted. Even battles are shorter, 2.92 clashes instead of 3.54. Flanking gains more without suppression, as the overrun give up unpinned, so since 2026-12-31 C2 of `ClashTests.C1_..._AndC2_...` is measured with surrender switched off and wants suppression to make a third of the gain: [flanking and suppression](design/ground-combat-clash.md#flanking-and-suppression). The floor of that test for flanking is 25 % instead of 30 %, as 1000 seeds give 29.9 (30.3 without surrender).
 
 ### Support vehicles stay back by their level in the formations, and refill each other (built, not played)
 
@@ -229,7 +229,7 @@ Left out: hull sections, support trusses, missile parts, the opened shuttlebay i
 5. The suppressor: up to 13 mm, carried by a soldier; two fifths of the chance, and 1.6 instead of 2.5 at the next look. 0.5 kg for a rifle, 2.2 kg at 13 mm, 0.5 kg of precision parts, 15 % less suppression a round. No research, and no stock weapon has one, so the AI does not use it.
 6. The replay shows an enemy from the moment its fire gave it away, also when it is lost again in the same beat. One found by a look is still there from the start of the beat.
 7. An old save gets the rule and the setting when it is loaded, also for battles that go on. Its weapons stay as they are, without a suppressor.
-8. `ClashTests.C1` and C2 go by 1000 seeds instead of 200: C2 fails on seeds 1 to 200 and passes on 800 others, with as much room as before the rule.
+8. `ClashTests.C1` and C2 go by 1000 seeds instead of 200: C2 fails on seeds 1 to 200 and passes on 800 others, with as much room as before the rule. (Its limit is another since 2026-12-31.)
 9. Not covered: the cover of the shooter, fights inside, and fire at and from aircraft.
 
 ### Raise an army starts with nothing picked, and has Hide stock (built, not played)
@@ -867,9 +867,9 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-30, job cross-hiring. Nothing in GameEngine adds to `FactionInfoDB.KnownFactions`, so it is always empty in play. Which factions we know is worked out instead from stances, grants and sensor contacts: `GameProjector.HasSeenFaction` (stance rows, counting the other side's stance too) and `Recruitment.Knows` (foreign hiring, our own records only, plus `KnownFactions`). If we want one rule, either fill `KnownFactions` on first contact or drop it and share one helper.
 
-### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
+### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing (fixed)
 
-2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
+2026-12-31, 137d8ff9c. The tank's layout moved the share from 11 % to 8 %; the test now wants more than 5 %.
 
 ### IndustryTiersTests.TheBlocs_SellDifferentThings: no bloc wants iron on day 40
 
@@ -883,9 +883,9 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
 
-### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails
+### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails (fixed)
 
-Seen 2026-12-30, job fire-reveal. In the first clash of the Ground Combat Test start no section sits in a transport at the start ("Expected: some item equal to "rifle section", But was: <empty>"). It is the same with that job's rule taken out of the data; not run on the commit before. Not looked into.
+2026-12-31, a67789e1e. The armies of the Ground Combat Test start reached the battle with empty tanks, so nobody rode; now they arrive with full ones.
 
 ### SeaTransportTests.TheShoreFiresOnTheCraft_AndThoseAboardGoDownWithThem fails
 
@@ -899,9 +899,10 @@ Seen 2026-12-29, branch feat/sea-transport-ai-and-loading. Two patrol boats besi
 
 2026-12-29, job soldier-visuals. Since hard plates are on the chest only, `rifle-plates` (9 kg) and `chest-plates` (4.1 kg) are both 6 mm of hard steel there; `heavy-plates` (15 kg) has arm plates over `heavy-chest-plates` (6 kg). The weights were left as they were: a balance choice. Also, armoured infantry now is hurt by about half of the rifle hits from ahead (52 %, was 7 %), though as few are put out by one (3 %).
 
-### An anti-materiel rifle harms a troop carrier's crew more often than its test allows
+### An anti-materiel rifle harms a troop carrier's crew more often than its test allows (fixed)
 
-2026-12-29, job soldier-visuals. `SmallArmsTests.AnAntiMaterielRifle_HarmsATroopCarrierThroughItsSide_AndRiflesDoNot` on DamageSim3D: 41 % of the hits on the side harm, and the test wants 5 to 35 %. That job changed body plans and worn armour, which no vehicle's scene reads; not run on the commit before. The carrier's crew and benches have been moved since the range was set.
+2026-12-31, 137d8ff9c. The crew are whole seated bodies since 3c2c3d10f, so 41 % is right; the test allows up to 50 % on DamageSim3D.
+
 ### A colony's ground on the map: what is left
 
 2026-12-29, job colony-battle-terrain. The owner is sent the ground of each colony's site (`ColonyGroundView`, made by `BattleTerrain.Generate` as `GroundArmies.Contact` does, once per colony and place, in `GameProjector.ToColonyGroundView`), and the colony's patch stands on it (`ColonyGroundPatchBuilder.GroundGrid`): the colony on the battle's objective, a square of at least 1.5 km either way at the cells' spacing, its rise and fall and its colour fading into the planet from 60 % of the way out, each facility on a pad levelled into it. Left as it is:
@@ -928,10 +929,9 @@ Seen 2026-12-29, job ground-tech-tree. `ComponentShapeTests.DestructionPercentIs
 2026-12-28, job ada-colony-surface-perspective. Close in on a pinned colony, the patch, its buildings, the planet's traffic and armies are seen from a true perspective eye over the ground in the middle of the window (`Camera.SurfaceEyeFrom`, `SurfaceEye`; full within a 4 km window, none from 40 km). The planet itself (`SpherePatch`, its detail tiles, clouds and air) and the map plane stay orthographic. So at a low elevation the patch narrows toward the horizon while the planet's ground round it does not, there is no sky over a horizon, and a colony far off on the same body is left out by the eye's horizon (`SurfaceEye.Faces`), not drawn small at it. Making `SpherePatch` cast its rays from the same eye would close this; not started. Also left as they were: the patch's texture level and the "under a pixel" trim cull go by the zoom, not by each piece's distance, and the ground pick takes the site's tangent plane, not the patch's bend to the sphere (2 cm 500 m out on Earth, 12 m on a 10 km moon). Tests: `ColonySurfacePerspectiveTests`.
 
 
-### The Dune Reserve leaves for an attack before it reaches the test battle
+### The Dune Reserve leaves for an attack before it reaches the test battle (fixed)
 
-Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCombatTestStartTests.AClashIsThereToPlayBack...` stop at "the second armies have come". Half an hour after the start of Ground Combat Test, `NpcGroundCombatAi` (since f2f7afaf9) gives the Dune Reserve on its way to the battle a new order, and it never joins the battle. The AI looks only at colonies and at armies that are in no battle, so how a clash goes has no part in it. Not run on an older commit.
-
+2026-12-31, a67789e1e. The Dune Front has a guard at its colony, so it does not call its armies back. The rule of the AI is as it was: see the note on the relief army below.
 
 ### A half-track drives by its heaviest running gear
 
@@ -951,7 +951,7 @@ Seen 2026-12-28, job ground-combat-supply-truck-safety. Both cases of `GroundCom
 
 ### The AI turns a relief army round on its way to a battle
 
-2026-12-28, job ground-combat-unit-designer-overhaul. In the Ground Combat Test start the "Dune Reserve" never reaches the battle: `NpcGroundCombatAi.RunBody` (step 3) sees the player's relief march at the enemy's camp, finds no defender there, and sends the first free army home, although that one is 10 km from the battle and would be in it 20 minutes later. So `GroundCombatTestStartTests.AClashIsThereToPlayBack_...` fails at "the second armies have come", with both seeds. Nothing in that rule reads the designs, and that job did not touch it; not run on the commit before. An army that is about to join a battle could count as committed.
+2026-12-28, job ground-combat-unit-designer-overhaul. In the Ground Combat Test start the "Dune Reserve" never reaches the battle: `NpcGroundCombatAi.RunBody` (step 3) sees the player's relief march at the enemy's camp, finds no defender there, and sends the first free army home, although that one is 10 km from the battle and would be in it 20 minutes later. `GroundCombatTestStartTests.AClashIsThereToPlayBack_...` failed by it and passes since 2026-12-31 (a67789e1e), as the Dune Front has a guard at home; the rule itself is unchanged. Nothing in that rule reads the designs, and that job did not touch it; not run on the commit before. An army that is about to join a battle could count as committed.
 
 ### PlainTextTests finds six raw ImGui format calls after the ground combat merge (fixed)
 
@@ -961,22 +961,17 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
 
-### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut finds nobody in a transport
+### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut finds nobody in a transport (fixed)
 
-Seen 30 December 2026, job field-capture, the same with surrender switched off: in the first clash of the Ground Combat Test start no rifle section begins in a carrier (line 378). Not looked into, and not run on the commit before.
+2026-12-31, a67789e1e: the same as the note above on this test.
 
 ### Three ground tests fail at 3d8bfc9bd beside the supply change
 
 Seen 31 December 2026, job unified-supply; not run on the commit before. `BattleTypeTests.WhoIsOverrunInAPursuit_...`: in seed 2 only 68 of the shaken are caught, where more than 100 are wanted; seeds 1 and 3 to 6 give 116 to 118. `MoraleTests.AnArmyWithdraws_...`: 32.1, less than 30 wanted; the test may not count groups that surrendered. Both give the same with the new ammunition rule switched off (`Surrender.AmmoShare` 0), and nothing else of that job is in the code they run. `ArmyTests.ADesign_IsSaved_Raised_AndFights_...`: no Mammoth is hit in the first clash, which all fighting groups enter with full magazines, morale 100 and no hunger. Causes not looked into.
 
-### Four ground combat tests fail beside the battle types
+### Four ground combat tests fail beside the battle types (fixed)
 
-Seen 2026-12-30, job search-destroy, on 70fc1c71b with that job's change. All four are battles for an objective, whose code paths that job left as they were as far as reading shows; not run on the commit before.
-
-- `GroundCombatTestStartTests.AClashIsThereToPlayBack...`, both seeds: it now stops earlier than in the notes on the Dune Reserve, at "goes back towards its own edge" (line 60). One step of 106 goes the wrong way with the default seed.
-- `ClashTests.C1_..._AndC2_...`, on 1000 seeds: 15.9 points where 14.9 is the most.
-- `GroundHasteTests.OnTheMap_TheUsualTruckAndTankKeep600Km...`: the tank goes 588 km a day since it has a periscope and a sight, and the test wants 590 to 610.
-- `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 39 %, where 32 % is the most now.
+2026-12-31. `GroundCombatTestStartTests.AClashIsThereToPlayBack...`: a guard for the Dune Front, and the test takes only groups that go back for the whole beat (a67789e1e). `GroundHasteTests.OnTheMap_...`: the tank may go 585 km a day, for the weight of its optics (75b37b38d). `BattleTests.D1_..._AndD2_...`: D2 is now an army short of supplies, which wins 10.5 % (f180ee887). `ClashTests.C1_..._AndC2_...`: C2 has a new check, [flanking and suppression](design/ground-combat-clash.md#flanking-and-suppression).
 
 ### Three ArmyTests fail at d132bcd71
 
@@ -996,32 +991,29 @@ Since 2026-12-31 the test is `FarFromHome_ArmiesFightOnWhatTheyCarry_...`, with 
 
 Seen 28 December 2026, job ground-parts-designable. The test gives Blue 4 tank squads against Red's 3 so that Blue wins, and Red does. It is the same with that job's ground pressure and technology switched off and all designs in their old form, whose scenes are the same to the hash. With 5 or 6 squads Blue wins, and with technology off also with 3, so the battle is close to even. Not run on the commit before, c003a2cb7.
 
-### BattleTerrainTests.InAClash_ATruckOnTheRoad fails
+### BattleTerrainTests.InAClash_ATruckOnTheRoad fails (fixed)
 
-Seen 29 December 2026, job contact-drill. On a road the truck goes 1.5 times as far in its first three moves as beside it, where the test wants `RoadSpeed`, 1.3. It is the same with `Clash.Drill` null, so it is older. Perhaps it leaves the map in the
-third move since vehicles withdraw faster; not looked into.
+2026-12-31, 75b37b38d. The truck reached its goal within three beats since vehicles leave faster; the test compares the first beat.
 
-### RetreatTests and D2 fail on the fixed test field
+### RetreatTests and D2 fail on the fixed test field (fixed)
 
-Seen 28 December 2026, job proc-battle-maps. `RetreatTests.EachArmyOfABattle_GoesBackOverTheEdgeItCameBy`: in seed 4, clash 3, supply columns go 56 to 406 m straight along the edge of the map, 4 and 26 m of it away from home. `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 32 % where 28 % is the most. Both use the field of `ClashTestField`, which is the old one and has no water and no roads, so the new ground should have no part in it. Not run on the commit before.
+2026-12-31. `RetreatTests.EachArmyOfABattle_...` measures those who are at the edge already by the distance to where their army leaves (a67789e1e). D2 is now an army short of supplies (f180ee887).
 
-### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0
+### ClashTests.TheLog_TellsTheClashInWords fails on DamageSim3D 0.13.0 (passes)
 
-2026-12-28, job small-arms-amr-tuning. It wants a soldier "out of action" in the clash of seed 3, and with the tables of DamageSim3D nobody on foot is put out there by one hit. It fails with the lead and the sampler version from before that job too. Another seed may be all it needs; not looked into.
+Passes on DamageSim3D on 2026-12-31; which change did it is not looked into. It wants a soldier "out of action" in the clash of seed 3, so another change of the clash may break it again.
 
-### Nine ground tests fail since the crew have larger stations
+### Nine ground tests fail since the crew have larger stations (fixed)
 
-Seen 28 December 2026 on ground-combat-walkers-vtol-ornithopter. 3c2c3d10f made the stations and benches larger, so the hull of the stock supply truck is heavier and its ground pressure 1.04 of the usual. Seven tests want exactly 1: `GroundMapMobilityTests.FeetWheelsAndTracks_TakeTheirOwnTime` (two on sand), `AMixedArmy_WaitsOnEachStretch...` and `TwoArmiesMeet...`, and `GroundMobilityTests.SoldiersTrucksAndTanks...` (sand), `EnoughCoverIsWoods...` and `AMixedGroup_GoesAtThePace...`. `Clash.Mobility.Wheels.PressureKPa` may only need the truck's new figure, which is a balance choice. `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the tank without its `Fittings`, so its tracks count one by one and have no place in the hull; the copy needs them (since 3b2cd609a). `ClashTests.C1_PinningAndFlanking...` gets 0.285 where it wants more than 0.3; its cause was not looked into. (It passes since the vehicle speeds of 2026-12-29; the other eight still fail.) Found from the code and the history, not run on the commit before.
+2026-12-31. The usual ground pressures are those of the stock supply truck and tank again (75b37b38d), and `SmokeSpottingTests.SmokeGrenadesAndDischargers...` copies the fittings (137d8ff9c). `ClashTests.C1` passes since the vehicle speeds of 2026-12-29.
 
-### Two more ground combat tests fail beside the air groups
+### Two more ground combat tests fail beside the air groups (pass)
 
-Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_TellsTheClashInWords`: nobody is "out of action" in the log of seed 3, `PinAndFlank`; the other seeds tried (1 to 6) have it. `BattleTests.D1_AnEvenBattleLasts3To6Clashes...`: some battle is not over, perhaps as in the note on seeds 315 and 622. Not run on ca800286e; but with all data of the air groups taken out, clashes of seeds 1 to 6 are the same to the byte, seed 3 too, so they most likely failed before. Not looked into further.
+`ClashTests.TheLog_TellsTheClashInWords` (note above) and `BattleTests.D1_AnEvenBattleLasts3To6Clashes...` both pass on 2026-12-31. Which change did it is not looked into.
 
-### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
+### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop (fixed)
 
-2026-12-29: the limit is 120 ms, and it takes 69 ms in Release. In Debug it was not measured again.
-
-2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery. Measured again on 2026-12-26 in Debug: 113 ms on 6e22a0c5b, 122 ms with the transports, with the same events.
+The limit is 120 ms, and it takes 62 ms in Release on 2026-12-31. GitHub's Debug builds are optimised since 49f23f605, as the limit is for optimised code; not optimised it takes about 300 ms.
 
 ### Slugs that skip off the air still strike a colony with all their energy
 
@@ -1031,9 +1023,9 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 
 2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Jon's decision (slice 6): leave it as it is.
 
-### GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight fails on the patrol boat
+### GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight fails on the patrol boat (fixed)
 
-2026-12-29, seen on `feat/ground-fuel-supply` and not caused by it. The Basic Patrol Boat (eaa276a78) has one armour-piercing and two high-explosive boxes for its 30 mm autocannon, and `StandardLoad` of that gun is one of each. The last assertion of the loop wants every stock design to have the standard load, except the two that it names. The gunboat has a load of its own too. Either those two boats join the exceptions, or they get the standard load.
+2026-12-31, 137d8ff9c. The test lists the designs with a load of their own, both boats and the light exoskeleton among them.
 
 ### Two in a thousand even ground battles never end
 

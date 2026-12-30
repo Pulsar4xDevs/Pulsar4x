@@ -147,7 +147,7 @@ the other side seeing them:
 | Even battles: clashes, won by Red and Blue, out in all | 3.57, 54 and 43, 34.8 | 3.51, 54 and 45, 34.1 | 3.45, 58 and 40, 34.7 |
 
 On 800 other seeds pin and flank takes the objective in 30.9 % instead of 33.9 %, and C2 is 13.6 points against at most 15.1 (without: 14.6 against 16.4). On seeds 1 to 200 alone C2 is over its limit,
-17.5 against 15.8, so C1 and C2 now go by 1000 seeds.
+17.5 against 15.8, so C1 and C2 now go by 1000 seeds. (C2 has [another limit](#flanking-and-suppression) since 31 December 2026.)
 
 A landing that was sunk by tanks it never saw (a save of Jon's, 200 re-rolls):
 
@@ -722,7 +722,7 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 | Test | Target | Result |
 |---|---|---|
 | C1 flanking | objective taken at least 1.5 times as often as from in front | 52.0 % against 3.5 % |
-| C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
+| C2 pinning | without suppression that advantage at least halves; since 31 December 2026 it loses at least a third, [with surrender switched off](#flanking-and-suppression) | 3.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
 | C5 time | 120 groups in under 50 ms; since there are [steps](#steps-of-a-beat) 150 ms, and 120 ms since the pass over its [speed](#what-a-clash-costs) | 29 ms; 42 ms just before the steps, 76 ms with them, 67 to 82 ms with dashes too, 189 ms with the contact drill (it fights in 79 % of the beats instead of 50 %), 69 ms since the pass |
@@ -763,7 +763,7 @@ How long groups that fight are in each phase of the drill, in per cent (the rest
 These are first values, set by trying them out. What was learnt on the way:
 
 - **Compare on more than 200 seeds when tuning.** One set of slice 2's values passed C2 on seeds 1 to 200 and failed it on 800 others.
-- **With morale, an attack without suppression hardly ever succeeds.** The defenders are never pinned, so they never run. C2 therefore
+- **With morale, an attack without suppression hardly ever succeeds.** The defenders are never pinned, so they never run. (On 31 December 2026 17 % of those that flank do succeed.) C2 therefore
   compares how many attacks more succeed, and how many times as often only when at least 5 % of the frontal ones do.
 - **A frontal attack needs numbers.** At even odds, over 2 km of open ground, shells and machine guns stop nearly all of them (with
   morale but only solid shot 17 % succeeded). At two to one 97 % succeed.
@@ -771,6 +771,21 @@ These are first values, set by trying them out. What was learnt on the way:
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
   digging in then helps little. The test uses lines within each other's arc, and no trucks.
+
+### Flanking and suppression
+
+C2 asks how much of what flanking gains over a frontal attack comes from suppression. Since groups that are overrun [surrender](#surrender), flanking gains more by itself: they give up without having been pinned. C2 therefore
+runs with surrender switched off (`Surrender.WithinM` 0), with and without suppression, and wants suppression to make at least a third of the gain. C1 and the rest of that test have surrender on. Objective taken, seeds 1 to 10000,
+31 December 2026:
+
+| | Frontal | Pin and flank | Gain | Without suppression: frontal | Pin and flank | Gain | Share of suppression |
+|---|---|---|---|---|---|---|---|
+| Surrender off (C2) | 0.5 % | 32.7 % | 32.2 points | 0.4 % | 16.8 % | 16.5 points | 48.8 % |
+| Surrender on | 0.5 % | 32.6 % | 32.1 points | 0.4 % | 20.5 % | 20.0 points | 37.5 % |
+
+- **Why a third.** The test has 1000 seeds, for which the share is give or take 4.3 points (standard deviation); ten sets of 1000 gave 43.8 to 56.3 %. The old limit, a half, lies in the middle of that. A third is 3.6 standard deviations
+  below 48.8 %.
+- **The seeds are fixed**, so the result only moves when the rules or the data do; the room is for the luck of the draw that any such change brings.
 
 ## What a clash costs
 
