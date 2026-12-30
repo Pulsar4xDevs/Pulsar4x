@@ -584,8 +584,72 @@ namespace Pulsar4X.Engine
                 entity.Manager.TagEntityForRemoval(entity);
             }
 
+            // Coming back to a system that still holds this entity as a transferred ghost (it left, and that system's
+            // removal pass has not run since, for example because the clock paused on the jump exit): drop the ghost
+            // first, or the id is refused as already there.
+            if (_entities.TryGetValue(entity.Id, out var ghost) && ReferenceEquals(ghost, entity)
+                && _entitiesTaggedForRemoval.Contains(entity))
+            {
+                RemoveTransferredGhost(entity);
+                _entitiesTaggedForRemoval.Remove(entity);
+            }
+
             AddEntity(entity, dataBlobs);
         }
+
+        /// <summary>
+        /// Drops every entity this manager has handed to another manager and still holds until its next removal pass.
+        /// The tagged list is not saved, so a save written before that pass would otherwise hold the entity in both
+        /// systems, and loading it fails in <see cref="SetEntities"/>. Entities tagged because they were destroyed stay
+        /// tagged: their removal has side effects that belong to the next pulse.
+        /// </summary>
+        internal void DropTransferredGhosts()
+        {
+            if (_entitiesTaggedForRemoval.Count == 0) return;
+            foreach (var entity in _entitiesTaggedForRemoval.ToList())
+            {
+                if (entity.Manager != null && entity.Manager != this && _entities.ContainsKey(entity.Id))
+                {
+                    RemoveTransferredGhost(entity);
+                    _entitiesTaggedForRemoval.Remove(entity);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes a transferred entity out of this manager's stores, as the removal pass does for it: the blob objects are
+        /// the ones the new manager uses, so they are not told they were removed.
+        /// </summary>
+        void RemoveTransferredGhost(Entity entity)
+        {
+            foreach (var dataStore in _datablobStores.Values)
+                dataStore.Remove(entity.Id);
+
+            if (Game != null)
+            {
+                foreach (var value in _factionSensorContacts.Values)
+                    value.EntityGone(this, entity, true);
+            }
+
+            if (entity.FactionOwnerID == Game.NeutralFactionId)
+            {
+                foreach (var factionContactList in _factionNeutralContacts.Values)
+                    factionContactList.Remove(entity.Id);
+            }
+
+            ForgetAllEntitiesWithBlob();
+            _entities.Remove(entity.Id);
+        }
+
+        /// <summary>The ids this manager's stores hold, including transferred ghosts not yet swept.</summary>
+        internal List<int> HeldEntityIds() => _entities.Keys.ToList();
+
+        /// <summary>
+        /// Load repair for saves written before transferred ghosts were dropped on save: the same entity is held by more
+        /// than one manager. Keeps it in the manager it moved to and drops the ghosts, so <see cref="SetEntities"/> does
+        /// not walk a blob whose parent is in a system not yet attached.
+        /// </summary>
+        internal void DropLoadedGhost(Entity entity) => RemoveTransferredGhost(entity);
 
         /// <summary>
         /// Invoked when an entity is added.
