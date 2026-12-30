@@ -3365,6 +3365,24 @@ namespace Pulsar4X.Engine.Api
                 if (at.Id == colony.Id)
                     here.Add(view);
             }
+            // Recruitment phase 2: after our own, candidates of known factions that let us hire them, cheapest first.
+            foreach (var (candidate, at, home, fee) in Recruitment.ForeignCandidates(faction))
+            {
+                string category = game.TechCategories.TryGetValue(candidate.LabCategory, out var cat) ? cat.Name : candidate.LabCategory;
+                all.Add(new CandidateView(candidate.Id, candidate.Name, candidate.Age, at.Id, at.GetName(factionId),
+                    (int)game.Settings.CrewWagePerDay, category, candidate.MaxLabs)
+                    {
+                        WagePerMonth = (int)game.Settings.CrewWagePerDay * Pulsar4X.Factions.FactionSpending.DaysInMonth(colony.StarSysDateTime),
+                        PortraitSeed = Pulsar4X.People.Portraits.SeedOf(candidate),
+                        PortraitRole = PortraitRoles.Candidate,
+                        PortraitSpecies = Pulsar4X.People.Portraits.PackFor(game.GlobalManager, candidate.SpeciesId, home.Id),
+                        Foreign = true,
+                        HomeFactionId = home.Id,
+                        HomeFaction = home.GetName(factionId),
+                        Fee = (long)fee,
+                        HireRefusal = Recruitment.ForeignRefusal(faction, at, fee) ?? "",
+                    });
+            }
             return new RecruitmentView(here, Recruitment.EmptyReason(colony), all);
         }
 
