@@ -141,9 +141,8 @@ namespace Pulsar4X.DataStructures
         {
             lock(_lock)
             {
-                if(_innerDictionary.ContainsKey(key))
+                if(_innerDictionary.TryGetValue(key, out value))
                 {
-                    value = _innerDictionary[key];
                     if (value is null)
                     {
                         throw new InvalidOperationException("Unexpected null value in the dictionary.");
