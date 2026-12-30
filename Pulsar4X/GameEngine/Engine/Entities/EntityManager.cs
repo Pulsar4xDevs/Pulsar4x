@@ -50,6 +50,24 @@ namespace Pulsar4X.Engine
         [JsonProperty("DatablobStores")]
         private SafeDictionary<Type, SafeDictionary<int, BaseDataBlob>> _datablobStores = new ();
 
+        /// <summary>
+        /// A copy of <see cref="_datablobStores"/> that is never changed once made, so a lookup reads it without a lock.
+        /// Stores are only ever added; a new one drops the copy.
+        /// </summary>
+        [JsonIgnore]
+        private volatile System.Collections.Frozen.FrozenDictionary<Type, SafeDictionary<int, BaseDataBlob>>? _storeLookup;
+
+        private bool TryGetStore(Type type, [NotNullWhen(true)] out SafeDictionary<int, BaseDataBlob>? store)
+        {
+            var lookup = _storeLookup;
+            if (lookup == null)
+            {
+                lock (_datablobStores)
+                    lookup = _storeLookup ??= System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(_datablobStores);
+            }
+            return lookup.TryGetValue(type, out store);
+        }
+
         [JsonIgnore]
         public DateTime StarSysDateTime => ManagerSubpulses.StarSysDateTime;
 
@@ -708,7 +726,7 @@ namespace Pulsar4X.Engine
             Type blobType = typeof(T);
 
             // Check if there are datablobs of the specified type
-            if (_datablobStores.TryGetValue(blobType, out var blobStore))
+            if (TryGetStore(blobType, out var blobStore))
             {
                 // Convert the SafeDictionary values to a list of the desired type
                 return blobStore.Values.Cast<T>().ToList();
@@ -720,7 +738,7 @@ namespace Pulsar4X.Engine
         internal bool HasDataBlob<T>(int entityID) where T: BaseDataBlob
         {
             Type blobType = typeof(T);
-            if (_datablobStores.TryGetValue(blobType, out var dataStore))
+            if (TryGetStore(blobType, out var dataStore))
             {
                 return dataStore.ContainsKey(entityID);
             }
@@ -730,7 +748,7 @@ namespace Pulsar4X.Engine
 
         internal bool HasDataBlob(int entityID, Type type)
         {
-            if(_datablobStores.TryGetValue(type, out var dataStore))
+            if(TryGetStore(type, out var dataStore))
             {
                 return dataStore.ContainsKey(entityID);
             }
@@ -740,7 +758,7 @@ namespace Pulsar4X.Engine
 
         internal bool TryGetDataBlob(int entityID, Type blobType, [NotNullWhen(true)] out object? value)
         {
-            if(_datablobStores.TryGetValue(blobType, out var dataStore))
+            if(TryGetStore(blobType, out var dataStore))
             {
                 if(dataStore.TryGetValue(entityID, out var dataBlob))
                 {
@@ -778,7 +796,11 @@ namespace Pulsar4X.Engine
             if(!_datablobStores.TryGetValue(type, out var dataStore))
             {
                 dataStore = new SafeDictionary<int, BaseDataBlob>();
-                _datablobStores[type] = dataStore;
+                lock (_datablobStores)
+                {
+                    _datablobStores[type] = dataStore;
+                    _storeLookup = null;
+                }
             }
 
             dataStore[entityId] = dataBlob;
@@ -871,7 +893,7 @@ namespace Pulsar4X.Engine
         public List<Entity> GetAllEntitiesWithDataBlob<T>() where T : BaseDataBlob
         {
             var type = typeof(T);
-            if(!_datablobStores.TryGetValue(type, out var blobStore))
+            if(!TryGetStore(type, out var blobStore))
                 return new List<Entity>();
 
             long entitiesStamp, typeStamp;
