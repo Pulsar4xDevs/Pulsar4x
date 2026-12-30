@@ -179,7 +179,8 @@ public class ArtilleryTests
                     var shooter = now.Single(g => g.State.Id == s.GroupId);
                     var target = now.Single(g => g.State.Id == s.TargetId).State.PositionM;
                     Assert.That(s.RangeM, Is.EqualTo((target - shooter.State.PositionM).Length).Within(1e-6));
-                    foreach (var own in now.Where(g => g.Side == shooter.Side && g.OnMap))
+                    // Those who have surrendered are out of the fight, and shells do nothing to them.
+                    foreach (var own in now.Where(g => g.Side == shooter.Side && g.OnMap && !g.State.Surrendered))
                         Assert.That((own.State.PositionM - target).Length, Is.GreaterThanOrEqualTo(field.Rules.Strike.DangerCloseM));
                     if (s.ObserverId != null)
                         directed++;
