@@ -73,3 +73,25 @@ Make = min(the old target: 30 days of treatment, or 5 days of waste with no plan
 - 70 % is under `RearmFill` (75 %), so waste water held at its Make never reaches the early (85 %) or full (99 %) warning, and a warning posted before the cap took hold is cleared once it settles. Below 50 % the projection warning could not fire at all, but the buffer would be smaller than we need.
 - Waste water is stored before treatment each day, so a cap under one day's output throws water away. Two days give some margin for growth between the administrator's 10-day passes. When 70 % of the tanks is less than two days, the two days win, and the warning may come. That is right, because the tanks are too small.
 - If other fluids share the tanks and the store is short of room, the fair share can still give waste water less than two days. We left that as it is.
+
+## Fluid tank contents and the short fluid (30 Dec 2026)
+
+Jon: "maybe the individual tanks should show how full they are and of what". At Red Coast Base the warning said the tanks were 86 % full and blamed waste water and oxygen, while the warehouse showed 22 %. The real cause was water: oxygen (312 m³) had taken the 5,000 m³ tank, leaving water the three 100 m³ tanks.
+
+### What each tank holds
+
+The engine keeps one amount per fluid, not per tank, so we derive one allocation (`FluidTanks.Allocate`) by the rules of `FluidTanks.Room`. The rules themselves are unchanged. Fluids go in id order, the order `Room` places the other fluids in. Each fluid fills the tanks set to it first, smallest first, then takes Any tanks as `Claim` picks them (now shared through `Pick`). Tanks of equal volume go by instance id. A fluid that no longer fits (a tank was set to another fluid or lost) overfills the last tank it took, or is left unplaced when it took none.
+
+A fluid's usable room is what it holds, plus the free room of its own tanks, of the tanks set to it and of the Any tanks nobody holds, no more than the store's free volume. That equals `Room` for every fluid whose tank did not change which tank a fluid of higher id takes, and always for the highest id. We cannot match it for every fluid at once, because `Room` places each fluid after all the others. Example: tanks 100, 100 and 5,000, holding 150 m³ of one fluid and 50 m³ of another. The first fluid takes both 100s and the second the 5,000, so the first can use 200, while `Room` gives it 5,100 (pinned in `FluidTankContentsTests`).
+
+### What the warehouse shows
+
+- `FluidTankView` has `HeldGoodId`, `HeldGoodName`, `HeldM3` and `FillFraction`. The "Fluid tanks" table has a new Holds column: a fill bar with "Water 58 m³ (58%)", "Empty" or "(over full)". The tooltip of a partly filled tank says its spare room only takes more of that fluid until it is emptied.
+- `CargoTypeStoreView.FluidRooms` has one line per stored fluid, e.g. "Water 258 / 300 m³", shown above the tank list. A fluid at the warning's early level (85 %) or more is highlighted. Its tooltip says what holds the tanks it cannot use (`FluidTanks.OthersText`).
+- The overall percentage is unchanged. The allocation is computed once per fluid store per projection.
+
+### The warning
+
+When one fluid gives the store's fill, the warning names it in the title and body. It gives what that fluid holds of what it can use, what holds the other tanks, and the store's overall fill. For a fluid other than waste water it suggests more fluid tanks, setting a tank's Stores to that fluid, and lowering the Make slider of the fluid crowding it out.
+
+A fluid counts as crowding it out when, with that fluid's shared tanks free, the short fluid would be under the early level. The waste water explanation and suggestions, and the administrator's forced review of the waste water Make, now come only when waste water is the short fluid or crowds it out in this sense. Waste water in a tank set to it never triggers them. With no one fluid giving the fill, we keep the old "largest fluid" rule. It is still one message per fill.
