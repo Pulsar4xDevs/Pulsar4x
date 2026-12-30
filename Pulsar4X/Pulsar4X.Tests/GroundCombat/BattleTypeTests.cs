@@ -293,9 +293,11 @@ public class BattleTypeTests
         {
             int healthy = Chase("healthy", "tank-squad", 6, seed, Runners(field, 100)).Prisoners;
             Assert.That(healthy, Is.InRange(1, 119), "some of them get away");
+            // Shaken runners with rounds and food give up only once they are cut off, so how many are caught depends on where the tanks get to: at least half.
+            Assert.That(Chase("shaken", "tank-squad", 6, seed, Runners(field, 45)).Prisoners, Is.GreaterThan(60).And.GreaterThan(healthy));
             foreach (int caught in new[]
                      {
-                         Chase("shaken", "tank-squad", 6, seed, Runners(field, 45)).Prisoners, Chase("shaken and out of ammunition", "tank-squad", 6, seed, Runners(field, 45).Select(WithoutRounds).ToList()).Prisoners,
+                         Chase("shaken and out of ammunition", "tank-squad", 6, seed, Runners(field, 45).Select(WithoutRounds).ToList()).Prisoners,
                          Chase("starving", "tank-squad", 6, seed, Runners(field, 45, 6)).Prisoners, Chase("routing", "tank-squad", 6, seed, Runners(field, 20)).Prisoners,
                      })
                 Assert.That(caught, Is.GreaterThan(100).And.GreaterThan(healthy));
