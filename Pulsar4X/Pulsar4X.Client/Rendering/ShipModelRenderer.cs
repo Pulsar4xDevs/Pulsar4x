@@ -23,6 +23,19 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far the hull's armour colour leans toward the owner's tint.</summary>
         public const float TintShare = 0.3f;
 
+        // The parts that light themselves.
+        static readonly bool[] Glows = GlowsOf();
+        static bool[] GlowsOf()
+        {
+            var glows = new bool[256];
+            for (int i = 0; i < glows.Length; i++)
+            {
+                byte part = (byte)i;
+                glows[i] = DropPodCapsule.IsGlow(part) || EnginePlume.IsPlume(part) || part == CargoShuttle.Glow;
+            }
+            return glows;
+        }
+
         SDL.Vertex[] _vertices = Array.Empty<SDL.Vertex>();
         int[] _indices = Array.Empty<int>();
         float[] _depth = Array.Empty<float>();
@@ -139,7 +152,7 @@ namespace Pulsar4X.Client.Rendering
                 int nk = k < ownTris ? k : k - ownTris;
                 double nx = n[3 * nk], ny = n[3 * nk + 1], nz = n[3 * nk + 2];
                 byte part = PartOf(k);
-                if (Glow(part) is { } glow)
+                if (Glows[part] && Glow(part) is { } glow)
                 {
                     AddWhole(k, part, glow);
                     continue;
@@ -192,8 +205,19 @@ namespace Pulsar4X.Client.Rendering
                         : Plain(r, g, bl, shade, alpha, bareSpec, lit, toEye, ndoth));
                     continue;
                 }
-                foreach (ref readonly var piece in skin.Bare.On(k))
-                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth));
+                var bare = skin.Bare.On(k);
+                SDL.FColor lit0 = default;
+                int tile0 = -1;
+                foreach (ref readonly var piece in bare)
+                {
+                    // The pieces of one triangle in one tile have one colour.
+                    if ((int)piece.Tile != tile0)
+                    {
+                        tile0 = (int)piece.Tile;
+                        lit0 = Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth);
+                    }
+                    AddPiece(piece, lit0);
+                }
                 if (paint != null)
                     foreach (ref readonly var piece in paint.On(k))
                         AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM), piece.Specular, lit, toEye, ndoth));
@@ -307,12 +331,15 @@ namespace Pulsar4X.Client.Rendering
                 Put(v, (float)(cx + wx * ppm), (float)(cy - (wy * ct + z * st) * ppm), corner.Uv, colour);
             }
 
-            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour) => _vertices[3 * _count + v] = new SDL.Vertex
+            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour)
             {
-                Position = new SDL.FPoint { X = x, Y = y },
-                Color = colour,
-                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
-            };
+                ref var vertex = ref _vertices[3 * _count + v];
+                vertex.Position.X = x;
+                vertex.Position.Y = y;
+                vertex.Color = colour;
+                vertex.TexCoord.X = uv.X;
+                vertex.TexCoord.Y = uv.Y;
+            }
 
             void Room()
             {
