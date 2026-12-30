@@ -177,6 +177,10 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public DateTime? LastGroundAiCheck { get; internal set; }
 
+        /// <summary>The bodies where the NPC ground-combat AI is outmatched and stays at home, by entity id, and until when at least.</summary>
+        [JsonProperty]
+        public Dictionary<int, DateTime> OutmatchedUntil { get; internal set; } = new();
+
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
         public Dictionary<string, ShipDesign> ShipDesigns = new ();
@@ -314,6 +318,7 @@ namespace Pulsar4X.Factions
             PendingHostileReactions = new Dictionary<int, DateTime>(factionDB.PendingHostileReactions ?? new Dictionary<int, DateTime>());
             NextGroundAiCheck = factionDB.NextGroundAiCheck;
             LastGroundAiCheck = factionDB.LastGroundAiCheck;
+            OutmatchedUntil = new Dictionary<int, DateTime>(factionDB.OutmatchedUntil);
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);

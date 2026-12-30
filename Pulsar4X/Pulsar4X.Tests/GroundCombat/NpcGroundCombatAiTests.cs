@@ -189,7 +189,15 @@ public class NpcGroundCombatAiTests
         GroundArmies.Disband(smallGuard);
         var bigGuard = GroundArmies.Raise(blocColony, "Big Guard", new Dictionary<string, int> { ["rifle-section"] = 20, ["supply-column"] = 5, ["fuel-column"] = 1 }, ArmyPosture.Defend);
 
+        // Alone it stays, as the home guard. With another one to stay it goes.
+        foreach (var raised in ArmiesOf(blocFaction, blocColony).Where(a => a != bigGuard))
+            GroundArmies.Disband(raised);
+        GroundTraining.TakeTrained(blocColony, GroundTraining.TrainedSoldiers(blocColony));
         NpcGroundCombatAi.RunFaction(game, blocFaction, now);
+        Assert.That(bigGuard.Need<ArmyDB>().Marching, Is.False, "nobody would stay at home");
+        var stays = GroundArmies.Raise(blocColony, "Home Guard", new Dictionary<string, int> { ["rifle-section"] = 10 }, ArmyPosture.Defend);
+        NpcGroundCombatAi.RunFaction(game, blocFaction, now);
+        Assert.That(stays.Need<ArmyDB>().Marching, Is.False);
         Assert.That(bigGuard.Need<ArmyDB>().Marching, Is.True, "clearly stronger garrison (>= 1.25x) should sally out to intercept");
         Assert.That(bigGuard.Need<ArmyDB>().Posture, Is.EqualTo(ArmyPosture.Attack));
     }
@@ -261,6 +269,9 @@ public class NpcGroundCombatAiTests
 
     static Entity Strike(Entity colony, int supplyColumns = 9, int fuelColumns = 5)
         => GroundArmies.Raise(colony, "Bloc Strike", new Dictionary<string, int> { ["rifle-section"] = 10, ["supply-column"] = supplyColumns, ["fuel-column"] = fuelColumns }, ArmyPosture.Defend);
+
+    static List<Entity> ArmiesOf(Entity bloc, Entity colony) => colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && a.FactionOwnerID == bloc.Id).ToList();
+    static int Riflemen(Entity army) => 10 * army.Need<ArmyDB>().Groups.Count(g => g.GroupDesignId == "rifle-section");
 
     static void Check(Game game, Entity bloc) => NpcGroundCombatAi.RunFaction(game, bloc, game.TimePulse.GameGlobalDateTime);
 
@@ -355,6 +366,79 @@ public class NpcGroundCombatAiTests
         }
         Assert.That(went, Is.True);
         Assert.That(hungry, Is.Zero, "and nobody goes hungry on the way");
+    }
+
+    [Test]
+    public void WithAnEnemyArmyOnTheBody_AHomeGuardIsRaisedFirst_WhoeverIsAway_AndItStays()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        GroundArmies.Raise(earth, "Scouts", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Defend);
+        // Its home is the colony, and it is far from there.
+        var away = GroundArmies.Raise(colony, "Away", new Dictionary<string, int> { ["rifle-section"] = 20 }, ArmyPosture.Defend);
+        away.Need<ArmyDB>().StandAt(new RoutePoint(41.5, -99), game.TimePulse.GameGlobalDateTime);
+        Check(game, bloc);
+        var guard = ArmiesOf(bloc, colony).Single(a => a != away);
+        Assert.That((Riflemen(guard), guard.Need<ArmyDB>().ReadyAt != null), Is.EqualTo((100, true)));
+        // The scouts are near enough to be a threat, so the garrisons grow to all that the base houses, and no further.
+        GroundTraining.AddTrained(colony, 200);
+        for (int i = 0; i < 3; i++)
+            Check(game, bloc);
+        Assert.That(ArmiesOf(bloc, colony).Where(a => a != away).Sum(Riflemen), Is.EqualTo(200), "who musters counts");
+
+        foreach (var more in ArmiesOf(bloc, colony).Where(a => a != away && a != guard))
+            GroundArmies.Disband(more);
+        GroundTraining.TakeTrained(colony, GroundTraining.TrainedSoldiers(colony));
+        guard.Need<ArmyDB>().ReadyAt = null;
+        var strike = Strike(colony);
+        Check(game, bloc);
+        Assert.That((GoesTo(strike, earth), guard.Need<ArmyDB>().Marching), Is.EqualTo((true, false)));
+
+        // Half of the guard is gone, so the next army has to stay.
+        var db = guard.Need<ArmyDB>();
+        db.Groups = db.Groups.Take(5).ToList();
+        var second = Strike(colony);
+        Check(game, bloc);
+        Assert.That((second.Need<ArmyDB>().Marching, guard.Need<ArmyDB>().Marching), Is.EqualTo((false, false)));
+    }
+
+    [Test]
+    public void Outmatched_ItCallsItsArmiesHome_RaisesAllItsSoldiers_AndDoesNotWaver()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        var info = bloc.Need<FactionInfoDB>();
+        int body = colony.Need<ColonyInfoDB>().PlanetEntity.Id;
+        // Nobody is trained but those of the test.
+        GroundTraining.SetTargetPool(colony, 0);
+        GroundTraining.TakeTrained(colony, GroundTraining.TrainedSoldiers(colony));
+        var strike = Strike(colony);
+        Check(game, bloc);
+        Assert.That(GoesTo(strike, earth), Is.True, "nobody is there to stop it");
+        Days(game, 1);
+        GroundTraining.AddTrained(colony, 200);
+
+        // 350 against 100 and the 200 in the barracks.
+        var enemy = GroundArmies.Raise(earth, "Enemy", new Dictionary<string, int> { ["rifle-section"] = 35 }, ArmyPosture.Defend).Need<ArmyDB>();
+        Check(game, bloc);
+        Assert.That((GoesTo(strike, colony), strike.Need<ArmyDB>().Posture), Is.EqualTo((true, ArmyPosture.Withdraw)));
+        Assert.That(ArmiesOf(bloc, colony).Where(a => a != strike).Sum(Riflemen), Is.EqualTo(200), "everybody whom it has trained");
+
+        // A little weaker than the bloc is not enough, however long, and much weaker only after some days.
+        enemy.Groups = enemy.Groups.Take(27).ToList();
+        for (int day = 0; day < 8; day++)
+        {
+            Days(game, 1);
+            Check(game, bloc);
+            Assert.That(info.OutmatchedUntil.ContainsKey(body), Is.True, $"day {day}");
+        }
+        Assert.That(ArmiesOf(bloc, colony).Any(a => GoesTo(a, earth)), Is.False);
+        enemy.Groups = enemy.Groups.Take(5).ToList();
+        var until = info.OutmatchedUntil[body];
+        for (int day = 0; day < 8; day++)
+        {
+            Days(game, 1);
+            Check(game, bloc);
+            Assert.That(info.OutmatchedUntil.ContainsKey(body), Is.EqualTo(game.TimePulse.GameGlobalDateTime < until), $"day {day}");
+        }
     }
 
     [Test]

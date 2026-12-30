@@ -18,6 +18,22 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Computer factions keep a home guard, and trained soldiers defend their base (built, not played)
+
+2026-12-30, branch `feat/base-defence`. A rival marched all its armies off and lost its base to an army that met 30 militia, with 200 trained soldiers in the barracks. How it works now: [computer factions](design/ground-combat-battle.md#computer-factions-on-land) and [who defends a colony](design/ground-combat-interiors.md#assaults-on-colonies). Checked by `NpcGroundCombatAiTests`, `HostileNeighbourStartTests` and `ArmyTests.Assaults.cs`. Defaults chosen:
+
+1. The home guard is half of what the base houses, so 100 for one base, and more with more bases. It counts from when a hostile army is ready, not while that musters.
+2. It holds for sallies and for help to another colony too. A colony without a training base has no guard; there one army stays, as before.
+3. Crews of supply and fuel trucks do not count as guards.
+4. Outmatched begins below the strength of the hostile armies, and ends after 5 days at 1.25 times that. A trained soldier counts as one of a rifle section. Flotillas count on neither side.
+5. Outmatched, an army in a battle away from home withdraws from it. One in an assault or on its way over the sea finishes that first.
+6. A guard is raised 30 at the least, on foot. Against an army stronger than all whom the base houses the computer raises no attack, but a second garrison.
+7. Trained soldiers fight inside in rifle sections, the last one with who is left. Half of their wounded come back to the pool, as in an army.
+8. An army that musters fights inside, and goes on mustering when the base holds. When it is lost the army leaves for the nearest colony of its own that land leads to, or is taken prisoner.
+9. When a base is lost, its surviving trained soldiers are prisoners. Trainees and soldiers who did not fight are civilians there. This also holds when a colony rises against its occupier.
+
+Known limits: the computer does not count an enemy's barracks or militia, so its first attack on a Hostile Neighbour player who does nothing comes as before (in the base on day 50) and is beaten by the 200 in the barracks. A guard that is lost after the building work has used up the iron is not replaced. A base that was captured before this keeps the old owner's soldiers in its pool, and they now fight for the new one.
+
 ### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army (fixed)
 
 2026-12-30, job flat-map-click. The map was fine: the test clicked at a fixed x = 568, and the badge had moved to x = 658 when the Navigator stopped taking 256 px at the right edge while hidden (a66c371a0), which made the panel and its map wider. The test now clicks the middle of the second army's goal badge as drawn.
@@ -189,7 +205,7 @@ What is left: with the camera moving, the colony's triangles (about 3 ms) and th
 4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
 5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
 6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
-7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack. Since `feat/base-defence` the 200 trained soldiers of the player fight inside, and it fails.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
@@ -198,7 +214,7 @@ Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that c
 1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
 2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
 3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
-4. The AI needed no change. With a guard at your base it puts its first 200 in a garrison on day 15, trains 200 more and raises them as a second garrison on day 51, as it has no iron for trucks by then, and trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
+4. The AI needed no change. With a guard at your base it raises a home guard of 100 first and then a second garrison (since the home guard of 2026-12-30; before, one garrison of 200, and a second one on day 51), and trains more. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
 
 Seen, not changed: the rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 

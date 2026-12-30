@@ -16,7 +16,7 @@ namespace Pulsar4X.GroundCombat;
 /// <summary>
 /// Assaults on colonies. An army with orders to attack that stands at a hostile colony, with no hostile army left in its way, goes in: its
 /// people, while its vehicles wait outside, fight from room to room (<see cref="InteriorClash"/>) through the colony's facilities as they are laid out, against the armies
-/// there and a militia of its people. Whoever holds them in the end has the colony (<see cref="ColonyCapture"/>). An instance
+/// there, those that muster there, the trained soldiers in its barracks and a militia of its people. Whoever holds them in the end has the colony (<see cref="ColonyCapture"/>). An instance
 /// processor fights a few beats at a time, at the times that the clock would have them fought.
 /// </summary>
 public static class ColonyAssaults
@@ -140,7 +140,7 @@ public static class ColonyAssaults
 
     /// <summary>
     /// The army goes in, with every other one of its faction there that has orders to attack. In the building are the armies of the colony's
-    /// faction that are there, those just beaten outside among them, and the militia; those hold the objectives first.
+    /// faction that are there, those just beaten outside and those still mustering among them, the trained soldiers who are in no army, and the militia; those hold the objectives first.
     /// </summary>
     internal static void Begin(Entity colony, Entity army, DateTime at)
     {
@@ -180,9 +180,9 @@ public static class ColonyAssaults
                 });
             }
         }
-        void ArmiesGoIn(int side, Func<Entity, ArmyDB, bool> which)
+        void ArmiesGoIn(int side, IEnumerable<(Entity Entity, ArmyDB Army)> armies)
         {
-            foreach (var (entity, its) in GroundArmies.FreeArmies(body).Where(a => which(a.Entity, a.Army) && IsAt(a.Entity, site, at)).ToList())
+            foreach (var (entity, its) in armies.Where(a => IsAt(a.Entity, site, at)).ToList())
             {
                 SeaTransports.GivesUp(entity, at);
                 GroundFuel.Settle(its, at, body);
@@ -192,7 +192,10 @@ public static class ColonyAssaults
                     continue;
                 GoesIn(side, entity.Id, entity.Need<NameDB>().DefaultName, fit);
                 stayedOutside.AddRange(StayOutside(parties.Count, its.Groups, fit, runner));
-                (its.AssaultId, its.NextEvent, its.ReinforcesId) = (colony.Id, null, -1);
+                (its.AssaultId, its.NextEvent) = (colony.Id, null);
+                // Those who muster to reinforce an army still do when the colony has been held.
+                if (its.ReadyAt == null)
+                    its.ReinforcesId = -1;
                 // Whoever was still on the road to it is in it now.
                 its.StandAt(site, at);
             }
@@ -201,8 +204,11 @@ public static class ColonyAssaults
         foreach (var (entity, _) in GroundArmies.FreeArmies(body).Where(a => (a.Entity.FactionOwnerID == defender || a.Entity.FactionOwnerID == attacker && !a.Army.Marching) && IsAt(a.Entity, site, at)).ToList())
             if (SeaTransports.CargoOf(entity) is { } cargo)
                 SeaTransports.Land(cargo, entity, site, at);
-        ArmiesGoIn(0, (entity, its) => entity.FactionOwnerID == attacker && its.Posture == ArmyPosture.Attack && !its.Marching);
-        ArmiesGoIn(1, (entity, _) => entity.FactionOwnerID == defender);
+        ArmiesGoIn(0, GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == attacker && a.Army.Posture == ArmyPosture.Attack && !a.Army.Marching));
+        ArmiesGoIn(1, GroundArmies.FreeArmies(body).Concat(Mustering(body)).Where(a => a.Entity.FactionOwnerID == defender));
+        int room = game.GroundCombat.Rules.Clash!.MostGroupsPerSide - groups.Count(g => g.Side == 1);
+        if (GroundTraining.TrainedSoldiers(colony) is > 0 and var trained && room > 0 && game.StartingGameData.GroundGroups.TryGetValue(rules.MilitiaGroup, out var section))
+            GoesIn(1, AssaultParty.Barracks, "Barracks", ShipBoarding.Militia(trained, section, room, runner));
         // Nobody takes up arms for those who have only just taken the place.
         double people = Workforce.PopulationOf(colony);
         if (people > 0 && !colony.HasDataBlob<ColonyOccupationDB>() && game.StartingGameData.GroundGroups.TryGetValue(rules.MilitiaGroup, out var militia))
@@ -218,6 +224,18 @@ public static class ColonyAssaults
             + $"{colony.Need<NameDB>().DefaultName}. {Living(groups.Where(g => g.Side == 1).Select(g => g.State))} people of {FactionName(defender)} defend it.", attacker, defender);
         Schedule(colony, db, at);
     }
+
+    static IEnumerable<(Entity Entity, ArmyDB Army)> Mustering(Entity body)
+        => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && GroundArmies.BodyOf(e) == body).OrderBy(e => e.Id).Select(e => (e, e.Need<ArmyDB>()))
+            .Where(a => a.Item2.ReadyAt != null && a.Item2.AssaultId < 0);
+
+    /// <summary>The people who went into a fight from the barracks.</summary>
+    static int WentFromBarracks(InteriorFightDB db)
+        => db.Parties.Where(p => p.ArmyId == AssaultParty.Barracks).Sum(p => db.Frames[0].Groups.Where(g => g.State.Id / 1000 == p.Number).Sum(g => g.State.Members.Sum(m => m.Count)));
+
+    /// <summary>How many of a colony's trained soldiers are now fighting inside it. They are still in its pool until that is over.</summary>
+    internal static int BarracksInFight(Entity? colony)
+        => colony != null && colony.IsValid && colony.TryGetDataBlob<InteriorFightDB>(out var db) && !db.Over ? WentFromBarracks(db) : 0;
 
     /// <summary>The rooms in the order that defenders are posted in: the objectives, then the others, the furthest from the outside first.</summary>
     internal static List<int> Posts(InteriorMap map)
@@ -274,7 +292,8 @@ public static class ColonyAssaults
 
     /// <summary>
     /// It is decided. Everybody goes back to their army; those of the beaten side who gave themselves up stay prisoners. A beaten garrison goes
-    /// to the nearest colony of its faction that land leads to, or lays down its arms.
+    /// to the nearest colony of its faction that land leads to, or lays down its arms. The soldiers of the barracks are back in the pool, as many as would be back in an
+    /// army, or prisoners when the colony is lost.
     /// </summary>
     static void End(Entity colony, InteriorFightDB db, InteriorFight fight, DateTime at)
     {
@@ -290,8 +309,17 @@ public static class ColonyAssaults
         int prisoners = Living(fight.Groups.Where(g => g.Side == beaten && g.Surrendered).Select(g => g.State));
 
         ColonyRuins.Leave(colony, db.StructureId, fight.Map, at);
-        foreach (var party in db.Parties.Where(p => p.ArmyId < 0))
+        foreach (var party in db.Parties.Where(p => p.ArmyId == -1))
             NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), fight.Groups.Where(g => g.State.Id / 1000 == party.Number).SelectMany(g => g.State.Members).Where(m => GroundConditions.IsLost(m.Condition)).Sum(m => m.Count));
+        foreach (var party in db.Parties.Where(p => p.ArmyId == AssaultParty.Barracks))
+        {
+            var soldiers = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToList();
+            var wounded = new Dictionary<string, int>();
+            int back = captured ? 0 : Living(GroundBattle.TakeHome(soldiers.Select(g => CarryOff(g.State, wounded)).ToList(), wounded, runner));
+            if (captured)
+                prisoners += Living(soldiers.Where(g => !g.Surrendered).Select(g => g.State));
+            GroundTraining.TakeTrained(colony, WentFromBarracks(db) - back);
+        }
         if (captured)
             ColonyCapture.Take(colony, db.Factions[0], at);
 
@@ -327,6 +355,9 @@ public static class ColonyAssaults
                 entity.Destroy();
                 continue;
             }
+            // Who still mustered goes as he is.
+            if (captured && party.Side == 1)
+                (army.ReadyAt, army.GoesOnTo, army.ReinforcesId) = (null, null, -1);
             if (party.Side == beaten)
                 army.NoContactBefore = at.AddHours(GroundArmies.RulesOf(game).HoursToBreakAway);
             if (party.Side == 0)
@@ -349,7 +380,7 @@ public static class ColonyAssaults
         string Name(int side) => game.Factions.TryGetValue(db.Factions[side], out var faction) ? faction.Need<NameDB>().DefaultName : "nobody";
         Tell(colony, at, (captured ? $"{Name(0)} has taken {colony.Need<NameDB>().DefaultName} from {Name(1)}." : $"{Name(1)} has held {colony.Need<NameDB>().DefaultName} against {Name(0)}.")
             + $" {Name(0)} lost {Lost(0)} people and {Name(1)} {Lost(1)}" + (prisoners > 0 ? $"; {prisoners} were taken prisoner." : "."), db.Factions[0], db.Factions[1]);
-        foreach (var (army, _) in GroundArmies.FreeArmies(body).ToList())
+        foreach (var (army, _) in GroundArmies.FreeArmies(body).Concat(Mustering(body)).ToList())
             GroundArmies.Plan(army, at);
     }
 

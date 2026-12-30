@@ -202,8 +202,8 @@ What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `Ser
 **Computer factions** (`NpcGroundCombatAi`, tests in `NpcGroundCombatAiTests`) invade over the sea too. In the check of each day at war:
 
 - They look only when no hostile army threatens a colony of theirs on the body, and only at hostile colonies that no land leads to from where the army is: the three nearest that the army is strong enough for (1.25 times the hostile armies there).
-- The army is one that has nothing else to do, the strongest first. With hostile armies on the body one stays for each colony, as long as there is one to go. One crossing a body at a time.
-- For an army without a flotilla that has room for it they raise one, before the garrisons take the trained soldiers: of two landing ship squads, or as many as the army needs, up to four. The colony pays in people, goods and muster time, and has a month of the crew's wages to spare.
+- The army is one that has nothing else to do, the strongest first. With hostile armies on the body each colony keeps its home guard, and where it has none, for want of a training base, one army stays as long as there is one to go. None sets out while outmatched. One crossing a body at a time.
+- For an army without a flotilla that has room for it they raise one, after the home guard and before other garrisons take the trained soldiers: of two landing ship squads, or as many as the army needs, up to four. The colony pays in people, goods and muster time, and has a month of the crew's wages to spare.
 - At most two flotillas a body, also counting those that muster, sail or fight. None while one musters, while one with room is only busy, or when no way over the sea leads from the colony's shore to a target. With two that are too small a free one is disbanded to make place.
 - Flotillas do not defend or attack colonies. A beaten one goes into service again when it is home, and an army left aboard without a goal is brought home, or put ashore where it is.
 
@@ -229,7 +229,7 @@ What an army has to do with a crossing is saved with it (`ArmyDB.Crossing`, `Ser
   The Early Tech player researches Armour Steel, or buys it there.
 - **An old save** gets these prices when it is loaded (`ArmyRaising.AfterLoad`), and whoever knows armour steel can make it from then on. Its armies stay as they are, and no stock is added.
 - **People**, who leave the population. One army takes at most a tenth of them, and only those without work.
-- **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it neither marches nor fights. A march
+- **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it does not march, and fights only inside its base when that is stormed. A march
   ordered meanwhile begins when it is ready (`ArmyDB.ReadyAt`).
 
 Nothing is charged when the data have no `Raising`, for the Space Master's faction, or while `GameSettings.FreeArmies` is on. That is the
@@ -240,6 +240,12 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 `NpcGroundCombatAi` looks once a day in a war, and `NpcMarchPlans` sees to food and fuel. Tests in `NpcGroundCombatAiTests`.
 
 - **Strength** is people and tonnage by the morale of each group. The computer leaves its own trucks out. Hostile armies in a battle still guard their colony.
+- **The home guard.** Once a hostile army is ready on the body, each colony with a Ground Training Base keeps half of what that houses at home (100 of 200, `HomeGuardShare`). The guard is raised on foot before
+  flotillas, trucks and attacks, and no army leaves, also not for a sally or to help another colony, when fewer would stay. The attack before anybody has an army there takes all it needs.
+- **Who counts as at home**: people in groups that are not broken, of armies that stand or muster within 10 km of the colony or are on their last stretch to it. Crews of supply and fuel columns and flotillas do not, and an army counts nowhere while it is away.
+- **Outmatched** (`IsOutmatched`): all its armies on the body and the trained soldiers of its colonies are together weaker than the hostile armies there. Then it attacks nobody and makes no sallies, armies in the field and in battles away from home go home on *Withdraw*,
+  those at home dig in, and it raises whom it has trained until the garrisons are as many as the base houses (200). It stays so until it has been 1.25 times as strong for 5 days (`OutmatchedUntil`, saved).
+- **A new army for an attack** waits until the pool is full again after the guard was taken from it. Against hostile armies that are stronger than a full pool it raises a second garrison instead.
 - **Worn armies** (mean morale below 60, or rations eaten) go home, and stay until they have 90 % of the morale that their losses allow and nobody is hungry. They defend the colony that they are at. Armies with nothing to do in the field go home as well.
 - **No army sets out without the food and fuel for its trip**: the way there, 3 days before the enemy colony, the way back, and 15 % on top. The way back does not count when the enemy colony has the stock to feed it for 30 days and to fill its tanks. For a
   sally, or help to a colony of its own, the way there is enough. Of the enemy colonies that it is strong enough for it takes the nearest that it can get to like this.

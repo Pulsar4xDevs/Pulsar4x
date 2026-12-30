@@ -124,7 +124,7 @@ public static class ArmyRaising
         var missing = new List<string>();
         if (cost.People > 0)
         {
-            int trained = GroundTraining.TrainedSoldiers(colony);
+            int trained = GroundTraining.ReadySoldiers(colony);
             if (cost.People > trained)
             {
                 if (!GroundTraining.HasBase(colony))

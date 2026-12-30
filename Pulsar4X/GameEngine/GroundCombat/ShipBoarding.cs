@@ -255,8 +255,8 @@ public static class ShipBoarding
         Schedule(ship, db, at);
     }
 
-    /// <summary>So many people of a crew in groups like this one. The last takes who is left.</summary>
-    static IEnumerable<GroupState> Militia(int people, GroundGroupBlueprint like, int mostGroups, ClashRunner runner)
+    /// <summary>So many people of a crew or barracks in groups like this one. The last takes who is left.</summary>
+    internal static IEnumerable<GroupState> Militia(int people, GroundGroupBlueprint like, int mostGroups, ClashRunner runner)
     {
         for (int i = 1; i <= mostGroups && people > 0; i++)
         {

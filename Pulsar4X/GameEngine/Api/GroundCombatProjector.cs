@@ -63,7 +63,7 @@ internal sealed partial class GroundCombatProjector
                 .Select(s => !s.Yours || raising == null || !system.TryGetEntityById(s.ColonyId, out var colony) ? s : s with
                 {
                     PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising),
-                    TrainedSoldiers = GroundTraining.TrainedSoldiers(colony),
+                    TrainedSoldiers = GroundTraining.ReadySoldiers(colony),
                     InTraining = GroundTraining.InTraining(colony),
                     HousingCapacity = GroundTraining.HousingCapacity(colony),
                     HasTrainingBase = GroundTraining.HasBase(colony),

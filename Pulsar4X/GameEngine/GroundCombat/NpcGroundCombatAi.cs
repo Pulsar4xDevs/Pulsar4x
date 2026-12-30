@@ -27,6 +27,8 @@ namespace Pulsar4X.GroundCombat;
 /// - Forms and sends offensive armies against land-reachable enemy colonies on the same body when at war.
 /// - Such an army is raised with troop carriers for all its riflemen when the colony can pay for them, and with the supply and fuel trucks that the trip takes: on foot it makes 35 km a day.
 /// - No army sets out without the food and fuel for its way (<see cref="NpcMarchPlans"/>). One that stands at home without the trucks for it gets them there when the colony can pay.
+/// - Once a hostile army is on the body, each colony with a Ground Training Base keeps a home guard of half the soldiers that it houses. The guard is raised before anything else, and no army leaves when fewer would stay.
+/// - Outmatched by the hostile armies on the body it attacks nobody, calls its armies home and raises whom it has trained as garrisons, until it has been clearly stronger for some days.
 /// - Beaten and hungry armies go home, and are not sent anywhere until they have recovered. They still defend the colony that they are at.
 /// - Sends an army over the sea to an enemy colony that no land leads to, one at a time, and raises the transport flotilla for it when there is none with room.
 /// </summary>
@@ -41,6 +43,12 @@ public static class NpcGroundCombatAi
     public const int MaxPeacetimeGarrisonSoldiers = 120;
     public const int MinGarrisonSoldiers = 30;
     public const double SameGoalToleranceKm = 25.0;
+
+    /// <summary>A colony's home guard is this share of the soldiers that its Ground Training Bases house. Outmatched it has garrisons of as many as they house.</summary>
+    public const double HomeGuardShare = 0.5;
+    /// <summary>It is outmatched as soon as it is weaker than the hostile armies, and until it has been this much stronger than them for <see cref="OutmatchedFor"/>.</summary>
+    public const double NoLongerOutmatchedRatio = 1.25;
+    public static readonly TimeSpan OutmatchedFor = TimeSpan.FromDays(5);
 
     /// <summary>So many armies of a faction are on their way over the seas of one body at once.</summary>
     public const int MaxSeaCrossingsPerBody = 1;
@@ -87,6 +95,32 @@ public static class NpcGroundCombatAi
 
     /// <summary>The strength of an army of its own as the AI counts on it: without its supply and fuel columns, which make it no stronger.</summary>
     static double OwnStrength(ArmyDB army, ModDataStore data) => EstimateStrength(army.Groups.Where(g => g.GroupDesignId is not (SupplyGroup or FuelGroup)), data);
+
+    /// <summary>Those of an army who can guard a colony: people in groups that are not broken, without those of the supply and fuel columns.</summary>
+    static int Fighters(Entity entity, ArmyDB army, ModDataStore data)
+        => GroundArmyUpkeep.SoldiersIn(GroundArmyUpkeep.ActiveGroupsOf(entity, army).Where(g => g.Mood != GroupMood.Broken && g.GroupDesignId is not (SupplyGroup or FuelGroup)), data);
+
+    /// <summary>
+    /// Whether a faction is weaker on a body, with all its armies there, whatever they do, and the trained soldiers of its colonies, than the hostile armies. It stays outmatched until it has been
+    /// clearly stronger for some days: strength goes up and down with every clash.
+    /// </summary>
+    static bool IsOutmatched(Game game, Entity faction, FactionInfoDB info, Entity body, List<Entity> myColonies, double enemy, DateTime now)
+    {
+        var data = game.StartingGameData;
+        double own = ArmiesOf(faction, body).Where(a => !SeaTransports.IsFlotilla(a.Army.Groups, data))
+            .Sum(a => EstimateStrength(GroundArmyUpkeep.ActiveGroupsOf(a.Entity, a.Army).Where(g => g.GroupDesignId is not (SupplyGroup or FuelGroup)), data));
+        if (data.GroundGroups.ContainsKey("rifle-section"))
+        {
+            var section = GroundArmies.Fresh(game, new Dictionary<string, int> { ["rifle-section"] = 1 });
+            own += myColonies.Sum(GroundTraining.TrainedSoldiers) * EstimateStrength(section, data) / GroundArmyUpkeep.SoldiersIn(section, data);
+        }
+        bool was = info.OutmatchedUntil.TryGetValue(body.Id, out var until) && now < until;
+        if (own < enemy * (was ? NoLongerOutmatchedRatio : 1) - 1e-6)
+            info.OutmatchedUntil[body.Id] = now + OutmatchedFor;
+        else if (!was)
+            info.OutmatchedUntil.Remove(body.Id);
+        return info.OutmatchedUntil.ContainsKey(body.Id);
+    }
 
     /// <summary>
     /// What an army of the AI does on a day of a battle without an objective. One that was caught decides whether to run or to turn and fight. The others attack when they are clearly stronger, go
@@ -280,6 +314,15 @@ public static class NpcGroundCombatAi
                 .Sum(g => g.Strength);
         }
 
+        // The home guard is there once a hostile army is on the body. The attack before that takes everybody.
+        int HomeGuardOf(Entity colony) => guards.Count > 0 ? (int)(GroundTraining.HousingCapacity(colony) * HomeGuardShare) : 0;
+        // The colony of its own that an army is at: it stands or musters there, or is on its way in.
+        Entity? HomeOf(ArmyDB army) => Crosses(army) ? null : myColonies.FirstOrDefault(c => GroundArmies.SiteOf(c)!.Value is var site
+            && LandRoutes.DistanceKm(army.PlaceAt(now, rules, radiusM), site, radiusM) <= rules.ContactKm * 2 && LandRoutes.DistanceKm(army.Route[^1], site, radiusM) <= rules.ContactKm * 2);
+        int DefendersAt(Entity colony) => ArmiesOf(faction, body).Where(a => HomeOf(a.Army) == colony && !SeaTransports.IsFlotilla(a.Army.Groups, data)).Sum(a => Fighters(a.Entity, a.Army, data));
+        bool MayLeave((Entity Entity, ArmyDB Army) a)
+            => HomeOf(a.Army) is not { } home || HomeGuardOf(home) is var guard && (guard == 0 || DefendersAt(home) - Fighters(a.Entity, a.Army, data) >= guard);
+
         // One grid for all ways of this check, and each way is looked for once.
         var grid = new RouteGrid(BodySurfaces.SurfaceFor(body), game.GroundCombat.Rules);
         var ways = new Dictionary<(RoutePoint, RoutePoint), List<RoutePoint>?>();
@@ -291,17 +334,34 @@ public static class NpcGroundCombatAi
 
         bool anyColonyThreatened = myColonies.Any(c => hostileFree.Any(h => IsTargetingOrNear(h.Army, GroundArmies.SiteOf(c)!.Value, rules, radiusM, now)));
 
-        // 0. A flotilla for the army that would cross the sea, before the garrisons take all trained soldiers.
-        if (hostileColonies.Count > 0 && !anyColonyThreatened)
-            RaiseFlotillaIfNeeded(game, faction, body, myColonies, SpareForSea(myFree.Where(a => Recovered(a.Army, rules)).ToList(), guards.Count > 0, myColonies.Count, data), hostileColonies, GuardsOf, rules, now);
+        bool outmatched = atWar && IsOutmatched(game, faction, info, body, myColonies, guards.Where(g => !SeaTransports.IsFlotilla(g.Army.Groups, data)).Sum(g => g.Strength), now);
+
+        // 0. The home guard, or outmatched everybody, before anything else takes the trained soldiers. They go on foot, as they are to stay.
+        var lacksGuard = new HashSet<int>();
+        static int InSections(int soldiers) => Math.Max(MinGarrisonSoldiers, (soldiers + 9) / 10 * 10);
+        if (atWar)
+            foreach (var colony in myColonies.Where(GroundTraining.HasBase))
+            {
+                int lacks = (outmatched ? GroundTraining.HousingCapacity(colony) : HomeGuardOf(colony)) - DefendersAt(colony);
+                if (lacks <= 0)
+                    continue;
+                TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, guard: InSections(lacks));
+                lacksGuard.Add(colony.Id);
+            }
+        int unguarded = myColonies.Count(c => HomeGuardOf(c) == 0);
+
+        // A flotilla for the army that would cross the sea, before the other garrisons take all trained soldiers.
+        if (hostileColonies.Count > 0 && !anyColonyThreatened && !outmatched)
+            RaiseFlotillaIfNeeded(game, faction, body, myColonies.Where(c => !lacksGuard.Contains(c.Id)).ToList(),
+                SpareForSea(myFree.Where(a => Recovered(a.Army, rules) && MayLeave(a)).ToList(), guards.Count > 0, unguarded, data), hostileColonies, GuardsOf, rules, now);
 
         // 1. Raising pass: peacetime budget-gated garrisons or wartime reinforcements/offence.
         foreach (var colony in myColonies)
         {
-            if (!GroundTraining.HasBase(colony))
+            if (!GroundTraining.HasBase(colony) || outmatched || lacksGuard.Contains(colony.Id))
                 continue;
             var site = GroundArmies.SiteOf(colony)!.Value;
-            int localSoldiers = CountFactionSoldiersForColony(manager, faction.Id, colony.Id, data);
+            int localSoldiers = DefendersAt(colony);
             bool colonyUnderThreat = hostileFree.Any(h => IsTargetingOrNear(h.Army, site, rules, radiusM, now));
 
             if (!atWar)
@@ -319,17 +379,25 @@ public static class NpcGroundCombatAi
                     ? nearest.FirstOrDefault(c => WayTo(site, GroundArmies.SiteOf(c)!.Value) != null) ?? nearest[0] : null;
                 var way = target == null ? null : WayTo(site, GroundArmies.SiteOf(target)!.Value);
                 // With no hostile army on the body nobody has to stay: the first army goes to attack, and is raised with the trucks for it.
-                if (localSoldiers == 0 && guards.Count == 0 && way != null && TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, offensive: true, target, way))
+                bool hasArmy = ArmiesOf(faction, body).Any(a => a.Army.HomeColonyId == colony.Id && !SeaTransports.IsFlotilla(a.Army.Groups, data));
+                if (!hasArmy && guards.Count == 0 && way != null && TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, offensive: true, target, way))
                     continue;
-                if (localSoldiers < Math.Min(cap, 100) || (colonyUnderThreat && localSoldiers < cap))
+                if (localSoldiers < cap * HomeGuardShare || (colonyUnderThreat && localSoldiers < cap))
                 {
-                    TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true);
+                    // With its army away and no enemy near, it waits until there are enough for one garrison.
+                    if (!hasArmy || colonyUnderThreat || GroundTraining.ReadySoldiers(colony) >= cap * HomeGuardShare - localSoldiers)
+                        TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, guard: InSections(cap - localSoldiers));
                 }
-                else if (!colonyUnderThreat && hostileColonies.Count > 0 && myFree.Count < myColonies.Count + 1)
+                else if (!colonyUnderThreat && hostileColonies.Count > 0 && myFree.Count(MayLeave) < unguarded + 1)
                 {
                     // The trucks that an army at home lacks for an attack, or else a dedicated offensive force, if we have spare trained soldiers & budget.
-                    if (way != null && GetsTrucks(game, faction, info, colony, myFree, target!, GuardsOf(target!), way, now)
-                        || TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, offensive: true, target, way ?? SeaMarch(site, GroundArmies.SiteOf(target!)!.Value, radiusM), overSea: way == null))
+                    if (way != null && GetsTrucks(game, faction, info, colony, myFree.Where(MayLeave).ToList(), target!, GuardsOf(target!), way, now))
+                        continue;
+                    // Not against more than all whom it can train at once. The home guard has just been taken from those, so it waits for the next course.
+                    bool canWin = cap >= GuardsOf(target!) * 1.1;
+                    if (canWin && GroundTraining.ReadySoldiers(colony) < cap && Workforce.Civilians(colony) > 0)
+                        continue;
+                    if (canWin && TryRaiseBudgetGarrison(game, faction, info, colony, rules, wartime: true, offensive: true, target, way ?? SeaMarch(site, GroundArmies.SiteOf(target!)!.Value, radiusM), overSea: way == null))
                         continue;
                     // Without the goods for trucks it raises whom it has trained as a second garrison, which can get trucks later.
                     if (GroundTraining.InTraining(colony) == 0)
@@ -340,7 +408,7 @@ public static class NpcGroundCombatAi
 
         // Refresh our free armies list after any raises (note: newly raised armies with muster > 0 won't be free yet).
         myFree = MyFree();
-        if (myFree.Count == 0 || !atWar)
+        if (!atWar || myFree.Count == 0 && !outmatched)
             return atWar;
 
         var committed = new HashSet<int>();
@@ -348,6 +416,24 @@ public static class NpcGroundCombatAi
         foreach (var mine in myFree)
             if (mine.Army.Marching && GroundArmies.Meetings(mine.Entity, now).Any(m => m.What.HasDataBlob<GroundBattleDB>()))
                 committed.Add(mine.Entity.Id);
+
+        // Outmatched, everybody comes home, also from a battle, and those at home dig in. One in an assault or on its way over the sea finishes that first.
+        if (outmatched)
+            foreach (var (entity, army) in ArmiesOf(faction, body).Where(a => !Crosses(a.Army) && a.Army is { AssaultId: < 0, ReadyAt: null } && !SeaTransports.IsFlotilla(a.Army.Groups, data)).ToList())
+            {
+                if (HomeOf(army) != null)
+                {
+                    if (army is { Marching: false, BattleId: < 0, ReinforcesId: < 0 } && army.Posture != ArmyPosture.Defend)
+                        GroundArmies.SetPosture(entity, ArmyPosture.Defend);
+                }
+                else if (army.BattleId >= 0)
+                {
+                    if (army.Posture != ArmyPosture.Withdraw)
+                        GroundArmies.SetPosture(entity, ArmyPosture.Withdraw);
+                }
+                else if (army.Marching && myColonies.Any(c => LandRoutes.DistanceKm(army.Route[^1], GroundArmies.SiteOf(c)!.Value, radiusM) <= SameGoalToleranceKm) || GoesHome(entity, army, ArmyPosture.Withdraw))
+                    committed.Add(entity.Id);
+            }
 
         // Whoever is beaten or hungry goes home and stays there until it has recovered. Meanwhile it only defends the colony that it is at.
         var stays = new HashSet<int>();
@@ -405,7 +491,18 @@ public static class NpcGroundCombatAi
 
             var threatPos = mainThreat.Pair.Army.PlaceAt(now, rules, radiusM);
             // Those who are fit to and do not go hungry on the way to it. The others hold the colony.
-            var able = defStr < mainThreat.Str * SallyStrengthRatio ? new() : defenders.Where(d => CanGo(d) && (IsAlreadyMarchingToward(d.Army, threatPos, rules, radiusM) || Lasts(d.Army, threatPos, null))).ToList();
+            var able = new List<(Entity Entity, ArmyDB Army)>();
+            int staying = DefendersAt(colony);
+            if (!outmatched && defStr >= mainThreat.Str * SallyStrengthRatio)
+                foreach (var d in defenders.Where(CanGo).OrderByDescending(d => OwnStrength(d.Army, data)))
+                {
+                    // Of those who are at home the home guard stays.
+                    int fewer = HomeOf(d.Army) == colony ? Fighters(d.Entity, d.Army, data) : 0;
+                    if (fewer > 0 && staying - fewer < HomeGuardOf(colony) || !IsAlreadyMarchingToward(d.Army, threatPos, rules, radiusM) && !Lasts(d.Army, threatPos, null))
+                        continue;
+                    able.Add(d);
+                    staying -= fewer;
+                }
             if (able.Count > 0 && able.Sum(d => OwnStrength(d.Army, data)) >= mainThreat.Str * SallyStrengthRatio && mainThreat.Str > 0)
             {
                 // Clearly stronger: sally out to intercept the incoming hostile army!
@@ -431,7 +528,7 @@ public static class NpcGroundCombatAi
         foreach (var tc in threatenedColonies.Where(t => t.DefenderStr < t.ThreatStr * SallyStrengthRatio))
         {
             var helper = myFree
-                .Where(CanGo)
+                .Where(a => CanGo(a) && MayLeave(a))
                 .OrderByDescending(a => OwnStrength(a.Army, data))
                 .FirstOrDefault(a => IsAlreadyMarchingToward(a.Army, tc.Site, rules, radiusM) || Lasts(a.Army, tc.Site, null));
             if (helper.Entity != null)
@@ -444,6 +541,10 @@ public static class NpcGroundCombatAi
             }
         }
 
+        // Outmatched it goes for nobody.
+        if (outmatched)
+            return atWar;
+
         // 4. Counter-attack to retake recently lost colonies on the same body if strong enough.
         foreach (var lost in lostColonies)
         {
@@ -451,7 +552,7 @@ public static class NpcGroundCombatAi
             double enemyAtLost = GuardsOf(lost);
 
             var striker = myFree
-                .Where(CanGo)
+                .Where(a => CanGo(a) && MayLeave(a))
                 .OrderByDescending(a => OwnStrength(a.Army, data))
                 .FirstOrDefault(a => OwnStrength(a.Army, data) >= Math.Max(30.0, enemyAtLost * SallyStrengthRatio) && (IsUnderWay(a.Army, lostSite, rules, radiusM, now) || Lasts(a.Army, lostSite, lost)));
 
@@ -465,14 +566,13 @@ public static class NpcGroundCombatAi
         // 5. Offensive attacks against land-reachable enemy colonies on the same body when at war.
         if (hostileColonies.Count > 0)
         {
-            // Keep at least one garrison at home if we have multiple armies, OR send a strong army if no colony is threatened.
             var spareAttackers = myFree
                 .Where(CanGo)
                 .OrderByDescending(a => OwnStrength(a.Army, data))
                 .ToList();
 
-            // Reserve one defender per unthreatened home colony if we have more than 1 army; if we only have 1 strong army and no hostile army threatens us, allow it to attack if strong enough.
-            int keepForHome = guards.Count > 0 ? Math.Min(myColonies.Count, Math.Max(0, spareAttackers.Count - 1)) : 0;
+            // For each colony that has no home guard, for want of a training base, one army stays if we have more than one.
+            int keepForHome = guards.Count > 0 ? Math.Min(unguarded, Math.Max(0, spareAttackers.Count - 1)) : 0;
             int canSend = Math.Max(0, spareAttackers.Count - keepForHome);
 
             foreach (var (attacker, army) in spareAttackers)
@@ -480,7 +580,7 @@ public static class NpcGroundCombatAi
                 if (canSend <= 0)
                     break;
                 double myStr = OwnStrength(army, data);
-                if (myStr < MinGarrisonSoldiers)
+                if (myStr < MinGarrisonSoldiers || !MayLeave((attacker, army)))
                     continue;
                 var fromPos = army.PlaceAt(now, rules, radiusM);
 
@@ -498,8 +598,10 @@ public static class NpcGroundCombatAi
 
         // 6. Over the sea, to an enemy colony that no land leads to, when nobody threatens us at home.
         if (hostileColonies.Count > 0 && !anyColonyThreatened)
-            foreach (var (attacker, army) in SpareForSea(myFree.Where(CanGo).ToList(), guards.Count > 0, myColonies.Count, data))
+            foreach (var (attacker, army) in SpareForSea(myFree.Where(CanGo).ToList(), guards.Count > 0, unguarded, data))
             {
+                if (!MayLeave((attacker, army)))
+                    continue;
                 if (CrossingsOf(faction, body) >= MaxSeaCrossingsPerBody)
                     break;
                 // Without a free flotilla that has room there is no need to look for a way.
@@ -553,7 +655,7 @@ public static class NpcGroundCombatAi
         }
     }
 
-    /// <summary>The armies that can leave for another shore, the strongest first: with hostile armies on the body one stays for each colony, as long as there is one to go.</summary>
+    /// <summary>The armies that can leave for another shore, the strongest first: with hostile armies on the body one stays for each colony that has no home guard, as long as there is one to go.</summary>
     static List<(Entity Entity, ArmyDB Army)> SpareForSea(List<(Entity Entity, ArmyDB Army)> idle, bool hostileArmies, int colonies, ModDataStore data)
         => idle.OrderByDescending(a => OwnStrength(a.Army, data)).ThenBy(a => a.Entity.Id)
             .Take(idle.Count - (hostileArmies ? Math.Min(colonies, Math.Max(0, idle.Count - 1)) : 0))
@@ -710,7 +812,7 @@ public static class NpcGroundCombatAi
     /// </summary>
     static bool GetsTrucks(Game game, Entity faction, FactionInfoDB info, Entity colony, List<(Entity Entity, ArmyDB Army)> myFree, Entity target, double guards, List<RoutePoint> way, DateTime now)
     {
-        if (game.GroundCombat.Rules is not { Raising: { } raising, Battle: { } rules } || GroundTraining.TrainedSoldiers(colony) == 0)
+        if (game.GroundCombat.Rules is not { Raising: { } raising, Battle: { } rules } || GroundTraining.ReadySoldiers(colony) == 0)
             return false;
         var data = game.StartingGameData;
         var body = colony.Need<ColonyInfoDB>().PlanetEntity;
@@ -736,8 +838,9 @@ public static class NpcGroundCombatAi
     /// <param name="target">For an army that is to attack: the colony it is to take. Without one it gets a column of each kind.</param>
     /// <param name="way">The way there, that the food and fuel of such an army are for.</param>
     /// <param name="overSea">The way is only as long as its marches may be (<see cref="SeaMarch"/>), and it does not come back.</param>
+    /// <param name="guard">For a home guard: at most so many riflemen.</param>
     internal static bool TryRaiseBudgetGarrison(Game game, Entity faction, FactionInfoDB info, Entity colony, GroundBattleRulesBlueprint rules, bool wartime, bool offensive = false,
-        Entity? target = null, List<RoutePoint>? way = null, bool overSea = false)
+        Entity? target = null, List<RoutePoint>? way = null, bool overSea = false, int? guard = null)
     {
         var raising = game.GroundCombat.Rules.Raising;
         if (raising == null)
@@ -746,7 +849,7 @@ public static class NpcGroundCombatAi
         if (!Researched("rifle-section", game, faction))
             return false;
 
-        int trained = GroundTraining.TrainedSoldiers(colony);
+        int trained = GroundTraining.ReadySoldiers(colony);
         if (trained < MinGarrisonSoldiers)
             return false;
         // An attack takes trucks and their crews, so it waits until the course is over: a few men at a time never get anywhere.
@@ -754,7 +857,7 @@ public static class NpcGroundCombatAi
             return false;
 
         int maxAffordableSoldiers = SoldiersItCanPay(game, faction, info, colony, wartime);
-        int targetSoldiers = Math.Min(trained, maxAffordableSoldiers);
+        int targetSoldiers = Math.Min(guard ?? int.MaxValue, Math.Min(trained, maxAffordableSoldiers));
         int sections = targetSoldiers / 10; // rifle-section = 10 soldiers
         if (sections < MinGarrisonSoldiers / 10)
             return false;
@@ -839,19 +942,6 @@ public static class NpcGroundCombatAi
             : $"{colony.GetDefaultName()} Garrison";
         GroundArmies.Raise(colony, armyName, groups, offensive ? ArmyPosture.Attack : ArmyPosture.Defend, muster);
         return true;
-    }
-
-    static int CountFactionSoldiersForColony(EntityManager manager, int factionId, int colonyId, ModDataStore data)
-    {
-        int total = 0;
-        foreach (var a in manager.GetAllEntitiesWithDataBlob<ArmyDB>())
-        {
-            if (!a.IsValid || a.FactionOwnerID != factionId || !a.TryGetDataBlob<ArmyDB>(out var db))
-                continue;
-            if (db.HomeColonyId == colonyId)
-                total += GroundArmyUpkeep.SoldiersIn(GroundArmyUpkeep.ActiveGroupsOf(a, db), data);
-        }
-        return total;
     }
 
     static bool IsTargetingOrNear(ArmyDB hostile, RoutePoint colonySite, GroundBattleRulesBlueprint rules, double radiusM, DateTime now)

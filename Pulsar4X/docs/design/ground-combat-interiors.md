@@ -111,8 +111,10 @@ A hostile army there is fought [outside](ground-combat-battle.md) first. The num
 - **Where**: in the colony's facilities as they are laid out when the fight begins (`InteriorFightDB.StructureId` is `colony-layout`). Outside is the body's own
   air. A colony without facilities is one building, the first entry of `Assault.Structures` that fits: a `habitat-dome` where the air cannot be
   breathed and a `hab-block` where it can.
-- **Who defends**: the armies of the colony's faction there, also those just beaten outside, and a militia of one rifle section for each 2,500
-  people, 1 to 6 of them. They hold the objectives first. Nobody takes up arms for an occupier.
+- **Who defends**: the armies of the colony's faction there, also those just beaten outside and those still mustering, then the trained soldiers in its barracks, and a militia of one rifle section for each 2,500
+  people, 1 to 6 of them. They hold the objectives first. The militia does not take up arms for an occupier.
+- **The barracks** (`AssaultParty.Barracks`): all trained soldiers who are in no army fight as rifle sections, for the player and for computer factions, as many as fit under `MostGroupsPerSide` (60 groups with the armies). Until it is over they
+  are still counted in the pool, but no army can be raised from them (`GroundTraining.ReadySoldiers`). When the base holds, the pool has lost those whom an army would have lost: half of the wounded come back.
 - **Who goes in**: people who are neither broken nor running. Vehicles wait outside with the army. The living soldiers of a group that has both get out and
   go in (`ColonyAssaults.Fit`), and at the end they are one group again (`Parked`, `Rejoined`): the vehicles keep their fuel, supplies and ammunition, the
   morale is that of the soldiers. When nobody comes back the army still has the vehicles. Where the air is bad everybody gets a sealed suit
@@ -122,12 +124,13 @@ A hostile army there is fought [outside](ground-combat-battle.md) first. The num
   marches nor joins a battle, and a new posture counts when it is over.
 - **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those who surrendered stay prisoners. The attackers
   then defend what they took, or, beaten, stay outside for a day; another try needs a new order. A garrison that lost goes to the nearest colony its
-  faction has that land leads to, or lays down its arms.
+  faction has that land leads to, or lays down its arms. One that still mustered goes on with that when the base has held; when it has not it is ready at once, and leaves like the others.
 
 ### Capture
 
 `ColonyCapture.Take` hands over the colony with its installations, stock, people, labs and officers' posts. Its queues of production, building and research,
-its trade rules and its freight orders were the old owner's plans, and are gone.
+its trade rules and its freight orders were the old owner's plans, and are gone. So are its soldiers: whoever of the barracks survives the assault is a prisoner, and who did not fight or was in training is a civilian again
+(`GroundTraining.SendHome`). The new owner trains his own.
 
 ### Occupation
 
