@@ -322,7 +322,8 @@ public class BattleTerrainTests
     [Test]
     public void InAClash_ATruckOnTheRoad_IsFasterByItsRoadSpeed()
     {
-        double Speed(bool road) => Goes(Flat(road), "supply-truck").Events.OfType<GroupMoved>().Where(m => m.GroupId == 1).Take(3).Average(m => (m.ToM - m.FromM).Length);
+        // The first beat: since vehicles that leave go faster (Clash.Haste), the truck reaches its goal within three beats, and the last, short move would skew an average.
+        double Speed(bool road) => Goes(Flat(road), "supply-truck").Events.OfType<GroupMoved>().Where(m => m.GroupId == 1).Select(m => (m.ToM - m.FromM).Length).First();
         Assert.That(Speed(true) / Speed(false), Is.EqualTo(Field.Rules.Mobility[GroundMobility.Wheels].RoadSpeed).Within(1e-6));
     }
 

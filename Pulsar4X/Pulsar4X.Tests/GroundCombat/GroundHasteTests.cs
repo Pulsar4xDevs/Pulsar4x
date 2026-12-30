@@ -185,7 +185,9 @@ public class GroundHasteTests
         double Pace(params string[] groups) => GroundTransports.KmPerDay(groups.Select((g, i) => Group(i + 1, g, default)).ToList(), data, rules);
         double truck = KmPerDay(data, "supply-truck"), tank = KmPerDay(data, "tank"), heavy = KmPerDay(data, "heavy-tank"), scout = KmPerDay(data, "light-scout-tank");
         TestContext.Out.WriteLine($"truck {truck:0}, tank {tank:0}, heavy tank {heavy:0}, scout tank {scout:0} km a day");
-        Assert.That(new[] { truck, tank }, Is.All.InRange(590, 610));
+        Assert.That(truck, Is.InRange(590, 610));
+        // The tank has a gunner's sight and a commander's periscope since 30 December 2026, and is a little slower for their weight.
+        Assert.That(tank, Is.InRange(585, 610));
         Assert.That(heavy, Is.LessThan(truck));
         Assert.That(scout, Is.GreaterThan(tank).And.LessThanOrEqualTo(810));
         Assert.That((Pace("tank-squad"), Pace("tank-squad", "supply-column")), Is.EqualTo((tank, Math.Min(tank, truck))));
