@@ -3187,7 +3187,7 @@ namespace Pulsar4X.Engine.Api
                         FluidRooms = allocation.Fluids.Select(f => new FluidRoomView(f.Good.UniqueID, f.Good.Name, f.Held, f.Usable)
                         {
                             NearLimit = f.Usable > 0 && f.Held / f.Usable >= Pulsar4X.Colonies.ColonyStorageWarning.EarlyFill,
-                            OthersText = Pulsar4X.Storage.FluidTanks.OthersText(allocation, f.Good, id => names.GetValueOrDefault(id, id)),
+                            OthersText = Pulsar4X.Storage.FluidTanks.OthersText(allocation, f.Good, id => names.GetValueOrDefault(id, id), m3 => Pulsar4X.Api.Stringify.VolumeLtr(m3, "0.#")),
                         }).ToList(),
                         FluidChoices = Pulsar4X.Storage.FluidTanks.Fluids(factionData).Select(f => new FluidChoiceView(f.UniqueID, f.Name)).ToList(),
                     };

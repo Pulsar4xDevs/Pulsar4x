@@ -86,12 +86,12 @@ A fluid's usable room is what it holds, plus the free room of its own tanks, of 
 
 ### What the warehouse shows
 
-- `FluidTankView` has `HeldGoodId`, `HeldGoodName`, `HeldM3` and `FillFraction`. The "Fluid tanks" table has a new Holds column: a fill bar with "Water 58 m³ (58%)", "Empty" or "(over full)". The tooltip of a partly filled tank says its spare room only takes more of that fluid until it is emptied.
-- `CargoTypeStoreView.FluidRooms` has one entry per stored fluid, shown above the tank list as a fill bar with the amounts on it, e.g. "Water 258 / 300 m³" (Jon: "I think a progress bar type thing would be better than text"). A fluid at the warning's early level (85 %) or more has its bar and label in the warning colour. Its tooltip says what holds the tanks it cannot use (`FluidTanks.OthersText`).
+- `FluidTankView` has `HeldGoodId`, `HeldGoodName`, `HeldM3` and `FillFraction`. The "Fluid tanks" table has a new Holds column, filling the available width: a label such as "Water 58.3KL (58%)", "Empty" or "(over full)", with a fill bar under it. Labels and tooltips use the same units as the rest of the panel. The tooltip of a partly filled tank says its spare room only takes more of that fluid until it is emptied.
+- `CargoTypeStoreView.FluidRooms` has one entry per stored fluid, shown above the tank list as a fill bar with its name and amounts above it, e.g. "Water", "258.3KL / 300KL". The bars wrap onto another row in a narrow panel. A fluid at the warning's early level (85 %) or more has its bar in the warning colour. Its tooltip says what holds the tanks it cannot use.
 - The overall percentage is unchanged. The allocation is computed once per fluid store per projection.
 
 ### The warning
 
-When one fluid gives the store's fill, the warning names it in the title and body. It gives what that fluid holds of what it can use, what holds the other tanks, and the store's overall fill. For a fluid other than waste water it suggests more fluid tanks, setting a tank's Stores to that fluid, and lowering the Make slider of the fluid crowding it out.
+When one fluid gives the store's fill, the warning names it in the title and body. It gives what that fluid holds of what it can use, what holds the other tanks, and the store's overall fill. The overall fill is left out when it shows the same percentage. For a fluid other than waste water it suggests more fluid tanks. It suggests setting a tank's Stores to that fluid only when doing so would be accepted and give it more room. Otherwise, when another fluid crowds it out, it suggests reducing that fluid and then setting the freed tank to the short one, and lowering that fluid's Make slider.
 
 A fluid counts as crowding it out when, with that fluid's shared tanks free, the short fluid would be under the early level. The waste water explanation and suggestions, and the administrator's forced review of the waste water Make, now come only when waste water is the short fluid or crowds it out in this sense. Waste water in a tank set to it never triggers them. With no one fluid giving the fill, we keep the old "largest fluid" rule. It is still one message per fill.

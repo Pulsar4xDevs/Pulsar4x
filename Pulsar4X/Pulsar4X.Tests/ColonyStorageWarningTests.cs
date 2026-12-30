@@ -196,12 +196,57 @@ public class ColonyStorageWarningTests
         Assert.That(Warnings().Single().Body, Does.Contain("Waste Water"));
     }
 
+    [Test]
+    public void TheWarning_SuggestsReservingATank_OnlyWhenThatIsAcceptedAndAddsRoom()
+    {
+        var info = _player.Blob<FactionInfoDB>();
+        var water = info.Data.CargoGoods.GetAny("water")!;
+        var cargo = _colony.Blob<CargoStorageDB>();
+
+        // Water nearly fills the two shared tanks; the big tank is set to oxygen but empty.
+        var store = new TypeStore(1200)
+        {
+            Tanks = new List<FluidTankSlot>
+            {
+                new() { InstanceId = 1, Volume = 100 },
+                new() { InstanceId = 2, Volume = 100 },
+                new() { InstanceId = 3, Volume = 1000, ReservedGoodId = AirSeparation.OxygenId },
+            },
+        };
+        cargo.TypeStores[FluidTanks.StoreTypeId] = store;
+        cargo.AddRemoveCargoByVolume(water, 200);
+        ColonyStorageWarning.RunDay(_colony, _day);
+        var warning = Warnings().Single();
+        Assert.That(warning.Body, Does.Contain("set the 1,000 m³ tank's Stores to Water under \"Fluid tanks\""),
+            "the 1,000 m³ tank holds nothing, so it can be set to water");
+        Assert.That(FluidTanks.UsefulReservation(store, water)?.InstanceId, Is.EqualTo(3));
+
+        // The Red Coast Base layout: no reservation adds room for water until oxygen is reduced.
+        _player.RemoveDataBlob<FactionCommsDB>();
+        _colony.RemoveDataBlob<ColonyStorageWarningDB>();
+        _day = _day.AddDays(1);
+        RedCoastDay(250);
+        RedCoastDay(258.3);
+        var red = cargo.TypeStores[FluidTanks.StoreTypeId];
+        Assert.That(FluidTanks.UsefulReservation(red, water), Is.Null);
+        Assert.That(red.Tanks!.Select(x => x.ReservedGoodId), Is.EqualTo(new string?[] { null, null, null, FluidTanks.WasteWaterId, null }),
+            "working out the advice changes no tank");
+    }
+
+    [Test]
+    public void WhenOneFluidFillsTheWholeStore_TheWarningDoesNotRepeatTheOverallFill()
+    {
+        Day(800);
+        Day(860);
+        Assert.That(Warnings().Single().Body, Does.Not.Contain("Overall"));
+    }
+
     void AssertExplainsWasteWater(CommsMessage warning)
     {
         Assert.That(warning.Body, Does.Contain("used water of the people here").And.Contain("farms' irrigation"), "where it comes from");
         Assert.That(warning.Body, Does.Contain("let go, with no harm to the colony"), "overflow is discarded without penalty");
         Assert.That(warning.Body, Does.Contain("Waste Water Treatment Plant").And.Contain("back into clean water"), "treatment");
-        Assert.That(warning.Body, Does.Contain("crowd them out"), "shared tanks");
+        Assert.That(warning.Body, Does.Contain("crowd other fluids out of shared tanks"), "shared tanks");
     }
 
     [Test]
@@ -296,7 +341,8 @@ public class ColonyStorageWarningTests
         Assert.That(warning.Body, Does.Not.Contain("used water"));
         Assert.That(warning.Body, Does.StartWith("Oxygen has used 900 of the 900 m³"));
         // 10 m³ of waste water in the 100 m³ tank: with that tank free oxygen would still be 90 % full, so it is not blamed.
-        Assert.That(warning.ActionHint, Is.EqualTo("Build more fluid tanks, set a tank to Oxygen under \"Fluid tanks\", or ship some Oxygen out, sell it or use it up."));
+        Assert.That(warning.Body, Does.Not.Contain("Stores to Oxygen"), "no reservation frees more room for oxygen");
+        Assert.That(warning.ActionHint, Is.EqualTo("Build more fluid tanks or sell, ship out or use up some Oxygen."));
     }
 
     /// <summary>
@@ -340,10 +386,12 @@ public class ColonyStorageWarningTests
         Assert.That(warning.Body, Does.Contain("Oxygen (312 m³) is taking the 5,000 m³ tank."), "what holds the big tank");
         Assert.That(warning.Body, Does.Contain("The 2,400 m³ tank is set to Waste Water."));
         Assert.That(warning.Body, Does.Contain("Overall the Fluid Tanks are 22% full"), "the warehouse's figure");
-        Assert.That(warning.Body, Does.Contain("lower the Oxygen Make slider"));
+        Assert.That(warning.Body, Does.Contain("Lowering the Oxygen Make slider"));
+        Assert.That(warning.Body, Does.Contain("reduce Oxygen to 300 m³ or less").And.Contain("then set the 5,000 m³ tank's Stores to Water"));
+        Assert.That(warning.ActionHint, Does.Not.Contain("set a 100").And.Not.Contain("Waste Water"));
         Assert.That(warning.Body, Does.Not.Contain("used water of the people").And.Not.Contain("crowd them out"),
             "waste water in its own tank is not the cause");
-        Assert.That(warning.ActionHint, Does.Contain("Build more fluid tanks").And.Contain("Water").And.Contain("Oxygen Make slider")
+        Assert.That(warning.ActionHint, Does.Contain("Build more fluid tanks").And.Contain("Water").And.Contain("reduce Oxygen")
             .And.Not.Contain("Waste Water"));
 
         RedCoastDay(260);

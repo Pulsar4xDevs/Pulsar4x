@@ -282,7 +282,7 @@ public class FluidTankContentsTests
             var water = fluids.FluidRooms.Single(f => f.GoodId == "water");
             Assert.That((Math.Round(water.HeldM3), Math.Round(water.UsableM3)), Is.EqualTo((258.0, 300.0)), "Water 258 / 300 m³");
             Assert.That(water.NearLimit, Is.True, "86 % is at the early warning's level");
-            Assert.That(water.OthersText, Does.Contain("Oxygen (312 m³) is taking the 5,000 m³ tank."));
+            Assert.That(water.OthersText, Does.Contain("Oxygen (312.5KL) is taking the 5ML tank."));
             var oxygen = fluids.FluidRooms.Single(f => f.GoodId == AirSeparation.OxygenId);
             Assert.That(oxygen.UsableM3, Is.EqualTo(5000).Within(0.01));
             Assert.That(oxygen.NearLimit, Is.False);

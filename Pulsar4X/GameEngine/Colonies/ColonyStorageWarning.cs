@@ -162,6 +162,36 @@ namespace Pulsar4X.Colonies
             return Math.Clamp(fill, 0, 1);
         }
 
+        static string Join(List<string> parts, string conjunction)
+            => parts.Count <= 1 ? string.Join("", parts)
+                : string.Join(", ", parts.Take(parts.Count - 1)) + (parts.Count > 2 ? ", " : " ") + conjunction + " " + parts[^1];
+
+        static FluidTankSlot? LargestShared(FluidTankAllocation allocation, ICargoable taker)
+            => allocation.Tanks.Where(t => t.Good == taker && t.Slot.ReservedGoodId == null)
+                .OrderByDescending(t => t.Slot.Volume).ThenBy(t => t.Slot.InstanceId).Select(t => t.Slot).FirstOrDefault();
+
+        /// <summary>True when reducing the crowding fluid to this much would let the freed tank be set to the short fluid and give it more room.</summary>
+        static bool FreesForReservation(TypeStore store, ICargoable shortGood, ICargoable taker, FluidTankSlot freed, double left)
+        {
+            if (store.Tanks is not { Count: > 0 } || taker.VolumePerUnit <= 0)
+                return false;
+            var copy = store.Clone();
+            long before = copy.CurrentStoreInUnits[taker.ID];
+            long after = (long)Math.Floor(left / taker.VolumePerUnit);
+            if (after >= before)
+                return false;
+            copy.CurrentStoreInUnits[taker.ID] = after;
+            copy.FreeVolume += (before - after) * taker.VolumePerUnit;
+            int index = store.Tanks.IndexOf(freed);
+            if (index < 0)
+                return false;
+            copy.Tanks![index].ReservedGoodId = shortGood.UniqueID;
+            foreach (var (id, units) in copy.CurrentStoreInUnits)
+                if (units > 0 && copy.Cargoables.TryGetValue(id, out var stored) && FluidTanks.RawRoom(copy, stored) < -1e-6)
+                    return false;
+            return FluidTanks.Room(copy, shortGood) > FluidTanks.Room(store, shortGood) + 1e-6;
+        }
+
         static void Warn(Entity faction, Entity colony, FactionInfoDB info, string typeId, TypeStore store, StorageWarningState state,
             double fill, double? daysToFull, DateTime now)
         {
@@ -182,7 +212,8 @@ namespace Pulsar4X.Colonies
                 : daysToFull is { } d ? $" At the rate of the last day it will be full in about {Math.Max(1, Math.Round(d)):N0} day{(Math.Max(1, Math.Round(d)) == 1 ? "" : "s")}."
                 : "";
 
-            string title = full ? $"Storage full on {colonyName}: {storeName}" : $"Storage nearly full on {colonyName}: {storeName}";            string body = full
+            string title = full ? $"Storage full on {colonyName}: {storeName}" : $"Storage nearly full on {colonyName}: {storeName}";
+            string body = full
                 ? $"{storeName} storage on {colonyName} is {fill * 100:0}% full: no more of it can be stored here.{held}"
                 : $"{storeName} storage on {colonyName} is {fill * 100:0}% full and filling.{held}{when}";
             string hint = "Ship some of it out, sell it, use it up, or build more storage.";
@@ -222,20 +253,63 @@ namespace Pulsar4X.Colonies
                 string others = FluidTanks.OthersText(allocation, shortGood,
                     id => info.Data.CargoGoods.GetAny(id)?.Name ?? id);
                 title = full ? $"Storage full on {colonyName}: {shortGood.Name} in the {storeName}" : $"Storage nearly full on {colonyName}: {shortGood.Name} in the {storeName}";
+                string overallText = Math.Round(overall * 100) != Math.Round(fill * 100)
+                    ? $" Overall the {storeName} are {overall * 100:0}% full." : "";
                 body = $"{shortGood.Name} has used {shortHeld:N0} of the {shortHeld + shortRoom:N0} m³ it can use in the {storeName} on {colonyName} ({fill * 100:0}% full)"
-                    + (full ? $": no more {shortGood.Name} can be stored here." : " and it is filling.")
+                    + (full ? ": no more will fit." : " and is filling.")
                     + (others.Length > 0 ? " " + others : "")
-                    + $" Overall the {storeName} are {overall * 100:0}% full"
-                    + (overall < fill - 0.005 ? $"; the rest is room {shortGood.Name} cannot use." : ".")
-                    + when;
+                    + overallText + when;
                 if (shortGood.UniqueID != WaterSector.WasteWaterId)
                 {
-                    body += $" To give {shortGood.Name} more room: build more fluid tanks (each holds one fluid, so smaller tanks waste less room), "
-                        + $"set a tank's Stores to {shortGood.Name} under \"Fluid tanks\" so no other fluid takes it"
-                        + (taker != null ? $", or lower the {taker.Name} Make slider in Stock & Logistics so it needs fewer tanks." : ".");
-                    hint = taker != null
-                        ? $"Build more fluid tanks, set a tank to {shortGood.Name} under \"Fluid tanks\", or lower the {taker.Name} Make slider."
-                        : $"Build more fluid tanks, set a tank to {shortGood.Name} under \"Fluid tanks\", or ship some {shortGood.Name} out, sell it or use it up.";
+                    var reserve = FluidTanks.UsefulReservation(store, shortGood);
+                    var advice = new List<string> { "build more fluid tanks (smaller ones waste less room)" };
+                    var hints = new List<string> { "Build more fluid tanks" };
+                    if (reserve != null)
+                    {
+                        string size = $"{reserve.Volume:N0} m³";
+                        advice.Add($"set the {size} tank's Stores to {shortGood.Name} under \"Fluid tanks\"");
+                        hints.Add($"set a {size} tank to {shortGood.Name} under \"Fluid tanks\"");
+                    }
+                    body += $" For more room, {Join(advice, "or")}.";
+                    if (taker != null)
+                    {
+                        // The crowding fluid may fit in the shared tanks it does not hold now, once there is less of it.
+                        double elsewhere = store.Tanks is { Count: > 0 }
+                            ? allocation.Tanks.Where(t => t.Slot.Volume > 0 && t.Slot.ReservedGoodId == null && t.Good != taker).Sum(t => t.Slot.Volume)
+                            : 0;
+                        double takerHeld = allocation.Fluids.First(t => t.Good == taker).Held;
+                        var freed = reserve == null ? LargestShared(allocation, taker) : null;
+                        double left = elsewhere > 0 && takerHeld > elsewhere ? elsewhere : 0;
+                        bool reservable = freed != null && FreesForReservation(store, shortGood, taker, freed, left);
+                        if (!reservable && freed != null && left > 0)
+                        {
+                            left = 0;
+                            reservable = FreesForReservation(store, shortGood, taker, freed, 0);
+                        }
+
+                        if (reservable)
+                        {
+                            string reduce = left > 0
+                                ? $"reduce {taker.Name} to {left:N0} m³ or less by selling, shipping out or using it"
+                                : $"sell, ship out or use up all the {taker.Name}";
+                            body += $" Or {reduce}, then set the {freed!.Volume:N0} m³ tank's Stores to {shortGood.Name} under \"Fluid tanks\". "
+                                + $"Lowering the {taker.Name} Make slider in Stock & Logistics keeps it from filling that tank again.";
+                            hint = $"Build more fluid tanks, or reduce {taker.Name} and set the freed tank to {shortGood.Name}.";
+                        }
+                        else
+                        {
+                            body += $" You can also lower the {taker.Name} Make slider in Stock & Logistics, or sell, ship out or use up some {taker.Name}.";
+                            hints.Add($"lower the {taker.Name} Make slider");
+                            hint = Join(hints, "or") + ".";
+                        }
+                    }
+                    else
+                    {
+                        if (reserve == null)
+                            body += $" Or sell, ship out or use up some {shortGood.Name}.";
+                        hints.Add($"sell, ship out or use up some {shortGood.Name}");
+                        hint = Join(hints, "or") + ".";
+                    }
                 }
             }
 
@@ -256,11 +330,11 @@ namespace Pulsar4X.Colonies
                 {
                     double perDay = WaterSector.PeopleWastePerDay(colony) + ColonyNeeds.FarmPoints(colony) * WaterSector.FarmWasteShare;
                     double treats = WaterSector.Capacity(colony, WaterPlantKind.Treatment);
-                    body += $" {waste.Name} is the used water of the people here (troops too) and of the farms' irrigation: about {perDay:N0} kg a day.";
+                    body += $" {waste.Name} is the used water of the people here (troops too) and of the farms' irrigation (about {perDay:N0} kg a day).";
                     body += treats > 0
                         ? $" The Waste Water Treatment Plants turn it back into clean water, {treats:N0} kg a day here."
                         : " A Waste Water Treatment Plant would turn it back into clean water; there is none here.";
-                    body += " What the tanks cannot hold is let go, with no harm to the colony, but in tanks it shares with other fluids it can crowd them out.";
+                    body += " Overflow is let go, with no harm to the colony, but it can crowd other fluids out of shared tanks.";
 
                     var rule = StockRules.Get(colony, WaterSector.WasteWaterId);
                     bool adminOn = StockRules.AdminManagesWarehouse(colony);
@@ -269,19 +343,19 @@ namespace Pulsar4X.Colonies
                         // The administrator keeps waste water under this warning; a review now catches tanks that changed since the last.
                         ManageWarehousePlan.Run(colony, now, force: true);
                         body += StockRules.Get(colony, WaterSector.WasteWaterId)?.Min is long make
-                            ? $" I set the waste water rule: its Make is now {make:N0} kg, which keeps it below this warning. While it is above that, new waste water is let go"
+                            ? $" I set the waste water rule: its Make is now {make:N0} kg, which keeps it below this warning. Above that, new waste water is let go"
                               + (treats > 0 ? " and the treatment plants work it down." : "; with no treatment plant it only goes down if it is shipped out or sold.")
                             : " I set the waste water rule and will give it a Make at my next review.";
                         hint = "Nothing to do for the waste water: I keep it below this warning. For anything else, ship it out, sell it, use it up, or build more storage.";
                     }
                     else if (adminOn)
                     {
-                        body += " You set the waste water rule yourself, so I leave it alone. Lower its Make slider in Stock & Logistics, or press \"Reset to admin\" on it and I will keep it below this warning.";
+                        body += " You set the waste water rule yourself. Lower its Make slider in Stock & Logistics, or press \"Reset to admin\" on it and I will keep it below this warning.";
                         hint = $"Lower the {waste.Name} Make slider, or press \"Reset to admin\" on its rule.";
                     }
                     else
                     {
-                        body += " Lower its Make slider in Stock & Logistics, or turn on \"The administrator sets the rules\" there and I will keep it below this warning.";
+                        body += " Lower its Make slider in Stock & Logistics, or turn on \"The administrator sets the rules\" and I will keep it below this warning.";
                         hint = $"Lower the {waste.Name} Make slider, or turn on \"The administrator sets the rules\".";
                     }
                 }

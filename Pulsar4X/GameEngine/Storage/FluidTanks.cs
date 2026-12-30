@@ -292,29 +292,72 @@ namespace Pulsar4X.Storage
         /// 2,400 m³ tank is set to Waste Water.": the other fluids in Any tanks, largest first, then the tanks set to other
         /// fluids. Empty when every tank is free to it.
         /// </summary>
-        public static string OthersText(FluidTankAllocation allocation, ICargoable good, Func<string, string> nameOf)
+        public static string OthersText(FluidTankAllocation allocation, ICargoable good, Func<string, string> nameOf, Func<double, string>? format = null)
         {
+            format ??= m3 => $"{m3:N0} m³";
             var parts = new List<string>();
             var taking = allocation.Tanks.Where(t => t.Good != null && t.Good != good && t.Slot.ReservedGoodId == null)
                 .GroupBy(t => t.Good!)
                 .Select(g => (good: g.Key, tanks: g.ToList(), held: allocation.Fluids.First(f => f.Good == g.Key).Held))
                 .OrderByDescending(g => g.tanks.Sum(t => t.Slot.Volume)).ThenBy(g => g.good.Name, StringComparer.Ordinal);
             foreach (var (other, tanks, held) in taking)
-                parts.Add($"{other.Name} ({held:N0} m³) is taking {TanksText(tanks)}.");
+                parts.Add($"{other.Name} ({format(held)}) is taking {TanksText(tanks, format)}.");
             var reserved = allocation.Tanks.Where(t => t.Slot.Volume > 0 && t.Slot.ReservedGoodId != null && t.Slot.ReservedGoodId != good.UniqueID)
                 .GroupBy(t => t.Slot.ReservedGoodId!)
                 .OrderByDescending(g => g.Sum(t => t.Slot.Volume)).ThenBy(g => g.Key, StringComparer.Ordinal);
             foreach (var group in reserved)
             {
                 var tanks = group.ToList();
-                string text = TanksText(tanks);
+                string text = TanksText(tanks, format);
                 parts.Add($"{char.ToUpperInvariant(text[0])}{text[1..]} {(tanks.Count == 1 ? "is" : "are")} set to {nameOf(group.Key)}.");
             }
             return string.Join(" ", parts);
         }
 
-        static string TanksText(List<FluidTankContents> tanks)
-            => tanks.Count == 1 ? $"the {tanks[0].Slot.Volume:N0} m³ tank" : $"{tanks.Count} tanks ({tanks.Sum(t => t.Slot.Volume):N0} m³)";
+        static string TanksText(List<FluidTankContents> tanks, Func<double, string> format)
+            => tanks.Count == 1 ? $"the {format(tanks[0].Slot.Volume)} tank" : $"{tanks.Count} tanks ({format(tanks.Sum(t => t.Slot.Volume))})";
+
+        /// <summary>
+        /// The tank whose Stores we could set to <paramref name="good"/> now to give it the most added room, or null when no
+        /// reservation would be accepted and add room. Uses the same checks as <see cref="SetReservation"/>, on a copy.
+        /// </summary>
+        internal static FluidTankSlot? UsefulReservation(TypeStore store, ICargoable good)
+        {
+            if (store.Tanks is not { Count: > 0 })
+                return null;
+            double before = Room(store, good);
+            var copy = store.Clone();
+            FluidTankSlot? best = null;
+            double bestRoom = before + 1e-6;
+            for (int i = 0; i < copy.Tanks!.Count; i++)
+            {
+                var slot = copy.Tanks[i];
+                if (slot.Volume <= 0 || slot.ReservedGoodId == good.UniqueID)
+                    continue;
+                string? was = slot.ReservedGoodId;
+                slot.ReservedGoodId = good.UniqueID;
+                bool fits = true;
+                foreach (var (id, units) in copy.CurrentStoreInUnits)
+                {
+                    if (units > 0 && copy.Cargoables.TryGetValue(id, out var stored) && RawRoom(copy, stored) < -1e-6)
+                    {
+                        fits = false;
+                        break;
+                    }
+                }
+                if (fits)
+                {
+                    double room = Room(copy, good);
+                    if (room > bestRoom)
+                    {
+                        bestRoom = room;
+                        best = store.Tanks[i];
+                    }
+                }
+                slot.ReservedGoodId = was;
+            }
+            return best;
+        }
 
         internal static FluidTankSlot SlotOf(ComponentInstance instance, double volume)
             => new() { InstanceId = instance.ID, Volume = volume, ReservedGoodId = ReservationOf(instance) };
