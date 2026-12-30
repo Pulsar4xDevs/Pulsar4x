@@ -126,6 +126,7 @@ namespace Pulsar4X.Damage
             var rims = new List<(Vector3, Vector3)>();
             var outside = new List<SolidMeshes.SolidTri>();
             var faces = new List<Face>();
+            var hull = new HullInside(scene.Hull);
             foreach (var module in model.Modules)
             {
                 if (!kinds.TryGetValue(module.SlotId, out var kind) || module.Solids == null)
@@ -134,7 +135,7 @@ namespace Pulsar4X.Damage
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
-                bool Hidden(SolidMeshes.SolidTri t) => Inside(scene.Hull, t.A) && Inside(scene.Hull, t.B) && Inside(scene.Hull, t.C);
+                bool Hidden(SolidMeshes.SolidTri t) => hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
                 if (!coarse)
                 {
                     Faces(module.Solids, module.Category, faces, fine);
@@ -617,17 +618,77 @@ namespace Pulsar4X.Damage
             }
         }
 
-        /// <summary>Whether a ship-frame point is inside the hull body (a little in from its skin).</summary>
-        static bool Inside(HullBody3D? hull, Vector3 p)
+        /// <summary>
+        /// Whether ship-frame points are inside one hull body (a little in from its skin). A moulded hull's section at each station is
+        /// worked out once, and each corner's answer is kept, as the corners of neighbouring triangles are asked again.
+        /// </summary>
+        sealed class HullInside(HullBody3D? hull)
         {
-            if (hull is not { Stations.Count: >= 2 })
-                return false;
+            readonly Dictionary<Vector3, bool> _known = new();
+            (double Y, double Z)[]?[]? _stations;
+            (double Y, double Z)[]? _ring;
+
+            public bool Inside(Vector3 p)
+            {
+                if (hull is not { Stations.Count: >= 2 })
+                    return false;
+                if (hull.Mould is not { Count: > 0 })
+                    return ShipMapModels.Inside(hull, p);
+                if (!_known.TryGetValue(p, out bool inside))
+                    _known[p] = inside = Moulded(hull, p);
+                return inside;
+            }
+
+            // A moulded hull (lateral moulding): its section at p's X as drawn, as HullSection.Ring makes it.
+            bool Moulded(HullBody3D hull, Vector3 p)
+            {
+                var stations = hull.Stations;
+                double x = p.X;
+                if (x < stations[0].XM || x > stations[^1].XM)
+                    return false;
+                int n = HullSection.Sides(hull, DesignModel3D.Segments);
+                _stations ??= new (double, double)[]?[stations.Count];
+                _ring ??= new (double, double)[n];
+                int a = 0, b = 0;
+                double f = 0;
+                if (x >= stations[^1].XM)
+                    a = b = stations.Count - 1;
+                else if (x > stations[0].XM)
+                {
+                    b = 1;
+                    while (b < stations.Count - 1 && stations[b].XM < x)
+                        b++;
+                    a = b - 1;
+                    f = stations[b].XM > stations[a].XM ? (x - stations[a].XM) / (stations[b].XM - stations[a].XM) : 1;
+                }
+                var ra = Station(hull, a, n);
+                var rb = Station(hull, b, n);
+                for (int k = 0; k < n; k++)
+                {
+                    var (ya, za) = ra[k];
+                    var (yb, zb) = rb[k];
+                    _ring[k] = (ya + (yb - ya) * f, za + (zb - za) * f);
+                }
+                return HullSection.Gauge(_ring, p.Y, p.Z) < 0.97;
+            }
+
+            (double Y, double Z)[] Station(HullBody3D hull, int i, int n)
+            {
+                if (_stations![i] is { } ring)
+                    return ring;
+                ring = new (double, double)[n];
+                for (int k = 0; k < n; k++)
+                    ring[k] = HullSection.Point(hull, i, 2 * Math.PI * k / n);
+                return _stations[i] = ring;
+            }
+        }
+
+        /// <summary>Whether a ship-frame point is inside a hull body with no mould (a little in from its skin).</summary>
+        static bool Inside(HullBody3D hull, Vector3 p)
+        {
             var stations = hull.Stations;
             if (p.X < stations[0].XM || p.X > stations[^1].XM)
                 return false;
-            // A moulded hull (lateral moulding): its section at p's X as drawn.
-            if (hull.Mould is { Count: > 0 })
-                return HullSection.Gauge(HullSection.Ring(hull, p.X), p.Y, p.Z) < 0.97;
             int i = 1;
             while (i < stations.Count - 1 && stations[i].XM < p.X)
                 i++;
