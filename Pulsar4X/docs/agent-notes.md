@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Garrisons on Defend hold positions outside the colony too (built, not played)
+
+2026-12-30, branch `feat/outer-defences`. A garrison on *Defend* hid in the rooms, long-range weapons and all. How it works now: [positions outside a colony](design/ground-combat-battle.md#positions-outside-a-colony). Checked by `ArmyTests.Garrisons.cs`. Defaults chosen (`Battle.OuterDefence`):
+
+1. Long reach is 900 m: machine guns, laser rifles, missiles, guns. Riflemen reach 800 m. It goes by the average of a group, so a machine gun does not send a rifle section out.
+2. At most 60 % of the soldiers are outside, and a quarter when they can be, riflemen if there is nobody else. Armed vehicles and their supply and fuel vehicles always are.
+3. The positions are fought for first and the colony is stormed afterwards, not both at once.
+4. Dug in to level 1 at once and to 2 after 12 hours.
+5. Driven back, they stay inside until no hostile army is within 5 km. A battle without a winner counts as held.
+6. Only an enemy on *Attack* with the colony as its goal is fought. *Withdraw* at one's own colony puts all soldiers inside.
+7. Being driven back is a "Ground battle" event. Computer factions do the same with their garrisons.
+
+Known limits: positions held by a few against a much stronger attacker can be lost in a day, most of them captured, so few come back in. Those inside do not reinforce them. The player cannot choose the groups. Vehicles that are driven back wait beside the colony and do not fight inside. An attacker without soldiers fights for the positions once and then stands before the colony. The computer does not count on positions outside, barracks or militia when it plans an attack.
+
 ### Garrisons stay inside on Defend and sally on Attack, and armies say where they are garrisoned (built, not played)
 
 2026-12-30, branch `feat/garrison-stance`. *Attack* and *Defend* were nearly the same at one's own colony: any hostile army within 5 km was fought in the open, and none further off was gone out to. How it works now: [garrisons and sallies](design/ground-combat-battle.md#garrisons-and-sallies). Checked by `ArmyTests.Garrisons.cs`, `ArmyTests.Homeless.cs`, `ArmyTests.Assaults.cs` and `NpcGroundCombatAiTests`. Defaults chosen:

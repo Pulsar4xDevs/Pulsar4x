@@ -117,12 +117,30 @@ entity is kept for 30 days for its log.
 
 - **Garrison** (`Garrisons.Holds`) is an army at a colony of its own faction, ready and not on the march, within `ContactKm` (5 km) of it, or in a battle within `NearColonyKm` (10 km). Not one aboard, mustering or in an assault. Control over an
   [occupied colony](ground-combat-interiors.md#occupation) and what the player is told go by this same rule. All others are in the field.
-- **On *Defend*** it is inside the colony (`StaysInside`). It meets nobody in the open and joins no battle there, so an enemy that is not on *Attack* can stand before the colony without a fight. One on *Attack* [assaults the colony](ground-combat-interiors.md#assaults-on-colonies),
-  and the garrison fights inside. *Withdraw* at one's own colony is the same.
-- **Vehicles alone** cannot fight inside. A garrison without soldiers holds the ground before the colony against an enemy on *Attack*. Flotillas do not go inside.
+- **On *Defend*** it does not go out to fight (`StaysInside`). An enemy that is not on *Attack*, or that marches past, is left alone, and can stand before the colony without a fight. One on *Attack* that comes to the colony has to beat
+  those in the [positions outside](#positions-outside-a-colony) first, and then [assaults the colony](ground-combat-interiors.md#assaults-on-colonies).
+- **On *Withdraw*** at its own colony all its soldiers are inside.
+- **Vehicles alone** cannot fight inside. A garrison without soldiers is all outside, on *Defend* and on *Withdraw*. Flotillas do not go inside.
 - **On *Attack*** it sallies: when a hostile army is within `SallyKm` (25 km) of the colony, or its side fights a battle there, it marches out to it. `ArmyDB.SallyFromId` has the colony it left. It does not weigh the odds, and leaves alone who is inside a colony or where no land leads.
   When it has won or finds nobody it goes to the next enemy near the colony, or home, still on *Attack*. Beaten, it goes home and is then on *Defend*. Another posture on the way calls it back.
-- **What the player sees** (`GroundArmyView.Station`, `GarrisonId`): "Garrisoned at", "Garrison of ..., in battle before it", "Garrison of ..., fighting inside", or "In the field" and what it does there. It is on the army's card, and on both maps when the mouse is on the army.
+- **What the player sees** (`GroundArmyView.Station`, `GarrisonId`): "Garrisoned at", "Garrison of ..., defending it outside", "Garrison of ..., in battle before it", "Garrison of ..., fighting inside", or "In the field" and what it does there. It is on the army's card, and on both maps when the mouse is on the army.
+  `GroundArmyView.Defence` says who is outside and who inside, or would be. It is on the card, and on the flat map's.
+
+### Positions outside a colony
+
+A garrison on *Defend* shares itself out when an enemy on *Attack*, with the colony as its goal, comes within `ContactKm` (5 km). Numbers: `Battle.OuterDefence`; saves from before get the same from the code. Tests: `ArmyTests.Garrisons.cs`.
+
+- **Who is outside** (`Garrisons.Share`): all vehicles with guns, and the supply and fuel vehicles for them. Then soldiers, by the reach of their group: the best weapon of each one who has any, on average. Groups that reach `LongRangeM` (900 m) go out,
+  the longest reach first, up to `MostPeopleShare` (0.6) of the garrison's soldiers. While fewer than `LeastPeopleShare` (0.25) are out, those with the next longest reach go too, if they fit under the most.
+- **Who is inside**: the other soldiers, unarmed transports, and whoever is routing or broken. In a group of soldiers and vehicles the vehicles can be out and the soldiers in; they are one group again afterwards, in the worse heart of the two.
+  A single section stays inside, and trucks do not go out by themselves.
+- **The fight outside** is an ordinary [battle for an objective](#battle-types), a clash a day. They hold (`ClashPlan.Hold`), dug in to level 1 at once and to 2 when the army has stood there for `HoursToDigIn` (12 h) (`DugIn`). Those inside are in `ArmyDB.HeldInside` and take no part.
+  The whole army counts as the garrison; `ArmyDB.OutsideOf` is the colony.
+- **No assault meanwhile**: `Garrisons.Bars` keeps attackers out of the colony while positions within reach of them are manned or fought for. The two are not fought at once, as a clash is a day and an assault less than an hour.
+- **When they hold**, also in a battle that ends without a winner, they stay in their positions and go after nobody.
+- **When they are driven back** the survivors go in, and all fight together when the colony is stormed, which is at once if the attacker is fit to. Surviving vehicles wait beside it. Nobody goes out again (`DrivenInAt`) until the look at each day finds no hostile army within 5 km, so
+  one attack fights for the positions once.
+- **Orders during the battle**: *Attack* sends those outside at the enemy, *Withdraw* takes them inside.
 
 ### Battle types
 
@@ -281,7 +299,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **The home guard.** Once a hostile army is ready on the body, each colony with a Ground Training Base keeps half of what that houses at home (100 of 200, `HomeGuardShare`). The guard is raised on foot before
   flotillas, trucks and attacks, and no army leaves, also not for a sally or to help another colony, when fewer would stay. The attack before anybody has an army there takes all it needs.
 - **Who counts as at home**: people in groups that are not broken, of armies that stand or muster within 10 km of the colony or are on their last stretch to it. Crews of supply and fuel columns and flotillas do not, and an army counts nowhere while it is away.
-- **At home** armies are on *Defend*, so they fight [from inside](#garrisons-and-sallies). They get *Attack* when they are sent out: to attack, to help another colony, or for a sally, which the computer orders by strength. An idle one with that order at home gets *Defend*.
+- **At home** armies are on *Defend*, so they hold [positions outside](#positions-outside-a-colony) and the inside, as a player's do. They get *Attack* when they are sent out: to attack, to help another colony, or for a sally, which the computer orders by strength. An idle one with that order at home gets *Defend*.
 - **Outmatched** (`IsOutmatched`): all its armies on the body and the trained soldiers of its colonies are together weaker than the hostile armies there. Then it attacks nobody and makes no sallies, armies in the field and in battles away from home go home on *Withdraw*,
   those at home dig in, and it raises whom it has trained until the garrisons are as many as the base houses (200). It stays so until it has been 1.25 times as strong for 5 days (`OutmatchedUntil`, saved).
 - **A new army for an attack** waits until the pool is full again after the guard was taken from it. Against hostile armies that are stronger than a full pool it raises a second garrison instead.

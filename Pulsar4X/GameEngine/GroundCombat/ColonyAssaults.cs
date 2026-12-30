@@ -142,7 +142,7 @@ public static class ColonyAssaults
             return null;
         var colony = GroundArmies.BodyOf(entity).ColoniesOnBody().Where(c => c.IsValid && GroundArmies.Hostile(game, entity.FactionOwnerID, c.FactionOwnerID)
             && !(c.TryGetDataBlob<InteriorFightDB>(out var fight) && !fight.Over) && GroundArmies.SiteOf(c) is { } site && IsAt(entity, site, at)).OrderBy(c => c.Id).FirstOrDefault();
-        return colony != null && Fit(game, army.Groups, army.RouteStarted, at).Count > 0 ? colony : null;
+        return colony != null && Fit(game, army.Groups, army.RouteStarted, at).Count > 0 && !Garrisons.Bars(colony, entity, at) ? colony : null;
     }
 
     // ----- the fight -----

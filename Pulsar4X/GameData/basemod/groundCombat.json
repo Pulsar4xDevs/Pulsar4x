@@ -377,6 +377,7 @@
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SallyKm": 25,
+        "OuterDefence": { "LongRangeM": 900, "MostPeopleShare": 0.6, "LeastPeopleShare": 0.25, "DugIn": [ 1, 2 ] },
         "SupplyCutKm": 20,
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,

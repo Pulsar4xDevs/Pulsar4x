@@ -91,7 +91,7 @@ internal sealed partial class GroundCombatProjector
                 if (!entity.TryGetDataBlob<ArmyDB>(out var army) || BodyOf(entity) is not { } body)
                     continue;
                 var battle = army.BattleId >= 0 && system.TryGetEntityById(army.BattleId, out var place) && place.TryGetDataBlob<GroundBattleDB>(out var db) ? (Entity: place, Db: db) : default;
-                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? InAssault(system, entity.Id, army) ?? army.Groups).ToArray();
+                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups.Concat(army.HeldInside) ?? InAssault(system, entity.Id, army) ?? army.Groups).ToArray();
                 var at = army.PlaceAt(system.StarSysDateTime, rules, RadiusM(body));
                 var goal = army.Route[^1];
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
@@ -114,7 +114,7 @@ internal sealed partial class GroundCombatProjector
                     groups.Where(g => !g.Surrendered).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
                     KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
-                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), GarrisonId = garrisonId, Station = station, Marching = army.Marching,
+                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), GarrisonId = garrisonId, Station = station, Defence = DefenceOf(entity, army, battle.Db, system.StarSysDateTime), Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
@@ -280,8 +280,22 @@ internal sealed partial class GroundCombatProjector
         if (army.AssaultId >= 0 && entity.Manager.TryGetEntityById(army.AssaultId, out var inside))
             return inside.FactionOwnerID == entity.FactionOwnerID ? (inside.Id, $"Garrison of {inside.GetName(factionId)}, fighting inside") : (-1, $"In the field, storming {inside.GetName(factionId)}");
         if (Garrisons.ColonyOf(entity, at) is { } colony)
-            return (colony.Id, army.BattleId >= 0 ? $"Garrison of {colony.GetName(factionId)}, in battle before it" : $"Garrisoned at {colony.GetName(factionId)}");
+            return (colony.Id, army.OutsideOf >= 0 ? $"Garrison of {colony.GetName(factionId)}, defending it outside" : army.BattleId >= 0 ? $"Garrison of {colony.GetName(factionId)}, in battle before it" : $"Garrisoned at {colony.GetName(factionId)}");
         return (-1, army.ReadyAt != null ? "Mustering, no garrison yet" : army.Aboard ? "Aboard a flotilla" : army.BattleId >= 0 ? "In the field, in battle" : army.Marching ? "In the field, on the march" : "In the field");
+    }
+
+    /// <summary>Who of a garrison is outside its colony and who inside (<see cref="GroundArmyView.Defence"/>).</summary>
+    string DefenceOf(Entity entity, ArmyDB army, GroundBattleDB? battle, DateTime at)
+    {
+        string Names(IEnumerable<GroupState> groups) => string.Join(", ", Counts(groups).Select(g => $"{g.Count} x {g.Name}")) is { Length: > 0 } names ? names : "nobody";
+        if (army.OutsideOf >= 0)
+            return $"Holding positions outside: {Names(battle?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? new())}. Inside: {Names(army.HeldInside)}.";
+        if (army.BattleId >= 0 || army.Posture == ArmyPosture.Attack || SeaTransports.IsFlotilla(army.Groups, _game.StartingGameData) || Garrisons.ColonyOf(entity, at) is not { } colony)
+            return "";
+        if (army.DrivenInAt == colony.Id)
+            return "Driven back from its positions outside. It stays inside until no enemy is left before the colony.";
+        var (outside, inside) = Garrisons.Posted(entity, colony, at);
+        return outside.Count == 0 ? "If attacked, all of it holds the inside." : $"If attacked, positions outside: {Names(outside)}. Inside: {Names(inside)}.";
     }
 
     /// <summary>

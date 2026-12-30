@@ -48,7 +48,7 @@ public static class GroundArmyUpkeep
         return total;
     }
 
-    /// <summary>The army's current groups, whether standing, marching, in a field battle, or in a colony assault.</summary>
+    /// <summary>The army's current groups, whether standing, marching, in a field battle (with those of a garrison who are inside meanwhile), or in a colony assault.</summary>
     public static IEnumerable<GroupState> ActiveGroupsOf(Entity armyEntity, ArmyDB army)
     {
         var manager = armyEntity.Manager;
@@ -57,7 +57,7 @@ public static class GroundArmyUpkeep
         {
             var ba = bdb.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle);
             if (ba != null)
-                return ba.Groups.Where(g => !g.Surrendered);
+                return ba.Groups.Where(g => !g.Surrendered).Concat(army.HeldInside);
         }
         if (army.AssaultId >= 0 && manager.TryGetEntityById(army.AssaultId, out var assaultEnt)
             && assaultEnt.TryGetDataBlob<InteriorFightDB>(out var fight) && fight.Fight != null)

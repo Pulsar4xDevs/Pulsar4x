@@ -1511,6 +1511,8 @@ namespace Pulsar4X.Blueprints
         public double ContactKm { get; set; }
         /// <summary>An army with orders to attack that stands at a colony of its own goes out to meet a hostile army that comes this near to the colony.</summary>
         public double SallyKm { get; set; } = 25;
+        /// <summary>Who of a garrison with orders to defend is outside its colony. Data and saves from before there was this get the numbers of the class.</summary>
+        public GroundOuterDefenceRulesBlueprint OuterDefence { get; set; } = new();
         /// <summary>A hostile army this near the road from an army's home to its battle cuts its supplies.</summary>
         public double SupplyCutKm { get; set; }
         /// <summary>An army that has stood this long with orders to defend is dug in as after a night.</summary>
@@ -1532,6 +1534,22 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>What the crew of a vehicle can do at once. A save from before there was this gets the numbers of the class.</summary>
         public GroundCrewRulesBlueprint Crew { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How a garrison shares itself out between prepared positions outside its colony and the inside (<see cref="Pulsar4X.GroundCombat.Garrisons.Share"/>). Vehicles with guns are always outside; these are
+    /// for the soldiers.
+    /// </summary>
+    public class GroundOuterDefenceRulesBlueprint
+    {
+        /// <summary>A group whose soldiers with weapons reach this far on average is wanted outside: machine guns, missiles, mortars. Riflemen reach 800 m.</summary>
+        public double LongRangeM { get; set; } = 900;
+        /// <summary>No more than this share of the garrison's soldiers is outside, whatever their weapons. 0: only vehicles are.</summary>
+        public double MostPeopleShare { get; set; } = 0.6;
+        /// <summary>With fewer than this share outside, those with the next longest reach go there too.</summary>
+        public double LeastPeopleShare { get; set; } = 0.25;
+        /// <summary>The level that they are dug in: at least, and once the army has been there for <see cref="GroundBattleRulesBlueprint.HoursToDigIn"/>.</summary>
+        public double[] DugIn { get; set; } = { 1, 2 };
     }
 
     /// <summary>What a vehicle or a gun with too small a crew cannot do, or does worse (<see cref="Pulsar4X.GroundCombat.GroundCrewWork"/>). Soldiers and aircraft do not go by it.</summary>

@@ -299,9 +299,9 @@ public static class GroundArmies
         double radius = RadiusM(body);
         var from = Later(at, army.NoContactBefore);
         var arrives = army.ArrivesAt(rules, radius);
-        if (army.Posture != ArmyPosture.Withdraw && !Garrisons.StaysInside(entity, null, at))
+        if (army.Posture != ArmyPosture.Withdraw)
             foreach (var (battle, db) in Battles(body))
-                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Fastest(rules), from, arrives) is { } then)
+                if (SideOf(game, db, entity.FactionOwnerID) is { } side && !Garrisons.StaysInside(entity, db, side, at) && Meets(entity, army, _ => db.Site, army.Fastest(rules), from, arrives) is { } then)
                     yield return (then, battle);
         foreach (var (other, theirs) in FreeArmies(body))
             if (other != entity && (Hostile(game, entity.FactionOwnerID, other.FactionOwnerID) || Hostile(game, other.FactionOwnerID, entity.FactionOwnerID))
@@ -358,7 +358,7 @@ public static class GroundArmies
 
     /// <summary>
     /// An army that stands at a colony it could assault, or could sally from, with nothing planned, does that when the clock runs: in a save from before soldiers
-    /// left their vehicles outside, one whose groups have both came there and stood. One from before armies ate and burnt fuel has no
+    /// left their vehicles outside, one whose groups have both came there and stood. So does one that stands before a garrison which has had nobody outside until now. One from before armies ate and burnt fuel has no
     /// <see cref="GroundArmyDayProcessor"/> planned. One whose home was lost gets another, or is homeless (<see cref="ArmyHomes"/>).
     /// </summary>
     internal static void AfterLoad(Game game)
@@ -370,7 +370,7 @@ public static class GroundArmies
                 system.ManagerSubpulses.AddSystemInterupt(entity.Need<ArmyDB>());
                 if (entity.Need<ArmyDB>().AssaultId < 0)
                     ArmyHomes.Look(entity, system.StarSysDateTime);
-                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && (ColonyAssaults.Target(entity, system.StarSysDateTime) != null || Garrisons.Sallies(entity, system.StarSysDateTime).Any()))
+                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && (ColonyAssaults.Target(entity, system.StarSysDateTime) != null || Meetings(entity, system.StarSysDateTime).Any() || Garrisons.Sallies(entity, system.StarSysDateTime).Any()))
                     Plan(entity, system.StarSysDateTime);
             }
     }
@@ -631,7 +631,10 @@ public static class GroundArmies
             comesFrom = way.Marched || enemy == null ? way.Deg ?? 180 : Against(way.Deg, enemy.Value);
         }
         GroundFuel.Settle(army, at, body);
-        double dugIn = DugInOf(army, rules, at);
+        var goes = Garrisons.TakesPositions(entity, at);
+        // The positions round a colony are there already, and get better with time.
+        double dugIn = army.OutsideOf < 0 ? DugInOf(army, rules, at)
+            : rules.OuterDefence.DugIn[0] + (rules.OuterDefence.DugIn[1] - rules.OuterDefence.DugIn[0]) * Math.Min(1, (at - army.RouteStarted).TotalHours / rules.HoursToDigIn);
         Entity? cargo = null;
         if (db.Battle.Landing is { } landing)
         {
@@ -652,8 +655,10 @@ public static class GroundArmies
             }
         }
 
-        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, comesFrom, at,
+        var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, goes.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, comesFrom, at,
             army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
+        // Soldiers inside whose vehicles are out there find them by the number that those have now.
+        army.HeldInside = army.HeldInside.Select(g => goes.FindIndex(o => o.Id == g.Id) is >= 0 and var i ? g with { Id = joined.Groups[i].Id } : g).ToList();
         // One that is attacked at its colony goes back there when it has won, as after a sally.
         if (army.SallyFromId < 0 && Garrisons.ColonyOf(entity, at) is { } from)
             army.SallyFromId = from.Id;
@@ -746,6 +751,9 @@ public static class GroundArmies
             for (int side = 0; side < 2; side++)
                 SalvageFactionDB.TakePrisoners(game, db.Factions[1 - side], db.Factions[side], battle.Prisoners(side, service.Runner));
             Tell(entity, at, battle.Notes[^1].Text);
+            // The way into a colony is free, or barred again, for whoever stands before it.
+            foreach (var (army, _) in FreeArmies(BodyOf(entity)).ToList())
+                Plan(army, at);
         }
         db.NextEvent = battle.Over ? at.AddDays(rules.DaysLogIsKept) : battle.WindowOpen ? battle.WindowCloses(service.Runner) : battle.WindowOpens;
         // Past only in HaveMet, which goes on by itself.
@@ -766,6 +774,8 @@ public static class GroundArmies
         var battle = entity.Manager.TryGetEntityById(army.BattleId, out var place) ? place.Need<GroundBattleDB>().Battle : null;
         army.BattleId = -1;
         army.Groups = battle!.TakeHome(was, game.GroundCombat.Runner);
+        if (army.HeldInside.Count > 0)
+            (army.Groups, army.HeldInside) = (Garrisons.Together(army.Groups, army.HeldInside), new());
         if (army.Aboard)
         {
             SeaTransports.StaysAboard(entity, at);
@@ -776,6 +786,11 @@ public static class GroundArmies
         {
             SeaTransports.GivesUp(entity, at);
             entity.Destroy();
+            return;
+        }
+        if (Garrisons.ComesIn(entity, held: stays || battle.Over && !was.Gone && battle.Winner == null, at))
+        {
+            Reinforcements.GoesOn(entity, at);
             return;
         }
         if (!stays)

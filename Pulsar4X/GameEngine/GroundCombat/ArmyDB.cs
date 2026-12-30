@@ -15,7 +15,7 @@ public class ArmyDB : BaseDataBlob
     /// <summary>The colony it draws its supplies from, or -1.</summary>
     [JsonProperty] public int HomeColonyId { get; internal set; } = -1;
 
-    /// <summary>Its groups; none while they are in a battle (<see cref="BattleArmy.Groups"/>).</summary>
+    /// <summary>Its groups; none while they are in a battle (<see cref="BattleArmy.Groups"/>, and <see cref="HeldInside"/>).</summary>
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<GroupState> Groups { get; internal set; } = new();
 
     [JsonProperty] public ArmyPosture Posture { get; internal set; } = ArmyPosture.Defend;
@@ -73,6 +73,15 @@ public class ArmyDB : BaseDataBlob
     /// <summary>The colony that it has sallied out from, and goes back to when no enemy is left near that (<see cref="Garrisons"/>), or -1.</summary>
     [JsonProperty] public int SallyFromId { get; internal set; } = -1;
 
+    /// <summary>While some of a garrison fight in positions outside its colony (<see cref="Garrisons.TakesPositions"/>): that colony, else -1.</summary>
+    [JsonProperty] public int OutsideOf { get; internal set; } = -1;
+
+    /// <summary>And the groups that are inside meanwhile, and in no battle. One whose vehicles are outside has the id of those there.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<GroupState> HeldInside { get; internal set; } = new();
+
+    /// <summary>The colony that its people have been driven back into from outside, and stay in while the enemy is there (<see cref="Garrisons.GoesOutAgain"/>), or -1.</summary>
+    [JsonProperty] public int DrivenInAt { get; internal set; } = -1;
+
     /// <summary>It is aboard a flotilla. It is wherever that is, on the same route, and meets nobody.</summary>
     [JsonIgnore] public bool Aboard => Crossing is { Aboard: true };
 
@@ -119,6 +128,7 @@ public class ArmyDB : BaseDataBlob
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
         NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, SallyFromId = SallyFromId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
         Homeless = Homeless, Deserting = Deserting, DesertersDue = DesertersDue,
+        OutsideOf = OutsideOf, HeldInside = new(HeldInside), DrivenInAt = DrivenInAt,
     };
 }
 

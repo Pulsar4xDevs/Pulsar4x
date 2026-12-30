@@ -176,6 +176,7 @@ internal static class GroundFuel
             return;
         var game = entity.Manager.Game;
         ArmyHomes.Look(entity, at);
+        Garrisons.GoesOutAgain(entity, at);
         var colony = Tend(army, entity.FactionOwnerID, at, body);
         if (army.Marching && !army.Aboard)
             Reinforcements.GoesOn(entity, at);
@@ -184,8 +185,8 @@ internal static class GroundFuel
             return;
         if (colony != null && !army.Marching && army.ReadyAt == null)
             army.Groups = army.Groups.Select(g => GroundRations.Rest(g, days, GroundArmies.RulesOf(game), game.GroundCombat.Rules.Clash!)).ToList();
-        // One that came to a hostile colony too worn to go in does when it has rested.
-        if (army.NextEvent == null && army.ReadyAt == null && !army.Aboard && ColonyAssaults.Target(entity, at) != null)
+        // One that came to a hostile colony too worn to go in does when it has rested, or fights those who are in positions before it by then.
+        if (army.NextEvent == null && army.ReadyAt == null && !army.Aboard && (ColonyAssaults.Target(entity, at) != null || GroundArmies.Meetings(entity, at).Any()))
             GroundArmies.Plan(entity, at);
     }
 }

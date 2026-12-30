@@ -132,7 +132,7 @@ public static class Planetfall
             var army = entity.Need<ArmyDB>();
             if (LandRoutes.DistanceKm(army.PlaceAt(at, GroundArmies.RulesOf(game), radius), place, radius) <= km)
                 groups += army.BattleId >= 0 && body.Manager.TryGetEntityById(army.BattleId, out var battle)
-                    ? battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Groups.Count(g => !g.Withdrawn) : army.Groups.Count;
+                    ? battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Groups.Count(g => !g.Withdrawn) + army.HeldInside.Count : army.Groups.Count;
         }
         return groups;
     }

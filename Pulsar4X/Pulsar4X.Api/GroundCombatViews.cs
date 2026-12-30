@@ -571,6 +571,8 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public int GarrisonId { get; init; } = -1;
     /// <summary>Whether it is a garrison, and where, or what it does in the field, in a few words: "Garrisoned at Red Coast Base", "In the field, on the march".</summary>
     public string Station { get; init; } = "";
+    /// <summary>For a garrison with orders to defend, which of its groups hold positions outside the colony, or would against an attack, and which the inside. Empty for any other army.</summary>
+    public string Defence { get; init; } = "";
     /// <summary>It is on the road, to the last point of <see cref="Route"/>.</summary>
     public bool Marching { get; init; }
     /// <summary>Where it marches to, or will when it has mustered. Its own place when it goes nowhere.</summary>

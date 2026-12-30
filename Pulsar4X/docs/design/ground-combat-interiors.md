@@ -106,7 +106,7 @@ rooms nothing is lost. The outside never changes.
 ## Assaults on colonies
 
 An army with orders to attack that stands within 5 km of a hostile colony goes in, with every other army of its faction there that has such orders.
-A garrison on *Defend* is inside and fights there. One on *Attack*, or of vehicles only, is fought [outside](ground-combat-battle.md#garrisons-and-sallies) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
+A garrison on *Defend* has some of its army in [positions outside](ground-combat-battle.md#positions-outside-a-colony), and nobody goes in before those are beaten; the others are inside. One on *Attack* is fought [outside](ground-combat-battle.md#garrisons-and-sallies) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
 
 - **Where**: in the colony's facilities as they are laid out when the fight begins (`InteriorFightDB.StructureId` is `colony-layout`). Outside is the body's own
   air. A colony without facilities is one building, the first entry of `Assault.Structures` that fits: a `habitat-dome` where the air cannot be
