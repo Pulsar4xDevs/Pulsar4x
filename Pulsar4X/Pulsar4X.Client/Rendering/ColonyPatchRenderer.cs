@@ -33,6 +33,12 @@ namespace Pulsar4X.Client.Rendering
         int[] _order = Array.Empty<int>();
         float[] _sx = Array.Empty<float>(), _sy = Array.Empty<float>(), _sz = Array.Empty<float>();
         float[] _vx = Array.Empty<float>(), _vy = Array.Empty<float>();
+        // Each corner's scale in perspective, and whether it is behind the near plane; the ground's corners as drawn, once a build.
+        double[] _scale = Array.Empty<double>();
+        bool[] _behind = Array.Empty<bool>();
+        SDL.Vertex[] _groundCorners = Array.Empty<SDL.Vertex>();
+        int[] _groundCornerOf = Array.Empty<int>();
+        int _builds;
         int _count, _drawn;
         // The ground of a site, drawn first with its baked texture (ColonyGroundTextures) in a call of its own.
         SDL.Vertex[] _groundVertices = Array.Empty<SDL.Vertex>();
@@ -102,6 +108,10 @@ namespace Pulsar4X.Client.Rendering
                 _sz = new float[corners];
                 _vx = new float[corners];
                 _vy = new float[corners];
+                _scale = new double[corners];
+                _behind = new bool[corners];
+                _groundCorners = new SDL.Vertex[corners];
+                _groundCornerOf = new int[corners];
             }
             if (_depth.Length < tris)
             {
@@ -125,6 +135,11 @@ namespace Pulsar4X.Client.Rendering
                 double x = p[3 * i], y = p[3 * i + 1], z = p[3 * i + 2] - (p[3 * i] * (double)p[3 * i] + p[3 * i + 1] * (double)p[3 * i + 1]) / r2;
                 double vx = from.X + e.X * x + n.X * y + u.X * z, vy = from.Y + e.Y * x + n.Y * y + u.Y * z, vz = from.Z + e.Z * x + n.Z * y + u.Z * z;
                 double s = Scale(vz);
+                if (perspective)
+                {
+                    _scale[i] = s;
+                    _behind[i] = vz >= near;
+                }
                 _sx[i] = (float)(ox + vx * s * ppm);
                 _sy[i] = (float)(oy - vy * s * ppm);
                 _sz[i] = (float)vz;
@@ -139,6 +154,11 @@ namespace Pulsar4X.Client.Rendering
             int lands = patch.GroundTriangles, ways = lands + patch.WayTriangles;
             var bases = patch.BaseM;
             _count = 0;
+            if (++_builds == int.MaxValue)
+            {
+                Array.Clear(_groundCornerOf);
+                _builds = 1;
+            }
             for (int k = 0; k < tris; k++)
             {
                 int a = mesh.Triangles[3 * k], b = mesh.Triangles[3 * k + 1], c = mesh.Triangles[3 * k + 2];
@@ -166,13 +186,24 @@ namespace Pulsar4X.Client.Rendering
             var groundNormals = patch.GroundNormals;
             textured &= ppm >= TexturedPpm;
             float zoom = (float)Math.Log2(ppm);
+            var whiteUv = new SDL.FPoint { X = ColonyTextureAtlas.WhiteUv.X, Y = ColonyTextureAtlas.WhiteUv.Y };
             for (int j = 0; j < _count; j++)
             {
                 int k = _order[j];
                 if (baked && k < lands)
                 {
+                    int ga = mesh.Triangles[3 * k], gb = mesh.Triangles[3 * k + 1], gc = mesh.Triangles[3 * k + 2];
+                    if (perspective && Whole(ga, gb, gc))
+                    {
+                        Room(true);
+                        _groundVertices[3 * _groundDrawn] = GroundVertex(ga);
+                        _groundVertices[3 * _groundDrawn + 1] = GroundVertex(gb);
+                        _groundVertices[3 * _groundDrawn + 2] = GroundVertex(gc);
+                        _groundDrawn++;
+                        continue;
+                    }
                     var white = new SDL.FColor { R = 1, G = 1, B = 1, A = alpha };
-                    Piece(GroundCorner(mesh.Triangles[3 * k]), GroundCorner(mesh.Triangles[3 * k + 1]), GroundCorner(mesh.Triangles[3 * k + 2]), 0, white, 0, true);
+                    Piece(GroundCorner(ga), GroundCorner(gb), GroundCorner(gc), 0, white, 0, true);
                     continue;
                 }
                 byte part = mesh.Parts[k];
@@ -199,7 +230,7 @@ namespace Pulsar4X.Client.Rendering
                 if (!textured)
                 {
                     var plain = Lit(System.Numerics.Vector3.One);
-                    if (perspective)
+                    if (perspective && !Whole(mesh.Triangles[3 * k], mesh.Triangles[3 * k + 1], mesh.Triangles[3 * k + 2]))
                     {
                         Piece(Plain(mesh.Triangles[3 * k]), Plain(mesh.Triangles[3 * k + 1]), Plain(mesh.Triangles[3 * k + 2]), 0, plain, 0);
                         continue;
@@ -208,7 +239,12 @@ namespace Pulsar4X.Client.Rendering
                     for (int v = 0; v < 3; v++)
                     {
                         int corner = mesh.Triangles[3 * k + v];
-                        Put(v, _sx[corner], _sy[corner], Plain(corner), 0, plain, false);
+                        _vertices[3 * _drawn + v] = new SDL.Vertex
+                        {
+                            Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] },
+                            Color = plain,
+                            TexCoord = whiteUv,
+                        };
                     }
                     _drawn++;
                     continue;
@@ -260,6 +296,35 @@ namespace Pulsar4X.Client.Rendering
                 At = new System.Numerics.Vector3(p[3 * corner], p[3 * corner + 1], p[3 * corner + 2]),
                 Uv = ColonyTextureAtlas.Tile(ColonyTile.White).Uv(0.5f, 0.5f),
             };
+
+            // Whether a triangle of the mesh's own corners is drawn as it is: neither cut at the near plane nor split (Piece).
+            bool Whole(int a, int b, int c)
+            {
+                if (_behind[a] || _behind[b] || _behind[c])
+                    return false;
+                double sa = _scale[a], sb = _scale[b], sc = _scale[c];
+                return !(Math.Max(sa, Math.Max(sb, sc)) > SplitScaleRatio * Math.Min(sa, Math.Min(sb, sc))
+                    && Math.Max(Length(_sx[a] - _sx[b], _sy[a] - _sy[b]), Math.Max(Length(_sx[b] - _sx[c], _sy[b] - _sy[c]), Length(_sx[c] - _sx[a], _sy[c] - _sy[a]))) > SplitPx);
+            }
+
+            // A corner of the ground of a site as Piece puts it, worked out once a build.
+            ref SDL.Vertex GroundVertex(int corner)
+            {
+                ref var vertex = ref _groundCorners[corner];
+                if (_groundCornerOf[corner] != _builds)
+                {
+                    _groundCornerOf[corner] = _builds;
+                    var g = GroundCorner(corner);
+                    float light = Math.Min(1f, g.Hull.X);
+                    vertex = new SDL.Vertex
+                    {
+                        Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] },
+                        Color = new SDL.FColor { R = light, G = light, B = light, A = alpha },
+                        TexCoord = new SDL.FPoint { X = g.Uv.X, Y = g.Uv.Y },
+                    };
+                }
+                return ref vertex;
+            }
 
             // A site frame point (metres) in the view, from what the eye looks at, bent down to the sphere.
             Vector3 View(in SkinCorner corner)
