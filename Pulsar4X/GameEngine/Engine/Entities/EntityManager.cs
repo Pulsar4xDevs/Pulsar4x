@@ -52,7 +52,7 @@ namespace Pulsar4X.Engine
 
         /// <summary>
         /// A copy of <see cref="_datablobStores"/> that is never changed once made, so a lookup reads it without a lock.
-        /// Stores are only ever added; a new one drops the copy.
+        /// Stores are only ever added; a new one drops the copy. A lookup that misses looks again at the latest copy.
         /// </summary>
         [JsonIgnore]
         private volatile System.Collections.Frozen.FrozenDictionary<Type, SafeDictionary<int, BaseDataBlob>>? _storeLookup;
@@ -65,7 +65,18 @@ namespace Pulsar4X.Engine
                 lock (_datablobStores)
                     lookup = _storeLookup ??= System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(_datablobStores);
             }
-            return lookup.TryGetValue(type, out store);
+            if (lookup.TryGetValue(type, out store))
+                return true;
+            // The copy may have been taken before another thread added this type's store: look again at the latest copy.
+            var latest = _storeLookup;
+            if (latest == null)
+            {
+                lock (_datablobStores)
+                    latest = _storeLookup ??= System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(_datablobStores);
+            }
+            if (ReferenceEquals(latest, lookup))
+                return false;
+            return latest.TryGetValue(type, out store);
         }
 
         [JsonIgnore]
@@ -798,8 +809,14 @@ namespace Pulsar4X.Engine
                 dataStore = new SafeDictionary<int, BaseDataBlob>();
                 lock (_datablobStores)
                 {
-                    _datablobStores[type] = dataStore;
-                    _storeLookup = null;
+                    // Another thread may have added this type's store meanwhile: use that one.
+                    if (_datablobStores.TryGetValue(type, out var existing))
+                        dataStore = existing;
+                    else
+                    {
+                        _datablobStores[type] = dataStore;
+                        _storeLookup = null;
+                    }
                 }
             }
 
