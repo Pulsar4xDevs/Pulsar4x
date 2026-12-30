@@ -62,6 +62,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(StartTutorialCommand)] = TranslateComms,
                 [typeof(AdvanceTutorialCommand)] = TranslateComms,
                 [typeof(SkipTutorialCommand)] = TranslateComms,
+                [typeof(FinishTutorialLessonCommand)] = TranslateComms,
+                [typeof(SkipTutorialLessonCommand)] = TranslateComms,
                 [typeof(PostCommsPreviewCommand)] = TranslateComms,
                 [typeof(SetMarketPolicyCommand)] = TranslateSetMarketPolicy,
                 [typeof(ClearMarketPolicyCommand)] = TranslateClearMarketPolicy,
@@ -439,6 +441,8 @@ namespace Pulsar4X.Engine.Api
                 StartTutorialCommand => Pulsar4X.Comms.TutorialDirector.Start(faction, now),
                 AdvanceTutorialCommand advance => Pulsar4X.Comms.TutorialDirector.Advance(faction, advance.StepId, now),
                 SkipTutorialCommand => Pulsar4X.Comms.TutorialDirector.Skip(faction),
+                FinishTutorialLessonCommand finish => Pulsar4X.Comms.TutorialLessons.Finish(faction, finish.LessonId),
+                SkipTutorialLessonCommand skipLesson => Pulsar4X.Comms.TutorialLessons.Skip(faction, skipLesson.LessonId),
                 _ => $"Unsupported command: {command.GetType().Name}",
             };
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
