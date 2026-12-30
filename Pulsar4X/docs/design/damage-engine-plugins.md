@@ -48,6 +48,8 @@ Each plugin DLL gets its own `DamagePluginLoadContext` (non-collectible) backed 
 * `Pulsar4X.Damage.Abstractions`, and any assembly the default context already has loaded (the framework, Pulsar4X itself), always come
   from the host, even if the plugin folder carries a copy, so `IDamageEngine` is the same type on both sides.
 * Other managed dependencies (`SandSim.Core.dll`): `ResolveAssemblyToPath`, then `<plugin folder>/<name>.dll`.
+* The plugin and its managed dependencies are read into memory, so their files are not locked on Windows and can be deleted or
+  replaced while loaded. Native libraries are still loaded from their path.
 * Native libraries: `ResolveUnmanagedDllToPath`, then the plugin folder and `runtimes/<os>-<arch>/native`, `runtimes/<os>/native`, trying
   Linux `name`, `lib<name>.so`, `<name>.so`; Windows `name`, `<name>.dll`; macOS `name`, `lib<name>.dylib`, `<name>.dylib`. So `[DllImport("sandsim_c")]`
   finds `libsandsim_c.so` beside the adapter.

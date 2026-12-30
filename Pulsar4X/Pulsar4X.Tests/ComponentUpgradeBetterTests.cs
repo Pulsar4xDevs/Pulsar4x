@@ -56,6 +56,7 @@ public class ComponentUpgradeBetterTests
     public void EveryBasemodDisplayStatTheTableKnows_DeclaresTheSameBetter()
     {
         var store = Basemod();
+        var mismatches = new List<string>();
         foreach (var template in store.ComponentTemplates.Values)
         {
             foreach (var property in template.Properties ?? new())
@@ -63,14 +64,15 @@ public class ComponentUpgradeBetterTests
                 if (property.GuiHint != GuiHint.GuiTextDisplay)
                     continue;
                 var byName = ComponentUpgradeHelper.ClassifyStat(property.Name);
-                var expected = byName switch
-                {
-                    StatDirection.LowerIsBetter => BetterWhen.Lower,
-                    StatDirection.HigherIsBetter => BetterWhen.Higher,
-                    _ => BetterWhen.Unset,
-                };
-                Assert.That(property.Better, Is.EqualTo(expected), $"{template.UniqueID} {property.Name}");
+                // A stat the name table does not know may declare its direction in the template alone: that is what
+                // the data field is for.
+                if (byName == StatDirection.Neutral)
+                    continue;
+                var expected = byName == StatDirection.LowerIsBetter ? BetterWhen.Lower : BetterWhen.Higher;
+                if (property.Better != expected)
+                    mismatches.Add($"{template.UniqueID} {property.Name}: declares {property.Better}, the table says {expected}");
             }
         }
+        Assert.That(mismatches, Is.Empty, string.Join(System.Environment.NewLine, mismatches));
     }
 }

@@ -35,7 +35,7 @@ public static class PassiveStock
         }
 
         if (colony.TryGetDataBlob<MiningDB>(out var mining) && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo)
-            && colonyInfo.PlanetEntity != null && colonyInfo.PlanetEntity.TryGetDataBlob<MineralsDB>(out var deposits))
+            && colonyInfo.PlanetEntity?.Manager != null && colonyInfo.PlanetEntity.TryGetDataBlob<MineralsDB>(out var deposits))
         {
             foreach (var layer in MiningHelper.Layers)
             {
@@ -115,7 +115,7 @@ public static class PassiveStock
     {
         if (mine.ResourcesPerEconTick is not { Count: > 0 } rates || !colony.HasDataBlob<ColonyStockRulesDB>()
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage) || !colony.TryGetDataBlob<ColonyInfoDB>(out var info)
-            || info.PlanetEntity == null || !info.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals))
+            || info.PlanetEntity?.Manager == null || !info.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals))
             return 1;
         var layer = Pulsar4X.GeoSurveys.GeoSurveyLevels.TryParseLayer(mine.Layer, out var parsed) ? parsed : Pulsar4X.Api.DepositLayer.Crust;
         var here = minerals.For(layer);

@@ -19,6 +19,7 @@ public sealed class DamagePluginLoadContext : AssemblyLoadContext
     public static readonly IReadOnlyList<string> HostAssemblies = new[] { "Pulsar4X.Damage.Abstractions" };
 
     readonly AssemblyDependencyResolver? _resolver;
+    readonly Dictionary<string, Assembly> _loaded = new(StringComparer.Ordinal);
 
     /// <summary>The plugin DLL this context was made for.</summary>
     public string PluginPath { get; }
@@ -61,7 +62,45 @@ public sealed class DamagePluginLoadContext : AssemblyLoadContext
             if (!File.Exists(path))
                 return null; // not ours: the default context may still have it
         }
-        return LoadFromAssemblyPath(path);
+        return LoadManagedAssembly(path);
+    }
+
+    /// <summary>
+    /// Loads a managed plugin assembly or dependency from bytes, so Windows does not keep its file locked: the plugin
+    /// can be deleted or replaced while it is loaded. An assembly loaded this way has an empty Location; the context
+    /// knows where the plugin is through <see cref="PluginPath"/>.
+    /// </summary>
+    internal Assembly LoadManagedAssembly(string path)
+    {
+        string full = Path.GetFullPath(path);
+        lock (_loaded)
+        {
+            if (_loaded.TryGetValue(full, out var existing))
+                return existing;
+            using var assemblyStream = new MemoryStream(File.ReadAllBytes(full));
+            Assembly assembly;
+            string pdb = Path.ChangeExtension(full, ".pdb");
+            if (File.Exists(pdb))
+            {
+                using var symbols = new MemoryStream(File.ReadAllBytes(pdb));
+                try
+                {
+                    assembly = LoadFromStream(assemblyStream, symbols);
+                }
+                catch (BadImageFormatException)
+                {
+                    // A non-portable or stale PDB: load without symbols.
+                    assemblyStream.Position = 0;
+                    assembly = LoadFromStream(assemblyStream);
+                }
+            }
+            else
+            {
+                assembly = LoadFromStream(assemblyStream);
+            }
+            _loaded[full] = assembly;
+            return assembly;
+        }
     }
 
     protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)

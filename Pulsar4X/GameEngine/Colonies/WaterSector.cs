@@ -149,7 +149,7 @@ namespace Pulsar4X.Colonies
         /// <summary>The body's crust water deposit, or null.</summary>
         public static MineralDeposit? IceDeposit(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals) || minerals.Minerals == null
                 || Cargo(colony, ColonyNeeds.WaterId) is not { } water)
                 return null;
@@ -159,7 +159,7 @@ namespace Pulsar4X.Colonies
         /// <summary>True when the body's atmosphere lists water vapour (H2O).</summary>
         public static bool HasWaterVapour(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || atmo.Composition == null)
                 return false;
             return atmo.Composition.Any(kv => kv.Value > 0 && (kv.Key == "H2O" || kv.Key == "water-vapour"));
