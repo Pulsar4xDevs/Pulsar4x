@@ -90,8 +90,17 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static long Ceiling(Entity colony)
         {
-            if (Pulsar4X.Logistics.StockRules.Get(colony, ColonyNeeds.Good(colony, ColonyNeeds.WaterId))?.IndustryMax is long max)
+            string waterId = ColonyNeeds.Good(colony, ColonyNeeds.WaterId);
+            if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, waterId) is long make)
+                return make;
+            if (Pulsar4X.Logistics.StockRules.Get(colony, waterId)?.IndustryMax is long max)
                 return max;
+            return DefaultCeiling(colony);
+        }
+
+        /// <summary>Where water buildings stop with no rule: the larger of 30 t and the days of use <see cref="Ceiling"/> names.</summary>
+        public static long DefaultCeiling(Entity colony)
+        {
             double use = ColonyNeeds.WaterPerDay(colony) + ColonyNeeds.FarmPoints(colony);
             double days = ColonyNeeds.Habitable(colony) ? HabitableCeilingDays : ColonyNeeds.HoldDays + CeilingExtraDays;
             return Math.Max(CeilingFloor, (long)Math.Ceiling(use * days));
@@ -237,6 +246,8 @@ namespace Pulsar4X.Colonies
                 return 0;
             long held = storage.GetUnitsStored(waste, false);
             long room = held + Math.Max(0, storage.GetFreeUnitSpace(waste, false));
+            if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, WasteWaterId) is long make)
+                return Math.Min(room, make);
             if (Pulsar4X.Logistics.StockRules.Get(colony, WasteWaterId)?.IndustryMax is long max)
                 return Math.Min(room, max);
             return room;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the tech tree as columns: depth of every tech, its parents (with the unlock level), and warnings.
 
-  python3 tools/tech-tree-columns.py [techs.json ...]      (default: the basemod techs.json and techs-bureaucracy.json)
+  python3 tools/tech-tree-columns.py [techs.json ...]      (default: the basemod techs.json, techs-bureaucracy.json and techs-civilian.json)
 
 Depth (column) is the longest chain of parents from a root, a root being column 1. Unlocks are OR, so a tech opens
 when any parent reaches the listed level. Warnings: unlock ids that are neither a tech nor a known component id are
@@ -12,7 +12,7 @@ import sys
 from collections import defaultdict
 
 base = "Pulsar4X/GameData/basemod/TemplateFiles/"
-files = sys.argv[1:] or [base + "techs.json", base + "techs-bureaucracy.json"]
+files = sys.argv[1:] or [base + "techs.json", base + "techs-bureaucracy.json", base + "techs-civilian.json"]
 techs = {}
 for f in files:
     for e in json.load(open(f)):

@@ -71,7 +71,7 @@
         },
         {
           "Id": "default-design-factory-site",
-          "Amount": 1
+          "Amount": 2
         },
         {
           "Id": "default-design-shipyard",
@@ -94,7 +94,7 @@
           "amount": 1
         },
         {
-          "Id": "default-design-local-construction-site",
+          "Id": "default-design-local-construction-site-2",
           "Amount": 5
         },
         {
@@ -122,6 +122,10 @@
         {
           "Id": "structural-steel",
           "Amount": 310000
+        },
+        {
+          "Id": "armour-steel",
+          "Amount": 80000
         },
         {
           "Id": "light-structure",
@@ -271,6 +275,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -584,6 +589,7 @@
         "default-design-factory-site",
         "default-design-refinery-site",
         "default-design-local-construction-site",
+        "default-design-local-construction-site-2",
         "default-design-infrastructure-site",
         "default-design-warehouse-prefab",
         "default-design-ground-training-base"
@@ -1641,6 +1647,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -1682,7 +1692,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -1774,6 +1784,8 @@
         {
           "CargoId": "food",
           "Role": "Sell",
+          "HoldDays": 120,
+          "GapPerDay": 500000,
           "OutputPerDayPerMillion": 6000
         },
         {
@@ -1840,6 +1852,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -2191,6 +2204,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -2236,7 +2253,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -2317,7 +2334,8 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 3000
+          "UsePerDayPerMillion": 3000,
+          "GapPerDay": 1997000
         },
         {
           "CargoId": "iron",
@@ -2331,7 +2349,7 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 250
+          "UsePerDayPerMillion": 750
         },
         {
           "CargoId": "rare-earth-elements",
@@ -2372,6 +2390,11 @@
           "OutputPerDayPerMillion": 150
         },
         {
+          "CargoId": "armour-steel",
+          "Role": "Sell",
+          "OutputPerDayPerMillion": 1500
+        },
+        {
           "CargoId": "structural-steel",
           "Role": "Sell",
           "OutputPerDayPerMillion": 1500
@@ -2403,6 +2426,7 @@
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",
@@ -2753,6 +2777,10 @@
           "Amount": 140000
         },
         {
+          "Id": "armour-steel",
+          "Amount": 80000
+        },
+        {
           "Id": "light-structure",
           "Amount": 15000
         },
@@ -2810,7 +2838,7 @@
         },
         {
           "Id": "food",
-          "Amount": 15000000
+          "Amount": 75000000
         },
         {
           "Id": "fissile-fuels",
@@ -2892,7 +2920,8 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 3000
+          "UsePerDayPerMillion": 3000,
+          "GapPerDay": 1997000
         },
         {
           "CargoId": "titanium",
@@ -2914,6 +2943,13 @@
           "HoldDays": 30,
           "BidFactor": 0.75,
           "UsePerDayPerMillion": 50
+        },
+        {
+          "CargoId": "armour-steel",
+          "Role": "Buy",
+          "HoldDays": 400,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 100
         },
         {
           "CargoId": "stainless-steel",
@@ -2954,11 +2990,19 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 250
+          "UsePerDayPerMillion": 1000
+        },
+        {
+          "CargoId": "iron",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 4000
         }
       ],
       "StartingItems": [
         "tech-armour-steel",
+        "armour-steel",
         "tech-heavy-ordnance",
         "tech-heavy-ordnance",
         "tech-atmospheric-flight",

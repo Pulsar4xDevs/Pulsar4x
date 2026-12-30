@@ -1,0 +1,222 @@
+[
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "prepared-meals",
+      "Name": "Prepared Meals",
+      "Description": "Tier 2 food made in a Food Works from Food that holds two kinds of food, each at least 10%. Feeds people as Food does, with up to +2.5 satisfaction.",
+      "CivilianTier": {
+        "Need": "food",
+        "Tier": 2,
+        "Multiplier": 1.25,
+        "Kinds": 2
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "food": 1000
+      },
+      "IndustryPointCosts": 5,
+      "EnergyCost": 500,
+      "IndustryTypeID": "food-processing",
+      "WealthCost": 0,
+      "OutputAmount": 1000,
+      "Blend": {
+        "Kind": "Origin",
+        "Default": {
+          "Crops": 1,
+          "Fish": 1
+        }
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "banquet-cuisine",
+      "Name": "Banquet Cuisine",
+      "Description": "Tier 3 food: Prepared Meals and Food in equal parts, holding three kinds of food between them, each at least 10%. Feeds people as Food does, with up to +4.4 satisfaction.",
+      "CivilianTier": {
+        "Need": "food",
+        "Tier": 3,
+        "Multiplier": 1.4375,
+        "Kinds": 3
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "prepared-meals": 500,
+        "food": 500
+      },
+      "IndustryPointCosts": 5,
+      "EnergyCost": 500,
+      "IndustryTypeID": "food-processing",
+      "WealthCost": 0,
+      "OutputAmount": 1000,
+      "Blend": {
+        "Kind": "Origin",
+        "Default": {
+          "Crops": 1,
+          "Fish": 1,
+          "Greens": 1
+        }
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "quality-goods",
+      "Name": "Quality Goods",
+      "Description": "Tier 2 consumer goods: Consumer Goods and Electronics in equal parts. Up to +2.5 satisfaction.",
+      "CivilianTier": {
+        "Need": "consumer-goods",
+        "Tier": 2,
+        "Multiplier": 1.25
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "consumer-goods": 25,
+        "electronics": 25
+      },
+      "IndustryPointCosts": 25,
+      "EnergyCost": 200,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 50
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "premium-goods",
+      "Name": "Premium Goods",
+      "Description": "Tier 3 consumer goods: Quality Goods and Zero-G Alloy in equal parts. Up to +4.4 satisfaction.",
+      "CivilianTier": {
+        "Need": "consumer-goods",
+        "Tier": 3,
+        "Multiplier": 1.4375
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "quality-goods": 25,
+        "zero-g-alloy": 25
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 500,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 50
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "fine-luxuries",
+      "Name": "Artisan Luxuries",
+      "Description": "Tier 2 luxury goods: Luxury Goods and Titanium in equal parts. Up to +2.5 satisfaction.",
+      "CivilianTier": {
+        "Need": "luxury-goods",
+        "Tier": 2,
+        "Multiplier": 1.25
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "luxury-goods": 10,
+        "titanium": 10
+      },
+      "IndustryPointCosts": 120,
+      "EnergyCost": 1000,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 20
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "rare-luxuries",
+      "Name": "Exquisite Luxuries",
+      "Description": "Tier 3 luxury goods: Artisan Luxuries and Zero-G Crystal in equal parts. Up to +4.4 satisfaction.",
+      "CivilianTier": {
+        "Need": "luxury-goods",
+        "Tier": 3,
+        "Multiplier": 1.4375
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "fine-luxuries": 10,
+        "zero-g-crystal": 10
+      },
+      "IndustryPointCosts": 120,
+      "EnergyCost": 1200,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 20
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "advanced-medical-supplies",
+      "Name": "Advanced Medical Supplies",
+      "Description": "Tier 2 medical supplies: Medical Supplies and Control Units in equal parts. Up to +2.5 satisfaction.",
+      "CivilianTier": {
+        "Need": "medical-supplies",
+        "Tier": 2,
+        "Multiplier": 1.25
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+        "medical-supplies": 10,
+        "control-unit": 10
+      },
+      "IndustryPointCosts": 50,
+      "EnergyCost": 270,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "bio",
+      "ZeroG": "bonus",
+      "WealthCost": 0,
+      "OutputAmount": 20
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "regenerative-medicine",
+      "Name": "Regenerative Medicine",
+      "Description": "Tier 3 medical supplies: Advanced Medical Supplies and Precision Assemblies in equal parts. Up to +4.4 satisfaction.",
+      "CivilianTier": {
+        "Need": "medical-supplies",
+        "Tier": 3,
+        "Multiplier": 1.4375
+      },
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+        "advanced-medical-supplies": 10,
+        "precision-assembly": 10
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 500,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "bio",
+      "ZeroG": "bonus",
+      "WealthCost": 0,
+      "OutputAmount": 20
+    }
+  }
+]

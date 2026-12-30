@@ -13,7 +13,7 @@ namespace Pulsar4X.Naming
     {
         /// <summary>
         /// A component design's name facts as the designer has it now. Attributes in template order: sliders (with units),
-        /// dropdowns (the option shown), checkboxes (the attribute's name when ticked); hidden and display-only ones are left out.
+        /// dropdowns (the option shown; fuel types by the fuel's name), checkboxes (the attribute's name when ticked); hidden and display-only ones are left out.
         /// </summary>
         public static ComponentNameFacts ComponentFacts(ComponentDesigner designer)
         {
@@ -48,9 +48,12 @@ namespace Pulsar4X.Naming
                         case GuiHint.GuiTextSelectionFormula:
                             text = property.SelectedDictionaryKey ?? "";
                             break;
+                        case GuiHint.GuiFuelTypeSelection:
+                            string fuel = property.ValueString ?? "";
+                            text = (designer.FactionData.CargoGoods.GetAny(fuel) ?? designer.FactionData.LockedCargoGoods.GetAny(fuel))?.Name ?? "";
+                            break;
                         case GuiHint.GuiTechSelectionList:
                         case GuiHint.GuiOrdnanceSelectionList:
-                        case GuiHint.GuiFuelTypeSelection:
                         case GuiHint.GuiTechCategorySelection:
                             // Ids, not names: the token exists (so it collapses) but has no value.
                             text = "";
@@ -74,6 +77,9 @@ namespace Pulsar4X.Naming
         static string EnumLabel(Type enumType, int value)
         {
             string name = Enum.GetName(enumType, value) ?? value.ToString(CultureInfo.InvariantCulture);
+            // No flag deck or an empty seat is nothing to name.
+            if (value == 0 && (enumType == typeof(GameEngine.People.FlagReach) || enumType == typeof(GameEngine.People.OfficerSeatRole)))
+                return "";
             var field = enumType.GetField(name);
             if (field?.GetCustomAttributes(typeof(System.ComponentModel.DescriptionAttribute), false).FirstOrDefault()
                 is System.ComponentModel.DescriptionAttribute described)

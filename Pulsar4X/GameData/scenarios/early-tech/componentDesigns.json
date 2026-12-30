@@ -3,7 +3,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-geo-surveyor-early",
-      "Name": "Surface Surveyor Mk0",
+      "Name": "Surface Surveyor 3 survey per hour I",
       "TemplateId": "geo-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 3 }
@@ -14,7 +14,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crust-surveyor-early",
-      "Name": "Crust Surveyor Mk0",
+      "Name": "Crust Surveyor 3 survey per hour I",
       "TemplateId": "crust-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 3 }
@@ -40,6 +40,30 @@
       "TemplateId": "grid-battery",
       "Properties": [
         { "Key": "Mass", "Value": 800000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-crew-quarters-3",
+      "Name": "Crew Quarters 3-berth I",
+      "TemplateId": "crew-quarters",
+      "Properties": [
+        { "Key": "Berths", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fuel-tank-500",
+      "Name": "Fuel Tank 500 m³ 3.99 m I",
+      "TemplateId": "fuel-tank",
+      "Properties": [
+        { "Key": "Shell Material", "Value": "stainless-steel" },
+        { "Key": "Tank Volume", "Value": 500 },
+        { "Key": "Tank Aspect Ratio", "Value": 1.25 }
       ]
     }
   }

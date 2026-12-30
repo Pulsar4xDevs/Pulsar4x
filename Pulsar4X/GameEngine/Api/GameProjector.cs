@@ -1540,7 +1540,7 @@ namespace Pulsar4X.Engine.Api
             {
                 FoodPerDay = ColonyNeeds.FoodPerDay(e),
                 WaterPerDay = ColonyNeeds.WaterPerDay(e),
-                FoodStock = ColonyNeeds.Stock(e, ColonyNeeds.FoodId),
+                FoodStock = ColonyNeeds.NeedStock(e, ColonyNeeds.FoodId),
                 WaterStock = ColonyNeeds.Stock(e, ColonyNeeds.WaterId),
                 FoodDaysOfStock = ColonyNeeds.DaysOfStock(e, ColonyNeeds.FoodId),
                 WaterDaysOfStock = ColonyNeeds.DaysOfStock(e, ColonyNeeds.WaterId),
@@ -1572,9 +1572,9 @@ namespace Pulsar4X.Engine.Api
                 ConsumerGoodsPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.ConsumerGoodsId),
                 MedicalPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.MedicalId),
                 LuxuryPerDay = ColonyNeeds.GoodsPerDay(e, ColonyNeeds.LuxuryId),
-                ConsumerGoodsStock = ColonyNeeds.Stock(e, ColonyNeeds.ConsumerGoodsId),
-                MedicalStock = ColonyNeeds.Stock(e, ColonyNeeds.MedicalId),
-                LuxuryStock = ColonyNeeds.Stock(e, ColonyNeeds.LuxuryId),
+                ConsumerGoodsStock = ColonyNeeds.NeedStock(e, ColonyNeeds.ConsumerGoodsId),
+                MedicalStock = ColonyNeeds.NeedStock(e, ColonyNeeds.MedicalId),
+                LuxuryStock = ColonyNeeds.NeedStock(e, ColonyNeeds.LuxuryId),
                 ConsumerGoodsDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.ConsumerGoodsId),
                 MedicalDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.MedicalId),
                 LuxuryDaysOfStock = ColonyNeeds.GoodsDaysOfStock(e, ColonyNeeds.LuxuryId),
@@ -2181,6 +2181,9 @@ namespace Pulsar4X.Engine.Api
             var info = colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner) ? owner : null;
             var needGoods = ColonyNeeds.NeedGoods(colony);
             var rows = new List<StockRuleView>();
+            bool playerRules = Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colony);
+            var passive = playerRules ? Pulsar4X.Logistics.PassiveStock.Producers(colony) : null;
+            var recommended = playerRules && db.Rules.Values.Any(r => !r.AdminSet) ? Pulsar4X.Logistics.WarehouseAdmin.Cached(colony) : null;
             foreach (var rule in db.Rules.Values)
             {
                 var item = Pulsar4X.Logistics.StockRules.Item(colony, rule.CargoId);
@@ -2201,6 +2204,11 @@ namespace Pulsar4X.Engine.Api
                     ListingState = ListingStateOf(colony, rule),
                     MaxAllowedMin = Pulsar4X.Logistics.StockRules.MaxAllowedMin(colony, rule.CargoId),
                     AdminSet = rule.AdminSet,
+                    CanResetToAdmin = playerRules && !rule.AdminSet,
+                    Recommended = !rule.AdminSet && recommended != null && recommended.TryGetValue(rule.CargoId, out var rec)
+                        ? new StockRecommendationView(rec.MarketMin, rec.IndustryMin, rec.IndustryMax, rec.MarketMax) : null,
+                    PassiveProducer = passive != null && passive.TryGetValue(rule.CargoId, out var producer) ? producer.Name : "",
+                    PassivePaused = passive != null && passive.ContainsKey(rule.CargoId) && Pulsar4X.Logistics.PassiveStock.Paused(colony, rule.CargoId),
                     SlotScore = colony.TryGetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>(out var slotPolicy)
                         && slotPolicy.Rows.TryGetValue(rule.CargoId, out var slotRow) ? slotRow.SlotScore : null,
                 });
@@ -3192,6 +3200,9 @@ namespace Pulsar4X.Engine.Api
                     ? new Dictionary<string, long>(Pulsar4X.Industry.ProductionOutput.LastMonth(industryDB, holder.StarSysDateTime))
                     : new Dictionary<string, long>(),
                 AdminManagesWarehouse = isColony && Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(holder),
+                PassiveProducers = isColony && Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(holder)
+                    ? Pulsar4X.Logistics.PassiveStock.Producers(holder).ToDictionary(p => p.Key, p => p.Value.Name, StringComparer.Ordinal)
+                    : new Dictionary<string, string>(),
                 MarketSlotsUsed = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office)
                     ? office.Listings.Values.Count(l => !l.Relocation) : 0,
                 MarketSlotsMax = isColony && holder.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var office2) ? office2.Capacity : 0,
@@ -3503,7 +3514,7 @@ namespace Pulsar4X.Engine.Api
             {
                 farmPoints = ColonyNeeds.FarmPoints(entity);
                 farmGrow = ColonyNeeds.FarmGrowPerDay(entity);
-                foodStock = ColonyNeeds.Stock(entity, ColonyNeeds.FoodId);
+                foodStock = ColonyNeeds.NeedStock(entity, ColonyNeeds.FoodId);
                 foodCap = ColonyNeeds.FoodCap(entity);
                 farmStatus = ColonyNeeds.FarmStatus(entity);
                 farmsPaused = ColonyNeeds.FarmsPaused(entity);
@@ -3526,7 +3537,9 @@ namespace Pulsar4X.Engine.Api
                     {
                         RemainingRequirements = requirements,
                         DesignId = job.Refit == null && job.Recycle == null ? job.ItemGuid : "",
-                        WaitReason = job.Refit == null && job.Recycle == null ? job.WaitReason ?? "" : "",
+                        WaitReason = job.Refit != null || job.Recycle != null ? ""
+                            : factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var made) && CivilianTiers.IsFood(made as ICargoable)
+                                ? CivilianTiers.MixBlock(entity, made, job) : job.WaitReason ?? "",
                         MissingInputs = ProjectMissingInputs(entity, industry, storage, factionInfo, job),
                         CrewRequired = factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var jobDesign) && jobDesign is ShipDesign jobShip
                             ? jobShip.CrewReq : 0,
@@ -3611,6 +3624,7 @@ namespace Pulsar4X.Engine.Api
                         ZeroG = Sectors.ZeroGOf(design) ?? "",
                         ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
                         ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
+                        WaitReason = CivilianTiers.MixBlock(entity, design),
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
@@ -3688,7 +3702,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     double lineRate = line.IndustryTypeRates[agriculture];
                     // The same points ColonyNeeds.FarmPoints counts for this line; the colony's growth is shared out by them.
-                    double linePoints = foodDesign == null ? lineRate : lineRate * Sectors.PointFactor(line, foodDesign);
+                    double linePoints = FarmKinds.LinePoints(entity, line, (int)lineRate, foodDesign);
                     farmView = new PassiveFarmView(
                         foodId, ResolveItemName(factionInfo, foodId), farmsPaused, farmStatus,
                         farmPoints > 0 ? farmGrow * linePoints / farmPoints : 0, linePoints, foodStock, foodCap);

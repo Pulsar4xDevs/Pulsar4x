@@ -631,13 +631,34 @@ public enum GroundPosture
     Withdraw,
 }
 
+/// <summary>What a battle is about, by how the armies met.</summary>
+public enum GroundBattleType
+{
+    /// <summary>For a place on the field: at a colony, against an army that is dug in, at a landing. All battles from before there were other types are this.</summary>
+    Objective,
+    /// <summary>Two armies met in the open: one looks for the other.</summary>
+    SearchAndDestroy,
+    /// <summary>An army caught one that was on its way out.</summary>
+    Pursuit,
+}
+
+/// <param name="Name">For the player, and with <paramref name="Goal"/> what each side is to do in it.</param>
+/// <param name="HasObjective">There is a place on the field that both want. When not, the clash's objective is only the middle of the field.</param>
+public sealed record GroundBattleTypeView(GroundBattleType Type, string Name, string Goal, bool HasObjective)
+{
+    public static readonly GroundBattleTypeView Unknown = new(GroundBattleType.Objective, "", "", true);
+}
+
 /// <param name="YourSide">0 or 1, or null for one who only looks on.</param>
 /// <param name="Next">When its window next opens or closes; null when it is over.</param>
 /// <param name="Clashes">Those that have been fought: each can be played back.</param>
 /// <param name="Notes">What its log tells besides them.</param>
 /// <param name="Supporters">Your ships with orders to support it.</param>
 public sealed record GroundBattleView(int Id, string Name, string SystemId, int BodyId, string BodyName, IReadOnlyList<string> SideNames, int? YourSide, bool Over, string State,
-    bool WindowOpen, DateTime? Next, IReadOnlyList<GroundClashSummary> Clashes, IReadOnlyList<string> Notes, IReadOnlyList<string> Supporters);
+    bool WindowOpen, DateTime? Next, IReadOnlyList<GroundClashSummary> Clashes, IReadOnlyList<string> Notes, IReadOnlyList<string> Supporters)
+{
+    public GroundBattleTypeView Type { get; init; } = GroundBattleTypeView.Unknown;
+}
 
 /// <param name="Text">What came of it, a line for each side.</param>
 public sealed record GroundClashSummary(int Index, DateTime Opened, string Text);
@@ -710,6 +731,9 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     /// <summary>How many beats it has.</summary>
     public int Beats => Math.Max(0, Frames.Count - 1);
+
+    /// <summary>The type of its battle.</summary>
+    public GroundBattleTypeView Type { get; init; } = GroundBattleTypeView.Unknown;
 
     /// <summary>Where each army in it came onto the map, and leaves it when it falls back.</summary>
     public IReadOnlyList<GroundHomeView> Homes { get; init; } = Array.Empty<GroundHomeView>();

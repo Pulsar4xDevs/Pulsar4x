@@ -237,7 +237,7 @@ namespace Pulsar4X.Client
                 _placeId = idle.Place.Entity.Id;
                 _page = Page.Stock;
             }
-            Kit.Tip("A rule's Make and Recycle are orders to the industry head; Buy and Sell to the market head. Without the head, they do nothing.");
+            Kit.Tip("A rule's Make and Recycle are orders to the industry head; Buy and Sell to the market head. Without the head, they do nothing. Mines, farms and other producers that run on their own follow Make without a head.");
             ImGui.SameLine(0, 10);
 
             int relocations = offices.Sum(o => o.Office.GetView<MarketView>()?.Goods.Count(g => g.Relocation) ?? 0);
@@ -253,7 +253,7 @@ namespace Pulsar4X.Client
         static string? IdleWhy(Place place)
         {
             var rules = place.Cargo.StockRules;
-            bool industryRules = rules.Any(r => r.IndustryMin != null || r.IndustryMax != null);
+            bool industryRules = rules.Any(StockRuleOwnerUi.NeedsIndustryHead);
             bool marketRules = rules.Any(r => r.MarketMin != null || r.MarketMax != null);
             if (industryRules && !place.Cargo.IndustrySeatFilled && marketRules && !place.Cargo.MarketSeatFilled)
                 return "no industry or market head";
@@ -346,7 +346,7 @@ namespace Pulsar4X.Client
         /// <summary>The higher of Make and Buy: what the colony means to hold at least.</summary>
         static long Target(WarehouseStockRow row) => Math.Max(row.Min ?? 0, row.MarketMin ?? 0);
 
-        static bool Below(Good good) => (good.Row.Min is { } make && good.Units < make) || (good.Row.MarketMin is { } buy && good.Units < buy);
+        static bool Below(Good good) => (good.Row.Min is { } make && good.Units < make && !good.Row.PassivePaused) || (good.Row.MarketMin is { } buy && good.Units < buy);
 
         /// <summary>
         /// What a colony's rule is doing about a good now, in a word or two, its colour, and the sentence behind it. Grey
@@ -360,7 +360,10 @@ namespace Pulsar4X.Client
             bool industry = place.Cargo.IndustrySeatFilled, market = place.Cargo.MarketSeatFilled;
             long units = good.Units;
 
-            if (row.Min is { } make && units < make)
+            var passive = StockRuleOwnerUi.PassiveState(row, units);
+            if (passive is { Paused: false } producing && !(row.MarketMin is { } short_ && units < short_))
+                return (producing.Word, Kit.Accent, producing.Why);
+            if (passive == null && row.Min is { } make && units < make)
             {
                 long gap = make - units;
                 if (!industry)
@@ -395,6 +398,8 @@ namespace Pulsar4X.Client
                 return industry
                     ? ("Recycling", Kit.Teal, $"{Units(units - recycle)} over Recycle; the industry head breaks it down.")
                     : ("Over · no industry head", Kit.Warning, $"{Units(units - recycle)} over Recycle. Nobody runs industry here, so nothing is recycled.");
+            if (passive is { } held)
+                return (held.Word, held.Paused ? Kit.Teal : Kit.Accent, held.Why);
             return ("On target", Kit.Faint, "Held between the rule's bounds: nothing to do.");
         }
 

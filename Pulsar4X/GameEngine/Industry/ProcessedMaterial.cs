@@ -41,6 +41,7 @@ namespace Pulsar4X.Industry
             ScrapShare = blueprint.ScrapShare;
             Sector = blueprint.Sector;
             ZeroG = blueprint.ZeroG;
+            CivilianTier = blueprint.CivilianTier;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -64,6 +65,12 @@ namespace Pulsar4X.Industry
                 ScrapRecycling.AddReturns(industryEntity, storage, material, batchJob);
             else if (material.UniqueID == BlendMath.LuxuryId)
                 Blends.Add(storage, material, (long)OutputAmount, new Dictionary<string, double> { [Blends.LuxuryOrigin(industryEntity)] = 1 });
+            else if (OutputAmount > 0 && Pulsar4X.Colonies.CivilianTiers.IsFood(material) && batchJob.InputBlend is { Count: > 0 } eaten)
+            {
+                Blends.Add(storage, material, (long)OutputAmount, eaten);
+                batchJob.InputBlend = null;
+                batchJob.InputBlendKg = 0;
+            }
             else if (OutputAmount > 0)
                 storage.AddCargoByUnit(material, (long)OutputAmount);
             Sectors.AddByProducts(industryEntity, storage, material, Sectors.HasZeroGBonus(industryDB.ProductionLines[productionLine], material));

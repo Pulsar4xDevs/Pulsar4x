@@ -80,7 +80,7 @@ public static class HullShipModel
             return null;
         var solids = new List<(ZoneSolid3D, ExternalPartKind)>();
         var modules = new List<ReplayModule3D>();
-        var figures = new List<(List<SolidMeshes.SolidTri>, HashSet<ZoneSolid3D>, ExternalPartKind)>();
+        var near = new List<ShipMapModels.Part>();
         foreach (var slot in layout.Slots)
         {
             if (design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design is not { } part)
@@ -94,10 +94,9 @@ public static class HullShipModel
             // The map draws the outside: a part's first solids are its walls, and one inside another is dropped by the mesher.
             // A solar array's hub is bare structure: only its panels wear cells.
             bool array = SolarArrayModel.Of(part) != null;
-            var figure = new List<SolidMeshes.SolidTri>();
-            var rest = ShipMapModels.Figured(module.Solids!, kind, figure);
-            if (figure.Count > 0)
-                figures.Add((figure, module.Solids!.Except(rest).Select(s => s.Solid).ToHashSet(), kind));
+            // Close up every part looks as it does in the designer; only the sections are hull.
+            var nearKind = HullParts.IsSection(part) ? kind : KindOf(part, true);
+            near.Add(new ShipMapModels.Part(module.Solids!, module.Category, nearKind));
             solids.AddRange(module.Solids!.Select(s => (s.Solid, array && s.Solid.Form == SolidForm.Cylinder ? ExternalPartKind.Truss : kind)));
         }
         if (solids.Count == 0)
@@ -106,15 +105,16 @@ public static class HullShipModel
         solids = solids.Distinct().ToList();
         var (r, g, b) = ShipMapModels.HullColourOf(design);
         var model = new ReplayModel3D(new List<Vec3d>(), new List<ReplayPlate3D>(), modules, 0, 0, 0);
-        return new ShipMapModel(ShipMapModels.MeshOf(solids, true), ShipMapModels.MeshOf(solids, false, figures), r, g, b)
+        return new ShipMapModel(ShipMapModels.FarMeshOf(solids), ShipMapModels.NearMeshOf(near), r, g, b)
         {
+            Mid = ShipMapModels.NearMeshOf(near, false),
             Nozzles = EngineNozzles.Of(model),
             ShuttleBays = CargoShuttles.BaysOf(design),
             DockingPoints = CargoShuttles.DockingPointsOf(design, ShipSceneBuilder.BuildForDesign(design, data)!, data),
         };
     }
 
-    /// <summary>The sections wear the hull's colour, the ship's livery with it; armoured, so do the parts a hull would hide.</summary>
+    /// <summary>The sections wear the hull's colour, the ship's livery with it; far off and armoured, so do the parts a hull would hide.</summary>
     static ExternalPartKind KindOf(ComponentDesign part, bool unarmoured)
     {
         if (HullParts.IsSection(part))

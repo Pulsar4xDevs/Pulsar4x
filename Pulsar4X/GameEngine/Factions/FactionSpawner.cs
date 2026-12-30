@@ -1099,7 +1099,7 @@ namespace Pulsar4X.Factions
             return points;
         }
 
-        static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(Game game, NpcCompanyKitBlueprint kit, int scale)
+        internal static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(Game game, NpcCompanyKitBlueprint kit, int scale)
         {
             scale = Math.Clamp(scale, 1, MaxKitScale);
             var list = new List<ColonyBlueprint.StartingItemBlueprint>();
@@ -1252,7 +1252,7 @@ namespace Pulsar4X.Factions
             return new CommandTranslator(game).Translate(faction, colony, command);
         }
 
-        static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
+        internal static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
         {
             if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power) || power.Plants == null)
                 return;

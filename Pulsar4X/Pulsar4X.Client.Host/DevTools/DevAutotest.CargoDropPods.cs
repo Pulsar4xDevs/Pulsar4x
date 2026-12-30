@@ -85,7 +85,6 @@ namespace Pulsar4X.Client
             // ---- (a) the Component Designer: Shuttle Class without a drop shuttle ----
             var display = ComponentDesignDisplay.GetInstance();
             ComponentDesignWindow.GetInstance().SetActive();
-            ComponentDetailPreview.AutotestShow3D = false;
             yield return SettleFrames;
             if (ComponentDesignWindow.SelectTemplate("cargo-Shuttlebay"))
             {

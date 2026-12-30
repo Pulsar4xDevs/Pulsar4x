@@ -245,14 +245,14 @@ public class MultiFactionEarthPhase7aTests
         var t0 = mars.StarSysDateTime;
         Assert.That(Needs(mars).Satisfaction, Is.EqualTo(60));
         var t = RunDays(mars, t0, 31);
-        // Supplied, company wages paid, not overcrowded: 50 + 5, plus 30 for the three goods met (phase 7b).
-        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(85));
-        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(65).Within(1e-9));
+        // Supplied, company wages paid, not overcrowded: 50 + 5, plus 15 for the three goods met (phase 7b).
+        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(70));
+        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(62).Within(1e-9));
 
         SetStock(mars, "water", 0);
         RunDays(mars, t, 30);
-        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(55), "water short −30 (goods still met)");
-        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(65 + 0.2 * (55 - 65)).Within(1e-9));
+        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(40), "water short −30 (goods still met)");
+        Assert.That(Needs(mars).Satisfaction, Is.EqualTo(62 + 0.2 * (40 - 62)).Within(1e-9));
         Assert.That(ColonyNeeds.GrowthFactor(mars), Is.EqualTo((0.5 + Needs(mars).Satisfaction / 100) * ColonyNeeds.GoodsGrowthFactor(mars)).Within(1e-9));
 
         Needs(mars).Satisfaction = 15;
@@ -286,7 +286,7 @@ public class MultiFactionEarthPhase7aTests
                 if (!Named(name).TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB2)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
                 var row = colonyMarketPolicyDB2.Rows["food"];
                 Assert.That(row.UsePerDay, Is.EqualTo(3000).Within(1e-9), name);
-                Assert.That(row.Min, Is.EqualTo(90_000), name);
+                Assert.That(row.Min, Is.EqualTo(60_000_000), name + ": 120 days of its eating held back");
                 Assert.That(row.BidFactor, Is.EqualTo(0.75), name);
                 // The bid is 0.75 x the 5.94 ask when supplied; a bloc that starts below its reorder point is short, and
                 // a short row bids at least the seed ask (NPC trade fixes: premium floor 1 / bid factor).
@@ -299,8 +299,8 @@ public class MultiFactionEarthPhase7aTests
             Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(Pop(amc) * ColonyNeeds.FoodPerPersonPerDay));
             SetStock(amc, "food", 0);
             long grown = ColonyNeeds.FarmDays(amc, 1);
-            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (605,000 at full staff and power)");
-            Assert.That(grown, Is.InRange(1, 605_000));
+            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (756,250 at full staff and power: 605,000 x 1.25 on a habitable world)");
+            Assert.That(grown, Is.InRange(1, 756_250));
         }
     }
 

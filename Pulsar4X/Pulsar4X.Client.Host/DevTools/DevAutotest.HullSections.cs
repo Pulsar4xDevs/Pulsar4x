@@ -160,7 +160,6 @@ namespace Pulsar4X.Client
             foreach (int w in Shoot("1-empty"))
                 yield return w;
             Check(editor.Spec.Nodes.Count == 0, "with nothing in it yet");
-            ComponentDesign Named(string name) => info.ComponentDesigns.Values.First(d => d.Name == name);
             var body = info.ComponentDesigns["default-design-hull-body-9-24"];
             var small = info.ComponentDesigns["default-design-hull-body-9-12"];
             var nose = info.ComponentDesigns["default-design-hull-nose-9"];
@@ -182,19 +181,20 @@ namespace Pulsar4X.Client
             foreach (int w in DragPart(nose, End(upper, "fore")))
                 yield return w;
             Check(Count(nose) == 1 && Told() == "", "a nose on that: " + Told());
-            var tank = Named("Fuel Tank 1000m^3");
+            var tank = info.ComponentDesigns["default-design-fuel-tank-1000"];
             foreach (int w in DragPart(tank, At(lower), "4-tank-inside"))
                 yield return w;
             int tankId = editor.Selected ?? -1;
             Check(editor.Assembly!.Find(tankId) is { Inside: true, Node.ParentId: var t } && t == lower && Told() == "", $"a tank in the lower section, {editor.Assembly.UsedOf(lower):0%} full: {Told()}");
-            foreach (string name in new[] { "Ship Bridge", "Crew Bunk 7", "Battery 2t" })
+            foreach (string id in new[] { "default-design-Cockpit", "default-design-crew-quarters-7", "default-design-battery-2t" })
             {
-                if (info.ComponentDesigns.Values.FirstOrDefault(d => d.Name == name) is not { } part)
+                if (!info.ComponentDesigns.TryGetValue(id, out var part))
                 {
-                    Log("no " + name);
+                    Log("no " + id);
                     continue;
                 }
-                foreach (int w in DragPart(part, At(upper), name == "Battery 2t" ? "5-battery-inside" : null))
+                string name = part.Name;
+                foreach (int w in DragPart(part, At(upper), id == "default-design-battery-2t" ? "5-battery-inside" : null))
                     yield return w;
                 Check(editor.Assembly!.Parts.Any(p => p.Design == part && p.Inside) && Told() == "", $"{name} in the upper section, {editor.Assembly.UsedOf(upper):0%} full: {Told()}");
             }
@@ -301,11 +301,9 @@ namespace Pulsar4X.Client
             yield return SettleFrames;
             Check(ComponentDesignWindow.SelectTemplate("hull-body"), "the hull section is on offer");
             yield return SettleFrames;
-            ComponentDetailPreview.AutotestShow3D = true;
             foreach (int w in Shoot("17-component"))
                 yield return w;
             Check(ComponentDesignDisplay.GetInstance().AutotestDesigner!.ComponentDesignProperties["Diameter"].MaxValue == 9, "9 m is the widest there is");
-            ComponentDetailPreview.AutotestShow3D = false;
             ComponentDesignWindow.GetInstance().SetActive(false);
             designer.SetActive();
             yield return SettleFrames;
@@ -348,10 +346,8 @@ namespace Pulsar4X.Client
                 yield return 6;
                 foreach (var (name, value) in sizes)
                     ComponentDesignDisplay.GetInstance().AutotestDesigner!.ComponentDesignProperties[name].SetValueFromInput(value);
-                ComponentDetailPreview.AutotestShow3D = true;
                 foreach (int w in Shoot("20-" + template))
                     yield return w;
-                ComponentDetailPreview.AutotestShow3D = false;
                 var known = info.ComponentDesigns.Keys.ToHashSet();
                 foreach (int w in Click(Centre("component-save")))
                     yield return w;

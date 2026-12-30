@@ -206,12 +206,12 @@ public static class GroundArmyUpkeep
             if (soldiers <= 0)
                 continue;
 
-            // Normal colony-rate food and water.
+            // Food as for the people of the colony, and the water ration of armies.
             double gotWater = 0;
             if (eats)
             {
                 ColonyNeeds.Draw(colony, ColonyNeeds.FoodId, soldiers * ColonyNeeds.FoodPerPersonPerDay * days);
-                gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, soldiers * ColonyNeeds.WaterPerPersonPerDay * days);
+                gotWater = ColonyNeeds.Draw(colony, ColonyNeeds.WaterId, soldiers * GroundRations.WaterPerPersonPerDay * days);
             }
             if (!isHome)
                 continue;

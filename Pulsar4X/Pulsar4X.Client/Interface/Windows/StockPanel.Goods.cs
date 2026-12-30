@@ -66,11 +66,11 @@ namespace Pulsar4X.Client
             int id = place.Entity.Id;
             var rules = place.Cargo.StockRules;
             var colony = place.Entity.GetView<ColonyView>();
-            if (!place.Cargo.IndustrySeatFilled && rules.Any(r => r.IndustryMin != null || r.IndustryMax != null))
+            if (!place.Cargo.IndustrySeatFilled && rules.Any(StockRuleOwnerUi.NeedsIndustryHead))
             {
                 string? noSeat = colony?.IndustrySeatRefusal;
                 if (Kit.Callout("stock-industry-seat", Kit.Glyph.Person, Kit.Warning, $"Nobody runs industry at {place.Name}",
-                        "The Make and Recycle rules here do nothing: nobody queues the jobs that make a good, or breaks down what is over."
+                        "The Make and Recycle rules for goods made in Production do nothing: nobody queues the jobs that make a good, or breaks down what is over. Mines, farms and other producers that run on their own still follow Make."
                         + (noSeat == null ? "" : " " + noSeat),
                         noSeat == null ? "Appoint a head" : null, noSeat == null ? $"industry-seat:{id}" : null))
                     IndustrySeatDisplay.OpenChooser(id);
@@ -152,7 +152,7 @@ namespace Pulsar4X.Client
                     bool admin = place.Cargo.AdminManagesWarehouse;
                     if (Kit.Toggle($"stock-admin-{id}", "The administrator sets the rules", ref admin))
                         _notice.Watch(0, _uiState.GameClient?.SubmitCommandAsync(new SetAdminManagesWarehouse(id, admin)));
-                    Kit.Tip("On: the colony administrator adds and adjusts stock rules. A rule you set yourself stays yours.");
+                    Kit.Tip("On: the colony administrator sets stock targets at once for what the colony holds, makes and uses, and keeps them up to date. It buys only what is needed. A rule you set yourself stays yours.");
                     if (place.Cargo.MarketSlotsMax > 0)
                     {
                         ImGui.SameLine(0, 24);
@@ -355,6 +355,7 @@ namespace Pulsar4X.Client
                     var (word, colour, why) = State(place, good);
                     Kit.Tip((good.Item is { Description.Length: > 0 } d ? d.Description + "\n" : "")
                         + (why.Length > 0 ? why + "\n" : "")
+                        + (place.IsColony && good.HasRule ? StockRuleOwnerUi.TagTip(WarehouseTabDisplay.AdminBadge(good.Row)) + "\n" : "")
                         + (good.Escrow > 0 ? $"{Units(good.Escrow)} held in escrow for a sale.\n" : "")
                         + (place.IsColony ? "Click to set its rule." : "Click for the good."));
                     if (open)
@@ -394,7 +395,19 @@ namespace Pulsar4X.Client
                     {
                         string rule = RuleText(good.Row);
                         var p = ImGui.GetCursorScreenPos();
-                        Kit.TextFit(new Vector2(p.X + 8, smallY), rule.Length > 0 ? rule : "no rule", ImGui.GetColumnWidth() - 12,
+                        float x = p.X + 8;
+                        if (rule.Length > 0)
+                        {
+                            bool admin = WarehouseTabDisplay.AdminBadge(good.Row);
+                            string tag = StockRuleOwnerUi.Tag(true, admin);
+                            var size = Kit.Measure(tag, Kit.SmallPx);
+                            var tone = admin ? Kit.Teal : Kit.Violet;
+                            var at = new Vector2(x, smallY);
+                            dl.AddRectFilled(at - new Vector2(0, 2), at + new Vector2(size.X + 10, size.Y + 2), Kit.U32(tone with { W = 0.18f }), 4f);
+                            Kit.TextAt(at + new Vector2(5, 0), tag, tone, Kit.SmallPx);
+                            x += size.X + 16;
+                        }
+                        Kit.TextFit(new Vector2(x, smallY), rule.Length > 0 ? rule : "no rule", MathF.Max(10, p.X + ImGui.GetColumnWidth() - 4 - x),
                             rule.Length > 0 ? Kit.Muted : Kit.Faint, Kit.SmallPx);
                     }
 
@@ -622,11 +635,12 @@ namespace Pulsar4X.Client
                 return;
             }
             Kit.Title("Stock rule", Kit.TitlePx);
-            if (WarehouseTabDisplay.AdminBadge(row))
+            if (row.HasRule)
             {
+                bool admin = WarehouseTabDisplay.AdminBadge(row);
                 ImGui.SameLine(0, 10);
-                Kit.Pill("set by the administrator", Kit.Teal);
-                Kit.Tip("The colony administrator set this rule. Editing it makes it yours.");
+                Kit.Pill(StockRuleOwnerUi.Tag(true, admin), admin ? Kit.Teal : Kit.Violet);
+                Kit.Tip(StockRuleOwnerUi.TagTip(admin));
             }
 
             float actionsW = Kit.Measure("Type numbers", Kit.BodyPx).X + 26 + 8 + (row.HasRule ? Kit.Measure("Clear rule", Kit.BodyPx).X + 26 : 0)
@@ -653,8 +667,11 @@ namespace Pulsar4X.Client
 
             // Each bound in words, with who acts on it.
             bool industry = place.Cargo.IndustrySeatFilled, market = place.Cargo.MarketSeatFilled;
-            BoundLine("Make up to", row.Min, industry, "industry head",
-                v => $"The industry head queues jobs while stock and what is queued are under {Units(v)}. It never buys.");
+            if (row.IsPassive)
+                BoundLine("Make up to", row.Min, true, "", v => StockRuleOwnerUi.PassiveMake(row.PassiveProducer, v));
+            else
+                BoundLine("Make up to", row.Min, industry, "industry head",
+                    v => $"The industry head queues jobs while stock and what is queued are under {Units(v)}. It never buys.");
             BoundLine("Buy below", row.MarketMin, market, "market head",
                 v => $"The market head bids for it while stock is under {Units(v)}.");
             BoundLine("Sell above", row.Max, market, "market head",
@@ -663,9 +680,23 @@ namespace Pulsar4X.Client
                 BoundLine("Recycle above", row.IndustryMax, industry, "industry head",
                     v => $"The industry head breaks down whatever is over {Units(v)} into materials.");
 
+            if (row.CanResetToAdmin)
+            {
+                Kit.Rule(6);
+                if (Kit.Button($"{StockRuleOwnerUi.ResetLabel}##good-reset-{id}", Kit.Tone.Secondary))
+                {
+                    WarehouseTabDisplay.HandedBack(good.CargoId);
+                    _notice.Watch(0, _uiState.GameClient?.SubmitCommandAsync(new ResetStockRuleToAdminCommand(id, good.CargoId)));
+                }
+                Kit.Tip("Hand this rule back to the administrator and apply its recommendation now.");
+                ImGui.SameLine(0, 10);
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 7);
+                Kit.Small(StockRuleOwnerUi.RecommendationText(row.Recommended) + (row.Recommended != null ? " Faint rings on the slider mark it." : ""), Kit.Muted);
+            }
+
             Kit.Rule(10);
             Kit.Small("Drag a handle and let go, or double-click it to type. The yellow mark is what is held now. "
-                + "A bound set without its head waits until one is seated.", Kit.Faint);
+                + (row.IsPassive ? "Make needs no industry head here." : "A bound set without its head waits until one is seated."), Kit.Faint);
             ImGui.Dummy(new Vector2(0, 4));
             WarehouseTabDisplay.DrawOne(id, place.Cargo, row, _uiState, ref _warehouseRefusal);
             Kit.EndCard();
@@ -717,7 +748,9 @@ namespace Pulsar4X.Client
                 bool recyclable = good.Row.IsRecyclable;
                 Kit.Small($"{good.Name.ToUpperInvariant()}: STOCK RULE", Kit.Faint);
                 Kit.Small("Leave a box empty for no bound.", Kit.Muted);
-                RuleField("Make up to", 0, "Industry produces toward this (needs an industry head)");
+                RuleField("Make up to", 0, good.Row.IsPassive
+                    ? $"{good.Row.PassiveProducer}: pauses at this and resumes below it (no industry head needed)"
+                    : "Industry produces toward this (needs an industry head)");
                 RuleField("Buy below", 1, "The market buys while stock is under this (needs a market head)");
                 RuleField("Sell above", 2, "The market sells what is over this (needs a market head)");
                 if (recyclable)

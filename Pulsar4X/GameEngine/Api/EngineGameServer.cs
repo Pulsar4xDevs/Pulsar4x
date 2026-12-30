@@ -606,6 +606,19 @@ namespace Pulsar4X.Engine.Api
                 // so re-push it after every accepted command rather than special-casing them.
                 PushCommanders(session.FactionId);
 
+                // The scientist choosers read the research snapshot, not the roster, so a scientist hired, dismissed or
+                // moved while paused has to be pushed there too.
+                if (command is HireCandidateCommand { Role: Pulsar4X.Api.HireRole.LabTechnician } or HireFreeAgentCommand
+                    or DismissCommanderCommand or AssignScientistCommand or UnassignScientistCommand)
+                {
+                    PushResearch(session.FactionId);
+                    // A hire may take an empty lab, a dismissal empties one and a move empties the lab left behind.
+                    foreach (var system in _game.Systems)
+                        foreach (var lab in system.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>())
+                            if (lab.FactionOwnerID == session.FactionId && lab.Id != commanded.Id)
+                                PushEntityRefresh(lab, session.FactionId);
+                }
+
                 if (command is SetFactionStanceCommand)
                     PushStances(session.FactionId);
 
@@ -761,6 +774,16 @@ namespace Pulsar4X.Engine.Api
                         sub.Send(new GameEventEnvelope(GameEventType.SystemRevealed, systemId, System: system));
                 }
             }
+        }
+
+        private void PushResearch(int factionId)
+        {
+            var research = _projector.ProjectResearch(factionId);
+            if (research == null) return;
+            var evt = new GameEventEnvelope(GameEventType.ResearchChanged, Research: research);
+            foreach (var sub in SnapshotSubscriptions())
+                if (sub.FactionId == factionId)
+                    sub.Send(evt);
         }
 
         private void PushCommanders(int factionId)

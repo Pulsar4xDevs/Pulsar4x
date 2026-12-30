@@ -476,7 +476,7 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "general-cargo-hold",
-      "Name": "General Cargo Hold",
+      "Name": "Cargo Hold",
       "Formulas": {
         "Description": "Stores General Cargo on ships",
         "Mass": "PropertyValue('Size Efficiency') * 1.0",

@@ -127,7 +127,7 @@ public static class IndustryMapData
             .Where(id => id != CoreIds.Electricity && generators.Any(f => f.Contains("'" + id + "'"))).ToList();
         return new List<IndustryMapUse>
         {
-            new("Colony needs", ColonyNeeds.NeedIds.Append(CoreIds.Spice).ToList(), "What a colony's people use up."),
+            new("Colony needs", ColonyNeeds.NeedIds.Append(CoreIds.Spice).Concat(store.ProcessedMaterials.Values.Where(m => m.CivilianTier != null).Select(m => m.UniqueID)).ToList(), "What a colony's people use up."),
             new("Ship propellant", fuels, "Burned by ship engines."),
             new("Power plant fuel", burned, "Burned by reactors, turbines and fuel cells as they run."),
             new("Farms", new[] { Fertiliser.Id }, "Raises a farm's yield while it lasts."),

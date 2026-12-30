@@ -92,7 +92,7 @@ public class HostileNeighbourStartTests
         Assert.That(People(camp), Is.EqualTo(People(home)));
         Assert.That(them.Money.GetCurrentFunds(), Is.EqualTo(us.Money.GetCurrentFunds()));
         Assert.That(Installations(camp), Is.EquivalentTo(Installations(home)));
-        foreach (string good in new[] { "food", "water", "iron", "structural-steel", "light-structure", "precision-assembly", "hydrocarbons", "electronics" })
+        foreach (string good in new[] { "food", "water", "iron", "structural-steel", "light-structure", "precision-assembly", "fluid-system", "hydrocarbons", "electronics" })
             Assert.That(ArmyRaising.StockKg(camp, good), Is.GreaterThan(0).And.EqualTo(ArmyRaising.StockKg(home, good)), good);
         Assert.That((GroundTraining.TrainedSoldiers(home), GroundTraining.TrainedSoldiers(camp)), Is.EqualTo((200, 200)));
         Assert.That(ArmiesOf(system, player).Concat(ArmiesOf(system, rival)), Is.Empty, "no army is given to either");
@@ -102,27 +102,35 @@ public class HostileNeighbourStartTests
         Assert.That(them.NpcEconomy && NpcGroundCombatAi.IsNpcGroundFaction(game, rival), Is.True);
     }
 
-    /// <summary>Its riflemen walk for a month and arrive hungry. They have to rest before they go in, which the AI must not interrupt.</summary>
+    /// <summary>Its riflemen walk for a month. They have the supply and fuel trucks for that with them, so they arrive fed and go in at once.</summary>
     [Test]
     public void TheNeighbour_RunsItsEconomy_AndStormsABaseThatNobodyGuards()
     {
         var (game, system, player, home, rival, camp) = Start(NewGameRequests.DefaultMasterSeed);
         var info = rival.Need<FactionInfoDB>();
         int raised = 0, marched = 0, stormed = 0;
+        double hungry = 0, lowest = 100;
+        string went = "";
         Run(game, 60, day =>
         {
             var armies = ArmiesOf(system, rival);
             if (raised == 0 && armies.Count > 0) raised = day;
-            if (marched == 0 && armies.Any(a => a.Need<ArmyDB>().Marching)) marched = day;
+            if (marched == 0 && armies.FirstOrDefault(a => a.Need<ArmyDB>().Marching) is { } first)
+                (marched, went) = (day, string.Join(", ", first.Need<ArmyDB>().Groups.GroupBy(g => g.GroupDesignId).Select(g => $"{g.Count()} {g.Key}")));
             if (stormed == 0 && home.HasDataBlob<InteriorFightDB>()) stormed = day;
+            if (stormed == 0)
+                foreach (var g in armies.SelectMany(a => a.Need<ArmyDB>().Groups))
+                    (hungry, lowest) = (Math.Max(hungry, g.HungryDays), Math.Min(lowest, g.Morale));
         });
-        TestContext.Out.WriteLine($"raised on day {raised}, on the march on day {marched}, in the base on day {stormed}; the base is {(home.FactionOwnerID == rival.Id ? "lost" : "held")}; funds {info.Money.GetCurrentFunds():N0}");
+        TestContext.Out.WriteLine($"raised on day {raised}, on the march on day {marched} with {went}, in the base on day {stormed}; the base is {(home.FactionOwnerID == rival.Id ? "lost" : "held")}; funds {info.Money.GetCurrentFunds():N0}");
         foreach (var decision in rival.Need<FactionAiDB>().Log)
             TestContext.Out.WriteLine($"  {decision}");
 
         Assert.That(raised, Is.InRange(14, 30), "it leaves the player some time");
         Assert.That(marched, Is.GreaterThanOrEqualTo(raised));
-        Assert.That(stormed, Is.GreaterThan(marched));
+        Assert.That(went, Does.Contain("rifle-section").And.Contain("supply-column").And.Contain("fuel-column"));
+        Assert.That(stormed, Is.InRange(marched + 25, marched + 35), "a month on foot");
+        Assert.That((hungry, lowest), Is.EqualTo((0.0, 100.0)), "it does not go hungry on the way");
         Assert.That(info.Money.GetCurrentFunds(), Is.Positive);
         Assert.That(info.Data.Techs.Values.Sum(t => t.ResearchProgress), Is.Positive, "its laboratory works");
         Assert.That(rival.Need<FactionAiDB>().Faults, Is.Zero);

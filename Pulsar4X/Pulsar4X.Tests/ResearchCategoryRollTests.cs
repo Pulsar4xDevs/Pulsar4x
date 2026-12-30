@@ -31,9 +31,9 @@ public class ResearchCategoryRollTests
         ["tech-category-power"] = 17, // + Fusion Power, 24 Dec 2026
         ["tech-category-mining"] = 9,
         ["tech-category-sensors"] = 16, // + six detector techs and Coherent Processing (sensor phases, active sensors), 14 Dec 2026
-        ["tech-category-construction-production"] = 27, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026; + the industry rework, 23 Dec 2026; + Casimir Lattices, 24 Dec 2026; + seven hull section techs, 26 Dec 2026
+        ["tech-category-construction-production"] = 29, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026; + the industry rework, 23 Dec 2026; + Casimir Lattices, 24 Dec 2026; + seven hull section techs, 26 Dec 2026; + Consumer Design and Luxury Craft, 30 Dec 2026
         ["tech-category-missiles-kinetic-weapons"] = 12, // + launcher drive techs, 13 Dec 2026; + ejectable magazines, 16 Dec 2026
-        ["tech-category-biology-genetics"] = 11, // + the infrastructure thermal techs, 20 Dec 2026
+        ["tech-category-biology-genetics"] = 15, // + the infrastructure thermal techs, 20 Dec 2026; + Diversified Farming, Food Processing and two medical techs, 30 Dec 2026
         ["tech-category-bureaucracy"] = 5,
         ["tech-category-defensive-systems"] = 3, // the war armours (steel, ceramic, composite), 27 Dec 2026
         ["tech-category-ground-combat"] = 12, // field medicine, field repair, battlefield optics, battlefield smoke and crew drill, 28 Dec 2026; + heavy ordnance, atmospheric flight, vectored lift, legged locomotion and flapping-wing flight; + powered exoskeletons and power armour, 29 Dec 2026

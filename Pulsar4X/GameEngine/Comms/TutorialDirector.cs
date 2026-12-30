@@ -94,7 +94,7 @@ public static class TutorialDirector
     public const string TutorialItemId = "plastic";
 
     /// <summary>
-    /// The facility the first job builds: the Passive Sensor S50, a small planet-mountable sensor (90 points on the
+    /// The facility the first job builds: the stock small passive sensor, a small planet-mountable sensor (90 points on the
     /// factory line). It needs 18 Plastic, which Earth does not have, so with no industry head its job waits on an input
     /// that nobody queues on the refinery.
     /// </summary>
@@ -527,17 +527,14 @@ public static class TutorialDirector
         => ship.TryGetDataBlob<GoalsDB>(out var goals)
             && goals.GivenGoal is { Type: GoalType.RefuelAt } goal && goal.TargetEntityID == colony.Id;
 
-    /// <summary>A design that can carry goods: a general cargo hold, or a shuttle bay.</summary>
+    /// <summary>A design that can carry goods: a cargo hold. A shuttle bay alone stores nothing.</summary>
     static bool DesignCarriesCargo(ShipDesign design)
         => design.Components.Any(c => c.count > 0
-            && (c.design.HasAttribute<CargoTransferAtb>()
-                || (c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == GeneralStore)));
+            && c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == GeneralStore);
 
-    /// <summary>A ship that can carry goods: a general cargo store, or a shuttle bay. A refit counts once it has finished.</summary>
+    /// <summary>A ship that can carry goods: a general cargo store. A refit counts once it has finished.</summary>
     static bool ShipCarriesCargo(Entity ship)
-        => (ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.ContainsKey(GeneralStore))
-            || (ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)
-                && parts.AllComponents.Values.Any(part => part.Design != null && part.Design.HasAttribute<CargoTransferAtb>()));
+        => ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.ContainsKey(GeneralStore);
 
     /// <summary>The faction's ships in every system, in fleet order first so the starting ship comes first.</summary>
     static IEnumerable<Entity> OwnShips(Entity faction)
@@ -643,7 +640,7 @@ public static class TutorialDirector
         faction.TryGetDataBlob<FactionInfoDB>(out var info);
         string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
         string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)
-            ? facilityDesign.Name : "Passive Sensor S50";
+            ? facilityDesign.Name : "Passive Sensor 5.5 m² 379 nm I";
         string prefabId = PrefabId(faction);
         string prefab = info != null && info.IndustryDesigns.TryGetValue(prefabId, out var prefabDesign)
             ? prefabDesign.Name : "Prefab Warehouse";

@@ -163,7 +163,7 @@ internal static class GroundFuel
         return colony;
     }
 
-    /// <summary>One day of an army on the map: it pays for its march, is filled up at a colony, and eats for the time since it last did.</summary>
+    /// <summary>One day of an army on the map: it pays for its march, is filled up at a colony, and eats for the time since it last did. One that stands at a colony rests there.</summary>
     public static void Day(Entity entity, DateTime at)
     {
         if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army))
@@ -178,6 +178,8 @@ internal static class GroundFuel
         if (army.Marching && !army.Aboard)
             Reinforcements.GoesOn(entity, at);
         army.Groups = GroundRations.Feed(army, colony != null, days, game);
+        if (colony != null && !army.Marching && army.ReadyAt == null)
+            army.Groups = army.Groups.Select(g => GroundRations.Rest(g, days, GroundArmies.RulesOf(game), game.GroundCombat.Rules.Clash!)).ToList();
     }
 }
 

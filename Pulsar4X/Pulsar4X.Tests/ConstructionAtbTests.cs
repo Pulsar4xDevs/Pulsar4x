@@ -116,7 +116,7 @@ public class ConstructionAtbTests
         Assert.That(office.ConstructionPoints["installation"], Is.EqualTo(5)); // Level 1 prefab; Earth mounts five
 
         var moduleDesign = info.ComponentDesigns["default-design-ship-construction"];
-        Assert.That(moduleDesign.Name, Is.EqualTo("Construction Bay"));
+        Assert.That(moduleDesign.Name, Is.EqualTo("Construction Bay size 1 I"));
         Assert.That(moduleDesign.UniqueID, Is.EqualTo("default-design-ship-construction"));
         var module = moduleDesign.GetAttribute<ConstructionAtb>();
         Assert.That(module.ConstructionPoints["installation"], Is.EqualTo(5));

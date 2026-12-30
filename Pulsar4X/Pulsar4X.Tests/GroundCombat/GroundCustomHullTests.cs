@@ -253,7 +253,10 @@ public class GroundCustomHullTests
         var stock = ArmyRaising.CostOf(_data.GroundDesigns["tank"], _data);
         double stockKg = _data.GroundDesigns["tank"].CustomHull!.Hull.MassKg;
         Assert.That(stock.KitKg - cost.KitKg, Is.EqualTo(stockKg - hull.Hull.MassKg).Within(1e-6));
-        Assert.That(stock.Goods["iron"] - cost.Goods["iron"], Is.EqualTo(0.85 * (stockKg - hull.Hull.MassKg)).Within(1e-6));
+        Assert.That(cost.Goods["armour-steel"], Is.EqualTo(hull.PlatesKg).Within(1e-6), "the plates");
+        var stockHull = _data.GroundDesigns["tank"].CustomHull!;
+        Assert.That(stock.Goods["structural-steel"] - cost.Goods["structural-steel"], Is.EqualTo(stockKg - stockHull.PlatesKg - (hull.Hull.MassKg - hull.PlatesKg)).Within(1e-6), "the frame and the gun mount");
+        Assert.That(stock.Goods["iron"], Is.EqualTo(cost.Goods["iron"]).Within(1e-6), "iron is for the ammunition only");
         double Speed(GroundDesignBlueprint of) => ClashRunner.SpeedOf(of.PartsIn(_data).ToList(), false, _data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!);
         var block = Draft(spec with { FrontMm = 400, SidesMm = 400, RearMm = 400 }, PartsOf("tank"));
         Assert.That(Speed(tank), Is.EqualTo(Speed(_data.GroundDesigns["tank"])));
@@ -360,5 +363,37 @@ public class GroundCustomHullTests
         Dictionary<string, string> Breathing(FlightWorld world) => GroundWorlds.Stats(new GroundWorlds.World("x", "X", world),
             _data.GroundDesigns["tank"].PartsIn(_data).Select(p => p.Kind == GroundComponentKind.Engine ? _data.GroundComponents["turboshaft-engine"] : p).ToList(), false, rules).ToDictionary(s => s.Name, s => s.Value);
         Assert.That((Breathing(FlightWorld.Earth)["Engine there"], Breathing(moon)["Engine there"][..12], Breathing(moon)["Speed there"][..3]), Is.EqualTo(("runs", "DOES NOT RUN", "0.0")));
+    }
+
+    /// <summary>Plates are paid for in the good that they are made of. Hard steel is no good of its own, and iron never stands in.</summary>
+    [TestCase("steel", "structural-steel")]
+    [TestCase("armour-steel", "armour-steel")]
+    [TestCase("hard-steel", "armour-steel")]
+    [TestCase("aluminium", "aluminium")]
+    [TestCase("carbon-fibre", "carbon-fibre")]
+    [TestCase("ceramic", "ceramic")]
+    public void PlatesArePaidForInWhatTheyAreMadeOf(string material, string good)
+    {
+        GroundDesignBlueprint Tank(double mm) => Draft(new GroundCustomHullSpec { Material = material, SidesMm = mm }, PartsOf("tank"));
+        var (thin, thick) = (Tank(30), Tank(60));
+        double Kg(GroundDesignBlueprint of, string what) => ArmyRaising.CostOf(of, _data).Goods[what];
+        double plates = thick.CustomHull!.PlatesKg - thin.CustomHull!.PlatesKg, frame = thick.CustomHull.Hull.MassKg - thin.CustomHull.Hull.MassKg - plates;
+        Assert.That(plates, Is.Positive);
+        Assert.That(Kg(thick, good) - Kg(thin, good), Is.EqualTo(plates + (good == "structural-steel" ? frame : 0)).Within(1e-6));
+        Assert.That(Kg(thick, "iron"), Is.EqualTo(Kg(thin, "iron")).Within(1e-6));
+    }
+
+    /// <summary>Whatever weighs something costs something, and the window for raising has the name of every good.</summary>
+    [Test]
+    public void EveryPartHasAPrice_AndEveryGoodAName()
+    {
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        var names = ArmyRaising.GoodNames(rules.Raising!, _data);
+        foreach (var part in _data.GroundComponents.Values.Where(p => p.Kind != GroundComponentKind.Crew && p.MassKg > 0))
+            Assert.That(ArmyRaising.GoodsOf(part, rules.Raising).Values.Sum(), Is.Positive, part.UniqueID);
+        Assert.That(rules.Raising!.PlateGoodsPerKg.Keys, Is.EquivalentTo(rules.CustomHull.Materials));
+        foreach (var design in _data.GroundDesigns.Values)
+            Assert.That(ArmyRaising.CostOf(design, _data).Goods.Keys, Is.SubsetOf(names.Keys), design.UniqueID);
+        Assert.That((names["armour-steel"], names["fluid-system"], names["aluminium"]), Is.EqualTo(("Armour Steel", "Fluid System", "Aluminium")));
     }
 }

@@ -311,6 +311,8 @@ namespace Pulsar4X.Movement
                     return;
                 }
                 
+                ReaimExit(atDateTime);
+
                 // Same gate TryStartWarp applies: the plant must hold a speed of at least
                 // WarpMath.MinWarpSpeed_ms on this heading, or the order fails and says why.
                 var cruise = WarpMath.PriceCruise(_entityCommanding, _targetEntity, atDateTime, EndpointRelitivePosition);
@@ -354,6 +356,31 @@ namespace Pulsar4X.Movement
         }
 
         
+
+        /// <summary>
+        /// A warp-only exit is planned against the ship's heading at <see cref="TransitStartDateTime"/>. When the bubble opens later
+        /// (charging batteries), the ship has moved on round its orbit and the bubble keeps its new heading: turn the exit with it,
+        /// so the ship drops in at the angle that was planned instead of on a path through the body.
+        /// </summary>
+        void ReaimExit(DateTime atDateTime)
+        {
+            if (EndpointTargetOrbit.StandardGravParameter != 0
+                || TransitStartDateTime == default || atDateTime <= TransitStartDateTime
+                || !(EndpointRelitivePosition.Length() > 0)
+                || _entityCommanding.Manager?.Game.Settings.UseRelativeVelocity != true
+                || !_entityCommanding.TryGetDataBlob<OrbitDB>(out var orbit)
+                || orbit.Epoch > TransitStartDateTime)
+                return;
+            Vector3 then = orbit.InstantaneousOrbitalVelocityVector_m(TransitStartDateTime);
+            Vector3 now = orbit.InstantaneousOrbitalVelocityVector_m(atDateTime);
+            if (!(new Vector3(then.X, then.Y, 0).Length() >= 1) || !(new Vector3(now.X, now.Y, 0).Length() >= 1))
+                return;
+            double turn = Math.Atan2(now.Y, now.X) - Math.Atan2(then.Y, then.X);
+            double c = Math.Cos(turn), s = Math.Sin(turn);
+            var exit = EndpointRelitivePosition;
+            EndpointRelitivePosition = new Vector3(exit.X * c - exit.Y * s, exit.X * s + exit.Y * c, exit.Z);
+            TransitStartDateTime = atDateTime;
+        }
 
         public override void Stop(DateTime at)
         {

@@ -34,7 +34,7 @@ public class FacilityIdleStateTests
     const double Lab_kW = 1500;
     // starter iron mine: 4,500 kg/day iron + 1,125 kg/day regolith by-product x 1 kWh/kg / 24 h x Pow(Area/1e6, -0.15)
     static readonly double Mine_kW = 4500 * 1.25 * 1.0 / 24 * Math.Pow(0.2, -0.15);
-    const double Site_kW = 8 * 360 / 24.0;            // Level 1 x 8 points x 360 kWh/point / 24 h = 120 kW
+    const double Site_kW = 2 * 8 * 360 / 24.0 * 0.9012504626108302;   // Level 2 since 30 Dec 2026: 2 x 8 points x 360 kWh/point / 24 h x 2^-0.15 = about 216 kW
 
     ModDataStore _store = null!;
     Game _game = null!;
@@ -69,7 +69,7 @@ public class FacilityIdleStateTests
     ColonyPowerConsumer Line(string id) => Power.Consumers.Single(c => c.DesignId == id);
     ColonyPowerConsumer Labs => Line("default-design-research-lab");
     ColonyPowerConsumer Mine => Line("default-design-start-iron-mine");
-    ColonyPowerConsumer Sites => Line("default-design-local-construction-site");
+    ColonyPowerConsumer Sites => Line("default-design-local-construction-site-2");
 
     // ---- labs ----
 

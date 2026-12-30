@@ -288,7 +288,7 @@ public class WaterSectorTests
         var food = (ProcessedMaterial)Info(earth).IndustryDesigns["food"];
         // food is never a job (the farms grow it in the needs pass), so its recipe water is counted once, by the farms.
         Assert.That(food.ResourceCosts.ContainsKey(ColonyNeeds.WaterId), Is.True);
-        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(6_000), "the player's Earth starts with three farms, 2 t a day each");
+        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(7_500), "the player's Earth starts with three farms, 2 t a day each, 1.25x on a habitable world");
     }
 
     // ---- treatment ----

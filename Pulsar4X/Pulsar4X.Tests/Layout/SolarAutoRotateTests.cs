@@ -38,7 +38,7 @@ public class SolarAutoRotateTests
 
     ShipDesign DesignNamed(string name) => _info.ShipDesigns.Values.Single(d => d.Name == name).Clone(_info);
 
-    static string SlotNamed(ShipDesign design, string name) => ShipDesignLayout.SlotNames(design).Single(kv => kv.Value == name).Key;
+    static string SlotOf(ShipDesign design, string id, int copy) => ShipFactory.SlotId(copy, design.Components.First(c => c.design.UniqueID == id).design);
 
     /// <summary>The slot is outside the armour and its inner edge lies on it: no overlap, no gap.</summary>
     static void AssertFlush(SlotPlacement slot, Polygon2 outline, string label)
@@ -108,7 +108,7 @@ public class SolarAutoRotateTests
             // Job solar-mounts-layout-1219: the panels stand on the spine by default; this is about them on the sides.
             var layout = design.SetSideMountSlots(ShipDesignLayout.SlotInputs(design, Data).Where(i => i.Category == CoreCategory.Solar).Select(i => i.SlotId).ToList(), Data);
             var names = ShipDesignLayout.SlotNames(design);
-            var solar = layout.Slots.Where(s => names[s.SlotId].StartsWith("Solar Panel", StringComparison.Ordinal)).ToList();
+            var solar = layout.Slots.Where(s => s.ComponentDesignId.StartsWith("default-design_solarpanel", StringComparison.Ordinal)).ToList();
             Assert.That(solar, Is.Not.Empty, name);
             foreach (var s in solar)
             {
@@ -117,7 +117,7 @@ public class SolarAutoRotateTests
                 Assert.That(s.RectM.Width, Is.GreaterThan(s.RectM.Length), label);
                 AssertFlush(s, layout.ArmorOutlineM, label);
             }
-            Assert.That(design.LayoutProblems(Data).Where(p => p.Contains("Solar Panel", StringComparison.Ordinal)), Is.Empty, name);
+            Assert.That(design.LayoutProblems(Data).Where(p => solar.Any(s => p.Contains(names[s.SlotId], StringComparison.Ordinal))), Is.Empty, name);
         }
     }
 
@@ -226,9 +226,9 @@ public class SolarAutoRotateTests
     public void DroppedGun_TurnsToTheFaceItSnapsOnto_AndItsTwinTakesTheMirroredTurn()
     {
         var design = DesignNamed("Sanctum Adroit Gunship");
-        string laser = SlotNamed(design, "Laser Weapon #1");
+        string laser = SlotOf(design, "default-design-laser-weapon", 0);
         string? twin = ShipDesignLayout.MirrorTwinOf(design.Layout!, laser);
-        Assert.That(twin, Is.EqualTo(SlotNamed(design, "Laser Weapon #2")));
+        Assert.That(twin, Is.EqualTo(SlotOf(design, "default-design-laser-weapon", 1)));
         // The auto layout mounts the pair on the flanks, each a quarter turn out of its own face.
         var before = design.Layout!.Find(laser)!;
         double startSide = before.RectM.Centre.Y >= 0 ? 1 : -1;
@@ -280,8 +280,7 @@ public class SolarAutoRotateTests
         var panelDesign = design.Components.First(c => c.design.UniqueID == "default-design_solarpanel").design;
         design.Components = design.Components.Where(c => ShipDesignLayout.CategoryOf(c.design) != CoreCategory.Solar).Append((panelDesign, 3)).ToList();
         design.Recalculate(_info);
-        var names = ShipDesignLayout.SlotNames(design);
-        string panel = names.First(kv => kv.Value == "Solar Panel #3").Key; // the odd one, no twin
+        string panel = ShipFactory.SlotId(2, panelDesign); // the odd one, no twin
         // Job solar-mounts-layout-1219: on a side (they stand on the spine by default). Job mount-roll-thirds-1220: only this one,
         // a lone side panel (three side-mounted panels of one design now stand in a ring round the hull).
         design.SetSideMountSlots(new[] { panel }, Data);

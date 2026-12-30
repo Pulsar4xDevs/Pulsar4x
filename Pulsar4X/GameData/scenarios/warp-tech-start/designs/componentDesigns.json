@@ -3,7 +3,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-2k",
-      "Name": "Alcuberi-White 880",
+      "Name": "Alcubierre Warp Drive 880 kg I",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
         { "Key": "Mass", "Value": 880 },
@@ -15,7 +15,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-500",
-      "Name": "Alcuberi-White 250",
+      "Name": "Alcubierre Warp Drive 250 kg I",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
         { "Key": "Mass", "Value": 250 },
@@ -27,7 +27,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-330",
-      "Name": "Alcuberi-White 330",
+      "Name": "Alcubierre Warp Drive 330 kg I",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
         { "Key": "Mass", "Value": 330 },
@@ -39,7 +39,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-jump-drive-1k",
-      "Name": "Jump Drive 1k",
+      "Name": "Jump Drive 1 t I",
       "TemplateId": "jump-drive",
       "Properties": [
         { "Key": "Mass", "Value": 1000 }
@@ -69,7 +69,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-battery-2t",
-      "Name": "Battery 2t",
+      "Name": "Battery Bank 2 t I",
       "TemplateId": "battery-bank",
       "Properties": [
         { "Key": "Mass", "Value": 2000 }
@@ -80,7 +80,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-battery-25kg",
-      "Name": "Battery 25kg",
+      "Name": "Battery Bank 25 kg I",
       "TemplateId": "battery-bank",
       "Properties": [
         { "Key": "Mass", "Value": 25 }
@@ -91,7 +91,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-beam-fire-control",
-      "Name": "Beam Fire Control",
+      "Name": "Fire Control 10 kkm 5,000 km/s I",
       "TemplateId": "beam-fire-control",
       "Properties": [
         { "Key": "Range", "Value": 10 },
@@ -104,7 +104,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-cargo-hold-1t",
-      "Name": "Cargo Hold 1000m^3",
+      "Name": "Cargo Hold 1,000 m³ I",
       "TemplateId": "general-cargo-hold",
       "Properties": [
         { "Key": "Storage Volume", "Value": 1000 }
@@ -115,7 +115,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-cargo-hold-5t",
-      "Name": "Cargo Hold 5000m^3",
+      "Name": "Cargo Hold 5,000 m³ I",
       "TemplateId": "general-cargo-hold",
       "Properties": [
         { "Key": "Storage Volume", "Value": 5000 }
@@ -126,7 +126,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-passenger-hold",
-      "Name": "Passenger Quarters 100",
+      "Name": "Passenger Quarters 100-berth I",
       "TemplateId": "passenger-hold",
       "Properties": [
         { "Key": "Berths", "Value": 100 }
@@ -137,7 +137,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-9-6",
-      "Name": "Hull Section 9 m x 6 m",
+      "Name": "Hull Section 9 m x 6 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -155,7 +155,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-9-12",
-      "Name": "Hull Section 9 m x 12 m",
+      "Name": "Hull Section 9 m x 12 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -173,7 +173,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-9-24",
-      "Name": "Hull Section 9 m x 24 m",
+      "Name": "Hull Section 9 m x 24 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -191,7 +191,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-9-60",
-      "Name": "Hull Section 9 m x 60 m",
+      "Name": "Hull Section 9 m x 60 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -209,7 +209,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-12-12",
-      "Name": "Hull Section 12 m x 12 m",
+      "Name": "Hull Section 12 m x 12 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -227,7 +227,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-12-24",
-      "Name": "Hull Section 12 m x 24 m",
+      "Name": "Hull Section 12 m x 24 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -245,7 +245,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-body-18-24",
-      "Name": "Hull Section 18 m x 24 m",
+      "Name": "Hull Section 18 m x 24 m I",
       "TemplateId": "hull-body",
       "Properties": [
         {
@@ -263,7 +263,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-nose-9",
-      "Name": "Nose Cone 9 m",
+      "Name": "Nose Cone 9 m x 9 m I",
       "TemplateId": "hull-nose",
       "Properties": [
         {
@@ -281,7 +281,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-nose-12",
-      "Name": "Nose Cone 12 m",
+      "Name": "Nose Cone 12 m x 12 m I",
       "TemplateId": "hull-nose",
       "Properties": [
         {
@@ -299,7 +299,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-hull-nose-18",
-      "Name": "Nose Cone 18 m",
+      "Name": "Nose Cone 18 m x 18 m I",
       "TemplateId": "hull-nose",
       "Properties": [
         {
@@ -317,7 +317,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-1",
-      "Name": "Crew Bunk 1",
+      "Name": "Crew Quarters 1-berth I",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 1 }
@@ -328,7 +328,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-7",
-      "Name": "Crew Bunk 7",
+      "Name": "Crew Quarters 7-berth I",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 7 }
@@ -339,7 +339,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-10",
-      "Name": "Crew Quarters 10",
+      "Name": "Crew Quarters 10-berth I",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 10 }
@@ -350,7 +350,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crew-quarters-25",
-      "Name": "Crew Quarters 25",
+      "Name": "Crew Quarters 25-berth I",
       "TemplateId": "crew-quarters",
       "Properties": [
         { "Key": "Berths", "Value": 25 }
@@ -361,7 +361,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-shuttlebay",
-      "Name": "Shuttlebay 6 Standard",
+      "Name": "Cargo Shuttlebay 6 Standard I",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
         { "Key": "Shuttle Count", "Value": 6 },
@@ -373,7 +373,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-shuttlebay-standard-4",
-      "Name": "Shuttlebay 4 Standard",
+      "Name": "Cargo Shuttlebay 4 Standard I",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
         { "Key": "Shuttle Count", "Value": 4 },
@@ -385,7 +385,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-shuttlebay-light-1",
-      "Name": "Shuttlebay 1 Light",
+      "Name": "Cargo Shuttlebay 1 Light I",
       "TemplateId": "cargo-Shuttlebay",
       "Properties": [
         { "Key": "Shuttle Count", "Value": 1 },
@@ -422,7 +422,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-f1",
-      "Name": "F1",
+      "Name": "Conventional Rocket Engine RP-1 8.4 t I",
       "TemplateId": "conventional-engine",
       "Properties": [
         { "Key": "Mass", "Value": 8400 },
@@ -445,7 +445,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1000",
-      "Name": "Fuel Tank 1000m^3",
+      "Name": "Fuel Tank 1,000 m³ 4.73 m I",
       "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1000 }
@@ -456,7 +456,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-fuel-tank-1500",
-      "Name": "Fuel Tank 1500m^3",
+      "Name": "Fuel Tank 1,500 m³ 5.42 m I",
       "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 1500 }
@@ -467,7 +467,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-fuel-tank-3000",
-      "Name": "Fuel Tank 3000m^3",
+      "Name": "Fuel Tank 3,000 m³ 6.83 m I",
       "TemplateId": "fuel-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 3000 }
@@ -478,7 +478,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-geo-surveyor",
-      "Name": "Surface Surveyor Mk1",
+      "Name": "Surface Surveyor 1 survey per hour I",
       "TemplateId": "geo-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 1 }
@@ -489,7 +489,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-crust-surveyor",
-      "Name": "Crust Surveyor Mk1",
+      "Name": "Crust Surveyor 1 survey per hour I",
       "TemplateId": "crust-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 1 }
@@ -500,7 +500,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-asteroid-miner",
-      "Name": "Asteroid Miner",
+      "Name": "Asteroid Miner 100 units per day I",
       "TemplateId": "asteroid-miner",
       "Properties": [
         { "Key": "Mining Rate", "Value": 100 }
@@ -511,7 +511,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-gravitational-surveyor",
-      "Name": "Gravitational Surveyor Mk1",
+      "Name": "Gravitational Surveyor 10 survey points per day I",
       "TemplateId": "gravitational-surveyor",
       "Properties": [
         { "Key": "Survey Speed", "Value": 10 }
@@ -522,7 +522,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-laser-weapon",
-      "Name": "Laser Weapon",
+      "Name": "EMaser Weapon 1,064 nm 0.5 m I",
       "TemplateId": "laser-weapon"
     }
   },
@@ -543,7 +543,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-merlin",
-      "Name": "Merlin",
+      "Name": "Conventional Rocket Engine RP-1 470 kg I",
       "TemplateId": "conventional-engine",
       "Properties": [
         { "Key": "Mass", "Value": 470 },
@@ -555,7 +555,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-missle-tube-500",
-      "Name": "Missile Tube 500",
+      "Name": "Missile Launcher 250 mm 1 m I",
       "TemplateId": "missile-launcher"
     }
   },
@@ -563,7 +563,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-ordnance-rack-2.5t",
-      "Name": "Ordnance Rack 2.5t",
+      "Name": "Ordnance Storage 2,627 kg I",
       "TemplateId": "ordnance-cargo-hold",
       "Properties": [
         { "Key": "Rack Size", "Value": 2627 },
@@ -576,7 +576,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-passive-sensor",
-      "Name": "Passive Scanner",
+      "Name": "Passive Sensor 5,000 m² 345 nm I",
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5000 },
@@ -591,7 +591,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-thermal-scanner",
-      "Name": "Thermal Scanner",
+      "Name": "Passive Sensor 5,000 m² 7,000 nm I",
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5000 },
@@ -606,7 +606,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-thermal-sensor-t10",
-      "Name": "Thermal Sensor T10",
+      "Name": "Passive Sensor 10 m² 7,000 nm I",
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 10 },
@@ -621,7 +621,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-passive-sensor-s50",
-      "Name": "Passive Sensor S50",
+      "Name": "Passive Sensor 5.5 m² 379 nm I",
       "TemplateId": "passive-sensor",
       "Properties": [
         { "Key": "Antenna Size", "Value": 5.5 },
@@ -668,7 +668,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-raptor",
-      "Name": "Raptor (Vac)",
+      "Name": "Conventional Rocket Engine Methalox 2 t I",
       "TemplateId": "conventional-engine",
       "Properties": [
         { "Key": "Mass", "Value": 2000 },
@@ -680,7 +680,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-2t",
-      "Name": "15kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 2 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 2000 }
@@ -691,7 +691,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-3t",
-      "Name": "25kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 3 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 3000 }
@@ -702,7 +702,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-4t",
-      "Name": "37kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 4 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 4000 }
@@ -713,7 +713,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-5t",
-      "Name": "49kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 5 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 5000 }
@@ -724,7 +724,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-6t",
-      "Name": "63kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 6 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 6000 }
@@ -735,7 +735,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-7t",
-      "Name": "77kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 7 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 7000 }
@@ -746,7 +746,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-10t",
-      "Name": "122kW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 10 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 10000 }
@@ -757,7 +757,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-74t",
-      "Name": "1.64MW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 74 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 74000 }
@@ -768,7 +768,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-reactor-72t",
-      "Name": "1.58MW Steam Turbine Reactor",
+      "Name": "Steam Turbine Reactor 72 t I",
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 72000 }
@@ -790,7 +790,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-rs-25",
-      "Name": "RS-25",
+      "Name": "Conventional Rocket Engine Hydrolox 3.2 t I",
       "TemplateId": "conventional-engine",
       "Properties": [
         { "Key": "Mass", "Value": 3200 },
@@ -813,7 +813,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-NTR1.8",
-      "Name": "NERVA",
+      "Name": "Solid Core Nuclear Thermal Engine 1.8 t I",
       "TemplateId": "scntr-engine",
       "Properties": [
         { "Key": "Mass", "Value": 1800 }
@@ -972,6 +972,28 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-solar-farm-6",
+      "Name": "Solar Farm 6 MW",
+      "TemplateId": "solar-farm",
+      "Properties": [
+        { "Key": "Area", "Value": 280000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-local-construction-site-2",
+      "Name": "Construction Office Level 2",
+      "TemplateId": "local-construction-site",
+      "Properties": [
+        { "Key": "Level", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-city-hall",
       "Name": "City Hall",
       "TemplateId": "admin-complex",
@@ -1025,7 +1047,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solarpanel",
-      "Name": "Solar Panel",
+      "Name": "Solar Array 100 m² 1 x panel I",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },
@@ -1038,7 +1060,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solarpanel-half",
-      "Name": "Solar Panel (Half)",
+      "Name": "Solar Array 50 m² 1 x panel I",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 50 },
@@ -1051,7 +1073,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solararray-2",
-      "Name": "Solar Array (2 Panels)",
+      "Name": "Solar Array 100 m² 2 x panel I",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },
@@ -1065,7 +1087,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solararray-3",
-      "Name": "Solar Array (3 Panels)",
+      "Name": "Solar Array 100 m² 3 x panel I",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },
@@ -1079,7 +1101,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design_solararray-4",
-      "Name": "Solar Array (4 Panels)",
+      "Name": "Solar Array 100 m² 4 x panel I",
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 100 },
@@ -1116,7 +1138,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-ship-construction",
-      "Name": "Construction Bay",
+      "Name": "Construction Bay size 1 I",
       "TemplateId": "ship-construction",
       "Properties": [
         { "Key": "Size", "Value": 1 }
@@ -1127,7 +1149,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-Cockpit",
-      "Name": "Ship Bridge",
+      "Name": "Command Room Captain I",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 0 }
@@ -1138,7 +1160,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-bridge-well",
-      "Name": "Ship Command Bridge",
+      "Name": "Command Room Captain II",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 0 }
@@ -1149,7 +1171,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-bridge-system",
-      "Name": "Fleet Command Bridge",
+      "Name": "Command Room Captain System I",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 2 }
@@ -1160,7 +1182,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-flag-bridge-well",
-      "Name": "Flag Bridge",
+      "Name": "Command Room Well I",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 1 },
@@ -1172,7 +1194,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-cic-system",
-      "Name": "Fleet CIC",
+      "Name": "Command Room System I",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 2 },
@@ -1184,7 +1206,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-cic-sector",
-      "Name": "Sector CIC",
+      "Name": "Command Room Sector I",
       "TemplateId": "ship-command",
       "Properties": [
         { "Key": "Flag Deck", "Value": 3 },
@@ -1860,7 +1882,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-fluid-tank",
-      "Name": "Fluid Tank 100",
+      "Name": "Fluid Tank 100 m³ I",
       "TemplateId": "fluid-tank",
       "Properties": [
         { "Key": "Tank Volume", "Value": 100 }
@@ -2116,7 +2138,7 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-towing-rig-5000",
-      "Name": "Towing Rig 5000 t",
+      "Name": "Towing Rig 5,000 t I",
       "TemplateId": "towing-rig",
       "Properties": [
         {
@@ -2124,6 +2146,30 @@
           "Value": 5000
         }
       ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fish-farm",
+      "Name": "Fish Farm",
+      "TemplateId": "fish-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-lab-farm",
+      "Name": "Lab Farm",
+      "TemplateId": "lab-farm"
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-food-works",
+      "Name": "Food Works",
+      "TemplateId": "food-works"
     }
   }
 ]

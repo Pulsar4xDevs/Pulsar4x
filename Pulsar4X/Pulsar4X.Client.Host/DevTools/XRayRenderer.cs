@@ -441,24 +441,24 @@ namespace Pulsar4X.Client
                     _solidMeshes.Add(null);
                     continue;
                 }
-                var part = ShipPartFigures.Of(solids, true, _besideFigure);
+                var look = ShipPartFigures.LookOf(solids, true, _besideFigure);
                 var tris = new List<SolidMeshes.SolidTri>();
                 var rims = new List<(Vector3, Vector3)>();
                 int contents = 0;
                 _besidePaints.Clear();
-                bool painted = part != null;
-                foreach (var s in part == null ? solids : _besideFigure)
+                foreach (var s in look.Solids)
                 {
                     SolidMeshes.Tessellate(s, s.IsContents ? ++contents : 0, tris, rims);
-                    var paint = ShipPartFigures.PaintOf(s.Solid);
-                    painted |= paint != null;
+                    if (!look.Painted)
+                        continue;
+                    var paint = ShipPartFigures.Look.PaintOf(s);
                     while (_besidePaints.Count < tris.Count)
-                        _besidePaints.Add(paint ?? ShipPartPaint.Side);
+                        _besidePaints.Add(paint);
                 }
                 var mesh = Index(tris, rims);
-                if (painted)
+                if (look.Painted)
                     mesh.Paints = _besidePaints.ToArray();
-                if (part is { } placed)
+                if (look.Figure is { } placed)
                     AddFigure(mesh, placed);
                 if (m.Category == "Structure")
                     mesh.Struts = solids.Select(x =>
@@ -469,6 +469,16 @@ namespace Pulsar4X.Client
                     }).ToArray();
                 _solidMeshes.Add(mesh);
             }
+        }
+
+        /// <summary>
+        /// The triangles module <paramref name="index"/> of <paramref name="model"/> is drawn as, in the model's frame, and their rims; null
+        /// for a module drawn as its box. For picking a part (<see cref="Model3DPicking"/>).
+        /// </summary>
+        internal (Vector3[] Points, (int A, int B, int C)[] Tris, (int A, int B)[] Rims)? MeshOf(ReplayModel3D model, int index, XRayOptions opt)
+        {
+            EnsureSolids(model, opt);
+            return _solidMeshes[index] is { } mesh ? (mesh.Points, mesh.Tris, mesh.Rims) : null;
         }
 
         /// <summary>A ship part's figure where the part stands, after what <paramref name="mesh"/> has: the solids that it does not stand for.</summary>

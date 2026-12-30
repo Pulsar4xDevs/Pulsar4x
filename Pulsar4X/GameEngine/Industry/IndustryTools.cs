@@ -23,6 +23,15 @@ namespace Pulsar4X.Industry
         public static bool IsShipyardLine(IndustryAbilityDB.ProductionLine line)
             => line?.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(ShipAssemblyIndustryType);
 
+        static bool FoodWaits(Entity colony, IConstructableDesign design, IndustryJob job)
+        {
+            job.WaitReason = Pulsar4X.Colonies.CivilianTiers.MixBlock(colony, design, job);
+            if (job.WaitReason == "")
+                return false;
+            job.Status = IndustryJobStatus.MissingResources;
+            return true;
+        }
+
         /// <summary>
         /// Shipyards build only ships. Component, material, and installation jobs belong on a factory.
         /// </summary>
@@ -255,6 +264,10 @@ namespace Pulsar4X.Industry
                         }
                     }
 
+                    bool foodJob = Pulsar4X.Colonies.CivilianTiers.IsFood(designInfo as ICargoable);
+                    if (foodJob && FoodWaits(industryEntity, designInfo, batchJob))
+                        continue;
+
                     if(industryPointsToUse < 1) continue;
 
                     //total number of resources requred for a single job in this batch
@@ -272,6 +285,10 @@ namespace Pulsar4X.Industry
                         //right now we take all the resources we can, for an individual item in the batch: a job starts
                         //at once and takes its inputs as they arrive.
                         //even if we're taking more than we can use in this turn, we're using/storing it.
+                        // A food tier waits while its ingredients hold too few kinds of food, and takes none of them.
+                        if (foodJob && FoodWaits(industryEntity, designInfo, batchJob))
+                            break;
+
                         IDictionary<string, long> resourceCosts = batchJob.ResourcesRequiredRemaining;
 
                         var totalResourceReq = resourceCosts.Sum(item => item.Value);
@@ -280,8 +297,10 @@ namespace Pulsar4X.Industry
                         var blendTake = ScrapRecycling.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
 
                         //Note: this is editing batchjob.ResourcesRequired variable (as ref resourceCosts).
+                        var foodTake = Pulsar4X.Colonies.CivilianTiers.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
                         ConsumeResources(stockpile, ref resourceCosts);
                         ScrapRecycling.AfterTake(batchJob, blendTake, resourceCosts);
+                        Pulsar4X.Colonies.CivilianTiers.AfterTake(batchJob, foodTake, resourceCosts);
                         //we calculate the difference between the design resources and the amount of resources we've squirreled away.
 
                         // this is the total of the resources that we don't have access to for this item.

@@ -279,24 +279,27 @@ namespace Pulsar4X.Client
             }
 
             bool hasColony = !construction.IsShip || colonyId != 0;
+            var galaxy = _uiState.GameClient?.Galaxy;
+            var installed = !construction.IsShip ? InstalledCounts.At(place.Entity, galaxy)
+                : galaxy?.GetSystem(place.SystemId)?.GetEntity(colonyId) is { } target ? InstalledCounts.At(target, galaxy) : null;
             Kit.Eyebrow($"Mount a {(ownParts ? "part" : "crate")} from the {where} · {construction.Crates.Count}");
             if (construction.Crates.Count == 0)
                 Kit.Empty("crates-none", Kit.Glyph.Box, ownParts ? "No parts in the hold" : $"No installation crates in the {where}",
                     ownParts ? "Bring ship parts up from the colony, or have them made here from the list below." : construction.IsShip ? "Load crates into the hold to mount them at a colony." : "A factory makes them: the Prefab designs under Add a job.", height: 100);
             else
-                InstallGrid(construction.Crates.Select(c => (Id: "crate" + c.ComponentId, c.Name, Points: c.MountCost, Note: "", Refusal: c.Refusal ?? "", Obsolete: false,
+                InstallGrid(construction.Crates.Select(c => (Id: "crate" + c.ComponentId, c.DesignId, c.Name, Points: c.MountCost, Note: "", Refusal: c.Refusal ?? "", Obsolete: false,
                     Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, c.DesignId, c.ComponentId, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, c.DesignId, c.ComponentId)))))).ToList(), construction, "Mount", hasColony);
+                        : new AddToConstructionQueueCommand(entityId, c.DesignId, c.ComponentId)))))).ToList(), construction, "Mount", hasColony, installed);
 
             if (construction.MadeToOrder.Count > 0)
             {
                 Kit.Eyebrow($"Not in the {where} · made to order");
                 Kit.Small("The industry head has one built on the line that suits it best, with whatever parts it is short of. It is mounted when it is done.", Kit.Faint);
-                InstallGrid(construction.MadeToOrder.Select(o => (Id: "order" + o.DesignId, o.Name, Points: o.MountCost,
+                InstallGrid(construction.MadeToOrder.Select(o => (Id: "order" + o.DesignId, o.DesignId, o.Name, Points: o.MountCost,
                     Note: o.OnTheWay > 0 ? $"{o.OnTheWay:N0} being made" : "made first", Refusal: o.Refusal ?? "", Obsolete: false,
                     Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(
-                        new AddToConstructionQueueCommand(entityId, o.DesignId)))))).ToList(), construction, "Order", hasColony,
+                        new AddToConstructionQueueCommand(entityId, o.DesignId)))))).ToList(), construction, "Order", hasColony, installed,
                     "Have one built, then mount it here.");
             }
 
@@ -311,11 +314,11 @@ namespace Pulsar4X.Client
             if (sites.Count == 0)
                 Kit.Empty("sites-none", Kit.Glyph.Gear, "Nothing to assemble", "No design here has to be built on site.", height: 90);
             else
-                InstallGrid(sites.Select(s => (Id: "site" + s.DesignId, Name: ObsoleteDesignUi.Label(s.Name, s.IsObsolete), Points: s.IndustryPointCosts,
+                InstallGrid(sites.Select(s => (Id: "site" + s.DesignId, s.DesignId, Name: ObsoleteDesignUi.Label(s.Name, s.IsObsolete), Points: s.IndustryPointCosts,
                     Note: s.MissingResources.Count == 0 ? "" : "short: " + string.Join(", ", s.MissingResources), Refusal: s.Refusal ?? "", Obsolete: s.IsObsolete,
                     Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(construction.IsShip
                         ? new AddToConstructionQueueCommand(entityId, s.DesignId, null, colonyId)
-                        : new AddToConstructionQueueCommand(entityId, s.DesignId)))))).ToList(), construction, "Assemble", hasColony);
+                        : new AddToConstructionQueueCommand(entityId, s.DesignId)))))).ToList(), construction, "Assemble", hasColony, installed);
             _installNotice.Draw(entityId);
         }
 
@@ -349,18 +352,20 @@ namespace Pulsar4X.Client
             ImGui.Dummy(size);
         }
 
-        private static void InstallGrid(List<(string Id, string Name, long Points, string Note, string Refusal, bool Obsolete, Action Act)> items,
-            ConstructionView construction, string verb, bool hasColony, string? tip = null)
+        private static void InstallGrid(List<(string Id, string DesignId, string Name, long Points, string Note, string Refusal, bool Obsolete, Action Act)> items,
+            ConstructionView construction, string verb, bool hasColony, InstalledCounts? installed, string? tip = null)
         {
             float avail = ImGui.GetContentRegionAvail().X;
             int columns = Math.Max(1, (int)((avail + 10) / 240));
             float tileW = (avail - (columns - 1) * 10) / columns;
-            var size = new Vector2(tileW, 96);
+            var size = new Vector2(tileW, installed != null ? 112 : 96);
             for (int i = 0; i < items.Count; i++)
             {
                 var item = items[i];
                 if (i % columns != 0) ImGui.SameLine(0, 10);
                 Kit.BeginTile("##" + item.Id, size, out var min, out _);
+                if (installed != null)
+                    Kit.Tip(installed.Tip(item.DesignId));
                 var dl = ImGui.GetWindowDrawList();
                 bool refused = item.Refusal.Length > 0;
                 Kit.TextFit(min + new Vector2(14, 12), item.Name, tileW - 28, item.Obsolete || refused ? Kit.Faint : Kit.Text, Kit.BodyPx);
@@ -371,13 +376,17 @@ namespace Pulsar4X.Client
                 var noteColour = refused ? Kit.Danger : item.Note.Length > 0 ? Kit.Warning : Kit.Success;
                 dl.AddCircleFilled(min + new Vector2(18, 61), 3.5f, Kit.U32(noteColour));
                 Kit.TextFit(min + new Vector2(27, 54), note, tileW - 120, noteColour, Kit.SmallPx);
+                if (installed != null)
+                    Kit.TextFit(min + new Vector2(14, 76), installed.Text(item.DesignId), tileW - 120,
+                        installed.Count(item.DesignId) > 0 ? Kit.Accent : Kit.Faint, Kit.SmallPx);
                 bool can = hasColony && !refused && !item.Obsolete;
                 float bw = Kit.Measure(verb, Kit.SmallPx + 1).X + 40;
                 ImGui.SetCursorScreenPos(min + new Vector2(tileW - bw - 12, size.Y - 38));
                 if (Kit.Button($"{verb}##{item.Id}-go", Kit.Tone.Secondary, Kit.Glyph.Plus, bw, 28, can, Kit.SmallPx + 1))
                     item.Act();
-                Kit.Tip(!hasColony ? "No colony in transfer range." : item.Obsolete ? ObsoleteDesignUi.QueueRefusal : refused ? item.Refusal
-                    : tip ?? $"Add {item.Name} to the end of the queue." + (item.Note.Length > 0 ? " It waits for what it is short of." : ""));
+                string action = !hasColony ? "No colony in transfer range." : item.Obsolete ? ObsoleteDesignUi.QueueRefusal : refused ? item.Refusal
+                    : tip ?? $"Add {item.Name} to the end of the queue." + (item.Note.Length > 0 ? " It waits for what it is short of." : "");
+                Kit.Tip(installed != null ? action + "\n" + installed.Tip(item.DesignId) : action);
                 Kit.EndTile(min, size);
             }
         }

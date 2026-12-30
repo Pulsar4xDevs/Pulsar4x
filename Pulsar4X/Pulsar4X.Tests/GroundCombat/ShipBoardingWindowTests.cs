@@ -191,9 +191,10 @@ public class ShipBoardingWindowTests
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.Blob<ShipInfoDB>().Design.UniqueID == "default-ship-design-gunship");
         var view = ViewOf(ShipBoarding.MapOf(ship)!, ship.Blob<ShipInfoDB>().Design);
         var layout = new InteriorLayout(view, default, new Vector2(790, 540));
-        RoomShape Room(string name) => layout.Rooms[view.Rooms.Single(r => r.Name.StartsWith(name)).Id];
-        var bridge = Room("Ship Command Bridge");
-        var engines = view.Rooms.Where(r => r.Name.StartsWith("NERVA")).ToList();
+        string PartName(string id) => game.StartingGameData.ComponentDesigns[id].Name;
+        RoomShape Room(string id) => layout.Rooms[view.Rooms.Single(r => r.Name.StartsWith(PartName(id))).Id];
+        var bridge = Room("default-design-bridge-well");
+        var engines = view.Rooms.Where(r => r.Name.StartsWith(PartName("default-design-NTR1.8"))).ToList();
         Assert.That(engines, Has.Count.EqualTo(4));
         Assert.That(layout.Rooms.Max(r => r.Centre.X), Is.EqualTo(bridge.Centre.X), "the bridge is at the bow");
         float stern = layout.Rooms.Where((_, i) => engines.All(e => e.Id != i)).Min(r => r.Centre.X - r.Half.X);
@@ -201,7 +202,7 @@ public class ShipBoardingWindowTests
         // Of the ring of engines: port, the upper, the lower, starboard.
         Assert.That(engines.OrderBy(e => layout.Rooms[e.Id].Centre.Y).Select(e => layout.DeckOf(e.Id)), Is.EqualTo(new[] { 0, 1, -1, 0 }));
         Assert.That(engines.MinBy(e => layout.Rooms[e.Id].Centre.Y)!.YM, Is.GreaterThan(1));
-        var (hold, reactor) = (Room("Cargo Hold"), Room("1.58MW"));
+        var (hold, reactor) = (Room("default-design-cargo-hold-1t"), Room("default-design-reactor-72t"));
         Assert.That(hold.Half.Y, Is.GreaterThan(1.4f * reactor.Half.Y), "large rooms are large");
     }
 

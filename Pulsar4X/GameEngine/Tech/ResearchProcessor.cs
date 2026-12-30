@@ -134,7 +134,8 @@ namespace Pulsar4X.Technology
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.
                     Pulsar4X.Factions.NpcCatalogDesigns.GrantCatalogDesignsFor(game, factionInfoDB,
-                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor));
+                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor
+                            || Pulsar4X.Colonies.FarmKinds.GrantedTemplates.Contains(id)));
                 }
 
                 // Remove the current tech from the queue

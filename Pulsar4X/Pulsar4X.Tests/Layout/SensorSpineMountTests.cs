@@ -44,7 +44,10 @@ public class SensorSpineMountTests
     {
         var game = GameOf(scenario);
         var info = InfoOf(game);
-        var design = info.ShipDesigns.Values.Single(d => d.Name == name).Clone(info);
+        // The Early Tech Starship's scenario data pins its parts and mounts its sensor ventral: these tests cycle from the
+        // usual mounts of an unpinned layout, so they use the Starship they were written on.
+        var design = scenario == "Pulsar4x.Scenario.EarlyTech" && name == "Starship"
+            ? ArmouredStarshipFixture.Create(info) : info.ShipDesigns.Values.Single(d => d.Name == name).Clone(info);
         design.Recalculate(info);
         design.GetOrCreateLayout(game.StartingGameData);
         return (design, game.StartingGameData);
@@ -203,7 +206,10 @@ public class SensorSpineMountTests
             var design = stored.Clone(info);
             design.Recalculate(info);
             var layout = design.GetOrCreateLayout(game.StartingGameData);
-            var scanners = Scanners(design, game.StartingGameData).Select(i => i.SlotId).ToHashSet();
+            // Only the mounts a scenario's ship data names (the Early Tech Starship's ventral sensor) are on the spine.
+            var named = game.StartingGameData.ShipDesigns.TryGetValue(stored.UniqueID, out var blueprint) && blueprint.SpineMountSlots != null
+                ? blueprint.SpineMountSlots.Select(m => m.SlotId).ToHashSet() : new HashSet<string>();
+            var scanners = Scanners(design, game.StartingGameData).Select(i => i.SlotId).Where(id => !named.Contains(id)).ToHashSet();
             Assert.That(layout.Slots.Where(s => scanners.Contains(s.SlotId)).Any(s => s.OnSpine), Is.False, $"{design.Name}: no scanner on the spine by default");
             Assert.That(layout.Slots.Where(s => s.OnSpine).All(s => !scanners.Contains(s.SlotId)), Is.True);
         }

@@ -63,7 +63,9 @@
           "tech-powered-exoskeleton",
           "tech-heavy-ordnance",
           "tech-atmospheric-flight",
-          "airfield"
+          "airfield",
+          "tech-consumer-design",
+          "tech-luxury-craft"
         ]
       }
     }
@@ -90,7 +92,8 @@
           "tech-infra-temperature-min-extension",
           "tech-infra-temperature-max-extension",
           "tech-agronomy",
-          "tech-field-medicine"
+          "tech-field-medicine",
+          "tech-diagnostic-medicine"
         ]
       }
     }
@@ -1797,7 +1800,8 @@
           "fertiliser",
           "fertiliser-leaching",
           "hydroponics",
-          "bio-lab"
+          "bio-lab",
+          "tech-diversified-farming"
         ]
       }
     }

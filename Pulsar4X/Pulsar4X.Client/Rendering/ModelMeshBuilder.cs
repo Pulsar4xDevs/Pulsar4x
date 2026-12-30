@@ -15,6 +15,8 @@ namespace Pulsar4X.Client.Rendering
         readonly List<float> _normals = new();
         readonly List<byte> _parts = new();
         readonly List<float> _uvs = new();
+        readonly List<uint> _colours = new();
+        readonly List<ushort> _modules = new();
 
         public int Point(double x, double y, double z)
         {
@@ -245,6 +247,7 @@ namespace Pulsar4X.Client.Rendering
                 _normals.Add((float)(x * fz + y * sz + z * uz));
             }
             AddUvs(mesh.Uvs);
+            AddColours(mesh);
             _parts.AddRange(mesh.Parts);
         }
 
@@ -256,7 +259,30 @@ namespace Pulsar4X.Client.Rendering
                 _tris.Add(t + offset);
             _normals.AddRange(mesh.Normals);
             AddUvs(mesh.Uvs);
+            AddColours(mesh);
             _parts.AddRange(mesh.Parts);
+        }
+
+        // The colours of a mesh about to be added; the triangles before it with none are 0.
+        void AddColours(Mesh3D mesh)
+        {
+            if (mesh.Colours == null)
+                return;
+            PadColours();
+            _colours.AddRange(mesh.Colours);
+            if (mesh.Modules != null)
+                _modules.AddRange(mesh.Modules);
+            else
+                _modules.AddRange(new ushort[mesh.TriangleCount]);
+        }
+
+        void PadColours()
+        {
+            while (_colours.Count < _parts.Count)
+            {
+                _colours.Add(0);
+                _modules.Add(0);
+            }
         }
 
         /// <summary>Adds one textured piece of a triangle that faces <paramref name="normal"/>, its corners in their own order.</summary>
@@ -292,7 +318,14 @@ namespace Pulsar4X.Client.Rendering
         {
             if (_uvs.Count > 0)
                 PadUvs();
-            return new(_points.ToArray(), _tris.ToArray(), _normals.ToArray(), _parts.ToArray()) { Uvs = _uvs.Count > 0 ? _uvs.ToArray() : null };
+            if (_colours.Count > 0)
+                PadColours();
+            return new(_points.ToArray(), _tris.ToArray(), _normals.ToArray(), _parts.ToArray())
+            {
+                Uvs = _uvs.Count > 0 ? _uvs.ToArray() : null,
+                Colours = _colours.Count > 0 ? _colours.ToArray() : null,
+                Modules = _colours.Count > 0 ? _modules.ToArray() : null,
+            };
         }
     }
 }

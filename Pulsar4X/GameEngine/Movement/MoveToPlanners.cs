@@ -762,6 +762,10 @@ public static class MovePlanner
             return MoveOption.No(MoveMode.AlreadyThere, "not in a circular orbit");
         }
 
+        if (parent == target && eccentricity > MaxEccentricityForTransfer && shipOrbit != null && shipOrbit.Parent == parent
+            && parent.TryGetDataBlob<MassVolumeDB>(out var body) && shipOrbit.Periapsis <= body.RadiusInM)
+            return MoveOption.No(MoveMode.AlreadyThere, "orbit goes through the body");
+
         // Blobs lag the orbit hotloop. Evaluate where we actually are at the plan instant.
         double separation = ((Vector3)MoveMath.GetAbsoluteFuturePosition(ship, now)
                              - (Vector3)MoveMath.GetAbsoluteFuturePosition(target, now)).Length();
@@ -914,11 +918,16 @@ public static class MovePlanner
                 // dropped. A tank that can capture but not circularise still queues the burn.
                 if (!TryArrivalBurn(ship, parent, state.pos, state.vel, thrust.DeltaV, sampleAt,
                         out bool circular, out bool hold, out Vector3 slowed, out _))
+                {
+                    if (ThroughBody(parent, sgp, state.pos, state.vel)
+                        && !TryRaisePeriapsis(parent, sgp, state.pos, state.vel, 0, out _, out double raiseDv) && double.IsFinite(raiseDv))
+                        return MoveOption.No(mode, $"needs {raiseDv:N0} m/s Δv to clear {NameOf(parent, ship)}, have {thrust.DeltaV:N0} m/s");
                     return MoveOption.No(mode, $"needs {circulariseDV:N0} m/s Δv, have {thrust.DeltaV:N0} m/s");
+                }
 
                 double dv = circular || hold
                     ? circulariseDV
-                    : state.vel.Length() - slowed.Length();
+                    : (slowed - state.vel).Length();
                 if (!double.IsFinite(dv) || dv < 0)
                     dv = 0;
                 return MoveOption.Yes(mode, 0, dv,
@@ -1419,8 +1428,160 @@ public static class MovePlanner
     /// Otherwise <paramref name="slowed"/> is the same direction, shed by up to the budget,
     /// and still at least circular speed. False when no capture orbit exists or the budget
     /// cannot reach apoapsis at 90% of the parent's sphere of influence.
+    /// An ellipse through the parent is never held: <paramref name="slowed"/> is then the
+    /// velocity after a burn that raises its periapsis (<see cref="TryRaisePeriapsis"/>).
     /// </summary>
     internal static bool TryArrivalBurn(
+        Entity ship, Entity parent, Vector3 pos, Vector3 vel, double budget, DateTime at,
+        out bool circular, out bool hold, out Vector3 slowed, out double shortfall)
+    {
+        bool captured = TryCaptureBurn(ship, parent, pos, vel, budget, at, out circular, out hold, out slowed, out shortfall);
+        if (circular || parent == null || ship == null)
+            return captured;
+        double r = pos.Length();
+        if (!(r > 1) || !double.IsFinite(vel.Length()) || !TryCaptureSpeed(parent, ship, r, out _, out double mu))
+            return captured;
+        if (!ThroughBody(parent, mu, pos, captured ? slowed : vel))
+            return captured;
+
+        hold = false;
+        shortfall = 0;
+        slowed = vel;
+        if (!double.IsFinite(budget) || budget < 0)
+            budget = 0;
+        if (!TryRaisePeriapsis(parent, mu, pos, vel, budget, out var raised, out _))
+            return false;
+        slowed = raised;
+        var circKE = OrbitMath.KeplerCircularFromPosition(mu, pos, at);
+        shortfall = (raised - OrbitMath.GetStateVectors3D(circKE, at).velocity).Length();
+        return double.IsFinite(shortfall);
+    }
+
+    /// <summary>Whether the orbit of <paramref name="pos"/>, <paramref name="vel"/> has its periapsis at or under <paramref name="parent"/>'s surface.</summary>
+    internal static bool ThroughBody(Entity parent, double mu, Vector3 pos, Vector3 vel)
+    {
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var body) || !(body.RadiusInM > 0))
+            return false;
+        double r = pos.Length();
+        double h = Vector3.Cross(pos, vel).Length();
+        double energy = vel.Length() * vel.Length() / 2 - mu / r;
+        double e = Math.Sqrt(Math.Max(0, 1 + 2 * energy * h * h / (mu * mu)));
+        double periapsis = h * h / mu / (1 + e);
+        return !(periapsis > body.RadiusInM);
+    }
+
+    /// <summary>
+    /// The cheapest burn at <paramref name="pos"/>, in the plane of <paramref name="vel"/>, that leaves an orbit whose periapsis is
+    /// the low orbit (or <paramref name="pos"/>'s radius when that is lower) and whose apoapsis is inside the capture sphere.
+    /// When the tank cannot pay for that, the highest periapsis it can pay for, at least a tenth of the low orbit's height above the
+    /// surface. On false <paramref name="dv"/> is what that lowest raise would take.
+    /// </summary>
+    static bool TryRaisePeriapsis(Entity parent, double mu, Vector3 pos, Vector3 vel, double budget, out Vector3 raised, out double dv)
+    {
+        raised = vel;
+        dv = double.PositiveInfinity;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var body) || !parent.TryGetDataBlob<OrbitDB>(out var orbit))
+            return false;
+        double r = pos.Length();
+        double surface = body.RadiusInM;
+        double low = OrbitMath.LowOrbitRadius(parent);
+        double apo = OrbitMath.SoiCaptureFraction * OrbitMath.GetSOIRadius(orbit);
+        double floor = surface + 0.1 * (low - surface);
+        if (!(r > floor) || !(apo > r))
+            return false;
+        double safe = Math.Min(low, r);
+
+        Vector3 radial = pos / r;
+        double up = Vector3.Dot(vel, radial);
+        Vector3 alongVec = vel - radial * up;
+        double along = alongVec.Length();
+        Vector3 alongDir;
+        if (along > 1e-6 * Math.Max(1, vel.Length()))
+            alongDir = alongVec / along;
+        else
+        {
+            along = 0;
+            Vector3 square = Vector3.Cross(new Vector3(0, 0, 1), radial);
+            if (!(square.Length() > 1e-9))
+                square = Vector3.Cross(new Vector3(1, 0, 0), radial);
+            alongDir = Vector3.Normalise(square);
+        }
+
+        // The cheapest velocity whose periapsis is at least peri.
+        (double up, double along, double dv) Cheapest(double peri)
+        {
+            (double up, double along, double dv) best = (0, 0, double.PositiveInfinity);
+            void Try(double u)
+            {
+                double least;
+                if (peri >= r * (1 - 1e-9))
+                {
+                    if (u != 0)
+                        return;
+                    least = Math.Sqrt(mu / r);
+                }
+                else
+                    least = peri * Math.Sqrt((u * u + 2 * mu * (1 / peri - 1 / r)) / (r * r - peri * peri));
+                double room = 2 * mu * (1 / r - 1 / apo) - u * u;
+                if (!(room > 0))
+                    return;
+                double most = apo * Math.Sqrt(room / (apo * apo - r * r)) * (1 - 1e-6);
+                least *= 1 + 1e-6;
+                if (least > most)
+                    return;
+                double a = Math.Clamp(along, least, most);
+                double cost = Math.Sqrt((u - up) * (u - up) + (a - along) * (a - along));
+                if (cost < best.dv)
+                    best = (u, a, cost);
+            }
+
+            Try(0);
+            if (up != 0 && peri < r * (1 - 1e-9))
+            {
+                const int steps = 32;
+                for (int i = 1; i <= steps; i++)
+                    Try(up * i / steps);
+                double span = up / steps;
+                for (int i = 0; i < 12; i++)
+                {
+                    double mid = best.up;
+                    span /= 2;
+                    Try(Math.Clamp(mid - span, Math.Min(0, up), Math.Max(0, up)));
+                    Try(Math.Clamp(mid + span, Math.Min(0, up), Math.Max(0, up)));
+                }
+            }
+            return best;
+        }
+
+        var pick = Cheapest(safe);
+        if (!(pick.dv <= budget))
+        {
+            var lowest = Cheapest(floor);
+            dv = lowest.dv;
+            if (!(lowest.dv <= budget))
+                return false;
+            pick = lowest;
+            double lo = floor, hi = safe;
+            for (int i = 0; i < 16; i++)
+            {
+                double mid = (lo + hi) / 2;
+                var next = Cheapest(mid);
+                // A hair under the tank, so that the burn's own sum does not run it dry.
+                if (next.dv <= budget * (1 - 1e-4))
+                {
+                    lo = mid;
+                    pick = next;
+                }
+                else
+                    hi = mid;
+            }
+        }
+        dv = pick.dv;
+        raised = radial * pick.up + alongDir * pick.along;
+        return double.IsFinite(dv);
+    }
+
+    static bool TryCaptureBurn(
         Entity ship, Entity parent, Vector3 pos, Vector3 vel, double budget, DateTime at,
         out bool circular, out bool hold, out Vector3 slowed, out double shortfall)
     {
@@ -1724,6 +1885,10 @@ public static class MovePlanner
             return true;
 
         double need = CaptureNeed(ship, dropIn, radius, speed);
+        double mu = OrbitMath.SGP(dropIn, ship);
+        if (ThroughBody(dropIn, mu, pos, vel)
+            && !TryRaisePeriapsis(dropIn, mu, pos, vel, 0, out _, out double raiseDv) && double.IsFinite(raiseDv))
+            need = raiseDv;
         reason = "Not enough Δv to orbit " + NameOf(dropIn, ship)
                  + " (need " + Stringify.Velocity(need) + ", have " + Stringify.Velocity(budget) + ")";
         return false;

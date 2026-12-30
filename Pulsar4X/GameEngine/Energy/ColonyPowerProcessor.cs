@@ -169,13 +169,31 @@ namespace Pulsar4X.Energy
             if (design.TryGetAttribute<Pulsar4X.Technology.ResearchPointsAtbDB>(out _))
                 return LabWorking(colonyEntity, facility) ? null : ResearchIdleShare;
             if (design.TryGetAttribute<Pulsar4X.Industry.MineResourcesAtbDB>(out var mine))
-                return MineWorking(colonyEntity, mine) ? null : MiningIdleShare;
+            {
+                if (!MineWorking(colonyEntity, mine))
+                    return MiningIdleShare;
+                return Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity)
+                    ? PausedShare(MiningIdleShare, Pulsar4X.Logistics.PassiveStock.MineRunning(colonyEntity, mine)) : null;
+            }
+            if (design.TryGetAttribute<AtmosphereProcessorAtb>(out _))
+                return Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity)
+                    ? PausedShare(IndustryIdleShare, Pulsar4X.Logistics.PassiveStock.AirRunning(colonyEntity)) : null;
+            if (design.TryGetAttribute<WaterPlantAtb>(out var water) && water.Kind == WaterPlantKind.Ice)
+                return Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity)
+                    ? PausedShare(IndustryIdleShare, Pulsar4X.Logistics.PassiveStock.IceRunning(colonyEntity)) : null;
             if (design.TryGetAttribute<Pulsar4X.Industry.ConstructionAtb>(out var construction))
                 return ConstructionWorking(colonyEntity, construction) ? null : ConstructionIdleShare;
             if (design.TryGetAttribute<Pulsar4X.GeoSurveys.GroundSurveyAtb>(out var survey))
                 return SurveyWorking(colonyEntity, survey) ? null : SurveyIdleShare;
             return null;
         }
+
+        /// <summary>
+        /// Draw share of a passive producer with <paramref name="running"/> of its outputs below their Make: the idle share when
+        /// all are paused, in proportion between that and full when some are, null when none is.
+        /// </summary>
+        static double? PausedShare(double idle, double running)
+            => running >= 1 ? null : idle + (1 - idle) * Math.Max(0, running);
 
         /// <summary>A lab works while its tech queue has a project and it is funded.</summary>
         internal static bool LabWorking(Entity colonyEntity, ComponentInstance lab)
@@ -244,12 +262,17 @@ namespace Pulsar4X.Energy
                     var share = IdleShare(colonyEntity, design, c);
                     if (!any)
                     {
-                        if (share == null && !IdleCapable(design))
+                        if (share == null && !IdleCapable(design)
+                            && !(Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity)
+                                 && (design.HasAttribute<AtmosphereProcessorAtb>() || design.TryGetAttribute<WaterPlantAtb>(out var plant) && plant.Kind == WaterPlantKind.Ice)))
                             break;
                         sb.Append(design.UniqueID).Append(':');
                         any = true;
                     }
-                    sb.Append(share == null ? '1' : '0');
+                    if (share is double part && Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity))
+                        sb.Append(part.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)).Append(',');
+                    else
+                        sb.Append(share == null ? '1' : '0');
                 }
                 if (any)
                     sb.Append(';');

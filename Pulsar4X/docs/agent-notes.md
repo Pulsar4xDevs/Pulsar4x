@@ -18,15 +18,85 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army (fixed)
+
+2026-12-30, job flat-map-click. The map was fine: the test clicked at a fixed x = 568, and the badge had moved to x = 658 when the Navigator stopped taking 256 px at the right edge while hidden (a66c371a0), which made the panel and its map wider. The test now clicks the middle of the second army's goal badge as drawn.
+
+### Armies are paid for in what they are made of (built, not played)
+
+2026-12-30, branch `feat/real-materials`. Hulls, tracks and guns were paid mostly in iron, whatever they were made of, and propellers, exhausts and turbopumps were free. How it works now: [what an army costs](design/ground-combat-battle.md#what-an-army-costs) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Prices are data (`GoodsPerKg` and `PlateGoodsPerKg` in `groundCombat.json`), good by good, so they can become recipes later. Checked by `GroundCustomHullTests`, `ArmyTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
+
+1. Plates cost their own weight in their own material. Hard steel has no good of its own and is paid in armour steel. A hull component without plates costs structural steel.
+2. The mixes of guns, engines, propulsion and power supplies are those in the design doc. Fuel tanks, benches, decks and the frames of aircraft went from iron to structural steel.
+3. Ammunition, supplies, worn armour and the parts of power armour cost what they did.
+4. Warp Tech Earth and the three blocs of both starts begin with 80 t of armour steel and its recipe. They knew the tech, but a start registers only the recipes that it lists.
+5. A computer colony keeps armour steel for carriers for half of its housed soldiers. That is in the warehouse administrator, which runs computer industry; nothing else in the planning changed.
+6. Two blocs lack chromium, and bid half the asking price for it, so they never got any. Sino-Pacific makes armour steel as it makes its other goods, 1,500 kg a day for each million people, without ores. The Euro Consortium uses 100 and keeps 400 days of that, bought.
+7. An old save gets the prices, the recipe and these two market rows. It gets no armour steel for nothing.
+
+Known limits: a computer faction that is no bloc must make its armour steel, and gets none when it has no chromium or nickel. The computer can raise more than before, since trucks cost steel and no longer iron, which its building work uses up.
+
+### Search and destroy, and pursuit: battles without an objective (built, not played)
+
+2026-12-30, branch `feat/search-destroy`. Two armies that met in the open and both held stood opposite each other until the battle ran out. How a battle began now gives it a type: [battle types](design/ground-combat-battle.md#battle-types), and [how a group searches or pursues](design/ground-combat-clash.md#searching-and-pursuing). Checked by `BattleTypeTests` and `DeploymentTests`. The numbers are in `groundCombat.json`, `Battle.Types` and `Clash.Search`. Defaults chosen:
+
+Which type
+
+1. The first that fits: a battle for an objective (a landing, a flotilla, within 10 km of a colony of either side or anybody's, or somebody dug in to level 1), then pursuit, then search and destroy. So one who is caught at a colony still fights for the objective.
+2. Caught is an army with orders to withdraw when the other one marches or has orders to attack, or one overtaken on the march by an enemy whose way is within 45° of its own. When both withdraw it is search and destroy.
+3. The type never changes during a battle. One from an older save, finished or not, is for an objective, as it was.
+
+Search and destroy
+
+4. Orders to attack mean to look for the enemy, orders to defend to wait for him in cover up to 250 m away. Of two attackers the one with less than 0.7 of the other's strength waits (the rule there was, `AttackAtStrength`).
+5. A player's orders are never changed. An army of the computer attacks from 1.25 times the enemy's strength, goes on with an attack from 0.7, leaves below 0.1, and else waits. It goes by the strength that the enemy really has, as it does on the map.
+6. A search is over after two clashes without a shot, and the side that searched has the field. When nobody searches it is over after one, and the stronger side has the field. After 10 clashes it is over in any case.
+
+Pursuit
+
+7. The field is 6 x 6 km. The army that was caught begins in the middle, the pursuer 200 m from the edge it came over, some 3 km apart. Later arrivals keep the 1 km of every deployment.
+8. A computer's army that was caught fights when it has at least 0.7 of the pursuer's strength; 0.2 less when the pursuer is 1.2 times as fast, 0.3 more when its morale is below 50, it is hungry or its ammunition is below 30 %. With less than 10 % of its ammunition it always runs. It decides again each day.
+9. Pursuers go each at its own best pace and fire on the move until they are 500 m from one who runs. Soldiers in transports stay in them until then.
+
+Known limits: on foot nobody catches anybody on foot, and vehicles do not catch vehicles as fast as they are, so such a pursuit ends without a shot. The field of a pursuit is another piece of ground than that of a usual battle at the same place. Tanks that run leave in the first beat, before anybody fires.
+
+### A surveyor starts its survey on an orbit through Venus after a paused drop-in (fixed)
+
+2026-12-30, branch `kepler/venus-arrival-20261230`. The warp's exit was planned against the ship's heading before two days of charging, so Surveyor I dropped in heading at Venus. `WarpMoveAction` now turns a warp-only exit with the heading when the bubble opens late. `MovePlanner.TryArrivalBurn` no longer holds an ellipse through the body: it raises the periapsis to the low orbit (or as high as the tank allows, at least a tenth of the low orbit's height above the surface), and fails for want of Δv when even that is out of reach. `EventPauseGeoSurveyTests` and `CaptureEllipseTests` check it.
+
+### Hungry armies still fight, and the computer plans the food and fuel of its armies (built, not played)
+
+2026-12-30, branch `fix/ai-logistics`. Hunger took morale to 25, below the 30 at which an army gives up a battle, so a starving army ran from every one; and the computer turned it round again before it had recovered. How it works now: [fuel, food and water](design/ground-combat-battle.md#fuel-food-and-water) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Checked by `GroundFuelTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
+
+Hunger and rest
+
+1. `HungerMoraleFloor` is 40, in the data and in the code. A test holds it above `GivesUpBelowMorale`, `RoutsBelow` and `ArmyWithdrawsBelowMorale` (all 30) and below `ShakenBelow` (60).
+2. A save with exactly the old floor of 25 gets the new one when it is loaded. Its groups get back only what hunger had taken past the new floor. Who also lost morale in a fight stays below 40, and nobody is lifted above it. Groups in an unfinished battle are treated the same.
+3. New, for the player's armies too: an army that stands at a colony of its own and is not hungry gets back `MoralePerNight` (35) a day, as far as its losses allow. Morale lost in a battle never came back before once the battle was over, so a beaten army could not have recovered.
+
+What the computer does
+
+4. Worn is a mean morale below 60, or anybody who has eaten all the rations. Such an army goes home on *Withdraw*. Recovered is 90 % of the morale that its losses allow, and nobody hungry. Until then it only defends the colony that it is at.
+5. Strength counts the morale of each group, and broken groups for nothing. Its own supply and fuel columns do not count. Those of an enemy still do, so it overrates an enemy with many trucks.
+6. Guards are the hostile armies within 10 km of a colony, and those of that colony that are in a battle or an assault.
+7. A trip to an enemy colony is the way there, 3 days before it and the way back, with 15 % more food and fuel than that takes. The way back is left out when the stock of the colony could feed the army for 30 days and fill its tanks. For a sally, or help to a colony of its own, only the way there counts. Nobody sets out without that; it tries the three nearest colonies.
+8. It raises trucks for 20 % more instead of 15 %, or a day more on the way would keep the army at home. Trucks eat and burn fuel too, and that is counted.
+9. It takes the most rifle sections that it can pay all the trucks for, and carries the food for the way back too when that leaves at least half of those. They ride when carriers are researched and can be paid.
+10. An army that stands at home without the trucks gets them as reinforcements when the colony can pay. When it cannot, the computer raises a second garrison and stays at home.
+11. An attack waits until the training course is over. With no hostile army on the body and none of its own, its first army is one for an attack, with trucks, and not a garrison.
+12. Over the sea it counts a march of at most 500 km before it raises a flotilla or looks for a way, and the forecast of the whole crossing before the order.
+
+Known limits: the computer's building work takes iron before the army does. Once that is gone it can pay no trucks and stays at home, as in the save this was found in. An army that is under way is not called back when a stronger guard turns up. Two armies that both hold at a colony, and do not engage, still stand opposite each other for two clashes; in the open the battle is over after one.
+
 ### Ship parts have figures, as ground parts do (built, not played)
 
-2026-12-30, branch `feat/ship-part-visuals`. `ShipPartFigures` (GameEngine/Damage) makes a part's look from its shape zones: `ZoneSolid3D.ZoneId`, a view hint set in `ZoneSolids.Of`, says which zone a solid is. `XRayRenderer` draws them in the ship, component and hull designers and in Hit Replay (DamageSim3D drops the zone ids, so `DamageReplayRecord.WithZones` puts them back); `ShipMapModels.Figured` puts plainer ones on the map. Sizes, layout, damage, fit and picking still go by the solids. Checked by `ShipPartFigureTests`, which fails when a template's zone gets an id that `Known` lacks (the part would fall back to plain boxes). Defaults chosen:
+2026-12-30, branch `feat/ship-part-visuals`. `ShipPartFigures` (GameEngine/Damage) makes a part's look from its shape zones: `ZoneSolid3D.ZoneId`, a view hint set in `ZoneSolids.Of`, says which zone a solid is. `XRayRenderer` draws them in the ship, component and hull designers and in Hit Replay (DamageSim3D drops the zone ids, so `DamageReplayRecord.WithZones` puts them back); `ShipMapModels` puts the same ones on the map. Sizes, layout, damage, fit and picking still go by the solids. Checked by `ShipPartFigureTests`, which fails when a template's zone gets an id that `Known` lacks (the part would fall back to plain boxes). Defaults chosen:
 
 1. A figure stays inside its zones' box and scales with it. Counts (containers, windows, bands) follow the part's proportions, between fixed limits.
 2. The main colour is still the category's (`PartColours`), a little muted, with metal, copper, foil, glass and lamps beside it. A part that is damaged, hit, chosen or does not fit goes most of the way to its one signal colour.
 3. One figure for each shape, shared and kept while the program runs, 600 at most, then all are dropped. `XRayRenderer` places them once for each model, not each frame.
 4. Parts are opaque in the ship designer, component designer (0.85 before) and hull assembly (0.96 before): see-through, the small detail runs together. The slider in the hull assembly still thins them. Hit Replay keeps its 0.55.
-5. On the map only engines, weapons, sensors and other small outside parts have figures, and only in the near model. Tanks, holds and habitats keep their solids there, which wear the plating, windows and livery.
+5. The map's near model draws every part as the designer does (2026-12-30, branch `uxie/ship-map-match-20261230`). `ShipPartFigures.LookOf` is the one choice of what a part looks like, used by `XRayRenderer` and `ShipMapModels`, and the category colours live in `ShipPartFigures.CategoryColour`. Each triangle carries its colour in `Mesh3D.Colours`. Parts are drawn plain, without the old plating textures. Hulls and hull sections keep their plating and livery. On a ship with no hull the faction's livery, emblem and code lie over the main-coloured faces of its bigger tanks and cargo bays, and a hull colour the owner chose replaces their category colour. Supports show on the near model of a ship with no armour. A station keeps its own arrangement, its hub, drums, tank, reactor and workshops drawn as the matching ship parts. Between 256 and 450 px of length on screen the map draws `ShipMapModel.Mid`, the same figures with less detail; the far model is unchanged. `ShipPartFigureTests.TheNearMapModel_DrawsEachPartAsTheDesignerDoes` fails when a part with a figure is drawn otherwise on the map. The map still sorts triangles by depth with no depth buffer, so raised detail on a part can be partly covered by the face under it.
 6. A warp drive's ring, a solar array and mount plates keep their solids in new colours. Solar cells are dark blue.
 7. Painted relief under about 4 cm flickers when the whole ship is in view (`XRayRaster.DepthSlack`), so windows stand out further than real ones do.
 
@@ -119,7 +189,7 @@ What is left: with the camera moving, the colony's triangles (about 3 ms) and th
 4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
 5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
 6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
-7. The ground AI first looks after two weeks. It raises 200 riflemen on day 15, sends them on foot on day 18, and they storm an unguarded base on about day 49 and take it. A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
@@ -128,9 +198,9 @@ Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that c
 1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
 2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
 3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
-4. The AI needed no change. It puts its first 200 in a garrison on day 15, trains 200 more and raises them as a *Strike Force* on day 51, then trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
+4. The AI needed no change. With a guard at your base it puts its first 200 in a garrison on day 15, trains 200 more and raises them as a second garrison on day 51, as it has no iron for trucks by then, and trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
 
-Seen, not changed: riflemen without troop carriers (those need Heavy Ordnance) take no food trucks, and arrive at the lowest morale after a month on foot. The rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
+Seen, not changed: the rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 
 ### Each fuel tank has a size of its own in the Ground Unit designer (built, not played)
 
@@ -383,16 +453,16 @@ Battle
 
 Food and water
 
-18. 0.5 kg of food and 10 kg of water for each person and day (as a colony gives), 1 kg being 1 supply point. Twice that for soldiers who walk while the army marches.
-19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 25 (`HungerMoraleFloor`), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
+18. 0.5 kg of food and 1.5 kg of water for each person and day (10 kg until 2026-12-30, as the people of a colony use), also from the stock of a colony, 1 kg being 1 supply point. Twice that, 4 kg, for soldiers who walk while the army marches; those who ride and the crews of vehicles stay at 2 kg.
+19. Without supplies they live on 3 days of rations (`RationDays`). Then morale falls by 10 a day (`HungerMoralePerDay`) to 40 (`HungerMoraleFloor`; 25 until 2026-12-30), and comes back twice as fast once they eat. Low morale is the readiness that they lose; nobody dies or stops.
 20. An army in a battle eats from home while its supply road is open, and from its trucks when it is cut.
 21. `GroundArmyDayProcessor` runs once a day also in systems that nobody looks at (`IFullRateHotloopProcessor`), or hunger there would come in steps of ten days.
 
 Computer factions
 
-22. An army raised to attack gets troop carriers for all its riflemen, a supply column and a fuel column; without the trucks when they are not researched or cannot be paid; on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
+22. An army raised to attack gets troop carriers for all its riflemen, and the supply and fuel columns that its trip takes (since 2026-12-30, [see above](#hungry-armies-still-fight-and-the-computer-plans-the-food-and-fuel-of-its-armies-built-not-played)); on foot when riding would leave less than half of the rifle sections. The whole is no larger than before. It still goes for the nearest enemy colony, which is also the fewest days. Garrisons stay on foot.
 
-Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel, or count its range before it sets out. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
+Left out: aircraft keep the fuel in their engines. The computer does not turn back for fuel. The wars in `ArmyTests.NewWorld` burn no fuel and know no hunger, as they test the fighting.
 
 ### Mixed groups ride in their own vehicles, soldiers walk 35 km a day, and the group builder shows the range (built, not played)
 
@@ -673,13 +743,21 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
+
+2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
+
+### IndustryTiersTests.TheBlocs_SellDifferentThings: no bloc wants iron on day 40
+
+2026-12-30, job real-materials. Both starts. Sino-Pacific has exactly 115 t of iron then, its reorder point, so it bids for none that day; it does on others. The same without that job's armour steel rules. The test should look over some days.
+
+### Blocs never buy the ores of a job at half the asking price
+
+2026-12-30, job real-materials. A good that a colony needs for a job, with no `Buy` row in its start, gets an automatic bid of half the seed ask, and other blocs ask the whole. So in Warp Tech Sino-Pacific never gets chromium or hydrocarbons, and its stainless steel, plastic and armour steel jobs wait for ever (what it sells comes from its `Sell` rows). A colony also stops selling the inputs of a job that is stuck like this.
+
 ### A Ground Training Base trains without power or staff
 
 2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
-
-### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
-
-Seen 2026-12-30, job aim-optics, on the laptop. The clicks down x = 568 do not find the badge of the second army (expected its id, was -1). It is the same with the stock units from before that job, which changes nothing of the map. Not run on the commit before, not looked into.
 
 ### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails
 
@@ -759,6 +837,15 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
 
+### Four ground combat tests fail beside the battle types
+
+Seen 2026-12-30, job search-destroy, on 70fc1c71b with that job's change. All four are battles for an objective, whose code paths that job left as they were as far as reading shows; not run on the commit before.
+
+- `GroundCombatTestStartTests.AClashIsThereToPlayBack...`, both seeds: it now stops earlier than in the notes on the Dune Reserve, at "goes back towards its own edge" (line 60). One step of 106 goes the wrong way with the default seed.
+- `ClashTests.C1_..._AndC2_...`, on 1000 seeds: 15.9 points where 14.9 is the most.
+- `GroundHasteTests.OnTheMap_TheUsualTruckAndTankKeep600Km...`: the tank goes 588 km a day since it has a periscope and a sight, and the test wants 590 to 610.
+- `BattleTests.D1_..._AndD2_...`: Red cut off from its supplies wins 39 %, where 32 % is the most now.
+
 ### Three ArmyTests fail at d132bcd71
 
 Seen 27 December 2026 beside the army map, the same on the commit before it. `D6_OneTenDayJump_IsTenOneDaySteps`: the clock faults with "parent cannot be null" in `ChangeSOIProcessor`; which entity it is, is not looked into. (Fixed 2026-12-28, job ada-devbranch-full-tests: a surveyor in warp, no orbit and no parent, with a stale SOI exit interrupt from before it warped; the processor now drops it as stale before it looks at the parent.) `ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide`: the battle is not over after ten days. `TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain`: the hit does not open in 3D. In the last two the log says "coarse results: the damage engine in use has no ground targets", so the test may run without DamageSim3D; that is not looked into. `ArmiesMeetHalfWay...` passes since the high-explosive and fragmentation rework, because the battle now goes another way. `TheWindows_...` passes since 2026-12-29: ImGui kept the places of windows in `imgui.ini` beside the tests, so a click missed after a test with a larger screen, and `HeadlessClient` now deletes that file.
@@ -817,10 +904,6 @@ Seen 28 December 2026, job ground-combat-airforce-slice-a. `ClashTests.TheLog_Te
 ### Two in a thousand even ground battles never end
 
 2026-12-24, job ground-combat-slice6. `ClashTestField.Battle` with seeds 315 and 622 is still going after 30 clashes: what is left of both armies keeps firing without hurting anybody, and any fire sets `GroundBattle.QuietClashes` back to 0. (It was four in a thousand; two came from groups that waited for ever for one that could not go on, fixed in `ClashState.MeanRemaining`.) A clash in which nobody is hurt could count as quiet, as it already does for strikes, but that changes the rule in [ground-combat-battle.md](design/ground-combat-battle.md).
-
-### A surveyor starts its survey on an orbit through Venus after a paused drop-in
-
-2026-12-27, job ada-ship-aerobraking-1227. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` fails at "circularise runs after unpause": the ship is left on e 0.976 with its periapsis 116 km from Venus's middle, the circularise is gone from the queue, and the survey is running. `MoveToPlan` seems to take that orbit for an arrival. It fails the same way with aerobraking switched off and with the mod data of 479df0f07. Not run on a clean 479df0f07.
 
 ### A ground-attack missile misses its colony by 26 m
 

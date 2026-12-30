@@ -79,16 +79,16 @@ public class EarthWaterTests
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(start), "the Water Works and the treatment plant keep up");
     }
 
-    /// <summary>A player's water Make is filled by industry jobs or the market, not by the water buildings.</summary>
+    /// <summary>The water buildings stop exactly at a player's water Make.</summary>
     [Test]
-    public void AWaterMakeRule_DoesNotRaiseTheCeiling()
+    public void AWaterMakeRule_IsTheCeiling()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         long ceiling = WaterSector.Ceiling(earth);
         // Twice the ceiling: water is in the fluid store (Fluid Tank Farm) since 28 Dec 2026, and a rule that would overfill it is refused.
         Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 2, null), Is.Null);
-        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling));
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling * 2));
     }
 
     /// <summary>

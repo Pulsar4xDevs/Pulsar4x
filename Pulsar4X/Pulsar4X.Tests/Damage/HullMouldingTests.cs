@@ -43,7 +43,7 @@ public class HullMouldingTests
     /// <summary>The stock Starship laid out with <paramref name="overrides"/> (none: its own style).</summary>
     ShipDesign Starship(LayoutStyle? overrides = null)
     {
-        var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        var design = ArmouredStarshipFixture.Create(_early);
         // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests are about
         // the cargo Starship, so fit the 1000 m3 hold it had and the stock 1 Light bay, where they were: forward of the fuel tank, the
         // bay next to it with the battery between them. The list order is the spine from bow to stern since the beads-on-a-string

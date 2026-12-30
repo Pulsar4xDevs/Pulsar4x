@@ -176,13 +176,16 @@ public partial class ArmyTests
         if (picture != null)
             screen.Save(System.IO.Path.Combine(picture, "flat-map.png"));
 
-        // A click on the badge at the goal of the second army picks it. The clicks begin under the buttons over the map.
+        // A click on the badge at the goal of the second army picks it.
         var map = typeof(GroundForcesWindow).GetField("_map", HeadlessClient.Any)!.GetValue(window)!;
         var picked = typeof(GroundFlatMap).GetField("_army", HeadlessClient.Any)!;
         int second = client.GetGroundForces().Armies.Single(a => a.Name == "Second Army").Id;
         Assert.That(picked.GetValue(map), Is.EqualTo(-1));
-        for (float y = 150; y < 370 && !second.Equals(picked.GetValue(map)); y += 8)
-            screen.Click(568, y);
+        var marks = typeof(GroundFlatMap).GetField("_marks", HeadlessClient.Any)!.GetValue(map)!;
+        var badge = ((System.Collections.IEnumerable)typeof(ArmyMarks).GetField("_goals", HeadlessClient.Any)!.GetValue(marks)!).Cast<object>()
+            .Single(mark => ((ArmyTrack)mark.GetType().GetProperty("Track")!.GetValue(mark)!).Army.Id == second);
+        var centre = (System.Numerics.Vector2)badge.GetType().GetProperty("Centre")!.GetValue(badge)!;
+        screen.Click(centre.X, centre.Y);
         Assert.That(picked.GetValue(map), Is.EqualTo(second));
         ((GroundFlatMap)map).Show(client.GetGroundForces().Armies.Single(a => a.Name == "First Army"));
         Drawn(3);

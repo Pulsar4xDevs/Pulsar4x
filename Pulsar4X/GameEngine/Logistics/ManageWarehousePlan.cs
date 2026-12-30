@@ -17,6 +17,8 @@ namespace Pulsar4X.Logistics;
 /// <item>population use (a policy row's UsePerDay) and the food/water runway: MarketMin for <see cref="RunwayDays"/> days;</item>
 /// <item>power plant fuel: MarketMin = the plants' runway;</item>
 /// <item>inputs of queued jobs: IndustryMin when the colony can make the input, else MarketMin;</item>
+/// <item>the plates of a computer faction's troop carriers (<see cref="Pulsar4X.GroundCombat.NpcGroundCombatAi.PlatesToKeep"/>): IndustryMin
+/// when the colony can make them and has no row to buy them, else MarketMin, and only what is above that is sold;</item>
 /// <item>a blueprint floor (a Sell row's Min, which the row itself keeps from sale): IndustryMin, so it is made;</item>
 /// <item>a good it makes and sells (a row with live output, not a recyclable design): Make (IndustryMin) =
 /// <see cref="OutputMakeDays"/> days of output, where the bloc's output and farms stop, and Sell (MarketMax) =
@@ -54,6 +56,8 @@ public class ManageWarehousePlan : IGoalPlanner
         if (!force && db.LastAdminPass is DateTime last && (at - last).TotalDays < IntervalDays)
             return 0;
         db.LastAdminPass = at;
+        if (StockRules.UsesPlayerStockRules(colony))
+            return WarehouseAdmin.Apply(colony, db);
 
         var market = new Dictionary<string, long>(StringComparer.Ordinal);
         var make = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -108,6 +112,15 @@ public class ManageWarehousePlan : IGoalPlanner
                             inputs[id] = (inputs.TryGetValue(id, out var sum) ? sum : 0) + amount;
             foreach (var (id, amount) in inputs)
                 Raise(CanMake(colony, id) ? make : market, id, amount);
+        }
+
+        foreach (var (id, kg) in Pulsar4X.GroundCombat.NpcGroundCombatAi.PlatesToKeep(colony))
+        {
+            long units = (long)Math.Ceiling(kg / Math.Max(1, StockRules.Item(colony, id)?.MassPerUnit ?? 1));
+            // One that buys it by its start (it lacks the ores) is not to queue a job that never runs and keeps its iron from sale.
+            bool buys = policy != null && policy.Rows.TryGetValue(id, out var row) && row.IsDemand();
+            Raise(!buys && CanMake(colony, id) ? make : market, id, units);
+            sellAbove[id] = Math.Max(sellAbove.GetValueOrDefault(id), units);
         }
 
         int changed = 0;

@@ -143,7 +143,7 @@ namespace Pulsar4X.Colonies
                 if (info.Data.CargoGoods.GetAny(id) is not { MassPerUnit: > 0 } good)
                     continue;
                 long units = kg / good.MassPerUnit;
-                if (Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax is long max)
+                if ((Pulsar4X.Logistics.StockRules.PassiveCap(colony, id) ?? Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax) is long max)
                     units = Math.Min(units, Math.Max(0, max - storage.GetUnitsStored(good, false)));
                 if (basinM3 > 0 && good.CargoTypeID == waste!.CargoTypeID && good.VolumePerUnit > 0)
                     units = Math.Min(units, Math.Max(0, storage.GetFreeUnitSpace(good, false) - (long)Math.Ceiling(basinM3 / good.VolumePerUnit)));
