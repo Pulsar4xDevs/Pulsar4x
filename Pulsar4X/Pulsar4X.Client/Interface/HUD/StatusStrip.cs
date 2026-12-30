@@ -235,7 +235,10 @@ namespace Pulsar4X.Client
             {
                 status = "Stopped: " + TimeControl.PauseReasonText(reason);
                 tone = Kit.Warning;
-                statusTip = "Time stopped by itself: " + TimeControl.PauseReasonText(reason) + "\nClick to show it on the map and in the game log.";
+                statusTip = "Time stopped by itself: " + TimeControl.PauseReasonText(reason)
+                    + (ResearchWindow.IsLabEvent(reason.EventType)
+                        ? "\nClick to open Research at this lab."
+                        : "\nClick to show it on the map and in the game log.");
             }
             else
             {

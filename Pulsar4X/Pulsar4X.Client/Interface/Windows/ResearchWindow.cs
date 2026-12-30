@@ -86,6 +86,67 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>The research and lab events that open Research at their lab.</summary>
+        internal static bool IsLabEvent(string eventType) => eventType is
+            "ResearchCompleted" or "TechnologyQueued" or "TechnologyRemovedFromQueue" or "TechnologyMovedInQueue"
+            or "TechnologyFundingChanged" or "TechnologyLabScientistAssigned" or "TechnologyLabScientistUnassigned"
+            or "ScientistAssignedToLab" or "ScientistUnassignedFromLab";
+
+        /// <summary>The lab an event names, if the Research screen still has that lab.</summary>
+        internal static int? LabOfEvent(IClientGalaxy? galaxy, string eventType, int? entityId, DateTime date, LogEvent? entry = null)
+        {
+            if (galaxy == null || entityId == null)
+                return null;
+
+            int? labId = entityId;
+            // The scientist's own events name the scientist. Each follows the lab's event for the same change.
+            if (eventType is "ScientistAssignedToLab" or "ScientistUnassignedFromLab")
+            {
+                string labEvent = eventType == "ScientistAssignedToLab"
+                    ? "TechnologyLabScientistAssigned"
+                    : "TechnologyLabScientistUnassigned";
+                labId = null;
+                int? precedingLab = null;
+                foreach (var e in galaxy.EventLog)
+                {
+                    if (e.StarDate != date)
+                        continue;
+                    if (e.EventType == labEvent)
+                        precedingLab = e.EntityId;
+                    else if (e.EventType == eventType)
+                    {
+                        if (e.EntityId == entityId && (entry == null || entry.Equals(e)))
+                        {
+                            labId = precedingLab;
+                            break;
+                        }
+                        precedingLab = null;
+                    }
+                }
+            }
+
+            if (labId is { } id)
+            {
+                foreach (var known in galaxy.KnownSystems)
+                {
+                    var e = galaxy.GetSystem(known.SystemId)?.GetEntity(id);
+                    if (e != null && e.HasView<ResearcherView>())
+                        return id;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Opens Research on its Labs page at the event's lab, or just opens Research when that lab is gone.</summary>
+        internal void OpenFromEvent(string eventType, int? entityId, DateTime date, LogEvent? entry = null)
+        {
+            int? labId = LabOfEvent(_uiState.GameClient?.Galaxy, eventType, entityId, date, entry);
+            SetView(View.Labs);
+            if (labId is { } id)
+                _selectedLabId = id;
+            SetActive(true);
+        }
+
         private void RefreshDerivedData(ResearchSnapshot research)
         {
             _research = research;
