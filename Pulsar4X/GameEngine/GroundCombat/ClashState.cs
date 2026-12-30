@@ -3115,7 +3115,7 @@ internal sealed partial class ClashState
         if (g.Start.HungryDays >= rules.HungryDays)
             return "it is starving";
         var home = Towards(g.At, g.HomeM);
-        return g.Force.CutOff || _bySide[1 - g.Side].Any(e => e.Holds && CanFight(e) && e.Task != Task.Supply && (e.At - g.At).Length is > Tiny and var distance && distance <= rules.CutOffWithinM && Dot(e.At - g.At, home) >= CosFront * distance)
+        return g.Force.CutOff || _bySide[1 - g.Side].Any(e => e.Holds && (e.At - g.At).Length is > Tiny and var distance && distance <= rules.CutOffWithinM && Dot(e.At - g.At, home) >= CosFront * distance && e.Task != Task.Supply && CanFight(e))
             ? "it is cut off" : null;
     }
 
@@ -3123,9 +3123,9 @@ internal sealed partial class ClashState
     Group? OverrunBy(Group g)
     {
         double within = _rules.Surrender.WithinM, pace = Stuck(g) || Pinned(g) ? 0 : g.SpeedMs;
-        if (within <= 0 || !g.Spotted || _bySide[g.Side].Any(o => o != g && o.OnMap && o.Mood == GroupMood.Steady && !Pinned(o) && CanFight(o) && o.Task != Task.Supply && (o.At - g.At).Length <= within))
+        if (within <= 0 || !g.Spotted || _bySide[g.Side].Any(o => o != g && o.OnMap && o.Mood == GroupMood.Steady && (o.At - g.At).Length <= within && !Pinned(o) && o.Task != Task.Supply && CanFight(o)))
             return null;
-        return _bySide[1 - g.Side].Where(e => e.Holds && e.Mood < g.Mood && !Pinned(e) && !e.IsBoat && CanFight(e) && e.Task != Task.Supply && e.SpeedMs >= pace && (e.At - g.At).Length <= within && Shown(e, g) > 0)
+        return _bySide[1 - g.Side].Where(e => e.Holds && e.Mood < g.Mood && (e.At - g.At).Length <= within && !Pinned(e) && !e.IsBoat && e.Task != Task.Supply && e.SpeedMs >= pace && CanFight(e) && Shown(e, g) > 0)
             .MinBy(e => ((e.At - g.At).Length, e.Index));
     }
 
