@@ -235,10 +235,16 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         GroundForcesSource.Refresh();
     }
 
-    // ----- battles and armies -----
+    // ----- armies and battles -----
 
     void Overview(IGameClient client, GroundForcesView forces)
     {
+        Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
+        if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
+            _view = View.Raise;
+        foreach (var army in forces.Armies)
+            Army(client, forces, army);
+
         Kit.Eyebrow(forces.Battles.Count == 0 ? "Battles" : $"Battles ({forces.Battles.Count})");
         if (forces.Battles.Count == 0)
             Kit.Empty("ground-no-battles", Kit.Glyph.Flag, "No ground battles", "One begins when hostile armies meet on a planet.", height: 96);
@@ -259,12 +265,6 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Eyebrow($"Between ship and ground ({forces.Flights.Count})");
         foreach (var flight in forces.Flights)
             Flight(flight);
-
-        Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
-        if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
-            _view = View.Raise;
-        foreach (var army in forces.Armies)
-            Army(client, forces, army);
     }
 
     void Battle(IGameClient client, GroundForcesView forces, GroundBattleView battle)
@@ -405,10 +405,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         }
         if (Kit.Button("Land", Kit.Tone.Secondary, Kit.Glyph.Flag, height: 28, px: Kit.SmallPx, enabled: land.Length == 0))
             Order(client, new LandTroopsCommand(ship.ShipId, latitude, longitude));
+        GroundUnitDesigner.ItemDrawn?.Invoke("land");
         Kit.Tip($"Landers bring all troops down to {ship.BodyName} whole, where no enemy is near. They stand there as an army and dig in.{(land.Length > 0 ? "\n" + land : "")}");
         Kit.SameLineIfFits(130);
         if (Kit.Button("Drop Pods", Kit.Tone.Danger, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx, enabled: drop.Length == 0))
             Order(client, new DropPodAssaultCommand(ship.ShipId, latitude, longitude));
+        GroundUnitDesigner.ItemDrawn?.Invoke("drop-pods");
         Kit.Tip($"All troops drop in pods: there in minutes, scattered, and not all alive. They attack whoever is there, and storm a hostile colony.{(open ? "" : FormattableString.Invariant($"\nAbout {ship.Landings[picked].DropLoss:P0} of them would be lost on the way down."))}{(drop.Length > 0 ? "\n" + drop : "")}");
         if (land.Length > 0 && drop.Length == 0)
             Kit.Wrapped(land, Kit.Faint, Kit.SmallPx);
