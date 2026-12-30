@@ -20,17 +20,22 @@ public static class FluidTankSelectorUi
             return;
         Notice.Draw(holderId);
 
-        // One line of each stored fluid: what it holds out of what it can use, highlighted near the storage warning's level.
+        // One fill bar per stored fluid: what it holds out of what it can use, with the amounts on the bar, in the warning
+        // colour near the storage warning's level.
         for (int i = 0; i < store.FluidRooms.Count; i++)
         {
             var fluid = store.FluidRooms[i];
             if (i > 0)
                 ImGui.SameLine(0, 16);
+            float fraction = fluid.UsableM3 > 0 ? (float)Math.Clamp(fluid.HeldM3 / fluid.UsableM3, 0, 1) : fluid.HeldM3 > 0 ? 1f : 0f;
             if (fluid.NearLimit)
+            {
+                ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Styles.MediocreColor);
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.MediocreColor);
-            ImGui.TextUnformatted($"{fluid.Name} {fluid.HeldM3:N0} / {fluid.UsableM3:N0} m³");
+            }
+            ImGui.ProgressBar(fraction, new Vector2(220f, 0), $"{fluid.Name} {fluid.HeldM3:N0} / {fluid.UsableM3:N0} m³");
             if (fluid.NearLimit)
-                ImGui.PopStyleColor();
+                ImGui.PopStyleColor(2);
             if (ImGui.IsItemHovered())
                 PlainText.Tooltip($"{fluid.Name} holds {fluid.HeldM3:N0} m³ and can hold {fluid.UsableM3:N0} m³ in these tanks: the tanks it holds, those set to it, and the Any tanks no other fluid holds."
                     + (fluid.OthersText.Length > 0 ? " " + fluid.OthersText : "")
