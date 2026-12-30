@@ -2187,10 +2187,12 @@ namespace Pulsar4X.Engine.Api
                 {
                     Stock = item != null ? storage.GetUnitsStoredByDesign(item, false) : 0,
                     Queued = queued,
-                    IndustryMax = rule.IndustryMax,
+                    // A leftover IndustryMax (a storage cap the Make now sets, on a player colony) is not shown: it does nothing.
+                    IndustryMax = Pulsar4X.Logistics.StockRules.IndustryMax(colony, rule.CargoId),
                     MarketMin = rule.MarketMin,
-                    // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
-                    IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
+                    // The warehouse view's "shows the Recycle slider": regolith (sifted above it) as well as parts; on a player
+                    // colony not water, waste water, the gases, biosolids, scrap or residue (StockRules.LeftoverIndustryMax).
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.ShowsIndustryMax(colony, rule.CargoId),
                     IsColonyNeed = needGoods.Contains(rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,

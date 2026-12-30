@@ -2125,13 +2125,17 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
     /// <summary>The market ceiling (sell above): the same value as <see cref="Max"/>.</summary>
     public long? MarketMax => Max;
 
-    /// <summary>Recycle above (with the industry seat). Null = unset.</summary>
+    /// <summary>Recycle above (with the industry seat). Null = unset, or a leftover the colony ignores (see <see cref="IsRecyclable"/>).</summary>
     public long? IndustryMax { get; init; }
 
     /// <summary>Buy below (with the market seat). Null = unset.</summary>
     public long? MarketMin { get; init; }
 
-    /// <summary>True for a component or installation: only these can be recycled, so only these take an IndustryMax.</summary>
+    /// <summary>
+    /// True when the warehouse shows the Recycle (IndustryMax) slider for this good: components and installations (recycled
+    /// above it) and regolith (sifted above it). On a player colony water, waste water, the air separation gases, biosolids,
+    /// scrap and residue have none: their Make sets where they stop. An NPC colony also shows it for those.
+    /// </summary>
     public bool IsRecyclable { get; init; }
 
     /// <summary>One of the five colony population needs (<see cref="CargoItemView.IsColonyNeed"/>).</summary>
