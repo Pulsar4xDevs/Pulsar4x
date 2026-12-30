@@ -176,6 +176,12 @@ public class Displays
             IntelDisplay.OfferLine(system, body.Id, Pulsar4X.Api.IntelKind.Geo, "geo chart", uiState);
     }
 
+    /// <summary>Jump point tooltip: where it leads, or that it leads to an unexplored star.</summary>
+    public static void JumpPoint(JumpPointView jump, GlobalUIState uiState)
+    {
+        ImGui.TextUnformatted(JumpPointUi.LeadsTo(jump, uiState.GameClient?.Galaxy));
+    }
+
     /// <summary>Snapshot-based star tooltip.</summary>
     public static void Star(Pulsar4X.Api.StarView star)
     {
