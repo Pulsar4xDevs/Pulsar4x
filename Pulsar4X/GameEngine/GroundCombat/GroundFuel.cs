@@ -183,6 +183,9 @@ internal static class GroundFuel
             return;
         if (colony != null && !army.Marching && army.ReadyAt == null)
             army.Groups = army.Groups.Select(g => GroundRations.Rest(g, days, GroundArmies.RulesOf(game), game.GroundCombat.Rules.Clash!)).ToList();
+        // One that came to a hostile colony too worn to go in does when it has rested.
+        if (army.NextEvent == null && army.ReadyAt == null && !army.Aboard && ColonyAssaults.Target(entity, at) != null)
+            GroundArmies.Plan(entity, at);
     }
 }
 

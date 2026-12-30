@@ -80,7 +80,7 @@ public class NpcGroundCombatAiTests
         var site = GroundArmies.SiteOf(blocColony)!.Value;
         var planet = earth.Need<ColonyInfoDB>().PlanetEntity;
         var playerArmy = GroundArmies.Place(player.Id, planet, site, "Player Recon", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Defend);
-        var blocArmy = GroundArmies.Raise(blocColony, "Bloc Guard", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Defend);
+        var blocArmy = GroundArmies.Raise(blocColony, "Bloc Guard", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Attack);
 
         Assert.That(playerArmy.Need<ArmyDB>().BattleId, Is.LessThan(0));
         Assert.That(blocArmy.Need<ArmyDB>().BattleId, Is.LessThan(0));
@@ -200,6 +200,18 @@ public class NpcGroundCombatAiTests
         Assert.That(stays.Need<ArmyDB>().Marching, Is.False);
         Assert.That(bigGuard.Need<ArmyDB>().Marching, Is.True, "clearly stronger garrison (>= 1.25x) should sally out to intercept");
         Assert.That(bigGuard.Need<ArmyDB>().Posture, Is.EqualTo(ArmyPosture.Attack));
+    }
+
+    /// <summary>With them it would go out against anybody who comes near, however strong.</summary>
+    [Test]
+    public void AnArmyThatWaitsAtHome_HasNoOrdersToAttack()
+    {
+        var (game, bloc, colony, earth) = AtWarOverLand();
+        var guard = GroundArmies.Raise(colony, "Bloc Guard", new Dictionary<string, int> { ["rifle-section"] = 5 }, ArmyPosture.Attack);
+        var site = GroundArmies.SiteOf(colony)!.Value;
+        GroundArmies.Place(earth.FactionOwnerID, GroundArmies.BodyOf(guard), new RoutePoint(site.LatitudeDeg - 1, site.LongitudeDeg), "Invader", new Dictionary<string, int> { ["rifle-section"] = 20 }, ArmyPosture.Defend, earth.Id);
+        Check(game, bloc);
+        Assert.That((guard.Need<ArmyDB>().Posture, guard.Need<ArmyDB>().Marching), Is.EqualTo((ArmyPosture.Defend, false)));
     }
 
     [Test]
@@ -477,7 +489,7 @@ public class NpcGroundCombatAiTests
     public void AGuardThatIsInABattle_StillCounts()
     {
         var (game, bloc, colony, earth) = AtWarOverLand();
-        var guard = GroundArmies.Raise(earth, "Guard", new Dictionary<string, int> { ["rifle-section"] = 12 }, ArmyPosture.Defend);
+        var guard = GroundArmies.Raise(earth, "Guard", new Dictionary<string, int> { ["rifle-section"] = 12 }, ArmyPosture.Attack);
         var few = GroundArmies.Place(bloc.Id, GroundArmies.BodyOf(guard), GroundArmies.SiteOf(earth)!.Value, "Few", new Dictionary<string, int> { ["rifle-section"] = 3 }, ArmyPosture.Defend);
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(10));
         Assert.That((guard.Need<ArmyDB>().BattleId >= 0, few.Need<ArmyDB>().BattleId >= 0), Is.EqualTo((true, true)));

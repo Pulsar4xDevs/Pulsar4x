@@ -141,7 +141,7 @@ public partial class ArmyTests
         var world = new World(_start);
         var colony = world.Colony("Blue home");
         ColonyCapture.Take(colony, world.Colony("Red home").FactionOwnerID, world.Now);
-        var red = StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", Rifles(6), ArmyPosture.Defend), BlueSite, ArmyPosture.Defend);
+        var red = StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", Rifles(6), ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
         Assert.That(ColonyOccupations.Garrison(colony, world.Now), Is.EqualTo(60));
         double control = colony.Blob<ColonyOccupationDB>().Control;
         StandAt(GroundArmies.Raise(world.Colony("Blue north"), "Blue army", Rifles(6), ArmyPosture.Defend), new RoutePoint(BlueSite.LatitudeDeg + 0.03, BlueSite.LongitudeDeg), ArmyPosture.Defend);

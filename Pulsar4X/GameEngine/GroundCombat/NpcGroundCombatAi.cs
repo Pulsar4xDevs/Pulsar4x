@@ -22,7 +22,8 @@ namespace Pulsar4X.GroundCombat;
 /// Same-body NPC ground-combat AI:
 /// - Budget-gated peacetime standing garrisons (only when the colony has a Ground Training Base and can comfortably afford it).
 /// - Fast threat checks on Hostile reciprocation or hostile armies/drops on an NPC body (daily at war, weekly in peace).
-/// - Defends colonies by default; sallies out to intercept an incoming hostile army only when clearly stronger (>= 1.25x).
+/// - Defends colonies by default, from inside (<see cref="Garrisons"/>); sallies out to intercept an incoming hostile army only when clearly stronger (>= 1.25x).
+/// - Only armies that it sends out have orders to attack: one that waited at home with them would sally against anybody who comes near.
 /// - Reinforces threatened sister colonies and counter-attacks to retake recently lost colonies on the same body.
 /// - Forms and sends offensive armies against land-reachable enemy colonies on the same body when at war.
 /// - Such an army is raised with troop carriers for all its riflemen when the colony can pay for them, and with the supply and fuel trucks that the trip takes: on foot it makes 35 km a day.
@@ -465,6 +466,10 @@ public static class NpcGroundCombatAi
                 committed.Add(entity.Id);
         }
         bool CanGo((Entity Entity, ArmyDB Army) a) => !committed.Contains(a.Entity.Id) && !stays.Contains(a.Entity.Id);
+
+        // Whoever is at home holds it, unless it is sent out below.
+        foreach (var (entity, army) in myFree.Where(a => a.Army is { Marching: false, ReinforcesId: < 0, Posture: ArmyPosture.Attack } && HomeOf(a.Army) != null))
+            GroundArmies.SetPosture(entity, ArmyPosture.Defend);
 
         // 2. Defend colonies: hold by default, sally out to intercept ONLY when clearly stronger (>= 1.25x).
         var threatenedColonies = new List<(Entity Colony, RoutePoint Site, (Entity Entity, ArmyDB Army) Threat, double ThreatStr, double DefenderStr)>();
@@ -940,7 +945,8 @@ public static class NpcGroundCombatAi
         string armyName = offensive
             ? $"{colony.GetDefaultName()} Strike Force"
             : $"{colony.GetDefaultName()} Garrison";
-        GroundArmies.Raise(colony, armyName, groups, offensive ? ArmyPosture.Attack : ArmyPosture.Defend, muster);
+        // Also one that is to attack: it gets the orders for that when it is sent.
+        GroundArmies.Raise(colony, armyName, groups, ArmyPosture.Defend, muster);
         return true;
     }
 

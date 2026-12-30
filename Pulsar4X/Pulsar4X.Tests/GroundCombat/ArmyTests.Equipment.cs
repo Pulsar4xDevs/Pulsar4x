@@ -82,7 +82,7 @@ public partial class ArmyTests
         var scout = world.Game.StartingGameData.GroundDesigns["light-scout-tank"].Components.Where(c => c != "scout-optics").Append("fire-direction-suite").Append("supply-rack").ToList();
         string observers = Saved(new SaveGroundDesignCommand(red, new GroundDesignSpec("Eyes", "", scout, 2)));
         int army = int.Parse(Saved(new RaiseArmyCommand(home, "First army", new Dictionary<string, int>(TestForce) { [observers] = 2, ["field-howitzer-battery"] = 2, ["forward-observer-team"] = 1 }, GroundPosture.Attack)));
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Saved(new MarchArmyCommand(army, world.Colony("Blue home").Id));
         var onTheMarch = Save(world.Game);
         var told = new List<string>();

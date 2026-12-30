@@ -376,6 +376,7 @@
         "DisbandsBelow": 10,
         "RouteGridDeg": 1,
         "ContactKm": 5,
+        "SallyKm": 25,
         "SupplyCutKm": 20,
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,

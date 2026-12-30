@@ -192,6 +192,7 @@ internal sealed class GroundFlatMap
         Kit.Label(army.Name, px: Kit.TitlePx);
         Kit.SameLineIfFits(140, 10);
         Kit.Pill(ArmyMarks.MissionName(army.Mission), ArmyMarks.MissionColour(army.Mission));
+        ArmyMarks.StationPill(army);
         if (army.Ferry.Length > 0)
         {
             Kit.SameLineIfFits(180, 6);

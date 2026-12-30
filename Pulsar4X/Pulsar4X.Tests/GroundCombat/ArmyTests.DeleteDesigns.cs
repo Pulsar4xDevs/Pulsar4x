@@ -79,7 +79,7 @@ public partial class ArmyTests
             Refused(new DeleteGroundDesignCommand(red, unit));
         }
 
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         var loaded = new World(Save(world.Game));
         foreach (var w in new[] { world, loaded })
         {

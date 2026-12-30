@@ -167,15 +167,10 @@ public static class ColonyOccupations
     /// <summary>The fit people of the owner's armies that stand at the colony, or fight a battle at it.</summary>
     public static int Garrison(Entity colony, DateTime at)
     {
-        if (GroundArmies.SiteOf(colony) is not { } site || colony.Manager.Game.GroundCombat.Rules.Battle is not { } battle)
+        if (colony.Manager.Game.GroundCombat.Rules.Battle == null)
             return 0;
-        var body = colony.Need<ColonyInfoDB>().PlanetEntity;
-        double radius = GroundArmies.RadiusM(body);
-        // A battle is fought between the two armies, so its place can be further off than one that stands at the colony may be.
-        var fighting = body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && GroundArmies.BodyOf(e) == body).Select(e => (Entity: e, Army: e.Need<ArmyDB>())).Where(a => a.Army.BattleId >= 0 && !a.Army.Aboard);
-        return GroundArmies.FreeArmies(body).Where(a => !a.Army.Marching).Concat(fighting)
-            .Where(a => a.Entity.FactionOwnerID == colony.FactionOwnerID && LandRoutes.DistanceKm(a.Army.PlaceAt(at, battle, radius), site, radius) <= (a.Army.BattleId >= 0 ? battle.Types.NearColonyKm : battle.ContactKm))
-            .Sum(a => GroundArmyUpkeep.ActiveGroupsOf(a.Entity, a.Army).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)));
+        return colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && Garrisons.Holds(e, colony, at))
+            .Sum(e => GroundArmyUpkeep.ActiveGroupsOf(e, e.Need<ArmyDB>()).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)));
     }
 
     /// <summary>How many a full garrison has.</summary>

@@ -142,7 +142,8 @@ public partial class ArmyTests
         Assert.That((guard.Blob<ArmyDB>().HomeColonyId, guard.Blob<ArmyDB>().Marching), Is.EqualTo((world.Colony("Blue north").Id, true)));
     }
 
-    /// <summary>An army that came to a colony when mixed groups could not go in stands there on Attack with nothing planned.</summary>
+    /// <summary>An army that came to a colony when mixed groups could not go in stands there on Attack with nothing planned. It goes in with the next day at the latest.</summary>
+    [TestCase("day")]
     [TestCase("load")]
     [TestCase("march")]
     [TestCase("posture")]
@@ -150,11 +151,16 @@ public partial class ArmyTests
     {
         var world = new World(_start);
         string group = Lorried(world, "Red home");
-        var army = StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { [group] = 2, ["tank-squad"] = 1 }, ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
-        army.Blob<ArmyDB>().NextEvent = null;
+        var army = GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { [group] = 2, ["tank-squad"] = 1 }, ArmyPosture.Defend);
+        // The day of the armies has begun then.
+        world.Run(TimeSpan.FromHours(1));
+        StandAt(army, BlueSite, ArmyPosture.Attack).Blob<ArmyDB>().NextEvent = null;
         world.Run(TimeSpan.FromHours(1));
         Assert.That(world.Colony("Blue home").HasDataBlob<InteriorFightDB>(), Is.False, "it is stuck");
-        if (by == "load")
+        if (by == "day")
+            for (int i = 0; i < 1440 && army.Blob<ArmyDB>().AssaultId < 0; i++)
+                world.Run(TimeSpan.FromMinutes(1));
+        else if (by == "load")
             world = new World(Save(world.Game));
         else if (by == "march")
             Assert.That(GroundArmies.March(army, BlueSite), Is.True);

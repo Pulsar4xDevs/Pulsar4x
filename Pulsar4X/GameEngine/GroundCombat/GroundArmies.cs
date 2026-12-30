@@ -35,7 +35,7 @@ public static class GroundArmies
     internal static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
             .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.AssaultId < 0 && a.Item2.ReadyAt == null && !a.Item2.Aboard && a.Item2.Groups.Count > 0);
-    static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
+    internal static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
             .Select(e => (e, e.Need<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
 
@@ -163,6 +163,7 @@ public static class GroundArmies
         if (GroundFuel.ColonyAt(entity, at) is { } depot)
             GroundFuel.Restock(army, depot);
         SetOut(army, route, at, body);
+        army.SallyFromId = -1;
         Plan(entity, at);
         return true;
     }
@@ -238,6 +239,9 @@ public static class GroundArmies
             var at = entity.Manager.ManagerSubpulses.NextSafeInterruptTime;
             if (army.ReinforcesId >= 0)
                 Reinforcements.Stop(entity, at);
+            // Called off, a sally ends where it began.
+            if (posture != ArmyPosture.Attack && army.Marching && Garrisons.GoesOn(entity, at))
+                return;
             Plan(entity, at);
         }
     }
@@ -264,18 +268,20 @@ public static class GroundArmies
     /// the gap between them where each goes fastest, so none can pass a meeting by.
     /// </summary>
     /// <param name="otherKmPerDay">How fast the other one goes, at most.</param>
-    internal static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
+    /// <param name="withinKm">What within reach is; null for the distance at which armies fight.</param>
+    internal static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until, double? withinKm = null)
     {
         var rules = RulesOf(entity.Manager.Game);
+        double reachKm = withinKm ?? rules.ContactKm;
         double radius = RadiusM(BodyOf(entity)), closing = army.Fastest(rules) + otherKmPerDay;
         for (var at = from; ; )
         {
             double km = LandRoutes.DistanceKm(army.PlaceAt(at, rules, radius), other(at), radius);
-            if (km <= rules.ContactKm)
+            if (km <= reachKm)
                 return at;
             if (at >= until)
                 return null;
-            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / closing * 86400)));
+            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - reachKm) / closing * 86400)));
             if (at > until)
                 at = until;
         }
@@ -283,7 +289,7 @@ public static class GroundArmies
 
     static DateTime Later(DateTime a, DateTime b) => a > b ? a : b;
 
-    /// <summary>What a free army will come upon, and when: a battle it has a side in, unless it is on its way out, or a hostile army.</summary>
+    /// <summary>What a free army will come upon, and when: a battle it has a side in, unless it is on its way out, or a hostile army. Those inside their colony (<see cref="Garrisons"/>) leave others alone, and are left alone.</summary>
     internal static IEnumerable<(DateTime At, Entity What)> Meetings(Entity entity, DateTime at)
     {
         var army = entity.Need<ArmyDB>();
@@ -293,12 +299,13 @@ public static class GroundArmies
         double radius = RadiusM(body);
         var from = Later(at, army.NoContactBefore);
         var arrives = army.ArrivesAt(rules, radius);
-        if (army.Posture != ArmyPosture.Withdraw)
+        if (army.Posture != ArmyPosture.Withdraw && !Garrisons.StaysInside(entity, null, at))
             foreach (var (battle, db) in Battles(body))
                 if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Fastest(rules), from, arrives) is { } then)
                     yield return (then, battle);
         foreach (var (other, theirs) in FreeArmies(body))
             if (other != entity && (Hostile(game, entity.FactionOwnerID, other.FactionOwnerID) || Hostile(game, other.FactionOwnerID, entity.FactionOwnerID))
+                && !Garrisons.StaysInside(entity, theirs, at) && !Garrisons.StaysInside(other, army, at)
                 && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), theirs.Fastest(rules), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
                 yield return (then, other);
     }
@@ -338,6 +345,8 @@ public static class GroundArmies
             next = done;
         if (GroundFuel.RunsDry(army, BodyOf(entity)) is { } dry && !(next < dry))
             next = dry;
+        if (army.ReadyAt == null && Garrisons.Sallies(entity, at).Select(s => (DateTime?)s.At).Min() is { } sallies && !(next < sallies))
+            next = sallies;
         if (army.ReadyAt == null && Reinforcements.ReachesAt(entity, at) is { } reaches && !(next < reaches))
             next = reaches;
         if (next is not { } then)
@@ -348,7 +357,7 @@ public static class GroundArmies
     }
 
     /// <summary>
-    /// An army that stands at a colony it could assault, with nothing planned, goes in when the clock runs: in a save from before soldiers
+    /// An army that stands at a colony it could assault, or could sally from, with nothing planned, does that when the clock runs: in a save from before soldiers
     /// left their vehicles outside, one whose groups have both came there and stood. One from before armies ate and burnt fuel has no
     /// <see cref="GroundArmyDayProcessor"/> planned. One whose home was lost gets another, or is homeless (<see cref="ArmyHomes"/>).
     /// </summary>
@@ -361,7 +370,7 @@ public static class GroundArmies
                 system.ManagerSubpulses.AddSystemInterupt(entity.Need<ArmyDB>());
                 if (entity.Need<ArmyDB>().AssaultId < 0)
                     ArmyHomes.Look(entity, system.StarSysDateTime);
-                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && ColonyAssaults.Target(entity, system.StarSysDateTime) != null)
+                if (entity.Need<ArmyDB>() is { NextEvent: null, BattleId: < 0, AssaultId: < 0, ReadyAt: null, Aboard: false } && (ColonyAssaults.Target(entity, system.StarSysDateTime) != null || Garrisons.Sallies(entity, system.StarSysDateTime).Any()))
                     Plan(entity, system.StarSysDateTime);
             }
     }
@@ -406,6 +415,15 @@ public static class GroundArmies
             ColonyAssaults.Begin(colony, entity, at);
             return;
         }
+        if (Garrisons.Sallies(entity, at).Where(s => s.At <= at).ToList() is { Count: > 0 } sallies)
+        {
+            foreach (var (_, who, from, to) in sallies.DistinctBy(s => s.Who.Id))
+                Garrisons.Sally(who, from, to, at);
+            // One that has gone out itself has its plan.
+            if (army.SallyFromId < 0 || army.NextEvent == at)
+                Plan(entity, at);
+            return;
+        }
         if (Reinforcements.Arrives(entity, at))
             return;
         if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
@@ -416,6 +434,8 @@ public static class GroundArmies
                 army.Posture = ArmyPosture.Defend;
             if (GroundFuel.ColonyAt(entity, at) is { } depot)
                 GroundFuel.Restock(army, depot);
+            if (Garrisons.GoesOn(entity, at))
+                return;
         }
         else if (GroundFuel.RunsDry(army, body) <= at)
         {
@@ -634,8 +654,11 @@ public static class GroundArmies
 
         var joined = db.Battle.Join(game.GroundCombat.Runner, side, entity.Need<NameDB>().DefaultName, army.Groups.Select(g => g.Equipped(game, entity.FactionOwnerID)).ToList(), army.Posture, comesFrom, at,
             army.SupplyRoute == null ? 0 : LandRoutes.LengthKm(army.SupplyRoute, radius), dugIn, entity.Id, flotilla: cargo != null, carriedBy: carriedBy);
+        // One that is attacked at its colony goes back there when it has won, as after a sally.
+        if (army.SallyFromId < 0 && Garrisons.ColonyOf(entity, at) is { } from)
+            army.SallyFromId = from.Id;
         // One that is to join another army goes after that when it has won.
-        army.GoesOnTo = army.Marching && carriedBy == 0 && army.ReinforcesId < 0 ? army.Route[^1] : null;
+        army.GoesOnTo = army.Marching && carriedBy == 0 && army.ReinforcesId < 0 && army.SallyFromId < 0 ? army.Route[^1] : null;
         army.Groups = new();
         army.BattleId = battle.Id;
         army.NumberInBattle = joined.Number;
@@ -759,7 +782,7 @@ public static class GroundArmies
         {
             army.NoContactBefore = at.AddHours(RulesOf(game).HoursToBreakAway);
             army.Posture = ArmyPosture.Withdraw;
-            army.ReinforcesId = -1;
+            (army.ReinforcesId, army.SallyFromId) = (-1, -1);
         }
         var road = army.SupplyRoute;
         army.SupplyRoute = null;
@@ -776,6 +799,8 @@ public static class GroundArmies
             else if (homeless)
                 army.Posture = ArmyPosture.Defend;
         }
+        else if (Garrisons.GoesOn(entity, at))
+            return;
         else if (next is { } goal)
         {
             if (March(entity, goal, at))

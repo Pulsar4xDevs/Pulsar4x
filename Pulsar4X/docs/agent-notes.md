@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Garrisons stay inside on Defend and sally on Attack, and armies say where they are garrisoned (built, not played)
+
+2026-12-30, branch `feat/garrison-stance`. *Attack* and *Defend* were nearly the same at one's own colony: any hostile army within 5 km was fought in the open, and none further off was gone out to. How it works now: [garrisons and sallies](design/ground-combat-battle.md#garrisons-and-sallies). Checked by `ArmyTests.Garrisons.cs`, `ArmyTests.Homeless.cs`, `ArmyTests.Assaults.cs` and `NpcGroundCombatAiTests`. Defaults chosen:
+
+1. A sally goes out to 25 km (`Battle.SallyKm`), as far as a colony supplies an army. Older saves get the same.
+2. It goes whatever the odds, and stays on *Attack* after a win. Beaten, it goes home on *Defend*.
+3. *Withdraw* at one's own colony counts as inside.
+4. A garrison of vehicles alone fights before the colony, and only against an enemy on *Attack*.
+5. More than 10 km out, an army on a sally is no garrison, and control over an occupied colony does not count it.
+6. Each sally is a "Ground battle" event, which pauses the clock as the others of its type do.
+7. Computer factions raise and keep their home armies on *Defend*, and still decide by strength when to sally.
+
+Known limits: a garrison on *Defend* lets hostile armies land beside it or march past. Attackers with nobody on foot cannot storm a base and stand before its infantry without a fight. Neither does anything happen while both sides are on *Defend*. The computer does not count barracks or militia when it plans an attack.
+
 ### Armies whose home is lost, and garrisons in a battle (built, not played)
 
 2026-12-30, branch `feat/homeless-army`. A garrison whose base was taken kept that base as its home, so it was beaten, "went home" to the enemy, stood there for a day where nobody met it, and fought again. How it works now: [home, and armies without one](design/ground-combat-battle.md#home-and-armies-without-one) and [occupation](design/ground-combat-interiors.md#occupation). Checked by `ArmyTests.Homeless.cs`, `BattleTypeTests` and `GameLogTopicsTests`. Defaults chosen:

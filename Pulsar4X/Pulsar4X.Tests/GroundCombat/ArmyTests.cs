@@ -476,7 +476,7 @@ public partial class ArmyTests
         int army = server.GetGroundForces(redSession).Armies.Single().Id;
         Assert.That(raised.CommandId, Is.EqualTo(army.ToString()));
         Assert.That(server.GetGroundForces(blueSession).Armies, Is.Empty, "it is not Blue's to see");
-        int other = int.Parse(Order(blueSession, new RaiseArmyCommand(blueHome, "Blue guard", TestForce, GroundPosture.Defend)).CommandId!);
+        int other = int.Parse(Order(blueSession, new RaiseArmyCommand(blueHome, "Blue guard", TestForce, GroundPosture.Attack)).CommandId!);
         Refused(new MarchArmyCommand(army, army), "marches to a colony");
         Refused(new SetArmyPostureCommand(other, GroundPosture.Withdraw), "does not control");
         Assert.That(Order(redSession, new SetArmyPostureCommand(army, GroundPosture.Defend)).Accepted, Is.True);
@@ -491,7 +491,7 @@ public partial class ArmyTests
             Assert.That(world.Now, Is.LessThan(new DateTime(2200, 1, 1)));
         }
         var battle = server.GetGroundForces(redSession).Battles.Single();
-        Assert.That((battle.YourSide, battle.Clashes[0].Index), Is.EqualTo(((int?)0, 0)));
+        Assert.That((battle.YourSide, battle.Clashes[0].Index), Is.EqualTo(((int?)world.Battles[0].Armies.Single(a => a.Name == "First army").Side, 0)));
         Refused(new MarchArmyCommand(army, blueHome), "in a battle");
         Refused(new SupportGroundBattleCommand(army, battle.Id), "Only a ship or a fleet");
         Assert.That(server.GetGroundClash(redSession, battle.Id, battle.Clashes.Count).Reason, Does.Contain("not been fought"));
@@ -540,7 +540,7 @@ public partial class ArmyTests
         Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
         Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
         Assert.That(world.Colony("Test enemy camp"), Is.Not.Null, "one camp for both armies");
-        world.Raise("Red home", "Red guard", ArmyPosture.Defend);
+        world.Raise("Red home", "Red guard", ArmyPosture.Attack);
         world.Run(TimeSpan.FromDays(4));
         Assert.That(world.Battles, Is.Not.Empty);
         // A first battle can be over by now, and the next one have begun.

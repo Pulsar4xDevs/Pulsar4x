@@ -106,7 +106,7 @@ rooms nothing is lost. The outside never changes.
 ## Assaults on colonies
 
 An army with orders to attack that stands within 5 km of a hostile colony goes in, with every other army of its faction there that has such orders.
-A hostile army there is fought [outside](ground-combat-battle.md) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
+A garrison on *Defend* is inside and fights there. One on *Attack*, or of vehicles only, is fought [outside](ground-combat-battle.md#garrisons-and-sallies) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
 
 - **Where**: in the colony's facilities as they are laid out when the fight begins (`InteriorFightDB.StructureId` is `colony-layout`). Outside is the body's own
   air. A colony without facilities is one building, the first entry of `Assault.Structures` that fits: a `habitat-dome` where the air cannot be
@@ -119,7 +119,7 @@ A hostile army there is fought [outside](ground-combat-battle.md) first. The num
   go in (`ColonyAssaults.Fit`), and at the end they are one group again (`Parked`, `Rejoined`): the vehicles keep their fuel, supplies and ammunition, the
   morale is that of the soldiers. When nobody comes back the army still has the vehicles. Where the air is bad everybody gets a sealed suit
   (`GarrisonHasSuits`, `AttackersHaveSuits`), and each attacking group without charges gets two.
-- **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), or on a new order to march there.
+- **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), on a new order to march there, or, on *Attack*, once it is fit to (looked at each day, `GroundFuel.Day`).
 - **The clock.** `ColonyAssaultProcessor` fights two beats at the end of each minute of the game, on booked interrupts. An army in an assault neither
   marches nor joins a battle, and a new posture counts when it is over.
 - **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those of the beaten side who surrendered stay prisoners: the victor's faction has them in
@@ -138,7 +138,7 @@ its trade rules and its freight orders were the old owner's plans, and are gone.
 `ColonyOccupationDB` has control from 0 to 100, beginning at 40; unrest is what is missing. With a garrison of 3 people for every 1,000 (5 to 500), control
 grows by 2 a day; with none it falls by 4, and in between by its share. Industry, mines and labs do between 25 % and all of the usual, by control.
 At 100 the occupation is over. At 0 the people rise and the colony goes back to its former owner. Only fit people of armies at the colony count,
-and of those who fight a battle within `NearColonyKm` (10 km) of it: a garrison that defends its colony in the open still holds it.
+and of those who fight a battle within `NearColonyKm` (10 km) of it: a garrison that defends its colony in the open still holds it. It is the rule by which [an army is garrisoned](ground-combat-battle.md#garrisons-and-sallies).
 
 ### Ruins
 

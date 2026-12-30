@@ -125,12 +125,12 @@ public class DeploymentTests
         Assert.That(new[] { Between(redArmy.FromDeg, 180), Between(blueArmy.FromDeg, 180 + angleDeg) }.Min(), Is.LessThan(12), "one of them comes the way that it marched");
     }
 
-    [TestCase(ArmyPosture.Defend)]
-    [TestCase(ArmyPosture.Attack)]
-    public void OneThatStoodAtItsColony_HasTheAttackerInFrontOfIt(ArmyPosture posture)
+    /// <summary>A garrison of vehicles, which hold the ground before their colony.</summary>
+    [Test]
+    public void OneThatStoodAtItsColony_HasTheAttackerInFrontOfIt()
     {
         var world = new ArmyTests.World(_start);
-        Put(world, "Blue home", "Blue army", ArmyTests.BlueSite, posture);
+        Put(world, "Blue home", "Blue army", ArmyTests.BlueSite, ArmyPosture.Defend, new() { ["tank-squad"] = 6 });
         var red = Put(world, "Red home", "Red army", new RoutePoint(2, 23), ArmyPosture.Attack);
         world.Run(TimeSpan.FromHours(13));
         Assert.That(GroundArmies.March(red, ArmyTests.BlueSite), Is.True);
@@ -138,8 +138,19 @@ public class DeploymentTests
         Assert.That(Between(redArmy.FromDeg, 180), Is.LessThan(5));
         Assert.That(Between(blueArmy.FromDeg, 0), Is.LessThan(5));
         Assert.That((battle.Type, battle.HasObjective), Is.EqualTo((GroundBattleType.Objective, true)), "it is about the colony");
-        if (posture == ArmyPosture.Defend)
-            Assert.That(blueArmy.Groups.Where(g => g.GroupDesignId == "rifle-section").Select(g => battle.ObjectiveM.X - g.PositionM.X), Has.All.InRange(0, 400), "it holds the objective");
+    }
+
+    [Test]
+    public void OneThatSalliesFromItsColony_HasTheAttackerInFrontOfIt()
+    {
+        var world = new ArmyTests.World(_start);
+        Put(world, "Blue home", "Blue army", ArmyTests.BlueSite, ArmyPosture.Attack);
+        var red = Put(world, "Red home", "Red army", new RoutePoint(2, 23), ArmyPosture.Attack);
+        Assert.That(GroundArmies.March(red, ArmyTests.BlueSite), Is.True);
+        var (battle, redArmy, blueArmy) = Meet(world);
+        Assert.That(Between(redArmy.FromDeg, 180), Is.LessThan(5));
+        Assert.That(Between(blueArmy.FromDeg, 0), Is.LessThan(5));
+        Assert.That((battle.Type, battle.HasObjective), Is.EqualTo((GroundBattleType.SearchAndDestroy, false)), "it is away from the colony");
     }
 
     /// <summary>Far from any colony one army stands, for so many hours or on its way out, and the other comes upon it.</summary>

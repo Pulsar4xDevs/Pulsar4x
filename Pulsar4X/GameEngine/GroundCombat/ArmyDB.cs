@@ -70,6 +70,9 @@ public class ArmyDB : BaseDataBlob
     /// <summary>The army that it is on its way to and becomes part of there, or will when it is ready (<see cref="Reinforcements"/>), or -1.</summary>
     [JsonProperty] public int ReinforcesId { get; internal set; } = -1;
 
+    /// <summary>The colony that it has sallied out from, and goes back to when no enemy is left near that (<see cref="Garrisons"/>), or -1.</summary>
+    [JsonProperty] public int SallyFromId { get; internal set; } = -1;
+
     /// <summary>It is aboard a flotilla. It is wherever that is, on the same route, and meets nobody.</summary>
     [JsonIgnore] public bool Aboard => Crossing is { Aboard: true };
 
@@ -114,7 +117,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, SallyFromId = SallyFromId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
         Homeless = Homeless, Deserting = Deserting, DesertersDue = DesertersDue,
     };
 }

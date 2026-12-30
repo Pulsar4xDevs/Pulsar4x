@@ -101,7 +101,10 @@ internal sealed partial class GroundCombatProjector
                     : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
                     : FerryOf(entity, army, Place, rules, factionId) is { Length: > 0 } ferry ? ferry
                     : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (joins != null ? $", and then joins {joins}" : army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
+                    : army.Marching && army.SallyFromId >= 0 && system.TryGetEntityById(army.SallyFromId, out var from) && GroundArmies.SiteOf(from) != goal
+                        ? $"sallies out from {from.GetName(factionId)} against an enemy at {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}"
                     : army.Marching ? $"marches to {(joins != null ? "join " + joins : Place(goal))}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                var (garrisonId, station) = StationOf(entity, army, factionId, system.StarSysDateTime);
                 bool afloat = SeaTransports.IsFlotilla(groups, data);
                 SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
                 var other = SeaTransports.PartnerOf(entity);
@@ -111,7 +114,7 @@ internal sealed partial class GroundCombatProjector
                     groups.Where(g => !g.Surrendered).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
                     KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
-                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), Marching = army.Marching,
+                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), GarrisonId = garrisonId, Station = station, Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
@@ -271,6 +274,16 @@ internal sealed partial class GroundCombatProjector
     List<GroundCountView> Counts(IEnumerable<GroupState> groups)
         => groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList();
 
+    /// <summary>The colony that an army is the garrison of, or -1, and that or where else it is in words (<see cref="GroundArmyView.Station"/>).</summary>
+    static (int GarrisonId, string Station) StationOf(Entity entity, ArmyDB army, int factionId, DateTime at)
+    {
+        if (army.AssaultId >= 0 && entity.Manager.TryGetEntityById(army.AssaultId, out var inside))
+            return inside.FactionOwnerID == entity.FactionOwnerID ? (inside.Id, $"Garrison of {inside.GetName(factionId)}, fighting inside") : (-1, $"In the field, storming {inside.GetName(factionId)}");
+        if (Garrisons.ColonyOf(entity, at) is { } colony)
+            return (colony.Id, army.BattleId >= 0 ? $"Garrison of {colony.GetName(factionId)}, in battle before it" : $"Garrisoned at {colony.GetName(factionId)}");
+        return (-1, army.ReadyAt != null ? "Mustering, no garrison yet" : army.Aboard ? "Aboard a flotilla" : army.BattleId >= 0 ? "In the field, in battle" : army.Marching ? "In the field, on the march" : "In the field");
+    }
+
     /// <summary>
     /// What an army is about where its road ends. Only what its faction knows counts: the colonies of the body and the battles it has a side in,
     /// and not a hostile army that happens to stand there.
@@ -290,7 +303,8 @@ internal sealed partial class GroundCombatProjector
         var there = body.ColoniesOnBody().Where(c => c.IsValid && GroundArmies.SiteOf(c) is { } site && AtGoal(site)).ToList();
         if (army.Posture == ArmyPosture.Defend)
             return there.Any(c => c.FactionOwnerID == entity.FactionOwnerID) ? GroundMission.Garrison : GroundMission.Defend;
-        bool enemy = there.Any(c => GroundArmies.Hostile(_game, entity.FactionOwnerID, c.FactionOwnerID))
+        // It has sallied out, and is not on its way back.
+        bool enemy = army.SallyFromId >= 0 && there.All(c => c.Id != army.SallyFromId) || there.Any(c => GroundArmies.Hostile(_game, entity.FactionOwnerID, c.FactionOwnerID))
             || body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Any(b => b.IsValid && BodyOf(b) == body && b.TryGetDataBlob<GroundBattleDB>(out var fought) && !fought.Battle.Over
                 && AtGoal(fought.Site) && GroundArmies.SideOf(_game, fought, entity.FactionOwnerID) != null);
         return enemy || !army.Marching ? GroundMission.Attack : GroundMission.March;

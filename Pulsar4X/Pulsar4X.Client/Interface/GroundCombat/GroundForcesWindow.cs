@@ -27,7 +27,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     /// <summary>The orders on an army's card: the postures, and one that is none.</summary>
     static readonly string[] _orders = _postures.Append("Reinforce").ToArray();
-    const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
+    const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches. At a colony of yours it sallies out against an enemy army that comes near, and goes back.\nDefend: digs in where it stands. At a colony of yours it stays inside, does not go out to fight, and defends the colony room by room when it is stormed. Vehicles without soldiers fight before the colony.\nWithdraw: breaks off a battle and goes home.";
 
     readonly CommandRefusalNotice _refusal = new();
     GroundFormationBuilder _builder = new();
@@ -495,7 +495,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         // What it has to do with a crossing of the sea says more than that it is ready.
         bool busy = army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null;
         if (busy || army.Ferry.Length == 0)
-            Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
+            Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? army.GarrisonId >= 0 ? "Defending inside" : "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
                 army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
         else
             Kit.Pill(army.Ferry, Kit.Teal);
@@ -504,6 +504,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.SameLineIfFits(180, 6);
             Kit.Pill(army.Ferry, Kit.Teal);
         }
+        ArmyMarks.StationPill(army);
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
         Kit.Small(army.DeckKg > 0 ? $"Sails {army.KmPerDay:0} km a day. Room for {army.Seats} soldiers and {Weight(army.DeckKg)} of vehicles and guns."

@@ -565,6 +565,10 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public bool Yours { get; init; }
     /// <summary>What it is about where it goes, or where it stands.</summary>
     public GroundMission Mission { get; init; }
+    /// <summary>The colony of its own faction that it is the garrison of, as control over that counts it, or fights inside to hold; -1 for one in the field.</summary>
+    public int GarrisonId { get; init; } = -1;
+    /// <summary>Whether it is a garrison, and where, or what it does in the field, in a few words: "Garrisoned at Red Coast Base", "In the field, on the march".</summary>
+    public string Station { get; init; } = "";
     /// <summary>It is on the road, to the last point of <see cref="Route"/>.</summary>
     public bool Marching { get; init; }
     /// <summary>Where it marches to, or will when it has mustered. Its own place when it goes nowhere.</summary>

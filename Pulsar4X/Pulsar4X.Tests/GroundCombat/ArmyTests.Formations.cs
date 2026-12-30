@@ -70,7 +70,7 @@ public partial class ArmyTests
         Assert.That(Refused(new DeleteGroundFormationCommand(red, hunters)), Does.Contain("part of B Company"));
         Saved(new DeleteGroundFormationCommand(red, brigade));
 
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Saved(new MarchArmyCommand(id, world.Colony("Blue home").Id));
         var onTheMarch = Save(world.Game);
         foreach (var w in new[] { world, new World(onTheMarch) })

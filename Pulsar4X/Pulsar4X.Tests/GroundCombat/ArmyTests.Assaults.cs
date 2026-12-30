@@ -196,7 +196,7 @@ public partial class ArmyTests
     public void AnArmyBeatenBeforeItsColony_DefendsItFromInside_AndWithoutAGarrisonTheColonyRises()
     {
         var world = new World(_start);
-        Entity colony = world.Colony("Blue home"), home = GroundArmies.Raise(colony, "Blue guard", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Defend);
+        Entity colony = world.Colony("Blue home"), home = GroundArmies.Raise(colony, "Blue guard", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Attack);
         var army = StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { ["assault-section"] = 9, ["tank-squad"] = 4 }, ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
         world.Run(TimeSpan.FromSeconds(3));
         Assert.That(colony.HasDataBlob<InteriorFightDB>(), Is.False, "first the army before it");
