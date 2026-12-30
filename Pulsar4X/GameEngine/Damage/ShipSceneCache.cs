@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Modding;
 using Pulsar4X.Ships.Layout;
+using Pulsar4X.Ships.Shapes;
+using MaterialProfile = Pulsar4X.Damage.Abstractions.MaterialProfile;
 
 namespace Pulsar4X.Damage;
 
@@ -252,6 +255,91 @@ internal sealed class ShipSceneCache
         && Same(a.IgnitionTemperatureK, b.IgnitionTemperatureK) && Same(a.StoichO2PerKg, b.StoichO2PerKg) && a.IsOxidiser == b.IsOxidiser
         && Same(a.OxidiserFraction, b.OxidiserFraction) && a.CombustionProductKey == b.CombustionProductKey
         && Same(a.SelfOxidisedFraction, b.SelfOxidisedFraction));
+
+    /// <summary>The most zones' structures kept for one set of mod data; when full it starts again.</summary>
+    internal const int StructureCapacity = 4096;
+
+    static readonly ConditionalWeakTable<ModDataStore, Dictionary<ZoneKey, StructureEntry>> Structures = new();
+
+    sealed record StructureEntry((string Id, MaterialProfile? Profile)[] Resources, (MaterialProfile Material, double MassShare, double VolumeShare)[] Parts);
+
+    readonly struct ZoneKey : IEquatable<ZoneKey>
+    {
+        readonly (string Id, long Mass)[] _masses;
+        readonly int _hash;
+
+        public ZoneKey(SortedDictionary<string, long> masses)
+        {
+            _masses = new (string, long)[masses.Count];
+            var hash = new HashCode();
+            int i = 0;
+            foreach (var (id, mass) in masses)
+            {
+                _masses[i++] = (id, mass);
+                hash.Add(id, StringComparer.Ordinal);
+                hash.Add(mass);
+            }
+            _hash = hash.ToHashCode();
+        }
+
+        public (string Id, long Mass)[] Masses => _masses;
+
+        public bool Equals(ZoneKey other) => _hash == other._hash && _masses.AsSpan().SequenceEqual(other._masses);
+        public override bool Equals(object? obj) => obj is ZoneKey other && Equals(other);
+        public override int GetHashCode() => _hash;
+    }
+
+    /// <summary>
+    /// <see cref="ShipSceneBuilder.StructureParts"/> of a zone with resources that have a physics profile, kept by the zone's masses
+    /// and used again while each resource's profile is the same. Null when the zone has no such resource.
+    /// </summary>
+    internal static (MaterialProfile Material, double MassShare, double VolumeShare)[]? Structure(MaterialTable table, ModDataStore data, ZoneMass zoneMass,
+        Pulsar4X.Components.ComponentDesign component)
+    {
+        var key = new ZoneKey(zoneMass.Masses);
+        var kept = Structures.GetValue(data, _ => new Dictionary<ZoneKey, StructureEntry>());
+        StructureEntry? entry;
+        lock (kept)
+            kept.TryGetValue(key, out entry);
+        if (entry != null)
+        {
+            bool same = true;
+            foreach (var (id, profile) in entry.Resources)
+            {
+                var now = ProfileOf(table, data, id);
+                if (profile == null ? now != null : now == null || !Same(profile, now))
+                {
+                    same = false;
+                    break;
+                }
+            }
+            if (same)
+                return entry.Parts;
+        }
+
+        var resources = key.Masses.Where(m => m.Mass > 0).Select(m => (m.Id, Profile: ProfileOf(table, data, m.Id))).ToArray();
+        if (!resources.Any(r => r.Profile != null))
+            return null;
+        var parts = ShipSceneBuilder.StructureParts(table, data, zoneMass, component).ToArray();
+        lock (kept)
+        {
+            if (kept.Count >= StructureCapacity)
+                kept.Clear();
+            kept[key] = new StructureEntry(resources, parts);
+        }
+        return parts;
+    }
+
+    // Each resource's profile as the engines take it, once for each table (a table is used on one thread).
+    static readonly ConditionalWeakTable<MaterialTable, Dictionary<string, MaterialProfile?>> TableProfiles = new();
+
+    static MaterialProfile? ProfileOf(MaterialTable table, ModDataStore data, string id)
+    {
+        var profiles = TableProfiles.GetValue(table, _ => new Dictionary<string, MaterialProfile?>(StringComparer.Ordinal));
+        if (!profiles.TryGetValue(id, out var profile))
+            profiles[id] = profile = MaterialTable.PartMatIdOf(data, id) != null ? DamageMaterials.FromShape(table.ProfileOf(id)) : null;
+        return profile;
+    }
 
     static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
     static bool Same(Vec2d a, Vec2d b) => Same(a.X, b.X) && Same(a.Y, b.Y);

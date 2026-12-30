@@ -1261,7 +1261,8 @@ public static class ShipSceneBuilder
             {
                 // One block per material, so each burns (or not) as itself: laid one after the other along the zone by volume
                 // share, as a bipropellant's contents are, in the plan by length and in 3D cut where the solid's volume matches.
-                var parts = StructureParts(table, data, zoneMass, component);
+                IReadOnlyList<(MaterialProfile Material, double MassShare, double VolumeShare)> parts = ShipSceneCache.Structure(table, data, zoneMass, component)
+                    ?? (IReadOnlyList<(MaterialProfile, double, double)>)StructureParts(table, data, zoneMass, component);
                 double from = 0, cut = 0;
                 foreach (var (material, massShare, volumeShare) in parts)
                 {
