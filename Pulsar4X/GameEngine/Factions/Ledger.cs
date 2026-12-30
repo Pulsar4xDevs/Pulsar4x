@@ -26,6 +26,8 @@ public enum TransactionCategory
     Charter,
     /// <summary>Geo survey phase 6: credits an NPC spends to put a survey station or mantle/seabed mine on its colony.</summary>
     Construction,
+    /// <summary>Recruitment phase 2: the one-off fee for hiring another faction's candidate, paid to the candidate's home faction.</summary>
+    Recruitment,
 }
 
 public class Transaction

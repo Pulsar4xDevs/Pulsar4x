@@ -101,18 +101,27 @@ namespace Pulsar4X.Client
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted(ColonyStaffingUi.CandidateNameText(candidate));
                         ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(candidate.Location);
+                        ImGui.TextUnformatted(candidate.Foreign ? candidate.Location + " (" + candidate.HomeFaction + ")" : candidate.Location);
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted(ColonyStaffingDisplay.CandidateWageText(candidate));
+                        if (candidate.Foreign)
+                            ImGui.TextUnformatted("Fee " + candidate.Fee.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " cr");
                         ImGui.TableNextColumn();
+                        bool blocked = candidate.HireRefusal.Length > 0;
+                        if (blocked)
+                            ImGui.BeginDisabled();
                         if (ImGui.Button("Hire###hire-admin-" + candidate.Id))
                         {
                             uiState.GameClient?.SubmitCommandAsync(new HireCandidateCommand(
                                 candidate.ColonyId, candidate.Id, HireRole.Administrator, colonyId));
                             PersonAssignmentWindow.GetInstance().Dismiss();
                         }
-                        if (ImGui.IsItemHovered())
-                            PlainText.Tooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
+                        if (blocked)
+                            ImGui.EndDisabled();
+                        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                            PlainText.Tooltip(blocked ? candidate.HireRefusal
+                                : "Hire " + candidate.Name + " and seat them as this colony's administrator."
+                                  + (candidate.Foreign ? " " + ColonyStaffingUi.ForeignText(candidate) : ""));
                     }
                     ImGui.EndTable();
                 });
