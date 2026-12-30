@@ -189,6 +189,9 @@ public class ReplayDeterminismTests
         var created = GameSetup.NewFromScenario("Data", Scenario, 778);
         var game = created.Game;
         var colony = created.Body.Manager!.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == created.Faction.Id);
+        // The start colony has fewer than 500 free civilians, so it would roll nobody. Give it enough to roll.
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        info.Population[info.Population.Keys.First()] += 1_000;
         string globalBefore = RngState(game.GlobalManager);
         string systemBefore = RngState(colony.Manager!);
         Recruitment.Refresh(colony, game.TimePulse.GameGlobalDateTime.AddMonths(1));
