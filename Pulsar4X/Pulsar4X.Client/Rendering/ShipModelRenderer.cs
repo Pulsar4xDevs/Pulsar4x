@@ -46,6 +46,14 @@ namespace Pulsar4X.Client.Rendering
         readonly List<int> _marks = new();
         double _texelPpm;
 
+        // What the last build was made of: a ship that stands still on screen keeps its triangles.
+        readonly record struct BuildKey(Mesh3D Mesh, double Heading, double Ppm, double Cx, double Cy, double Tilt, double Lx, double Ly,
+            (byte, byte, byte) Hull, (byte, byte, byte) Tint, float Alpha, float PlumeGlow, bool DoorsOpen, EnginePlume.Propellant Propellant,
+            Mesh3D? With, ShipSkin? Skin, ShipLivery? Livery, ShipDamage? Damage, double Roll);
+        BuildKey? _built;
+        double _builtPlumeTime;
+        bool _shimmers;
+
         /// <summary>Triangles the last <see cref="Build"/> made: those facing the camera, a skinned one as its pieces, paint and marks.</summary>
         public int TriangleCount => _count;
 
@@ -72,6 +80,13 @@ namespace Pulsar4X.Client.Rendering
             double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
             ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null, double roll = 0)
         {
+            var key = new BuildKey(mesh, heading, ppm, cx, cy, viewTilt, lx, ly, hull, tint, alpha, plumeGlow, doorsOpen, propellant, with, skin, livery, damage, roll);
+            if (_built == key && (!_shimmers || _builtPlumeTime == plumeTimeSeconds))
+                return;
+            // Only a skinned ship's model, which is never changed once made.
+            _built = skin != null && with == null ? key : null;
+            _builtPlumeTime = plumeTimeSeconds;
+            _shimmers = false;
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
             if (_sx.Length < corners)
@@ -243,6 +258,7 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (EnginePlume.IsVacuumBand(part))
                 {
+                    _shimmers = true;
                     var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
                     return new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
                 }
@@ -380,9 +396,13 @@ namespace Pulsar4X.Client.Rendering
                 return;
             var texture = atlas.Texture(renderer, _texelPpm);
             if (texture == IntPtr.Zero)
+            {
                 foreach (int mark in _marks)
                     for (int v = 0; v < 3; v++)
                         _vertices[3 * mark + v].Color.A = 0;
+                if (_marks.Count > 0)
+                    _built = null;
+            }
             SDL.RenderGeometry(renderer, texture, _vertices, _count * 3, _indices, _count * 3);
         }
     }
