@@ -4323,9 +4323,9 @@ namespace Pulsar4X.Engine.Api
 
         private static bool TryResolveCargoable(FactionInfoDB factionInfo, string resourceId, out ICargoable cargoable)
         {
-            if (factionInfo.Data.CargoGoods.Contains(resourceId))
+            if (factionInfo.Data.CargoGoods.GetAny(resourceId) is { } good)
             {
-                cargoable = factionInfo.Data.CargoGoods.GetAny(resourceId)!;
+                cargoable = good;
                 return true;
             }
             if (factionInfo.ComponentDesigns.TryGetValue(resourceId, out var design))
