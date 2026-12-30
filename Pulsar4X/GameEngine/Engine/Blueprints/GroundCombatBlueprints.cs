@@ -1280,8 +1280,16 @@ namespace Pulsar4X.Blueprints
     /// </summary>
     public class GroundSupplyRulesBlueprint
     {
-        /// <summary>How far behind the rearmost group of their army's fighting line they stay.</summary>
+        /// <summary>How far behind the rearmost group of the fighting line of their formation they stay, for those on the first level (<see cref="Pulsar4X.GroundCombat.SupportTrucks"/>).</summary>
         public double BehindLineM { get; set; } = 600;
+        /// <summary>How much further back each level of formations above that is, and how much further beyond the enemy's reach.</summary>
+        public double LevelM { get; set; } = 400;
+        /// <summary>How far the support vehicles of a fighting group stay behind it.</summary>
+        public double BehindGroupM { get; set; } = 300;
+        /// <summary>A support vehicle is armoured from this many mm of plate at the front, sides and rear. It keeps only out of contact, and not out of the reach of every gun.</summary>
+        public double ArmouredFromMm { get; set; } = 8;
+        /// <summary>A vehicle with a gun counts as a support vehicle when what it carries for others is at least this share of its weight.</summary>
+        public double ArmedLoadShare { get; set; } = 0.15;
         /// <summary>And how far beyond the reach of every enemy they know of who could see them.</summary>
         public double ReachMarginM { get; set; } = 200;
         /// <summary>Fired on, they go back at least this much further.</summary>

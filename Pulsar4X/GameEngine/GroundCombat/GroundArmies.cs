@@ -61,11 +61,15 @@ public static class GroundArmies
     /// is <see cref="ArmyRaising"/>'s. Vessels of a colony that no water comes near are launched at the coast (<see cref="SeaTransports.LaunchedAt"/>).
     /// </summary>
     /// <param name="muster">How long until it is ready; none for at once.</param>
-    public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default)
+    /// <param name="formations">The formations that some of the groups are in, whose groups are among <paramref name="groups"/>.</param>
+    public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default, IReadOnlyDictionary<string, int>? formations = null)
     {
         var body = colony.Need<ColonyInfoDB>().PlanetEntity;
         var site = SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there");
-        return Place(colony.FactionOwnerID, body, SeaTransports.LaunchedAt(body, site, groups.Where(g => g.Value > 0).Select(g => g.Key)), name, groups, posture, colony.Id, muster);
+        var raised = Place(colony.FactionOwnerID, body, SeaTransports.LaunchedAt(body, site, groups.Where(g => g.Value > 0).Select(g => g.Key)), name, groups, posture, colony.Id, muster);
+        if (formations != null)
+            raised.Need<ArmyDB>().Groups = GroundFormations.Arrange(raised.Need<ArmyDB>().Groups, formations, body.Manager.Game.StartingGameData);
+        return raised;
     }
 
     /// <summary>A new army at any place on a body. One without a home colony of its faction there has no supplies but its own.</summary>

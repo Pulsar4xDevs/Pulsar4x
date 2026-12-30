@@ -98,6 +98,10 @@ public static class ClashPlayback
                         Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.CargoFuel, -x.FuelKg) });
                         Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Fuel, x.FuelKg) });
                         break;
+                    case GroupRefilled x:
+                        Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, x.What, -x.Kg) });
+                        Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.What, x.Kg) });
+                        break;
                     case GroupWithdrew x:
                         Change(x.GroupId, g => g with { Withdrawn = true });
                         break;
@@ -128,7 +132,7 @@ public static class ClashPlayback
     /// <summary>By beat and group, whether it went forwards or back in it. Who advances on an enemy that is going back pursues them.</summary>
     internal static List<Api.GroundMotion[]> Motions(IReadOnlyList<IReadOnlyList<PlaybackGroup>> frames)
     {
-        static bool GoesBack(PlaybackGroup g) => g.State.Action is GroupAction.Withdraw or GroupAction.Rout or GroupAction.FetchSupplies or GroupAction.FallBack;
+        static bool GoesBack(PlaybackGroup g) => g.State.Action is GroupAction.Withdraw or GroupAction.Rout or GroupAction.FetchSupplies or GroupAction.FallBack or GroupAction.Refill;
         var motions = new List<Api.GroundMotion[]>();
         for (int beat = 0; beat + 1 < frames.Count; beat++)
         {
