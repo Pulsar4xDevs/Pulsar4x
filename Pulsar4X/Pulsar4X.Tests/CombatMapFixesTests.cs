@@ -214,7 +214,9 @@ public class CombatMapFixesTests
         Assert.That(scans.Values.DefaultIfEmpty(0).Max(), Is.LessThanOrEqualTo(1), "one queued rescan per sensor entity");
         Assert.That(spent, Is.Empty, "no missile left coasting away from its target after its terminal burn");
         Assert.That(system.GetAllDataBlobsOfType<BeamInfoDB>().Count, Is.LessThan(20), "beams are cleaned up");
-        Assert.That(clock.Elapsed.TotalSeconds, Is.LessThan(120));
+        // CI runners vary widely (about 78 to 211 s across runs of 28-30 Dec 2026, with the same end state).
+        // This only catches the hour running away; the test's own 10 minute timeout covers its setup as well.
+        Assert.That(clock.Elapsed.TotalSeconds, Is.LessThan(300));
     }
 
 

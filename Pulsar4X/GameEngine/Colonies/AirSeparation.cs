@@ -73,7 +73,7 @@ namespace Pulsar4X.Colonies
         public static Dictionary<string, double> MassShares(Entity colony)
         {
             var result = new Dictionary<string, double>();
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || atmo.Composition == null)
                 return result;
             double total = 0;

@@ -815,7 +815,7 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static bool HasLocalWater(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null)
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null)
                 return false;
             if (!info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || !atmo.Hydrosphere || atmo.HydrosphereExtent < 30)
                 return false;

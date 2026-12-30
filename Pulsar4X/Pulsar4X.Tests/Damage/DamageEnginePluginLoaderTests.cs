@@ -30,7 +30,7 @@ public class DamageEnginePluginLoaderTests
     [TearDown]
     public void RemoveTempRoot()
     {
-        try { Directory.Delete(_root, true); } catch (IOException) { /* a loaded plugin DLL stays locked on Windows */ }
+        try { Directory.Delete(_root, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* a loaded plugin DLL stays locked on Windows */ }
     }
 
     string CopyFixtureTo(params string[] relative)
