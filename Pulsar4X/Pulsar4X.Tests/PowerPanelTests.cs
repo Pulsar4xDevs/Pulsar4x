@@ -60,13 +60,10 @@ public class PowerPanelTests
     }
 
     [Test]
-    public void Headline_SaysWhatIsSpareOrMissing()
+    public void FlatOut_SpeaksUpOnlyWhenItWouldNotBeEnough()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(PowerWords.Headline(PowerPicture.Of(Colony(100, 60))), Is.EqualTo("Enough power, with 40 kW to spare"));
-            Assert.That(PowerWords.Headline(PowerPicture.Of(Colony(100, 95))), Is.EqualTo("Enough power, but only 5 kW to spare"));
-            Assert.That(PowerWords.Headline(PowerPicture.Of(Colony(60, 100))), Is.EqualTo("40 kW short: it has 60% of what it needs"));
             Assert.That(PowerWords.FlatOut(PowerPicture.Of(Colony(100, 60, flatOut: 90))), Is.Empty, "enough even then");
             Assert.That(PowerWords.FlatOut(PowerPicture.Of(Colony(100, 60, flatOut: 150))), Does.EndWith("150 kW: 50 kW too much."));
             Assert.That(PowerWords.FlatOut(PowerPicture.Of(Colony(100, 60, flatOut: 60))), Is.Empty);
@@ -137,6 +134,20 @@ public class PowerPanelTests
     }
 
     [Test]
+    public void AColonyWithNoDaysYet_IsDrawnAsItStands()
+    {
+        // 100 kW needed: batteries give up to 30 before any fuel is burnt.
+        var fresh = Colony(200, 100, stored: 1) with { MaxDischarge_kW = 30, HasDispatched = false };
+        var now = ColonyPowerDisplay.Now(fresh);
+        Assert.That((now.Made_kW!["plant"], now.Discharge_kW, now.Used_kW![4]), Is.EqualTo((70.0, 30.0, 100.0)));
+        // After a daily pass, what that pass did.
+        var ran = ColonyPowerDisplay.Now(fresh with { HasDispatched = true, BatteryDischarge_kW = 10,
+            Plants = new[] { fresh.Plants[0] with { ActualOutput_kW = 90 } } });
+        Assert.That((ran.Made_kW!["plant"], ran.Discharge_kW), Is.EqualTo((90.0, 10.0)));
+        Assert.That(PowerWords.WentShort(ran), Is.False);
+    }
+
+    [Test]
     public void AShipsUnevenHistory_IsDrawnEvenly()
     {
         var start = new DateTime(2050, 1, 1);
@@ -149,7 +160,7 @@ public class PowerPanelTests
         Assert.That(even[10].Engines, Is.EqualTo(30).Within(0.01), "the bubble's energy over its hour");
         Assert.That(even[^1].Engines, Is.EqualTo(20).Within(1e-6));
         Assert.That(even[^1].To, Is.EqualTo(start.AddHours(20)));
-        Assert.That(PowerWords.Even(new[] { Stretch(0, 0.1, 10) }), Is.Empty, "too short to draw");
+        Assert.That(PowerWords.Even(new[] { Stretch(0, 0.1, 10) }), Has.Count.EqualTo(1), "too short to divide: how it stands");
     }
 
     [TestCase(250_000_000, "250 GJ")]
@@ -208,11 +219,11 @@ public class PowerPanelTests
 
         var ordering = (HashSet<int>)typeof(PowerCards).GetField("Ordering", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
         // The buttons themselves, where the picture before shows them.
-        screen.Click(726, 842);
+        screen.Click(726, 821);
         Assert.That(ordering, Does.Contain(colonies[1].Id), "Change order");
         Shot("order-colony");
         // Mining, the sixth row, dragged to the upper half of life support, the second: it lands above it.
-        const float first = 1018f, row = 30f;
+        const float first = 997f, row = 30f;
         var io = ImGuiNET.ImGui.GetIO();
         var before = Order(colonies[1]);
         io.AddMousePosEvent(400, first + 5 * row);
@@ -231,7 +242,7 @@ public class PowerPanelTests
         var after = before.Where(p => p != PowerPriority.Mining).ToList();
         after.Insert(after.IndexOf(PowerPriority.LifeSupport), PowerPriority.Mining);
         Assert.That(Order(colonies[1]), Is.EqualTo(after), "mining dragged above life support");
-        screen.Click(745, 842);
+        screen.Click(745, 821);
         Assert.That(ordering, Is.Empty, "Done");
 
         var ship = screen.Client.Galaxy.KnownSystems.Select(s => screen.Client.Galaxy.GetSystem(s.SystemId)).SelectMany(s => s!.Entities)
@@ -249,6 +260,53 @@ public class PowerPanelTests
         screen.Click(406, 674);
         Shot("fleet-power");
         FleetWindow.GetInstance().SetActive(false);
+    }
+
+    /// <summary>Pictures of a game that has not run yet, and of a colony whose plants make most of what it needs. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawFresh()
+    {
+        string folder = Environment.GetEnvironmentVariable("PULSAR_SHOTS") ?? Path.GetTempPath();
+        var (game, faction, _) = LaunchPanelTests.Start();
+        var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyPowerDB>()).Where(c => c.FactionOwnerID == faction.Id).ToList();
+        using var screen = new HeadlessClient(game, faction.Id, height: 1200);
+        FunctionBar.GetInstance().SetActive();
+        var panel = PowerPanel.GetInstance();
+        void Shot(string name)
+        {
+            ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 1190);
+            screen.Client.Update();
+            screen.Frame(25);
+            screen.Save(Path.Combine(folder, name + ".png"));
+        }
+        panel.Open(colonies[0].Id);
+        Shot("fresh-colony");
+        var ship = screen.Client.Galaxy.KnownSystems.Select(s => screen.Client.Galaxy.GetSystem(s.SystemId)).SelectMany(s => s!.Entities)
+            .First(e => e.Relation == OwnerRelation.Owned && e.GetView<ShipPowerView>() is { StoreMax_kJ: > 0 });
+        panel.Open(ship.Id);
+        Shot("fresh-ship");
+        panel.SetActive(false);
+
+        // The bar alone, from plenty to nothing.
+        ImGuiNET.ImGui.GetIO().AddMousePosEvent(1300, 1190);
+        FunctionBar.GetInstance().SetActive(false);
+        screen.Map = _ =>
+        {
+            ImGuiNET.ImGui.SetNextWindowPos(new System.Numerics.Vector2(20, 20));
+            ImGuiNET.ImGui.SetNextWindowSize(new System.Numerics.Vector2(600, 700));
+            ImGuiNET.ImGui.Begin("bars");
+            int id = 0;
+            foreach (var p in new[] { Colony(100, 30), Colony(100, 96), Colony(75, 100, stored: 0.5), Colony(75, 100), Colony(97, 100), Colony(97, 100, stored: 0.5), Colony(5, 100), Colony(0, 100), Colony(0, 0), Colony(100, 60, solar: true, gets: 0.5) })
+            {
+                ImGuiNET.ImGui.PushID(id++);
+                PowerCards.Overview(PowerPicture.Of(p), "");
+                ImGuiNET.ImGui.PopID();
+            }
+            ImGuiNET.ImGui.End();
+        };
+        screen.Frame(3);
+        screen.Map = null;
+        screen.Save(Path.Combine(folder, "bars.png"));
     }
 
     /// <summary>Pictures of the Power window on the start's colonies and a ship, narrow and wide, in the folder in PULSAR_SHOTS. It checks nothing.</summary>

@@ -108,20 +108,6 @@ public static class PowerWords
         _ => "No power",
     };
 
-    /// <summary>The one sentence that says how the place stands.</summary>
-    public static string Headline(PowerPicture p) => p.State switch
-    {
-        PowerState.Charging => "Filling its batteries first" + (p.BatteryTime_s is { } full ? $": {Span(full)} to go" : ""),
-        PowerState.OnBatteries => (p.Usable_kW < p.Need_kW * 0.01 ? "Running on its batteries alone" : $"Its batteries are covering {Kw(p.Missing_kW)}")
-            + (p.BatteryTime_s is { } empty ? $": about {Span(empty)} left" : ""),
-        PowerState.ShortAtNight => "Enough by day, but short of power at night",
-        PowerState.Short => $"{Kw(p.Missing_kW)} short: it has {Percent(p.Share)} of what it needs",
-        PowerState.None => "It has no power at all",
-        _ when p.Need_kW <= 0 => "Nothing here is using power",
-        _ when p.Spare_kW < p.Usable_kW * 0.1 => $"Enough power, but only {Kw(p.Spare_kW)} to spare",
-        _ => $"Enough power, with {Kw(p.Spare_kW)} to spare",
-    };
-
     /// <summary>What is wrong, for a small tile: "3.1 MW missing", "14 hours left".</summary>
     public static string Note(PowerPicture p) => p.State switch
     {
@@ -216,7 +202,7 @@ public static class PowerWords
 
     /// <summary>
     /// A ship's uneven stretches as the means of up to <paramref name="most"/> even ones, for a graph: none is under ten minutes, so the
-    /// second a warp bubble takes does not dwarf the rest. Empty with under two of them.
+    /// second a warp bubble takes does not dwarf the rest. The last stretch alone when there is under twenty minutes of history.
     /// </summary>
     public static List<ShipPowerSampleView> Even(IReadOnlyList<ShipPowerSampleView> history, int most = 120)
     {
@@ -229,7 +215,7 @@ public static class PowerWords
             start = end.AddDays(-10);
         int count = (int)Math.Min(most, (end - start).TotalMinutes / 10);
         if (count < 2)
-            return even;
+            return new List<ShipPowerSampleView> { history[^1] };
         var step = (end - start) / count;
         for (int i = 0; i < count; i++)
         {
@@ -250,8 +236,4 @@ public static class PowerWords
         }
         return even;
     }
-
-    /// <summary>The line under the window's title when nothing is short: that, and where there is room to build.</summary>
-    public static string AllWell(string? roomiest, double spare_kW)
-        => "Everything you own has enough power." + (roomiest != null && spare_kW > 0 ? $" Most room to build: {roomiest}, {Kw(spare_kW)} to spare." : "");
 }

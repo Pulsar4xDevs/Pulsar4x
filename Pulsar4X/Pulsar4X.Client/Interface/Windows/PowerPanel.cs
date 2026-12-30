@@ -66,13 +66,6 @@ namespace Pulsar4X.Client
         {
             var places = Places(galaxy);
             Kit.Title(Title, Kit.HeroPx);
-            // The switcher says how many need you; when none does, say so, and where a new facility has the most room.
-            if (places.Count > 0 && !places.Any(p => p.Power.NeedsYou))
-            {
-                var roomiest = places.Where(p => !p.Ship).OrderByDescending(p => p.Power.Spare_kW).FirstOrDefault();
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
-                Kit.Wrapped(PowerWords.AllWell(roomiest?.Name, roomiest?.Power.Spare_kW ?? 0), Kit.Muted, Kit.SmallPx + 1);
-            }
 
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
             if (ImGui.BeginChild("##power-body", Vector2.Zero, ImGuiChildFlags.None, ImGuiWindowFlags.None))

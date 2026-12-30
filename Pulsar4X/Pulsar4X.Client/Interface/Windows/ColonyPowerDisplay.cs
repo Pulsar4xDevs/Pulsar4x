@@ -58,8 +58,34 @@ namespace Pulsar4X.Client
             PowerCards.GraphAndLines("power-sources", days.Select(d => d.Date).ToList(), lines);
         }
 
-        /// <summary>The days that say what each plant and group did.</summary>
-        static List<ColonyPowerSampleView> Days(ColonyPowerView power) => power.History.Where(d => d.Made_kW != null && d.Used_kW != null).ToList();
+        /// <summary>The days that say what each plant and group did, or how things stand now when there is none yet.</summary>
+        static List<ColonyPowerSampleView> Days(ColonyPowerView power)
+        {
+            var days = power.History.Where(d => d.Made_kW != null && d.Used_kW != null).ToList();
+            return days.Count > 0 ? days : new List<ColonyPowerSampleView> { Now(power) };
+        }
+
+        /// <summary>
+        /// The colony now as a day's figures: from its last daily pass, or before the first as that pass will share it out: solar power, then
+        /// the batteries, then fuel plants alike.
+        /// </summary>
+        public static ColonyPowerSampleView Now(ColonyPowerView power)
+        {
+            double solar = power.Plants.Where(p => p.Kind == "Solar").Sum(p => p.Output_kW) * power.GridEfficiency;
+            double left = Math.Max(0, power.Demand_kW - solar);
+            double battery = power.HasDispatched ? power.BatteryDischarge_kW : power.StoredFraction > 0 ? Math.Min(left, power.MaxDischarge_kW) : 0;
+            double fuel = power.Plants.Where(p => p.Kind == "Fuel").Sum(p => p.Output_kW) * power.GridEfficiency;
+            double load = fuel > 0 ? Math.Min(1, (left - battery) / fuel) : 0;
+            var made = new Dictionary<string, double>();
+            foreach (var p in power.Plants.Where(p => p.Kind != "Battery"))
+                made[p.DesignId] = made.GetValueOrDefault(p.DesignId) + (p.ActualOutput_kW ?? (p.Kind == "Fuel" ? p.Output_kW * load : p.Output_kW));
+            var used = new Dictionary<int, double>();
+            foreach (var t in power.Tiers)
+                used[t.TierRank] = t.Demand_kW * Math.Clamp(t.Satisfaction, 0, 1);
+            double delivered = Math.Max(0, used.Values.Sum() - battery);
+            return new ColonyPowerSampleView(power.LastDispatch ?? default, power.Demand_kW, power.Generation_kW, delivered,
+                power.StoredFraction * power.StoreMax_kJ, 0, battery, made, used);
+        }
 
         static PowerLine PlantLine(ColonyPowerView power, ColonyPowerPlantRow p)
         {

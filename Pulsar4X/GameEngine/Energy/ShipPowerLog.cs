@@ -83,7 +83,12 @@ namespace Pulsar4X.Energy
         {
             var log = new List<ShipPowerSample>(db.PowerLog);
             if (CanRun(db))
+            {
                 Add(log, db.dateTimeLastProcess, now, Flow(ship, db, (now - db.dateTimeLastProcess).TotalSeconds));
+                // A new ship has no past yet: how it stands now.
+                if (log.Count == 0)
+                    log.Add(new ShipPowerSample(now, now, Flow(ship, db, 0)));
+            }
             return log;
         }
 

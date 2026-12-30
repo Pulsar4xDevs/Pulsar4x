@@ -33,46 +33,56 @@ public static class PowerCards
         _ => Kit.Warning,
     };
 
-    /// <summary>How the place stands: the sentence, the bar with its two figures, and what it would need flat out.</summary>
+    /// <summary>
+    /// How the place stands: what it can make against what it uses. The larger is the whole bar and the smaller fills it; when it uses
+    /// more than it can make, the gap is striped.
+    /// </summary>
     public static void Overview(PowerPicture p, string barTip)
     {
-        Kit.Wrapped(PowerWords.Headline(p), p.NeedsYou ? Colour(p.State) : Kit.Text, Kit.TitlePx);
-        Meter(p);
-        Kit.Tip(barTip);
-        if (PowerWords.FlatOut(p) is { Length: > 0 } flatOut)
-            Kit.Wrapped(flatOut, p.Ship && p.HasBatteries ? Kit.Muted : Kit.Warning, Kit.SmallPx);
-    }
-
-    /// <summary>The whole bar is what it can use, filled as far as it is used; when that is not enough, what it needs, with the missing part striped.</summary>
-    static void Meter(PowerPicture p)
-    {
-        const float barHeight = 22f, height = barHeight + 22f;
+        const float barHeight = 28f, height = barHeight + 22f;
         float width = ImGui.GetContentRegionAvail().X;
         var at = ImGui.GetCursorScreenPos();
         var dl = ImGui.GetWindowDrawList();
-        var size = new Vector2(width, barHeight);
+        var end = at + new Vector2(width, barHeight);
         double whole = Math.Max(p.Usable_kW, p.Need_kW);
         bool missing = p.Missing_kW > 1e-6;
-        float filled = whole > 0 ? (float)(Math.Min(p.Usable_kW, p.Need_kW) / whole) : 0;
-        bool batteries = p.State == PowerState.OnBatteries;
+        var gapColour = !missing ? Kit.Success : p.State == PowerState.OnBatteries ? Kit.Warning : Kit.Danger;
 
-        dl.AddRectFilled(at, at + size, Kit.U32(missing ? Kit.Alpha(batteries ? Kit.Teal : Kit.Danger, 0.16f) : Kit.Alpha(Kit.Success, 0.16f)), 6f);
-        float x = at.X + width * filled;
+        float filled = whole > 0 ? width * (float)(Math.Min(p.Usable_kW, p.Need_kW) / whole) : 0;
+        // However small the gap, it can be seen.
         if (missing)
-            Kit.Hatch(dl, new Vector2(x, at.Y + 1), at + size - new Vector2(1, 1), Kit.U32(Kit.Alpha(batteries ? Kit.Teal : Kit.Danger, 0.55f)), 9f);
-        if (filled > 0)
-            dl.AddRectFilled(at, new Vector2(MathF.Max(x, at.X + 6), at.Y + barHeight), Kit.U32(Kit.Accent), 6f,
-                filled > 0.99f ? ImDrawFlags.RoundCornersAll : ImDrawFlags.RoundCornersLeft);
-        dl.AddRect(at, at + size, Kit.U32(Kit.Line), 6f);
+            filled = MathF.Min(filled, width - 14);
+        dl.AddRectFilled(at, end, Kit.U32(Kit.Alpha(gapColour, missing ? 0.26f : 0.16f)), 6f);
+        if (missing)
+            Kit.Hatch(dl, at + new Vector2(filled + 1, 1), end - new Vector2(1, 1), Kit.U32(Kit.Alpha(gapColour, 0.95f)), 9f);
+        if (filled >= 1)
+            dl.AddRectFilled(at, new Vector2(at.X + filled, end.Y), Kit.U32(Kit.Accent), 6f,
+                filled > width - 6 ? ImDrawFlags.RoundCornersAll : ImDrawFlags.RoundCornersLeft);
+        dl.AddRect(at, end, Kit.U32(missing ? gapColour : Kit.Line), 6f);
 
-        string left = missing ? $"Makes {PowerWords.Kw(p.Usable_kW)}" : $"Uses {PowerWords.Kw(p.Need_kW)} of {PowerWords.Kw(p.Usable_kW)}";
-        string right = missing ? $"{PowerWords.Kw(p.Missing_kW)} {(batteries ? "from batteries" : "missing")}"
-            : p.State == PowerState.Charging ? "the rest fills the batteries" : $"{PowerWords.Kw(p.Spare_kW)} to spare";
-        var text = at + new Vector2(0, barHeight + 5);
-        Kit.TextAt(text, left, Kit.Text, Kit.SmallPx + 1);
-        Kit.TextAt(text + new Vector2(width - Kit.Measure(right, Kit.SmallPx + 1).X, 0), right,
-            missing ? batteries ? Kit.Teal : Kit.Danger : p.State == PowerState.Charging ? Kit.Warning : Kit.Success, Kit.SmallPx + 1);
+        // The gap's size stands in the gap, or in the filled part beside it when the gap is too narrow.
+        string gap = missing ? $"{PowerWords.Kw(p.Missing_kW)} {(p.State == PowerState.OnBatteries ? "from batteries" : "missing")}"
+            : p.Spare_kW <= 1e-6 ? ""
+            : p.State == PowerState.Charging ? "filling the batteries"
+            : $"{PowerWords.Kw(p.Spare_kW)} to spare{(p.State == PowerState.ShortAtNight ? " by day" : "")}";
+        if (gap.Length > 0)
+        {
+            var size = Kit.Measure(gap, Kit.BodyPx);
+            bool fits = width - filled >= size.X + 28;
+            var text = new Vector2(at.X + (fits ? filled + (width - filled - size.X) / 2 : MathF.Max(12, filled - size.X - 16)), at.Y + (barHeight - size.Y) / 2);
+            if (missing || !fits)
+                dl.AddRectFilled(text - new Vector2(8, 2), text + size + new Vector2(8, 2), Kit.U32(Kit.Surface), 5f);
+            Kit.TextAt(text, gap, gapColour);
+        }
+
+        string uses = $"{(missing ? "Needs" : "Uses")} {PowerWords.Kw(p.Need_kW)}", makes = $"{(missing ? "Makes" : "Can make")} {PowerWords.Kw(p.Usable_kW)}";
+        var (left, right) = missing ? (makes, uses) : (uses, makes);
+        var under = at + new Vector2(0, barHeight + 5);
+        Kit.TextAt(under, left, Kit.Text, Kit.SmallPx + 1);
+        Kit.TextAt(under + new Vector2(width - Kit.Measure(right, Kit.SmallPx + 1).X, 0), right, Kit.Text, Kit.SmallPx + 1);
         ImGui.InvisibleButton("##power-meter", new Vector2(width, height));
+        string flatOut = PowerWords.FlatOut(p);
+        Kit.Tip(barTip + (flatOut.Length > 0 ? "\n" + flatOut : ""));
     }
 
     /// <summary>The line of a card the pointer is on, by card: its graph draws it out. Of the frame before, as the graph is above the lines.</summary>
@@ -116,67 +126,80 @@ public static class PowerCards
             _hovered = null;
     }
 
-    /// <summary>One line for each of <paramref name="lines"/>. Hovering the graph shows a day's figures, with <paramref name="alert"/> as the last row.</summary>
+    /// <summary>One line for each of <paramref name="lines"/>; with one time only, level ones, and with none an empty graph. Hovering the graph shows a day's figures, with <paramref name="alert"/> as the last row.</summary>
     public static void Graph(string id, IReadOnlyList<DateTime> times, IReadOnlyList<PowerLine> lines, Func<int, (string Name, string Value)?>? alert = null)
     {
         int n = times.Count;
         var drawn = lines.Where(l => l.Past.Count == n).ToList();
-        if (n < 2 || drawn.Count == 0)
-            return;
+        if (n == 0)
+            drawn.Clear();
         const float height = 112f, below = 18f, left = 56f;
         var at = ImGui.GetCursorScreenPos();
         float width = ImGui.GetContentRegionAvail().X;
         ImGui.InvisibleButton($"##graph-{id}", new Vector2(width, height + below));
         var dl = ImGui.GetWindowDrawList();
         float x0 = at.X + left, x1 = at.X + width - 2, y0 = at.Y + 6, y1 = at.Y + height;
-        double top = Math.Max(1e-3, drawn.Max(l => l.Past.Max()));
-        double span = Math.Max(1, (times[n - 1] - times[0]).TotalSeconds);
-        float X(int i) => x0 + (x1 - x0) * (float)((times[i] - times[0]).TotalSeconds / span);
+        double top = drawn.Count > 0 ? drawn.Max(l => l.Past.Max()) : 0;
+        bool empty = top <= 0;
+        if (empty)
+            top = 1;
+        double span = n > 1 ? Math.Max(1, (times[n - 1] - times[0]).TotalSeconds) : 0;
+        // One time is drawn as two points of the same height.
+        int count = Math.Max(n, 2);
+        int Time(int point) => Math.Min(point, n - 1);
+        float X(int point) => n < 2 ? (point == 0 ? x0 : x1) : x0 + (x1 - x0) * (float)((times[point] - times[0]).TotalSeconds / span);
         float Y(double kW) => y1 - (float)(Math.Max(0, kW) / top) * (y1 - y0);
 
         foreach (double level in new[] { 0, top / 2, top })
         {
             dl.AddLine(new Vector2(x0, Y(level)), new Vector2(x1, Y(level)), Kit.U32(Kit.Alpha(Kit.Line, 0.7f)));
+            if (empty && level > 0)
+                continue;
             string label = PowerWords.Kw(level);
             Kit.TextAt(new Vector2(x0 - 6 - Kit.Measure(label, Kit.SmallPx - 1).X, Y(level) - 7), label, Kit.Faint, Kit.SmallPx - 1);
         }
-        bool days = span >= 2 * 86400;
+        bool days = n < 2 || span >= 2 * 86400;
         string When(DateTime t) => days ? DateDisplay.FormatDate(t) : DateDisplay.FormatDateTime(t);
-        string first = When(times[0]), last = When(times[n - 1]);
-        Kit.TextAt(new Vector2(x0, y1 + 4), first, Kit.Faint, Kit.SmallPx - 1);
-        Kit.TextAt(new Vector2(x1 - Kit.Measure(last, Kit.SmallPx - 1).X, y1 + 4), last, Kit.Faint, Kit.SmallPx - 1);
+        if (n > 0 && times[0] != default)
+            Kit.TextAt(new Vector2(x0, y1 + 4), When(times[0]), Kit.Faint, Kit.SmallPx - 1);
+        if (n > 1)
+        {
+            string last = When(times[n - 1]);
+            Kit.TextAt(new Vector2(x1 - Kit.Measure(last, Kit.SmallPx - 1).X, y1 + 4), last, Kit.Faint, Kit.SmallPx - 1);
+        }
 
         string? picked = _hovered is { } hovered && hovered.Card == id && drawn.Any(l => l.Id == hovered.Line) ? hovered.Line : null;
         void Draw(PowerLine line)
         {
             bool on = line.Id == picked;
-            var points = new Vector2[n];
-            for (int i = 0; i < n; i++)
-                points[i] = new Vector2(X(i), Y(line.Past[i]));
+            var points = new Vector2[count];
+            for (int i = 0; i < count; i++)
+                points[i] = new Vector2(X(i), Y(line.Past[Time(i)]));
             uint colour = Kit.U32(picked == null || on ? line.Colour : Kit.Alpha(line.Colour, 0.2f));
             if (on)
             {
                 // One shape a day would show seams between them, so a column for each pixel.
                 uint fill = Kit.U32(Kit.Alpha(line.Colour, 0.18f));
-                for (int i = 0; i < n - 1; i++)
+                for (int i = 0; i < count - 1; i++)
                     for (float x = MathF.Round(points[i].X); x < MathF.Round(points[i + 1].X); x++)
                     {
                         float t = Math.Clamp((x - points[i].X) / (points[i + 1].X - points[i].X), 0, 1);
                         dl.AddRectFilled(new Vector2(x, points[i].Y + (points[i + 1].Y - points[i].Y) * t), new Vector2(x + 1, y1), fill);
                     }
             }
-            dl.AddPolyline(ref points[0], n, colour, ImDrawFlags.None, on ? 3.2f : 1.8f);
+            dl.AddPolyline(ref points[0], count, colour, ImDrawFlags.None, on ? 3.2f : 1.8f);
         }
         // The one picked out goes over the others.
         foreach (var line in drawn.OrderBy(l => l.Id == picked))
             Draw(line);
 
-        if (!ImGui.IsItemHovered())
+        if (n == 0 || !ImGui.IsItemHovered())
             return;
         float mouse = ImGui.GetIO().MousePos.X;
         int near = Enumerable.Range(0, n).MinBy(i => MathF.Abs(X(i) - mouse));
-        dl.AddLine(new Vector2(X(near), y0), new Vector2(X(near), y1), Kit.U32(Kit.Faint));
-        if (!Kit.BeginBarTip(When(times[near]), PowerWords.Kw(drawn.Sum(l => l.Past[near])), figurePx: Kit.TitlePx))
+        if (n > 1)
+            dl.AddLine(new Vector2(X(near), y0), new Vector2(X(near), y1), Kit.U32(Kit.Faint));
+        if (!Kit.BeginBarTip(times[near] == default ? "Now" : When(times[near]), PowerWords.Kw(drawn.Sum(l => l.Past[near])), figurePx: Kit.TitlePx))
             return;
         foreach (var line in drawn.OrderByDescending(l => l.Past[near]))
             Kit.TipRow(line.Name, PowerWords.Kw(line.Past[near]), line.Colour, Kit.Text);
