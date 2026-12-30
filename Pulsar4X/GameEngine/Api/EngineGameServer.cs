@@ -573,7 +573,10 @@ namespace Pulsar4X.Engine.Api
                     && commanded.HasDataBlob<LogiBaseDB>()
                     && _game.GlobalManager.TryGetGlobalEntityById(fill.SellerId, out var sealSeller)
                     && sealSeller.FactionOwnerID == session.FactionId
-                    && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID)))
+                    && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID))
+                // A hire from another faction's colony targets that colony. Recruitment.Hire checks knowledge, stance,
+                // the candidate's wait and the fee.
+                && !(command is HireCandidateCommand && commanded.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()))
                 return CommandResult.Reject("Faction does not control the commanded entity.");
 
             // An order may make entities or designs, or publish, through the static id and event paths: on this
@@ -601,6 +604,19 @@ namespace Pulsar4X.Engine.Api
                 if (command is ClaimHaulCommand claimed
                     && _game.GlobalManager.TryGetGlobalEntityById(claimed.ShipId, out var claimShip))
                     PushEntityRefresh(claimShip, session.FactionId);
+
+                // A hire from another faction changes the foreign list every one of our colonies shows, and the home
+                // faction's own view of that colony (its pool and population) and its funds.
+                if (command is HireCandidateCommand && commanded.FactionOwnerID != session.FactionId)
+                {
+                    if (faction.TryGetDataBlob<FactionInfoDB>(out var hirerInfo))
+                        foreach (var colony in hirerInfo.Colonies.ToList())
+                            if (colony.IsValid && colony.FactionOwnerID == session.FactionId)
+                                PushEntityRefresh(colony, session.FactionId);
+                    PushEntityRefresh(commanded, commanded.FactionOwnerID);
+                    PushFaction(session.FactionId);
+                    PushFaction(commanded.FactionOwnerID);
+                }
 
                 // Assignment commands re-post commanders with no engine message; the roster is tiny,
                 // so re-push it after every accepted command rather than special-casing them.

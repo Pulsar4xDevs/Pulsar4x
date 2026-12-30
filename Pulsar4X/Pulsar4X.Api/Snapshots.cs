@@ -2581,14 +2581,15 @@ public enum AcademyCourseKind
 
 /// <summary>
 /// Owning faction only. This colony's candidate pool, and every candidate in the faction's pools for the picker.
-/// <see cref="EmptyReason"/> is set when this colony has no candidates.
+/// <see cref="EmptyReason"/> is set when this colony has no candidates. <see cref="FactionCandidates"/> lists our own
+/// candidates first, then candidates of known factions that let us hire them (<see cref="CandidateView.Foreign"/>).
 /// </summary>
 public sealed record RecruitmentView(
     IReadOnlyList<CandidateView> Candidates,
     string? EmptyReason,
     IReadOnlyList<CandidateView> FactionCandidates) : IComponentView;
 
-/// <summary>One person who could be hired. Wage is a placeholder until payroll exists. Nothing is charged.</summary>
+/// <summary>One person who could be hired. Wage is a placeholder until payroll exists. Our own candidates cost nothing to hire. A candidate from another faction costs a one-off <see cref="Fee"/>, paid to that faction.</summary>
 public sealed record CandidateView(
     int Id,
     string Name,
@@ -2609,6 +2610,19 @@ public sealed record CandidateView(
     public string PortraitRole { get; init; } = PortraitRoles.Candidate;
     /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human".</summary>
     public string PortraitSpecies { get; init; } = "human";
+
+    /// <summary>True for a candidate of another faction. Hiring them pays <see cref="Fee"/> to <see cref="HomeFaction"/>.</summary>
+    public bool Foreign { get; init; }
+
+    /// <summary>The candidate's home faction, for a foreign candidate. -1 and "" for our own.</summary>
+    public int HomeFactionId { get; init; } = -1;
+    public string HomeFaction { get; init; } = "";
+
+    /// <summary>The one-off fee for a foreign candidate, cr. 0 for our own.</summary>
+    public long Fee { get; init; }
+
+    /// <summary>Why we cannot hire this candidate now (a fee we cannot pay, no free civilians at their colony). Empty when we can.</summary>
+    public string HireRefusal { get; init; } = "";
 }
 
 /// <summary>Every mounted academy on a colony, plus the people a recruit cohort would draw on.</summary>

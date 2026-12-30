@@ -848,6 +848,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-30, job rations-item. `Entity.Destroy` only tags; `EntityManager.RemoveTaggedEntitys` takes it away with the next pulse. A save in between keeps it, and after a load it is there again: an army that had just joined another (`Reinforcements.Order` with both at one place, then `Game.Save`) was back beside the one that has its groups. Seen in a test, before `GroundFuelTests.Rations_StayWithAnArmy_...` was made to sweep first; not tried in the game, where it would take an order and a save while time stands still. Saving could sweep first or leave out who is not `IsValid`.
 
+### FactionInfoDB.KnownFactions is never filled
+
+2026-12-30, job cross-hiring. Nothing in GameEngine adds to `FactionInfoDB.KnownFactions`, so it is always empty in play. Which factions we know is worked out instead from stances, grants and sensor contacts: `GameProjector.HasSeenFaction` (stance rows, counting the other side's stance too) and `Recruitment.Knows` (foreign hiring, our own records only, plus `KnownFactions`). If we want one rule, either fill `KnownFactions` on first contact or drop it and share one helper.
+
 ### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
 
 2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
