@@ -39,6 +39,15 @@ namespace Pulsar4X.Client.Rendering
         SDL.Vertex[] _groundCorners = Array.Empty<SDL.Vertex>();
         int[] _groundCornerOf = Array.Empty<int>();
         int _builds;
+        // Where each of the skin's corners (ColonySkin.Corners) is seen this build.
+        SeenCorner[] _skinSeen = Array.Empty<SeenCorner>();
+        int[] _skinSeenOf = Array.Empty<int>();
+
+        struct SeenCorner
+        {
+            public double Z, Scale;
+            public float X, Y;
+        }
         int _count, _drawn;
         // The ground of a site, drawn first with its baked texture (ColonyGroundTextures) in a call of its own.
         SDL.Vertex[] _groundVertices = Array.Empty<SDL.Vertex>();
@@ -157,6 +166,7 @@ namespace Pulsar4X.Client.Rendering
             if (++_builds == int.MaxValue)
             {
                 Array.Clear(_groundCornerOf);
+                Array.Clear(_skinSeenOf);
                 _builds = 1;
             }
             for (int k = 0; k < tris; k++)
@@ -186,6 +196,12 @@ namespace Pulsar4X.Client.Rendering
             var groundNormals = patch.GroundNormals;
             textured &= ppm >= TexturedPpm;
             float zoom = (float)Math.Log2(ppm);
+            var (skinPlaces, skinIndex) = patch.Skin.Corners;
+            if (textured && perspective && _skinSeen.Length < skinPlaces.Length)
+            {
+                _skinSeen = new SeenCorner[skinPlaces.Length];
+                _skinSeenOf = new int[skinPlaces.Length];
+            }
             var whiteUv = new SDL.FPoint { X = ColonyTextureAtlas.WhiteUv.X, Y = ColonyTextureAtlas.WhiteUv.Y };
             for (int j = 0; j < _count; j++)
             {
@@ -249,12 +265,43 @@ namespace Pulsar4X.Client.Rendering
                     _drawn++;
                     continue;
                 }
-                foreach (ref readonly var piece in patch.Skin.On(k))
+                if (!perspective)
                 {
+                    foreach (ref readonly var piece in patch.Skin.On(k))
+                    {
+                        // A trim or a roof fan under a pixel across would only shimmer.
+                        if (piece.FeatureM > 0 && piece.FeatureM * ppm < 1)
+                            continue;
+                        Piece(piece.A, piece.B, piece.C, ColonyTextureAtlas.LevelFor(piece.Detail, zoom), Lit(piece.Tone), 0);
+                    }
+                    continue;
+                }
+                var pieces = patch.Skin.On(k);
+                for (int q = 0; q < pieces.Length; q++)
+                {
+                    ref readonly var piece = ref pieces[q];
                     // A trim or a roof fan under a pixel across would only shimmer.
                     if (piece.FeatureM > 0 && piece.FeatureM * ppm < 1)
                         continue;
-                    Piece(piece.A, piece.B, piece.C, ColonyTextureAtlas.LevelFor(piece.Detail, zoom), Lit(piece.Tone), 0);
+                    int level = ColonyTextureAtlas.LevelFor(piece.Detail, zoom);
+                    var lit = Lit(piece.Tone);
+                    // Drawn whole, from its corners' places worked out once.
+                    int at = 3 * (patch.Skin.First[k] + q);
+                    ref var ca = ref Seen(skinIndex[at]);
+                    ref var cb = ref Seen(skinIndex[at + 1]);
+                    ref var cc = ref Seen(skinIndex[at + 2]);
+                    if (ca.Z < near && cb.Z < near && cc.Z < near
+                        && !(Math.Max(ca.Scale, Math.Max(cb.Scale, cc.Scale)) > SplitScaleRatio * Math.Min(ca.Scale, Math.Min(cb.Scale, cc.Scale))
+                            && Math.Max(Length(ca.X - cb.X, ca.Y - cb.Y), Math.Max(Length(cb.X - cc.X, cb.Y - cc.Y), Length(cc.X - ca.X, cc.Y - ca.Y))) > SplitPx))
+                    {
+                        Room();
+                        Put(0, ca.X, ca.Y, piece.A, level, lit, false);
+                        Put(1, cb.X, cb.Y, piece.B, level, lit, false);
+                        Put(2, cc.X, cc.Y, piece.C, level, lit, false);
+                        _drawn++;
+                        continue;
+                    }
+                    Piece(piece.A, piece.B, piece.C, level, lit, 0);
                 }
 
                 SDL.FColor Lit(System.Numerics.Vector3 tone)
@@ -324,6 +371,22 @@ namespace Pulsar4X.Client.Rendering
                     };
                 }
                 return ref vertex;
+            }
+
+            // A corner of the skin where Piece would put it, worked out once a build.
+            ref SeenCorner Seen(int i)
+            {
+                ref var seen = ref _skinSeen[i];
+                if (_skinSeenOf[i] != _builds)
+                {
+                    _skinSeenOf[i] = _builds;
+                    var at = skinPlaces[i];
+                    double x = at.X, y = at.Y, z = at.Z - (x * x + y * y) / r2;
+                    double vx = from.X + e.X * x + n.X * y + u.X * z, vy = from.Y + e.Y * x + n.Y * y + u.Y * z, vz = from.Z + e.Z * x + n.Z * y + u.Z * z;
+                    double s = Scale(vz);
+                    seen = new SeenCorner { Z = vz, Scale = s, X = (float)(ox + vx * s * ppm), Y = (float)(oy - vy * s * ppm) };
+                }
+                return ref seen;
             }
 
             // A site frame point (metres) in the view, from what the eye looks at, bent down to the sphere.
