@@ -240,12 +240,9 @@ public static class ShipSceneBuilder
             RoundBalls(volumes, storedVolumes, liveParts, data);
         ShapeBays(volumes, storedVolumes, lozenges, doors);
         var insideSlots = layout.Slots.Where(s => liveSlots.Contains(s.SlotId) && s.Side == SlotSide.Inside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
-        // A bay's lozenge solids are fitted inside the hull already (Lozenges): the rest of the parts inside wrap it.
-        hull = Wrap(hull, volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid is { Section: null } && v.ZoneId != "strut").Select(v => v.Solid!), margin);
         var doorParts = doors.Select(d => layout.Find(d.SlotId)).Where(slot => slot != null).Select(slot => (slot!.RectM.MinX, slot.RectM.MaxX)).ToList();
-        hull = Slopes(hull, plan, layout.Ends.SideSlope, doorParts);
-        // Lateral moulding (armour-standoff-1219): the section comes in round the parts across the ship, as the plan's sides do along it.
-        hull = Mould(hull, layout, liveSlots, volumes, insideSlots, margin, layout.Ends, doorParts);
+        var cache = ShipSceneCache.For(layout);
+        hull = cache.ShapedHull(hull, plan, layout, liveSlots, volumes, insideSlots, margin, doorParts);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
         if (!posed)
@@ -253,7 +250,8 @@ public static class ShipSceneBuilder
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
         var geometry = Geometry3D(slice, volumes, armor, t, doors);
-        string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
+        string hash = cache.Hash(design.UniqueID, design.DesignVersion, slice, materialList, stored, modules, hull, geometry, storedVolumes,
+            () => Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes));
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), geometry)
         {
@@ -523,19 +521,47 @@ public static class ShipSceneBuilder
             return new MouldEdge(at, reach);
         }
 
-        /// <summary>The edge's reach at <paramref name="c"/>; minus infinity off its ends.</summary>
-        public double ReachAt(double c)
+        /// <summary>Minus infinity off the edge's ends. The reach at <paramref name="c"/> of the edge <paramref name="reach"/> sampled at <paramref name="at"/>, and where it
+        /// was read (<paramref name="lo"/>, <paramref name="t"/>), for <see cref="ReachFrom"/> of another edge on the same samples.</summary>
+        public static double ReachAt(double[] at, double[] reach, double c, out int lo, out double t)
         {
-            if (c < At[0] - 1e-9 || c > At[^1] + 1e-9)
+            t = 0;
+            if (c < at[0] - 1e-9 || c > at[^1] + 1e-9)
+            {
+                lo = int.MinValue;
                 return double.NegativeInfinity;
-            int hi = Array.BinarySearch(At, c);
+            }
+            int hi;
+            if (double.IsNaN(c) || double.IsNaN(at[0]))
+                hi = Array.BinarySearch(at, c);
+            else
+            {
+                // The samples are distinct and in order, so this finds what Array.BinarySearch does.
+                int from = 0, to = at.Length;
+                while (from < to)
+                {
+                    int mid = (from + to) >> 1;
+                    if (at[mid] < c)
+                        from = mid + 1;
+                    else
+                        to = mid;
+                }
+                hi = from < at.Length && at[from] == c ? from : ~from;
+            }
             if (hi >= 0)
-                return Reach[hi];
-            hi = Math.Clamp(~hi, 1, At.Length - 1);
-            int lo = hi - 1;
-            double t = At[hi] > At[lo] ? (c - At[lo]) / (At[hi] - At[lo]) : 0;
-            return Reach[lo] + (Reach[hi] - Reach[lo]) * t;
+            {
+                lo = ~hi;
+                return reach[hi];
+            }
+            hi = Math.Clamp(~hi, 1, at.Length - 1);
+            lo = hi - 1;
+            t = at[hi] > at[lo] ? (c - at[lo]) / (at[hi] - at[lo]) : 0;
+            return reach[lo] + (reach[hi] - reach[lo]) * t;
         }
+
+        /// <summary>Another edge's reach where <see cref="ReachAt"/> read the first.</summary>
+        public static double ReachFrom(double[] reach, int lo, double t)
+            => lo >= 0 ? reach[lo] + (reach[lo + 1] - reach[lo]) * t : lo == int.MinValue ? double.NegativeInfinity : reach[~lo];
     }
 
     /// <summary>
@@ -576,9 +602,12 @@ public static class ShipSceneBuilder
             return solids.Count > 0 && solids.All(z => z.Form == SolidForm.Sphere
                                                       || (z.Form is SolidForm.Cylinder or SolidForm.Bell && Math.Abs(z.AxisM.X) > 0.99));
         }, StringComparer.Ordinal);
+        var isRound = parts.Select(s => round[s.SlotId]).ToArray();
 
         var factors = new List<double[]>(st.Count);
         var moulded = new bool[st.Count];
+        var shapes = new List<MouldShape>(parts.Count + 1);
+        var bridges = new List<MouldShape>();
         for (int i = 0; i < st.Count; i++)
         {
             var station = st[i];
@@ -587,23 +616,27 @@ public static class ShipSceneBuilder
             factors.Add(ones);
             if (station.HalfWidthM < 1e-6 || station.HalfHeightM < 1e-6 || doorParts.Any(p => x >= p.MinX - 1e-6 && x <= p.MaxX + 1e-6))
                 continue;
-            var shapes = new List<MouldShape>();
-            foreach (var s in parts)
+            shapes.Clear();
+            for (int p = 0; p < parts.Count; p++)
             {
+                var s = parts[p];
                 double off = Math.Max(0, Math.Max(s.RectM.MinX - x, x - s.RectM.MaxX));
                 double fall = off > 1e-6 ? slope * off : 0;
                 double a = s.RectM.Width / 2 + marginM - fall, b = s.HeightM / 2 + marginM - fall;
                 if (a > 1e-6 && b > 1e-6)
-                    shapes.Add(new MouldShape(s.RectM.Centre.Y, s.ZM, a, b, round[s.SlotId]));
+                    shapes.Add(new MouldShape(s.RectM.Centre.Y, s.ZM, a, b, isRound[p]));
             }
             if (shapes.Count == 0)
                 continue;
             // The gaps the moulding bridges, across the ship and up and down, at the lower (narrower) part's extent.
             double bridge = ends.BridgeM(shapes.Max(sh => sh.MaxY) - shapes.Min(sh => sh.MinY));
-            var bridges = new List<MouldShape>();
-            foreach (var a in shapes)
-                foreach (var b in shapes)
+            bridges.Clear();
+            int bridged = bridge > 1e-9 ? shapes.Count : 0;
+            for (int ia = 0; ia < bridged; ia++)
+                for (int ib = 0; ib < bridged; ib++)
                 {
+                    var a = shapes[ia];
+                    var b = shapes[ib];
                     double across = b.MinY - a.MaxY, overZ = Math.Min(a.MaxZ, b.MaxZ) - Math.Max(a.MinZ, b.MinZ);
                     if (across > 1e-9 && across <= bridge && overZ > 0)
                         bridges.Add(new MouldShape((a.CentreY + b.CentreY) / 2, (Math.Min(a.MaxZ, b.MaxZ) + Math.Max(a.MinZ, b.MinZ)) / 2,
@@ -613,49 +646,60 @@ public static class ShipSceneBuilder
                         bridges.Add(new MouldShape((Math.Min(a.MaxY, b.MaxY) + Math.Max(a.MinY, b.MinY)) / 2, (a.CentreZ + b.CentreZ) / 2,
                             overY / 2, (b.CentreZ - a.CentreZ) / 2, false));
                 }
-            shapes.AddRange(bridges.Distinct());
+            if (bridges.Count > 0)
+                shapes.AddRange(bridges.Distinct());
             // A keel along the axis, as the plan's, so the skin is one piece round it.
             shapes.Add(new MouldShape(0, 0, Math.Max(HullContour.MinKeelHalfWidthM, marginM), Math.Max(HullContour.MinKeelHalfWidthM, marginM), false));
 
-            double[] Samples(Func<MouldShape, double> min, Func<MouldShape, double> max)
-            {
-                double lo = shapes.Min(min), hi = shapes.Max(max);
-                return Enumerable.Range(0, MouldSamples + 1).Select(j => lo + (hi - lo) * j / MouldSamples)
-                    .Concat(shapes.SelectMany(sh => new[] { min(sh), max(sh) })).Distinct().OrderBy(c => c).ToArray();
-            }
-            var ys = Samples(sh => sh.MinY, sh => sh.MaxY);
-            var zs = Samples(sh => sh.MinZ, sh => sh.MaxZ);
+            var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(shapes);
+            var ys = MouldSamplesOf(span, true);
+            var zs = MouldSamplesOf(span, false);
             // How far the parts reach up and down at each Y sample, and out to port and starboard at each Z sample.
             var upward = new double[ys.Length];
             var downward = new double[ys.Length];
-            for (int j = 0; j < ys.Length; j++)
+            var toPort = new double[zs.Length];
+            var toStarboard = new double[zs.Length];
+            Array.Fill(upward, double.NegativeInfinity);
+            Array.Fill(downward, double.NegativeInfinity);
+            Array.Fill(toPort, double.NegativeInfinity);
+            Array.Fill(toStarboard, double.NegativeInfinity);
+            foreach (var sh in span)
             {
-                upward[j] = downward[j] = double.NegativeInfinity;
-                foreach (var sh in shapes)
+                // Off a shape's side it reaches minus infinity, which changes nothing while its centre is finite.
+                bool finite = double.IsFinite(sh.CentreY) && double.IsFinite(sh.CentreZ) && double.IsFinite(sh.HalfY) && double.IsFinite(sh.HalfZ)
+                    && !double.IsNaN(ys[0]) && !double.IsNaN(zs[0]);
+                double slack = finite ? 1e-6 * (1 + Math.Abs(sh.CentreY) + Math.Abs(sh.CentreZ) + Math.Abs(sh.HalfY) + Math.Abs(sh.HalfZ)) : 0;
+                int j0 = finite ? FirstFrom(ys, sh.MinY - slack) : 0;
+                for (int j = j0; j < ys.Length; j++)
                 {
-                    double half = sh.HalfHeightAt(ys[j]);
+                    double y = ys[j];
+                    if (finite && y > sh.MaxY + slack)
+                        break;
+                    double half = sh.HalfHeightAt(y);
                     upward[j] = Math.Max(upward[j], sh.CentreZ + half);
                     downward[j] = Math.Max(downward[j], -sh.CentreZ + half);
                 }
-            }
-            var toPort = new double[zs.Length];
-            var toStarboard = new double[zs.Length];
-            for (int j = 0; j < zs.Length; j++)
-            {
-                toPort[j] = toStarboard[j] = double.NegativeInfinity;
-                foreach (var sh in shapes)
+                j0 = finite ? FirstFrom(zs, sh.MinZ - slack) : 0;
+                for (int j = j0; j < zs.Length; j++)
                 {
-                    double half = sh.HalfWidthAt(zs[j]);
+                    double z = zs[j];
+                    if (finite && z > sh.MaxZ + slack)
+                        break;
+                    double half = sh.HalfWidthAt(z);
                     toPort[j] = Math.Max(toPort[j], sh.CentreY + half);
                     toStarboard[j] = Math.Max(toStarboard[j], -sh.CentreY + half);
                 }
             }
-            var top = MouldEdge.Of(ys, upward, slope);
-            var bottom = MouldEdge.Of(ys, downward, slope);
-            var port = MouldEdge.Of(zs, toPort, slope);
-            var starboard = MouldEdge.Of(zs, toStarboard, slope);
-            bool Held(double y, double z) => z <= top.ReachAt(y) + 1e-9 && -z <= bottom.ReachAt(y) + 1e-9
-                                             && y <= port.ReachAt(z) + 1e-9 && -y <= starboard.ReachAt(z) + 1e-9;
+            MouldEdge.Of(ys, upward, slope);
+            MouldEdge.Of(ys, downward, slope);
+            MouldEdge.Of(zs, toPort, slope);
+            MouldEdge.Of(zs, toStarboard, slope);
+            bool Held(double y, double z)
+            {
+                if (!(z <= MouldEdge.ReachAt(ys, upward, y, out int lo, out double t) + 1e-9 && -z <= MouldEdge.ReachFrom(downward, lo, t) + 1e-9))
+                    return false;
+                return y <= MouldEdge.ReachAt(zs, toPort, z, out lo, out t) + 1e-9 && -y <= MouldEdge.ReachFrom(toStarboard, lo, t) + 1e-9;
+            }
 
             const int steps = 64;
             for (int k = 0; k < n; k++)
@@ -697,6 +741,11 @@ public static class ShipSceneBuilder
         (double Y, double Z) StationPoint(int i, int k) => (st[i].HalfWidthM * units[k].U * factors[i][k], st[i].HalfHeightM * units[k].V * factors[i][k]);
         var rings = Enumerable.Range(0, st.Count).Select(i => Enumerable.Range(0, n).Select(k => StationPoint(i, k)).ToArray()).ToArray();
         var ring = new (double Y, double Z)[n];
+        var stationX = st.Select(s => s.XM).ToArray();
+        bool ordered = true;
+        for (int i = 1; i < stationX.Length; i++)
+            if (!(stationX[i - 1] <= stationX[i]))
+                ordered = false;
         foreach (var p in volumes.Where(v => insideSlots.Contains(v.SlotId) && v.Solid != null && v.ZoneId is not ("warp-ring" or "warp-spoke" or "strut"))
                      .SelectMany(v => HullPokeThrough.Points(v.Solid!)))
         {
@@ -705,8 +754,21 @@ public static class ShipSceneBuilder
                 continue;
             double qy = p.Y * (r + marginM) / r, qz = p.Z * (r + marginM) / r;
             int b = 1;
-            while (b < st.Count - 1 && st[b].XM < p.X)
-                b++;
+            if (ordered)
+            {
+                int to = st.Count - 1;
+                while (b < to)
+                {
+                    int mid = (b + to) >> 1;
+                    if (stationX[mid] < p.X)
+                        b = mid + 1;
+                    else
+                        to = mid;
+                }
+            }
+            else
+                while (b < st.Count - 1 && st[b].XM < p.X)
+                    b++;
             double f = st[b].XM > st[b - 1].XM ? (p.X - st[b - 1].XM) / (st[b].XM - st[b - 1].XM) : 1;
             for (int pass = 0; pass < 10; pass++)
             {
@@ -737,25 +799,90 @@ public static class ShipSceneBuilder
             return Math.Sqrt(st[i].HalfWidthM * u * st[i].HalfWidthM * u + st[i].HalfHeightM * v * st[i].HalfHeightM * v);
         }
         var reach = Enumerable.Range(0, st.Count).Select(i => Enumerable.Range(0, n).Select(k => factors[i][k] * BaseReach(i, k)).ToArray()).ToArray();
+        var xs = st.Select(s => s.XM).ToArray();
         for (int i = 0; i < st.Count; i++)
         {
             if (!moulded[i])
                 continue;
+            var own = factors[i];
             for (int k = 0; k < n; k++)
             {
                 double plain = BaseReach(i, k);
                 if (plain < 1e-9)
                     continue;
-                for (int j = 0; j < st.Count; j++)
+                double factor = own[k], held = factor * plain;
+                for (int j = 0; j < xs.Length; j++)
                 {
-                    double need = reach[j][k] - slope * Math.Abs(st[i].XM - st[j].XM);
-                    if (need > factors[i][k] * plain)
-                        factors[i][k] = Math.Min(1, need / plain);
+                    double need = reach[j][k] - slope * Math.Abs(xs[i] - xs[j]);
+                    if (need > held)
+                    {
+                        factor = Math.Min(1, need / plain);
+                        held = factor * plain;
+                    }
                 }
+                own[k] = factor;
             }
         }
 
         return result;
+    }
+
+    /// <summary>The places across (or up) a moulded station at which its skin's reach is worked out: evenly spaced and at each shape's
+    /// edges, each once and in order.</summary>
+    static double[] MouldSamplesOf(ReadOnlySpan<MouldShape> shapes, bool across)
+    {
+        double lo = double.PositiveInfinity, hi = double.NegativeInfinity;
+        bool nanLo = false, nanHi = false;
+        foreach (var sh in shapes)
+        {
+            double min = across ? sh.MinY : sh.MinZ, max = across ? sh.MaxY : sh.MaxZ;
+            nanLo |= double.IsNaN(min);
+            nanHi |= double.IsNaN(max);
+            if (min < lo) lo = min;
+            if (max > hi) hi = max;
+        }
+        if (nanLo || nanHi)
+        {
+            // As LINQ's Min and Max take NaN.
+            var list = shapes.ToArray();
+            lo = list.Min(sh => across ? sh.MinY : sh.MinZ);
+            hi = list.Max(sh => across ? sh.MaxY : sh.MaxZ);
+        }
+        var all = new double[MouldSamples + 1 + 2 * shapes.Length];
+        for (int j = 0; j <= MouldSamples; j++)
+            all[j] = lo + (hi - lo) * j / MouldSamples;
+        for (int j = 0; j < shapes.Length; j++)
+        {
+            all[MouldSamples + 1 + 2 * j] = across ? shapes[j].MinY : shapes[j].MinZ;
+            all[MouldSamples + 2 + 2 * j] = across ? shapes[j].MaxY : shapes[j].MaxZ;
+        }
+        bool negativeZero = false;
+        foreach (double c in all)
+            if (c == 0 && double.IsNegative(c))
+                negativeZero = true;
+        if (negativeZero)
+            return all.Distinct().OrderBy(c => c).ToArray(); // keeps the first of -0 and 0
+        Array.Sort(all);
+        int count = 1;
+        for (int j = 1; j < all.Length; j++)
+            if (all[j] != all[count - 1] && !(double.IsNaN(all[j]) && double.IsNaN(all[count - 1])))
+                all[count++] = all[j];
+        return count == all.Length ? all : all[..count];
+    }
+
+    /// <summary>The index of the first of the ordered <paramref name="at"/> at or past <paramref name="c"/>.</summary>
+    static int FirstFrom(double[] at, double c)
+    {
+        int from = 0, to = at.Length;
+        while (from < to)
+        {
+            int mid = (from + to) >> 1;
+            if (at[mid] < c)
+                from = mid + 1;
+            else
+                to = mid;
+        }
+        return from;
     }
 
     /// <summary>
@@ -1263,7 +1390,8 @@ public static class ShipSceneBuilder
             {
                 // One block per material, so each burns (or not) as itself: laid one after the other along the zone by volume
                 // share, as a bipropellant's contents are, in the plan by length and in 3D cut where the solid's volume matches.
-                var parts = StructureParts(table, data, zoneMass, component);
+                IReadOnlyList<(MaterialProfile Material, double MassShare, double VolumeShare)> parts = ShipSceneCache.Structure(table, data, zoneMass, component)
+                    ?? (IReadOnlyList<(MaterialProfile, double, double)>)StructureParts(table, data, zoneMass, component);
                 double from = 0, cut = 0;
                 foreach (var (material, massShare, volumeShare) in parts)
                 {
@@ -2031,6 +2159,7 @@ public static class ShipSceneBuilder
     /// FNV-1a 64 over the ship's structure, as hex: everything an engine sees except health and the <paramref name="stored"/>
     /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
     /// A material's reflectivity edge is appended only when it has one.
+    /// <see cref="ShipSceneCache.Hash"/> compares every value read here: a value added here is added there too.
     /// </summary>
     static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored,
         List<SceneModule> modules, HullBody3D hull, Scene3D geometry, ISet<ModuleVolume3D> storedVolumes)

@@ -90,34 +90,58 @@ namespace Pulsar4X.Sensors
         /// </summary>
         public static Dictionary<EMWaveForm, double> BodySignal(Entity body, Vector3 sensorPosition, List<Entity> illuminators, out EMWaveForm? thermal)
         {
-            thermal = null;
             if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
             var bodyPosition = positionDB.AbsolutePosition;
             body.TryGetDataBlob<SystemBodyInfoDB>(out var info);
-            if (body.TryGetDataBlob<SensorProfileDB>(out var profile) && (profile.EmittedEMSpectra.Count > 0 || profile.ReflectedEMSpectra.Count > 0))
+            body.TryGetDataBlob<SensorProfileDB>(out var profile);
+            if (HasSpectra(profile))
+                return BodySignal(body, bodyPosition, info, profile, null, sensorPosition, illuminators, null, out thermal);
+            body.TryGetDataBlob<MassVolumeDB>(out var mv);
+            return BodySignal(body, bodyPosition, info, null, mv, sensorPosition, illuminators, null, out thermal);
+        }
+
+        static bool HasSpectra(SensorProfileDB? profile) => profile != null && (profile.EmittedEMSpectra.Count > 0 || profile.ReflectedEMSpectra.Count > 0);
+
+        /// <summary>An illuminator's place and profile, read once for a pass over the bodies.</summary>
+        readonly record struct Light(Entity Star, Vector3 Position, SensorProfileDB Profile);
+
+        static Light LightOf(Entity star)
+        {
+            if (!star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var starPosition = starPositionDB.AbsolutePosition;
+            if (!star.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            return new Light(star, starPosition, sensorProfileDB);
+        }
+
+        static Dictionary<EMWaveForm, double> BodySignal(Entity body, Vector3 bodyPosition, SystemBodyInfoDB? info, SensorProfileDB? profile, MassVolumeDB? mv,
+            Vector3 sensorPosition, List<Entity> illuminators, Light[]? lights, out EMWaveForm? thermal)
+        {
+            thermal = null;
+            if (HasSpectra(profile))
             {
-                if (info != null && profile.EmittedEMSpectra.Count > 0)
+                if (info != null && profile!.EmittedEMSpectra.Count > 0)
                     thermal = profile.EmittedEMSpectra[0].WaveForm;
                 return SensorTools.AttenuatedForDistance(profile, bodyPosition, sensorPosition);
             }
 
             var dict = new Dictionary<EMWaveForm, double>();
-            if (!body.TryGetDataBlob<MassVolumeDB>(out var mv) || info == null)
+            if (mv == null || info == null)
                 return dict;
             double r = mv.RadiusInM;
             double albedo = info.Albedo;
             double factor = SensorTools.AttenuationFactor((bodyPosition - sensorPosition).Length());
-            foreach (var star in illuminators)
+            for (int i = 0; i < illuminators.Count; i++)
             {
+                var star = illuminators[i];
                 if (star == body)
                     continue;
-                if (!star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
-                var starPosition = starPositionDB.AbsolutePosition;
+                var light = lights != null ? lights[i] : LightOf(star);
+                var starPosition = light.Position;
                 double phase = SensorTools.ReflectionPhase(starPosition, bodyPosition, sensorPosition);
-                if (!star.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
-                foreach (var emitted in sensorProfileDB.EmittedEMSpectra)
+                double starRange = (starPosition - bodyPosition).Length();
+                foreach (var emitted in light.Profile.EmittedEMSpectra)
                 {
-                    double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, (starPosition - bodyPosition).Length()) * Math.PI * r * r * albedo;
+                    double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, starRange) * Math.PI * r * r * albedo;
                     dict.TryGetValue(emitted.WaveForm, out double sum);
                     dict[emitted.WaveForm] = sum + reflected * phase * factor;
                 }
@@ -141,6 +165,11 @@ namespace Pulsar4X.Sensors
             double range = (bodyPosition - sensorPosition).Length();
             double elements = SensorResolution.ResolutionElements(receiver, Diameter_m(body), range);
             var signal = BodySignal(body, sensorPosition, illuminators, out var thermal);
+            return Reading(receiver, elements, signal, thermal);
+        }
+
+        static PlanetScanReading Reading(SensorReceiverAtb receiver, double elements, Dictionary<EMWaveForm, double> signal, EMWaveForm? thermal)
+        {
             var detection = SensorTools.DetectonQuality(receiver, signal);
             bool thermalSeen = false;
             if (thermal != null && signal.TryGetValue(thermal, out var thermalFlux))
@@ -252,30 +281,79 @@ namespace Pulsar4X.Sensors
             var manager = scanner.Manager;
             if (manager == null)
                 return;
+            var receivers = ability.InstanceAtributes;
+            int count = receivers.Count;
+            double[]? angles = null;
+            for (int i = 0; i < count; i++)
+            {
+                if (receivers[i].IsEnergyGen)
+                    continue;
+                angles ??= new double[count];
+                angles[i] = SensorResolution.AngularResolution_rad(receivers[i]);
+            }
+            if (angles == null)
+                return;
             int factionId = scanner.FactionOwnerID;
             List<Entity>? illuminators = null;
+            Light[]? lights = null;
             foreach (var body in manager.GetAllEntitiesWithDataBlob<GeoSurveyableDB>())
             {
-                if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || !body.TryGetDataBlob<PositionDB>(out var bodyPosition))
+                if (!body.TryGetDataBlob<MassVolumeDB>(out var mv))
                     continue;
-                double diameter = Diameter_m(body);
-                if (diameter <= 0)
+                double diameter = 2 * mv.RadiusInM;
+                if (diameter <= 0 || !body.TryGetDataBlob<PositionDB>(out var bodyPositionDB))
                     continue;
-                if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
-                double range = (bodyPosition.AbsolutePosition - position).Length();
-                for (int i = 0; i < ability.InstanceAtributes.Count; i++)
+                var bodyPosition = bodyPositionDB.AbsolutePosition;
+                double range = (bodyPosition - position).Length();
+                SystemBodyInfoDB? info = null;
+                GeoSurveyableDB? geo = null;
+                Dictionary<EMWaveForm, double>? signal = null;
+                EMWaveForm? thermal = null;
+                bool announced = false;
+                for (int i = 0; i < count; i++)
                 {
-                    var receiver = ability.InstanceAtributes[i];
+                    var receiver = receivers[i];
                     if (receiver.IsEnergyGen)
                         continue;
-                    double elements = SensorResolution.ResolutionElements(receiver, diameter, range);
+                    // SensorResolution.ResolutionElements, with the receiver's angle worked out once.
+                    double elements = diameter > 0 ? diameter / (Math.Max(1, range) * angles[i]) : 0;
                     // Under one element across the disc the body is a point: nothing for the ladder or the gate.
                     if (elements < 1)
                         continue;
-                    illuminators ??= SensorProfileTools.Illuminators(manager);
-                    var reading = Read(receiver, body, position, illuminators);
-                    if (Record(geo, factionId, info, reading, at))
+                    if (info == null)
+                    {
+                        if (!body.TryGetDataBlob<SystemBodyInfoDB>(out info))
+                            break;
+                        if (!body.TryGetDataBlob<GeoSurveyableDB>(out geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+                    }
+                    if (announced)
+                    {
+                        var again = Read(receiver, body, position, illuminators!);
+                        if (Record(geo!, factionId, info, again, at))
+                            Announce(manager, factionId, body, again, at);
+                        continue;
+                    }
+                    if (illuminators == null)
+                    {
+                        illuminators = SensorProfileTools.Illuminators(manager);
+                        lights = new Light[illuminators.Count];
+                        for (int l = 0; l < lights.Length; l++)
+                            lights[l] = LightOf(illuminators[l]);
+                    }
+                    if (signal == null)
+                    {
+                        body.TryGetDataBlob<SensorProfileDB>(out var profile);
+                        signal = BodySignal(body, bodyPosition, info, profile, mv, position, illuminators, lights, out thermal);
+                    }
+                    var reading = Reading(receiver, elements, signal, thermal);
+                    if (Record(geo!, factionId, info, reading, at))
+                    {
                         Announce(manager, factionId, body, reading, at);
+                        // Whatever heard of it may have changed the body or the stars.
+                        announced = true;
+                        for (int l = 0; l < lights!.Length; l++)
+                            lights[l] = LightOf(illuminators[l]);
+                    }
                 }
             }
         }
