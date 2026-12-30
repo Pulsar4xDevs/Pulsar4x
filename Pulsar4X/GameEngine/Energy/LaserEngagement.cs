@@ -48,7 +48,7 @@ namespace Pulsar4X.Energy
             if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB) || !ship.TryGetDataBlob<ComponentInstancesDB>(out var parts))
                 return;
             ship.TryGetDataBlob<Industry.IndustryAbilityDB>(out var industry);
-            double sum = 0;
+            double sum = 0, sensors = 0;
             foreach (var part in parts.AllComponents.Values)
             {
                 if (removing != null && ReferenceEquals(part, removing))
@@ -60,8 +60,11 @@ namespace Pulsar4X.Energy
                 sum += industry != null && industry.ProductionLines.ContainsKey(part.UniqueID)
                     ? ColonyPowerProcessor.ProductionDraw_kW(industry, part, draw.Draw_kW, 1)
                     : draw.Draw_kW;
+                if (ShipPowerLog.IsSensorLoad(part.Design))
+                    sensors += draw.Draw_kW;
             }
             genDB.AuxDemand = sum < 1e-12 ? 0 : sum;
+            genDB.SensorDemand = sensors;
         }
 
         /// <summary>

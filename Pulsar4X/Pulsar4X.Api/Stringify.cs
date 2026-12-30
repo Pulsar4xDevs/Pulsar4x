@@ -184,9 +184,9 @@ namespace Pulsar4X.Api
         public static string Energy(double amountInKj, string format = "0.###")
         {
             string stringPower = "0 Kj";
-            if (amountInKj > 100000000)
+            if (amountInKj >= 1000000)
             {
-                amountInKj = amountInKj * 0.00000001;
+                amountInKj = amountInKj * 0.000001;
                 stringPower = amountInKj.ToString(format) + " GJ";
             }
             else if (amountInKj > 100000)

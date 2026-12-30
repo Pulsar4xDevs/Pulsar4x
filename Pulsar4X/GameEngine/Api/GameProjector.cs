@@ -696,6 +696,10 @@ namespace Pulsar4X.Engine.Api
                 HasDispatched = true,
                 LastDispatch = null,
                 Sources = ShipPowerSources(ship, energy),
+                History = Pulsar4X.Energy.ShipPowerLog.UpTo(ship, energy, ship.StarSysDateTime)
+                    .Select(s => new ShipPowerSampleView(s.From, s.To, s.Flow.Solar, s.Flow.Isotopes, s.Flow.Reactor, s.Flow.Cells, s.Flow.Batteries,
+                        s.Flow.LifeSupport, s.Flow.Engines, s.Flow.Sensors, s.Flow.OtherLoads))
+                    .ToList(),
                 LoadGroups = ShipPowerLoadGroups(ship, mustRun, lifeSupport, lifeSupportShare, generation, aux, auxServed, charging, loadsBelowCharge),
                 PriorityOrder = order.Select(e => (ShipPowerPriorityEntry)(int)e).ToList(),
                 // Crew plan phase 4: life support is booked into the plant's must-run demand.
@@ -746,6 +750,7 @@ namespace Pulsar4X.Engine.Api
         private static IReadOnlyList<ShipPowerSourceRow> ShipPowerSources(Entity ship, Pulsar4X.Energy.EnergyGenAbilityDB energy)
         {
             var rows = new List<ShipPowerSourceRow>();
+            var flow = Pulsar4X.Energy.ShipPowerLog.CanRun(energy) ? Pulsar4X.Energy.ShipPowerLog.Flow(ship, energy, 0) : null;
             var generators = DesignsWith<Pulsar4X.Energy.EnergyGenerationAtb>(ship);
             var cells = generators.Where(g => g.atb.TankFed > 0).ToList();
             var isotopes = generators.Where(g => g.atb.TankFed <= 0 && g.atb.HalfLife_s > 0).ToList();
@@ -761,6 +766,7 @@ namespace Pulsar4X.Engine.Api
                     solar.Count > 0 ? solar.Sum(s => s.count) : energy.SolarPanels.Count, solarKw, solarKw)
                 {
                     Note = solarKw > 0 ? null : "No sunlight",
+                    Making_kW = flow?.Solar ?? 0,
                 });
             }
 
@@ -773,6 +779,7 @@ namespace Pulsar4X.Engine.Api
                     energy.DecayOutputMax, sources.Sum(d => Math.Max(0, d.Output_kW)))
                 {
                     HalfLife_years = halfLife > 0 ? halfLife / SecondsPerYear : null,
+                    Making_kW = flow?.Isotopes ?? 0,
                 });
             }
 
@@ -788,6 +795,7 @@ namespace Pulsar4X.Engine.Api
                     FuelRemaining_kg = tracksFuel ? Math.Max(0, energy.LocalFuel) : null,
                     FuelBurnAtFull_kgPerS = tracksFuel ? energy.TotalFuelUseAtMax.maxUse : null,
                     Note = energy.ReactorOutOfFuel ? "Out of fuel" : null,
+                    Making_kW = flow?.Reactor ?? 0,
                 });
             }
 
@@ -803,6 +811,7 @@ namespace Pulsar4X.Engine.Api
                     FuelRemaining_kg = left,
                     FuelBurnAtFull_kgPerS = energy.CellFuelUseAtMax.maxUse > 0 ? energy.CellFuelUseAtMax.maxUse : null,
                     Note = left > 0 ? null : "No propellant in the hold",
+                    Making_kW = flow?.Cells ?? 0,
                 });
             }
             return rows;
@@ -816,10 +825,7 @@ namespace Pulsar4X.Engine.Api
         /// so both groups get the same share. Miners draw per dig (ShipPower.DrawEnergy) and keep no kW
         /// load, so their state comes from the running mining order's report.
         /// </summary>
-        private static bool IsSensorLoad(ComponentDesign design)
-            => design.HasAttribute<SensorReceiverAtb>()
-               || design.HasAttribute<GeoSurveyAtb>()
-               || design.HasAttribute<GravSurveyAtb>();
+        private static bool IsSensorLoad(ComponentDesign design) => Pulsar4X.Energy.ShipPowerLog.IsSensorLoad(design);
 
         private static IReadOnlyList<ShipPowerLoadGroup> ShipPowerLoadGroups(Entity ship, double demand, double lifeSupport, double lifeSupportShare,
             double generation, double aux, double auxServed, double charging, bool loadsBelowCharge)
@@ -1734,7 +1740,7 @@ namespace Pulsar4X.Engine.Api
             {
                 History = (power.History ?? new List<Pulsar4X.Energy.ColonyPowerSample>())
                     .Select(h => new ColonyPowerSampleView(h.Date, h.Demand_kW, h.Generation_kW, h.Delivered_kW, h.Stored_kJ,
-                        h.Charge_kW, h.Discharge_kW))
+                        h.Charge_kW, h.Discharge_kW, h.Made_kW, h.Used_kW))
                     .ToList(),
                 Battery_kW = power.StoreMax_kJ > 0 ? power.Battery_kW : 0,
                 StoredFraction = power.StoreMax_kJ > 0 ? Math.Clamp(power.Stored_kJ / power.StoreMax_kJ, 0, 1) : 0,
