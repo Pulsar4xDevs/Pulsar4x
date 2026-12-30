@@ -64,6 +64,8 @@ public class ReinforcementTests
             Members = g.GroupDesignId != "rifle-section" ? g.Members : g.Members.SelectMany(m => new[] { m with { Count = m.Count - 2 }, m with { Condition = GroundCondition.MobilityOut, Count = 1 }, m with { Condition = GroundCondition.Out, Count = 1 } }).Where(m => m.Count > 0).ToList(),
             Ammo = g.Ammo.ToDictionary(a => a.Key, a => a.Value / 2), Morale = 61, HungryDays = 1.5,
         }).ToList();
+        Db(first).Groups = Db(first).Groups.Select((g, i) => g with { Formation = i == 0 ? null : "2.1" }).ToList();
+        Db(second).Groups = Db(second).Groups.Select((g, i) => g with { Formation = i == 0 ? null : i == 1 ? "1" : "1.3" }).ToList();
         var had = Db(first).Groups.Concat(Db(second).Groups).Select(What).ToList();
         int id = second.Id;
 
@@ -71,6 +73,7 @@ public class ReinforcementTests
         Assert.That((second.IsValid, first.Need<NameDB>().DefaultName, Db(first).Posture, Db(first).ReinforcesId), Is.EqualTo((false, "First", ArmyPosture.Attack, -1)));
         Assert.That(Db(first).Groups.Select(What), Is.EqualTo(had));
         Assert.That(Db(first).Groups.Select(g => g.Id), Is.EqualTo(Enumerable.Range(1, 6)), "no number twice");
+        Assert.That(Db(first).Groups.Select(g => g.Formation), Is.EqualTo(new[] { null, "2.1", "2.1", null, "3", "3.3" }), "and their formations stay apart");
         world.Run(TimeSpan.FromDays(1));
         Assert.That(first.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Any(a => a.Id == id), Is.False);
     }

@@ -162,7 +162,8 @@ rules are in `GroundFormations`). Both show the same builder, with the same grou
   That is on a plain. The unit designer and the group builder also say how it fares across country, with a tooltip for each kind of
   [ground](ground-combat-clash.md#going-over-the-ground).
 - A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
-  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
+  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60. Each group remembers which formation it came in
+  (`GroupState.Formation`), which says [how far back support vehicles stay](ground-combat-clash.md#supplies-in-a-clash). When armies join, their formations stay apart.
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
   a sentence that says which way it goes round.
 - Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,

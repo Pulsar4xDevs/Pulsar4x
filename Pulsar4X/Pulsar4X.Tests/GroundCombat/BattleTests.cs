@@ -202,6 +202,37 @@ public class BattleTests
         Assert.That(battle.Winner, Is.EqualTo(0));
     }
 
+    /// <summary>Two tanks and their tanker, as one group. The tanker is behind them in every clash, and in the group again after it.</summary>
+    [Test]
+    public void TheTankerOfAMixedGroup_StaysBehindIt_AndIsInItAgainAfterTheClash()
+    {
+        var field = new ClashTestField();
+        field.Data.GroundGroups["mixed"] = new() { UniqueID = "mixed", Name = "mixed", Members = { ["tank"] = 2, ["fuel-truck"] = 1 } };
+        int clashes = 0;
+        for (int seed = 1; seed <= 5; seed++)
+        {
+            var battle = field.Battle(seed);
+            var groups = battle.Armies[0].Groups;
+            int at = groups.FindIndex(g => g.GroupDesignId == "tank-squad"), mixed = groups[at].Id;
+            groups[at] = GroupState.Fresh(mixed, field.Data.GroundGroups["mixed"], 1, groups[at].PositionM, groups[at].FacingDeg, groups[at].DugIn, field.Runner);
+            field.Fight(battle, most: 2);
+            var after = battle.Armies[0].Groups.Single(g => g.Id == mixed);
+            Assert.That((battle.Armies[0].Groups.Count, after.TrucksOf, after.Members.Sum(m => m.Count)), Is.EqualTo((ClashTestField.GroupsPerForce, (int?)null, 3)));
+            foreach (var report in battle.Reports)
+            {
+                if (report.Sides[0].Start.SingleOrDefault(g => g.TrucksOf == mixed) is not { } tanker)
+                    continue;
+                clashes++;
+                Assert.That(tanker.Members.Select(m => m.DesignId).Distinct(), Is.EqualTo(new[] { "fuel-truck" }));
+                if (report.Sides[0].ObjectiveBeat != null)
+                    continue;
+                foreach (var truck in ClashPlayback.Frames(report, field.Rules.Beats).Select(f => f.Single(g => g.State.Id == tanker.Id)).Where(t => t.OnMap && t.State.Mood == GroupMood.Steady))
+                    Assert.That((truck.State.PositionM - battle.ObjectiveM).Length, Is.GreaterThan(field.Rules.ContactM), "not on to the objective with the tanks");
+            }
+        }
+        Assert.That(clashes, Is.GreaterThanOrEqualTo(5));
+    }
+
     [Test]
     public void TwoClashesWithoutAShot_EndTheBattle()
     {

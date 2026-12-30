@@ -153,7 +153,8 @@ public sealed class GroundBattle
     static GroundBattleRulesBlueprint RulesOf(ClashRunner runner)
         => runner.Rules.Battle ?? throw new InvalidOperationException($"the ground combat rules have no {nameof(GroundCombatRulesBlueprint.Battle)}, so there are no battles");
 
-    static bool Armed(GroupState g, ClashRunner runner) => g.Members.Any(m => runner.PieceOf(m.DesignId).Weapons.Count > 0);
+    /// <summary>It fights: somebody in it has a gun, and not only a support vehicle to defend itself.</summary>
+    static bool Armed(GroupState g, ClashRunner runner) => g.Members.Any(m => runner.PieceOf(m.DesignId) is { Weapons.Count: > 0, Supports: false });
     static double LossShare(GroupState g) => (double)g.CountWithAny(GroundCondition.Out) / g.Members.Sum(m => m.Count);
     /// <summary>The people of a side who are prisoners now that the battle is over, the crews of vehicles with them.</summary>
     public int Prisoners(int side, ClashRunner runner)
@@ -350,13 +351,14 @@ public sealed class GroundBattle
         double room = (Terrain.Edge(ObjectiveM, towardsHome) - ObjectiveM).Length - Terrain.CellM - ahead;
 
         int Row(GroupState g) => !Armed(g, runner) ? 2 : ClashState.IsArtillery(Living(g).Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? 3 : g.Members.Any(m => runner.PieceOf(m.DesignId).Driven) ? 1 : 0;
+        var levels = SupportTrucks.Levels(army.Groups, runner);
         const int most = 9;
         var taken = new HashSet<int>();
         foreach (var row in army.Groups.Where(g => which.Contains(g.Id)).GroupBy(Row))
             foreach (var (g, i) in row.Select((g, i) => (g, i)).ToList())
             {
                 int inRank = Math.Min(most, row.Count() - i / most * most);
-                double behind = row.Key switch { 0 => 0, 1 => 100, 2 => 600, _ => runner.Clash.IndirectFire.BehindLineM } + i / most * 200;
+                double behind = row.Key switch { 0 => 0, 1 => 100, 2 => SupportTrucks.BehindM(levels[g.Id].Level, runner.Clash.Supply), _ => runner.Clash.IndirectFire.BehindLineM } + i / most * 200;
                 var along = aside * ((i % most - (inRank - 1) / 2.0) * rules.GroupSpacingM * (row.Key == 1 ? 1.8 : 1));
                 var at = (atShore ? Shore(ObjectiveM + along) : line + along) + home * Math.Min(behind, Math.Max(0, room));
                 var place = landing && NeedsCraft(g, runner) ? Terrain.OnMap(at) : PlaceFor(g, atShore && row.Key < 2 ? Overlooking(g, at, home, taken, runner) : at, home, army, runner);
@@ -532,6 +534,20 @@ public sealed class GroundBattle
                         enters[fit[i].Id] = beat;
                     }
                 }
+                // Support vehicles do not go into the fight with their group, but behind it.
+                for (int i = 0, count = fit.Count; i < count; i++)
+                {
+                    if (SupportTrucks.Split(fit[i], runner) is not { } parts)
+                        continue;
+                    fit[i] = parts.Fighters;
+                    if (aboard.FindIndex(r => r.GroupId == parts.Fighters.Id) is >= 0 and var ride)
+                        aboard.Add((parts.Trucks.Id, aboard[ride].CraftId));
+                    else
+                        parts.Trucks = parts.Trucks with { PositionM = PlaceBehind(parts.Trucks, home, army, runner) };
+                    if (enters.TryGetValue(parts.Fighters.Id, out int beat))
+                        enters[parts.Trucks.Id] = beat;
+                    fit.Add(parts.Trucks);
+                }
                 groups.AddRange(fit);
                 forces.Add(new ClashForce(home, army.Plan ?? ClashPlan.Frontal, fit.Select(g => g.Id).ToHashSet()) { CutOff = !army.RouteOpen && army.RouteKm > 0 });
             }
@@ -570,10 +586,16 @@ public sealed class GroundBattle
         var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa, Air = Air, EntryGapM = RulesOf(runner).LeastDeploymentGapM, HasObjective = HasObjective });
         Air = new();
         Reports.Add(report);
-        foreach (var end in report.Sides.SelectMany(s => s.End))
+        foreach (var end in report.Sides.SelectMany(s => s.End).OrderBy(g => g.TrucksOf != null))
         {
             var army = Armies.First(a => a.Number == end.Id / 1000);
-            army.Groups[army.Groups.FindIndex(g => g.Id == end.Id)] = end;
+            int at = army.Groups.FindIndex(g => g.Id == (end.TrucksOf ?? end.Id));
+            if (end.TrucksOf == null)
+                army.Groups[at] = end;
+            else if (SupportTrucks.Parted(army.Groups[at], end))
+                army.Groups.Add(end with { TrucksOf = null });
+            else
+                army.Groups[at] = SupportTrucks.Rejoin(army.Groups[at], end);
         }
         GoneAshore(report, closes, runner);
         MarkTheGround(report, runner);
@@ -613,6 +635,14 @@ public sealed class GroundBattle
         return report;
     }
 
+    /// <summary>Where the support vehicles of a group begin a clash: as far behind it as they stay, or beside it when there are enemies there.</summary>
+    Vec2d PlaceBehind(GroupState trucks, Vec2d home, BattleArmy army, ClashRunner runner)
+    {
+        var way = home - trucks.PositionM;
+        var at = PlaceFor(trucks, trucks.PositionM + way * Math.Min(1, SupportTrucks.BehindM(0, runner.Clash.Supply) / Math.Max(1, way.Length)), way * (1 / Math.Max(1, way.Length)), army, runner);
+        return EnemiesOf(army.Side).Any(e => (e - at).Length < RulesOf(runner).LeastDeploymentGapM) ? trucks.PositionM : at;
+    }
+
     /// <summary>
     /// Whether a battle without an objective is over though both sides are there: nobody has found the enemy, or it has gone on for long enough. The field is held by the side that looked for the
     /// other; when both did or neither, by the stronger one, and among equals by the one that was there first.
@@ -650,9 +680,9 @@ public sealed class GroundBattle
                 freed += GroundArmyUpkeep.SoldiersIn(back, runner.Data);
                 if (army.Gone)
                     // The wounded whom it had carried off before went home with it.
-                    there.Groups.AddRange(back.Select(g => g with { Members = g.Members.Where(m => (m.Condition & GroundCondition.CarriedOff) == 0).ToList() }));
+                    there.Groups.AddRange(SupportTrucks.Reunited(back).Select(g => g with { Members = g.Members.Where(m => (m.Condition & GroundCondition.CarriedOff) == 0).ToList() }));
                 else
-                    army.Groups = army.Groups.Where(g => !g.Surrendered).Concat(back).ToList();
+                    army.Groups = SupportTrucks.Reunited(army.Groups.Where(g => !g.Surrendered).Concat(back));
             }
             if (freed > 0)
                 what += $" {freed} of {SideNames[side]} who had surrendered are free again.";

@@ -310,14 +310,15 @@ public class BattleTypeTests
     public void OnlyWhoHasLostHeart_AndHasNeitherHelpNorAWayOut_Surrenders()
     {
         var field = new ClashTestField().InWholeBeats();
-        string? Why(double morale, string enemy = "tank-squad", double hungryDays = 0, bool cutOff = false, double enemyAtM = -60, bool help = false, bool redRuns = false)
+        SupplyTests.AddTruck(field, "armed-tanker", 10, "tanker-tank", "coaxial-machine-gun", "machine-gun-belts");
+        string? Why(double morale, string enemy = "tank-squad", double hungryDays = 0, bool cutOff = false, double enemyAtM = -60, string? help = null, bool redRuns = false)
         {
             var terrain = field.Terrain(1);
             var at = terrain.CrestM;
             var weak = Runners(field, morale, hungryDays)[0] with { Id = 101, PositionM = at, FacingDeg = 180, Suppression = 100 };
             var weaks = new List<GroupState> { weak };
-            if (help)
-                weaks.Add(GroupState.Fresh(102, field.Data.GroundGroups["tank-squad"], 1, at + new Vec2d(0, 40), 180, 0, field.Runner) with { Ammo = new Dictionary<string, int> { [ClashRunner.Fuel] = 0 } });
+            if (help != null)
+                weaks.Add(GroupState.Fresh(102, field.Data.GroundGroups[help], 1, at + new Vec2d(0, 40), 180, 0, field.Runner) with { Ammo = new Dictionary<string, int> { [ClashRunner.Fuel] = 0 } });
             var strong = new[] { GroupState.Fresh(1, field.Data.GroundGroups[enemy], 1, at + new Vec2d(enemyAtM, 0), 0, 0, field.Runner) };
             var one = new ClashSide("Strong", ClashPlan.Hold, new Vec2d(0, at.Y), strong);
             var home = new Vec2d(terrain.LengthM, at.Y);
@@ -329,7 +330,9 @@ public class BattleTypeTests
         Assert.That(Why(20), Is.EqualTo(Heart));
         Assert.That(Why(20, redRuns: true), Is.EqualTo(Heart), "either side");
         Assert.That(Why(20, enemy: "rifle-section"), Is.EqualTo(Heart), "to people on foot as well");
-        Assert.That(Why(20, enemy: "rifle-section", help: true), Is.Null, "steady tanks are with it");
+        Assert.That(Why(20, enemy: "rifle-section", help: "tank-squad"), Is.Null, "steady tanks are with it");
+        Assert.That(Why(20, enemy: "rifle-section", help: "armed-tanker"), Is.EqualTo(Heart), "a support vehicle is no help, also with a gun");
+        Assert.That(Why(20, enemy: "armed-tanker"), Is.Null, "and takes nobody prisoner");
         Assert.That(Why(20, enemy: "supply-column"), Is.Null, "nobody surrenders to a truck");
         Assert.That(Why(20, enemyAtM: -400), Is.Null, "too far");
         Assert.That(Why(55, hungryDays: 3), Is.EqualTo(Starving));
@@ -392,6 +395,67 @@ public class BattleTypeTests
         Assert.That(red.Groups, Has.Count.EqualTo(7), "with those whose own army has gone");
         Assert.That(battle.TakeHome(red, field.Runner).Sum(g => g.Members.Sum(m => m.Count)), Is.EqualTo(69), "the wounded man went home before");
         Assert.That(battle.TakeHome(scouts, field.Runner).Sum(g => g.Members.Where(m => (m.Condition & GroundCondition.CarriedOff) == 0).Sum(m => m.Count)), Is.InRange(10, 11));
+    }
+
+    static void AddMixed(ClashTestField field) => field.Data.GroundGroups["mixed"] = new() { UniqueID = "mixed", Name = "mixed", Members = { ["rifle-soldier"] = 8, ["fuel-truck"] = 1 } };
+
+    /// <summary>Twelve groups with a tanker each run from tanks. Whether the men, their truck or both are caught, each is where it should be afterwards.</summary>
+    [Test]
+    public void AGroupAndItsTrucks_SurrenderEachOnTheirOwn_AndOnlyThoseWhoDidAreTaken()
+    {
+        var field = new ClashTestField();
+        AddMixed(field);
+        var seen = new HashSet<(bool Men, bool Trucks)>();
+        foreach (double morale in new[] { 100.0, 45 })
+            for (int seed = 1; seed <= 4; seed++)
+            {
+                var runners = Groups(field, "mixed", 12, morale).Select(g => g with { Mood = morale < 60 ? GroupMood.Shaken : GroupMood.Steady }).ToList();
+                var battle = Battle(field, GroundBattleType.Pursuit, ArmyPosture.Attack, ArmyPosture.Withdraw, Groups(field, "tank-squad", 6), runners, seed);
+                var report = Clash(field, battle);
+                var after = battle.Armies[1].Groups;
+                Assert.That(after.Select(g => g.TrucksOf), Is.All.Null);
+                Assert.That(after.Sum(g => g.Members.Sum(m => m.Count)), Is.EqualTo(12 * 9), "nobody is lost or doubled");
+                Assert.That(battle.Prisoners(1, field.Runner), Is.EqualTo(GroundArmyUpkeep.SoldiersIn(report.Sides[1].End.Where(g => g.Surrendered), field.Data)));
+                static bool Lives(GroupState g) => g.Members.Any(m => (m.Condition & GroundCondition.Out) == 0);
+                foreach (var trucks in report.Sides[1].End.Where(g => g.TrucksOf != null))
+                {
+                    var men = report.Sides[1].End.Single(g => g.Id == trucks.TrucksOf);
+                    if (!Lives(men) || !Lives(trucks))
+                        continue;
+                    seen.Add((men.Surrendered, trucks.Surrendered));
+                    Assert.That(after.Single(g => g.Id == men.Id).Surrendered, Is.EqualTo(men.Surrendered));
+                    Assert.That(after.SingleOrDefault(g => g.Id == trucks.Id)?.Surrendered, Is.EqualTo(men.Surrendered == trucks.Surrendered ? null : trucks.Surrendered));
+                }
+            }
+        TestContext.Out.WriteLine(string.Join(", ", seen));
+        Assert.That(seen.Any(s => s.Men != s.Trucks), Is.True, "one without the other happens");
+    }
+
+    /// <summary>Red's men, or their truck, were taken on an earlier day. The rest fights on, and they are one group again when Red has won.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AGroupAndItsTrucks_WhereOneSurrendered_GoOnApart_AndAreOneAgainWhenFreed(bool men)
+    {
+        var field = new ClashTestField();
+        AddMixed(field);
+        var battle = Battle(field, GroundBattleType.SearchAndDestroy, ArmyPosture.Attack, ArmyPosture.Defend, Groups(field, "tank-squad", 6).Concat(Groups(field, "mixed", 1).Select(g => g with { Id = 7 })).ToList(), Groups(field, "rifle-section", 2));
+        var red = battle.Armies[0];
+        var (fighters, trucks) = SupportTrucks.Split(red.Groups[6], field.Runner)!.Value;
+        static GroupState Gave(GroupState g) => g with { Surrendered = true, Withdrawn = true };
+        Assert.That(SupportTrucks.Parted(men ? Gave(fighters) : fighters, men ? trucks : Gave(trucks)), Is.True);
+        Assert.That(SupportTrucks.Parted(Gave(fighters), Gave(trucks)), Is.False);
+        Assert.That(SupportTrucks.Rejoin(Gave(fighters), Gave(trucks)).Surrendered, Is.True);
+        red.Groups[6] = men ? Gave(fighters) : fighters;
+        red.Groups.Add((men ? trucks : Gave(trucks)) with { TrucksOf = null });
+        // It keeps through a save.
+        battle = JsonConvert.DeserializeObject<GroundBattle>(JsonConvert.SerializeObject(battle))!;
+        field.Fight(battle);
+        Assert.That((battle.Over, battle.Winner), Is.EqualTo((true, (int?)0)));
+        int free = men ? trucks.Id : fighters.Id, taken = men ? fighters.Id : trucks.Id;
+        Assert.That(battle.Reports[0].Sides[0].Start.Select(g => g.Id), Does.Contain(free).And.Not.Contain(taken));
+        Assert.That(battle.Notes[^1].Text, Does.Contain("of Red who had surrendered are free again."));
+        var whole = battle.Armies[0].Groups.Single(g => g.GroupDesignId == "mixed");
+        Assert.That((whole.Id, whole.Surrendered, whole.Members.Sum(m => m.Count)), Is.EqualTo((fighters.Id, false, 9)));
     }
 
     // ----- older data and saves -----

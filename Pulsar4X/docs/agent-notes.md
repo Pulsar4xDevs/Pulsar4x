@@ -32,6 +32,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 Known limits: a side is the faction of its first army, also when allies fight in it. Truck crews of a boarded ship's troops are still not counted. Even battles are shorter, 2.92 clashes instead of 3.54. `BattleTests.D1_..._AndD2_...` still fails, as below: Red cut off wins 44.0 % of 49.5; with surrender switched off 39.5 % of 47.0. `ClashTests.C1_..._AndC2_...` still fails in C2: 19.5 points where 14.7 is the most, and 15.9 where 14.9 is with surrender switched off. Its floor for flanking is 25 % instead of 30 %, as 1000 seeds give 29.9 (30.3 without surrender).
 
+### Support vehicles stay back by their level in the formations, and refill each other (built, not played)
+
+2026-12-30, branch `feat/trucks-back`. A fuel truck in a group of LAVs drove into the fight with them. How it works now: [supplies in a clash](design/ground-combat-clash.md#supplies-in-a-clash). Checked by `SupplyTests`, `BattleTests`, `ReinforcementTests` and `ArmyTests`. The numbers are in `groundCombat.json`, `Clash.Supply`; older saves get the same from the code. Defaults chosen:
+
+1. Support vehicles of a fighting group stay 300 m behind it. Those of the lowest formation that has some stay 600 m behind its line, as all did before, and each level up 400 m more. Levels without the same load do not count.
+2. A formation of only support groups serves the one that holds it.
+3. They go for a refill below 40 %, to the next level up with the same load and enough of it, and fill up completely.
+4. Armoured is 8 mm in front, at the sides and behind. Such vehicles stay 800 m from known enemies, not their whole range and 200 m. Fired on, they go back like the others.
+5. One with a gun is a support vehicle when its load outweighs guns and ammunition and is 15 % of its weight or more. Vehicles with seats, artillery and vessels are as they were.
+
+Known limits: armies from older saves have no formations on record, so they have two levels, a group's own vehicles and all other columns, until they are raised anew. In a clash nobody at the front goes back for fuel alone. At night an army shares its supplies as a whole, without levels. A column of fuel and supply trucks moves as one. `NpcGroundCombatAi.OrdersInTheOpen` still counts an armed support vehicle as a fighter.
+
+With surrender (merged 2026-12-30): a group and its support column surrender each on their own. When only one of them has, they stay two groups until the battle is over, and are one again if freed. Armed support vehicles take no prisoners and are no help against surrender. See [surrender](design/ground-combat-clash.md#surrender); checked by `BattleTypeTests.AGroupAndItsTrucks_...`.
+
 ### Computer factions keep a home guard, and trained soldiers defend their base (built, not played)
 
 2026-12-30, branch `feat/base-defence`. A rival marched all its armies off and lost its base to an army that met 30 militia, with 200 trained soldiers in the barracks. How it works now: [computer factions](design/ground-combat-battle.md#computer-factions-on-land) and [who defends a colony](design/ground-combat-interiors.md#assaults-on-colonies). Checked by `NpcGroundCombatAiTests`, `HostileNeighbourStartTests` and `ArmyTests.Assaults.cs`. Defaults chosen:

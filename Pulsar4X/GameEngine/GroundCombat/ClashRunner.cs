@@ -60,6 +60,9 @@ public sealed class ClashRunner
         public double DeckKg { get; init; }
         /// <summary>The fuel that it has for others.</summary>
         public double CargoFuelKg { get; init; }
+        /// <summary>It is there to bring others supplies or fuel, also when it has a gun to defend itself (<see cref="SupportTrucks.IsSupport"/>); and as such it is armoured.</summary>
+        public bool Supports { get; init; }
+        public bool Armoured { get; init; }
         /// <summary>How many fuel tanks it has.</summary>
         public int Tanks { get; init; }
         /// <summary>What its crew can do at once.</summary>
@@ -335,7 +338,8 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
-                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers,
+                Supports = SupportTrucks.IsSupport(parts, target.IsPerson, parts.Sum(SuppliesOf) + forOthers, Clash.Supply), Armoured = SupportTrucks.IsArmoured(parts, Clash.Supply), Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
                 DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),

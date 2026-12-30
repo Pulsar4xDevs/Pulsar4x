@@ -49,7 +49,7 @@ public static class ClashLog
 
     /// <summary>What the log calls each group, by its id.</summary>
     internal static Dictionary<int, string> Names(ClashReport report, ModDataStore data)
-        => report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {data.GroundGroups[g.GroupDesignId].Name} {g.Id}"))).ToDictionary(g => g.Id, g => g.Name);
+        => report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {SupportTrucks.NameOf(g, data.GroundGroups[g.GroupDesignId].Name)}"))).ToDictionary(g => g.Id, g => g.Name);
 
     /// <summary>What happened, in order.</summary>
     public static List<ClashLine> Lines(ClashReport report, ModDataStore data)
@@ -119,6 +119,7 @@ public static class ClashLog
                             GroupAction.Rout => $"runs{Way(x.GroupId)}.",
                             GroupAction.FetchSupplies => $"is short of ammunition and falls back{Way(x.GroupId)} to resupply.",
                             GroupAction.GoToSupplies => $"is short of ammunition and goes{Way(x.GroupId)} to a truck for more.",
+                            GroupAction.Refill => $"is running low and goes back{Way(x.GroupId)} to be refilled.",
                             GroupAction.HoldBack => "holds back behind the line.",
                             GroupAction.FallBack => $"falls back{Way(x.GroupId)}, out of the enemy's reach.",
                             GroupAction.MoveUp => $"moves up{Way(x.GroupId)}, behind the line.",
@@ -191,6 +192,9 @@ public static class ClashLog
                         break;
                     case GroupRefuelled x:
                         Tell(string.Create(culture, $"{names[x.GroupId]} gets {x.FuelKg} kg of fuel from {(x.FromGroupId == x.GroupId ? "its own tankers" : names[x.FromGroupId])}."));
+                        break;
+                    case GroupRefilled x:
+                        Tell(string.Create(culture, $"{names[x.GroupId]} is refilled with {x.Kg} {(x.What == ClashRunner.Supplies ? "supply points" : "kg of fuel for others")} by {names[x.FromGroupId]}."));
                         break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");

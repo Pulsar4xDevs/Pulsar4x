@@ -529,23 +529,45 @@ people. A group with guns and supplies of its own fills its own magazines from t
 
 ## Supplies in a clash
 
-Groups without guns (supply columns, medics, mechanics, emptied troop trucks) keep out of the fire, and those who are short of ammunition go back to the trucks. The code is
-`ClashState.KeepBack` and `PlanTrips`, the numbers are `Clash.Supply`.
+Support vehicles, and other groups without a part in the fight (medics, mechanics, emptied troop trucks), keep out of the fire, and those who are short of ammunition go back to the trucks. The code is
+`ClashState.KeepBack` and `PlanTrips` and `SupportTrucks`, the numbers are `Clash.Supply`.
+
+**What a support vehicle is** (`SupportTrucks.IsSupport`). A land vehicle with an engine and with supplies or fuel for others. One with seats or a vehicle deck is a transport and stays with those it carries. One with a gun is
+a support vehicle when its load weighs more than its guns and ammunition and is at least `ArmedLoadShare` (15 %) of its weight, and none of the guns fires indirectly; it then fires only to defend itself. A tank with
+spare fuel is a tank. It counts as armoured with plates of at least `ArmouredFromMm` (8 mm) in front, at the sides and behind.
+
+**In a fighting group.** A group moves as one, so for each clash its support vehicles are a group of their own, its *support column* (`GroupState.TrucksOf`), and are back in it when the clash is over. The column
+rides and enters with its group and takes no place of the 60. The group fights at the speed of its fighters. A battery of artillery keeps its trucks with it, and so does a group with a vessel. Before they part, fighters with less than
+`ResupplyBelow` of their fuel fill up from their own tankers.
+
+**Levels.** `GroupState.Formation` says where in the formations of its army a group is ("2.1" is the first formation in the second), to any depth.
+
+| Level | Who | Stays behind |
+|---|---|---|
+| 0 | the support column of a fighting group | that group, by `BehindGroupM` (300 m) |
+| 1 | the lowest formation with such vehicles of its own | the rearmost fighting group of that formation, by `BehindLineM` (600 m) |
+| each one after it | the formation that holds that one, and so on up to the army | those of its own formation, by `LevelM` (400 m) more |
+
+A level without vehicles that carry the same (fuel or supplies) does not count. A formation of nothing but support groups supports the one that holds it. Groups that were raised without a formation, and all in armies from
+older saves, are straight in the army.
+
+**Refills.** Support vehicles with less than `ResupplyBelow` (40 %) of their load go to the nearest ones of the next level up that have the same, or of the level after that when nobody there has enough to get them over it, fill
+up as far as those have it, and return (`RefillsFrom`, `Refill`, the event `GroupRefilled`). They do not leave while somebody is on the way to them, and nobody goes to those who are on such a trip themselves.
 
 **Where trucks stay.** Behind means towards the edge of the map that their army came from.
 
-- `BehindLineM` (600 m) behind the rearmost group of their army's fighting line. Artillery, anti-aircraft guns, groups that are shaken, running or cannot move, and groups away for
+- As far behind the fighting line of whom they support as their level says. Artillery, anti-aircraft guns, groups that are shaken, running or cannot move, and groups away for
   ammunition are not part of the line.
-- `ReachMarginM` (200 m) beyond the range of every known enemy who could see them there. One behind a hill or a wood counts only up to `ContactM` (800 m). If the place straight behind
-  the line is not safe, they look further back and up to 400 m to each side.
-- Never nearer to the objective than 1000 m (`ContactM` and the margin) until an attack has taken it.
+- `ReachMarginM` (200 m) beyond the range of every known enemy who could see them there. One behind a hill or a wood counts only up to `ContactM` (800 m). Armoured support vehicles stay only
+  `ContactM` from every enemy, without the margin; fired on, they go back like the others. Each level after the first adds `LevelM`. If the place straight behind the line is not safe, they look further back and up to 400 m to each side.
+- Never nearer to the objective than 1000 m (`ContactM` and the margin; 800 m when armoured, 400 m more for each level after the first) until an attack has taken it.
 - They go back when the line does, when an enemy comes into reach, and at least `FallBackM` (500 m) when they are fired on, but not off the map. If nowhere is safe, they take the place that is
   least within the enemy's reach.
-- They follow a line that has gone on by `MoveUpM` (400 m), after `MoveUpQuietBeats` (6) beats without fire or falling back, and when nobody is on the way to them. Only those with supplies do.
+- They follow a line that has gone on by `MoveUpM` (400 m; a support column by `BehindGroupM`), after `MoveUpQuietBeats` (6) beats without fire or falling back, and when nobody is on the way to them. Only those with supplies do.
 
 **Who goes back to them.** A group with less than `ResupplyBelow` (40 %) of all its ammunition, by weight, and no supplies of its own. A tank that is only out of one kind of shell stays.
 
-- It goes to the nearest truck with something for it, tops up within `ResupplyWithinM` (100 m), and returns: an attacker to its task, a defender to its post. A trip goes on until it has ammunition,
+- It goes to its own support column, or else to the nearest truck with something for it, tops up within `ResupplyWithinM` (100 m), and returns: an attacker to its task, a defender to its post. A trip goes on until it has ammunition,
   runs, or no truck has any left.
 - A gun in the rear may have the truck in front of it or beside it. It goes there, as that place is safe, and the log says so instead of "falls back".
 - No more than a third of a side's fighting groups (`MostAwayShare`) are away at once, those with least left first. One always may go.
@@ -555,7 +577,7 @@ Groups without guns (supply columns, medics, mechanics, emptied troop trucks) ke
 Trucks and groups with supplies still give to whoever is beside them and has less than 40 % of any one round.
 
 **Fuel** is no part of supplies. A tanker (a vehicle with a tank for others, or with far more fuel than it needs) fills the group within `ResupplyWithinM` that has the smallest share in its tanks, itself included, once that is below
-`ResupplyBelow`. It stays behind like a truck, and nobody goes back to it for fuel alone, so those at the front are filled between the clashes. A hit on a tank lets out what was in it (`MemberHit.FuelLostKg`).
+`ResupplyBelow`. It stays behind like a truck, and nobody goes back to it for fuel alone, so those at the front are filled between the clashes, or by their own tankers as they part. A hit on a tank lets out what was in it (`MemberHit.FuelLostKg`).
 
 ## Transports
 
@@ -666,6 +688,15 @@ A group that is overrun lays down its arms when it has no heart left to fight an
 
 From then on it neither moves nor fires, and nobody fires at it (`GroupLaidDownArms`, `GroupState.Surrendered`; also `Withdrawn`). Those who ride home in a transport surrender with it. Nobody surrenders afloat, or while a transport still brings
 its soldiers in. What becomes of them is decided when the [battle ends](ground-combat-battle.md#prisoners).
+
+**Support vehicles** ([supplies in a clash](#supplies-in-a-clash)) surrender by the same rules, and a group and its support column each on their own (`SupportTrucks.Parted`):
+
+- When both have, or nobody is left of the other, they are one group again after the clash, in the enemy's hands.
+- When only the group has, its column gets away. For the rest of the battle it is a support group of its own, and it goes home with the army if the group stays a prisoner.
+- When only the column has, the group fights on without its own trucks and goes to others for ammunition. If its side loses, the trucks and their crews are gone.
+- Freed when their side wins, they are one group again. If their army had left without them, they join another as they are.
+- A support vehicle with a gun takes nobody prisoner, cuts nobody off and is no help that keeps others from surrendering: the gun is for its own defence.
+- Those who have surrendered neither give nor fetch supplies.
 
 The staged pursuit, `WhoIsOverrunInAPursuit_Surrenders_AndWhoCanGetAwayDoes`: 12 rifle sections, 120 people, run from 6 tank squads. Seeds 1, 2 and 3:
 

@@ -66,6 +66,35 @@ public static class GroundFormations
         return result;
     }
 
+    /// <summary>
+    /// Tells the groups of a new army which formation each is in (<see cref="GroupState.Formation"/>): so many of some formations, whose groups are all among them, and the rest are in none.
+    /// </summary>
+    internal static List<GroupState> Arrange(IReadOnlyList<GroupState> groups, IReadOnlyDictionary<string, int> formations, ModDataStore data)
+    {
+        var arranged = groups.ToList();
+        var free = groups.Select((g, i) => (g.GroupDesignId, i)).GroupBy(g => g.GroupDesignId, g => g.i).ToDictionary(g => g.Key, g => new Queue<int>(g));
+        void Put(IReadOnlyDictionary<string, int> parts, string within)
+        {
+            int number = 0;
+            foreach (var (id, count) in parts.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                // One without a group in it, however deep, is nothing.
+                if (Expand(new Dictionary<string, int> { [id] = 1 }, data, out _) is not { } all || all.Values.Sum() == 0)
+                    continue;
+                for (int i = 0; i < count; i++)
+                {
+                    string formation = within + ++number;
+                    foreach (var (group, many) in data.GroundFormations[id].Groups)
+                        for (int n = 0; n < many && free.TryGetValue(group, out var those) && those.TryDequeue(out int at); n++)
+                            arranged[at] = arranged[at] with { Formation = formation };
+                    Put(data.GroundFormations[id].Formations, formation + ".");
+                }
+            }
+        }
+        Put(formations, "");
+        return arranged;
+    }
+
     static string? ProblemOfName(string id, string name, int factionId, IEnumerable<(string Id, string Name, int? Owner)> others)
         => name.Length is 0 or > 60 ? "It needs a name of up to 60 letters."
             : others.Any(o => o.Id != id && Has(o.Owner, factionId) && string.Equals(o.Name, name, StringComparison.OrdinalIgnoreCase)) ? $"There is one named {name} already. Give this one another name."

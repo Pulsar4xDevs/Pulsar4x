@@ -152,7 +152,7 @@ public static class AfterActionReport
         var told = events.OfType<GroupEvent>().ToLookup(e => e.GroupId);
         var carriers = events.OfType<GroupMounted>().Select(e => e.TransportId).ToHashSet();
         var suppliers = events.OfType<GroupResupplied>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId)
-            .Concat(events.OfType<GroupRefuelled>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId)).ToHashSet();
+            .Concat(events.OfType<GroupRefilled>().Select(e => e.FromGroupId)).Concat(events.OfType<GroupRefuelled>().Where(e => e.FromGroupId != e.GroupId).Select(e => e.FromGroupId)).ToHashSet();
         var takers = events.OfType<ObjectiveTaken>().Select(e => e.ByGroupId).ToHashSet();
         var observers = events.OfType<GroupShelled>().Select(e => e.ObserverId).Concat(events.OfType<StrikeLanded>().Select(e => e.Landing.ObserverId))
             .Concat(events.OfType<SortieAttacked>().Select(e => e.ObserverId)).OfType<int>().ToHashSet();
@@ -195,6 +195,8 @@ public static class AfterActionReport
                 notes.Add("fell back to resupply");
             else if (did.Contains(GroupAction.GoToSupplies))
                 notes.Add("went to a truck for ammunition");
+            if (did.Contains(GroupAction.Refill))
+                notes.Add("went back to be refilled");
             if (did.Contains(GroupAction.FallBack))
                 notes.Add("fell back out of the enemy's reach");
             else if (did.Contains(GroupAction.HoldBack))
@@ -205,7 +207,7 @@ public static class AfterActionReport
                 notes.Add("never got onto the field");
             else if (tallies[id].Fired == 0 && notes.Count == 0)
                 notes.Add("fired nothing");
-            return Row(id, $"{DesignName(first.GroupDesignId, data)} {id}", armies.GetValueOrDefault(id / 1000, ""), tallies[id], notes, data) with
+            return Row(id, SupportTrucks.NameOf(first, DesignName(first.GroupDesignId, data)), armies.GetValueOrDefault(id / 1000, ""), tallies[id], notes, data) with
             {
                 Started = started, Left = caught ? 0 : left, Out = fell, CarriedOff = started - left - fell, Captured = caught ? left : 0, Hurt = Hurt(last), Seen = told[id].Any(e => e is GroupSpotted { Seen: true }),
             };

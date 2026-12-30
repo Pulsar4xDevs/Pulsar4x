@@ -260,7 +260,7 @@ public static class Planetfall
         var troops = ShipBoarding.TroopsOf(ship);
         if (troops.Groups.Count == 0)
             troops.ArmyName = db.Name;
-        troops.Groups = troops.Groups.Concat(db.Groups).Select((g, i) => g with { Id = i + 1 }).ToList();
+        troops.Groups = SupportTrucks.Together(troops.Groups, db.Groups);
         troops.Since = at;
         Tell(ship, at, $"{db.Name} is aboard {NameOf(ship)}.");
         flight.Destroy();

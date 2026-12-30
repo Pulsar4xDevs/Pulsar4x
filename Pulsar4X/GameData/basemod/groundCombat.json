@@ -169,6 +169,10 @@
         "ResupplyWithinM": 100,
         "Supply": {
           "BehindLineM": 600,
+          "LevelM": 400,
+          "BehindGroupM": 300,
+          "ArmouredFromMm": 8,
+          "ArmedLoadShare": 0.15,
           "ReachMarginM": 200,
           "FallBackM": 500,
           "MoveUpM": 400,

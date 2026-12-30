@@ -103,9 +103,9 @@ public static class Reinforcements
     /// New groups from a colony for an army that stands there (<see cref="Refusal(Entity, Entity, IReadOnlyDictionary{string, int})"/> was null). They muster as an army of their own, and join
     /// the other one when they are ready, wherever it is then. Returns that army of theirs, or the one they have joined already.
     /// </summary>
-    internal static Entity Raise(Entity colony, Entity target, IReadOnlyDictionary<string, int> groups, TimeSpan muster)
+    internal static Entity Raise(Entity colony, Entity target, IReadOnlyDictionary<string, int> groups, TimeSpan muster, IReadOnlyDictionary<string, int>? formations = null)
     {
-        var fresh = GroundArmies.Raise(colony, $"Reinforcements for {NameOf(target)}", groups, ArmyPosture.Defend, muster);
+        var fresh = GroundArmies.Raise(colony, $"Reinforcements for {NameOf(target)}", groups, ArmyPosture.Defend, muster, formations);
         if (fresh.Need<ArmyDB>().ReadyAt != null)
             fresh.Need<ArmyDB>().ReinforcesId = target.Id;
         else
@@ -178,7 +178,7 @@ public static class Reinforcements
         // Each pays for its own way first.
         GroundFuel.Settle(army, at, body);
         GroundFuel.Settle(its, at, body);
-        its.Groups = its.Groups.Concat(army.Groups).Select((g, i) => g with { Id = i + 1 }).ToList();
+        its.Groups = SupportTrucks.Together(its.Groups, army.Groups);
         if (its.HomeColonyId < 0)
             its.HomeColonyId = army.HomeColonyId;
         Tell(target, at, $"{NameOf(entity)} has joined {NameOf(target)}, which has {its.Groups.Count} groups now.");
