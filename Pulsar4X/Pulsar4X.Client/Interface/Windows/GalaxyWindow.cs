@@ -68,6 +68,11 @@ namespace Pulsar4X.Client
                             {
                                 _uiState.SetActiveSystem(system.SystemId);
                             }
+                            ImGui.SameLine();
+                            if (ImGui.SmallButton("Rename"))
+                                SystemNamingWindow.GetInstance().Rename(system.SystemId);
+                            if (ImGui.IsItemHovered())
+                                PlainText.Tooltip("Our own name for this system. Other factions keep theirs.");
                             ImGui.PopID();
                         }
                     }

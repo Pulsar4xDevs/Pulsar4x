@@ -172,6 +172,12 @@ public sealed record FactionSnapshot(
     /// <summary>The contacts that pause the clock besides new unknown and hostile ones, when new contacts pause it at all.</summary>
     public ContactTraits ContactPauses { get; init; }
 
+    /// <summary>
+    /// Generated systems our ships entered for the first time, waiting for the player to name them, oldest first, each
+    /// with the name it has now (the generated one). The client offers the first; <see cref="NameSystemCommand"/> answers it.
+    /// </summary>
+    public IReadOnlyList<SystemSummary> SystemsToName { get; init; } = Array.Empty<SystemSummary>();
+
     // ---- Crew pay (crew plan phase 5). Money in credits (cr). ----
 
     /// <summary>

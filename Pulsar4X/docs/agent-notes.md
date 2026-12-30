@@ -1416,3 +1416,7 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### PrefabFacilitiesTests.OutpostsStartOnCrates does not know the fluid tank farms
 
 Seen 2026-12-29, branch `feat/naval-units`, which touches no colonies. The test lists the crates of an outpost and does not expect `default-design-fluid-tank-farm` and `-5000`, which b1fbebb36 (water in fluid storage) put into the scenarios. The list in the test probably only needs the two; not run on an older commit.
+
+### A save after a lone ship's ShipJumpAction does not load
+
+Seen 2026-12-31, job ada-jump-discovery. In a test (EarlyTech, seed 503), a fleet's ship jumped alone with `ShipJumpAction` (as `JumpRevealOnTransitTests.JumpThrough` does), then `Game.Save` and `GameSetup.LoadSaveJson` throw a `NullReferenceException` in `TreeHierarchyDB.GetSameTypeDB`, from `EntityManager.SetEntities` on load. Likely the ship's fleet parent stays in Sol while the ship is in the far system. Checked 2026-12-31: a player's real jump order (`JumpCommand`, sent through the server) by a fleet, and by a single ship without a captain, leaves a save that fails to load the same way. The same orders on DevBranch before the jump discovery work (95c224220) fail the same way, so this predates that work. A fleet jump moves the fleet entity with its ships, and it still fails, so the cause may not only be a ship left apart from its fleet. `SystemNamingTests.TheQueue_SurvivesASave` avoids it by not moving a ship.

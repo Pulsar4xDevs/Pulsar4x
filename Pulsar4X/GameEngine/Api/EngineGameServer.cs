@@ -645,6 +645,15 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand or SetContactPauseCommand)
                     PushFaction(session.FactionId);
 
+                // A system named or renamed: the prompt queue rides the faction snapshot, and the new name is on the system
+                // list, its stars and bodies and the jump points leading there (a rename message carries no system id, so
+                // the systems are sent again whole).
+                if (command is NameSystemCommand)
+                {
+                    PushFaction(session.FactionId);
+                    PushKnownSystems(session.FactionId);
+                }
+
                 // A captain answers an order at once, paused or not.
                 bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
@@ -1061,6 +1070,12 @@ namespace Pulsar4X.Engine.Api
                 }
 
                 _sink(new GameEventEnvelope(type, m.SystemId, m.EntityId, m.FactionId, Entity: entity, System: system));
+
+                // A newly known system can also put a naming prompt on the faction snapshot (SystemsToName). That
+                // snapshot otherwise rides the clock, so send it with the reveal: the prompt shows at once, paused or not.
+                if (type == GameEventType.SystemRevealed && system != null
+                    && _server._projector.ProjectFaction(_session.FactionId) is { } revealedFaction)
+                    _sink(new GameEventEnvelope(GameEventType.FactionChanged, Faction: revealedFaction));
 
                 // Entity creation/destruction/rename can reshape the fleet list (membership/names).
                 // Explicit fleet ops push via FleetReorganized; this backstops entity-level changes.

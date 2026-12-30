@@ -52,6 +52,18 @@ public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Tr
     : GameCommand(TargetEntityId);
 
 /// <summary>
+/// The commanded faction's own name for a system it knows (others keep theirs). Targets the faction entity. A null or
+/// blank <see cref="Name"/> keeps the current name. Either way it answers that system's naming prompt
+/// (<see cref="FactionSnapshot.SystemsToName"/>). Used for the prompt and for renaming from the galaxy view.
+/// </summary>
+public sealed record NameSystemCommand(int TargetEntityId, string SystemId, string? Name)
+    : GameCommand(TargetEntityId)
+{
+    /// <summary>The longest system name the server accepts (as the rename box).</summary>
+    public const int MaxNameLength = 64;
+}
+
+/// <summary>
 /// Track a ship contact (or its ghost), or stop: a tracked one logs <c>TrackedContactAlert</c> when it changes course, warps,
 /// is found off its predicted track or is lost. Targets the faction entity.
 /// </summary>

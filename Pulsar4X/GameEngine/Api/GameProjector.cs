@@ -112,6 +112,11 @@ namespace Pulsar4X.Engine.Api
                 ProjectPauseReason(factionId))
             {
                 ContactPauses = contactPauses,
+                SystemsToName = info.SystemsToName
+                    .Select(id => _game.Systems.FirstOrDefault(s => s.ManagerID == id))
+                    .Where(s => s != null)
+                    .Select(s => new SystemSummary(s!.ManagerID, s.NameDB.GetName(factionId)))
+                    .ToList(),
                 CrewOnPayroll = payrollCrew,
                 CrewWagePerDay = wage,
                 PayrollPerDay = payroll,
