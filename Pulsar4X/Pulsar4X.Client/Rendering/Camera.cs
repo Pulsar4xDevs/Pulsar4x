@@ -415,9 +415,35 @@ namespace Pulsar4X.Client
             var cam = CameraWorldPosition;
             double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
             double a = Azimuth;
-            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
-            return -ry * Math.Sin(tilt);
+            double ry = a == 0 ? dy : dx * SinAzimuth(a) + dy * CosAzimuth(a);
+            return -ry * SinTilt(tilt);
         }
+
+        // The sine and cosine of the view's turn, tilt and roll, kept while each stays the same: every point projected asks for them.
+        struct SinCos
+        {
+            double _angle, _sin, _cos;
+
+            public SinCos() => _cos = 1;
+
+            public (double Sin, double Cos) Of(double angle)
+            {
+                if (BitConverter.DoubleToInt64Bits(angle) != BitConverter.DoubleToInt64Bits(_angle))
+                {
+                    _angle = angle;
+                    _sin = Math.Sin(angle);
+                    _cos = Math.Cos(angle);
+                }
+                return (_sin, _cos);
+            }
+        }
+
+        SinCos _azimuthTurn = new(), _tiltTurn = new(), _rollTurn = new();
+
+        double SinAzimuth(double a) => _azimuthTurn.Of(a).Sin;
+        double CosAzimuth(double a) => _azimuthTurn.Of(a).Cos;
+        double SinTilt(double t) => _tiltTurn.Of(t).Sin;
+        double CosTilt(double t) => _tiltTurn.Of(t).Cos;
 
         // ----- the eye: where a camera would stand for this view, so a sphere behind it is not drawn over the focus -----
 
@@ -433,7 +459,9 @@ namespace Pulsar4X.Client
         /// 0.87 of it. Zoomed in, the eye comes close; zoomed out, it goes far.
         /// </summary>
         public static double EyeDistance_m(double zoomLevel, double viewHeightPx)
-            => Distance.AuToMt(viewHeightPx / zoomLevel) / (2 * Math.Tan(EyeFovDegrees * Math.PI / 360));
+            => Distance.AuToMt(viewHeightPx / zoomLevel) / EyeFovSpan;
+
+        static readonly double EyeFovSpan = 2 * Math.Tan(EyeFovDegrees * Math.PI / 360);
 
         /// <summary>The eye distance for this camera's zoom and window, metres (<see cref="EyeDistance_m(double, double)"/>).</summary>
         public double EyeDistance_m() => EyeDistance_m(ZoomLevel, ViewPortSize.Y);
@@ -511,13 +539,13 @@ namespace Pulsar4X.Client
         /// with no perspective, so the plane's Y (after the turn) shrinks by this about the window's middle and X is unchanged;
         /// a sphere stays a circle of its full radius, and an orbit ring becomes an ellipse.
         /// </summary>
-        public double TiltScaleY => Math.Cos(TiltRad);
+        public double TiltScaleY => CosTilt(TiltRad);
 
         /// <summary>A map-plane offset (world X, Y) as a screen offset in the same units: turned by <see cref="Azimuth"/>, Y
         /// shortened by the tilt, rolled and flipped (screen Y runs down).</summary>
         public (double x, double y) PlaneToScreen(double dx, double dy)
         {
-            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            var (sa, ca) = _azimuthTurn.Of(Azimuth);
             var (x, y) = Rolled(dx * ca - dy * sa, (dx * sa + dy * ca) * TiltScaleY);
             return (x, -y);
         }
@@ -528,7 +556,7 @@ namespace Pulsar4X.Client
             double r = Roll;
             if (r == 0)
                 return (x, y);
-            double c = Math.Cos(r), s = Math.Sin(r);
+            var (s, c) = _rollTurn.Of(r);
             return (x * c - y * s, x * s + y * c);
         }
 
@@ -1213,8 +1241,8 @@ namespace Pulsar4X.Client
             var cam = CameraWorldPosition;
             double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
             double a = Azimuth;
-            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
-            double zView = -ry * Math.Sin(t);
+            double ry = a == 0 ? dy : dx * SinAzimuth(a) + dy * CosAzimuth(a);
+            double zView = -ry * SinTilt(t);
             double eye = EyeDistance_m();
             if (!(eye > 0) || !double.IsFinite(eye))
                 return 1.0;
@@ -1234,8 +1262,8 @@ namespace Pulsar4X.Client
             var cam = CameraWorldPosition;
             double dx = worldM.X - cam.X, dy = worldM.Y - cam.Y;
             double a = Azimuth;
-            double ry = a == 0 ? dy : dx * Math.Sin(a) + dy * Math.Cos(a);
-            double zView = -ry * Math.Sin(t);
+            double ry = a == 0 ? dy : dx * SinAzimuth(a) + dy * CosAzimuth(a);
+            double zView = -ry * SinTilt(t);
             double eye = EyeDistance_m();
             if (!(eye > 0) || !double.IsFinite(eye))
                 return false;
@@ -1259,7 +1287,8 @@ namespace Pulsar4X.Client
                 return true;
             }
             var cam = CameraWorldPosition;
-            double a = Azimuth, sa = Math.Sin(a), ca = Math.Cos(a), sinT = Math.Sin(t);
+            var (sa, ca) = _azimuthTurn.Of(Azimuth);
+            double sinT = SinTilt(t);
             double eye = EyeDistance_m();
             if (!(eye > 0) || !double.IsFinite(eye))
             {
@@ -1507,16 +1536,17 @@ namespace Pulsar4X.Client
             }
 
             double dx = worldCoord_m.X - cam.X, dy = worldCoord_m.Y - cam.Y;
-            double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
+            var (sa, ca) = _azimuthTurn.Of(Azimuth);
+            var (sinT, cosT) = _tiltTurn.Of(t);
             double rx = dx * ca - dy * sa;
             double ry = dx * sa + dy * ca;
-            double zView = -ry * Math.Sin(t);
+            double zView = -ry * sinT;
             double eye = EyeDistance_m();
             double scale = (eye > 0 && double.IsFinite(eye))
                 ? eye / Math.Max(eye - p * zView, eye * NearPlaneFraction)
                 : 1.0;
             double ppm = ZoomLevel / UniversalConstants.Units.MetersPerAu;
-            var (px, py) = Rolled(rx * ppm * scale, ry * Math.Cos(t) * ppm * scale);
+            var (px, py) = Rolled(rx * ppm * scale, ry * cosT * ppm * scale);
             return new Orbital.Vector2(c.X + px, c.Y - py);
         }
 
