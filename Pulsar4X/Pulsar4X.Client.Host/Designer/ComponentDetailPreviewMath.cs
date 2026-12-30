@@ -93,6 +93,10 @@ namespace Pulsar4X.Client
             }
             if (PackOf(designer, template) is { } pack)
                 return new ComponentFootprint(pack.LengthM, pack.WidthM, pack.HeightM);
+            if (designer.TryGetAttribute<Pulsar4X.Ships.Hulls.HullSectionAtb>(out var section) && new Pulsar4X.Ships.Hulls.SectionShape(section).SizeM is var hull)
+                return new ComponentFootprint(hull.X, hull.Y, hull.Z);
+            if (ArrayOf(designer) is { } array)
+                return new ComponentFootprint(array.SizeM.X, array.SizeM.Y, array.SizeM.Z);
             if (template.Shape != null && template.Shape.Zones.Count > 0 && !template.MountType.HasFlag(ComponentMountType.Missile))
             {
                 // A missile part keeps the cube-ish footprint (a missile body still lays its parts into a capped slice). A ship
@@ -248,11 +252,29 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>
+        /// Works out the size of a hull section or solar array just opened, which the designer does not do until a value is changed: its
+        /// view is drawn from it.
+        /// </summary>
+        public static void EnsureSized(ComponentDesigner designer)
+        {
+            bool Missing<T>() where T : IComponentDesignAttribute
+                => designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(T) && p.IsEnabled) && !designer.TryGetAttribute<T>(out _);
+            if (Missing<Pulsar4X.Ships.Hulls.HullSectionAtb>() || Missing<Pulsar4X.Ships.Hulls.SolarArrayAtb>())
+                designer.SetAttributes();
+        }
+
+        /// <summary>The unfolded solar array being designed (<see cref="Pulsar4X.Ships.Hulls.SolarArrayModel"/>); null for any other part.</summary>
+        public static Pulsar4X.Ships.Hulls.SolarArrayModel? ArrayOf(ComponentDesigner designer)
+            => designer.TryGetAttribute<Pulsar4X.Ships.Hulls.SolarArrayAtb>(out var array) ? Pulsar4X.Ships.Hulls.SolarArrayModel.Of(array, designer.VolumeM3Value) : null;
+
         public static ComponentShapeSpec ShapeFor(ComponentTemplateBlueprint template, ComponentDesigner designer, out bool ownShape)
         {
             ownShape = template.Shape != null;
             if (template.Shape != null && PackOf(designer, template) is { } pack)
                 return pack.Shape(template.Shape);
+            if (ArrayOf(designer) is { } array)
+                return array.Shape(template.Shape);
             if (template.Shape != null)
                 return ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(designer));
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))
@@ -325,13 +347,12 @@ namespace Pulsar4X.Client
                 Metres(f.LengthM), Metres(f.WidthM), Metres(f.DepthM), f.PlanAreaM2);
 
         /// <summary>
-        /// The view buttons over the preview: a facility (a Shape with a Site) is Plan, Side and 3D; a ship part 2D and 3D. The 3D
-        /// view needs the game's mod data; without it a facility keeps Plan and Side and a ship part has no buttons.
+        /// The note shown in place of the 3D view, the only view the preview has. Null when there is a view to show.
         /// </summary>
-        public static IReadOnlyList<string> ViewModes(ComponentShapeSpec spec, bool hasModData)
-            => spec.Site != null
-                ? hasModData ? new[] { "Plan", "Side", "3D" } : new[] { "Plan", "Side" }
-                : hasModData ? new[] { "2D", "3D" } : Array.Empty<string>();
+        public static string? NoPreviewNote(bool hasModData, bool hasModel)
+            => !hasModData ? "No 3D preview: the game's data is not loaded."
+                : !hasModel ? "No 3D preview for this design yet."
+                : null;
 
         /// <summary>
         /// Each zone's share of the component's structure mass (from the live resource costs, split as the damage scene does) and

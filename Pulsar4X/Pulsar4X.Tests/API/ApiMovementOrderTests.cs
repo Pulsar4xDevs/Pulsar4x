@@ -193,8 +193,9 @@ namespace Pulsar4X.Tests
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
             Assert.That(ship.HasDataBlob<GoalsDB>(), Is.False);
             var names = ProjectOrders(session, ship).Select(o => o.Name).ToList();
+            // "Transfer": a Newtonian Move To through the spheres of influence (ecd4b45df).
             Assert.That(names, Has.Some.StartsWith("Warp Move").Or.EqualTo("Circularise")
-                .Or.EqualTo("Change altitude").Or.StartsWith("Match orbit"));
+                .Or.EqualTo("Change altitude").Or.StartsWith("Match orbit").Or.EqualTo("Transfer"));
             Assert.That(names, Is.Not.Empty);
         }
 

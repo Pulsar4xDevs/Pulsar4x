@@ -40,8 +40,15 @@ public class JumpPointDestinationNameTests
     static void Grant(Game game, int faction, Entity gate) =>
         JumpPointReveal.Grant(game, faction, gate, game.TimePulse.GameGlobalDateTime);
 
+    /// <summary>Found, then a ship of the faction comes out at the far side (what a transit's arrival calls).</summary>
+    static void GrantAndTransit(Game game, int faction, Entity gate)
+    {
+        Grant(game, faction, gate);
+        JumpPointReveal.Transited(game, faction, gate, game.TimePulse.GameGlobalDateTime);
+    }
+
     [Test]
-    public void FindingALinkedJumpPoint_NamesBothEnds_ForTheFinderOnly()
+    public void FindingALinkedJumpPoint_NamesNothing_UntilAShipGoesThrough_ThenBothEnds_ForTheFinderOnly()
     {
         var (game, faction) = NewGame();
         var gate = LinkedGate(game);
@@ -50,6 +57,10 @@ public class JumpPointDestinationNameTests
         Assert.That(Names(gate).GetName(faction), Is.EqualTo("Jump Point"), "not found yet");
 
         Grant(game, faction, gate);
+        Assert.That(Names(gate).GetName(faction), Is.EqualTo("Jump Point"), "found, but it leads to an unexplored star");
+        Assert.That(Jump(far).IsDiscovered, Does.Not.Contain(faction), "the far end is not shown on finding");
+
+        JumpPointReveal.Transited(game, faction, gate, game.TimePulse.GameGlobalDateTime);
 
         Assert.That(Names(gate).GetName(faction), Is.EqualTo("Alpha Centauri Jump Point"));
         Assert.That(Names(far).GetName(faction), Is.EqualTo("Sol Jump Point"));
@@ -61,7 +72,7 @@ public class JumpPointDestinationNameTests
     }
 
     [Test]
-    public void FindingAStub_NamesBothEnds_OnceItsTargetIsBuilt()
+    public void FindingAStub_BuildsItsTarget_ButNamesBothEnds_OnlyAfterATransit()
     {
         var (game, faction) = NewGame();
         var gate = SolGates(game).First(g => Jump(g).IsStub);
@@ -71,6 +82,10 @@ public class JumpPointDestinationNameTests
 
         game.Galaxy!.RunPendingBuilds();
         var far = FarSide(game, gate);
+        Assert.That(Names(gate).GetName(faction), Is.EqualTo("Jump Point"), "built in the background, still unexplored");
+        Assert.That(Names(far).GetName(faction), Is.EqualTo("Jump Point"));
+
+        JumpPointReveal.Transited(game, faction, gate, game.TimePulse.GameGlobalDateTime);
         string target = ((StarSystem)far.Manager!).NameDB.DefaultName;
         Assert.That(Names(gate).GetName(faction), Is.EqualTo(target + " Jump Point"));
         Assert.That(Names(far).GetName(faction), Is.EqualTo("Sol Jump Point"));
@@ -95,13 +110,28 @@ public class JumpPointDestinationNameTests
     }
 
     [Test]
+    public void FindingAJumpPoint_IntoASystemAlreadyKnown_NamesItAtOnce()
+    {
+        var (game, faction) = NewGame();
+        var gate = LinkedGate(game);
+        var far = FarSide(game, gate);
+        if (!game.Factions[faction].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        info.KnownSystems.Add("system-alpha-centauri");
+
+        Grant(game, faction, gate);
+
+        Assert.That(Names(gate).GetName(faction), Is.EqualTo("Alpha Centauri Jump Point"));
+        Assert.That(Jump(far).IsDiscovered, Does.Contain(faction), "the far end of a known system is shown");
+    }
+
+    [Test]
     public void TheDestinationIsNamedAsTheFactionNamedIt()
     {
         var (game, faction) = NewGame();
         var gate = LinkedGate(game);
         ((StarSystem)FarSide(game, gate).Manager!).NameDB.SetName(faction, "New Hope");
 
-        Grant(game, faction, gate);
+        GrantAndTransit(game, faction, gate);
 
         Assert.That(Names(gate).GetName(faction), Is.EqualTo("New Hope Jump Point"));
     }
@@ -112,7 +142,7 @@ public class JumpPointDestinationNameTests
         var (game, faction) = NewGame();
         var gate = LinkedGate(game);
         var far = FarSide(game, gate);
-        Grant(game, faction, gate);
+        GrantAndTransit(game, faction, gate);
         // As an old save has it: found and linked, but still plainly named. The far end was named by the player.
         Names(gate).SetName(faction, "Jump Point");
         Names(far).SetName(faction, "Homeward");

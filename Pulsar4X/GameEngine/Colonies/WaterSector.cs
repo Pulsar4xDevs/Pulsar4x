@@ -85,13 +85,23 @@ namespace Pulsar4X.Colonies
         public const double HabitableCeilingDays = 40;
 
         /// <summary>
-        /// Where water buildings stop, kg: the warehouse's water IndustryMax when set, else the larger of 30 t and
+        /// Where water buildings stop, kg: the water Make on a player colony, else the water IndustryMax when set (never on a
+        /// player colony: <see cref="Pulsar4X.Logistics.StockRules.LeftoverIndustryMax"/>), else the larger of 30 t and
         /// (180 + 30) days of the colony's water use (people and farms), or <see cref="HabitableCeilingDays"/> on a habitable world.
         /// </summary>
         public static long Ceiling(Entity colony)
         {
-            if (Pulsar4X.Logistics.StockRules.Get(colony, ColonyNeeds.Good(colony, ColonyNeeds.WaterId))?.IndustryMax is long max)
+            string waterId = ColonyNeeds.Good(colony, ColonyNeeds.WaterId);
+            if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, waterId) is long make)
+                return make;
+            if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, waterId) is long max)
                 return max;
+            return DefaultCeiling(colony);
+        }
+
+        /// <summary>Where water buildings stop with no rule: the larger of 30 t and the days of use <see cref="Ceiling"/> names.</summary>
+        public static long DefaultCeiling(Entity colony)
+        {
             double use = ColonyNeeds.WaterPerDay(colony) + ColonyNeeds.FarmPoints(colony);
             double days = ColonyNeeds.Habitable(colony) ? HabitableCeilingDays : ColonyNeeds.HoldDays + CeilingExtraDays;
             return Math.Max(CeilingFloor, (long)Math.Ceiling(use * days));
@@ -139,7 +149,7 @@ namespace Pulsar4X.Colonies
         /// <summary>The body's crust water deposit, or null.</summary>
         public static MineralDeposit? IceDeposit(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals) || minerals.Minerals == null
                 || Cargo(colony, ColonyNeeds.WaterId) is not { } water)
                 return null;
@@ -149,7 +159,7 @@ namespace Pulsar4X.Colonies
         /// <summary>True when the body's atmosphere lists water vapour (H2O).</summary>
         public static bool HasWaterVapour(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || atmo.Composition == null)
                 return false;
             return atmo.Composition.Any(kv => kv.Value > 0 && (kv.Key == "H2O" || kv.Key == "water-vapour"));
@@ -237,7 +247,9 @@ namespace Pulsar4X.Colonies
                 return 0;
             long held = storage.GetUnitsStored(waste, false);
             long room = held + Math.Max(0, storage.GetFreeUnitSpace(waste, false));
-            if (Pulsar4X.Logistics.StockRules.Get(colony, WasteWaterId)?.IndustryMax is long max)
+            if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, WasteWaterId) is long make)
+                return Math.Min(room, make);
+            if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, WasteWaterId) is long max)
                 return Math.Min(room, max);
             return room;
         }

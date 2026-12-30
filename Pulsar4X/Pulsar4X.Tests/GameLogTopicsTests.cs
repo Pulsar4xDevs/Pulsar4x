@@ -41,6 +41,7 @@ namespace Pulsar4X.Tests
             Assert.That(GameLogWindow.Severity("PowerShortage"), Is.Not.Null);
             Assert.That(GameLogWindow.Severity("PopulationStarved"), Is.Not.Null);
             Assert.That(GameLogWindow.Severity("ShipDestroyed"), Is.Not.Null);
+            Assert.That(GameLogWindow.Severity("ArmyHomeless"), Is.Not.Null);
             Assert.That(GameLogWindow.Severity("ResearchCompleted"), Is.Null);
             Assert.That(GameLogWindow.Severity("SOIChanged"), Is.Null);
         }

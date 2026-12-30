@@ -64,6 +64,7 @@ namespace Pulsar4X.Client.Rendering
         ConcurrentDictionary<int, ShipAttitude> _attitudes = new ();
         // Planetary traffic 1222: drop pods coming down and Spaceport launches going up, drawn round the planet spheres.
         readonly PlanetaryTrafficLayer _traffic = new ();
+        readonly ArmyGlobeLayer _armies = new ();
 
         HashSet<EntityLabel> _allLabels = new ();
         HashSet<EntityLabel> _visibleLabels = new ();
@@ -319,7 +320,8 @@ namespace Pulsar4X.Client.Rendering
                     return null;
                 var style = colony!.GetView<ColonyView>()?.SpaceportStyle ?? default;
                 var layout = colony.GetView<ColonyLayoutView>();
-                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style);
+                var siteGround = colony.GetView<ColonyGroundView>();
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style, siteGround);
                 // How the ship goes round the body now, from its orbit a second either side.
                 var orbit = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(shipId)?.ResolveOrbit();
                 var velocity = Orbital.Vector3.Zero;
@@ -331,7 +333,7 @@ namespace Pulsar4X.Client.Rendering
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
                 var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
                 // Its colony's runway, where the patch lays it.
-                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
+                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style, siteGround).Strip is { } strip)
                     ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
                 if (velocity != Orbital.Vector3.Zero && _entityIcons.TryGetValue(shipId, out var ship))
                 {
@@ -657,6 +659,32 @@ namespace Pulsar4X.Client.Rendering
                 ShipModelCache.Shared.Prewarm(client, designs);
         }
 
+        // The system version its colonies' patches were last asked for ahead of time, and whether it has any.
+        int _prewarmedColonies = -1;
+        bool _hasColonyPatch;
+
+        /// <summary>
+        /// While this system is the one drawn, has the ground patches of our colonies built in the background and their texture atlas painted and
+        /// uploaded, so that the first zoom to a colony waits for neither.
+        /// </summary>
+        void PrewarmColonies()
+        {
+            if (!_isDisplayed || _state.GameClient?.Galaxy.GetSystem(_systemId!) is not { } system)
+                return;
+            if (_prewarmedColonies != system.Version)
+            {
+                _prewarmedColonies = system.Version;
+                foreach (var entity in system.Entities)
+                    if (entity.GetView<ColonyLayoutView>() is { } layout && ColonyPin.Site(entity) != null)
+                    {
+                        ColonyGroundPatchCache.Shared.Prewarm(entity.Id, layout, entity.GetView<ColonyView>()!.SpaceportStyle, entity.GetView<ColonyGroundView>());
+                        _hasColonyPatch = true;
+                    }
+            }
+            if (_hasColonyPatch)
+                ColonyTextureAtlas.Shared.Texture(_window.Renderer);
+        }
+
         /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
         bool _isDisplayed;
 
@@ -667,6 +695,7 @@ namespace Pulsar4X.Client.Rendering
 
             SyncIcons();
             PrewarmShipModels();
+            PrewarmColonies();
 
             // The galaxy clock only moves on server pushes; re-run the physics pass (orbit tail
             // indexes, warp curves) when it does.
@@ -788,7 +817,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Colony ground patch 1223: with the camera pinned to a colony on a body we draw, puts the camera's point where the colony's
         /// site is drawn this frame (<see cref="ColonyPin"/>), after the view's tilt has moved on and before anything is placed on
-        /// screen, and makes the view orthographic (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
+        /// screen, and makes the map plane orthographic and the ground seen in perspective (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
         /// drawn time (<see cref="MapDisplayClock"/>), the same time the body and the patch are drawn at, so it holds still on screen.
         /// On the way to what is pinned, colony or not, moves the camera on (<see cref="Camera.StepTransition"/>).
         /// </summary>
@@ -1077,6 +1106,7 @@ namespace Pulsar4X.Client.Rendering
 
             // Planetary traffic over the planets (and the ships at them); what is behind a planet's disc was left out.
             _traffic.Draw(_window.Renderer);
+            DrawArmies();
 
             // Selected missile: faint intercept overlay (predicted intercept point, ghost of the target,
             // target-relative velocity). Draws nothing unless the primary entity is a guided missile.
@@ -1113,6 +1143,33 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawLabels.End();
 
             s_DrawUpdatePerfMark.End();
+        }
+
+        // Armies and their ways on the planets that are big enough on screen. The server is asked (at most once a second) only while there is one.
+        void DrawArmies()
+        {
+            if (_state.GameClient is not { } client || client.Galaxy.Time is not { } time)
+                return;
+            bool tilted = MapDistanceCull.Active(_camera.DepthTiltRad);
+            var io = ImGuiNET.ImGui.GetIO();
+            foreach (var (id, icon) in _bodyIcons)
+            {
+                if (icon is not SysBodyIcon body || ArmyGlobeLayer.Visibility(body.TrueRadiusPx) <= 0 || _culled.Contains(id)
+                    || _camera.IsBehindCamera(body.WorldPosition_m, body.WorldRadiusM) || !OnScreen(body, body.TrueRadiusPx))
+                    continue;
+                double depth = _camera.ViewDepth(body.WorldPosition_m);
+                Func<Vector2, bool>? hidden = !tilted ? null : at =>
+                {
+                    foreach (var (x, y, r, discDepth, other) in _occluders)
+                        if (other != id && MapDistanceCull.HiddenBehindDisc(at.X, at.Y, depth, x, y, r, discDepth))
+                            return true;
+                    return false;
+                };
+                var over = _armies.Draw(ImGuiNET.ImGui.GetBackgroundDrawList(), body.Frame(_camera), id, GroundForcesSource.Tracks(client), MapDisplayClock.Shared.Now(time),
+                    io.WantCaptureMouse ? null : io.MousePos, hidden);
+                if (over != null)
+                    PlainText.Tooltip(ArmyMarks.Tip(over));
+            }
         }
 
         bool BehindADisc(EntityLabel label)

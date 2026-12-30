@@ -23,6 +23,19 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far the hull's armour colour leans toward the owner's tint.</summary>
         public const float TintShare = 0.3f;
 
+        // The parts that light themselves.
+        static readonly bool[] Glows = GlowsOf();
+        static bool[] GlowsOf()
+        {
+            var glows = new bool[256];
+            for (int i = 0; i < glows.Length; i++)
+            {
+                byte part = (byte)i;
+                glows[i] = DropPodCapsule.IsGlow(part) || EnginePlume.IsPlume(part) || part == CargoShuttle.Glow;
+            }
+            return glows;
+        }
+
         SDL.Vertex[] _vertices = Array.Empty<SDL.Vertex>();
         int[] _indices = Array.Empty<int>();
         float[] _depth = Array.Empty<float>();
@@ -32,6 +45,14 @@ namespace Pulsar4X.Client.Rendering
         // Where the damage marks are among the triangles: they are nothing but texture, so without one they are left out.
         readonly List<int> _marks = new();
         double _texelPpm;
+
+        // What the last build was made of: a ship that stands still on screen keeps its triangles.
+        readonly record struct BuildKey(Mesh3D Mesh, double Heading, double Ppm, double Cx, double Cy, double Tilt, double Lx, double Ly,
+            (byte, byte, byte) Hull, (byte, byte, byte) Tint, float Alpha, float PlumeGlow, bool DoorsOpen, EnginePlume.Propellant Propellant,
+            Mesh3D? With, ShipSkin? Skin, ShipLivery? Livery, ShipDamage? Damage, double Roll);
+        BuildKey? _built;
+        double _builtPlumeTime;
+        bool _shimmers;
 
         /// <summary>Triangles the last <see cref="Build"/> made: those facing the camera, a skinned one as its pieces, paint and marks.</summary>
         public int TriangleCount => _count;
@@ -44,7 +65,9 @@ namespace Pulsar4X.Client.Rendering
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is, as do the bare tanks and cargo bays of a ship with no armour; other parts their
-        /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
+        /// <see cref="ExternalPartColours"/>; a triangle with a colour of its own (<see cref="Mesh3D.Colours"/>) that colour, but for a
+        /// <see cref="MeshColour.Body"/> face of a part that is not an engine or a solar array, which takes the hull's colour (or its
+        /// <see cref="MeshColour.Dark"/> or <see cref="MeshColour.Pale"/> shade); the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
         /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
@@ -59,6 +82,13 @@ namespace Pulsar4X.Client.Rendering
             double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
             ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null, double roll = 0)
         {
+            var key = new BuildKey(mesh, heading, ppm, cx, cy, viewTilt, lx, ly, hull, tint, alpha, plumeGlow, doorsOpen, propellant, with, skin, livery, damage, roll);
+            if (_built == key && (!_shimmers || _builtPlumeTime == plumeTimeSeconds))
+                return;
+            // Only a skinned ship's model, which is never changed once made.
+            _built = skin != null && with == null ? key : null;
+            _builtPlumeTime = plumeTimeSeconds;
+            _shimmers = false;
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
             if (_sx.Length < corners)
@@ -95,6 +125,10 @@ namespace Pulsar4X.Client.Rendering
                 lz = 1;
             // The camera's direction in the world (toward the viewer): view +Z.
             var (ex, ey, ez) = MapFrames.ViewToWorld(0, 0, 1, viewTilt);
+            // Blinn-Phong half-vector between the star and the viewer, for livery specular sheen.
+            double hx = lx + ex, hy = ly + ey, hz = lz + ez;
+            double hLen = Math.Sqrt(hx * hx + hy * hy + hz * hz);
+            if (hLen > 1e-6) { hx /= hLen; hy /= hLen; hz /= hLen; }
 
             // A hull colour its owner chose is shown as chosen, with no lean toward the tint.
             float lean = livery?.Primary == null ? TintShare : 0;
@@ -102,6 +136,10 @@ namespace Pulsar4X.Client.Rendering
             float hr = (hull.r + (tint.r - hull.r) * lean) / 255f;
             float hg = (hull.g + (tint.g - hull.g) * lean) / 255f;
             float hb = (hull.b + (tint.b - hull.b) * lean) / 255f;
+            float primarySpec = livery?.PrimarySpecular ?? 0f;
+            // The darker and paler shades of the hull's colour, as the designer shades a part's category colour (ShipPartFigures.Colour).
+            float dr = hr + (0.10f - hr) * 0.48f, dg = hg + (0.11f - hg) * 0.48f, db = hb + (0.13f - hb) * 0.48f;
+            float pr = hr + (0.93f - hr) * 0.5f, pg = hg + (0.93f - hg) * 0.5f, pb = hb + (0.93f - hb) * 0.5f;
 
             int kept = 0;
             for (int k = 0; k < tris; k++)
@@ -134,7 +172,7 @@ namespace Pulsar4X.Client.Rendering
                 int nk = k < ownTris ? k : k - ownTris;
                 double nx = n[3 * nk], ny = n[3 * nk + 1], nz = n[3 * nk + 2];
                 byte part = PartOf(k);
-                if (Glow(part) is { } glow)
+                if (Glows[part] && Glow(part) is { } glow)
                 {
                     AddWhole(k, part, glow);
                     continue;
@@ -142,12 +180,38 @@ namespace Pulsar4X.Client.Rendering
                 double wnx = nx * ch - ny * sh, wny = nx * sh + ny * ch;
                 double lit = Math.Max(0, wnx * lx + wny * ly + nz * lz);
                 double toEye = Math.Max(0, wnx * ex + wny * ey + nz * ez);
+                double ndoth = Math.Max(0, wnx * hx + wny * hy + nz * hz);
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
-                float r, g, bl;
-                if (ShipMapModel.IsArmour(part))
+                float r, g, bl, bareSpec = 0f;
+                uint own = k < ownTris ? mesh.Colours?[k] ?? 0 : with!.Colours?[k - ownTris] ?? 0;
+                if (own != 0)
+                {
+                    // A part as the designer draws it, its painted faces in the hull's colour and its shades of it; metal, glass and
+                    // lights as they are, and an engine and a solar array all as the designer has them.
+                    if (MeshColour.Face(own) == MeshColour.Body && (ExternalPartKind)part is not (ExternalPartKind.Engine or ExternalPartKind.Solar))
+                    {
+                        uint shadeOf = MeshColour.Shade(own);
+                        (r, g, bl) = shadeOf == MeshColour.Dark ? (soot * dr, soot * dg, soot * db)
+                            : shadeOf == MeshColour.Pale ? (soot * pr, soot * pg, soot * pb)
+                            : (soot * hr, soot * hg, soot * hb);
+                        bareSpec = primarySpec * soot;
+                    }
+                    else
+                    {
+                        var (or, og, ob) = MeshColour.Rgb(own);
+                        (r, g, bl) = (soot * or, soot * og, soot * ob);
+                    }
+                }
+                else if (ShipMapModel.IsArmour(part))
+                {
                     (r, g, bl) = (hr, hg, hb);
+                    bareSpec = primarySpec;
+                }
                 else if ((ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                {
                     (r, g, bl) = (soot * hr, soot * hg, soot * hb);
+                    bareSpec = primarySpec * soot;
+                }
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
                 else if (RefuelHose.IsRefuel(part))
@@ -161,15 +225,26 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (skin == null || k >= skin.TriangleCount)
                 {
-                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha)
-                        : new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
+                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha, bareSpec, lit, toEye, ndoth)
+                        : Plain(r, g, bl, shade, alpha, bareSpec, lit, toEye, ndoth));
                     continue;
                 }
-                foreach (ref readonly var piece in skin.Bare.On(k))
-                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha));
+                var bare = skin.Bare.On(k);
+                SDL.FColor lit0 = default;
+                int tile0 = -1;
+                foreach (ref readonly var piece in bare)
+                {
+                    // The pieces of one triangle in one tile have one colour.
+                    if ((int)piece.Tile != tile0)
+                    {
+                        tile0 = (int)piece.Tile;
+                        lit0 = Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth);
+                    }
+                    AddPiece(piece, lit0);
+                }
                 if (paint != null)
                     foreach (ref readonly var piece in paint.On(k))
-                        AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM)));
+                        AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM), piece.Specular, lit, toEye, ndoth));
                 if (marks != null)
                     foreach (ref readonly var piece in marks.On(k))
                     {
@@ -192,6 +267,7 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (EnginePlume.IsVacuumBand(part))
                 {
+                    _shimmers = true;
                     var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
                     return new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
                 }
@@ -207,11 +283,45 @@ namespace Pulsar4X.Client.Rendering
             // A mark thinner than a pixel or two fades out before it can shimmer.
             float Shown(float featureM) => (float)Math.Clamp((featureM * ppm - 0.7) / 1.3, 0, 1);
 
+            // Blinn-Phong specular sheen on painted hull surfaces (0 when specular == 0, preserving matte output identically).
+            static float SpecularBoost(float specular, double lit, double toEye, double ndoth)
+            {
+                if (specular <= 0f)
+                    return 0f;
+                float shininess = 10f + 38f * specular;
+                float starGate = (float)Math.Min(1.0, lit * 4.0);
+                return specular * (starGate * MathF.Pow((float)ndoth, shininess) * 0.85f + 0.14f * MathF.Pow((float)toEye, 10f));
+            }
+
+            static SDL.FColor Plain(float r, float g, float b, float shade, float a, float specular, double lit, double toEye, double ndoth)
+            {
+                float spec = SpecularBoost(specular, lit, toEye, ndoth);
+                if (spec <= 0f)
+                    return new SDL.FColor { R = r * shade, G = g * shade, B = b * shade, A = a };
+                return new SDL.FColor
+                {
+                    R = Math.Min(1f, r * shade + spec * (0.68f + 0.32f * r)),
+                    G = Math.Min(1f, g * shade + spec * (0.68f + 0.32f * g)),
+                    B = Math.Min(1f, b * shade + spec * (0.68f + 0.32f * b)),
+                    A = a
+                };
+            }
+
             // The lit colour under a tile, lifted by what the tile takes off on average, so the ship is as light as an untextured one.
-            static SDL.FColor Textured(float r, float g, float b, float shade, ShipTile tile, float a)
+            static SDL.FColor Textured(float r, float g, float b, float shade, ShipTile tile, float a, float specular, double lit, double toEye, double ndoth)
             {
                 float k = shade * ShipTextureAtlas.Tile(tile).Gain;
-                return new SDL.FColor { R = Math.Min(1, r * k), G = Math.Min(1, g * k), B = Math.Min(1, b * k), A = a };
+                float spec = SpecularBoost(specular, lit, toEye, ndoth);
+                if (spec <= 0f)
+                    return new SDL.FColor { R = Math.Min(1, r * k), G = Math.Min(1, g * k), B = Math.Min(1, b * k), A = a };
+                float gain = ShipTextureAtlas.Tile(tile).Gain;
+                return new SDL.FColor
+                {
+                    R = Math.Min(1f, r * k + spec * gain * (0.68f + 0.32f * r)),
+                    G = Math.Min(1f, g * k + spec * gain * (0.68f + 0.32f * g)),
+                    B = Math.Min(1f, b * k + spec * gain * (0.68f + 0.32f * b)),
+                    A = a
+                };
             }
 
             void AddWhole(int k, byte part, SDL.FColor colour)
@@ -246,12 +356,15 @@ namespace Pulsar4X.Client.Rendering
                 Put(v, (float)(cx + wx * ppm), (float)(cy - (wy * ct + z * st) * ppm), corner.Uv, colour);
             }
 
-            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour) => _vertices[3 * _count + v] = new SDL.Vertex
+            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour)
             {
-                Position = new SDL.FPoint { X = x, Y = y },
-                Color = colour,
-                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
-            };
+                ref var vertex = ref _vertices[3 * _count + v];
+                vertex.Position.X = x;
+                vertex.Position.Y = y;
+                vertex.Color = colour;
+                vertex.TexCoord.X = uv.X;
+                vertex.TexCoord.Y = uv.Y;
+            }
 
             void Room()
             {
@@ -292,9 +405,13 @@ namespace Pulsar4X.Client.Rendering
                 return;
             var texture = atlas.Texture(renderer, _texelPpm);
             if (texture == IntPtr.Zero)
+            {
                 foreach (int mark in _marks)
                     for (int v = 0; v < 3; v++)
                         _vertices[3 * mark + v].Color.A = 0;
+                if (_marks.Count > 0)
+                    _built = null;
+            }
             SDL.RenderGeometry(renderer, texture, _vertices, _count * 3, _indices, _count * 3);
         }
     }

@@ -53,9 +53,10 @@ namespace Pulsar4X.Movement
             var nmdb = manager.GetAllDataBlobsOfType<NewtonMoveDB>();
 
             DateTime toDateTime = manager.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
+            var spheres = new Spheres();
             foreach (var db in nmdb)
             {
-                NewtonMove(db, toDateTime);
+                NewtonMove(db, toDateTime, spheres);
             }
 
             MoveStateProcessor.ProcessForType(nmdb, toDateTime);
@@ -72,7 +73,114 @@ namespace Pulsar4X.Movement
         /// </summary>
         /// <param name="entity">Entity.</param>
         /// <param name="deltaSeconds">Delta seconds.</param>
-        public static void NewtonMove(NewtonMoveDB newtonMoveDB, DateTime toDateTime)
+        public static void NewtonMove(NewtonMoveDB newtonMoveDB, DateTime toDateTime) => NewtonMove(newtonMoveDB, toDateTime, null);
+
+        /// <summary>
+        /// The spheres of influence a pass of <see cref="ProcessManager"/> has looked up, so each is worked out once for all the
+        /// movers. Cleared whenever a mover changes the orbits.
+        /// </summary>
+        sealed class Spheres
+        {
+            readonly Dictionary<Entity, Parent> _parents = new(ReferenceEqualityComparer.Instance);
+
+            public Parent Of(Entity parent)
+            {
+                if (!_parents.TryGetValue(parent, out var known))
+                    _parents[parent] = known = new Parent(parent);
+                return known;
+            }
+
+            public void Clear() => _parents.Clear();
+        }
+
+        sealed class Parent
+        {
+            public readonly double Radius;
+            public readonly OrbitDB? Orbit;
+            Child[]? _children;
+
+            public Parent(Entity parent) : this(parent, parent.GetSOI_m()) { }
+
+            public Parent(Entity parent, double radius)
+            {
+                Radius = radius;
+                parent.TryGetDataBlob<OrbitDB>(out Orbit);
+            }
+
+            public Child[] Children
+            {
+                get
+                {
+                    if (_children == null)
+                    {
+                        var list = new List<Child>();
+                        foreach (var child in Orbit!.Children)
+                            list.Add(new Child(child));
+                        _children = list.ToArray();
+                    }
+                    return _children;
+                }
+            }
+        }
+
+        sealed class Child
+        {
+            public readonly Entity Entity;
+            bool _known;
+            double _radius;
+            OrbitDB? _orbit;
+            DateTime _at;
+            Vector3 _position;
+            bool _placed;
+
+            public Child(Entity entity) => Entity = entity;
+
+            /// <summary>The child's orbit and sphere when it has a sphere to enter.</summary>
+            public bool TrySphere(out OrbitDB orbit, out double radius)
+            {
+                if (!_known)
+                {
+                    _radius = ChildSphere(Entity, out _orbit);
+                    _known = true;
+                }
+                orbit = _orbit!;
+                radius = _radius;
+                return _orbit != null;
+            }
+
+            public Vector3 PositionAt(DateTime at)
+            {
+                if (!_placed || _at != at)
+                {
+                    _position = _orbit!.GetPosition(at);
+                    _at = at;
+                    _placed = true;
+                }
+                return _position;
+            }
+        }
+
+        /// <summary>
+        /// The sphere of <paramref name="child"/> a mover can enter, with its orbit; no orbit when it has none
+        /// (as <see cref="EntityExtensions.HasExteriorSoi"/> and <see cref="EntityExtensions.GetSOI_m"/>).
+        /// </summary>
+        static double ChildSphere(Entity child, out OrbitDB? orbit)
+        {
+            orbit = null;
+            if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit) || !child.TryGetDataBlob<MassVolumeDB>(out var mass))
+                return 0;
+            if (childOrbit.Parent == null)
+                return 0;
+            if (!childOrbit.Parent.TryGetDataBlob<MassVolumeDB>(out var parentMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double soi = OrbitMath.GetSOI(childOrbit.SemiMajorAxis, mass.MassDry, parentMass.MassDry);
+            // A sphere at or inside the body (Phobos) is not a frame change.
+            if (!double.IsFinite(soi) || !(soi > 0) || soi <= OrbitMath.MinSoiLowOrbits * OrbitMath.LowOrbitRadius(mass.RadiusInM))
+                return 0;
+            orbit = childOrbit;
+            return soi;
+        }
+
+        static void NewtonMove(NewtonMoveDB newtonMoveDB, DateTime toDateTime, Spheres? spheres)
         {
             var entity = newtonMoveDB.OwningEntity;
             //NewtonMoveDB newtonMoveDB = entity.GetDataBlob<NewtonMoveDB>();
@@ -145,7 +253,8 @@ namespace Pulsar4X.Movement
                 //update kepler elements from current state after velocity and position are updated
                 newtonMoveDB.UpdateKeplerElements(stepEnd);
 
-                double sOIRadius = newtonMoveDB.SOIParent.GetSOI_m();
+                var sphere = spheres?.Of(newtonMoveDB.SOIParent);
+                double sOIRadius = sphere != null ? sphere.Radius : newtonMoveDB.SOIParent.GetSOI_m();
                 var kE = newtonMoveDB.GetElements();
 
                 if (positionDB.RelativePosition.Length() >= sOIRadius)
@@ -187,26 +296,20 @@ namespace Pulsar4X.Movement
                     newtonMoveDB.SOIParent = newParent;
                     newtonMoveDB.CurrentVector_ms = parentrelativeVector;
                     newtonMoveDB.UpdateKeplerElements(kE);
-
+                    spheres?.Clear();
                 }
                 // Check child bodies for SOI entry
-                else if (newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
+                else if (sphere != null ? sphere.Orbit != null : newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
                 {
                     var currentTime = stepEnd;
-                    if (!newtonMoveDB.SOIParent.TryGetDataBlob<OrbitDB>(out var parentOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
-                    foreach (var child in parentOrbit.Children)
+                    sphere ??= new Parent(newtonMoveDB.SOIParent, sOIRadius);
+                    foreach (var known in sphere.Children)
                     {
+                        var child = known.Entity;
                         if (child == entity) continue;
-                        if (!child.HasDataBlob<OrbitDB>() || !child.HasDataBlob<MassVolumeDB>()) continue;
+                        if (!known.TrySphere(out var childOrbit, out double childSOI)) continue;
 
-                        // A sphere at or inside the body (Phobos) is not a frame change.
-                        if (!child.HasExteriorSoi()) continue;
-
-                        var childSOI = child.GetSOI_m();
-                        if (childSOI <= 0 || double.IsInfinity(childSOI)) continue;
-
-                        if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
-                        var childPos = childOrbit.GetPosition(currentTime);
+                        var childPos = known.PositionAt(currentTime);
                         var dist = (positionDB.RelativePosition - childPos).Length();
 
                         if (dist < childSOI)
@@ -228,6 +331,7 @@ namespace Pulsar4X.Movement
                             positionDB.RelativePosition = relPos;
                             newtonMoveDB.UpdateKeplerElements(kE);
                             parentMass_kg = childMass;
+                            spheres?.Clear();
                             break;
                         }
                     }
@@ -260,6 +364,7 @@ namespace Pulsar4X.Movement
                         var newPos = newOrbit.GetPosition(dateTime);
                         positionDB.RelativePosition = newPos;
                     }
+                    spheres?.Clear();
                     // OrbitDB now handles the trajectory.
                     // For hyperbolic orbits (e >= 1), OrbitDB.OnSetToEntity schedules
                     // a ChangeSOIProcessor interrupt at the exact SOI exit time.

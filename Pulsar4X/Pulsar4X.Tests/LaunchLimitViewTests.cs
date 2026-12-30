@@ -121,8 +121,28 @@ public class LaunchLimitViewTests
         Assert.That(LaunchLimitUi.Limiting(limit), Is.EqualTo(cap));
         Assert.That(LaunchLimitUi.SideBySide(limit), Is.EqualTo(text));
         Assert.That(LaunchLimitUi.Tip(limit), Does.Contain(text));
+        Assert.That(LaunchLimitUi.PadsNote(limit).Length > 0, Is.EqualTo(cap == LaunchLimitUi.Cap.Pads), "a yard names the pads only when they lift less");
         var smallYard = LaunchLimitUi.ForSlip(limit, 20_000);
         Assert.That(LaunchLimitUi.SideBySide(smallYard), Does.StartWith("Slip 20 t | "), "a yard's own slip in its header");
+    }
+
+    [TestCase(85, 0, true, true, "Spaceport to launch")]
+    [TestCase(85, 100, false, true, "rated for 9,800 m/s")]
+    [TestCase(220, 100, true, false, "shipyard on the ground")]
+    [TestCase(85, 100, true, true, "bigger slip.")]
+    [TestCase(100, 85, true, true, "bigger launch pads.")]
+    [TestCase(100, 100, true, true, "bigger slip and bigger launch pads")]
+    [TestCase(220, 220, true, true, "in orbit")]
+    public void TheTip_IsShort_AndSaysWhatToBuild(double slip, double pads, bool reaches, bool yard, string advice)
+    {
+        var limit = new LaunchLimitView(true)
+        {
+            BodyName = "Earth", HasGroundYard = yard, Slip_kg = slip * 1000, Pad_kg = pads * 1000, ReachesOrbit = reaches, BodyCap_kg = 220_000, LowOrbitDv_mps = 9800,
+        };
+        Assert.That(LaunchLimitUi.Advice(limit), Does.Contain(advice));
+        var lines = LaunchLimitUi.Tip(limit).Split('\n');
+        Assert.That(lines, Has.Length.EqualTo(4));
+        Assert.That(lines.Max(l => l.Length), Is.LessThan(100));
     }
 
     /// <summary>A big payload class on a pad that does not reach orbit adds nothing, though a better Spaceport beside it does reach.</summary>

@@ -304,9 +304,10 @@ namespace Pulsar4X.Client
         readonly LayoutStylePanel _rules = new();
         bool _showRules;
 
-        // The 3D view (view only): the design's damage scene as a model, made again when the layout or the armour changes.
+        // The 3D view (select only): the design's damage scene as a model, made again when the layout or the armour changes.
         bool _show3D;
         readonly Model3DView _view3D = new();
+        readonly Model3DSelection _selection3D = new();
         ReplayModel3D? _model3D;
         ShipLayout? _model3DLayout;
         (string? ArmorId, float Thickness) _model3DArmor;
@@ -442,8 +443,8 @@ namespace Pulsar4X.Client
                 _show3D = !_show3D;
             DesignerUiHooks.Item("view-toggle");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (view only). Click for the 2D plan, where parts can be moved."
-                                         : "Showing the 2D plan. Click for the ship in 3D (view only: hull, armour and every part's solids).");
+                ImGui.SetTooltip(_show3D ? "Showing the ship in 3D (click a part to select it). Click for the 2D plan, where parts can be dragged."
+                                         : "Showing the 2D plan. Click for the ship in 3D (hull, armour and every part's solids; click a part to select it).");
             ImGui.SameLine();
             if (ImGui.GetContentRegionAvail().X < 170f)
                 ImGui.NewLine();
@@ -590,7 +591,7 @@ namespace Pulsar4X.Client
         /// <summary>Developer-only (designer play test): the selected part's last message (what a snap, turn or pin did), or null.</summary>
         internal string? AutotestStatus => _status;
 
-        /// <summary>The ship in 3D, view only: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model.</summary>
+        /// <summary>The ship in 3D: its damage scene (<see cref="ShipSceneBuilder.BuildForDesign"/>) as a model, where a click selects a part as on the plan.</summary>
         void Canvas3D(ShipDesign design, ModDataStore? data, ShipLayout layout, Vector2 size)
         {
             if (data == null)
@@ -611,6 +612,8 @@ namespace Pulsar4X.Client
                 _model3DLayout = layout;
                 _model3DArmor = armor;
                 _model3DDesignId = design.UniqueID;
+                _selection3D.NameOf = id => layout.Find(id) is { } slot ? NameOf(slot) : null;
+                _view3D.Selection = _selection3D;
             }
             if (_model3D == null)
             {
@@ -619,9 +622,13 @@ namespace Pulsar4X.Client
             }
             _view3D.ClearanceZones = _showBayZones ? _bayZones : Array.Empty<ClearanceZone>();
             string hull = design.IsUnarmoured ? "no armour: bare truss" : FormattableString.Invariant($"hull diameter {_model3D.HeightM:0.#} m");
+            if (_selectedSlotId != null && layout.Find(_selectedSlotId) == null)
+                _selectedSlotId = null;
+            _selection3D.Selected = _selectedSlotId;
             _view3D.Display("ship-design", _model3D, size,
                 FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, {hull}, {_model3D.Modules.Count} parts"),
                 otherDesign);
+            SelectedSlotId = _selection3D.Selected;
         }
 
         void Refresh(ShipDesign design, ModDataStore? data, ShipLayout layout, FactionInfoDB? faction)

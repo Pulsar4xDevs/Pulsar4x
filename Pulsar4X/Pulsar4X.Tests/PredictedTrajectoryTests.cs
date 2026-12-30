@@ -220,6 +220,43 @@ public class PredictedTrajectoryTests
     }
 
     /// <summary>
+    /// At the departure window, a 1-ULP state difference (such as cross-platform libm rounding)
+    /// or a 1 ms clock nudge must still depart now rather than skipping a full parking orbit.
+    /// </summary>
+    [Test]
+    public void DropDown_EarthToLuna_AtWindow_DoesNotSkipAnOrbitOnTinyPerturbations()
+    {
+        var ship = FuelledShip("Boundary", _earth);
+        PlaceCircular(ship, _earth, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_earth));
+        SnapToWindow(ship);
+        var now = ship.StarSysDateTime;
+
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!_luna.TryGetDataBlob<OrbitDB>(out var lunaOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var earthMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+
+        // 1 ms past the snapped window still departs now.
+        var slightlyLater = now.AddMilliseconds(1);
+        var laterPlan = SoiTransferMath.Evaluate(ship, _luna, _earth, shipOrbit, lunaOrbit, slightlyLater, thrust.DeltaV);
+        Assert.That(laterPlan.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), laterPlan.Reason);
+        Assert.That((laterPlan.DepartAt - slightlyLater).TotalSeconds, Is.LessThanOrEqualTo(1.0),
+            "1 ms past the window must not jump to the next orbit");
+
+        // 1-ULP perturbation on the snapped position still departs now with 2 legs and an active burn.
+        var state = OrbitalMath.GetStateVectors3D(shipOrbit.GetElements(), now);
+        var nudgedPos = new Vector3(Math.BitDecrement(state.position.X), state.position.Y, state.position.Z);
+        ship.SetDataBlob(OrbitDB.FromVector(_earth, shipMass.MassDry, earthMass.MassDry, nudgedPos, state.velocity, now));
+
+        Plan(ship, _luna, now);
+        var view = GameProjector.ToPredictedTrajectoryView(ship);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(view!.Legs.Count, Is.EqualTo(2), Describe(view));
+        Assert.That(view.Burns.Select(b => b.Label), Is.EqualTo(new[] { "Burning", "Capture" }), Describe(view));
+    }
+
+    /// <summary>
     /// "Awaiting window": the ship coasts on its parking orbit until the departure burn. The path used to start at the burn,
     /// so the arc from the ship to the burn marker was missing.
     /// </summary>

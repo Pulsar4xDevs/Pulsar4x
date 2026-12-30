@@ -110,7 +110,7 @@ namespace Pulsar4X.Client
             Header();
             if (_page == Page.Body)
                 Crumbs(body!);
-            else
+            else if (_page == Page.Bodies)
                 Headlines(sites, surveyors);
             _notice.Draw(0);
 
@@ -119,7 +119,7 @@ namespace Pulsar4X.Client
             {
                 switch (_page)
                 {
-                    case Page.Mines: MinesPage(sites, galaxy); break;
+                    case Page.Mines: MinesPage(sites, surveyors, galaxy); break;
                     case Page.Bodies: BodiesPage(sites, surveyors, galaxy); break;
                     case Page.Body: BodyPage(body!, surveyors, galaxy); break;
                 }
@@ -325,8 +325,12 @@ namespace Pulsar4X.Client
             return ("Digging", Kit.Success);
         }
 
-        /// <summary>A mineral row's state in a word, its colour, and why.</summary>
-        static (string Word, Vector4 Colour, string Why) RowState(MineralMiningRow row, IReadOnlyCollection<string> byProducts, bool hasMines)
+        /// <summary>
+        /// A mineral row's state in a word, its colour, and why. <paramref name="dugAndByProducts"/> are minerals dug as a main
+        /// product that another mine also brings up as a by-product; they count as dug, only the word and tip say so.
+        /// </summary>
+        internal static (string Word, Vector4 Colour, string Why) RowState(MineralMiningRow row, IReadOnlyCollection<string> byProducts,
+            IReadOnlyCollection<string> dugAndByProducts, bool hasMines)
         {
             if (!row.CanMine)
                 return ("Not dug", Kit.Faint, hasMines
@@ -341,9 +345,12 @@ namespace Pulsar4X.Client
                     : ("Store full", Kit.Danger, $"The stores here cannot take more {row.Name}, so the mines stop digging it. Move some out or build storage.");
             if (row.StoreRoom == null)
                 return ("No store", Kit.Danger, $"This colony has no storage for {row.Name}'s cargo type, so nothing of it is kept.");
-            return by
-                ? ("By-product", Kit.Teal, $"{row.Name} comes up with another mineral, at a fraction of the main rate.")
-                : ("Digging", Kit.Success, $"The mines here dig {row.Name}.");
+            if (by)
+                return ("By-product", Kit.Teal, $"{row.Name} comes up with another mineral, at a fraction of the main rate.");
+            if (dugAndByProducts.Contains(row.Name))
+                return ("Digging + by-product", Kit.Success,
+                    $"The mines here dig {row.Name} directly, and other mines on this colony also bring it up as a by-product of what they dig, at a fraction of their main rate.");
+            return ("Digging", Kit.Success, $"The mines here dig {row.Name}.");
         }
     }
 }

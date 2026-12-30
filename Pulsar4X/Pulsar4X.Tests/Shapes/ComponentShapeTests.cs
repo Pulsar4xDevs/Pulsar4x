@@ -20,6 +20,7 @@ namespace Pulsar4X.Tests.Shapes;
 /// masses add up exactly to the ResourceCost, and composite blends are sane and keyed independently of input order.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ComponentShapeTests
 {
     static readonly string[] HandShaped =

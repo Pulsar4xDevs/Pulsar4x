@@ -140,18 +140,18 @@ namespace Pulsar4X.Client
 
         void RefreshParts(FactionInfoDB info)
         {
-            var designs = info.ComponentDesigns;
+            var designs = info.ComponentDesigns.Values.Where(d => !d.IsDeleted).ToList();
             if (ReferenceEquals(info, _info) && designs.Count == _seenComponentCount && info.MissileDesigns.Count == _seenMissileCount)
                 return;
             _info = info;
             _seenComponentCount = designs.Count;
             _seenMissileCount = info.MissileDesigns.Count;
 
-            var missileParts = designs.Values.Where(MissileStackView.IsMissilePart).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
+            var missileParts = designs.Where(MissileStackView.IsMissilePart).OrderBy(d => d.Name, StringComparer.Ordinal).ToList();
             _payloads = missileParts.Where(d => MissileStackView.PayloadOf(d) != null).ToList();
             _guidance = missileParts.Where(d => MissileStackView.KindOf(d) == MissileSectionKind.Guidance).ToList();
             _engines = missileParts.Where(d => MissileStackView.KindOf(d) == MissileSectionKind.Engine).ToList();
-            _launchers = designs.Values.Select(MissileLauncherSpec.FromDesign).Where(l => l != null).Select(l => l!).ToList();
+            _launchers = designs.Select(MissileLauncherSpec.FromDesign).Where(l => l != null).Select(l => l!).ToList();
             _missiles = info.MissileDesigns.Values.OrderBy(m => m.Name, StringComparer.Ordinal).ToList();
 
             // A fresh draft starts from the first part of each kind.

@@ -52,7 +52,13 @@ namespace Pulsar4X.Client
 
             var known = galaxy.KnownSystems;
             if (known.Count == _syncedSystemCount)
+            {
+                // A system we renamed keeps its place; only its label changes.
+                foreach (var summary in known)
+                    if (_galMapLabels.ContainsKey(summary.SystemId))
+                        _galMapLabels[summary.SystemId] = summary.Name;
                 return;
+            }
             _syncedSystemCount = known.Count;
 
             int i = 0;

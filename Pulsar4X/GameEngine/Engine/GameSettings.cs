@@ -40,9 +40,16 @@ namespace Pulsar4X.Engine
             { EventType.BeingPainted, true },
             { EventType.TrackedContactAlert, true },
             { EventType.ContactTrackLost, false },
+            { EventType.GroundBattle, true },
+            { EventType.ColonyAssault, true },
+            { EventType.ShipBoarding, true },
+            { EventType.Planetfall, true },
         };
 
         public string CurrentTheme { get; set; } = "default-theme";
+
+        /// <summary>A Space Master's switch for trying things out: armies cost nothing and stand ready at once, whoever raises them.</summary>
+        public bool FreeArmies { get; set; }
 
         #endregion
 
@@ -153,6 +160,13 @@ namespace Pulsar4X.Engine
         /// <summary>Multi-faction phase 6 (plan §7.2): wage per employee (own staff and commuters) per day, cr.</summary>
         public const decimal DefaultStaffWagePerDay = 2m;
         public decimal StaffWagePerDay { get; set; } = DefaultStaffWagePerDay;
+
+        /// <summary>Standing army pay per active soldier per day, cr.</summary>
+        public const decimal DefaultArmyWagePerDay = 4m;
+        public decimal ArmyWagePerDay { get; set; } = DefaultArmyWagePerDay;
+
+        /// <summary>Extra wage share (+25%) paid for soldiers above their home colony's Ground Training Base housing capacity.</summary>
+        public const decimal ArmyBilletingSurcharge = 0.25m;
 
         /// <summary>Multi-faction phase 6: bloc tax income per resident per month, cr (blocs only).</summary>
         public const decimal DefaultBlocTaxPerPersonPerMonth = 2m;

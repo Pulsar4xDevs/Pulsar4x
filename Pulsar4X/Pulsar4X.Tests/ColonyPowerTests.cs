@@ -81,9 +81,9 @@ public class ColonyPowerTests
         // 400 assembly points (Crew 2000 x 0.2) x 5 kWh / 24 h = 83.33 kW, plus the 50 kW hotel load
         // at the 85,000 kg slip = 133.33 kW. (It was (200 x 10 + 400 x 5) / 24 + 50 = 216.67 kW.)
         Assert.That(PerUnit("default-design-shipyard"), Is.EqualTo(400 * 75 / 24.0 + 250).Within(1e-6), "shipyard 1.25 MW assembly + 250 kW hotel = 1.5 MW installed, in line with the factory");
-        var sites = Line(power, "default-design-local-construction-site");
-        Assert.That(sites.Nameplate_kW, Is.EqualTo(5 * 8 * 360 / 24.0).Within(1e-6), "5 sites, 120 kW each (8 points x 360 kWh)");
-        Assert.That(sites.Draw_kW, Is.EqualTo(0.2 * 5 * 8 * 360 / 24.0).Within(1e-6), "an empty queue: 20 % of it");
+        var sites = Line(power, "default-design-local-construction-site-2");
+        Assert.That(sites.Nameplate_kW, Is.EqualTo(5 * 2 * 8 * 360 / 24.0 * Math.Pow(2, -0.15)).Within(1e-6), "5 level-2 sites, about 216 kW each (2 x 8 points x 360 kWh, x 2^-0.15)");
+        Assert.That(sites.Draw_kW, Is.EqualTo(0.2 * 5 * 2 * 8 * 360 / 24.0 * Math.Pow(2, -0.15)).Within(1e-6), "an empty queue: 20 % of it");
         var labs = Line(power, "default-design-research-lab");
         Assert.That(labs.Nameplate_kW, Is.EqualTo(1 * 1500).Within(1e-6), "1 lab, 1.5 MW");
         Assert.That(labs.Draw_kW, Is.EqualTo(0.2 * 1 * 1500).Within(1e-6), "no project yet: 20 % of it");
@@ -394,8 +394,17 @@ public class ColonyPowerTests
         Assert.That(last.Demand_kW, Is.EqualTo(power.Demand_kW).Within(1e-6));
         Assert.That(last.Generation_kW, Is.EqualTo(power.Generation_kW).Within(1e-6));
         Assert.That(last.Delivered_kW, Is.EqualTo(power.Dispatched_kW * power.GridEfficiency).Within(1e-6));
-        Assert.That(last.Stored_kJ, Is.EqualTo(power.StoreMax_kJ).Within(1e-3).And.GreaterThan(0), "Earth's start bank starts full, and its surplus keeps it full");
+        // Since 28 Dec 2026 the bank covers the demand before the fuel plants run, and fuel never recharges it,
+        // so Earth's start bank (no solar farms) is drawn down over these days.
+        Assert.That(last.Stored_kJ, Is.LessThan(power.StoreMax_kJ), "Earth's start bank starts full, and covering the demand draws it down");
+        Assert.That(power.History.Any(h => h.Discharge_kW > 0), Is.True, "the bank gave power on the way down");
         Assert.That(last.Charge_kW, Is.EqualTo(0), "a full bank takes no charge");
+        // What each plant gave and each tier got add up to the day's totals.
+        foreach (var day in power.History)
+        {
+            Assert.That(day.Made_kW!.Values.Sum() * power.GridEfficiency, Is.EqualTo(day.Delivered_kW).Within(0.01), "no solar farm here, so nothing is unused");
+            Assert.That(day.Used_kW!.Values.Sum(), Is.EqualTo(day.Delivered_kW + day.Discharge_kW).Within(0.01));
+        }
 
         // The clock now stands on day 3: a pass adds that day, and a second pass the same day
         // replaces it rather than adding another.

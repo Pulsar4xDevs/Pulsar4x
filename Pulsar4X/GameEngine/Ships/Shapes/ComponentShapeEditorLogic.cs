@@ -607,7 +607,8 @@ namespace Pulsar4X.Ships.Shapes
                             continue;
                         if (!string.IsNullOrEmpty(jsonFileName))
                         {
-                            string named = Path.Combine(modDir, jsonFileName);
+                            // Mod data writes relative paths with '/', on every platform.
+                            string named = Path.Combine(modDir, jsonFileName.Replace('/', Path.DirectorySeparatorChar));
                             if (File.Exists(named) && FileDefines(named, templateId))
                                 return named;
                         }

@@ -1,0 +1,17 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Hostile Neighbour",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.HostileNeighbour",
+  "Description": "The Early Tech start with an enemy next door. About 1,000 km up the same coast, with open land between, stands the base of the Red Coast Combine: as many people, the same industry, stores and funds as yours, but no ship. You are hostile to each other from the first day, and both of you have researched Industrial Base. Nobody has an army yet; each has a Ground Training Base with 200 trained soldiers, and once those are in an army it trains 200 more in about a month. Raise some of yours to guard the base: the first enemy riflemen can be at your door in about seven weeks.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.EarlyTech"
+  ],
+  "DataFiles": [
+    "colonies.json"
+  ]
+}

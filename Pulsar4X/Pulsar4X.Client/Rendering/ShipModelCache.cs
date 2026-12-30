@@ -170,8 +170,11 @@ namespace Pulsar4X.Client.Rendering
                     // The texture coordinates of each mesh are worked out once, the first time it is drawn; do it here, off the UI thread.
                     try
                     {
-                        ShipSkin.For(model.Coarse);
-                        ShipSkin.For(model.Fine);
+                        // The meshes as the map draws them, with their refuelling nodes.
+                        ShipSkin.For(RefuelHose.WithNodes(model.Coarse, model.DockingPoints));
+                        ShipSkin.For(RefuelHose.WithNodes(model.Fine, model.DockingPoints));
+                        if (model.Mid != null)
+                            ShipSkin.For(RefuelHose.WithNodes(model.Mid, model.DockingPoints));
                     }
                     catch (Exception e)
                     {

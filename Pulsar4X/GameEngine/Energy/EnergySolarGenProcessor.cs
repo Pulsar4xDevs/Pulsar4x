@@ -81,25 +81,46 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     internal static double SolarAt(EntityManager manager, Vector3 absolutePosition, IEnumerable<EnergySolarGenerationAtb> panels)
     {
         double totalSolar = 0;
-        var emitters = manager.GetAllEntitiesWithDataBlob<SensorProfileDB>();
+        List<List<EMData>>? light = null;
 
         foreach (var panelAtb in panels)
         {
+            light ??= LightAt(manager, absolutePosition);
             double panelAbsorbed = 0;
-            foreach (var star in emitters)
-            {
-                if (!star.TryGetDataBlob<SensorProfileDB>(out var starProfile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
-                if (!star.TryGetDataBlob<PositionDB>(out var starPos)) throw new KeyNotFoundException(nameof(PositionDB));
-                double distance = Vector3.Distance(absolutePosition, starPos.AbsolutePosition);
-                if (distance <= 0) continue;
-
-                // Emissions are watts, so the flux is W/m² (ignore under 100 W/m²) and the panels' output is W: kW is / 1000.
-                var attenuated = SensorTools.AttenuatedForDistanceList(starProfile, distance, 100);
+            // The panels' output is W: kW is / 1000.
+            foreach (var attenuated in light)
                 panelAbsorbed += AbsorbedPower(panelAtb, attenuated) * 0.001; // Reuse/adapt DetectonQuality
-            }
             totalSolar += panelAbsorbed;
         }
         return totalSolar;
+    }
+
+    /// <summary>The light of each emitter that reaches this position at 100 W/m² or more, in the emitters' order.</summary>
+    private static List<List<EMData>> LightAt(EntityManager manager, Vector3 absolutePosition)
+    {
+        var light = new List<List<EMData>>();
+        foreach (var star in manager.GetAllEntitiesWithDataBlob<SensorProfileDB>())
+        {
+            if (!star.TryGetDataBlob<SensorProfileDB>(out var starProfile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            if (!star.TryGetDataBlob<PositionDB>(out var starPos)) throw new KeyNotFoundException(nameof(PositionDB));
+            double distance = Vector3.Distance(absolutePosition, starPos.AbsolutePosition);
+            if (distance <= 0) continue;
+
+            // Emissions are watts, so the flux is W/m² (ignore under 100 W/m²).
+            double factor = SensorTools.AttenuationFactor(distance);
+            bool reaches = false;
+            foreach (var emdat in starProfile.EmittedEMSpectra)
+                if (emdat.Magnitude * factor >= 100) { reaches = true; break; }
+            if (!reaches)
+                foreach (var emdat in starProfile.TorchEmissions.Values)
+                    if (emdat.Magnitude * factor >= 100) { reaches = true; break; }
+            if (!reaches)
+                foreach (var emdat in starProfile.ReflectedEMSpectra)
+                    if (emdat.Magnitude * factor >= 100) { reaches = true; break; }
+            if (reaches)
+                light.Add(SensorTools.AttenuatedForDistanceList(starProfile, distance, 100));
+        }
+        return light;
     }
     
     /// <summary>

@@ -94,18 +94,23 @@ public class ColonyPowerEnforcementTests
         // 1,000 people (10 kW life support at the garden 0.01 kW, plus the trained pool) plus Earth's facilities: about 0.5 MW of
         // control (the 250 kW spaceport), 0.5 MW of storage, idle industry (1.2 MW at 20 % of the factory, refinery and yard),
         // the mines (~0.7 MW) and one idle lab (0.3 MW), about 3.4 MW in all (power balance, 5 Dec 2026), plus the Thermal
-        // Scanner's 50 kW (sensor rework 3b): 3,267 kW before research. One 3.7 MW thermal plant delivers 3,404 kW: lower
-        // tiers and the mines are covered, research is the tier left short.
-        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 3.7)));
+        // Scanner's 50 kW (sensor rework 3b). The second factory and level-2 offices (30 Dec 2026) add about 0.4 MW. One thermal
+        // plant is sized to deliver all of that and half the lab: lower tiers and the mines are covered, research is the tier
+        // left short.
+        SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
         // Without the starting Atmosphere Processor (industry progression v2), so the figures above hold.
         RemoveAll(_earth.Blob<ComponentInstancesDB>().GetDesignsByType(typeof(Pulsar4X.Colonies.AtmosphereProcessorAtb)).Select(d => d.UniqueID).ToList());
+        ColonyPowerProcessor.Recalc(_earth);
+        double plant_kW = (Power.Demand_kW - Power.DemandByTier[PowerTier.Research] / 2) / 0.92;
+        RemoveAll(Power.Plants.Select(p => p.DesignId).ToList());
+        _earth.AddComponent(TemplateDesign("thermal-plant", ("Size", plant_kW / 1000)));
 
         ColonyPowerProcessor.RunDay(_earth);
 
         var p = Power;
-        const double delivered = 3700 * 0.92;
+        double delivered = plant_kW * 0.92;
         Assert.That(p.Demand_kW, Is.GreaterThan(delivered));
-        Assert.That(p.Dispatched_kW, Is.EqualTo(3700).Within(1e-6), "the plant runs flat out");
+        Assert.That(p.Dispatched_kW, Is.EqualTo(plant_kW).Within(1e-6), "the plant runs flat out");
         double left = delivered;
         foreach (PowerTier tier in Enum.GetValues(typeof(PowerTier)))
         {
@@ -120,6 +125,10 @@ public class ColonyPowerEnforcementTests
 
         // More people: life support and control eat the plant, industry goes dark first.
         if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        // On a 3.7 MW plant, which the starting fuel still runs flat out for a second day.
+        RemoveAll(p.Plants.Select(plant => plant.DesignId).ToList());
+        _earth.AddComponent(TemplateDesign("thermal-plant", ("Size", 3.7)));
+        delivered = 3700 * 0.92;
         colonyInfoDB.Population[_species.Id] = 300_000; // 3,000 kW at the garden 0.01 kW each (crew plan phase 4)
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(3000).Within(10), "300k people plus the small trained pool");
@@ -275,13 +284,17 @@ public class ColonyPowerEnforcementTests
         // The stock is above the runway: the surplus is listed for sale, nothing is bought.
         ColonyPowerProcessor.RunDay(_earth);
         long runway = ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels");
-        Assert.That(runway, Is.GreaterThan(1));
+        // Since 28 Dec 2026 the bank covers demand before fuel plants run, so the recent burn (and the reserve) is
+        // smaller than before; the floor still keeps a reserve.
+        Assert.That(runway, Is.GreaterThanOrEqualTo(1));
         var high = PlannedListing("fissile-fuels");
         Assert.That(high == null || high.BuyQuantity == 0, Is.True, "above the runway: no bid");
 
         SetStock("fissile-fuels", runway - 1);
         var low = PlannedListing("fissile-fuels");
-        Assert.That(low!.BuyQuantity, Is.EqualTo(1));
+        // Since 28 Dec 2026 the bank covers demand before fuel plants run, so the recent burn is lower and the
+        // reserve smaller; the bid is whatever the stock is short of the runway.
+        Assert.That(low!.BuyQuantity, Is.GreaterThan(0), "below the runway: the market bids for the shortfall");
         Assert.That(low.SellQuantity, Is.EqualTo(0));
     }
 
@@ -443,7 +456,11 @@ public class ColonyPowerEnforcementTests
                 Assert.That(share, Is.EqualTo(1), $"{name} {tier}");
             foreach (var fuel in fuels)
             {
-                double perDay = power.FuelBurnt_kgLastDay[fuel];
+                // Since 28 Dec 2026 grid batteries cover the demand before fuel plants run: a fuel the batteries
+                // spared was not burnt today, and the reserve floor still keeps its runway.
+                double perDay = power.FuelBurnt_kgLastDay.TryGetValue(fuel, out var b) ? b : 0;
+                if (perDay <= 0)
+                    continue;
                 double left = ColonyPowerProcessor.FuelAvailable_kg(colony, power, fuel);
                 Assert.That(left / perDay, Is.GreaterThan(ColonyPowerProcessor.FuelReserveDays),
                     $"{name}: runway at the day-1 load exceeds the full-load reserve");

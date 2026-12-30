@@ -46,25 +46,30 @@ public class InclinedOrbitStrikeTests
                 $"{km:0} km up (radius {radius / 1000:0} km): sees to {reach:0.0} deg of latitude; strikes allowed below {GroundStrike.MaxStrikeAltitudeM(body) / 1000:0} km: {km * 1000 <= GroundStrike.MaxStrikeAltitudeM(body)}"));
         }
 
-        // The colony moved to 45 N (past the band; the game founds none there, but nothing stops one being there).
+        // The colony moved to 45 N (past the band; the game founds none there, but nothing stops one being there). Latitudes are the
+        // body's own, about its tilted pole (ColonySites.UpAt), as the strike and the missile's plan see the site: in the system's plane
+        // Earth's 23.4 deg tilt would leave the "equatorial" orbit inclined to its equator, and the site within reach at some hours.
         if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         double longitude = info.SiteLongitudeDeg ?? 0;
         info.SiteLatitudeDeg = 45;
         if (!colony.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
-        positionDB.RelativePosition = ColonySites.Up(45, longitude) * radius;
+        var now = body.StarSysDateTime;
+        positionDB.RelativePosition = ColonySites.UpAt(body, 45, longitude, now) * radius;
+        var pole = BodyOrientation.Pole(body);
 
         Entity Ship(string name, double inclinationDeg)
         {
             // 637 km up, 12 deg of longitude west of the colony, heading east on an orbit inclined so its highest point is the colony's
             // latitude (inclined) or along the equator (equatorial).
-            double lat = inclinationDeg > 0 ? 45 : 0, lon = (longitude - 12) * Math.PI / 180;
-            var up = ColonySites.Up(lat, longitude - 12);
-            var east = Vector3.Normalise(new Vector3(-Math.Sin(lon), Math.Cos(lon), 0));
+            double lat = inclinationDeg > 0 ? 45 : 0;
+            var up = ColonySites.UpAt(body, lat, longitude - 12, now);
+            var east = Vector3.Normalise(Vector3.Cross(pole, up));
             var position = up * (radius + 637_000);
             var velocity = east * Math.Sqrt(mu / position.Length());
             if (!frigate.TryGetDataBlob<ShipInfoDB>(out var frigateShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
             var orbit = OrbitDB.FromVector(body, frigateShipInfoDB.Design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
-            TestContext.Out.WriteLine(FormattableString.Invariant($"{name}: inclination {orbit.Inclination * 180 / Math.PI:0.0} deg"));
+            double toEquator = Math.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalise(Vector3.Cross(position, velocity)), pole), -1, 1)) * 180 / Math.PI;
+            TestContext.Out.WriteLine(FormattableString.Invariant($"{name}: inclination to the body's equator {toEquator:0.0} deg"));
             if (!frigate.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
             return ShipFactory.CreateShip(shipInfoDB2.Design, faction, orbit, body, name);
         }

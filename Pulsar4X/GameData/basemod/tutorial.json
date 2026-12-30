@@ -27,7 +27,7 @@
       "Focus": "HomeColony",
       "Trigger": "CameraPinned",
       "ActionHint": "Press Zoom to this or Pin on {planet}'s details.",
-      "Targets": "selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"
+      "Targets": "selector-section:Celestial Bodies > selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"
     },
     {
       "Id": "colony",
@@ -37,7 +37,7 @@
       "Focus": "HomeColony",
       "Trigger": "ColonyWindowOpened",
       "ActionHint": "Click {colony} in the Navigator, or under Colonies in {planet}'s details.",
-      "Targets": "selector-colony:{colony} | card-colony:{colony}"
+      "Targets": "selector-section:Celestial Bodies > selector-colony:{colony} | card-colony:{colony}"
     },
     {
       "Id": "colony-tour",
@@ -128,7 +128,7 @@
       "Focus": "TutorialShip",
       "Trigger": "SurveyOrdered",
       "ActionHint": "Plot a geo survey of {moon} for the {ship}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey > geosurvey-button-node:{planet} > geosurvey-button:{moon}"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey > geosurvey-button-node:{planet} > geosurvey-button:{moon}"
     },
     {
       "Id": "time",
@@ -147,16 +147,16 @@
       "Focus": "TutorialShip",
       "Trigger": "CaptainSeated",
       "ActionHint": "Seat a captain on the {ship}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"
     },
     {
       "Id": "design",
       "Speaker": "Captain",
       "Title": "A ship that can carry",
-      "Body": "Captain here, and glad to be aboard. {moon} can take a colony, but a new colony gets everything from orbit: prefab facilities, colonists, supplies. The {ship} has no cargo hold and no shuttle bay, so she cannot carry any of it. Let us design a ship that can. Press Design on the bar, then New ship (or open our Starship's design from the list), add a Cargo Hold and a Shuttlebay, and save it under a new name.",
+      "Body": "Captain here, and glad to be aboard. {moon} can take a colony, but a new colony gets everything from orbit: prefab facilities, colonists, supplies. The {ship} has no cargo hold, so she cannot carry any of it. Let us design a ship that can. Press Design on the bar, then New ship (or open our Starship's design from the list), add a Cargo Hold, and save it under a new name. One thing before you save: a hold needs more crew, so add berths for them too, more Crew Quarters for instance.",
       "Focus": "TutorialShip",
       "Trigger": "CargoDesignSaved",
-      "ActionHint": "Save a ship design with a cargo hold or a shuttle bay.",
+      "ActionHint": "Save a ship design with a cargo hold, and berths for its crew.",
       "Targets": "function:Design > design-new:ship-design > shipdesign-save"
     },
     {
@@ -216,13 +216,13 @@
       "Focus": "TutorialShip",
       "Trigger": "RefuelOrdered",
       "ActionHint": "Order the {ship} to refuel at {colony}.",
-      "Targets": "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship > refuelAt-button-node:{planet} > refuelAt-button:{colony}"
+      "Targets": "selector-section:Fleets > selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship > refuelAt-button-node:{planet} > refuelAt-button:{colony}"
     },
     {
       "Id": "cargo-drop-pods",
       "Speaker": "Captain",
       "Title": "Cargo for a colony without a Spaceport",
-      "Body": "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. That uses up Drop Pod Parts, which a Factory makes. From low orbit we drop the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
+      "Body": "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. That uses up Drop Pod Parts, which a Factory makes. From low orbit we drop the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first. A Cargo Shuttlebay is optional, but its shuttles get the pods out of the hold faster.",
       "Focus": "TutorialShip",
       "Trigger": "Acknowledge",
       "ActionHint": "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",

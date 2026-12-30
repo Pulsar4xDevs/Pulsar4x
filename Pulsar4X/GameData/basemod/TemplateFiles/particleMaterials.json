@@ -144,6 +144,63 @@
   {
     "Type": "PartMat",
     "Payload": {
+      "UniqueID": "aluminium",
+      "PartMatID": 50,
+      "Density": 2700,
+      "MeltingPoint": 925,
+      "YieldStrength": 215000000,
+      "ThermalCapacity": 900,
+      "ThermalConductivity": 117,
+      "MeltingZeroPoint": 925,
+      "TriplePoint": {
+        "Bar": 1e-05,
+        "Kelvin": 933.47
+      },
+      "CriticalPoint": {
+        "Bar": 1150,
+        "Kelvin": 7500
+      },
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 250,
+        "WavelengthMax_nm": 300
+      },
+      "PhotonReflectivityPeak": 0.93,
+      "PhotonTransparency": {
+        "WavelengthMin_nm": 400,
+        "WavelengthAverage_nm": 800,
+        "WavelengthMax_nm": 1600
+      },
+      "PhotonTransparencyPeak": 0.05,
+      "TensileStrength": 305,
+      "HardnessBrinell": 75,
+      "YoungsModulus": 70300000000,
+      "FractureStrain": 0.12,
+      "CompressiveStrength": 215000000,
+      "BoilingPoint": 2792,
+      "LatentHeatFusion": 397000,
+      "LatentHeatVaporisation": 10900000,
+      "SoundSpeed": 6320,
+      "HugoniotC0": 5350,
+      "HugoniotS": 1.34,
+      "Emissivity": 0.15,
+      "MolarMass": 0.02698,
+      "LiquidDensity": 2375,
+      "LiquidHeatCapacity": 1180,
+      "LiquidConductivity": 90,
+      "LiquidSoundSpeed": 4700,
+      "VapourHeatCapacity": 462,
+      "HeatOfCombustion": 31050000,
+      "IgnitionTemperature": 2300,
+      "StoichO2PerKg": 0.8895,
+      "CombustionProduct": "ceramic",
+      "ServiceTemperature": 450,
+      "Source": "Weldable marine and vehicle plate, 5083-H116 class: what the hulls of light ground vehicles and aircraft are made of. The aluminum entry is the harder 6061-T6 of ship parts. ASM Aerospace Specification Metals data sheet 5083-H116: conductivity 117 W/(m K), yield about 215 MPa, UTS about 305 MPa, E 70.3 GPa; Brinell about 75 (verify). Density rounded to 2700. All other values are those of the aluminum entry."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
       "UniqueID": "stainless-steel",
       "PartMatID": 3,
       "Density": 8000,
@@ -1425,6 +1482,176 @@
   {
     "Type": "PartMat",
     "Payload": {
+      "UniqueID": "human-tissue",
+      "PartMatID": 48,
+      "Density": 1050,
+      "ThermalCapacity": 3500,
+      "ThermalConductivity": 0.5,
+      "MeltingPoint": 400,
+      "MeltingZeroPoint": 400,
+      "YieldStrength": 200000,
+      "TensileStrength": 0.5,
+      "HardnessBrinell": 0.15,
+      "SoundSpeed": 1540,
+      "Emissivity": 0.95,
+      "MolarMass": 0.018,
+      "Source": "Human soft tissue (muscle and organs), for ground combat. Rounded working values, not one measured sample: density 1050 kg/m^3, heat capacity 3500 J/(kg K), conductivity 0.5 W/(m K) and sound speed 1540 m/s are the usual soft tissue values; the strengths (yield 0.2 MPa, tensile 0.5 MPa) are of the order of muscle's. Tissue does not melt: 400 K stands for when it is cooked through. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "human-skin",
+      "PartMatID": 42,
+      "Density": 1100,
+      "ThermalCapacity": 3500,
+      "ThermalConductivity": 0.4,
+      "MeltingPoint": 420,
+      "MeltingZeroPoint": 420,
+      "YieldStrength": 5000000,
+      "TensileStrength": 15,
+      "HardnessBrinell": 4,
+      "Emissivity": 0.98,
+      "MolarMass": 0.018,
+      "Source": "Human skin, for ground combat. Rounded working values: density 1100 kg/m^3; tensile strength 15 MPa, inside the wide published range for skin (about 5 to 30 MPa); heat values near soft tissue. 420 K stands for when it chars. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "cloth",
+      "PartMatID": 43,
+      "Density": 600,
+      "ThermalCapacity": 1300,
+      "ThermalConductivity": 0.06,
+      "MeltingPoint": 520,
+      "MeltingZeroPoint": 520,
+      "YieldStrength": 20000000,
+      "TensileStrength": 30,
+      "Emissivity": 0.8,
+      "HeatOfCombustion": 17000000,
+      "IgnitionTemperature": 680,
+      "StoichO2PerKg": 1.18,
+      "Source": "Heavy woven cotton (uniforms, canvas), for ground combat. Rounded working values: the bulk density of the weave 600 kg/m^3, tensile strength 30 MPa over the whole sheet, heat of combustion 17 MJ/kg and 1.18 kg of oxygen per kg as cellulose. It chars and does not melt: 520 K."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "aramid",
+      "PartMatID": 44,
+      "Density": 1400,
+      "ThermalCapacity": 1420,
+      "ThermalConductivity": 0.25,
+      "MeltingPoint": 770,
+      "MeltingZeroPoint": 770,
+      "YieldStrength": 500000000,
+      "TensileStrength": 600,
+      "HardnessBrinell": 150,
+      "Emissivity": 0.9,
+      "Source": "Pressed aramid fibre sheet (soft vests, helmets), for ground combat. Working values for a laminate, far below the single fibre's strength of about 3.6 GPa: tensile 600 MPa, yield 500 MPa, density 1400 kg/m^3. The hardness of 150 HB is an equivalent chosen for the penetration rules, not a measurement. It decomposes near 770 K. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "armour-steel",
+      "PartMatID": 45,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 900000000,
+      "TensileStrength": 1050,
+      "HardnessBrinell": 320,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.15,
+      "Emissivity": 0.8,
+      "Source": "Rolled homogeneous armour steel, for vehicles. Rounded typical values: hardness 320 HB, tensile about 1050 MPa, yield about 900 MPa, elongation 15 %; heat values of low alloy steel. Rolled homogeneous armour steel (RHA, MIL-DTL-12560 class, quenched and tempered). Density 7850, cp 475, conductivity 40, yield 850 MPa, UTS 1000 MPa, Brinell about 300 (241 to 388 by plate thickness), E 205 GPa, elongation about 15 % (handbook low-alloy steel values; verify). Boiling point, heat of fusion and vaporisation, and the melt as iron's (CRC Handbook of Chemistry and Physics, 97th ed.). Shock Hugoniot as the stainless-steel entry's (Marsh, LASL Shock Hugoniot Data (1980); RHA is close; verify). Emissivity 0.7 (oxidised rolled plate). Service temperature 800 K: above its tempering temperature it softens for good.",
+      "CompressiveStrength": 850000000,
+      "BoilingPoint": 3134,
+      "LatentHeatFusion": 247000,
+      "LatentHeatVaporisation": 6090000,
+      "SoundSpeed": 5900,
+      "HugoniotC0": 4570,
+      "HugoniotS": 1.49,
+      "ServiceTemperature": 800,
+      "MolarMass": 0.05585,
+      "LiquidDensity": 6980,
+      "LiquidHeatCapacity": 820,
+      "LiquidConductivity": 33,
+      "LiquidSoundSpeed": 3800,
+      "VapourHeatCapacity": 223
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "hard-steel",
+      "PartMatID": 46,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 1250000000,
+      "TensileStrength": 1550,
+      "HardnessBrinell": 500,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.1,
+      "Emissivity": 0.8,
+      "Source": "High hardness steel (500 HB class), for rifle plates and anti-tank shot. Rounded typical values: tensile about 1550 MPa, yield about 1250 MPa, elongation 10 %; heat values of low alloy steel. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "round-steel",
+      "PartMatID": 47,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 1100000000,
+      "TensileStrength": 1400,
+      "HardnessBrinell": 400,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.1,
+      "Emissivity": 0.8,
+      "Source": "Steel of a rifle bullet, standing for the whole bullet (jacket, core and filler together), for ground combat. Rounded typical values for a 400 HB steel: tensile about 1400 MPa, yield about 1100 MPa. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "round-lead",
+      "PartMatID": 49,
+      "Density": 11000,
+      "ThermalCapacity": 135,
+      "ThermalConductivity": 35,
+      "MeltingPoint": 570,
+      "MeltingZeroPoint": 570,
+      "YieldStrength": 12000000,
+      "TensileStrength": 18,
+      "HardnessBrinell": 5,
+      "YoungsModulus": 16000000000,
+      "FractureStrain": 0.3,
+      "BoilingPoint": 2022,
+      "LatentHeatFusion": 23000,
+      "LatentHeatVaporisation": 866000,
+      "SoundSpeed": 2160,
+      "HugoniotC0": 2030,
+      "HugoniotS": 1.47,
+      "Emissivity": 0.6,
+      "MolarMass": 0.2072,
+      "Source": "Soft lead of a ball bullet's core or buckshot, standing for the whole bullet with its thin jacket, for ground combat. Rounded working values for nearly pure swaged lead: density 11000 kg/m^3, tensile about 18 MPa, yield about 12 MPa, 5 HB, E 16 GPa, elongation 30 %; 570 K stands for its melting range. DamageSim3D reads how hard a bullet is from the hardness and yield: at the 15 HB of hardened lead, 7.5 and 9 mm ball went through 6 mm rifle plates. Boiling point, heats of fusion and vaporisation, heat capacity, conductivity and sound speed are lead's, rounded; shock Hugoniot as lead's (C0 2.03 km/s, s 1.47; verify)."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
       "UniqueID": "zero-g-alloy",
       "PartMatID": 41,
       "Density": 5190,
@@ -1452,39 +1679,6 @@
       "LiquidConductivity": 22,
       "VapourHeatCapacity": 225,
       "Source": "Invented: Ti-6Al-4V with 19 % by mass of fine tungsten particles that stay suspended only without weight (they sink in a melt on the ground). Density is the mix's (85 kg at 4430 and 20 kg at 19300). Strength, hardness and stiffness are estimates for a particle-strengthened titanium, above Ti-6Al-4V's 880 MPa yield; the thermal values lie between the two metals (the titanium and tungsten entries here). Emissivity 0.5 (oxidised, as the titanium's); service temperature 800 K, the titanium matrix's limit a little raised by the particles."
-    }
-  },
-  {
-    "Type": "PartMat",
-    "Payload": {
-      "UniqueID": "armour-steel",
-      "PartMatID": 42,
-      "Density": 7850,
-      "ThermalCapacity": 475,
-      "ThermalConductivity": 40,
-      "MeltingPoint": 1700,
-      "MeltingZeroPoint": 1700,
-      "YieldStrength": 850000000,
-      "TensileStrength": 1000,
-      "HardnessBrinell": 300,
-      "YoungsModulus": 205000000000,
-      "FractureStrain": 0.15,
-      "CompressiveStrength": 850000000,
-      "BoilingPoint": 3134,
-      "LatentHeatFusion": 247000,
-      "LatentHeatVaporisation": 6090000,
-      "SoundSpeed": 5900,
-      "HugoniotC0": 4570,
-      "HugoniotS": 1.49,
-      "Emissivity": 0.7,
-      "ServiceTemperature": 800,
-      "MolarMass": 0.05585,
-      "LiquidDensity": 6980,
-      "LiquidHeatCapacity": 820,
-      "LiquidConductivity": 33,
-      "LiquidSoundSpeed": 3800,
-      "VapourHeatCapacity": 223,
-      "Source": "Rolled homogeneous armour steel (RHA, MIL-DTL-12560 class, quenched and tempered). Density 7850, cp 475, conductivity 40, yield 850 MPa, UTS 1000 MPa, Brinell about 300 (241 to 388 by plate thickness), E 205 GPa, elongation about 15 % (handbook low-alloy steel values; verify). Boiling point, heat of fusion and vaporisation, and the melt as iron's (CRC Handbook of Chemistry and Physics, 97th ed.). Shock Hugoniot as the stainless-steel entry's (Marsh, LASL Shock Hugoniot Data (1980); RHA is close; verify). Emissivity 0.7 (oxidised rolled plate). Service temperature 800 K: above its tempering temperature it softens for good."
     }
   }
 ]

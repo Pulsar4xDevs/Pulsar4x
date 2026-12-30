@@ -44,6 +44,13 @@ namespace Pulsar4X.People
         /// <summary>How many new candidates the last refresh added.</summary>
         public int LastAdded { get; internal set; }
 
+        /// <summary>
+        /// Set by the monthly refresh when the owner hires for itself, a post here is still empty and this pool has
+        /// nobody to fill it. <see cref="Recruitment.HireAbroad"/> then tries a candidate from another faction once,
+        /// on the simulation thread after every system has run, and clears it.
+        /// </summary>
+        public bool ForeignHireDue { get; internal set; }
+
         public CandidatePoolDB() { }
 
         public CandidatePoolDB(CandidatePoolDB db)
@@ -52,6 +59,7 @@ namespace Pulsar4X.People
             LastRefresh = db.LastRefresh;
             LastRemoved = db.LastRemoved;
             LastAdded = db.LastAdded;
+            ForeignHireDue = db.ForeignHireDue;
         }
 
         public override object Clone() => new CandidatePoolDB(this);

@@ -478,11 +478,22 @@ namespace Pulsar4X.Client
             if (ImGui.Selectable($"{text}###pausereason", false, ImGuiSelectableFlags.None, ImGui.CalcTextSize(text)))
                 PauseReasonClicked(reason);
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Show on the map and in the game log");
+            {
+                if (ResearchWindow.IsLabEvent(reason.EventType))
+                    ImGui.SetTooltip("Open Research at this lab");
+                else
+                    ImGui.SetTooltip("Show on the map and in the game log");
+            }
         }
 
         internal void PauseReasonClicked(PauseReasonSnapshot reason)
         {
+            if (ResearchWindow.IsLabEvent(reason.EventType))
+            {
+                ResearchWindow.GetInstance().OpenFromEvent(reason.EventType, reason.EntityId, reason.StarDate);
+                return;
+            }
+
             // Select, zoom to and pin only an entity this faction can see: its system must be in the
             // client's galaxy model and the entity in that system's snapshot. Like the entity list's click: centring
             // with Camera.CenterOnPosition left an earlier pin in place, so the view landed on a blank bit of map.

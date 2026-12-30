@@ -79,6 +79,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     public Entity? Faction
         => _game != null && _game.Factions.TryGetValue(_state.FactionId, out var faction) ? faction : null;
 
+    /// <summary>The player's own faction, also while the session is the Space Master's; dev tooling only.</summary>
+    public Entity? PlayerFaction => _playerFaction;
+
     /// <summary>Show the client what a dev tool changed in this faction's comms or tutorial; dev tooling only.</summary>
     public void PushComms() => _server?.PushComms(_state.FactionId);
 
@@ -223,6 +226,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
+        if (!string.IsNullOrWhiteSpace(request.ProfileFolder))
+            FactionProfileLibrary.AttachAndApply(game, playerFaction, GetProfilesRootPath(), request.ProfileFolder, request.ProfileLibraryEnabled);
         return new HostPreparedGame(game, playerFaction, startingSystem.ManagerID, startingBody);
     }
 
@@ -251,10 +256,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         return new GameActivation(game.SystemId);
     }
 
-    public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
-        => Activate(PrepareQuickstart(masterSeed, galaxy, galaxySize));
+    public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null)
+        => Activate(PrepareQuickstart(masterSeed, galaxy, galaxySize, profileFolder, profileLibraryEnabled));
 
-    public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
+    public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
@@ -264,7 +269,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
-        return PrepareQuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
+        return PrepareQuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize, profileFolder: profileFolder, profileLibraryEnabled: profileLibraryEnabled);
     }
 
     /// <summary>
@@ -297,7 +302,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     }
 
     PreparedGame PrepareQuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
-        NewGameGalaxyOptions? galaxy, int? galaxySize, bool doomImpactStart = false)
+        NewGameGalaxyOptions? galaxy, int? galaxySize, bool doomImpactStart = false, string? profileFolder = null, bool? profileLibraryEnabled = null)
     {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
         if (scenario != null)
@@ -333,6 +338,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
                 "Quickstart: could not create the game: the starting system or body was not found.");
 
         var (game, playerFaction, system, startingBody) = result.Value;
+        if (!string.IsNullOrWhiteSpace(profileFolder))
+            FactionProfileLibrary.AttachAndApply(game, playerFaction, GetProfilesRootPath(), profileFolder, profileLibraryEnabled);
         return new HostPreparedGame(game, playerFaction, system.ManagerID, startingBody);
     }
 
@@ -379,6 +386,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             });
         }
 
+        FactionProfileLibrary.BindProfilesRoot(loadedGame, GetProfilesRootPath());
         return new HostPreparedGame(loadedGame, faction!, systemId!, null);
     }
 
@@ -583,6 +591,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             StartingSystemLinks = options.StartingSystemLinks,
         };
     }
+
+    private static string GetProfilesRootPath()
+        => Path.Combine(PulsarMainWindow.GetAppDataPath() ?? AppContext.BaseDirectory, FactionProfileStore.DefaultProfilesFolderName);
 
     /// <summary>Creates the game through the engine's <see cref="GameSetup.Create"/>, stamped with this build's git hash.</summary>
     internal static (Game game, Entity faction, StarSystem system, Entity body)? CreateGameCore(

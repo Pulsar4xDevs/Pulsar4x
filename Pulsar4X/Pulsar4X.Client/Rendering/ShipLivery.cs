@@ -16,8 +16,9 @@ namespace Pulsar4X.Client.Rendering
         public readonly Vector2 Min, Max;
         public readonly Vector4 Colour;
         public readonly float FeatureM;
+        public readonly float Specular;
 
-        public PaintRegion(Vector2[] corners, Vector4 colour, float featureM)
+        public PaintRegion(Vector2[] corners, Vector4 colour, float featureM, float specular = 0f)
         {
             float twiceArea = 0;
             Min = new Vector2(float.MaxValue);
@@ -32,6 +33,7 @@ namespace Pulsar4X.Client.Rendering
             Corners = twiceArea < 0 ? corners.Reverse().ToArray() : corners;
             Colour = colour;
             FeatureM = featureM;
+            Specular = Math.Clamp(specular, 0f, 1f);
         }
     }
 
@@ -55,12 +57,20 @@ namespace Pulsar4X.Client.Rendering
 
         public const int Emblems = ShipLiverySpec.Emblems;
 
+        public static readonly string[] EmblemNames =
+            { "Compass star", "Delta", "Hexagon", "Three bars", "Split diamond", "Broken cross", "Double chevron", "Tri-star" };
+
         /// <summary>The hull's own colour when a player chose one; null: the armour's.</summary>
         public (byte r, byte g, byte b)? Primary { get; init; }
 
         /// <summary>A player's own colours, in place of the <see cref="Accents"/> and <see cref="Seconds"/> entry.</summary>
         public (byte r, byte g, byte b)? OwnAccent { get; init; }
         public (byte r, byte g, byte b)? OwnSecond { get; init; }
+
+        /// <summary>Per-colour specular / reflectivity (0 = matte, 1 = glossy metallic sheen).</summary>
+        public float PrimarySpecular { get; init; }
+        public float AccentSpecular { get; init; }
+        public float SecondarySpecular { get; init; }
 
         public (byte r, byte g, byte b) AccentColour => OwnAccent ?? Accents[Accent];
         public (byte r, byte g, byte b) SecondColour => OwnSecond ?? Seconds[Second];
@@ -108,6 +118,9 @@ namespace Pulsar4X.Client.Rendering
                 Primary = ShipLiverySpec.ColourOf(chosen.Primary),
                 OwnAccent = ShipLiverySpec.ColourOf(chosen.Accent),
                 OwnSecond = ShipLiverySpec.ColourOf(chosen.Secondary),
+                PrimarySpecular = ShipLiverySpec.SpecularOf(chosen.PrimarySpecular),
+                AccentSpecular = ShipLiverySpec.SpecularOf(chosen.AccentSpecular),
+                SecondarySpecular = ShipLiverySpec.SpecularOf(chosen.SecondarySpecular),
                 Pattern = chosen.Pattern is { } p && Enum.IsDefined(p) ? p : own.Pattern,
                 Emblem = chosen.Emblem is >= 0 and < Emblems ? chosen.Emblem.Value : own.Emblem,
                 // The faction's two figures stay behind the prefix.
@@ -130,19 +143,20 @@ namespace Pulsar4X.Client.Rendering
             // Off both ends, so paint that runs to the tip leaves no edge.
             float nose = X(1) + 1;
 
+            float accentSpec = AccentSpecular, secondSpec = SecondarySpecular;
             switch (Pattern)
             {
                 case LiveryPattern.Collars:
-                    Box(X(0.70f), X(0.78f), -half, half, accent);
-                    Box(X(0.788f), X(0.797f), -half, half, second);
-                    Box(X(0.655f), X(0.68f), -half, half, accent);
-                    Box(X(0.06f), X(0.085f), -half, half, accent);
+                    Box(X(0.70f), X(0.78f), -half, half, accent, specular: accentSpec);
+                    Box(X(0.788f), X(0.797f), -half, half, second, specular: secondSpec);
+                    Box(X(0.655f), X(0.68f), -half, half, accent, specular: accentSpec);
+                    Box(X(0.06f), X(0.085f), -half, half, accent, specular: accentSpec);
                     break;
                 case LiveryPattern.Spine:
-                    Box(X(0.03f), nose, -0.05f * w, 0.05f * w, accent);
+                    Box(X(0.03f), nose, -0.05f * w, 0.05f * w, accent, specular: accentSpec);
                     foreach (int side in new[] { -1, 1 })
-                        Box(X(0.03f), nose, side * 0.066f * w, side * 0.078f * w, second);
-                    Box(X(0.03f), X(0.055f), -half, half, accent);
+                        Box(X(0.03f), nose, side * 0.066f * w, side * 0.078f * w, second, specular: secondSpec);
+                    Box(X(0.03f), X(0.055f), -half, half, accent, specular: accentSpec);
                     break;
                 case LiveryPattern.Chevrons:
                     float thick = Math.Min(0.07f * hull.Length, 0.1f * w);
@@ -150,26 +164,26 @@ namespace Pulsar4X.Client.Rendering
                         foreach (int side in new[] { -1, 1 })
                         {
                             float tip = X(0.86f) - 1.7f * i * thick, back = 0.2f * w;
-                            Add(i == 1 ? second : accent, thick, (tip, 0), (tip - thick, 0), (tip - thick - back, side * 0.24f * w), (tip - back, side * 0.24f * w));
+                            Add(i == 1 ? second : accent, thick, i == 1 ? secondSpec : accentSpec, (tip, 0), (tip - thick, 0), (tip - thick - back, side * 0.24f * w), (tip - back, side * 0.24f * w));
                         }
                     break;
                 case LiveryPattern.Nose:
-                    Box(X(0.84f), nose, -half, half, accent);
-                    Box(X(0.82f), X(0.831f), -half, half, second);
-                    Box(X(0.03f), X(0.09f), -half, half, accent);
+                    Box(X(0.84f), nose, -half, half, accent, specular: accentSpec);
+                    Box(X(0.82f), X(0.831f), -half, half, second, specular: secondSpec);
+                    Box(X(0.03f), X(0.09f), -half, half, accent, specular: accentSpec);
                     break;
                 case LiveryPattern.Slashes:
                     for (int i = 0; i < 3; i++)
                     {
                         float from = X(0.80f - 0.075f * i), wide = (0.055f - 0.015f * i) * hull.Length, lean = 0.12f * w;
-                        Add(i == 1 ? second : accent, wide, (from - lean, -0.26f * w), (from - lean + wide, -0.26f * w), (from + lean + wide, 0.26f * w), (from + lean, 0.26f * w));
+                        Add(i == 1 ? second : accent, wide, i == 1 ? secondSpec : accentSpec, (from - lean, -0.26f * w), (from - lean + wide, -0.26f * w), (from + lean + wide, 0.26f * w), (from + lean, 0.26f * w));
                     }
                     break;
                 case LiveryPattern.Flanks:
                     foreach (int side in new[] { -1, 1 })
                     {
-                        Box(X(0.05f), nose, side * 0.15f * w, side * 0.25f * w, accent);
-                        Box(X(0.05f), nose, side * 0.128f * w, side * 0.14f * w, second);
+                        Box(X(0.05f), nose, side * 0.15f * w, side * 0.25f * w, accent, specular: accentSpec);
+                        Box(X(0.05f), nose, side * 0.128f * w, side * 0.14f * w, second, specular: secondSpec);
                     }
                     break;
             }
@@ -184,10 +198,10 @@ namespace Pulsar4X.Client.Rendering
             float at = middle + 1.5f * radius;
             // Round the hull the marks stretch as it narrows, or they would be squeezed with it.
             float stretch = 1 / hull.Taper(at);
-            Disc(1, accent);
-            Disc(0.9f, ground);
+            Disc(1, accent, accentSpec);
+            Disc(0.9f, ground, 0f);
             foreach (var shape in EmblemShapes(Emblem))
-                Add(accent, 0.25f * radius, shape.Select(p => (at + 0.78f * radius * p.X, 0.78f * radius * stretch * p.Y)).ToArray());
+                Add(accent, 0.25f * radius, accentSpec, shape.Select(p => (at + 0.78f * radius * p.X, 0.78f * radius * stretch * p.Y)).ToArray());
 
             // The code, read with the nose to the right.
             // A longer code is written smaller, in the room of three characters.
@@ -195,26 +209,26 @@ namespace Pulsar4X.Client.Rendering
             float cell = 0.2f * radius * 11 / Math.Max(11, across), x = at - 1.5f * radius - across * cell;
             float up = 1 / hull.Taper(x);
             // On a painted stripe the code would be lost: a plate under it.
-            Add(ground, 7 * cell, (x - cell, -3.5f * cell * up), (x + (across + 1) * cell, -3.5f * cell * up), (x + (across + 1) * cell, 3.5f * cell * up), (x - cell, 3.5f * cell * up));
+            Add(ground, 7 * cell, 0f, (x - cell, -3.5f * cell * up), (x + (across + 1) * cell, -3.5f * cell * up), (x + (across + 1) * cell, 3.5f * cell * up), (x - cell, 3.5f * cell * up));
             foreach (char c in Code)
             {
                 foreach (var (cx, cy, cw, ch) in Strokes(c))
-                    Box(x + cx * cell, x + (cx + cw) * cell, (cy - 2.5f) * cell * up, (cy + ch - 2.5f) * cell * up, accent, cell);
+                    Box(x + cx * cell, x + (cx + cw) * cell, (cy - 2.5f) * cell * up, (cy + ch - 2.5f) * cell * up, accent, cell, accentSpec);
                 x += 4 * cell;
             }
             return regions;
 
-            void Add(Vector4 colour, float feature, params (float X, float S)[] corners)
-                => regions.Add(new PaintRegion(corners.Select(c => new Vector2(c.X, c.S)).ToArray(), colour, feature));
-            void Box(float x0, float x1, float s0, float s1, Vector4 colour, float? feature = null)
-                => Add(colour, feature ?? Math.Min(x1 - x0, Math.Abs(s1 - s0)), (x0, s0), (x1, s0), (x1, s1), (x0, s1));
-            void Disc(float size, Vector4 colour)
-                => Add(colour, 2 * size * radius, Enumerable.Range(0, 28).Select(i => 2 * MathF.PI * i / 28)
+            void Add(Vector4 colour, float feature, float specular, params (float X, float S)[] corners)
+                => regions.Add(new PaintRegion(corners.Select(c => new Vector2(c.X, c.S)).ToArray(), colour, feature, specular));
+            void Box(float x0, float x1, float s0, float s1, Vector4 colour, float? feature = null, float specular = 0f)
+                => Add(colour, feature ?? Math.Min(x1 - x0, Math.Abs(s1 - s0)), specular, (x0, s0), (x1, s0), (x1, s1), (x0, s1));
+            void Disc(float size, Vector4 colour, float specular = 0f)
+                => Add(colour, 2 * size * radius, specular, Enumerable.Range(0, 28).Select(i => 2 * MathF.PI * i / 28)
                     .Select(turn => (at + size * radius * MathF.Cos(turn), size * radius * stretch * MathF.Sin(turn))).ToArray());
         }
 
         /// <summary>The emblems as convex pieces inside a circle of radius 1, nose to +X.</summary>
-        static Vector2[][] EmblemShapes(int emblem)
+        public static Vector2[][] EmblemShapes(int emblem)
         {
             static Vector2 Out(float r, float degrees) => new(r * MathF.Cos(degrees * MathF.PI / 180), r * MathF.Sin(degrees * MathF.PI / 180));
             static Vector2[] Shape(params float[] xy) => Enumerable.Range(0, xy.Length / 2).Select(i => new Vector2(xy[2 * i], xy[2 * i + 1])).ToArray();

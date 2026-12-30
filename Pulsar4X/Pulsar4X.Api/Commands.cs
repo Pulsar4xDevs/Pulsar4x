@@ -52,6 +52,18 @@ public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Tr
     : GameCommand(TargetEntityId);
 
 /// <summary>
+/// The commanded faction's own name for a system it knows (others keep theirs). Targets the faction entity. A null or
+/// blank <see cref="Name"/> keeps the current name. Either way it answers that system's naming prompt
+/// (<see cref="FactionSnapshot.SystemsToName"/>). Used for the prompt and for renaming from the galaxy view.
+/// </summary>
+public sealed record NameSystemCommand(int TargetEntityId, string SystemId, string? Name)
+    : GameCommand(TargetEntityId)
+{
+    /// <summary>The longest system name the server accepts (as the rename box).</summary>
+    public const int MaxNameLength = 64;
+}
+
+/// <summary>
 /// Track a ship contact (or its ghost), or stop: a tracked one logs <c>TrackedContactAlert</c> when it changes course, warps,
 /// is found off its predicted track or is lost. Targets the faction entity.
 /// </summary>
@@ -82,6 +94,15 @@ public sealed record AdvanceTutorialCommand(int TargetEntityId, string StepId) :
 
 /// <summary>Stop the tutorial for good and put away its messages. Targets the faction entity.</summary>
 public sealed record SkipTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The player did what the running tutorial lesson (<see cref="CommsSnapshot.LessonId"/>) asks: it is done for good.
+/// Refused when that lesson is not the running one. Targets the faction entity.
+/// </summary>
+public sealed record FinishTutorialLessonCommand(int TargetEntityId, string LessonId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop one tutorial lesson for good and put away its message. The first-steps tutorial is left as it is. Targets the faction entity.</summary>
+public sealed record SkipTutorialLessonCommand(int TargetEntityId, string LessonId) : GameCommand(TargetEntityId);
 
 /// <summary>Dev tools: post a sample officer message so its look can be checked in game. Targets the faction entity.</summary>
 public sealed record PostCommsPreviewCommand(int TargetEntityId, CommsPreviewKind Kind) : GameCommand(TargetEntityId);
@@ -140,6 +161,126 @@ public sealed record PassengersCommand(int TargetEntityId, int SourceId = -1, in
 /// both -1 is free-roaming inside the fleet's reach.
 /// </summary>
 public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Raise an army at full strength at a colony, which pays for it (<see cref="GroundRaisingView"/>); it is ready when it has mustered. Targets
+/// the colony.
+/// </summary>
+/// <param name="Groups">How many of each group design, by its id (<see cref="GroundGroupDesignView.Id"/>).</param>
+public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Collections.Generic.IReadOnlyDictionary<string, int> Groups, GroundPosture Posture) : GameCommand(TargetEntityId)
+{
+    /// <summary>And how many of each formation, by its id (<see cref="GroundFormationView.Id"/>), with all that is in it.</summary>
+    public System.Collections.Generic.IReadOnlyDictionary<string, int> Formations { get; init; } = new System.Collections.Generic.Dictionary<string, int>();
+
+    /// <summary>
+    /// An army of the faction that stands at the colony and gets the groups (<see cref="GroundArmyView.TakesGroupsAtId"/>), or -1 for a new army. They cost the same and muster as long, and join it when they are
+    /// ready; name and posture do not count then.
+    /// </summary>
+    public int ForArmyId { get; init; } = -1;
+}
+
+/// <summary>
+/// Raise a group of aircraft at a colony with an airfield, which pays for it as for an army. Targets the colony. The command id of the result
+/// is its number there (<see cref="GroundAirGroupView.Number"/>).
+/// </summary>
+/// <param name="GroupDesignId">A group of nothing but aircraft (<see cref="GroundGroupDesignView.Flies"/>).</param>
+public sealed record RaiseAirGroupCommand(int TargetEntityId, string Name, string GroupDesignId) : GameCommand(TargetEntityId);
+
+/// <summary>Send an air group to stay at the airfield of another colony on the same body. Targets the colony it is at.</summary>
+public sealed record MoveAirGroupCommand(int TargetEntityId, int Number, int ToColonyId) : GameCommand(TargetEntityId);
+
+/// <summary>Whether an air group flies to the battles in its reach, or stays at its base. Targets the colony it is at.</summary>
+public sealed record SetAirGroupStandbyCommand(int TargetEntityId, int Number, bool StandsBy) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Save a design of a soldier or vehicle, and, when it names a number of members, a group of so many of it. Targets the faction. The command
+/// id of the result is that of the design (<see cref="GroundDesignView.Id"/>), and of the group (<see cref="GroundGroupDesignView.Id"/>).
+/// </summary>
+public sealed record SaveGroundDesignCommand(int TargetEntityId, GroundDesignSpec Design) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Save a weapon that was made from a template, with its rounds and their ammunition. It is never changed again. Targets the faction. The
+/// command id of the result is the weapon's (<see cref="GroundComponentView.Id"/>).
+/// </summary>
+public sealed record SaveGroundKitCommand(int TargetEntityId, GroundKitSpec Kit) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Delete a unit design of the faction's own, with the group that was saved with it: no list offers them any more. Armies, groups and battles
+/// that have it keep it. Targets the faction.
+/// </summary>
+public sealed record DeleteGroundDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Delete a weapon, with its ammunition, or an engine that the faction designed: no list offers it any more. Unit designs that have it keep
+/// it. Targets the faction.
+/// </summary>
+public sealed record DeleteGroundKitDesignCommand(int TargetEntityId, string KitId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Mark a unit design of the faction's own obsolete, with the group that was saved with it, or take it back into use: no more of the group is raised, and lists can
+/// hide it. Unlike a deleted one it stays in the profile library. Targets the faction.
+/// </summary>
+public sealed record SetGroundDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a weapon or an engine that the faction designed. Unit designs that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundKitDesignObsoleteCommand(int TargetEntityId, string KitId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>The same for a group of the faction's own. Formations that have it are raised as before. Targets the faction.</summary>
+public sealed record SetGroundGroupObsoleteCommand(int TargetEntityId, string GroupId, bool Obsolete) : GameCommand(TargetEntityId);
+
+/// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
+public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
+
+/// <summary>Save a formation of groups and other formations, new or changed; none may hold itself. Targets the faction. The command id of the result is the formation's.</summary>
+public sealed record SaveGroundFormationCommand(int TargetEntityId, GroundFormationSpec Formation) : GameCommand(TargetEntityId);
+
+/// <summary>Forget a group or a formation of the faction's own that nothing uses. Targets the faction.</summary>
+/// <param name="Id">Of a <see cref="GroundGroupDesignView"/> or a <see cref="GroundFormationView"/>.</param>
+public sealed record DeleteGroundFormationCommand(int TargetEntityId, string Id) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Send an army to a colony on its body, one's own or another's. Where only the sea leads there, a free flotilla of its faction with room for it
+/// fetches it and takes it across. Targets the army.
+/// </summary>
+public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);
+
+/// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
+public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// "Reinforce": an army marches over land to another one of its faction on the same body and becomes part of it, which keeps its name and posture. It goes after that when it moves, and stops when it is
+/// gone. An order to march or a posture calls it off. Targets the army that marches.
+/// </summary>
+public sealed record ReinforceArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
+
+/// <summary>Disband an army that is not in combat, returning surviving soldiers to its home colony. Targets the army.</summary>
+public sealed record DisbandArmyCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>"Support Ground Battle": the guns and ground attack missiles of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
+public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId)
+{
+    /// <summary>What the missiles are aimed at. Guns always fire at the ground that the enemy stands on.</summary>
+    public AttackProfile Profile { get; init; }
+}
+
+/// <summary>"Board Ship": the troops of a ship go across to a hostile one that is near and fight for it. Targets the ship they are on.</summary>
+public sealed record BoardShipCommand(int TargetEntityId, int ShipId) : GameCommand(TargetEntityId);
+
+/// <summary>"Embark": an army goes aboard a ship of its faction that orbits the body it stands on. Targets the ship.</summary>
+public sealed record EmbarkArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes aboard a flotilla of its faction on the same body, at once or where the two meet at a shore, and stays there until it has orders. Targets the army.</summary>
+/// <param name="FlotillaId">Of <see cref="GroundArmyView.Flotillas"/>.</param>
+public sealed record BoardFlotillaCommand(int TargetEntityId, int FlotillaId) : GameCommand(TargetEntityId);
+
+/// <summary>An army goes ashore from its flotilla, or waits for it no longer, which frees the flotilla. Targets the army.</summary>
+public sealed record LeaveFlotillaCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>"Land": landers bring all troops of a ship down to a quiet place on the body it orbits. Targets the ship.</summary>
+public sealed record LandTroopsCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
+
+/// <summary>"Drop Pods": all troops of a ship drop on a place on the body it orbits, the enemy's or not, and attack. Targets the ship.</summary>
+public sealed record DropPodAssaultCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
 
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
@@ -225,6 +366,9 @@ public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLe
 /// One of rp-1, methalox, hydrolox.
 /// </summary>
 public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
+/// <summary>The launch fuel of one of the colony's launch pads (<see cref="LaunchPadStateView.Id"/>): rp-1, methalox or hydrolox. Cargo and the other pads keep theirs.</summary>
+public sealed record SetLaunchPadFuelCommand(int TargetEntityId, string PadId, string FuelId) : GameCommand(TargetEntityId);
 
 /// <summary>How the colony's Spaceport and its shuttles look on the map (<see cref="SpaceportStyle"/>): looks only, no effect on the game.</summary>
 public sealed record SetSpaceportStyleCommand(int TargetEntityId, SpaceportStyle Style) : GameCommand(TargetEntityId);
@@ -539,6 +683,12 @@ public sealed record SetStockRangeCommand(int TargetEntityId, string CargoId, lo
 public sealed record SetAdminManagesWarehouse(int ColonyEntityId, bool Enabled) : GameCommand(ColonyEntityId);
 
 /// <summary>
+/// Hands one item's stock rule at the colony <c>TargetEntityId</c> back to the administrator and applies its recommendation
+/// (<see cref="StockRuleView.Recommended"/>) at once. With no recommendation the rule is removed.
+/// </summary>
+public sealed record ResetStockRuleToAdminCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Sets the colony <c>TargetEntityId</c>'s power priority order, top first (see <see cref="ColonyPowerView.PriorityOrder"/>).
 /// The list must hold every <see cref="PowerPriorityEntry"/> exactly once; an incomplete or duplicate list is rejected.
 /// </summary>
@@ -552,6 +702,12 @@ public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyLi
 
 /// <summary>Turns the surface link (<see cref="SurfaceLinkView"/>) of the station <c>TargetEntityId</c> on or off.</summary>
 public sealed record SetSurfaceLinkCommand(int TargetEntityId, bool Enabled) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Pauses or resumes the farms of the colony <c>TargetEntityId</c> (<see cref="PassiveFarmView.Paused"/>). Paused farms grow
+/// no food and take no water or power. Rejected for a colony without farms.
+/// </summary>
+public sealed record SetFarmsPausedCommand(int TargetEntityId, bool Paused) : GameCommand(TargetEntityId);
 
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
@@ -688,6 +844,13 @@ public sealed record RecycleShipCommand(int TargetEntityId, int ShipEntityId, st
 /// one when null). Each unit returns part of its build resources.
 /// </summary>
 public sealed record RecycleComponentCommand(int TargetEntityId, string DesignId, int Quantity, string? ProductionLineId = null) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Sets what one built fluid tank on the colony or ship <c>TargetEntityId</c> stores: <paramref name="GoodId"/> null or empty
+/// for Any (any fluid-storage good), else the UniqueID of one fluid-storage good (Water, Waste Water, Oxygen, ...).
+/// <paramref name="InstanceId"/> is <see cref="FluidTankView.InstanceId"/>. Refused when a stored fluid would no longer fit.
+/// </summary>
+public sealed record SetFluidTankGoodCommand(int TargetEntityId, int InstanceId, string? GoodId) : GameCommand(TargetEntityId);
 
 /// <summary>Uninstall one installed component of the given design and move it into cargo storage.</summary>
 public sealed record UninstallComponentCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
@@ -932,7 +1095,10 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="Livery"/>: the class's own livery; null keeps it, one with nothing chosen clears it (the class wears the faction's).
 /// A livery-only change is applied in place, so ships already built wear it.</para>
 /// <para><see cref="Station"/>: a station has no thrust and cannot move, and may carry orbital facilities (Zero-G Module, Orbital
-/// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para></summary>
+/// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para>
+/// <para><see cref="Hull"/>: how a ship built from hull sections goes together; its parts are the ones <see cref="Components"/> counts. Null keeps the
+/// design's while it still fits the parts list, else replaces it; one with no parts takes the design off hull sections, back to a layout worked
+/// out from its list. One that does not hold together (an unknown end, an end used twice) is refused.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -949,7 +1115,8 @@ public sealed record SaveShipDesignCommand(
     IReadOnlyList<string>? SideMountSlots = null,
     IReadOnlyList<ShipSpineMount>? SpineMountSlots = null,
     ShipLiverySpec? Livery = null,
-    bool Station = false) : GameCommand(TargetEntityId);
+    bool Station = false,
+    ShipHullSpec? Hull = null) : GameCommand(TargetEntityId);
 
 /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
 public sealed record ShipSpineMount(string SlotId, bool Ventral);
@@ -1040,6 +1207,10 @@ public sealed record SetShipDesignObsoleteCommand(int TargetEntityId, string Des
 /// An obsolete design can no longer be started as new production; parts already built, stored or
 /// mounted, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
 public sealed record SetComponentDesignObsoleteCommand(int TargetEntityId, string DesignId, bool Obsolete = true) : GameCommand(TargetEntityId);
+
+/// <summary>Delete a component design: no list offers it any more, and no new one is started. Parts already built, stored or
+/// mounted, ship designs that have it, and jobs already queued, are unaffected. Commanded entity: the faction itself.</summary>
+public sealed record DeleteComponentDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 
 #endregion
 

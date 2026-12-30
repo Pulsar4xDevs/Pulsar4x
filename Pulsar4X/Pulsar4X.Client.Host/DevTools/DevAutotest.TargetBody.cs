@@ -40,7 +40,6 @@ namespace Pulsar4X.Client
                 .First(b => b.TryGetDataBlob<NameDB>(out var n) && n.DefaultName == name);
             var display = ComponentDesignDisplay.GetInstance();
             ComponentDesignWindow.GetInstance().SetActive();
-            ComponentDetailPreview.AutotestShow3D = false;
             yield return SettleFrames;
 
             var shots = new (string Template, string Tag, string[] Bodies)[]

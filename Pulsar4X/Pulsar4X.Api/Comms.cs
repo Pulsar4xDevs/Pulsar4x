@@ -31,6 +31,20 @@ public enum TutorialState
 }
 
 /// <summary>
+/// The ids of the one-off tutorial lessons: short lessons that something in play starts (the first fluid tanks warning),
+/// apart from the first-steps tutorial. A lesson's message carries its id as <see cref="CommsMessageSnapshot.TutorialStepId"/>.
+/// </summary>
+public static class TutorialLessonIds
+{
+    public const string Prefix = "lesson:";
+
+    /// <summary>The first fluid tanks storage warning: each tank holds one fluid. Opening the "Fluid tanks" list finishes it.</summary>
+    public const string FluidTanks = Prefix + "fluid-tanks";
+
+    public static bool IsLesson(string? id) => id != null && id.StartsWith(Prefix, StringComparison.Ordinal);
+}
+
+/// <summary>
 /// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> and the triggers marked so are checked
 /// by the engine; <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the
 /// client, which then sends <see cref="AdvanceTutorialCommand"/> for that step. A step whose engine-checked trigger is already
@@ -52,7 +66,7 @@ public enum TutorialTrigger
     /// survey on an empty-chair ship. Checked by the engine.
     /// </summary>
     SurveyOrdered,
-    /// <summary>The home colony has a job for the tutorial facility (Passive Sensor S50). Checked by the engine.</summary>
+    /// <summary>The home colony has a job for the tutorial facility (a passive sensor). Checked by the engine.</summary>
     JobQueued,
     /// <summary>The home colony's industry seat is filled. Checked by the engine.</summary>
     IndustryHeadSeated,
@@ -68,9 +82,9 @@ public enum TutorialTrigger
     ColonyFounded,
     /// <summary>One of the faction's ships has a Refuel order at the home colony. Checked by the engine.</summary>
     RefuelOrdered,
-    /// <summary>The faction has a ship design with a cargo hold or a shuttle bay. Checked by the engine.</summary>
+    /// <summary>The faction has a ship design with a cargo hold. Checked by the engine.</summary>
     CargoDesignSaved,
-    /// <summary>One of the faction's ships has a cargo hold or a shuttle bay: a new one built, or a refit finished. Checked by the engine.</summary>
+    /// <summary>One of the faction's ships has a cargo hold: a new one built, or a refit finished. Checked by the engine.</summary>
     CargoShipReady,
     /// <summary>The home colony has a job for a Prefab Warehouse, the stock design or one the player made. Checked by the engine.</summary>
     PrefabQueued,
@@ -126,6 +140,9 @@ public sealed record CommsMessageSnapshot(
     /// <summary>A short "what to do" line, shown under the body. Null when there is none.</summary>
     public string? ActionHint { get; init; }
 
+    /// <summary>Listed under NEEDS YOU until acknowledged; clicking it there opens this message.</summary>
+    public bool NeedsYou { get; init; }
+
     public bool Read { get; init; }
 
     public bool Dismissed { get; init; }
@@ -162,4 +179,13 @@ public sealed record CommsSnapshot(
     public bool TutorialOffered { get; init; }
 
     public int UnreadCount { get; init; }
+
+    /// <summary>
+    /// The running one-off lesson (<see cref="TutorialLessonIds"/>), or null. A lesson waits while the first-steps tutorial
+    /// runs, so the two are not shown at once.
+    /// </summary>
+    public string? LessonId { get; init; }
+
+    /// <summary>The UI the client outlines for the running lesson, as in <see cref="TutorialTargets"/>; reaching its last level finishes it.</summary>
+    public string? LessonTargets { get; init; }
 }

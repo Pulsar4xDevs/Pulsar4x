@@ -76,6 +76,27 @@ public sealed class FeedbackWindowCommands : IGameClient
     public DeltaVMapView PreviewDeltaVMap(string systemId)
         => Inner.PreviewDeltaVMap(systemId);
 
+    public GroundForcesView GetGroundForces()
+        => Inner.GetGroundForces();
+
+    public GroundMarchForecast PreviewMarch(int armyId, int colonyId)
+        => Inner.PreviewMarch(armyId, colonyId);
+
+    public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
+        => Inner.PreviewGroundDesign(design);
+
+    public GroundKitStats PreviewGroundKit(GroundKitSpec kit)
+        => Inner.PreviewGroundKit(kit);
+
+    public GroundClashView GetGroundClash(int battleId, int clash)
+        => Inner.GetGroundClash(battleId, clash);
+
+    public GroundInteriorView GetGroundInterior(int colonyId)
+        => Inner.GetGroundInterior(colonyId);
+
+    public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
+        => Inner.ReplayGroundHit(battleId, clash, hitEvent);
+
     public ShipMapModel? GetShipModel(int shipId)
         => Inner.GetShipModel(shipId);
 

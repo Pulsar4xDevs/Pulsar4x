@@ -14,6 +14,34 @@ public sealed record Mesh3D(float[] Points, int[] Triangles, float[] Normals, by
     /// <summary>Where each triangle's three corners are in its texture (six numbers a triangle, u and v), when the model has its own
     /// texture coordinates; null when it has none. NaN for a triangle without.</summary>
     public float[]? Uvs { get; init; }
+
+    /// <summary>
+    /// Each triangle's own colour (<see cref="MeshColour"/>), when some of the model's triangles have one; null when none has.
+    /// 0 for a triangle drawn in its part's colour.
+    /// </summary>
+    public uint[]? Colours { get; init; }
+
+    /// <summary>Which of the model's parts each triangle is of, from 1, beside <see cref="Colours"/>; 0 for none.</summary>
+    public ushort[]? Modules { get; init; }
+}
+
+/// <summary>A triangle's own colour in <see cref="Mesh3D.Colours"/>: red, green and blue, and what kind of face it is.</summary>
+public static class MeshColour
+{
+    /// <summary>A plain face of its own colour.</summary>
+    public const uint Plain = 1u << 24;
+    /// <summary>A face in the part's main colour: on the map it is drawn in the hull's colour (all but an engine's and a solar array's) and wears the livery.</summary>
+    public const uint Body = 2u << 24;
+    /// <summary>Beside <see cref="Body"/>: a darker or a paler shade of the part's main colour, which the map keeps as a shade of the hull's.</summary>
+    public const uint Dark = 1u << 28, Pale = 2u << 28;
+
+    public static uint Of(float r, float g, float b, uint face) => face | (Byte(r) << 16) | (Byte(g) << 8) | Byte(b);
+    /// <summary>What kind of face it is: <see cref="Plain"/> or <see cref="Body"/>.</summary>
+    public static uint Face(uint colour) => colour & 0x0F000000u;
+    /// <summary>A <see cref="Body"/> face's shade: 0, <see cref="Dark"/> or <see cref="Pale"/>.</summary>
+    public static uint Shade(uint colour) => colour & 0xF0000000u;
+    public static (float R, float G, float B) Rgb(uint colour) => ((colour >> 16 & 255) / 255f, (colour >> 8 & 255) / 255f, (colour & 255) / 255f);
+    static uint Byte(float v) => (uint)System.Math.Clamp(v * 255f + 0.5f, 0f, 255f);
 }
 
 /// <summary>
@@ -24,6 +52,12 @@ public sealed record Mesh3D(float[] Points, int[] Triangles, float[] Normals, by
 /// </summary>
 public sealed record ShipMapModel(Mesh3D Coarse, Mesh3D Fine, byte HullR, byte HullG, byte HullB)
 {
+    /// <summary>
+    /// Between <see cref="Coarse"/> and <see cref="Fine"/>: the parts as in <see cref="Fine"/>, with less of their small detail. Null when
+    /// the model has none.
+    /// </summary>
+    public Mesh3D? Mid { get; init; }
+
     /// <summary>The part of a hull triangle.</summary>
     public const byte Hull = 255;
 

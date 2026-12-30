@@ -184,7 +184,7 @@ public static class SalvageDisplay
             if (ImGui.SmallButton("Let go now##tow"))
                 Submit(uiState, new ReleaseTowCommand(entity.Id));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(TowUi.ReleaseTip);
+                PlainText.Tooltip(TowUi.ReleaseTip);
             ImGui.SameLine();
             if (ImGui.SmallButton("Let go after orders##tow"))
                 Submit(uiState, new ReleaseTowCommand(entity.Id) { AfterOrders = true });

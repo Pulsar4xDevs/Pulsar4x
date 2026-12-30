@@ -260,8 +260,8 @@ namespace Pulsar4X.Client
                             rows.Add(Row(e, false, e.Relation == OwnerRelation.Owned ? "yours" : "neutral"));
                         break;
                     case QuickVerb.Jump:
-                        if (e.HasView<JumpPointView>())
-                            rows.Add(Row(e, false, ""));
+                        if (e.GetView<JumpPointView>() is { } jump)
+                            rows.Add(Row(e, false, JumpPointUi.LeadsTo(jump, _uiState.GameClient?.Galaxy)));
                         break;
                 }
             }

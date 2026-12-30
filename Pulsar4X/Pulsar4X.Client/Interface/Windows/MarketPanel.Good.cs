@@ -111,10 +111,12 @@ namespace Pulsar4X.Client
             float width = (avail - (columns - 1) * 10) / columns;
             bool buying = good is { BuyQuantity: > 0 }, selling = good is { SellQuantity: > 0 };
 
+            bool cantPay = buying && good!.BuyerCantPay;
             Kit.StatTile("good-bid", "Bid", buying ? Money(good!.Bid) : "—",
-                buying ? $"buying up to {Qty(good!.BuyQuantity)}" : good == null ? "not listed" : "not buying",
-                buying ? Kit.Warning : Kit.Faint, Kit.Glyph.Down, width);
-            Kit.Tip(MarketTabUi.BidTooltip);
+                cantPay ? "buyer can't pay (lacks funds)"
+                    : buying ? $"buying up to {Qty(good!.BuyQuantity)}" : good == null ? "not listed" : "not buying",
+                cantPay ? Kit.Danger : buying ? Kit.Warning : Kit.Faint, Kit.Glyph.Down, width);
+            Kit.Tip(cantPay ? MarketTabUi.BidTooltip + "\n\n" + MarketTabUi.BuyerCantPayTooltip : MarketTabUi.BidTooltip);
             ImGui.SameLine(0, 10);
             Kit.StatTile("good-ask", "Ask", selling ? Money(good!.Ask) : "—",
                 selling ? $"selling up to {Qty(good!.SellQuantity)}" : good == null ? "not listed" : "not selling",
@@ -427,7 +429,8 @@ namespace Pulsar4X.Client
                 float nw = MathF.Min(Kit.Measure(office.Name, Kit.BodyPx).X, nameW);
                 Kit.TextAt(new Vector2(p.X + 38 + nw, y + 1), "yours", Kit.Accent, Kit.SmallPx);
             }
-            NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—", good.BuyQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
+            NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—",
+                good.BuyQuantity > 0 ? (good.BuyerCantPay ? Kit.Danger : Kit.Text) : Kit.Faint, rowH);
             NumberCell(good.SellQuantity > 0 ? Money(good.Ask) : "—", cheapest ? Kit.Success : good.SellQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
             NumberCell(Qty(good.Stock), Kit.Muted, rowH);
             if (wide)

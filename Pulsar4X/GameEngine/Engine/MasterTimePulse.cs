@@ -443,6 +443,13 @@ namespace Pulsar4X.Engine
 
                 EntityManager.ThrowIfDuplicateIds(_game);
 
+                // Delayed 1s Hostile stance reactions (runs even if FactionAiEnabled is off).
+                Pulsar4X.Factions.StanceReaction.Tick(_game, nextInterupt);
+
+                // Hires from other factions' pools by factions that hire for themselves: on this thread, after every
+                // system has run, in faction then colony id order, so they read and write other systems' pools safely.
+                Pulsar4X.People.Recruitment.HireAbroad(_game);
+
                 // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
                 Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
 

@@ -242,6 +242,68 @@ public class ShipTexturePreviews
         });
     }
 
+    /// <summary>
+    /// The quickstart colony on the ground of its site (the battle map's there), the whole square of it and close up; and the same colony on a
+    /// site by a river with roads ("-wet"), to see it fitted round them. It checks nothing.
+    /// </summary>
+    [Test, Explicit]
+    public void WriteColonyGroundSheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var colony = created.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.Blob<Datablobs.ComponentInstancesDB>().AllComponents.Count)!;
+        var projected = new Engine.Api.GameProjector(created.Game).ProjectEntity(colony, created.Faction.Id);
+        var view = projected.GetView<ColonyLayoutView>()!;
+        Write("colony-ground", projected.GetView<ColonyGroundView>()!);
+        Write("colony-ground-wet", ColonyGroundPatchTests.WetSite(Math.Max(view.LengthM, view.WidthM) / 2, 30));
+
+        void Write(string prefix, ColonyGroundView ground)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway, ground);
+            long buildMs = watch.ElapsedMilliseconds;
+            int cells = view.Lots.Sum(l => l.Cells.Count);
+            int moved = view.Lots.Zip(patch.Layout!.Lots).Sum(p => p.First.Cells.Zip(p.Second.Cells).Count(c => c.First != c.Second));
+            TestContext.Out.WriteLine($"{prefix} {ground.Key}: built in {buildMs} ms, {patch.Mesh.TriangleCount} triangles, {patch.GroundTriangles} of ground, "
+                + $"{patch.WayTriangles} of ways, top {patch.TopM:0.0} m; {moved} of {cells} cells moved, runway at ({patch.Strip?.EastM:0}, {patch.Strip?.NorthM:0}), ways: "
+                + string.Join(", ", patch.Ways.GroupBy(w => w.Kind).Select(g => $"{g.Count()} {g.Key}")));
+            (byte, byte, byte) planet = (120, 110, 90);
+            ColonyGroundTextures.Shared.Wait(patch, planet);
+            var (bakeMs, size) = ColonyGroundTextures.Shared.Stats(patch, planet);
+            TestContext.Out.WriteLine($"{prefix}: ground baked {size} x {size} ({4L * size * size / (1 << 20)} MB) in {bakeMs:0} ms, {2 * patch.GroundHalfM / size:0.00} m a texel");
+            foreach (var (name, ppm) in new[] { ("whole", 1100 / (2 * patch.GroundHalfM)), ("colony", 1500 / patch.ReachM), ("close", 1500 / patch.SpanM), ("near", 3.0) })
+                Sheet(folder, $"{prefix}-{name}.png", 1800, 1200, r =>
+                {
+                    // East to the right and north up the screen, seen from 50 degrees over the ground, lit from the north west.
+                    double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+                    var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
+                    var at = ColonyPatchRenderer.OnSphere(frame, 0, 0, 0);
+                    var renderer = new ColonyPatchRenderer();
+                    ColonyTextureAtlas.Shared.Wait();
+                    void Frame()
+                    {
+                        renderer.Build(patch, frame, 900 - at.X * ppm, 600 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), planet, 1);
+                        renderer.Draw(r);
+                    }
+                    // Frames as the map makes them, its textures made by the first: the patch worked out and drawn, then read back so the
+                    // drawing is done; then the picture, drawn once.
+                    Frame();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 10; i++)
+                        Frame();
+                    SDL.DestroySurface(SDL.RenderReadPixels(r, new SDL.Rect { X = 0, Y = 0, W = 1, H = 1 }));
+                    TestContext.Out.WriteLine($"{prefix}-{name}: {watch.Elapsed.TotalMilliseconds / 10:0.0} ms a frame, {renderer.GroundVertices.Length / 3} ground pieces in one textured call, "
+                        + $"{renderer.Vertices.Length / 3} pieces on the atlas, {renderer.TriangleCount} triangles kept of {patch.Mesh.TriangleCount}");
+                    SDL.SetRenderDrawColor(r, 9, 11, 16, 255);
+                    SDL.RenderClear(r);
+                    Frame();
+                    Label(r, 14, 14, $"{prefix}-{name}, {ppm:0.00} px/m", 2);
+                });
+        }
+    }
+
     /// <summary>ADA-410: stock designs with their armour taken off, plain, in liveries, close up and beside themselves armoured.</summary>
     [Test, Explicit]
     public void WriteUnarmouredSheets()

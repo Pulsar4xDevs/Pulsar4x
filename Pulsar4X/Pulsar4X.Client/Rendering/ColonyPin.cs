@@ -18,10 +18,12 @@ namespace Pulsar4X.Client.Rendering
     /// turns and goes round its orbit. The view tilts once the body is a sphere on screen (its render distance,
     /// <see cref="MapZoomTo.RenderZoomFor"/>) and a right drag turns it, as for a ship; zoom goes down to the camera's cap (about
     /// 20 px a metre), where the colony's ground patch fills the window (<see cref="ColonyGroundPatch"/>).
-    /// <para>While pinned to a colony the view is orthographic (<see cref="Camera.PinnedOnSurface"/>): the camera's point is up to a
-    /// body radius from the body's centre in the map plane, and the eye of the tilted perspective view, a few hundred metres off at
+    /// <para>While pinned to a colony the map plane is orthographic (<see cref="Camera.PinnedOnSurface"/>): the camera's point is up to a
+    /// body radius from the body's centre in the map plane, and the eye of the map's tilted perspective, a few hundred metres off at
     /// building scale, would otherwise blow the planet up or put it behind the eye. The planet itself is always drawn
-    /// orthographically, so the colony and its ground stay together. Zoom to this stands its buildings upright on screen
+    /// orthographically. The colony's ground and what stands on it are seen in true perspective close in, from an eye over the ground
+    /// in the middle of the window (<see cref="Camera.SurfaceEyeFrom"/>), which sees that ground where the orthographic planet has it.
+    /// Zoom to this stands its buildings upright on screen
     /// (<see cref="Camera.FacingOrbit"/>). A pan or a zoom about the mouse moves the camera over the ground, and it then keeps to that
     /// place on the ground as the body turns (<see cref="Camera.HoldSite"/>).</para>
     /// <para>The view turns with the ground: the colony holds still on screen while the body spins, and the sun, the shadows and the sky

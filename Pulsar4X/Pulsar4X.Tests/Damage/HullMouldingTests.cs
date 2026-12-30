@@ -43,12 +43,18 @@ public class HullMouldingTests
     /// <summary>The stock Starship laid out with <paramref name="overrides"/> (none: its own style).</summary>
     ShipDesign Starship(LayoutStyle? overrides = null)
     {
-        var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        var design = ArmouredStarshipFixture.Create(_early);
         // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests are about
-        // the cargo Starship, so fit the 1000 m3 hold it had and the stock 1 Light bay, where they were: after the fuel tank.
-        int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
+        // the cargo Starship, so fit the 1000 m3 hold it had and the stock 1 Light bay, where they were: forward of the fuel tank, the
+        // bay next to it with the battery between them. The list order is the spine from bow to stern since the beads-on-a-string
+        // layout (0cb2ef96a), so the three go just before the tank in the list.
+        int battery = design.Components.FindIndex(c => c.design.UniqueID == "default-design-battery-2t");
+        var batteryRow = design.Components[battery];
+        design.Components.RemoveAt(battery);
+        int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000");
         design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
         design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-1"], 1));
+        design.Components.Insert(at + 2, batteryRow);
         design.LayoutStyleOverrides = overrides;
         design.Recalculate(_early);
         design.Relayout(_data);

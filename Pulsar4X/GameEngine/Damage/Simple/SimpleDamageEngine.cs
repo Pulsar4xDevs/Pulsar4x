@@ -61,6 +61,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
     /// <summary>Option key overriding both <see cref="DefaultWreckEnergyJPerKg"/> and <see cref="DefaultKineticWreckEnergyJPerKg"/>.</summary>
     public const string WreckEnergyOption = "simple.wreckEnergyJPerKg";
 
+    /// <summary>
+    /// Option key: what armour soaks of a kinetic hit, against the plain rule (1). Ground combat sets it for rounds with a hard core
+    /// (<see cref="Pulsar4X.Blueprints.GroundRoundBlueprint.ArmourShare"/>); ships never do.
+    /// </summary>
+    public const string KineticArmourShareOption = "simple.kineticArmourShare";
+
+    /// <summary>
+    /// Option key: energy that wrecks one kilogram of a crew's slot (<see cref="BlockContents.Crew"/>), J/kg, in place of what the other
+    /// slots take. Ground combat sets it, where such a slot is one person; ships never do.
+    /// </summary>
+    public const string CrewWreckEnergyOption = "simple.crewWreckEnergyJPerKg";
+
     /// <summary>A projectile of unknown material is steel.</summary>
     const double DefaultProjectileDensityKgM3 = 7850;
 
@@ -87,6 +99,8 @@ public sealed class SimpleDamageEngine : IDamageEngine
 
     readonly double _wreckJPerKg;
     readonly double _kineticWreckJPerKg;
+    readonly double _kineticArmourShare = 1;
+    readonly double? _crewWreckJPerKg;
     readonly int _threads;
 
     public SimpleDamageEngine(DamageEngineContext context)
@@ -97,6 +111,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
         if (context.Options.TryGetValue(WreckEnergyOption, out var text)
             && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0)
             (_wreckJPerKg, _kineticWreckJPerKg) = (value, value);
+        if (context.Options.TryGetValue(KineticArmourShareOption, out var shareText)
+            && double.TryParse(shareText, NumberStyles.Float, CultureInfo.InvariantCulture, out var share) && share > 0)
+            _kineticArmourShare = share;
+        if (context.Options.TryGetValue(CrewWreckEnergyOption, out var crewText)
+            && double.TryParse(crewText, NumberStyles.Float, CultureInfo.InvariantCulture, out var crew) && crew > 0)
+            _crewWreckJPerKg = crew;
     }
 
     public DamageEngineInfo Info => StaticInfo;
@@ -234,6 +254,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
         dir = dir * (1 / dir.Length);
         var origin = new Vec2d(hit.Impact.EntryM.X, hit.Impact.EntryM.Y);
 
+        if (hit is InsideDetonation charge)
+        {
+            // It lies inside: no armour in its way and no line to follow. A shaped charge counts as a plain one.
+            plan.InternalBurst = new InternalBurstSpec(charge.YieldJ, 0);
+            plan.ThroughJ = charge.YieldJ;
+            (plan.Origin, plan.Dir) = (origin, dir);
+            plan.BurstScatter = new Dictionary<Slot, double>();
+            foreach (var slot in s.Slots)
+                plan.BurstScatter[slot] = 0.5 + rng.NextDouble();
+            return plan;
+        }
+
         // A line that misses the whole ship is re-aimed at its centre: the weapon already rolled to hit.
         if (!s.AllBounds().Any(b => RayEnters(b, origin, dir, out _)))
             origin = dir * -(s.Slice.WidthM + s.Slice.HeightM);
@@ -259,7 +291,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 double rho = k.ProjectileMaterialKey != null && s.Materials.TryGetValue(k.ProjectileMaterialKey, out var pm) ? pm.DensityKgM3 : DefaultProjectileDensityKgM3;
                 double rp = k.ProjectileRadiusM > 0 ? k.ProjectileRadiusM : Math.Cbrt(3 * Math.Max(k.MassKg, 0) / (4 * Math.PI * rho));
                 footprintM2 = Math.PI * Math.Pow(KineticCraterRadii * rp, 2);
-                strengthJm3 = armorMat?.TensileStrengthPa ?? 0;
+                strengthJm3 = _kineticArmourShare * (armorMat?.TensileStrengthPa ?? 0);
                 break;
             case BeamHit b:
                 // The armour reflects its share at this wavelength; the rest is absorbed over the spot. Fluence
@@ -467,12 +499,12 @@ public sealed class SimpleDamageEngine : IDamageEngine
     static ReplayRay Ray(Vec2d from, Vec2d to, double energyJ) => new(new Vec3d(from.X, from.Y, 0), new Vec3d(to.X, to.Y, 0), energyJ);
 
     /// <summary>Spends up to <paramref name="energyJ"/> wrecking a slot; returns the energy it took.</summary>
-    static double Wreck(Scene s, Slot slot, double energyJ, double wreckJPerKg)
+    double Wreck(Scene s, Slot slot, double energyJ, double wreckJPerKg)
     {
         float health = s.Health[slot.Id];
         if (health <= 0 || energyJ <= 0)
             return 0;
-        double wholeJ = slot.MassKg * wreckJPerKg;
+        double wholeJ = slot.MassKg * (slot.IsCrew ? _crewWreckJPerKg ?? wreckJPerKg : wreckJPerKg);
         double taken = Math.Min(energyJ, health * wholeJ);
         float after = (float)(health - taken / wholeJ);
         s.Health[slot.Id] = after <= 1e-6f ? 0f : Math.Clamp(after, 0f, 1f);
@@ -524,6 +556,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
     sealed class Slot
     {
         public required string Id;
+        public bool IsCrew;
         public double MassKg;
         public List<Rect2d> Bounds = new();
 
@@ -563,7 +596,7 @@ public sealed class SimpleDamageEngine : IDamageEngine
                 }
                 if (!byId.TryGetValue(block.SlotId, out var slot))
                 {
-                    slot = new Slot { Id = block.SlotId };
+                    slot = new Slot { Id = block.SlotId, IsCrew = block.Contents == BlockContents.Crew };
                     byId[block.SlotId] = slot;
                     Slots.Add(slot);
                     weighted[block.SlotId] = Vec2d.Zero;

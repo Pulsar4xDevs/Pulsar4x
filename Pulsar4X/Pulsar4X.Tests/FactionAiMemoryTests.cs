@@ -247,21 +247,18 @@ public class FactionAiMemoryTests
     // ------------------------------------------------------------------ neglect
 
     /// <summary>
-    /// A bloc has two commands a pass. With Economy using both every pass, Research (0.6 against 1.0) is passed over until its
-    /// neglect outweighs the difference.
+    /// A bloc has two commands a pass. With Economy using both every pass, Expand (0.1 against 1.0) is passed over until its
+    /// neglect outweighs the difference. Research has an allowance of its own and is never passed over.
     /// </summary>
     [Test]
-    public void ABlocsResearch_GetsItsTurn_WhileEconomyUsesEveryCommand()
+    public void ABlocsExpand_GetsItsTurn_WhileEconomyUsesEveryCommand()
     {
         Use("Americas Compact");
         _info.Money.AddIncome(Now, TransactionCategory.Trade, "test", 1_000_000_000_000m);
-        foreach (var lab in NpcGeoPlan.Labs(_game, _luna.Id))
-        {
-            var queue = lab.Blob<ResearcherDB>().TechQueue;
-            while (queue.TryDequeue(out _)) { }
-        }
 
+        // Start near the point where neglect outweighs Economy, so the test does not run hundreds of passes.
         int passes = 0;
+        int seeded = 0;
         do
         {
             // Six bids to withdraw keep Economy as ready as a goal can be, and use up the pass's commands.
@@ -270,13 +267,21 @@ public class FactionAiMemoryTests
             for (int i = 0; i < 6; i++)
                 busy.RaisedBid["test-" + i] = null;
             _db.Builds.Add(busy);
-            Assert.That(_db.PassedOver.GetValueOrDefault(FactionGoalType.Research), Is.EqualTo(passes), Log);
-            Pass(Now.AddDays(1 + 120 * passes));
+            Assert.That(_db.PassedOver.GetValueOrDefault(FactionGoalType.Expand), Is.EqualTo(seeded + passes), Log);
+            Pass(Now.AddDays(_db.Profile.ExpandNotBeforeDays + 1 + passes));
             passes++;
-        } while (passes < 10 && _db.PassedOver.ContainsKey(FactionGoalType.Research));
+            if (passes == 1)
+            {
+                var expand = _db.Weights[FactionGoalType.Expand];
+                var economy = _db.Weights[FactionGoalType.Economy];
+                double ratio = economy.Base * economy.Urgency * economy.Convenience / (expand.Base * expand.Urgency * expand.Convenience);
+                seeded = Math.Max(0, (int)Math.Floor((ratio - 1) / FactionAiSettings.NeglectPerPass) - 3);
+                _db.PassedOver[FactionGoalType.Expand] = seeded + passes;
+            }
+        } while (passes < 10 && _db.PassedOver.ContainsKey(FactionGoalType.Expand));
 
-        Assert.That(passes, Is.InRange(3, 6), "passed over at first, then first in line: " + _db.Weights[FactionGoalType.Research].Numbers());
-        Assert.That(_db.Log.Any(d => d.Goal == FactionGoalType.Research), Is.True, Log);
+        Assert.That(passes, Is.InRange(2, 9), "passed over at first, then first in line: " + _db.Weights[FactionGoalType.Expand].Numbers());
+        Assert.That(_db.Log.Any(d => d.Goal == FactionGoalType.Expand), Is.True, Log);
     }
 
     // ------------------------------------------------------------------ the record

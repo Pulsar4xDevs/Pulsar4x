@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
@@ -98,7 +99,7 @@ namespace Pulsar4X.Client
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
-        /// <summary>Each instance holds its own draft: the Design panel's Component and Facility tabs have one each.</summary>
+        /// <summary>Each instance holds its own draft: the Design panel's Ship Kit and Facilities tabs have one each.</summary>
         internal ComponentDesignDisplay() { }
 
         /// <summary>The saved design being edited, or null for a new one.</summary>
@@ -233,16 +234,16 @@ namespace Pulsar4X.Client
             ImGui.SetCursorPos(new Vector2(position.X, position.Y + windowContentSize.Y * 0.746f));
             if (ImGui.BeginChild("ComponentDesignChildWindow3", new Vector2(windowContentSize.X * 0.49f, windowContentSize.Y * 0.254f), ImGuiChildFlags.Borders))
             {
-                var sizeAvailable = ImGui.GetContentRegionAvail();
-
                 DisplayHelpers.Header("Finalize the Design");
                 ImGui.Text("Name");
                 DisplayNameField(uiState, designInfo);
-                if (_saveError != null)
-                    ImGui.TextColored(Styles.BadColor, _saveError);
-                ImGui.SetCursorPosY(sizeAvailable.Y - 12f);
-                bool save = ImGui.Button("Save", new Vector2(sizeAvailable.X, 0));
+                // Beside the name, or under it where there is no room.
+                Kit.SameLineIfFits(SaveWidth, ImGui.GetStyle().ItemSpacing.X);
+                bool save = ImGui.Button("Save", new Vector2(SaveWidth, 0));
+                DesignerUiHooks.Item("component-save");
                 TutorialHighlight.Item("componentdesign-save");
+                if (_saveError != null)
+                    Kit.Wrapped(_saveError, Styles.BadColor);
                 if (save)
                 {
                     if(!_nameInputBuffer.All(b => b == 0)
@@ -277,6 +278,8 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
+        const float SaveWidth = 100f;
+
         /// <summary>
         /// The Name field, the naming rule button and the Auto button. While auto-naming, the name follows the faction's rule
         /// for this template as the sliders move (and as the "Preview at" world changes, for a rule with {Body} or {Star}); typing a name pauses that, Auto resumes it.
@@ -288,7 +291,7 @@ namespace Pulsar4X.Client
             var rules = designInfo.NamingRules;
             var places = TargetBodyPreview.NamePlaces(_componentDesigner, _previewBody, GameLifecycle.Instance?.Faction?.Id ?? -1, PresetStar);
             var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner) with { Body = places.Body, Star = places.Star };
-            var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
+            var existing = designInfo.ComponentDesigns.Values.Where(d => !d.IsDeleted).Select(d => d.Name).ToList();
             string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
 
             string current = Utils.StringFromBytes(_nameInputBuffer);
@@ -297,9 +300,11 @@ namespace Pulsar4X.Client
 
             float buttons = ImGui.CalcTextSize("Aa").X + ImGui.CalcTextSize("Auto").X + ImGui.GetStyle().FramePadding.X * 4
                             + ImGui.GetStyle().ItemSpacing.X * 2;
-            ImGui.SetNextItemWidth(Math.Max(80f, ImGui.GetContentRegionAvail().X - buttons));
+            float room = ImGui.GetContentRegionAvail().X - buttons, besideSave = room - SaveWidth - ImGui.GetStyle().ItemSpacing.X;
+            ImGui.SetNextItemWidth(besideSave >= 80f ? besideSave : Math.Max(80f, room));
             if (ImGui.InputText("###designname", _nameInputBuffer, (uint)_nameInputBuffer.Length))
                 _autoName.Typed();
+            DesignerUiHooks.Item("component-name");
             ImGui.SameLine();
             Action<GameCommand, Action<CommandResult>>? submit = uiState.GameClient is { } client
                 ? (command, onResult) => client.SubmitCommandAsync(command).ContinueWith(task =>

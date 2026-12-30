@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [ DevBranch ]
 
+# Debug, as some tests are only in a Debug build, but optimised, as others have a limit of time that is meant for optimised code.
 jobs:
   windows-server-2022:
     runs-on: windows-2022
@@ -22,13 +23,13 @@ jobs:
         run: |
           cd Pulsar4X
           dotnet restore "Pulsar4X.sln"
-          dotnet build --no-restore
+          dotnet build --no-restore -p:Optimize=true
 
       - name: Run tests
         shell: pwsh
         run: |
           cd Pulsar4X
-          dotnet test --no-restore
+          dotnet test --no-restore -p:Optimize=true
 
   ubuntu-22:
     runs-on: ubuntu-22.04
@@ -45,10 +46,10 @@ jobs:
       run: |
         cd Pulsar4X
         dotnet restore "Pulsar4X.sln"
-        dotnet build --no-restore
+        dotnet build --no-restore -p:Optimize=true
 
     - name: Run tests
       shell: bash
       run: |
         cd Pulsar4X
-        dotnet test --no-restore
+        dotnet test --no-restore -p:Optimize=true

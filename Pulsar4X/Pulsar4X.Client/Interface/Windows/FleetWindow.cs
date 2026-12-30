@@ -567,8 +567,7 @@ namespace Pulsar4X.Client
                     && powerSubject.GetView<ShipPowerView>() is { } shipPower
                     && ImGui.BeginTabItem("Power"))
                 {
-                    ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor,
-                        powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ShipPowerDisplay.Page(shipPower, powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
 
@@ -1077,7 +1076,8 @@ namespace Pulsar4X.Client
                         e => e.HasView<JumpPointView>(),
                         "jump-gate-button",
                         id => SubmitFleetCommand(new JumpCommand(commandedId, id)),
-                        starTargetsSystem: false);
+                        starTargetsSystem: false,
+                        hint: e => e.GetView<JumpPointView>() is { } jump ? JumpPointUi.LeadsTo(jump, galaxy) : null);
                     break;
                 case IssueOrderType.RefuelAt:
                     if (plot)
@@ -3933,7 +3933,7 @@ namespace Pulsar4X.Client
             if (ImGui.SmallButton(officer + "###flag-officer-" + holderId))
                 flagChooserHolderId = holderId;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(FlagOfficerTip);
+                PlainText.Tooltip(FlagOfficerTip);
             bool autofill = command.AutofillCaptains;
             if (ImGui.Checkbox("Flag Officer fills captains###flag-autofill-" + holderId, ref autofill))
                 SubmitFleetCommand(new SetFlagAutofillCommand(holderId, autofill));

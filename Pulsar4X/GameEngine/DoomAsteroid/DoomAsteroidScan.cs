@@ -19,7 +19,8 @@ public static class DoomAsteroidScan
     /// <summary>
     /// The templates of the guidance core's salvageable parts: the alien warp drive that steers the rock, the jump drive that
     /// brought it here, and the power plant that runs them (<see cref="CorePowerPlant"/>). Each is made once as a Game Master design
-    /// named "Alien ..." at the template's default sizes, the power plant at <see cref="CorePowerPlantMassKg"/>.
+    /// named "Alien ..." at the template's default sizes, the warp drive at <see cref="CoreWarpDriveMassKg"/> and the power plant at
+    /// <see cref="CorePowerPlantMassKg"/>.
     /// </summary>
     public static readonly string[] CoreTemplates = { "alcubierre-warp-drive", "jump-drive", CorePowerPlant };
 
@@ -31,6 +32,12 @@ public static class DoomAsteroidScan
 
     /// <summary>The core's power plant mass, kg: about 37 kW, twice the default turbine's mass.</summary>
     public const double CorePowerPlantMassKg = 4000;
+
+    /// <summary>
+    /// The core's warp drive mass, kg: half the template's default 2,500 kg, so that since the Alcubierre retune (24 Dec 2026,
+    /// sustain 6e-7 and creation 0.04 of the drive's power) its bubble is still about 19 kW to hold and 1,250 MJ to open.
+    /// </summary>
+    public const double CoreWarpDriveMassKg = 1250;
 
     public const string CorePartPrefix = "Alien ";
 
@@ -50,7 +57,7 @@ public static class DoomAsteroidScan
                 var master = asteroid.Manager.Game.GameMasterFaction;
                 foreach (string template in CoreTemplates)
                 {
-                    double? mass = template == CorePowerPlant ? CorePowerPlantMassKg : null;
+                    double? mass = template == CorePowerPlant ? CorePowerPlantMassKg : template == "alcubierre-warp-drive" ? CoreWarpDriveMassKg : null;
                     if (Artefacts.PrecursorDesign(master, template, CorePartPrefix, mass) is { } design)
                         site.Parts.Add(design);
                 }

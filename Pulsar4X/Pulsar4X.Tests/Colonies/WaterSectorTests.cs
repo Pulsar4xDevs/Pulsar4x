@@ -262,13 +262,19 @@ public class WaterSectorTests
     }
 
     [Test]
-    public void TheFluidTank_MountsOnShipsAndColonies_SoWasteWaterCanBeHauled()
+    public void TheFluidTank_MountsOnShips_AndTheFluidTankFarmOnColonies_SoWasteWaterCanBeHauled()
     {
         Start(WarpTechStart);
-        var design = _player.Blob<FactionInfoDB>().ComponentDesigns["default-design-fluid-tank"];
+        var designs = _player.Blob<FactionInfoDB>().ComponentDesigns;
+        var design = designs["default-design-fluid-tank"];
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipCargo), Is.True);
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent), Is.True);
-        Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation), Is.True);
+        Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation), Is.False, "colonies use the Fluid Tank Farm");
+        var farm = designs["default-design-fluid-tank-farm"];
+        Assert.That(farm.ComponentMountType, Is.EqualTo(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation));
+        var farmAtb = farm.GetAttribute<CargoStorageAtb>();
+        Assert.That(farmAtb.StoreTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
+        Assert.That(farmAtb.MaxVolume, Is.EqualTo(100));
         var atb = design.GetAttribute<CargoStorageAtb>();
         Assert.That(atb.StoreTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
         Assert.That(atb.MaxVolume, Is.EqualTo(100));
@@ -282,7 +288,7 @@ public class WaterSectorTests
         var food = (ProcessedMaterial)Info(earth).IndustryDesigns["food"];
         // food is never a job (the farms grow it in the needs pass), so its recipe water is counted once, by the farms.
         Assert.That(food.ResourceCosts.ContainsKey(ColonyNeeds.WaterId), Is.True);
-        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(6_000), "the player's Earth starts with three farms, 2 t a day each");
+        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(7_500), "the player's Earth starts with three farms, 2 t a day each, 1.25x on a habitable world");
     }
 
     // ---- treatment ----

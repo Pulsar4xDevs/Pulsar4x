@@ -289,8 +289,9 @@ public class EmbodiedEnergyTests
         // 19-23 Dec part changes (+72 kg, 52,245 kg; EnergyPricing.ReferenceHauler) slow it a little more (0.013755 before).
         // Two-tier warp (24 Dec 2026): four 330 kg drives, 10 t reactor (57,568 kg) at 1,673,847 m/s inbound; the bubble's
         // 4,088,832 kJ opening cost now dominates the 61 kW hold (0.013773 before).
-        // Life support (13 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.002882).Within(1e-6));
+        // 25-28 Dec supports and hull sections (57,079 kg) make it a little faster, so the bubble is held less long (0.002882 before).
+        // Life support (12 kW) runs anyway and is not charged to the haul.
+        Assert.That(hand, Is.EqualTo(0.002877).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));

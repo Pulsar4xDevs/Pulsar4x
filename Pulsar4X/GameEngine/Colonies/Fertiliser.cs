@@ -26,8 +26,12 @@ namespace Pulsar4X.Colonies
 
         /// <summary>Where biosolids stop, kg: the good's IndustryMax, else <see cref="CapDays"/> of the farms' full use.</summary>
         public static long Cap(Entity colony)
-            => Pulsar4X.Logistics.StockRules.Get(colony, Id)?.IndustryMax
-               ?? Math.Max(CapFloorKg, (long)Math.Ceiling(ColonyNeeds.FarmPoints(colony) * (1 + Boost) * PerKgFood * CapDays));
+            => Pulsar4X.Logistics.StockRules.PassiveCap(colony, Id) ?? Pulsar4X.Logistics.StockRules.IndustryMax(colony, Id)
+               ?? DefaultCap(colony);
+
+        /// <summary>Where biosolids stop with no rule.</summary>
+        public static long DefaultCap(Entity colony)
+            => Math.Max(CapFloorKg, (long)Math.Ceiling(ColonyNeeds.FarmPoints(colony) * (1 + Boost) * PerKgFood * CapDays));
 
         /// <summary>The biosolids of <paramref name="treatedKg"/> of waste water, into stock up to <see cref="Cap"/>; the rest is lost as sludge. Returns kg stored.</summary>
         internal static long AddBiosolids(Entity colony, long treatedKg)

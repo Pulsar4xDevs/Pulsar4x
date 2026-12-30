@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -290,36 +291,51 @@ public class BatteryTests
     public void Colony_SurplusCharges_HeldToTheRate_WithTheLoss()
     {
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
+        // Since 28 Dec 2026 fuel plants never burn fuel to charge the batteries: only spare solar charges them.
+        _earth.AddComponent(TemplateDesign("solar-farm"), 4);
+        // Put the site at local noon, so the one-hour pass is in daylight.
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var noonInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        noonInfo.SiteLatitudeDeg = 0;
+        if (!noonInfo.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var noonBody)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        noonInfo.SiteLongitudeDeg = BodySpin.SubStellarLongitude(_earth.StarSysDateTime, noonBody.LengthOfDay.TotalSeconds) * 180 / Math.PI;
+        ColonyPowerProcessor.Recalc(_earth);
         var power = Power;
         double rate = 100000 * BatteryKJPerKg * 0.15 / 3600;          // 2,917 kW
         Assert.That(power.MaxCharge_kW, Is.EqualTo(rate).Within(1e-9));
         Assert.That(power.ChargeEfficiency, Is.EqualTo(0.9).Within(1e-12));
         double demand = power.Demand_kW;
-        Assert.That(power.Delivered_kW - demand, Is.GreaterThan(rate), "Earth's seeded fission has room to charge");
+        Assert.That(power.SolarPeak_kW * power.GridEfficiency - demand, Is.GreaterThan(rate), "the solar farms have spare to charge by day");
+        Assert.That(power.SunlitShare, Is.GreaterThan(0.3));
 
         // A one-hour pass: room for 7e7 kJ would take 21,605 kW, so the 2,917 kW rate holds it.
         ColonyPowerProcessor.RunDay(_earth, 3600);
         Assert.That(power.BatteryCharge_kW, Is.EqualTo(rate).Within(1e-9));
         Assert.That(power.Stored_kJ, Is.EqualTo(rate * 0.9 * 3600).Within(1e-6));
         Assert.That(power.Battery_kW, Is.EqualTo(rate * 0.9).Within(1e-9));
-        Assert.That(power.Dispatched_kW, Is.EqualTo((demand + rate) / power.GridEfficiency).Within(1e-6),
-            "plants run for the charge on top of the demand");
+        Assert.That(power.Dispatched_kW, Is.GreaterThan(demand / power.GridEfficiency),
+            "the farms give the charge on top of the demand");
+        Assert.That(power.FuelBurnt_kgLastDay.Values.Sum(), Is.EqualTo(0).Within(1e-9), "no fuel is burnt to charge");
         Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1));
 
-        // A full day: the room left is the limit, and the store ends full.
-        double capacity = 100000 * BatteryKJPerKg;
-        double room = capacity - power.Stored_kJ;
+        // A full day from noon: spare solar charges by day, the night draws some back, and no fuel is burnt.
+        double before = power.Stored_kJ;
         ColonyPowerProcessor.RunDay(_earth);
-        Assert.That(power.BatteryCharge_kW, Is.EqualTo(room / (0.9 * Day)).Within(1e-9));
-        Assert.That(power.Stored_kJ, Is.EqualTo(capacity).Within(1e-3));
+        Assert.That(power.BatteryCharge_kW, Is.GreaterThan(0), "spare solar charges by day");
+        Assert.That(power.Stored_kJ, Is.GreaterThan(before), "the day charges more than the night draws");
+        // The 100 t pack gives at most 2,917 kW, under the demand, so at night the fission plant makes up what the
+        // pack cannot give; none of that fuel goes into the pack.
+        var fission = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
+        Assert.That(power.BatteryDischarge_kW, Is.GreaterThan(0), "the pack carries part of the night");
+        Assert.That(fission.ActualOutput_kW, Is.LessThan(power.Demand_kW / power.GridEfficiency * (1 - power.SunlitShare)),
+            "less fuel than running the whole night on the plant");
         Assert.That(power.History.Last().Stored_kJ, Is.EqualTo(power.Stored_kJ));
         Assert.That(power.History.Last().Charge_kW, Is.EqualTo(power.BatteryCharge_kW));
 
-        // Full: nothing more to charge, and the plants go back to the demand alone.
+        // The next day from noon: the pack charges again by day from spare solar and gives power back by night.
         ColonyPowerProcessor.RunDay(_earth);
-        Assert.That(power.BatteryCharge_kW, Is.EqualTo(0));
-        Assert.That(power.Battery_kW, Is.EqualTo(0).Within(1e-9), "a float residual of demand / efficiency x efficiency");
-        Assert.That(power.Dispatched_kW, Is.EqualTo(power.Demand_kW / power.GridEfficiency).Within(1e-6));
+        Assert.That(power.BatteryCharge_kW, Is.GreaterThan(0), "spare solar charges by day");
+        Assert.That(power.BatteryDischarge_kW, Is.GreaterThan(0), "the pack gives power back by night");
+        Assert.That(power.Stored_kJ, Is.LessThanOrEqualTo(power.StoreMax_kJ + 1e-3));
     }
 
     [Test]
@@ -339,22 +355,18 @@ public class BatteryTests
 
         double plant = 3000 / (Day * ThermalKgPerKJ);           // average kW the stock gave
         double delivered = plant * 0.92;
-        double shortfall = demand - delivered;
-        Assert.That(shortfall, Is.GreaterThan(0));
-        // Ten packs give up to 29,167 kW, but 5e8 kJ over a day averages 5,787 kW.
-        double discharge = Math.Min(shortfall, Math.Min(10 * 100000 * BatteryKJPerKg * 0.15 / 3600, 5e8 / Day));
+        Assert.That(delivered, Is.LessThan(demand), "the fuel alone would leave the colony short");
+        // Since 28 Dec 2026 the batteries cover the demand before the fuel plant runs. Ten packs give up to
+        // 29,167 kW, but 5e8 kJ over a day averages 5,787 kW, more than this demand.
+        double supply = Math.Min(10 * 100000 * BatteryKJPerKg * 0.15 / 3600, 5e8 / Day);
+        Assert.That(supply, Is.GreaterThan(demand));
+        double discharge = demand;
         Assert.That(power.BatteryDischarge_kW, Is.EqualTo(discharge).Within(1e-6));
         Assert.That(power.Battery_kW, Is.EqualTo(-discharge).Within(1e-6));
         Assert.That(power.Stored_kJ, Is.EqualTo(5e8 - discharge * Day).Within(1e-3));
         Assert.That(power.History.Last().Discharge_kW, Is.EqualTo(discharge).Within(1e-6));
-        var expected = ColonyPowerProcessor.ShareByTier(delivered + discharge, power.DemandByTier);
-        foreach (var (tier, share) in expected)
-            Assert.That(power.TierSatisfaction[tier], Is.EqualTo(share).Within(1e-9), tier.ToString());
-        Assert.That(power.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1), "the batteries keep life support up");
-
-        // Without the batteries the same day leaves more of the demand short.
-        var bare = ColonyPowerProcessor.ShareByTier(delivered, power.DemandByTier);
-        Assert.That(bare.Values.Sum(), Is.LessThan(expected.Values.Sum()));
+        Assert.That(power.FuelBurnt_kgLastDay.Values.Sum(), Is.EqualTo(0).Within(1e-9), "the batteries carried the day, so no fuel burnt");
+        Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1), "the batteries keep every tier up");
     }
 
     [Test]
@@ -377,10 +389,14 @@ public class BatteryTests
     public void SaveRoundTrip_KeepsTheCharge_AndRefreshesDemandAndRatesOnLoad()
     {
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
-        ColonyPowerProcessor.RunDay(_earth);
+        // Fuel plants no longer charge the batteries (28 Dec 2026), so start the pack full. A whole day now empties
+        // a 100 t pack, so run only a quarter of a day to leave it part charged.
+        ColonyPowerProcessor.FillBatteries(_earth);
+        ColonyPowerProcessor.RunDay(_earth, Day / 4);
         var power = Power;
         double stored = power.Stored_kJ;
         Assert.That(stored, Is.GreaterThan(0));
+        Assert.That(stored, Is.LessThan(power.StoreMax_kJ), "the pass drew the pack part way down");
         var satisfaction = new Dictionary<PowerTier, double>(power.TierSatisfaction);
         double demand = power.Demand_kW;
         // Stale saved state: an old save's demand and a ship from before battery rates.
@@ -456,6 +472,12 @@ public class BatteryTests
     public void ColonyPowerView_HasTheBatteryFields_AndAwaitsTheFirstPass()
     {
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
+        _earth.AddComponent(TemplateDesign("solar-farm"), 4);                     // spare solar charges it (fuel no longer does)
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var noonInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        noonInfo.SiteLatitudeDeg = 0;
+        if (!noonInfo.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var noonBody)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        noonInfo.SiteLongitudeDeg = BodySpin.SubStellarLongitude(_earth.StarSysDateTime, noonBody.LengthOfDay.TotalSeconds) * 180 / Math.PI;
+        ColonyPowerProcessor.Recalc(_earth);
         var projector = new GameProjector(_game);
         var view = projector.ProjectEntity(_earth, _player.Id).GetView<ColonyPowerView>()!;
         double rate = 100000 * BatteryKJPerKg * 0.15 / 3600;

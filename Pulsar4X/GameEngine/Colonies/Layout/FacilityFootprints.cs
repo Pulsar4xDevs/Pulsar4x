@@ -93,6 +93,8 @@ namespace Pulsar4X.Colonies.Layout
                 return "spaceport";
             if (names.Contains("NavalAcademyAtb"))
                 return "academy";
+            if (names.Contains("AirfieldAtb"))
+                return "airfield";
             if (names.Contains("GroundSurveyAtb"))
                 return "survey";
             if (names.Contains("IndustryAtb") || names.Contains("ConstructionAtb"))

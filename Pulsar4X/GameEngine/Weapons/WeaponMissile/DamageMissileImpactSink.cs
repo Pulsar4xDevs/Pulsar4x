@@ -174,6 +174,16 @@ namespace Pulsar4X.Weapons
             if (_game.GlobalManager.TryGetGlobalEntityById(result.MissileEntityId, out var flown) && flown.IsValid
                 && flown.TryGetDataBlob<MissileGuidanceDB>(out var g) && g.GroundAttack)
                 (aim, sigma) = (g.AimSlotId, GroundAttackGuidance.SpreadM(g.GroundMissM, g.GroundAccuracyM));
+            if (GroundStrike.IsBattle(colony))
+            {
+                if (flown == null || !flown.IsValid)
+                    return;
+                string weapon = MissileDamage.DesignOf(flown)?.Name ?? "missile";
+                var profile = flown.TryGetDataBlob<MissileGuidanceDB>(out var aimed) ? aimed.BattleProfile : default;
+                GroundCombat.BattleStrikes.LandMissiles(colony, flown.FactionOwnerID, weapon, events, Math.Max(1, result.MissileCount), sigma, profile, approach, result.DetonationTime);
+                ShipCombatLog.NoteMissileReport(flown, $"came down on {ShipCombatLog.TargetNameForLauncher(flown, colony)}{Landing(approach.MissileFall)}{(events.Count == 0 ? ", nothing reached the ground" : "")}.", result.DetonationTime);
+                return;
+            }
             ColonyStrikeOutcome? outcome = events.Count > 0
                 ? GroundStrike.Land(colony, events, aim, sigma, attacker, Source(result), result.DetonationTime, approach)
                 : null;

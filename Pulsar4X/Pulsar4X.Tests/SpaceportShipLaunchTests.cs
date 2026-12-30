@@ -175,6 +175,39 @@ public class SpaceportShipLaunchTests
         Assert.That(Rp1Kg(), Is.EqualTo(rp1 - cost).Within(Rp1.MassPerUnit + 1), "the launch burned RP-1");
     }
 
+    /// <summary>The date and ship a pad shows are what the next daily run launches; a pad with nothing due shows none.</summary>
+    [Test]
+    public void NextLaunch_IsWhatTheNextRunSendsUp()
+    {
+        var freighter = _info.ShipDesigns["default-ship-design-freighter"];
+        Yard.Hulls.Clear();
+        Yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = freighter.UniqueID, Name = "Too Heavy", Mass = 100_001 });
+        Yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = freighter.UniqueID, Name = "Yard Test", Mass = freighter.MassPerUnit });
+        var run = _sol.ManagerSubpulses.HotLoopProcessorsNextRun[typeof(LaunchComplexDB)];
+        Assert.That(run, Is.Not.Null.And.GreaterThanOrEqualTo(_earth.StarSysDateTime));
+
+        var pads = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<IndustryView>()!.Pads;
+        var due = pads.Where(p => p.NextLaunch != null).ToList();
+        Assert.That(due.Select(p => p.NextLaunch), Is.All.EqualTo(run));
+        var names = due.SelectMany(p => p.NextShipName.Split(", ")).ToList();
+        Assert.That(names, Does.Contain("ISS Hermes").And.Contain("Yard Test").And.Not.Contain("Too Heavy"));
+        Assert.That(due, Has.Count.LessThan(pads.Count), "a pad with no ship due has no date");
+
+        new LaunchComplexProcessor().ProcessEntity(_earth, 0);
+        foreach (var name in names)
+            Assert.That(ShipsNamed(name), Has.Count.EqualTo(1), name);
+        Assert.That(Yard.Hulls.Select(h => h.Name), Is.EqualTo(new[] { "Too Heavy" }));
+        Assert.That(LaunchComplexProcessor.NextLaunches(_earth), Is.Empty, "only the hull over the tonnage is left");
+    }
+
+    [Test]
+    public void NextLaunch_HasNoDate_WithoutTheFuel()
+    {
+        Assert.That(LaunchComplexProcessor.NextLaunches(_earth), Is.Not.Empty);
+        CargoTransferProcessor.AddRemoveCargoMass(_earth, Rp1, -Rp1Kg());
+        Assert.That(LaunchComplexProcessor.NextLaunches(_earth), Is.Empty);
+    }
+
     /// <summary>A Spaceport rated for a light world is cheap, but its rockets do not reach low orbit from Earth: no ship goes up on it.</summary>
     [Test]
     public void Spaceport_RatedTooLowForTheClimb_HoldsItsShips()

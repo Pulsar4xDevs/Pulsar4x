@@ -138,16 +138,21 @@ public class CivilianRecruitmentTests
 
     // Slice 2: the pool.
 
-    [TestCase(0, 0)]
-    [TestCase(499, 0)]
-    [TestCase(500, 1)]
-    [TestCase(999_999, 1)]
-    [TestCase(1_000_000, 2)]
-    [TestCase(10_000_000, 3)]
-    [TestCase(100_000_000, 4)]
-    [TestCase(8_000_000_000, 5)]
-    public void PoolSize_GrowsWithFreeCivilians_CappedAtFive(long freeCivilians, int size)
-        => Assert.That(Recruitment.PoolSize(freeCivilians), Is.EqualTo(size));
+    // 0 below 500 free civilians; otherwise sized by total population.
+    [TestCase(0, 1_000_000, 0)]
+    [TestCase(499, 8_000_000_000, 0)]
+    [TestCase(500, 500, 1)]
+    [TestCase(500, 9_999, 1)]
+    [TestCase(500, 10_000, 2)]
+    [TestCase(5_000, 99_999, 2)]
+    [TestCase(5_000, 100_000, 3)]
+    [TestCase(5_000, 999_999, 3)]
+    [TestCase(5_000, 1_000_000, 4)]
+    [TestCase(5_000, 9_999_999, 4)]
+    [TestCase(5_000, 10_000_000, 5)]
+    [TestCase(5_000, 8_000_000_000, 5)]
+    public void PoolSize_FreeCivilianFloor_ThenTotalPopulation_CappedAtFive(long freeCivilians, long population, int size)
+        => Assert.That(Recruitment.PoolSize(freeCivilians, population), Is.EqualTo(size));
 
     [Test]
     public void SmallColony_HasNoCandidates_AndSaysWhy()
@@ -314,16 +319,31 @@ public class CivilianRecruitmentTests
     [Test]
     public void Hire_FromAnotherFactionsColony_IsRefused()
     {
+        // Recruitment phase 2 opens foreign hires, but not before the candidate has waited 6 months, and never from a
+        // faction hostile to the hirer (CrossFactionHiringTests has the rest).
         var game = NewGame(13);
-        var colony = Colony(game, 1_000_000, out _, out _);
-        var other = FactionFactory.CreateFaction(game, "Other");
+        var colony = Colony(game, 1_000_000, out var home, out _);
+        var other = Colony(game, 1_000_000, out var hirer, out _, "Other");
+        if (!home.TryGetDataBlob<FactionInfoDB>(out var homeInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!hirer.TryGetDataBlob<FactionInfoDB>(out var hirerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        homeInfo.Stances[hirer.Id] = FactionStance.Friendly;
+        hirerInfo.Stances[home.Id] = FactionStance.Friendly;
+        hirerInfo.Money.AddIncome(colony.StarSysDateTime, TransactionCategory.InitialInvestment, "Start", 10_000_000m);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
         if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
-        var id = candidatePoolDB.Candidates[0].Id;
+        var candidate = candidatePoolDB.Candidates[0];
         long before = Pop(colony);
 
-        Assert.That(Recruitment.Hire(other, colony, id, EngineHireRole.Administrator, out _, out _), Is.Not.Null);
+        Assert.That(Recruitment.Hire(hirer, colony, candidate.Id, EngineHireRole.Administrator, out _, out _),
+            Does.Contain("can be hired by another faction from"), "a new candidate");
         Assert.That(Pop(colony), Is.EqualTo(before));
+
+        candidate.JoinedOn = colony.StarSysDateTime.AddMonths(-7);
+        homeInfo.Stances[hirer.Id] = FactionStance.Hostile;
+        Assert.That(Recruitment.Hire(hirer, colony, candidate.Id, EngineHireRole.Administrator, out _, out _),
+            Does.Contain("will not let us hire"), "a hostile home faction");
+        Assert.That(Pop(colony), Is.EqualTo(before));
+        Assert.That(candidatePoolDB.Candidates, Does.Contain(candidate));
     }
 
     [Test]
@@ -406,9 +426,9 @@ public class CivilianRecruitmentApiTests : ApiTestBase
 
         var view = _projector.ProjectEntity(a, session.FactionId).GetView<RecruitmentView>();
         Assert.That(view, Is.Not.Null);
-        Assert.That(view!.Candidates, Has.Count.EqualTo(2));
+        Assert.That(view!.Candidates, Has.Count.EqualTo(4), "1,000,000 people: pool of 4");
         Assert.That(view.EmptyReason, Is.Null);
-        Assert.That(view.FactionCandidates, Has.Count.EqualTo(7));
+        Assert.That(view.FactionCandidates, Has.Count.EqualTo(9));
         Assert.That(view.FactionCandidates.Count(c => c.ColonyId == b.Id), Is.EqualTo(5));
         Assert.That(view.FactionCandidates.All(c => c.Wage == (int)GameSettings.DefaultCrewWagePerDay && !string.IsNullOrEmpty(c.Location)), Is.True);
 

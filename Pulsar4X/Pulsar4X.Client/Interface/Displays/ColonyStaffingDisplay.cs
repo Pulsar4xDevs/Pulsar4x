@@ -62,27 +62,55 @@ namespace Pulsar4X.Client
         private void DisplayRecruitment(int colonyId, RecruitmentView view)
         {
             if (view.Candidates.Count == 0)
-            {
                 PlainText.Disabled(view.EmptyReason ?? "No candidates right now.");
-                return;
-            }
             foreach (var candidate in view.Candidates)
+                DisplayCandidate(colonyId, candidate);
+
+            // Candidates of other factions, after our own: hired from the colony that holds them, for a fee.
+            var foreign = view.FactionCandidates.Where(c => c.Foreign).ToList();
+            if (foreign.Count == 0)
+                return;
+            ImGui.SeparatorText("From other factions");
+            foreach (var candidate in foreign)
+                DisplayCandidate(candidate.ColonyId, candidate);
+        }
+
+        private void DisplayCandidate(int colonyId, CandidateView candidate)
+        {
+            PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
+            ImGui.SameLine();
+            ImGui.BeginGroup();
+            ImGui.TextUnformatted(candidate.Name + ", age " + candidate.Age);
+            ImGui.TextUnformatted("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
+            if (candidate.Foreign)
+                ImGui.TextUnformatted(ColonyStaffingUi.ForeignText(candidate) + " At " + candidate.Location + ".");
+            bool blocked = candidate.HireRefusal.Length > 0;
+            if (blocked)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("Hire as administrator###recruit-admin-" + candidate.Id))
+                _uiState.GameClient?.SubmitCommandAsync(
+                    new HireCandidateCommand(colonyId, candidate.Id, HireRole.Administrator));
+            if (blocked)
+                ImGui.EndDisabled();
+            if (blocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                PlainText.Tooltip(candidate.HireRefusal);
+            ImGui.SameLine();
+            if (blocked)
+                ImGui.BeginDisabled();
+            if (ImGui.Button("Hire as lab technician###recruit-lab-" + candidate.Id))
+                _uiState.GameClient?.SubmitCommandAsync(
+                    new HireCandidateCommand(colonyId, candidate.Id, HireRole.LabTechnician));
+            if (blocked)
+                ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                PortraitRenderer.For(_uiState).DrawCandidate(candidate, PortraitRenderer.SmallSize);
-                ImGui.SameLine();
-                ImGui.BeginGroup();
-                ImGui.TextUnformatted(candidate.Name + ", age " + candidate.Age);
-                ImGui.TextUnformatted("Lab: " + candidate.LabCategory + ", up to " + candidate.MaxLabs + " labs. Wage " + CandidateWageText(candidate) + ".");
-                if (ImGui.Button("Hire as administrator###recruit-admin-" + candidate.Id))
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new HireCandidateCommand(colonyId, candidate.Id, HireRole.Administrator));
-                ImGui.SameLine();
-                if (ImGui.Button("Hire as lab technician###recruit-lab-" + candidate.Id))
-                    _uiState.GameClient?.SubmitCommandAsync(
-                        new HireCandidateCommand(colonyId, candidate.Id, HireRole.LabTechnician));
-                ImGui.EndGroup();
-                ImGui.Separator();
+                if (blocked)
+                    PlainText.Tooltip(candidate.HireRefusal);
+                else if (candidate.Foreign)
+                    PlainText.Tooltip("Lives at one of our colonies with an empty lab, else at our largest colony.");
             }
+            ImGui.EndGroup();
+            ImGui.Separator();
         }
 
         /// <summary>Trained crew waiting at this colony: a stacked bar by species, then one row per species.</summary>
@@ -113,17 +141,17 @@ namespace Pulsar4X.Client
                 count = (int)Math.Min(colonyView.CrewPool, int.MaxValue);
             _dischargeCounts[colonyId] = count;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
             ImGui.SameLine();
             if (ImGui.Button("Discharge##crewPoolDischarge"))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, count));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(tip);
+                PlainText.Tooltip(tip);
             ImGui.SameLine();
             if (ImGui.Button("Discharge all##crewPoolDischargeAll"))
                 _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, -1));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Discharge every idle crew in this colony's pool. " + tip);
+                PlainText.Tooltip("Discharge every idle crew in this colony's pool. " + tip);
         }
 
         private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)

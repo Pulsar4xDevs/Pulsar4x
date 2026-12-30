@@ -45,11 +45,13 @@ namespace Pulsar4X.Galaxy
             double bestD = double.MaxValue;
             // A black hole gives no daylight: it counts only when there is no other star.
             var stars = body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>();
-            var shining = stars.FindAll(s => s.TryGetDataBlob<StarInfoDB>(out var info) && info.SpectralType != SpectralType.BH);
-            if (shining.Count > 0)
-                stars = shining;
+            bool anyShining = false;
+            foreach (var s in stars)
+                if (s.TryGetDataBlob<StarInfoDB>(out var info) && info.SpectralType != SpectralType.BH) { anyShining = true; break; }
             foreach (var star in stars)
             {
+                if (anyShining && !(star.TryGetDataBlob<StarInfoDB>(out var info) && info.SpectralType != SpectralType.BH))
+                    continue;
                 if (star.Id == body.Id || !star.TryGetDataBlob<PositionDB>(out var sp))
                     continue;
                 var d = (when is { } t2 && t2 != star.StarSysDateTime ? AbsoluteAt(star, t2) : sp.AbsolutePosition) - at;
@@ -86,8 +88,28 @@ namespace Pulsar4X.Galaxy
         /// <paramref name="longitudeDeg"/> at <paramref name="at"/>, the surface turned by the spin.</summary>
         public static Vector3 SiteUp(Entity body, double latitudeDeg, double longitudeDeg, DateTime at)
         {
-            var (x, y, z) = BodySpin.SiteDirection(latitudeDeg, longitudeDeg, Spin(body, at), Obliquity(body), PoleAzimuth(body));
-            return new Vector3(x, y, z);
+            return TurnAt(body, at).SiteUp(latitudeDeg, longitudeDeg);
+        }
+
+        /// <summary>How a body is turned at one time, for placing several sites on it.</summary>
+        public readonly record struct Turn(double Spin, double Obliquity, double PoleAzimuth)
+        {
+            public Vector3 SiteUp(double latitudeDeg, double longitudeDeg)
+            {
+                var (x, y, z) = BodySpin.SiteDirection(latitudeDeg, longitudeDeg, Spin, Obliquity, PoleAzimuth);
+                return new Vector3(x, y, z);
+            }
+        }
+
+        public static Turn TurnAt(Entity body, DateTime at)
+        {
+            double obliquity = Obliquity(body), azimuth = PoleAzimuth(body), spin = 0;
+            if (body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.LengthOfDay.TotalSeconds > 0)
+            {
+                var star = StarDirection(body, at);
+                spin = BodySpin.SpinAt(at, info.LengthOfDay.TotalSeconds, obliquity, azimuth, star.X, star.Y, star.Z);
+            }
+            return new Turn(spin, obliquity, azimuth);
         }
 
         /// <summary>The inverse of <see cref="SiteUp"/>: the system-frame direction <paramref name="up"/> from the centre of
@@ -108,5 +130,26 @@ namespace Pulsar4X.Galaxy
         /// <summary>The body's spin rate, radians a second (prograde about its <see cref="Pole"/>); 0 with no day length.</summary>
         public static double SpinRate(Entity body)
             => body.TryGetDataBlob<SystemBodyInfoDB>(out var info) && info.LengthOfDay.TotalSeconds > 0 ? 2 * Math.PI / info.LengthOfDay.TotalSeconds : 0;
+
+        /// <summary>
+        /// The body's inertial spin at <paramref name="at"/>, along its pole, radians a second: how fast a site's system-frame
+        /// direction turns (<see cref="SiteUp"/>). The spin is locked to the star, so this is the sidereal rate, faster than
+        /// <see cref="SpinRate"/> (the solar-day rate) by the body's orbital motion. Zero when the body does not turn, or has no
+        /// star to lock to.
+        /// </summary>
+        public static Vector3 InertialSpin(Entity body, DateTime at)
+        {
+            if (SpinRate(body) == 0)
+                return Vector3.Zero;
+            const double dt = 60;
+            double s0 = Spin(body, at);
+            double s1 = Spin(body, at.AddSeconds(dt));
+            if (s0 == 0 && s1 == 0)
+                return Vector3.Zero;
+            double rate = Math.IEEERemainder(s1 - s0, 2 * Math.PI) / dt;
+            if (!double.IsFinite(rate))
+                return Pole(body) * SpinRate(body);
+            return Pole(body) * rate;
+        }
     }
 }

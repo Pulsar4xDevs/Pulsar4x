@@ -81,6 +81,11 @@ namespace Pulsar4X.Engine
         public Pulsar4X.Damage.DamageService Damage => System.Threading.LazyInitializer.EnsureInitialized(ref _damage, () => new Pulsar4X.Damage.DamageService(this));
         Pulsar4X.Damage.DamageService? _damage;
 
+        /// <summary>Fights the clashes of its ground battles. Not saved; made on first use.</summary>
+        [JsonIgnore]
+        public Pulsar4X.GroundCombat.GroundCombatService GroundCombat => System.Threading.LazyInitializer.EnsureInitialized(ref _groundCombat, () => new Pulsar4X.GroundCombat.GroundCombatService(this));
+        Pulsar4X.GroundCombat.GroundCombatService? _groundCombat;
+
         [JsonProperty]
         public Player SpaceMaster { get; internal set; } = new Player("Space Master", "");
 
@@ -388,6 +393,7 @@ namespace Pulsar4X.Engine
         /// <summary>The save as plain (not indented, not compressed) json. Files are written by <see cref="SaveToFile"/>.</summary>
         public static string Save(Game game)
         {
+            DropTransferredGhosts(game);
             return JsonConvert.SerializeObject(game, SaveSettings());
         }
 
@@ -397,6 +403,7 @@ namespace Pulsar4X.Engine
         /// </summary>
         public static void Save(Game game, Stream output, bool compress = true)
         {
+            DropTransferredGhosts(game);
             using var target = compress ? new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true) : (Stream?)null;
             using var writer = new StreamWriter(target ?? output, new UTF8Encoding(false), 1 << 16, leaveOpen: true);
             using (var json = new JsonTextWriter(writer) { Formatting = Formatting.None, CloseOutput = false })
@@ -418,6 +425,98 @@ namespace Pulsar4X.Engine
 
         /// <summary>True when <paramref name="start"/> begins with the gzip magic bytes 1F 8B.</summary>
         public static bool IsGzip(ReadOnlySpan<byte> start) => start.Length >= 2 && start[0] == 0x1F && start[1] == 0x8B;
+
+        /// <summary>
+        /// Before a save is written: every system drops the entities it handed to another system and still holds until
+        /// its next removal pass. The clock often pauses when a jump ends, so a save made then would otherwise hold
+        /// those entities in both systems, and the tagged list that marks them is not saved.
+        /// </summary>
+        static void DropTransferredGhosts(Game game)
+        {
+            foreach (var mgr in game.GlobalManagerDictionary.Values.Distinct())
+                mgr.DropTransferredGhosts();
+        }
+
+        /// <summary>
+        /// Test only: writes a save the way saves were written before transferred ghosts were dropped on save, so the
+        /// load repair can be tested against a save that still holds them.
+        /// </summary>
+        internal static void SaveToFileKeepingTransferredGhosts(Game game, string path)
+        {
+            using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
+            using var target = new GZipStream(file, CompressionLevel.Fastest, leaveOpen: true);
+            using var writer = new StreamWriter(target, new UTF8Encoding(false), 1 << 16, leaveOpen: true);
+            using var json = new JsonTextWriter(writer) { Formatting = Formatting.None, CloseOutput = false };
+            JsonSerializer.CreateDefault(SaveSettings()).Serialize(json, game);
+            writer.Flush();
+        }
+
+        /// <summary>
+        /// Load repair for saves written before <see cref="DropTransferredGhosts"/>: an entity held by more than one
+        /// manager is a transferred entity plus the copies left behind in the systems it left. It stays in the manager
+        /// it moved to, found from where its position parent is (a fleet, which has no position, from its flagship),
+        /// and the other managers drop it. Runs before entities are attached to their managers.
+        /// </summary>
+        static void RepairTransferredGhosts(Game game)
+        {
+            var managers = game.GlobalManagerDictionary.Values.Distinct().ToList();
+            var holders = new Dictionary<int, List<EntityManager>>();
+            foreach (var mgr in managers)
+                foreach (int id in mgr.HeldEntityIds())
+                {
+                    if (!holders.TryGetValue(id, out var list))
+                        holders[id] = list = new List<EntityManager>();
+                    list.Add(mgr);
+                }
+            if (!holders.Values.Any(l => l.Count > 1))
+                return;
+
+            foreach (var mgr in managers)
+                mgr.Game ??= game;
+
+            EntityManager? HomeOf(int id, int depth)
+            {
+                if (!holders.TryGetValue(id, out var held) || held.Count == 0 || depth > 8)
+                    return null;
+                if (held.Count == 1)
+                    return held[0];
+                var any = held[0];
+                if (any.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(id, out var position) && position.Parent != null
+                    && position.Parent != Entity.InvalidEntity
+                    && holders.TryGetValue(position.Parent.Id, out var parentHeld))
+                {
+                    var match = held.Where(parentHeld.Contains).ToList();
+                    if (match.Count == 1)
+                        return match[0];
+                }
+                if (any.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(id, out var fleet))
+                {
+                    if (fleet.FlagShipID >= 0 && fleet.FlagShipID != id)
+                    {
+                        var flagHome = HomeOf(fleet.FlagShipID, depth + 1);
+                        if (flagHome != null && held.Contains(flagHome))
+                            return flagHome;
+                    }
+                    else if (held.Contains(game.GlobalManager))
+                    {
+                        // A fleet with no flagship waits on the global manager.
+                        return game.GlobalManager;
+                    }
+                }
+                return null;
+            }
+
+            foreach (var (id, held) in holders)
+            {
+                if (held.Count < 2) continue;
+                var home = HomeOf(id, 0);
+                if (home == null || !home.TryGetEntityById(id, out var entity))
+                    continue;
+                foreach (var mgr in held)
+                    if (!ReferenceEquals(mgr, home))
+                        mgr.DropLoadedGhost(entity);
+            }
+        }
 
         /// <summary>
         /// Loads a save from a seekable stream (a file or memory): gzip-compressed (magic 1F 8B) or plain json, told apart
@@ -473,6 +572,8 @@ namespace Pulsar4X.Engine
                 // Manager is null until SetEntities. The host reads FactionInfoDB
                 // through Entity.TryGetDataBlob, so entities are attached before
                 // accept. Processor setup stays in Rehydrate, after accept succeeds.
+                RepairTransferredGhosts(loadedGame);
+
                 foreach (var mgr in loadedGame.GlobalManagerDictionary)
                     mgr.Value.SetEntities();
 
@@ -526,7 +627,7 @@ namespace Pulsar4X.Engine
                 {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
                     // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
-                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert, EventType.GroundBattle, EventType.ColonyAssault, EventType.ShipBoarding, EventType.Planetfall })
                     {
                         if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
                         {
@@ -573,7 +674,10 @@ namespace Pulsar4X.Engine
 
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
-            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
+            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame, out var currentMods);
+
+            // A save from before ground weapons or vehicle engines could be designed gets the templates for them.
+            Pulsar4X.GroundCombat.GroundKitDesigner.AfterLoad(loadedGame, currentMods);
 
             // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
             Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);
@@ -620,6 +724,9 @@ namespace Pulsar4X.Engine
 
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
+
+            // A save from before mixed groups could assault a colony may have an army that stands idle before one: it goes in.
+            Pulsar4X.GroundCombat.GroundArmies.AfterLoad(loadedGame);
 
             // The passenger ledgers are refreshed from the loaded colonies, wages and temperatures (a save from before the
             // ledger, or saved between daily passes, shows who wants to move at once). No daily voluntary batch is added.

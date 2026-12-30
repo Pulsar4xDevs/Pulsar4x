@@ -71,12 +71,17 @@ namespace Pulsar4X.Industry
                 * Pulsar4X.Colonies.ColonyNeeds.OutputFactor(colonyEntity);
 
             var mainProducts = MainProducts(colonyEntity);
+            bool capped = Pulsar4X.Logistics.StockRules.UsesPlayerStockRules(colonyEntity)
+                && colonyEntity.HasDataBlob<Pulsar4X.Logistics.ColonyStockRulesDB>();
             foreach (var layer in MiningHelper.Layers)
             {
                 var actualMiningRates = miningDB.ActualRate(layer);
                 var planetMinerals = mineralsDB.For(layer);
                 if (actualMiningRates == null || actualMiningRates.Count == 0)
                     continue;
+
+                // By-products only come up while a mine that digs them still has a main product below its Make.
+                var stopped = capped ? StoppedByProducts(colonyEntity, layer, stockpile) : null;
 
                 // Main products go into the store first, so a by-product never takes the room a main product would have had.
                 bool IsByProduct(int mineralId)
@@ -101,7 +106,17 @@ namespace Pulsar4X.Industry
                         continue; //can't store this mineral
                     }
 
-                    var unitsMinedThisTick = stockpile.AddCargoByUnit(mineral, unitsMinableThisTick);
+                    long toStore = unitsMinableThisTick;
+                    if (capped)
+                    {
+                        if (stopped!.Contains(mineral.UniqueID))
+                            continue;
+                        // Mines pause at the Make and resume below it. A by-product over its Make is thrown away, as at a full store.
+                        if (Pulsar4X.Logistics.StockRules.PassiveCap(colonyEntity, mineral.UniqueID) is long make)
+                            toStore = Math.Clamp(make - stockpile.GetUnitsStored(mineral, false), 0, Math.Max(0, unitsMinableThisTick));
+                    }
+
+                    var unitsMinedThisTick = stockpile.AddCargoByUnit(mineral, toStore);
                     // Regolith answer 9 (C2, Jon 9 Dec 2026): a full store never stops a mine because of its by-product.
                     // The by-product is dug all the same and what the store cannot take is thrown away (no error, no log).
                     // A main product stores and depletes what fits, as before.
@@ -141,6 +156,43 @@ namespace Pulsar4X.Industry
             }
             return main;
         }
+
+        /// <summary>
+        /// By-products of this layer that no mine brings up today: every mine listing one has all its main products at their Make.
+        /// </summary>
+        static HashSet<string> StoppedByProducts(Entity colonyEntity, DepositLayer layer, CargoStorageDB stockpile)
+        {
+            var stopped = new HashSet<string>(StringComparer.Ordinal);
+            var running = new HashSet<string>(StringComparer.Ordinal);
+            if (!colonyEntity.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)
+                || !instancesDB.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var instances))
+                return stopped;
+            foreach (var instance in instances)
+            {
+                var atb = instance.Design.GetAttribute<MineResourcesAtbDB>();
+                if (atb.ResourcesPerEconTick == null || atb.ResourcesPerEconTick.Count == 0)
+                    continue;
+                var own = GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) ? parsed : DepositLayer.Crust;
+                if (own != layer)
+                    continue;
+                long top = atb.ResourcesPerEconTick.Values.Max();
+                bool paused = atb.ResourcesPerEconTick.Where(r => r.Value >= top).All(r => AtMake(colonyEntity, stockpile, r.Key));
+                foreach (var (mineralId, rate) in atb.ResourcesPerEconTick)
+                    if (rate < top)
+                        (paused ? stopped : running).Add(mineralId);
+            }
+            stopped.ExceptWith(running);
+            foreach (var (l, id) in MainProducts(colonyEntity))
+                if (l == layer)
+                    stopped.Remove(id);
+            return stopped;
+        }
+
+        /// <summary>True when the colony holds at least the item's passive Make.</summary>
+        internal static bool AtMake(Entity colonyEntity, CargoStorageDB stockpile, string cargoId)
+            => Pulsar4X.Logistics.StockRules.PassiveCap(colonyEntity, cargoId) is long make
+               && Pulsar4X.Logistics.StockRules.Item(colonyEntity, cargoId) is { } item
+               && stockpile.GetUnitsStored(item, false) >= make;
 
         /// <summary>
         /// Called by the ReCalcProcessor.

@@ -123,9 +123,12 @@ public static class TechUnlockRecheck
     /// save's own tech data (StartingGameData) gets the same unlock lists, so a later load that has to fall back to it
     /// does not bring the old lists back. Without it, the save's own data is used. Returns the ids newly unlocked.
     /// </summary>
-    internal static int AfterLoad(Game game)
+    internal static int AfterLoad(Game game) => AfterLoad(game, out _);
+
+    /// <param name="current">What was read from disk, for others that need it after a load; null when no mod was found.</param>
+    internal static int AfterLoad(Game game, out CurrentTechs? current)
     {
-        var current = LoadCurrentTechs(game);
+        current = LoadCurrentTechs(game);
         if (current == null)
             return AfterLoad(game, game.StartingGameData?.Techs);
         return AfterLoad(game, current);

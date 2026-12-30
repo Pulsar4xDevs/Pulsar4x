@@ -295,6 +295,61 @@ public class IndustryChainingTests
         Assert.That(IndustryTools.RemainingResourceDemand(updated)["plastic"], Is.EqualTo(200));
     }
 
+    /// <summary>
+    /// A warehouse minimum topped up a batch at a time used to leave one small feeder job per top-up (26 one-batch
+    /// Plastic jobs on Earth's Refinery). Each top-up now adds its feeder batches to the open feeder job.
+    /// </summary>
+    [Test]
+    public void WarehouseMinimumToppedUpRepeatedly_KeepsOneFeederJob()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        Assert.That(StockRules.Set(colony, world.Part.UniqueID, 1, null), Is.Null);
+        Assert.That(StockRules.QueueTowardMin(colony), Is.EqualTo(1));
+        Assert.That(Jobs(colony, FactoryId).Single().NumberOrdered, Is.EqualTo(1));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20 }), "40 plastic, 2 a batch");
+
+        for (int min = 2; min <= 6; min++)
+        {
+            Assert.That(StockRules.Set(colony, world.Part.UniqueID, min, null), Is.Null);
+            StockRules.QueueTowardMin(colony);
+        }
+
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 6 }), "the minimum's own job grew");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 120 }),
+            "one plastic job for all 6 Gizmos (240 plastic), not one per top-up");
+    }
+
+    [Test]
+    public void RepeatedChaining_AddsToTheOpenFeederJob_ButNotToARepeatJob()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        SeatHead(world, colony);
+
+        Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
+        var gizmo = Jobs(colony, FactoryId).Single();
+        Assert.That(IndustryTools.TryAddToExistingJob(colony, world.Part, 2, "a further request", out _), Is.True);
+        Assert.That(gizmo.NumberOrdered, Is.EqualTo(3));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 60 }),
+            "the extra 80 plastic (40 batches) went onto the first plastic job");
+
+        // A repeat job for the input is the player's standing order: the head leaves it and queues its own feeder.
+        var other = Colony(world);
+        SeatHead(world, other);
+        Assert.That(new CommandTranslator(Game).Translate(world.Faction, other,
+            new QueueIndustryJobCommand(other.Id, RefineryId, "plastic", 5, true, false)).Accepted, Is.True);
+        var repeat = Jobs(other, RefineryId).Single();
+        Assert.That(repeat.Auto, Is.True);
+        // 5 repeat batches count as their current batch only, so a Gizmo is still short.
+        Assert.That(Queue(world, other, FactoryId, world.Part.UniqueID).Accepted, Is.True);
+        Assert.That(repeat.NumberOrdered, Is.EqualTo(5), "the repeat job is not enlarged");
+        Assert.That(Jobs(other, RefineryId), Has.Count.EqualTo(2), "a one-shot feeder was queued beside it");
+        Assert.That(Jobs(other, RefineryId).Where(j => !j.Auto).Single().Auto, Is.False);
+    }
+
     [Test]
     public void FactoryJob_WithPlasticOnHand_QueuesNoFeeder()
     {
@@ -769,9 +824,10 @@ public class IndustryChainingTests
         SeatHead(world, colony);
         IndustryTools.AutoAddSubJobs(colony, Jobs(colony, FactoryId).Single());
 
-        Assert.That(Jobs(colony, RefineryId).Select(j => j.NumberOrdered), Is.EqualTo(new[] { 10, 10 }.Select(n => (ushort)n)),
-            "the 10 already queued (20 units) are kept, and 10 more (20 units) are chained");
-        Assert.That(Jobs(colony, RefineryId)[1].NumberOrdered, Is.EqualTo(missing.QueueQuantity), "the view said 10");
+        var plasticJobs = Jobs(colony, RefineryId);
+        Assert.That(plasticJobs, Has.Count.EqualTo(1), "the 10 more (20 units) are added to the 10 already queued");
+        Assert.That(plasticJobs[0].NumberOrdered, Is.EqualTo(10 + missing.QueueQuantity),
+            "the 10 already queued (20 units) are kept, and the 10 more (20 units) the view said are chained");
     }
 
     // ----- the recipe's output per batch (chaining orders batches, not units) -----
@@ -905,14 +961,18 @@ public class IndustryChainingTests
         Queue(world, colony, FactoryId, world.Part.UniqueID);
 
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
-        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }),
-            "the first Gizmo's plastic is not counted again for the second");
-        Assert.That(IndustryLog(colony), Is.EqualTo(new[]
-            { "Industry (Lee) queued 20 Plastic for Gizmo.", "Industry (Lee) queued 20 Plastic for Gizmo." }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "the second Gizmo's 20 plastic batches are added to the first Gizmo's plastic job");
+        Assert.That(IndustryLog(colony), Is.EqualTo(new[] { "Industry (Lee) queued 20 Plastic for Gizmo." }),
+            "the first feeder is logged as queued");
+        Assert.That(colony.Blob<ShipLogDB>().Entries.Select(e => e.Text),
+            Does.Contain("Industry: Lee added 20 Plastic to the existing job (inputs for Gizmo); it is now 40."),
+            "the top-up is logged as an addition to the existing job");
 
         foreach (var job in Jobs(colony, FactoryId).ToList())
             IndustryTools.AutoAddSubJobs(colony, job);
-        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2), "chaining either Gizmo again queues nothing more");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "chaining either Gizmo again queues nothing more");
     }
 
     [Test]
@@ -925,13 +985,15 @@ public class IndustryChainingTests
         Queue(world, colony, YardId, world.Hull.UniqueID);
         Queue(world, colony, YardId, world.Hull.UniqueID);
 
-        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 1, 1 }));
-        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 20, 20 }));
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 2 }),
+            "the second hull's missing part is added to the first part job");
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }),
+            "and that part job's plastic to the first plastic job");
 
         foreach (var job in Jobs(colony, YardId).ToList())
             IndustryTools.AutoAddSubJobs(colony, job);
-        Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(2));
-        Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, FactoryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 2 }));
+        Assert.That(Jobs(colony, RefineryId).Select(j => (int)j.NumberOrdered), Is.EqualTo(new[] { 40 }));
     }
 
     [Test]

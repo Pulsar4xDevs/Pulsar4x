@@ -387,6 +387,9 @@ public static class GameSetup
         // The Orbital Strike QA start puts the player's warship in low orbit over its hostile colony on Earth.
         if (OrbitalStrikeQaStart.IsInStore(modDataStore))
             OrbitalStrikeQaStart.Apply(game, modDataStore, playerFaction, startingSystem);
+        // The Ground Combat Test start has the player's army in a battle on Earth that began the day before.
+        if (GroundCombatTestStart.IsInStore(modDataStore))
+            GroundCombatTestStart.Apply(game, modDataStore, playerFaction, startingSystem, startingBody);
         // Earth crust is known at L2 to every starting faction (scenario / Earth exemption, not the tech).
         GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
         // A scenario's DoomAsteroidDays (the "about to hit" test start) brings the impact days away, already detected (below).

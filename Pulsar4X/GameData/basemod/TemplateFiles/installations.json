@@ -150,6 +150,7 @@
             "Graphite": "'graphite'",
             "Tungsten": "'tungsten'",
             "Nickel (copper, cobalt by-products)": "'nickel'",
+            "Cobalt": "'cobalt'",
             "Water ice": "'water'",
             "Rare Earth Elements (fissionables by-product)": "'rare-earth-elements'"
           },
@@ -1570,7 +1571,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -2665,6 +2666,279 @@
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "8000 + PropertyValue('Class Size') * 1000"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "airfield",
+      "Name": "Airfield",
+      "Formulas": {
+        "Description": "A runway, pads and hangars for air groups that support ground battles within their range. They are raised, rearmed and refuelled from the colony's stores.",
+        "Mass": "60000 + PropertyValue('Aircraft Stands') * 10000",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "10 + PropertyValue('Aircraft Stands') * 5",
+        "ResearchCost": "0",
+        "CreditCost": "120",
+        "BuildPointCost": "[Mass] * 0.4"
+      },
+      "ResourceCost": {
+        "space-crete": "[Mass] * 0.50",
+        "structural-steel": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.08",
+        "power-harness": "[Mass] * 0.06",
+        "control-unit": "[Mass] * 0.06"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "airfield",
+          "Albedo": 0.3,
+          "Hardness": "Medium",
+          "HeightM": 12,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "runway",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.25,
+            "Resources": {
+              "space-crete": 4.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.03 }
+          },
+          {
+            "Id": "hangars",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.5,
+            "H": 0.25,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0,
+              "power-harness": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "control-tower",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.06,
+            "H": 0.2,
+            "Resources": {
+              "structural-steel": 1.0,
+              "control-unit": 2.0
+            },
+            "Rise": { "Form": "Block", "Top": 1 }
+          },
+          {
+            "Id": "stands",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.7,
+            "H": 0.25,
+            "Resources": {
+              "space-crete": 1.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.03 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * (10 + PropertyValue('Aircraft Stands') * 5)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Aircraft Stands",
+          "DescriptionFormula": "'How many aircraft can be based here.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "48",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "12"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Aircraft Stands'))",
+          "AttributeType": "Pulsar4X.GroundCombat.AirfieldAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "120000 + PropertyValue('Aircraft Stands') * 2000"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ground-training-base",
+      "Name": "Ground Training Base",
+      "Formulas": {
+        "Description": "Trains unemployed civilians into standing soldiers and houses ground forces.",
+        "Mass": "30000 + (PropertyValue('Training Places') * 50)",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "10 + (PropertyValue('Training Places') / 20)",
+        "ResearchCost": "0",
+        "CreditCost": "80",
+        "BuildPointCost": "[Mass] * 0.5"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.50",
+        "space-crete": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "academy",
+          "Albedo": 0.4,
+          "Hardness": "Medium",
+          "HeightM": 10,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "structural-steel": 0.3
+            },
+            "Rise": { "Form": "Wall", "Top": 0.15 }
+          },
+          {
+            "Id": "barracks-block",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.08,
+            "W": 0.42,
+            "H": 0.75,
+            "Resources": {
+              "structural-steel": 1.0,
+              "space-crete": 1.0,
+              "light-structure": 1.0,
+              "power-harness": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 0.8 }
+          },
+          {
+            "Id": "drill-ground",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.55,
+            "W": 0.38,
+            "H": 0.75,
+            "Resources": {
+              "space-crete": 0.5
+            },
+            "Rise": { "Form": "Block", "Top": 0.04 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per staff.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * (10 + (PropertyValue('Training Places') / 20))"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Training Places",
+          "DescriptionFormula": "'Training seats and barracks housing capacity. Trains this many soldiers per course and houses standing soldiers without billeting surcharge.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000",
+          "MinFormula": "50",
+          "StepFormula": "50",
+          "PropertyFormula": "200"
+        },
+        {
+          "Name": "Course Length",
+          "DescriptionFormula": "'Months per basic training course.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "6",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Training Places'), PropertyValue('Course Length'))",
+          "AttributeType": "Pulsar4X.GroundCombat.GroundTrainingBaseAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "4000 + PropertyValue('Training Places') * 20"
         }
       ]
     }
@@ -4144,7 +4418,7 @@
       "UniqueID": "farm-site",
       "Name": "Farm",
       "Formulas": {
-        "Description": "A site-built hydroponic farm: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, run by 500 staff. Assembled in place; it cannot be freighted. The Prefab Farm is the lighter, freightable twin.",
+        "Description": "A site-built field farm that grows Food as Crops: 1 kg water and 1 kWh make 1 kg food. 2,000 kg a day at the standard size, 1.25x on a habitable world, run by 500 staff. Assembled in place; it cannot be freighted. The Prefab Farm is the lighter, freightable twin.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -4323,7 +4597,7 @@
       "UniqueID": "farm",
       "Name": "Prefab Farm",
       "Formulas": {
-        "Description": "A freightable hydroponic farm: 1 kg water and 1 kWh make 1 kg food, the same food per size as the site Farm. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Description": "A freightable field farm that grows Food as Crops: 1 kg water and 1 kWh make 1 kg food, the same food per size as the site Farm, 1.25x on a habitable world. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -7153,7 +7427,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -7791,7 +8065,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8029,7 +8303,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8248,7 +8522,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8467,7 +8741,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8526,7 +8800,7 @@
       "UniqueID": "hydroponics",
       "Name": "Hydroponics Hall",
       "Formulas": {
-        "Description": "Site-built food specialist: stacked racks under grow lights give 1.5x the food of a Farm of the same size at 0.8x energy per kg, 3,000 kg a day at the standard size. Needs 1 kg of water per kg of food, like any farm.",
+        "Description": "Site-built hydroponic farm that grows Food as Greens on any world: stacked racks under grow lights give 1.5x the food of a Farm of the same size at 1.5 kWh per kg, 3,000 kg a day at the standard size. Needs 1 kg of water per kg of food, like any farm.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -8666,16 +8940,16 @@
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
-          "DescriptionFormula": "'0.8 kWh per kg of food. The installed load equals the process capacity.'",
+          "DescriptionFormula": "'1.5 kWh per kg of food. The installed load equals the process capacity.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Process Capacity')"
         },
         {
           "Name": "Process Capacity",
           "Units": "kW",
-          "DescriptionFormula": "'Energy the hall can turn into work: 0.8 kWh per kg of food at 1.5 kg per farm point.'",
+          "DescriptionFormula": "'Energy the hall can turn into work: 1.5 kWh per kg of food at 1.5 kg per farm point.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Farm Points') * 1.5 * 0.8 / 24"
+          "PropertyFormula": "PropertyValue('Farm Points') * 1.5 * 1.5 / 24"
         },
         {
           "Name": "DBargsPower",

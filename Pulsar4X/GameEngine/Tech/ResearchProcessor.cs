@@ -134,7 +134,8 @@ namespace Pulsar4X.Technology
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.
                     Pulsar4X.Factions.NpcCatalogDesigns.GrantCatalogDesignsFor(game, factionInfoDB,
-                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor));
+                        unlocked.Where(id => id == CoreIds.CrustSurveyor || id == CoreIds.GeoSurveyor
+                            || Pulsar4X.Colonies.FarmKinds.GrantedTemplates.Contains(id)));
                 }
 
                 // Remove the current tech from the queue
@@ -143,6 +144,9 @@ namespace Pulsar4X.Technology
 
                 if (tech.Faction != null && tech.Design != null && tech.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
                     RegisterConstructableDesign(factionInfo, tech.Design);
+
+                // Re-evaluate pending user-space profile designs whenever a tech or component design finishes researching.
+                Pulsar4X.Factions.FactionProfileLibrary.EvaluateUnlocks(entity.Manager?.Game ?? _game, entity.FactionOwnerID);
 
                 // Crew plan phase 4: life support efficiency applies at once to the whole fleet.
                 if (tech.UniqueID == Pulsar4X.Ships.CrewTech.LifeSupportEfficiency)

@@ -31,6 +31,7 @@ namespace Pulsar4X.Tests.Damage;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
+[Category("FastCheck")]
 public class ComponentTemplateShapesTests
 {
     /// <summary>Representative parts for the scene check: a reactor, a launcher, the bridge and a cargo hold.</summary>

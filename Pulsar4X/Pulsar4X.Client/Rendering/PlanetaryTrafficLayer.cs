@@ -270,7 +270,7 @@ namespace Pulsar4X.Client.Rendering
             if (colony?.GetView<ColonyView>() is not { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } site)
                 return null;
             var bodyAt = body.WorldPosition_m;
-            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>(), site.SpaceportStyle);
+            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>(), site.SpaceportStyle, colony.GetView<ColonyGroundView>());
             var ground = FerryGround.Of(bodyAt, body.SurfaceInWorld(lat, lon), pad);
             return InFrame(camera, ground.PadM - ground.CentreM, body.WorldRadiusM);
         }
@@ -424,7 +424,8 @@ namespace Pulsar4X.Client.Rendering
         /// Where a Spaceport ferry (or its booster, or its trail) at <paramref name="atM"/> (world, on the map's plane) is drawn, between
         /// two drawings: its planet's (<paramref name="frame"/>, orthographic about the planet's centre <paramref name="centreM"/> of
         /// radius <paramref name="radiusM"/>) and the ship's (<paramref name="shipAtM"/>, drawn at <paramref name="shipScreen"/> with
-        /// <paramref name="shipPpm"/> pixels per metre). The two agree in an orthographic view (a colony pin, any untilted map).
+        /// <paramref name="shipPpm"/> pixels per metre). The two agree in an orthographic view (any untilted map); at a colony the planet's
+    /// side is seen from the eye over its ground (<see cref="PlanetFrame.Eye"/>, its size there by <see cref="PlanetFrame.ScaleAt"/>).
         /// Tilted with perspective, a zoomed-in ship is drawn thousands of times bigger than the planet beyond it, so what flies between
         /// takes the size its distance gives it: the ship's within <see cref="ShipSpaceM"/> of the ship (or right at what the camera
         /// looks at), less and less farther off (<see cref="NearScale"/>), never under the planet's. Its place follows from the same
@@ -435,7 +436,8 @@ namespace Pulsar4X.Client.Rendering
         {
             var v = InFrame(camera, atM - centreM, radiusM);
             var p = frame.ToScreen(v);
-            double planetPpm = radiusM > 0 ? frame.RadiusPx / radiusM : 0;
+            // On a colony's ground in perspective, the size its distance from the eye gives it.
+            double planetPpm = radiusM > 0 ? frame.RadiusPx / radiusM * frame.ScaleAt(v) : 0;
             if (shipPpm <= planetPpm)
                 return (p, planetPpm, v);
             var q = InFrame(camera, atM - shipAtM, 1) * shipPpm;
@@ -514,7 +516,7 @@ namespace Pulsar4X.Client.Rendering
                     Igniting = f.Pose.Stage == FerryStage.OnPad && f.Pose.Thrust > 0,
                 });
                 // The pad is on the ground, drawn at the ground's size.
-                double padPx = px * Math.Min(1, frame.RadiusPx / radiusM / ppm);
+                double padPx = px * Math.Min(1, frame.RadiusPx * frame.ScaleAt(pad) / radiusM / ppm);
                 DrawPadCloud(frame, pad, f, atmosphere, padPx, own * fade);
                 if (f.Pose.Stage == FerryStage.Ascent)
                     DrawContrail(camera, frame, ship, f, centre, radiusM, shipAt, shipScreen, shipPpm, atmosphere, px / ppm, own * fade, followed);

@@ -367,7 +367,7 @@
       "PartMatUniqueID": "water",
       "Name": "Water",
       "Description": "Essential for life, found in various forms across celestial bodies.",
-      "CargoTypeID": "general-storage",
+      "CargoTypeID": "fluid-storage",
       "MassPerUnit": 1.0,
       "ExtractionEnergy": 0.188,
       "VolumePerUnit": 0.001,

@@ -296,12 +296,12 @@ public class EarlyTechStartTests
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
         if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var byDesign = colonyComponentInstancesDB.ComponentsByDesign;
-        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(1), "one installed factory in a fresh Earth start");
+        Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(2), "two installed factories in a fresh Earth start");
         Assert.That(byDesign["default-design-refinery-site"], Has.Count.EqualTo(1), "one installed refinery in a fresh Earth start");
         Assert.That(byDesign["default-design-city-hall"], Has.Count.EqualTo(1), "one City Hall, with the logistics office in it");
         if (!colony.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var logistics)) throw new KeyNotFoundException(nameof(Pulsar4X.Logistics.LogiBaseDB));
         Assert.That(logistics.Capacity, Is.EqualTo(20));
-        Assert.That(byDesign["default-design-local-construction-site"], Has.Count.EqualTo(5), "five site construction offices");
+        Assert.That(byDesign["default-design-local-construction-site-2"], Has.Count.EqualTo(5), "five site construction offices, level 2");
         Assert.That(byDesign["default-design-research-lab"], Has.Count.EqualTo(1), "one installed research lab in a fresh Earth start");
         Assert.That(installations, Does.Not.Contain("default-design-colony-admin-prefab"));
         Assert.That(installations, Does.Not.Contain("default-design-local-construction"));
@@ -590,14 +590,47 @@ public class EarlyTechStartTests
         if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
-        // ~820 t of methalox (1,000 m³ at 819.5 kg/m³) through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
-        Assert.That(thrust.TotalFuel_kg, Is.InRange(0.75e6, 0.9e6));
+        // ~410 t of methalox (500 m³ at 819.5 kg/m³) through one Raptor-class engine (ve = 3.6 km/s, Isp ~ 370 s).
+        Assert.That(thrust.TotalFuel_kg, Is.InRange(0.375e6, 0.45e6));
         Assert.That(thrust.ExhaustVelocity, Is.InRange(3500, 3700));
-        Assert.That(thrust.ThrustInNewtons, Is.GreaterThan(5e6));
+        Assert.That(thrust.ThrustInNewtons, Is.GreaterThan(2e6));
 
         // An Earth parking orbit to Mars transfer is about 5.6 km/s. Demand a clear margin.
         const double earthToMarsDv = 5600;
         Assert.That(thrust.DeltaV, Is.GreaterThan(earthToMarsDv * 1.5));
+    }
+
+    [Test]
+    public void StartingShipDesign_KeepsItsScenarioLayout()
+    {
+        var (game, faction) = StartGameLikeTheMenu(EarlyTech);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = info.ShipDesigns["early-ship-design-starship"];
+        var blueprint = game.StartingGameData.ShipDesigns["early-ship-design-starship"];
+
+        Assert.That(design.IsUnarmoured, Is.True);
+        Assert.That(design.CrewBerths, Is.GreaterThanOrEqualTo(design.CrewReq));
+        var layout = design.Layout!;
+        Assert.That(layout.Find("s0:default-design-passive-sensor-s50")!.Spine, Is.EqualTo(Pulsar4X.Ships.Layout.SpineMount.Ventral));
+        Assert.That(blueprint.LayoutPins, Is.Not.Empty);
+        foreach (var pin in blueprint.LayoutPins!)
+        {
+            var slot = layout.Find(pin.SlotId)!;
+            Assert.That((slot.Pinned, slot.Held), Is.EqualTo((!pin.Held, pin.Held)), pin.SlotId);
+            Assert.That(slot.RectM.Centre.X, Is.EqualTo(pin.CentreX).Within(1e-6), pin.SlotId);
+            Assert.That(slot.RectM.Centre.Y, Is.EqualTo(pin.CentreY).Within(1e-6), pin.SlotId);
+            Assert.That(slot.ZM, Is.EqualTo(pin.ZM!.Value).Within(1e-6), pin.SlotId);
+        }
+        var check = design.ValidateLayout(ShipDesignLayout.DataFor(info));
+        Assert.That(check.Errors, Is.Empty, string.Join("; ", check.Errors.Select(e => e.Message)));
+
+        // A pin for a slot the design does not have is a load error, not silently dropped.
+        var broken = new Pulsar4X.Blueprints.ShipDesignBlueprint
+        {
+            UniqueID = "broken-pin", Name = "Broken", Armor = blueprint.Armor, Components = blueprint.Components,
+            LayoutPins = new List<ShipLayoutPin> { new("s0:no-such-part", 0, 0, 0) },
+        };
+        Assert.Throws<ModLoadException>(() => ShipDesignFromJson.Create(faction, info.Data, broken));
     }
 
     [Test]

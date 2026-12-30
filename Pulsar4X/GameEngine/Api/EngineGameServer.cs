@@ -28,6 +28,8 @@ namespace Pulsar4X.Engine.Api
         private readonly Game _game;
         private readonly GameProjector _projector;
         private readonly CommandTranslator _commands;
+        private readonly GroundCombatProjector _ground;
+        private readonly GroundInteriorProjector _interiors;
 
         // Active subscriptions. Time is global, but faction snapshots (funds) differ per subscriber, so
         // we track the subscriptions (which know their faction), not bare sinks.
@@ -51,6 +53,8 @@ namespace Pulsar4X.Engine.Api
             _game = game;
             _projector = new GameProjector(game);
             _commands = new CommandTranslator(game);
+            _interiors = new GroundInteriorProjector(game);
+            _ground = new GroundCombatProjector(game, _interiors);
 
             // The clock advances on the engine thread with no per-tick request from clients; push a
             // TimeChanged delta (and a refreshed faction snapshot — funds track the economy) whenever it
@@ -294,7 +298,11 @@ namespace Pulsar4X.Engine.Api
                 sub.Send(StancesEnvelope(sub.FactionId));
                 // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
                 if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
+                {
                     Pulsar4X.Comms.TutorialDirector.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                    // A lesson waiting for the first-steps tutorial to end is shown here; one whose reason has gone is put away.
+                    Pulsar4X.Comms.TutorialLessons.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                }
                 sub.Send(CommsEnvelope(sub.FactionId));
                 RefreshColonies(sub);
                 RefreshMovers(sub);
@@ -527,6 +535,22 @@ namespace Pulsar4X.Engine.Api
             return map with { Bodies = map.Bodies.Where(b => known.Contains(b.BodyId)).ToList() };
         }
 
+        public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
+
+        public GroundMarchForecast PreviewMarch(PlayerSession session, int armyId, int colonyId)
+            => _game.GlobalManager.TryGetGlobalEntityById(armyId, out var army) && army.FactionOwnerID == session.FactionId && _game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony)
+                ? GroundCombat.MarchForecast.Of(army, colony) : new GroundMarchForecast { Refusal = "There is no such army of yours, or no such colony." };
+
+        public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
+
+        public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit) => GroundCombat.GroundKitDesigner.Stats(_game, session.FactionId, kit);
+
+        public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
+
+        public GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId) => _interiors.Interior(session.FactionId, colonyId);
+
+        public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent) => _ground.Hit(session.FactionId, battleId, clash, hitEvent);
+
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)
         {
             if (command is null)
@@ -553,7 +577,10 @@ namespace Pulsar4X.Engine.Api
                     && commanded.HasDataBlob<LogiBaseDB>()
                     && _game.GlobalManager.TryGetGlobalEntityById(fill.SellerId, out var sealSeller)
                     && sealSeller.FactionOwnerID == session.FactionId
-                    && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID)))
+                    && FactionStanceRules.CanTrade(_game, session.FactionId, commanded.FactionOwnerID))
+                // A hire from another faction's colony targets that colony. Recruitment.Hire checks knowledge, stance,
+                // the candidate's wait and the fee.
+                && !(command is HireCandidateCommand && commanded.HasDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()))
                 return CommandResult.Reject("Faction does not control the commanded entity.");
 
             // An order may make entities or designs, or publish, through the static id and event paths: on this
@@ -582,9 +609,35 @@ namespace Pulsar4X.Engine.Api
                     && _game.GlobalManager.TryGetGlobalEntityById(claimed.ShipId, out var claimShip))
                     PushEntityRefresh(claimShip, session.FactionId);
 
+                // A hire from another faction changes the foreign list every one of our colonies shows, and the home
+                // faction's own view of that colony (its pool and population) and its funds.
+                if (command is HireCandidateCommand && commanded.FactionOwnerID != session.FactionId)
+                {
+                    if (faction.TryGetDataBlob<FactionInfoDB>(out var hirerInfo))
+                        foreach (var colony in hirerInfo.Colonies.ToList())
+                            if (colony.IsValid && colony.FactionOwnerID == session.FactionId)
+                                PushEntityRefresh(colony, session.FactionId);
+                    PushEntityRefresh(commanded, commanded.FactionOwnerID);
+                    PushFaction(session.FactionId);
+                    PushFaction(commanded.FactionOwnerID);
+                }
+
                 // Assignment commands re-post commanders with no engine message; the roster is tiny,
                 // so re-push it after every accepted command rather than special-casing them.
                 PushCommanders(session.FactionId);
+
+                // The scientist choosers read the research snapshot, not the roster, so a scientist hired, dismissed or
+                // moved while paused has to be pushed there too.
+                if (command is HireCandidateCommand { Role: Pulsar4X.Api.HireRole.LabTechnician } or HireFreeAgentCommand
+                    or DismissCommanderCommand or AssignScientistCommand or UnassignScientistCommand)
+                {
+                    PushResearch(session.FactionId);
+                    // A hire may take an empty lab, a dismissal empties one and a move empties the lab left behind.
+                    foreach (var system in _game.Systems)
+                        foreach (var lab in system.GetAllEntitiesWithDataBlob<Pulsar4X.Technology.ResearcherDB>())
+                            if (lab.FactionOwnerID == session.FactionId && lab.Id != commanded.Id)
+                                PushEntityRefresh(lab, session.FactionId);
+                }
 
                 if (command is SetFactionStanceCommand)
                     PushStances(session.FactionId);
@@ -592,11 +645,23 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand or SetContactPauseCommand)
                     PushFaction(session.FactionId);
 
+                // A system named or renamed: the prompt queue rides the faction snapshot, and the new name is on the system
+                // list, its stars and bodies and the jump points leading there (a rename message carries no system id, so
+                // the systems are sent again whole).
+                if (command is NameSystemCommand)
+                {
+                    PushFaction(session.FactionId);
+                    PushKnownSystems(session.FactionId);
+                }
+
                 // A captain answers an order at once, paused or not.
                 bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
-                if (answered || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                // A lesson that waited is shown as soon as the first-steps tutorial ends or is skipped, paused or not.
+                bool lessonChanged = Pulsar4X.Comms.TutorialLessons.Check(faction, _game.TimePulse.GameGlobalDateTime);
+                if (answered || lessonChanged || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
                     or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
+                    or FinishTutorialLessonCommand or SkipTutorialLessonCommand
                     || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
                     PushComms(session.FactionId);
 
@@ -620,7 +685,8 @@ namespace Pulsar4X.Engine.Api
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
                 if (command is SaveShipDesignCommand or DeleteShipDesignCommand or CreateComponentDesignCommand
-                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
+                    or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushProducerRefresh(session.FactionId);
 
                 // Ships already flying wear a new livery at once, paused or not.
@@ -631,8 +697,9 @@ namespace Pulsar4X.Engine.Api
 
                 // A new component design also registers a research project for itself.
                 // The obsolete flags and the ship designs are part of the design list.
-                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand
-                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand)
+                if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand or DeleteComponentDesignCommand
+                    or SaveShipDesignCommand or DeleteShipDesignCommand or SetShipDesignObsoleteCommand
+                    or SetFactionProfileLibraryEnabledCommand)
                     PushComponentDesigns(session.FactionId);
             }
 
@@ -741,6 +808,16 @@ namespace Pulsar4X.Engine.Api
             }
         }
 
+        private void PushResearch(int factionId)
+        {
+            var research = _projector.ProjectResearch(factionId);
+            if (research == null) return;
+            var evt = new GameEventEnvelope(GameEventType.ResearchChanged, Research: research);
+            foreach (var sub in SnapshotSubscriptions())
+                if (sub.FactionId == factionId)
+                    sub.Send(evt);
+        }
+
         private void PushCommanders(int factionId)
         {
             var commanders = _projector.ProjectCommanders(factionId);
@@ -828,6 +905,9 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(session.FactionId)));
 
             sink(StancesEnvelope(session.FactionId));
+            // A save whose fluid tanks warning was already up before the lesson existed gets the lesson here, on load.
+            if (_game.Factions.TryGetValue(session.FactionId, out var lessonFaction))
+                Pulsar4X.Comms.TutorialLessons.Check(lessonFaction, _game.TimePulse.GameGlobalDateTime);
             sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as
@@ -990,6 +1070,12 @@ namespace Pulsar4X.Engine.Api
                 }
 
                 _sink(new GameEventEnvelope(type, m.SystemId, m.EntityId, m.FactionId, Entity: entity, System: system));
+
+                // A newly known system can also put a naming prompt on the faction snapshot (SystemsToName). That
+                // snapshot otherwise rides the clock, so send it with the reveal: the prompt shows at once, paused or not.
+                if (type == GameEventType.SystemRevealed && system != null
+                    && _server._projector.ProjectFaction(_session.FactionId) is { } revealedFaction)
+                    _sink(new GameEventEnvelope(GameEventType.FactionChanged, Faction: revealedFaction));
 
                 // Entity creation/destruction/rename can reshape the fleet list (membership/names).
                 // Explicit fleet ops push via FleetReorganized; this backstops entity-level changes.

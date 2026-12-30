@@ -56,8 +56,8 @@ in one control of fixed size, or the page shows what needs the player and sums t
 2. **Problems first**: `PlaceSwitcher.Problems` draws the places that need you as one row of at most four tiles
    (what is wrong, in words), the last one "N more" opening the switcher's list. Power (short grids) and Mining
    (mines stopped or held back) show the switcher, that row, then the one chosen grid or colony in full, as Production
-   does. People › Posts lists jobs, not seats: one row per kind of post (never more than five) with how many seats
-   are empty and Fill next; the open row lists its seats in a box of fixed height, with a search past six.
+   does. People › Leadership has one row per job, a card per kind of post; past six a card scrolls in a
+   box of fixed height, with a search and the empty seats first.
 3. **Lists inside fixed boxes, with search and filter chips**: the roster (its table scrolls in a box of fixed height,
    with a search by name or post); the Fleets & Orders list (a search, Idle and No captain filters; fleets start
    closed, saying "8 ships · 1 no captain", once the tree outgrows its box). A fleet's Ships card has one row per design

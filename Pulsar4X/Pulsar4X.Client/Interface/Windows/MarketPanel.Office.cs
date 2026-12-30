@@ -336,7 +336,8 @@ namespace Pulsar4X.Client
                 }
                 ImGui.SetCursorScreenPos(new Vector2(p.X + 8, p.Y + (rowH - Kit.BodyPx) * 0.5f - 1));
                 GoodInspectorWindow.Link(good.CargoId, good.Name, office.Own ? office.Entity.Id : null, width: nameW);
-                NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—", good.BuyQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
+                NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—",
+                    good.BuyQuantity > 0 ? (good.BuyerCantPay ? Kit.Danger : Kit.Text) : Kit.Faint, rowH);
                 NumberCell(good.SellQuantity > 0 ? Money(good.Ask) : "—", good.SellQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
                 NumberCell(Qty(good.Stock), good.Stock > 0 ? Kit.Muted : Kit.Faint, rowH);
                 if (wide)
@@ -498,6 +499,10 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            // The card's visible area, already cut to the window and its scroll; the headings below clip to it.
+            var cardDl = ImGui.GetWindowDrawList();
+            var cardClipMin = cardDl.GetClipRectMin();
+            var cardClipMax = cardDl.GetClipRectMax();
             if (BeginOfficeTable("##market-bygood", out bool wide))
             {
                 foreach (var group in groups)
@@ -509,9 +514,10 @@ namespace Pulsar4X.Client
                     ImGui.TableSetColumnIndex(0);
                     var hp = ImGui.GetCursorScreenPos();
                     string heading = $"{rows[0].Good.Name.ToUpperInvariant()} · {rows.Count} {(rows.Count == 1 ? "OFFICE" : "OFFICES")}";
-                    // The heading runs across the row, so draw it outside the first column's clip.
+                    // The heading runs across the row, so draw it outside the first column's clip, but inside the card's
+                    // (not the full screen, which drew headings scrolled out of view over the rest of the screen).
                     var dl = ImGui.GetWindowDrawList();
-                    dl.PushClipRectFullScreen();
+                    dl.PushClipRect(cardClipMin, cardClipMax);
                     Kit.TextAt(hp + new Vector2(0, 13), heading, Kit.Faint, Kit.SmallPx);
                     int sellers = rows.Count(x => x.Good.SellQuantity > 0);
                     int atBest = best.Good == null ? 0 : rows.Count(x => x.Good.SellQuantity > 0 && x.Good.Ask == best.Good.Ask);

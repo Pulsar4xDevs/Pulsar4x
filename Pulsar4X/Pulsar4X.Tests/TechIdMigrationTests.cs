@@ -13,6 +13,7 @@ namespace Pulsar4X.Tests;
 /// The renamed tech ids: the data ships only the new ones, and no unlock list names a tech that does not exist.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class TechIdMigrationTests
 {
     static readonly string[] OldIds =

@@ -359,21 +359,7 @@ namespace Pulsar4X.Client
                 Navigation.Focus(site.Body.Id, site.SystemId);
             Kit.Tip("Centre the system map on " + site.Name + " and open its card.");
 
-            Kit.Eyebrow("Survey");
-            SurveySteps(site);
-            if (site.Survey != null)
-            {
-                bool drew = false;
-                if (GeoSurveyUi.NeedsShipSurvey(site.Survey))
-                {
-                    SurveyButton(site, surveyors, small: false);
-                    drew = true;
-                }
-                if (BuyChartButton(site, galaxy, small: false, sameLine: drew))
-                    drew = true;
-                if (GeoSurveyUi.IsCappedBelowCrust(site.Survey))
-                    Kit.Small("Your ships can only take bodies to Surface. Research Crust Survey and fit a Crust Surveyor for exact amounts.", Kit.Warning);
-            }
+            SurveySection(site, surveyors, galaxy);
 
             if (site.Mining != null)
             {
@@ -385,6 +371,21 @@ namespace Pulsar4X.Client
                 Kit.Eyebrow("Deposits");
                 DepositsCard(site);
             }
+        }
+
+        /// <summary>A body's survey: its steps as tiles, and the actions that move it on. On the Mines page and the body's own.</summary>
+        private void SurveySection(Site site, List<Surveyor> surveyors, IClientGalaxy galaxy)
+        {
+            Kit.Eyebrow("Survey");
+            SurveySteps(site);
+            if (site.Survey == null)
+                return;
+            bool needsShip = GeoSurveyUi.NeedsShipSurvey(site.Survey);
+            if (needsShip)
+                SurveyButton(site, surveyors, small: false);
+            BuyChartButton(site, galaxy, small: false, sameLine: needsShip);
+            if (GeoSurveyUi.IsCappedBelowCrust(site.Survey))
+                Kit.Wrapped("Your ships can only take bodies to Surface. Research Crust Survey and fit a Crust Surveyor for exact amounts.", Kit.Warning, Kit.SmallPx);
         }
 
         /// <summary>One tile per survey step: sensor scan, surface, crust, then mantle and seabed when the body has them.</summary>
@@ -418,12 +419,14 @@ namespace Pulsar4X.Client
 
             float avail = ImGui.GetContentRegionAvail().X;
             int columns = Math.Min(steps.Count, Math.Max(2, (int)((avail + 10) / 170)));
+            // Even rows: four steps where three fit are two and two, not three and one.
+            columns = (steps.Count + (steps.Count - 1) / columns) / ((steps.Count - 1) / columns + 1);
             float w = (avail - (columns - 1) * 10) / columns;
             for (int i = 0; i < steps.Count; i++)
             {
                 var s = steps[i];
                 if (i % columns != 0) ImGui.SameLine(0, 10);
-                var size = new Vector2(w, 104);
+                var size = new Vector2(w, 80);
                 Kit.BeginTile($"##step-{i}", size, out var min, out _, fill: s.Done ? Vector4.Lerp(Kit.Surface, Kit.Success, 0.05f) : Kit.Surface);
                 var dl = ImGui.GetWindowDrawList();
                 var colour = s.Done ? Kit.Success : s.Blocked ? Kit.Warning : s.Fill > 0 ? Kit.Accent : Kit.Faint;
@@ -437,8 +440,7 @@ namespace Pulsar4X.Client
                     Kit.DrawRing(dl, c, s.Fill, 14, 3, colour, (i + 1).ToString(CultureInfo.InvariantCulture));
                 Kit.TextFit(min + new Vector2(52, 14), s.Name, w - 60, Kit.Text, Kit.BodyPx);
                 Kit.TextFit(min + new Vector2(52, 33), s.State, w - 60, colour, Kit.SmallPx);
-                Kit.TextAt(min + new Vector2(14, 62), "BY", Kit.Faint, Kit.SmallPx - 1);
-                Kit.TextFit(min + new Vector2(14, 78), s.How, w - 24, Kit.Muted, Kit.SmallPx);
+                Kit.TextFit(min + new Vector2(14, 56), "by " + s.How, w - 24, Kit.Muted, Kit.SmallPx);
                 Kit.EndTile(min, size);
                 Kit.Tip(s.Name + ": " + s.State + ". Done by " + s.How + ".");
             }
@@ -478,7 +480,7 @@ namespace Pulsar4X.Client
                     {
                         ImGui.TableNextRow();
                         ImGui.TableNextColumn();
-                        Kit.Small(group.Title.ToUpperInvariant() + (group.Rows.Count == 0 ? "  ·  " + group.Note : ""), group.Locked ? Kit.Warning : Kit.Faint);
+                        Kit.Small(group.Title.ToUpperInvariant() + (group.Rows.Count == 0 ? "  ·  " + LayerNote(group.Note) : ""), group.Locked ? Kit.Warning : Kit.Faint);
                     }
                     foreach (var row in group.Rows.OrderByDescending(r => r.Amount))
                     {

@@ -151,6 +151,52 @@ namespace Pulsar4X.Tests
             Assert.That(push!.Entity!.GetView<ResearcherView>()!.TechQueue, Does.Not.Contain(techId));
         }
 
+        [Test]
+        public void HiringALabTechnicianIntoAnEmptyLab_RefreshesTheLabAndScientistsWhilePaused()
+        {
+            var session = Connect();
+            var faction = _game.Factions[session.FactionId];
+            var system = _game.Systems[0];
+            var planet = system.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().First();
+            var species = Entity.Create(session.FactionId);
+            system.AddEntity(species, new List<BaseDataBlob> { new Pulsar4X.Names.NameDB("Human") });
+            var colony = Pulsar4X.Colonies.ColonyFactory.CreateColony(faction, species, planet, 1_000_000);
+            Pulsar4X.People.Recruitment.Refresh(colony, colony.StarSysDateTime);
+            if (!colony.TryGetDataBlob<Pulsar4X.People.CandidatePoolDB>(out var pool)) throw new KeyNotFoundException(nameof(Pulsar4X.People.CandidatePoolDB));
+            var candidate = pool.Candidates[0];
+            var lab = MakeLab(session, new ResearcherDB(new StubLabDesign()) { LocationId = colony.Id });
+            var other = MakeLab(session, new ResearcherDB(new StubLabDesign()));
+
+            var received = new List<GameEventEnvelope>();
+            using var subscription = _server.Subscribe(session, received.Add);
+            received.Clear();
+
+            var hire = _server.SubmitCommand(session, new HireCandidateCommand(colony.Id, candidate.Id, HireRole.LabTechnician));
+            Assert.That(hire.Accepted, Is.True, hire.RejectionReason);
+
+            var hired = received.Last(e => e.Type == GameEventType.ResearchChanged).Research!.Scientists.Single(s => s.Name == candidate.Name);
+            Assert.That(hired.IsAssigned, Is.True);
+            var labPush = received.LastOrDefault(e => e.Type == GameEventType.EntityChanged && e.EntityId == lab.Id);
+            Assert.That(labPush?.Entity?.GetView<ResearcherView>()?.ScientistId, Is.EqualTo(hired.Id), "the lab the hire took shows them");
+
+            received.Clear();
+            var move = _server.SubmitCommand(session, new AssignScientistCommand(other.Id, hired.Id));
+            Assert.That(move.Accepted, Is.True, move.RejectionReason);
+            Assert.That(received.Any(e => e.Type == GameEventType.ResearchChanged), Is.True);
+            var left = received.LastOrDefault(e => e.Type == GameEventType.EntityChanged && e.EntityId == lab.Id);
+            Assert.That(left, Is.Not.Null, "the lab left behind is refreshed");
+            Assert.That(left!.Entity!.GetView<ResearcherView>()!.ScientistId, Is.Null);
+
+            received.Clear();
+            var dismissed = _server.SubmitCommand(session, new DismissCommanderCommand(hired.Id));
+            Assert.That(dismissed.Accepted, Is.True, dismissed.RejectionReason);
+            var after = received.Last(e => e.Type == GameEventType.ResearchChanged).Research!;
+            Assert.That(after.Scientists.Select(s => s.Id), Does.Not.Contain(hired.Id));
+            var emptied = received.LastOrDefault(e => e.Type == GameEventType.EntityChanged && e.EntityId == other.Id);
+            Assert.That(emptied, Is.Not.Null, "the dismissed scientist's lab is refreshed");
+            Assert.That(emptied!.Entity!.GetView<ResearcherView>()!.ScientistId, Is.Null);
+        }
+
         /// <summary>Minimal design so a ResearcherDB can exist outside the component pipeline.</summary>
         private sealed class StubLabDesign : IConstructableDesign
         {

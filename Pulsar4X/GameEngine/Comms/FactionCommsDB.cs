@@ -38,6 +38,11 @@ public class CommsMessage
     /// <summary>A message posted with a key already on the faction is not posted again.</summary>
     [JsonProperty] public string? DedupeKey { get; internal set; }
 
+    /// <summary>
+    /// The client lists the message under NEEDS YOU until it is acknowledged (a colony administrator's storage warning).
+    /// </summary>
+    [JsonProperty] public bool NeedsYou { get; internal set; }
+
     [JsonProperty] public bool Read { get; internal set; }
     [JsonProperty] public bool Dismissed { get; internal set; }
 
@@ -61,6 +66,7 @@ public class CommsMessage
         TutorialStepId = other.TutorialStepId;
         ActionHint = other.ActionHint;
         DedupeKey = other.DedupeKey;
+        NeedsYou = other.NeedsYou;
         Read = other.Read;
         Dismissed = other.Dismissed;
     }
@@ -90,6 +96,12 @@ public class FactionCommsDB : BaseDataBlob
     /// </summary>
     [JsonProperty] public bool TutorialStepMetWhenPosted { get; internal set; }
 
+    /// <summary>
+    /// The one-off tutorial lessons something in play has asked for, by lesson id (<see cref="TutorialLessons"/>). A lesson
+    /// with an entry is not asked for again, whatever became of it.
+    /// </summary>
+    [JsonProperty] public Dictionary<string, TutorialLessonRecord> Lessons { get; internal set; } = new(StringComparer.Ordinal);
+
     public FactionCommsDB() { }
 
     public FactionCommsDB(FactionCommsDB other)
@@ -100,6 +112,7 @@ public class FactionCommsDB : BaseDataBlob
         TutorialStepIndex = other.TutorialStepIndex;
         TutorialStepPostedOn = other.TutorialStepPostedOn;
         TutorialStepMetWhenPosted = other.TutorialStepMetWhenPosted;
+        Lessons = other.Lessons.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal);
     }
 
     public override object Clone() => new FactionCommsDB(this);

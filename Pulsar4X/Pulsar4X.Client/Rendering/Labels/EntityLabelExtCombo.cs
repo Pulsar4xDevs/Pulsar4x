@@ -74,6 +74,8 @@ namespace Pulsar4X.Client
                 return () => Displays.SystemBody(entity, system, _state);
             if (entity.GetView<StarView>() is { } star)
                 return () => Displays.Star(star);
+            if (entity.GetView<JumpPointView>() is { } jump)
+                return () => Displays.JumpPoint(jump, _state);
             return null;
         }
 

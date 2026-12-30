@@ -26,6 +26,9 @@ namespace Pulsar4X.Storage
         /// <summary>True for a blended good (its material has a Blend spec).</summary>
         public static bool IsBlended(ICargoable? cargo) => cargo is ProcessedMaterial { Blend: not null };
 
+        /// <summary>True for Food and its tiers, whose blends keep their kinds (<see cref="FoodBlend"/>).</summary>
+        public static bool IsFood(ICargoable? cargo) => cargo is ProcessedMaterial { Blend: not null } m && (m.UniqueID == BlendMath.FoodId || CivilianTiers.IsFood(m));
+
         /// <summary>The material's default blend (normalised), or empty.</summary>
         public static Dictionary<string, double> Default(ICargoable cargo)
             => cargo is ProcessedMaterial { Blend.Default: { } d } ? BlendMath.Normalise(d) : new Dictionary<string, double>();
@@ -61,14 +64,15 @@ namespace Pulsar4X.Storage
             if (!IsBlended(cargo) || added <= 0 || mix == null || mix.Count == 0)
                 return;
             var current = before > 0 ? Of(storage, cargo) : null;
-            storage.BlendMaps[cargo.UniqueID] = BlendMath.Mix(current, before * (double)cargo.MassPerUnit, mix, added * (double)cargo.MassPerUnit);
+            double held = before * (double)cargo.MassPerUnit, came = added * (double)cargo.MassPerUnit;
+            storage.BlendMaps[cargo.UniqueID] = IsFood(cargo) ? FoodBlend.Mix(current, held, mix, came) : BlendMath.Mix(current, held, mix, came);
         }
 
         /// <summary>Sets a store's blend outright (normalised and capped); for scenario seeding and tests.</summary>
         public static void Set(CargoStorageDB storage, ICargoable cargo, IReadOnlyDictionary<string, double> mix)
         {
             if (IsBlended(cargo))
-                storage.BlendMaps[cargo.UniqueID] = BlendMath.Cap(mix);
+                storage.BlendMaps[cargo.UniqueID] = IsFood(cargo) ? FoodBlend.Cap(mix) : BlendMath.Cap(mix);
         }
 
         /// <summary>

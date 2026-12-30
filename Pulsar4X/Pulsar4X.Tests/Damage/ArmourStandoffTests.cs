@@ -44,7 +44,7 @@ public class ArmourStandoffTests
     /// <paramref name="standoffM"/> (null: inherited).</summary>
     ShipDesign Starship(double? standoffM)
     {
-        var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        var design = ArmouredStarshipFixture.Create(_early);
         int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;
         design.Components.Insert(at, (_early.ComponentDesigns["default-design-cargo-hold-1t"], 1));
         design.Components.Insert(at + 1, (_early.ComponentDesigns["default-design-shuttlebay-light-1"], 1));

@@ -36,7 +36,7 @@ public interface IGameLifecycle
     /// Throws with a player-facing message when quickstart cannot start a game.</summary>
     /// <param name="galaxy">The new-game screen's galaxy settings, or null for the defaults.</param>
     /// <param name="galaxySize">The new-game screen's galaxy size, or null for the scenario's.</param>
-    GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null);
+    GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
 
     /// <summary>Load a saved game from disk and bring it up.</summary>
     GameActivation? LoadGame(string filePath);
@@ -50,7 +50,7 @@ public interface IGameLifecycle
     PreparedGame? PrepareNewGame(NewGameRequest request);
 
     /// <summary>Builds the game <see cref="Quickstart"/> would. Throws with a player-facing message when it cannot.</summary>
-    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null);
+    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? profileFolder = null, bool? profileLibraryEnabled = null);
 
     /// <summary>Reads the save <see cref="LoadGame"/> would.</summary>
     PreparedGame PrepareLoad(string filePath);
@@ -191,7 +191,11 @@ public sealed record NewGameRequest(
     string? ScenarioManifestPath = null,
     string? ThemeId = null,
     /// <summary>Galaxy shape, link counts and start band from the new-game screen; null takes the defaults.</summary>
-    NewGameGalaxyOptions? Galaxy = null);
+    NewGameGalaxyOptions? Galaxy = null,
+    /// <summary>Optional user-space faction profile folder name to apply and sync designs with.</summary>
+    string? ProfileFolder = null,
+    /// <summary>Optional override for whether the attached profile's design library is enabled.</summary>
+    bool? ProfileLibraryEnabled = null);
 
 /// <summary>
 /// Galaxy options from the new-game screen. Mirrors the engine's GalaxyGraphSettings (the client does not reference the

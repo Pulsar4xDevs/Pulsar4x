@@ -331,6 +331,7 @@ public static class ShipmentBook
         var prices = new List<decimal>();
         var listings = new List<MarketListing>();
         var seenIds = new HashSet<int>();
+        bool blockedByFunds = false;
         foreach (var (item, units) in wanted)
         {
             if (item == null || units <= 0 || !seenIds.Add(item.ID))
@@ -371,6 +372,8 @@ public static class ShipmentBook
             if (take > 0 && !sameFaction && price > 0)
             {
                 long afford = (long)Math.Floor(funds / price);
+                if (afford <= 0)
+                    blockedByFunds = true;
                 take = Math.Min(take, afford);
             }
             if (take <= 0)
@@ -387,7 +390,7 @@ public static class ShipmentBook
 
         if (picked.Count == 0)
         {
-            reason = "Nothing to buy.";
+            reason = blockedByFunds ? "Buyer lacks funds." : "Nothing to buy.";
             return false;
         }
 

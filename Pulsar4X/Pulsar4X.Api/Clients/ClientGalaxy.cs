@@ -79,8 +79,12 @@ internal sealed class ClientGalaxy : IClientGalaxy
 
     internal void AddKnownSystem(SystemSummary summary)
     {
-        if (!_knownSystems.Any(s => s.SystemId == summary.SystemId))
+        // A system sent again (renamed by us) keeps its place in the list with its new name.
+        int index = _knownSystems.FindIndex(s => s.SystemId == summary.SystemId);
+        if (index < 0)
             _knownSystems.Add(summary);
+        else
+            _knownSystems[index] = summary;
     }
 
     internal void UpsertSystem(SystemSnapshot snapshot)

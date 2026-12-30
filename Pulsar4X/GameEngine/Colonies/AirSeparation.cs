@@ -73,7 +73,7 @@ namespace Pulsar4X.Colonies
         public static Dictionary<string, double> MassShares(Entity colony)
         {
             var result = new Dictionary<string, double>();
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null
                 || !info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || atmo.Composition == null)
                 return result;
             double total = 0;
@@ -133,14 +133,17 @@ namespace Pulsar4X.Colonies
                 * ColonyNeeds.OutputFactor(colony);
             // The treatment plants' holding basins are fluid tanks; the gases leave that volume free for the waste water, or a
             // full oxygen store would take the basin the day it empties and the next day's waste water would be lost.
+            // A tank set to Waste Water (a basin's default) is already closed to the gases, so only the rest is left free here.
             var waste = info.Data.CargoGoods.GetAny(WaterSector.WasteWaterId);
             double basinM3 = waste == null ? 0 : WaterSector.Capacity(colony, WaterPlantKind.Treatment) * WaterSector.WasteBufferDays * waste.VolumePerUnit;
+            if (waste != null && storage.TypeStores.TryGetValue(waste.CargoTypeID, out var fluidStore) && fluidStore.Tanks != null)
+                basinM3 = Math.Max(0, basinM3 - fluidStore.Tanks.Where(t => t.ReservedGoodId == WaterSector.WasteWaterId).Sum(t => t.Volume));
             foreach (var (id, kg) in Yield(colony, cap * share * days))
             {
                 if (info.Data.CargoGoods.GetAny(id) is not { MassPerUnit: > 0 } good)
                     continue;
                 long units = kg / good.MassPerUnit;
-                if (Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax is long max)
+                if ((Pulsar4X.Logistics.StockRules.PassiveCap(colony, id) ?? Pulsar4X.Logistics.StockRules.IndustryMax(colony, id)) is long max)
                     units = Math.Min(units, Math.Max(0, max - storage.GetUnitsStored(good, false)));
                 if (basinM3 > 0 && good.CargoTypeID == waste!.CargoTypeID && good.VolumePerUnit > 0)
                     units = Math.Min(units, Math.Max(0, storage.GetFreeUnitSpace(good, false) - (long)Math.Ceiling(basinM3 / good.VolumePerUnit)));

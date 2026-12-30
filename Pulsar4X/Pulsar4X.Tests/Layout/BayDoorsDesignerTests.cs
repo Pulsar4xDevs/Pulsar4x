@@ -58,7 +58,7 @@ public class BayDoorsDesignerTests
 
     ShipDesign Starship(bool withShuttlebay)
     {
-        var design = _early.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_early);
+        var design = ArmouredStarshipFixture.Create(_early);
         // Early Tech tutorial 1219: the stock Starship starts with no hold or bay (the player designs them in). These tests fit the
         // 1000 m³ hold it had, and the stock 1 Light bay when asked, where they were: after the fuel tank.
         int at = design.Components.FindIndex(c => c.design.UniqueID == "default-design-fuel-tank-1000") + 1;

@@ -13,7 +13,7 @@ public class SalvageFactionDB : BaseDataBlob
 {
     [JsonProperty] public HashSet<string> StudiedDesigns { get; set; } = new();
 
-    /// <summary>Prisoners taken from wrecks and lifeboats, by the faction they belong to.</summary>
+    /// <summary>Prisoners taken from wrecks, lifeboats and boarded ships, in assaults on colonies and in ground battles, by the faction they belong to.</summary>
     [JsonProperty] public Dictionary<int, int> Prisoners { get; set; } = new();
 
     /// <summary>Own crew rescued with no free berth on the rescuing ship: held aboard as passengers until a home is found.</summary>
@@ -30,6 +30,15 @@ public class SalvageFactionDB : BaseDataBlob
     }
 
     public override object Clone() => new SalvageFactionDB(this);
+
+    /// <summary>Adds the prisoners of a fight on the ground or in a ship to what their captor holds. Nothing when there are none, or the captor is no more.</summary>
+    internal static void TakePrisoners(Game game, int captorId, int ofFactionId, int count)
+    {
+        if (count <= 0 || !game.Factions.TryGetValue(captorId, out var captor))
+            return;
+        var held = Of(captor).Prisoners;
+        held[ofFactionId] = held.GetValueOrDefault(ofFactionId) + count;
+    }
 
     /// <summary>The faction's record, made on first use.</summary>
     public static SalvageFactionDB Of(Entity faction)

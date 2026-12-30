@@ -7,7 +7,7 @@ namespace Pulsar4X.Input;
 
 public class SystemMapHotKeys : IHotKeyHandler
 {
-    /// <summary>The function a key opens, by its place on the bar: 1 to 9, 0, then -. Null for any other key.</summary>
+    /// <summary>The function a key opens, by its place on the bar: 1 to 9, 0, -, = then [. Null for any other key.</summary>
     static int? FunctionKey(SDL.Keycode key) => key switch
     {
         SDL.Keycode.Alpha1 => 0,
@@ -21,6 +21,8 @@ public class SystemMapHotKeys : IHotKeyHandler
         SDL.Keycode.Alpha9 => 8,
         SDL.Keycode.Alpha0 => 9,
         SDL.Keycode.Minus => 10,
+        SDL.Keycode.Equals => 11,
+        SDL.Keycode.LeftBracket => 12,
         _ => null,
     };
 
@@ -44,6 +46,10 @@ public class SystemMapHotKeys : IHotKeyHandler
             else if (e.Key.Key == SDL.Keycode.K && (e.Key.Mod & SDL.Keymod.Ctrl) != 0)
             {
                 CommandPalette.GetInstance().Open();
+            }
+            else if (e.Key.Key == SDL.Keycode.N)
+            {
+                Navigator.ToggleSlide();
             }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {

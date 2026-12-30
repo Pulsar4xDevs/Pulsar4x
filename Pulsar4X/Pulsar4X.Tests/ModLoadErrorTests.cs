@@ -23,6 +23,7 @@ namespace Pulsar4X.Tests;
 /// object, field, and the missing id. Every miss in the same pass is listed, not just the first.
 /// </summary>
 [TestFixture]
+[Category("FastCheck")]
 public class ModLoadErrorTests
 {
     private const string BaseMod = "Pulsar4x";

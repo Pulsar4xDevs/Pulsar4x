@@ -50,6 +50,7 @@ namespace Pulsar4X.Colonies
                 UnlockAll(lockedTechs, factionInfo);
                 foreach (var id in lockedTechs)
                     factionInfo.Data.IncrementTechLevel(id);
+                GroundCombat.GroundTech.LearnAll(factionInfo.Data, game.StartingGameData);
             }
 
             // Open the techs the faction may research from the start (unlocked, level 0, not researched)
@@ -193,6 +194,7 @@ namespace Pulsar4X.Colonies
             // A scenario colony's grid batteries start charged, like its fuel runway: an empty bank
             // would make the first daily passes burn extra fuel to fill it. Batteries built later start empty.
             Pulsar4X.Energy.ColonyPowerProcessor.FillBatteries(colonyEntity);
+            Pulsar4X.GroundCombat.GroundTraining.FillStartingPool(colonyEntity);
 
             // Add starting launch queue entries
             if (colonyBlueprint.LaunchQueue != null && colonyEntity.TryGetDataBlob<LaunchComplexDB>(out var launchDB))
@@ -354,6 +356,7 @@ namespace Pulsar4X.Colonies
                     UnlockAll(lockedTechs, info);
                     foreach (var id in lockedTechs)
                         info.Data.IncrementTechLevel(id);
+                    GroundCombat.GroundTech.LearnAll(info.Data, game.StartingGameData);
                 }
 
                 CreateFromBlueprint(game, faction, species, system, body, colony);

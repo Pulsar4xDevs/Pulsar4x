@@ -77,10 +77,15 @@ public static class Dumps
     /// <summary>The warehouse cap of a dumped good, kg: its IndustryMax when set, else the default.</summary>
     public static long Cap(Entity colony, string id)
     {
-        if (Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax is long max)
+        if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, id) is long make)
+            return make * Math.Max(1, Pulsar4X.Logistics.StockRules.Item(colony, id)?.MassPerUnit ?? 1);
+        if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, id) is long max)
             return max;
-        return id == BlendMath.ResidueId ? ResidueCapKg : ScrapCapKg;
+        return DefaultCap(id);
     }
+
+    /// <summary>The warehouse cap of a dumped good with no rule, kg.</summary>
+    public static long DefaultCap(string id) => id == BlendMath.ResidueId ? ResidueCapKg : ScrapCapKg;
 
     /// <summary>Dump capacity of the colony, kg: each enabled, working dump's capacity.</summary>
     public static double Capacity(Entity colony)
@@ -145,7 +150,8 @@ public static class Dumps
         if (keep > 0)
         {
             long before = db.Kg.GetValueOrDefault(good.UniqueID);
-            db.Blend[good.UniqueID] = BlendMath.Mix(before > 0 ? db.Blend.GetValueOrDefault(good.UniqueID) : null, before, mix, keep);
+            var was = before > 0 ? db.Blend.GetValueOrDefault(good.UniqueID) : null;
+            db.Blend[good.UniqueID] = Blends.IsFood(good) ? FoodBlend.Mix(was, before, mix, keep) : BlendMath.Mix(was, before, mix, keep);
             db.Kg[good.UniqueID] = before + keep;
         }
         return kg - keep;

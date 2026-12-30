@@ -1,0 +1,624 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "fish-farm",
+      "Name": "Fish Farm",
+      "Formulas": {
+        "Description": "A site-built fish farm: 1 kg water and 1 kWh make 1 kg of Food as Fish. 2,000 kg a day at the standard size; 1.5x where there is open water, 0.5x elsewhere.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "500 * Pow(PropertyValue('Size') / 5000, 0.75)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.45",
+        "space-crete": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.20",
+        "power-harness": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "Albedo": 0.5,
+          "Hardness": "Light",
+          "HeightM": 6,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "field-nw",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "field-sw",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "field-ne",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "greenhouse",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 1,
+              "power-harness": 1,
+              "fluid-system": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          },
+          {
+            "Id": "silo",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.3,
+            "Resources": {
+              "space-crete": 1,
+              "structural-steel": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "barn",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.4,
+            "Resources": {
+              "space-crete": 1,
+              "structural-steel": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'1 kWh per kg of fish.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the farm can turn into work: 1 kWh per kg of food. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Farm Points') / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Farm Points",
+          "DescriptionFormula": "'Grows kg of food per day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.4"
+        },
+        {
+          "Name": "FarmAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "agriculture": "PropertyValue('Farm Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
+        },
+        {
+          "Name": "DBargsFarmKind",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fish')",
+          "AttributeType": "Pulsar4X.Colonies.FarmKindAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "lab-farm",
+      "Name": "Lab Farm",
+      "Formulas": {
+        "Description": "A site-built culture lab: 1 kg water and 2 kWh make 1 kg of Food as Lab Protein. 2,000 kg a day at the standard size, on any world.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "500 * Pow(PropertyValue('Size') / 5000, 0.75)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 5000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.35",
+        "space-crete": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.20",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.6
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "farm",
+          "Albedo": 0.5,
+          "Hardness": "Light",
+          "HeightM": 6,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "field-nw",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "field-sw",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.02,
+            "W": 0.44,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "field-ne",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "greenhouse",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.5,
+            "W": 0.3,
+            "H": 0.44,
+            "Resources": {
+              "structural-steel": 1,
+              "power-harness": 1,
+              "fluid-system": 1,
+              "control-unit": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.6
+            }
+          },
+          {
+            "Id": "silo",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.3,
+            "Resources": {
+              "space-crete": 1,
+              "structural-steel": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "barn",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.84,
+            "W": 0.14,
+            "H": 0.4,
+            "Resources": {
+              "space-crete": 1,
+              "structural-steel": 1
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'2 kWh per kg of protein.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity')"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the lab can turn into work: 2 kWh per kg of protein.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Farm Points') * 2 / 24"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 1, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of this installation'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "2000000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "5000"
+        },
+        {
+          "Name": "Farm Points",
+          "DescriptionFormula": "'Grows kg of food per day'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.4"
+        },
+        {
+          "Name": "FarmAbilitys",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "DataDict": {
+            "agriculture": "PropertyValue('Farm Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
+        },
+        {
+          "Name": "DBargsFarmKind",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('lab')",
+          "AttributeType": "Pulsar4X.Colonies.FarmKindAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "IndustryType",
+    "Payload": {
+      "UniqueID": "food-processing",
+      "Name": "Food Processing",
+      "EnergyPerPoint": 10
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "food-works",
+      "Name": "Food Works",
+      "Formulas": {
+        "Description": "A site-built food production facility. Only a Food Works turns Food into Prepared Meals and Banquet Cuisine: 100 points a day at the standard size, 20,000 kg of combined food.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.08 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.40",
+        "space-crete": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "Albedo": 0.35,
+          "Hardness": "Heavy",
+          "HeightM": 18,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0,
+            "W": 1,
+            "H": 1,
+            "Thickness": 0.02,
+            "Resources": {
+              "space-crete": 0.3,
+              "structural-steel": 0.3
+            },
+            "Rise": {
+              "Form": "Wall",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "assembly-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.6,
+            "H": 0.75,
+            "Resources": {
+              "space-crete": 1,
+              "structural-steel": 1,
+              "fluid-system": 1,
+              "power-harness": 1,
+              "control-unit": 1
+            },
+            "Rise": {
+              "Form": "Sawtooth",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "roof-bays",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.08,
+            "W": 0.54,
+            "H": 0.65,
+            "Thickness": 0.04,
+            "Resources": {
+              "structural-steel": 0.3
+            },
+            "Rise": {
+              "Form": "Block",
+              "Base": 0.62,
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "machine-shop",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.45,
+            "Resources": {
+              "power-harness": 1,
+              "structural-steel": 0.3
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "loading-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.3,
+            "Resources": {
+              "space-crete": 0.2,
+              "structural-steel": 0.2
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "chimney",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.05,
+            "H": 0.08,
+            "Resources": {
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1.6
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 12"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the works can turn into work: 10 kWh per food point.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Food Points') * 10 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "TechData('tech-factory-max-size')",
+          "MinFormula": "500",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Food Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Daily points for combining food'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Construction Points",
+          "GuiHint": "None",
+          "DataDict": {
+            "food-processing": "PropertyValue('Food Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
+        }
+      ]
+    }
+  }
+]

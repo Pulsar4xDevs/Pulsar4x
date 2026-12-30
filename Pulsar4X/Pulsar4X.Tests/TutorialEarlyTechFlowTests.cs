@@ -130,7 +130,7 @@ public class TutorialEarlyTechFlowTests
         var starship = Info.ShipDesigns["early-ship-design-starship"];
         var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
         components.Add(new ShipComponentCount("default-design-cargo-hold-1t", 1));
-        components.Add(new ShipComponentCount("default-design-shuttlebay-light-1", 1));
+        components.Add(new ShipComponentCount("default-design-crew-quarters-1", 1)); // a berth for the hold's crew
         var saved = Submit(new SaveShipDesignCommand(_player.Id, null, "Starship Cargo", components,
             starship.Armor.type.UniqueID, starship.Armor.thickness, false));
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
@@ -145,6 +145,8 @@ public class TutorialEarlyTechFlowTests
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the design alone does not finish the build step");
         // What a finished build job leaves: a new ship of the design at Earth (the job itself is the shipyard's, tested elsewhere).
         var cargoDesign = Info.ShipDesigns.Values.Single(d => d.Name == "Starship Cargo");
+        Assert.That(cargoDesign.CrewBerths, Is.GreaterThanOrEqualTo(cargoDesign.CrewReq), "the added berth covers the hold's crew");
+        Assert.That(cargoDesign.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()), Is.False, "no shuttle bay needed");
         if (!Earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         ShipFactory.CreateShip(cargoDesign, _player, colonyInfoDB.PlanetEntity, "Starship II");
         Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a newly built cargo ship finishes the step");
@@ -198,7 +200,8 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
         Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));
-        Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+        Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial && !m.Dismissed).Select(m => m.TutorialStepId),
+            Is.EqualTo(new[] { TutorialLessonIds.FluidTanks }), "the first steps are put away; a fluid tanks lesson that waited for them is shown now");
     }
 
     /// <summary>
@@ -308,6 +311,26 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"));
         Assert.That(Projected().Messages.Any(m => m.TutorialStepId is "design" or "build"), Is.False);
+    }
+
+    [Test, Timeout(300000)]
+    public void AShuttlebayAlone_DoesNotFinishTheDesignOrBuildStep()
+    {
+        RunTo("design");
+        var starship = Info.ShipDesigns["early-ship-design-starship"];
+        var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
+        components.Add(new ShipComponentCount("default-design-shuttlebay-light-1", 1));
+        var saved = Submit(new SaveShipDesignCommand(_player.Id, null, "Bay Only", components,
+            starship.Armor.type.UniqueID, starship.Armor.thickness, false));
+        Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "a shuttle bay stores no cargo");
+
+        if (!Earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        ShipFactory.CreateShip(Info.ShipDesigns.Values.Single(d => d.Name == "Bay Only"), _player, colonyInfoDB.PlanetEntity, "Bay Only");
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False);
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "design")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("build"));
+        Assert.That(TutorialDirector.Check(_player, Now), Is.False, "a ship with only a shuttle bay carries nothing");
     }
 
     [Test, Timeout(300000)]

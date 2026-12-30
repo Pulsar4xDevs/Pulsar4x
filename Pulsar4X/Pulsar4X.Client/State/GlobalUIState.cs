@@ -89,11 +89,18 @@ namespace Pulsar4X.Client
         internal void ActivateGameUI(GameActivation activation)
         {
             Rendering.MapDisplayClock.Shared.Reset();
+            // The last game's colony patches and their baked grounds (and those textures) are let go.
+            Rendering.ColonyGroundPatchCache.Shared.Clear();
+            Rendering.ColonyGroundTextures.Shared.Clear();
             SetActiveSystem(activation.SystemId);
             if (activation.CameraPositionM is { } cameraPos)
                 Camera.CenterOnPosition(cameraPos.X, cameraPos.Y, cameraPos.Z);
             if (activation.CameraZoom is { } zoom)
                 Camera.ZoomLevel = zoom;
+
+            // The first asking takes the longest: now, behind the loading picture, and not when the first planet is zoomed to.
+            if (GameClient != null)
+                GroundForcesSource.Get(GameClient);
 
             RaiseGameLoaded();
             TimeControl.GetInstance().SetActive(false);
@@ -101,6 +108,8 @@ namespace Pulsar4X.Client
             FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
             Navigator.GetInstance().SetActive();
+            // Draws itself when a newly entered system waits to be named.
+            SystemNamingWindow.GetInstance();
         }
 
         internal bool ShowMetrixWindow;

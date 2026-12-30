@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
@@ -10,6 +11,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
+using Pulsar4X.GroundCombat;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 
@@ -158,6 +160,108 @@ public class ColonySiteTests
         var first = Found(12345);
         Assert.That(Found(12345), Is.EqualTo(first), "the same seed gives the same places");
         Assert.That(Found(54321), Is.Not.EqualTo(first), "another seed, other places");
+    }
+
+    static RoutePoint SiteOf(Entity colony)
+        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? new(info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value) : throw new KeyNotFoundException(nameof(ColonyInfoDB));
+
+    static Entity Found(NewGameResult created, Entity body)
+        => ColonyFactory.CreateColony(created.Faction, created.Faction.TryGetDataBlob<FactionInfoDB>(out var faction) ? faction.Species[0] : throw new KeyNotFoundException(nameof(FactionInfoDB)), body, 1000);
+
+    static double NearestM(RoutePoint site, IEnumerable<RoutePoint> others, double radiusM)
+        => others.Select(o => SurfaceDistanceM(site.LatitudeDeg, site.LongitudeDeg, o.LatitudeDeg, o.LongitudeDeg, radiusM)).DefaultIfEmpty(double.PositiveInfinity).Min();
+
+    static bool HasSeaWithin(BodySurface surface, RoutePoint site, double metres)
+    {
+        double degrees = metres / surface.Params.RadiusM * 180 / Math.PI;
+        return Enumerable.Range(0, 72).Any(i => Enumerable.Range(1, 5).Any(ring =>
+        {
+            double way = i * Math.PI / 36, far = degrees * ring / 5;
+            return surface.Sample(site.LatitudeDeg + far * Math.Sin(way), site.LongitudeDeg + far * Math.Cos(way) / Math.Cos(site.LatitudeDeg * Math.PI / 180)).Kind == SurfaceKind.Ocean;
+        }));
+    }
+
+    /// <summary>
+    /// Colonies placed on Earth stand on dry ground beside the ocean, and still keep the band and the spacing. That it is the ocean, not a
+    /// lake, is asked of the sea routes, which look for the largest sea in their own way.
+    /// </summary>
+    [Test]
+    public void OnABodyWithAnOcean_APickedSite_IsOnItsShore()
+    {
+        var created = DoomScenario();
+        var surface = BodySurfaces.SurfaceFor(created.Body);
+        var grid = new RouteGrid(surface, created.Game.GroundCombat.Rules);
+        for (int i = 0; i < 6; i++)
+        {
+            var others = ColoniesOn(created.System, created.Body).Select(SiteOf).ToList();
+            var site = SiteOf(Found(created, created.Body));
+            TestContext.Out.WriteLine(site);
+            Assert.That(surface.Sample(site.LatitudeDeg, site.LongitudeDeg).Kind, Is.Not.EqualTo(SurfaceKind.Ocean).And.Not.EqualTo(SurfaceKind.SeaIce), $"{site} is dry");
+            Assert.That(Math.Abs(site.LatitudeDeg), Is.LessThanOrEqualTo(ColonySites.MaxLatitudeDeg));
+            Assert.That(NearestM(site, others, surface.Params.RadiusM), Is.GreaterThanOrEqualTo(ColonySites.MinSpacingM));
+            Assert.That(HasSeaWithin(surface, site, OceanShores.MaxShoreDistanceM), Is.True, $"{site} is on the shore");
+            Assert.That(SeaRoutes.NearestShore(grid, site) is { } shore ? grid.Km(site, shore) : double.NaN, Is.LessThan(300), $"{site} is near the largest sea");
+        }
+    }
+
+    /// <summary>When every shore is too near to a colony, the next one still gets a place on land, away from the others.</summary>
+    [Test]
+    public void WhenNoShoreIsFree_APickedSite_IsInland_AndKeepsTheSpacing()
+    {
+        var created = DoomScenario();
+        var surface = BodySurfaces.SurfaceFor(created.Body);
+        var shores = OceanShores.Sites(surface);
+        var others = ColoniesOn(created.System, created.Body).Select(SiteOf).ToList();
+        while (shores.Any(s => NearestM(s, others, surface.Params.RadiusM) >= ColonySites.MinSpacingM))
+        {
+            others.Add(SiteOf(Found(created, created.Body)));
+            Assert.That(shores, Has.Member(others[^1]), "a shore while one is free");
+        }
+
+        var site = SiteOf(Found(created, created.Body));
+        TestContext.Out.WriteLine($"{others.Count} colonies, then {site}");
+        Assert.That(shores, Has.No.Member(site));
+        Assert.That(surface.Sample(site.LatitudeDeg, site.LongitudeDeg).Kind, Is.Not.EqualTo(SurfaceKind.Ocean));
+        Assert.That(NearestM(site, others, surface.Params.RadiusM), Is.GreaterThanOrEqualTo(ColonySites.MinSpacingM));
+    }
+
+    [TestCase("Mars")]
+    [TestCase("Luna")]
+    public void OnABodyWithoutAnOcean_APickedSite_IsAnywhereOnLandInTheBand(string name)
+    {
+        var created = DoomScenario();
+        var body = created.System.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Single(b => b.GetDefaultName() == name);
+        var surface = BodySurfaces.SurfaceFor(body);
+        Assert.That(OceanShores.Sites(surface), Is.Empty);
+        var others = ColoniesOn(created.System, body).Select(SiteOf).ToList();
+        var site = SiteOf(Found(created, body));
+        Assert.That(Math.Abs(site.LatitudeDeg), Is.LessThanOrEqualTo(ColonySites.MaxLatitudeDeg));
+        Assert.That(surface.Sample(site.LatitudeDeg, site.LongitudeDeg).Kind, Is.Not.EqualTo(SurfaceKind.Ocean));
+        Assert.That(NearestM(site, others, surface.Params.RadiusM), Is.GreaterThanOrEqualTo(ColonySites.MinSpacingM));
+    }
+
+    sealed class Mask(Func<double, double, bool> isSea) : ISurfaceMask
+    {
+        public bool IsSea(double x, double y, double z) => isSea(Math.Asin(Math.Clamp(z, -1, 1)) * 180 / Math.PI, Math.Atan2(y, x) * 180 / Math.PI);
+    }
+
+    /// <summary>An Earth whose seas are where a function of the latitude and longitude says.</summary>
+    static BodySurface WithSeas(Func<double, double, bool> isSea)
+        => new(new BodySurfaceParams(42, SurfaceStyle.Rocky, 6.371e6, 0.306, 15, 1, 71, 0.66, 0, 0.05), new Mask(isSea));
+
+    /// <summary>A lake 10 degrees across covers 0.2 % of the body, the ocean east of 100 E a fifth: only the ocean has shore sites.</summary>
+    [Test]
+    public void OnlyAnOceanHasShoreSites_NoLake_AndNoneOutsideTheBand()
+    {
+        static bool Lake(double lat, double lon) => Math.Abs(lat) < 5 && Math.Abs(lon) < 5;
+        Assert.That(OceanShores.Sites(WithSeas(Lake)), Is.Empty);
+
+        var sites = OceanShores.Sites(WithSeas((lat, lon) => Lake(lat, lon) || lon > 100));
+        Assert.That(sites, Is.Not.Empty);
+        // The ocean's two shores: 100 E and the date line.
+        Assert.That(sites.Select(s => Math.Min(Math.Abs(s.LongitudeDeg - 100), 180 - Math.Abs(s.LongitudeDeg))), Is.All.LessThan(0.1));
+
+        Assert.That(OceanShores.Sites(WithSeas((lat, _) => lat is > 30 and < 60)), Is.Empty, "an ocean, but too far north");
     }
 
     [Test]

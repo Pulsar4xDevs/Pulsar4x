@@ -27,6 +27,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-5000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure",
           "Amount": 10
         },
@@ -188,7 +192,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-5000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",
@@ -263,6 +268,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-15000",
           "Amount": 1
         },
         {
@@ -422,7 +431,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-15000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",
@@ -497,6 +507,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -656,7 +670,8 @@
         "default-design-bridge-well",
         "default-design-crew-quarters-10",
         "default-design-fuel-tank-1500",
-        "default-design-fuel-tank-1000"
+        "default-design-fuel-tank-1000",
+        "default-design-fluid-tank-farm-8000"
       ],
       "ShipDesigns": [
         "flashpoint-ship-truman",

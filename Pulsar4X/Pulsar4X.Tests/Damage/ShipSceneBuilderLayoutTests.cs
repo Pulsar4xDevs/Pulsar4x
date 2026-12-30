@@ -600,9 +600,9 @@ public class ShipSceneBuilderLayoutTests
         // Side wings: the Sensor Sat's panels go on the spine by default, so mount them on the sides.
         var sat = _info.ShipDesigns.Values.Single(d => d.Name == "Sensor Sat").Clone(_info);
         var names = ShipDesignLayout.SlotNames(sat);
-        sat.SetSideMountSlots(names.Where(kv => kv.Value.StartsWith("Solar Panel", StringComparison.Ordinal)).Select(kv => kv.Key).ToList(), _game.StartingGameData);
+        sat.SetSideMountSlots(names.Keys.Where(id => id.Contains(":default-design_solarpanel", StringComparison.Ordinal)).ToList(), _game.StartingGameData);
         var scene = ShipSceneBuilder.Build(NewShip(sat));
-        var solar = sat.Layout!.Slots.Where(s => names[s.SlotId].StartsWith("Solar Panel", StringComparison.Ordinal)).ToList();
+        var solar = sat.Layout!.Slots.Where(s => s.ComponentDesignId.StartsWith("default-design_solarpanel", StringComparison.Ordinal)).ToList();
         Assert.That(solar.Select(s => s.RotationDeg), Has.Member(180), "a starboard wing is turned half way");
         foreach (var slot in solar)
         {
@@ -624,7 +624,7 @@ public class ShipSceneBuilderLayoutTests
         }
 
         var gunship = _info.ShipDesigns.Values.Single(d => d.Name == "Sanctum Adroit Gunship").Clone(_info);
-        string laser = ShipDesignLayout.SlotNames(gunship).Single(kv => kv.Value == "Laser Weapon #1").Key;
+        string laser = ShipFactory.SlotId(0, _info.ComponentDesigns["default-design-laser-weapon"]);
         var box = gunship.Layout!.ArmorOutlineM.Bounds;
         ShipDesignLayout.MoveSlot(gunship, laser, ShipDesignLayout.MirrorTwinOf(gunship.Layout, laser), 5, box.MaxY + 1);
         ShipDesignLayout.DropSlot(gunship, laser, _game.StartingGameData, snap: true, twinId: ShipDesignLayout.MirrorTwinOf(gunship.Layout!, laser));

@@ -57,6 +57,14 @@ public sealed record DamageResult(
 /// <param name="Destroyed">True when the slot is gone (NewHealth is then 0).</param>
 public sealed record ComponentDamage(string SlotId, float PriorHealth, float NewHealth, bool Destroyed);
 
+/// <summary>Contract 1.9.0. What <see cref="IDamageSampler.Sample"/> found.</summary>
+/// <param name="Shots">One per shot fired, in order; empty unless <paramref name="Status"/> is <see cref="DamageStatus.Completed"/>.</param>
+/// <param name="Message">Why, when it did not complete.</param>
+public sealed record SampleResult(DamageStatus Status, IReadOnlyList<SampleShot> Shots, string? Message = null);
+
+/// <summary>Contract 1.9.0. What one shot did to the undamaged scene: the slots whose health it changed (none: no effect) and its holes.</summary>
+public sealed record SampleShot(IReadOnlyList<ComponentDamage> Components, IReadOnlyList<Breach> Breaches);
+
 /// <summary>
 /// Contract 1.6.0. Mass a contents block (a <see cref="SceneBlock"/> of stored goods: fuel, oxidiser, cargo) lost in the resolve:
 /// what left its component (vented, spilled) or reacted (burned). <see cref="LostKg"/> is in the scene's terms, out of the block's

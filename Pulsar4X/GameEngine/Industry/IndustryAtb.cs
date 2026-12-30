@@ -60,6 +60,7 @@ namespace Pulsar4X.Industry
                 IndustryTypeRates = IndustryPoints,
                 Name = componentInstance.Name,
                 Sector = componentInstance.Design.TryGetAttribute<SectorAtb>(out var sector) ? sector.Sector : null,
+                FarmKind = componentInstance.Design.TryGetAttribute<Pulsar4X.Colonies.FarmKindAtb>(out var farm) ? farm.Kind : null,
                 Orbital = componentInstance.Design.HasAttribute<OrbitalAtb>() || Pulsar4X.Ships.Stations.IsStation(parentEntity),
             };
 

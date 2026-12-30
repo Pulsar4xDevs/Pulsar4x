@@ -96,8 +96,8 @@ namespace Pulsar4X.Client
         /// <summary>The pane stays on its entity while others are selected (the header's Keep button).</summary>
         internal static bool Kept;
 
-        /// <summary>The navigator keeps at least this much height above the card.</summary>
-        internal const float NavigatorKeeps = 220f;
+        /// <summary>The navigator keeps at least this much height above the card: its rail and the gaps around it.</summary>
+        internal static readonly float NavigatorKeeps = Navigator.RailHeight + DockLayout.Gap + 8f;
 
         private static float _screenTop;
         private static int _screenTopFrame = -10;
@@ -197,9 +197,10 @@ namespace Pulsar4X.Client
             return t * t * t;
         }
 
-        private Vector4 GetAccentColor()
+        /// <summary>The colour each kind of thing has on its card and in the Navigator.</summary>
+        internal static Vector4 ColourOf(UserOrbitSettings.OrbitBodyType type)
         {
-            return _bodyType switch
+            return type switch
             {
                 UserOrbitSettings.OrbitBodyType.Star => new Vector4(1.0f, 0.8f, 0.3f, 1.0f),
                 UserOrbitSettings.OrbitBodyType.Planet => new Vector4(0.3f, 0.6f, 1.0f, 1.0f),
@@ -266,7 +267,7 @@ namespace Pulsar4X.Client
             _bodyType = UserOrbitSettings.FromBodyKind(_entity.Kind);
             _commander = FindCommander();
             Title = _entity.GetView<NameView>()?.Name ?? "Unknown";
-            _accentColor = GetAccentColor();
+            _accentColor = ColourOf(_bodyType);
 
             // The card sits in the screen's bottom-right corner, under the Navigator (which stops above it) and above the log,
             // and slides in from the right edge. It hugs its content: measured each frame, then pinned to the bottom so it
@@ -434,10 +435,12 @@ namespace Pulsar4X.Client
             ImGui.Dummy(Vector2.Zero);
         }
 
-        private Kit.Glyph KindGlyph()
+        private Kit.Glyph KindGlyph() => _commander != null ? Kit.Glyph.Person : GlyphOf(_bodyType);
+
+        /// <summary>The glyph each kind of thing has on its card and in the Navigator.</summary>
+        internal static Kit.Glyph GlyphOf(UserOrbitSettings.OrbitBodyType type)
         {
-            if (_commander != null) return Kit.Glyph.Person;
-            return _bodyType switch
+            return type switch
             {
                 UserOrbitSettings.OrbitBodyType.Ship => Kit.Glyph.Rocket,
                 UserOrbitSettings.OrbitBodyType.Star => Kit.Glyph.Sun,
@@ -998,6 +1001,13 @@ namespace Pulsar4X.Client
                 tiles.Add(("fn-power", Kit.Glyph.Bolt, "Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0 ? Kit.Danger : Kit.Muted,
                     () => PowerPanel.GetInstance().Open(colony.Id)));
             }
+            if (colony.GetView<IndustryView>() is { } launching && LaunchPanel.Launches(launching))
+            {
+                int waiting = LaunchPanel.HullsAt(launching).Count, held = launching.Pads.Count(LaunchPanel.Held);
+                tiles.Add(("fn-launch", Kit.Glyph.Launch, "Launch", held > 0 ? $"{held} held" : waiting > 0 ? $"{waiting} waiting"
+                        : launching.Pads.Count == 0 ? "no launch pad" : $"{launching.Pads.Count(p => p.Free)} of {launching.Pads.Count} pads free",
+                    held > 0 || launching.Pads.Count == 0 ? Kit.Warning : Kit.Muted, () => LaunchPanel.GetInstance().Open(colony.Id)));
+            }
             if (tiles.Count == 0) return;
             Kit.Eyebrow("At " + (colony.GetView<NameView>()?.Name ?? "this colony"));
             Tiles(tiles);
@@ -1095,14 +1105,14 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Shows the system on the other side of the jump point, on the paired jump point when we know it. Disabled,
-        /// and naming nothing, while we do not know where the point leads.</summary>
+        /// and naming nothing, while we do not know where the point leads (no ship of ours has been through).</summary>
         private void JumpDestinationButton(JumpPointView jump)
         {
             var destination = jump.DestinationSystemId is { } id ? _uiState.GameClient?.Galaxy.GetSystem(id) : null;
             if (destination == null)
             {
-                Kit.Button("Destination unknown##card-jump", Kit.Tone.Secondary, Kit.Glyph.Galaxy, enabled: false);
-                Kit.Tip("We do not know yet where this jump point leads.");
+                Kit.Button(JumpPointUi.Unexplored + "##card-jump", Kit.Tone.Secondary, Kit.Glyph.Galaxy, enabled: false);
+                Kit.Tip("No ship of ours has been through yet. Send one with a jump drive to see where it leads.");
                 return;
             }
             if (Kit.Button($"View {destination.Name}##card-jump", Kit.Tone.Primary, Kit.Glyph.Galaxy))

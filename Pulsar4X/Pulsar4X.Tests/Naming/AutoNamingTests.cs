@@ -21,7 +21,7 @@ public class AutoNamingTests
     static ComponentNameFacts Reactor(params NameAttribute[] attributes)
         => new("reactor", "Reactor", attributes, 2_000_000, 12.5, 1200);
 
-    static readonly ComponentNameFacts Cargo = new("general-cargo-hold", "General Cargo Hold", new[]
+    static readonly ComponentNameFacts Cargo = new("general-cargo-hold", "Cargo Hold", new[]
     {
         new NameAttribute("Shell Material", "Aluminium", false),
         new NameAttribute("Storage Volume", "500 m³", true),
@@ -35,8 +35,8 @@ public class AutoNamingTests
     [Test]
     public void Tokens_AreReplaced_WithoutRegardToCase_AndUnknownTokensStayAsTyped()
     {
-        Assert.That(Name("{template} {ATTR1} {Attr2}", Cargo), Is.EqualTo("General Cargo Hold 500 m³ 100 kW"));
-        Assert.That(Name("{ Template }-{Powr}", Cargo), Is.EqualTo("General Cargo Hold-{Powr}"), "a typo shows");
+        Assert.That(Name("{template} {ATTR1} {Attr2}", Cargo), Is.EqualTo("Cargo Hold 500 m³ 100 kW"));
+        Assert.That(Name("{ Template }-{Powr}", Cargo), Is.EqualTo("Cargo Hold-{Powr}"), "a typo shows");
         Assert.That(Name("{Mass} / {Volume} / {Cost}", Cargo), Is.EqualTo("1.5 t / 520 m³ / 80 BP"));
         Assert.That(Name("Hold", Cargo), Is.EqualTo("Hold"), "plain text is kept");
     }
@@ -54,17 +54,17 @@ public class AutoNamingTests
         Assert.That(Name("{Template} / {Attr2}", facts), Is.EqualTo("Reactor"), "no trailing slash");
         Assert.That(Name("{Template} {Attr2} - {Attr1}", facts), Is.EqualTo("Reactor - 500 kg"), "the punctuated side is kept");
         Assert.That(Name("{Template} {Attr2}{Ejectable} {Attr1}", Cargo with { Attributes = Cargo.Attributes.Take(2).ToList() }),
-            Is.EqualTo("General Cargo Hold {Ejectable} 500 m³"),
+            Is.EqualTo("Cargo Hold {Ejectable} 500 m³"),
             "an attribute this template does not have is unknown, so it shows");
     }
 
     [Test]
     public void NamedAttributeTokens_MatchTheTemplatesAttributes_IncludingNamesWithSpaces()
     {
-        Assert.That(Name("{Template} {Storage Volume}", Cargo), Is.EqualTo("General Cargo Hold 500 m³"));
+        Assert.That(Name("{Template} {Storage Volume}", Cargo), Is.EqualTo("Cargo Hold 500 m³"));
         Assert.That(Name("{storage volume} {StorageVolume} {Range}", Cargo), Is.EqualTo("500 m³ 500 m³ 3 km"), "case and spaces ignored");
-        Assert.That(Name("{Shell Material} {Template}", Cargo), Is.EqualTo("Aluminium General Cargo Hold"));
-        Assert.That(Name("{Template} {Ejectable} {Power}", Cargo), Is.EqualTo("General Cargo Hold 100 kW"), "an unticked option drops out");
+        Assert.That(Name("{Shell Material} {Template}", Cargo), Is.EqualTo("Aluminium Cargo Hold"));
+        Assert.That(Name("{Template} {Ejectable} {Power}", Cargo), Is.EqualTo("Cargo Hold 100 kW"), "an unticked option drops out");
         Assert.That(AutoNaming.NamedAttributeTokens(Cargo), Is.EqualTo(new[] { "Shell Material", "Storage Volume", "Power", "Range", "Ejectable" }));
         Assert.That(AutoNaming.NamedAttributeTokens(Reactor(new NameAttribute("Mass", "1 t", true))), Is.Empty,
             "an attribute named like a generic token has no chip of its own (it is {Attr1})");
@@ -74,10 +74,10 @@ public class AutoNamingTests
     public void BodyAndStar_AreFilledFromTheFacts_AndDropOutWhenThereIsNone()
     {
         var atLuna = Cargo with { Body = "Luna", Star = "Sol" };
-        Assert.That(Name("{Template} {Body} ({star}) {Roman}", atLuna), Is.EqualTo("General Cargo Hold Luna (Sol) I"));
-        Assert.That(Name("{Template} {Body} {Roman}", atLuna, "General Cargo Hold Luna I", "General Cargo Hold Mars IV"),
-            Is.EqualTo("General Cargo Hold Luna II"), "each world is numbered on its own");
-        Assert.That(Name("{Template} - {Body} ({Star}) {Roman}", Cargo), Is.EqualTo("General Cargo Hold - I"), "no picker: both drop out");
+        Assert.That(Name("{Template} {Body} ({star}) {Roman}", atLuna), Is.EqualTo("Cargo Hold Luna (Sol) I"));
+        Assert.That(Name("{Template} {Body} {Roman}", atLuna, "Cargo Hold Luna I", "Cargo Hold Mars IV"),
+            Is.EqualTo("Cargo Hold Luna II"), "each world is numbered on its own");
+        Assert.That(Name("{Template} - {Body} ({Star}) {Roman}", Cargo), Is.EqualTo("Cargo Hold - I"), "no picker: both drop out");
         Assert.That(Name(NamingRules.DefaultComponentRule, atLuna), Is.EqualTo(Name(NamingRules.DefaultComponentRule, Cargo)),
             "a rule without them does not change");
         Assert.That(AutoNaming.ComponentTokens, Does.Contain("Body").And.Contain("Star"), "offered as chips");
@@ -243,5 +243,78 @@ public class AutoNamingTests
 
         Assert.That(AutoNameField.InsertToken("{Template} ", "Storage Volume"), Is.EqualTo("{Template} {Storage Volume}"));
         Assert.That(AutoNameField.InsertToken("", "Roman"), Is.EqualTo("{Roman}"));
+    }
+
+    [Test]
+    public void MineTemplates_HaveABuiltInRule_ThatNamesTheMineral()
+    {
+        var rules = new NamingRules();
+        foreach (var id in new[] { "dedicated-mine", "mantle-mine", "seabed-mine" })
+        {
+            Assert.That(rules.ComponentRuleFor(id), Is.EqualTo(NamingRules.DefaultMineRule), id);
+            Assert.That(rules.UsesBuiltInTemplateRule(id), Is.True, id);
+        }
+        Assert.That(rules.ComponentRuleFor("fuel-tank"), Is.EqualTo(NamingRules.DefaultComponentRule), "other templates keep the default");
+        Assert.That(rules.UsesBuiltInTemplateRule("fuel-tank"), Is.False);
+
+        rules.TemplateRules["dedicated-mine"] = "{Template} {Roman}";
+        Assert.That(rules.ComponentRuleFor("dedicated-mine"), Is.EqualTo("{Template} {Roman}"), "a template's own rule wins");
+        Assert.That(rules.UsesBuiltInTemplateRule("dedicated-mine"), Is.False);
+
+        rules.ComponentRule = "{Template} {Mark}";
+        Assert.That(rules.ComponentRuleFor("mantle-mine"), Is.EqualTo("{Template} {Mark}"), "a changed faction default names mines too");
+        Assert.That(rules.ComponentRuleFor("seabed-mine"), Is.EqualTo("{Template} {Mark}"));
+    }
+
+    [TestCase("dedicated-mine", "Mine")]
+    [TestCase("mantle-mine", "Mantle Mine")]
+    [TestCase("seabed-mine", "Seabed Mine")]
+    public void MineDesigns_DefaultName_IncludesTheSelectedMineral(string templateId, string templateName)
+    {
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
+        var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        data.Unlock(templateId);
+        if (!data.ComponentTemplates.TryGetValue(templateId, out var template))
+            template = data.LockedComponentTemplates[templateId];
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(template, data, factionTechDB);
+        var rules = factionInfoDB.NamingRules;
+
+        string DefaultName(IEnumerable<string> existing)
+            => AutoNaming.ComponentName(rules.ComponentRuleFor(templateId), DesignNaming.ComponentFacts(designer), existing);
+
+        string size = AutoNaming.ComponentName("{Attr1}", DesignNaming.ComponentFacts(designer), None);
+        Assert.That(size, Is.Not.Empty, "the Area slider fills {Attr1}");
+        string iron = DefaultName(None);
+        Assert.That(iron, Is.EqualTo(templateName + " Iron " + size + " I"), "the default mineral");
+        Assert.That(AutoNaming.ComponentName(NamingRules.DefaultComponentRule, DesignNaming.ComponentFacts(designer), None),
+            Is.EqualTo(templateName + " " + size + " I"), "the plain default rule leaves the mineral out");
+
+        var mineral = designer.ComponentDesignProperties["Mineral Type"];
+        foreach (var choice in mineral.GuidDictionary.Keys.Where(k => k != "Iron").ToList())
+        {
+            mineral.SetValueFromDictionaryExpression(choice);
+            designer.SetAttributes();
+            Assert.That(DefaultName(None), Is.EqualTo(templateName + " " + choice + " " + size + " I"), choice);
+        }
+
+        mineral.SetValueFromDictionaryExpression("Copper");
+        designer.SetAttributes();
+        string copper = templateName + " Copper " + size + " I";
+        Assert.That(DefaultName(new[] { copper }), Is.EqualTo(templateName + " Copper " + size + " II"), "a second design of the same mineral is numbered");
+        mineral.SetValueFromDictionaryExpression("Iron");
+        designer.SetAttributes();
+        Assert.That(DefaultName(new[] { copper }), Is.EqualTo(iron), "another mineral is numbered on its own");
+
+        designer.ComponentDesignProperties["Area"].SetValueFromInput(2_000_000);
+        designer.SetAttributes();
+        string bigger = AutoNaming.ComponentName("{Attr1}", DesignNaming.ComponentFacts(designer), None);
+        Assert.That(bigger, Is.Not.EqualTo(size));
+        Assert.That(DefaultName(None), Is.EqualTo(templateName + " Iron " + bigger + " I"), "the size still follows the Area slider");
     }
 }

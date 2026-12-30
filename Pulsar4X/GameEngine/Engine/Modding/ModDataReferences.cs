@@ -144,6 +144,35 @@ namespace Pulsar4X.Modding
                     nameof(ColonyBlueprint.StartingResearchable), data.Techs.ContainsKey);
             }
 
+            // What a ground component is adjusted by, and what research does for it. An unknown one would do nothing, without a word.
+            foreach (var part in data.GroundComponents.Values)
+            {
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Fitting,
+                    nameof(GroundComponentBlueprint.Fitting), data.GroundKitTemplates.ContainsKey);
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Techs.Select(t => t.Tech).ToList(),
+                    nameof(GroundComponentBlueprint.Techs), data.Techs.ContainsKey);
+                AddMissing(errors, part, nameof(GroundComponentBlueprint), part.Techs.Select(t => t.Property).ToList(),
+                    nameof(GroundTechEffectBlueprint.Property), Pulsar4X.GroundCombat.GroundTech.Figures.Contains);
+            }
+
+            // The techs that ground kit is locked by. An unknown one, or a level that it does not have, would lock it for good.
+            foreach (var (blueprint, field, tech, level) in Pulsar4X.GroundCombat.GroundTech.AllNeeds(data))
+            {
+                if (!data.Techs.TryGetValue(tech, out var needed))
+                    errors.Add(new ModLoadError(blueprint.ModNamespace, blueprint.JsonFileName, blueprint.GetType().Name, blueprint.UniqueID, field, tech));
+                else if (level < 1 || level > needed.MaxLevel)
+                    errors.Add(new ModLoadError(blueprint.ModNamespace, blueprint.JsonFileName, blueprint.GetType().Name, blueprint.UniqueID, field, $"{tech} level {level}"));
+            }
+            foreach (var rules in data.GroundCombatRules.Values)
+                AddMissing(errors, rules, rules.GetType().Name, rules.CustomHull.MaterialTechs.Keys.ToList(),
+                    nameof(rules.CustomHull.MaterialTechs), rules.CustomHull.Materials.Contains);
+            // An unknown good could never be paid.
+            foreach (var rules in data.GroundCombatRules.Values.Where(r => r.Raising != null))
+            {
+                AddMissing(errors, rules, rules.GetType().Name, rules.Raising!.GoodsPerKg.Values.SelectMany(g => g.Keys).ToList(), nameof(rules.Raising.GoodsPerKg), isGood);
+                AddMissing(errors, rules, rules.GetType().Name, rules.Raising.PlateGoodsPerKg.Values.SelectMany(g => g.Keys).ToList(), nameof(rules.Raising.PlateGoodsPerKg), isGood);
+            }
+
             // An NPC company kit's installations are component designs; its cargo is goods.
             foreach (var kit in data.NpcCompanyKits.Values)
             {

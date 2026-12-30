@@ -117,6 +117,9 @@ public class DoomAsteroidCommsTests
         if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var log = playerFactionInfoDB.EventLog;
         log.SetHaltsOn(EventType.DoomAsteroidDetected, true);
+        // A new hostile contact pauses too by default (184cbe15a), and the scan makes the rock one; this is about the rock's own event.
+        bool contactHalts = log.HaltsOn(EventType.ContactGained);
+        log.SetHaltsOn(EventType.ContactGained, false);
         try
         {
             _game.TimePulse.TimeStep(Now); // clears any earlier pause reason without moving the clock
@@ -134,6 +137,7 @@ public class DoomAsteroidCommsTests
         finally
         {
             log.SetHaltsOn(EventType.DoomAsteroidDetected, false);
+            log.SetHaltsOn(EventType.ContactGained, contactHalts);
         }
     }
 

@@ -38,6 +38,13 @@ namespace Pulsar4X.Components
         public bool IsObsolete { get; set; }
 
         /// <summary>
+        /// Deleted by the owning faction, and obsolete with it: no list offers it any more. It stays among the faction's designs, because
+        /// installed parts, stock, jobs and ship designs name it, until nothing does (<see cref="Industry.ObsoleteDesigns.RemoveUnused"/>).
+        /// </summary>
+        [JsonProperty]
+        public bool IsDeleted { get; set; }
+
+        /// <summary>
         /// 0 while the design is a prototype: designed, its design research not done, so it sits in the faction's
         /// LockedCargoGoods. 1 once that research completes (<see cref="Factions.FactionDataStore.Unlock"/>) or when
         /// it is created already researched. The same rule as <see cref="Ships.ShipDesign.DesignVersion"/>: 0 is a

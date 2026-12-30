@@ -52,4 +52,27 @@ internal static class JumpPointNames
             return;
         name.SetName(factionId, $"{system.NameDB.GetName(factionId)} {PlainName}");
     }
+
+    /// <summary>
+    /// The faction renamed <paramref name="system"/> from <paramref name="oldName"/>: every point it found that leads
+    /// there and still carries the old system's name ("Old Jump Point") takes the new one. A name the player chose for
+    /// the point itself is kept.
+    /// </summary>
+    internal static void SystemRenamed(Game game, int factionId, StarSystem system, string oldName)
+    {
+        string oldPointName = $"{oldName} {PlainName}";
+        string newPointName = $"{system.NameDB.GetName(factionId)} {PlainName}";
+        foreach (var other in game.Systems)
+            foreach (var jumpPoint in other.GetAllEntitiesWithDataBlob<JumpPointDB>())
+            {
+                if (!jumpPoint.TryGetDataBlob<JumpPointDB>(out var jump) || !jumpPoint.TryGetDataBlob<NameDB>(out var name))
+                    continue;
+                if (jump.DestinationId <= 0 || !jump.IsDiscovered.Contains(factionId))
+                    continue;
+                if (!game.GlobalManager.TryGetGlobalEntityById(jump.DestinationId, out var destination) || destination.Manager != system)
+                    continue;
+                if (name.GetName(factionId) == oldPointName)
+                    name.SetName(factionId, newPointName);
+            }
+    }
 }

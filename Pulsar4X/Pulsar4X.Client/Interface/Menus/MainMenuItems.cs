@@ -1,12 +1,15 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using Pulsar4X.Api;
 using Pulsar4X.Client.Feedback;
 using Pulsar4X.Client.Interface.Menus;
 using Pulsar4X.Client.Interface.Widgets;
+using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Client
 {
@@ -23,6 +26,13 @@ namespace Pulsar4X.Client
         /// <summary>The newest save, read at most every two seconds rather than every frame.</summary>
         (string Name, DateTime Written)? _latest;
         double _latestReadAt = -10;
+
+        /// <summary>Cached user-space faction profiles and the currently selected / last-played profile.</summary>
+        List<FactionProfileSummary> _profiles = new();
+        FactionProfileSummary? _activeProfile;
+        bool _explicitNoProfile;
+        double _profilesReadAt = -10;
+        Vector2 _quickstartPopupPos;
 
         /// <summary>Frame of the first Exit click in a game; a second click within a few seconds quits.</summary>
         double _exitArmedAt = -10;
@@ -55,6 +65,7 @@ namespace Pulsar4X.Client
                 return;
 
             ReadLatestSave();
+            ReadProfiles();
             var work = ImGui.GetMainViewport();
             ImGui.SetNextWindowPos(work.Pos);
             ImGui.SetNextWindowSize(work.Size);
@@ -115,8 +126,8 @@ namespace Pulsar4X.Client
                 IsActive = false;
             }
             y += RowHeight + 6;
-            if (Row("menu-quickstart", new Vector2(x, y), Kit.Glyph.Rocket, "Quickstart", "Start a game now with the default settings"))
-                Quickstart();
+            QuickstartSplitRow(new Vector2(x, y));
+            DrawQuickstartProfilePopup();
             y += RowHeight + 6;
             if (Row("menu-load", new Vector2(x, y), Kit.Glyph.Box, "Load game", _latest == null ? "No saves yet" : "Pick any save", enabled: _latest != null))
             {
@@ -477,12 +488,258 @@ namespace Pulsar4X.Client
             Kit.TextAt(min + new Vector2(5, (18 - ks.Y) * 0.5f), key, Kit.Muted, 10.5f);
         }
 
+        // ---- Split Quickstart + Profile Dropdown --------------------------------------------------------------------------
+
+        private void QuickstartSplitRow(Vector2 pos)
+        {
+            const float dropW = 46f;
+            float mainW = ColumnWidth - dropW;
+            var totalSize = new Vector2(ColumnWidth, RowHeight);
+            var dl = ImGui.GetWindowDrawList();
+
+            // Two hitboxes side by side inside one shared rounded card
+            ImGui.SetCursorScreenPos(pos);
+            bool mainClicked = ImGui.InvisibleButton("menu-quickstart", new Vector2(mainW, RowHeight));
+            bool mainHover = ImGui.IsItemHovered();
+
+            var dropPos = new Vector2(pos.X + mainW, pos.Y);
+            ImGui.SetCursorScreenPos(dropPos);
+            bool dropClicked = ImGui.InvisibleButton("menu-quickstart-drop", new Vector2(dropW, RowHeight));
+            bool dropHover = ImGui.IsItemHovered();
+            bool popupOpen = ImGui.IsPopupOpen("##quickstart-profiles");
+
+            bool anyHover = mainHover || dropHover || popupOpen;
+
+            // Card fill & border
+            dl.AddRectFilled(pos, pos + totalSize, Kit.U32(Kit.Alpha(Kit.Surface, 0.88f)), 12f);
+            if (mainHover)
+                dl.AddRectFilled(pos, pos + new Vector2(mainW, RowHeight), Kit.U32(Kit.SurfaceHover), 12f, ImDrawFlags.RoundCornersLeft);
+            if (dropHover || popupOpen)
+                dl.AddRectFilled(dropPos, dropPos + new Vector2(dropW, RowHeight), Kit.U32(popupOpen ? Kit.Alpha(Kit.Accent, 0.18f) : Kit.SurfaceHover), 12f, ImDrawFlags.RoundCornersRight);
+            dl.AddRect(pos, pos + totalSize, Kit.U32(popupOpen ? Kit.Accent : anyHover ? Vector4.Lerp(Kit.Line, Kit.Muted, 0.35f) : Kit.Line), 12f, ImDrawFlags.None, 1f);
+
+            // Vertical divider between Quickstart action and dropdown chevron
+            dl.AddLine(new Vector2(dropPos.X, pos.Y + 10f), new Vector2(dropPos.X, pos.Y + RowHeight - 10f), Kit.U32(Kit.Line), 1f);
+
+            // Rocket glyph tile
+            var tile = pos + new Vector2(12, 12);
+            dl.AddRectFilled(tile, tile + new Vector2(32), Kit.U32(Kit.Alpha(Kit.Line, 0.7f)), 9f);
+            Kit.DrawGlyph(dl, Kit.Glyph.Rocket, tile + new Vector2(16), 15, Kit.U32(mainHover ? Kit.Text : Kit.Muted));
+
+            // Title
+            Kit.TextAt(pos + new Vector2(58, 9), "Quickstart", Kit.Text, Kit.BodyPx + 2);
+
+            // Subtitle with active/last-played profile name + mini livery swatch strip
+            float subX = pos.X + 58f;
+            float subY = pos.Y + 31f;
+            if (_activeProfile != null)
+            {
+                DrawLiverySwatchStrip(dl, new Vector2(subX, subY + 2f), 26f, 10f, _activeProfile.ShipLivery);
+                string detail = _activeProfile.DesignCount > 0
+                    ? $"{_activeProfile.Name}  ·  {_activeProfile.DesignCount} {(_activeProfile.DesignCount == 1 ? "design" : "designs")}"
+                    : _activeProfile.Name;
+                Kit.TextFit(new Vector2(subX + 33f, subY), detail, mainW - 58f - 42f, Kit.Muted, Kit.SmallPx);
+            }
+            else if (_profiles.Count == 0)
+            {
+                Kit.TextFit(new Vector2(subX, subY), "No profile yet  ·  Create on start", mainW - 66f, Kit.Muted, Kit.SmallPx);
+            }
+            else
+            {
+                Kit.TextFit(new Vector2(subX, subY), "No profile  ·  Default settings", mainW - 66f, Kit.Muted, Kit.SmallPx);
+            }
+
+            // Right chevron glyph
+            Kit.DrawGlyph(dl, popupOpen ? Kit.Glyph.Up : Kit.Glyph.Down,
+                dropPos + new Vector2(dropW * 0.5f, RowHeight * 0.5f), 13f,
+                Kit.U32(popupOpen ? Kit.Accent : dropHover ? Kit.Text : Kit.Muted));
+            if (dropHover)
+                Kit.Tip("Switch faction profile or create a new one");
+
+            if (mainClicked)
+                Quickstart();
+            if (dropClicked)
+            {
+                ReadProfiles(force: true);
+                _quickstartPopupPos = new Vector2(pos.X, pos.Y + RowHeight + 4f);
+                ImGui.OpenPopup("##quickstart-profiles");
+            }
+        }
+
+        private void DrawQuickstartProfilePopup()
+        {
+            ImGui.SetNextWindowPos(_quickstartPopupPos, ImGuiCond.Appearing);
+            ImGui.SetNextWindowSize(new Vector2(ColumnWidth, 0), ImGuiCond.Always);
+            ImGui.PushStyleColor(ImGuiCol.PopupBg, Kit.Surface);
+            ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+            ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 10f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12f, 10f));
+            bool open = ImGui.BeginPopup("##quickstart-profiles");
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor(2);
+            if (!open)
+                return;
+
+            Kit.PushBody();
+            Kit.Eyebrow("FACTION PROFILE");
+            ImGui.Dummy(new Vector2(0, 2));
+
+            float rowW = ColumnWidth - 24f;
+            var dl = ImGui.GetWindowDrawList();
+
+            foreach (var profile in _profiles)
+            {
+                bool selected = _activeProfile != null && _activeProfile.FolderName == profile.FolderName;
+                var rowPos = ImGui.GetCursorScreenPos();
+                float editW = 28f;
+                float mainRowW = rowW - editW - 4f;
+                const float itemH = 34f;
+
+                ImGui.SetCursorScreenPos(rowPos);
+                bool clicked = ImGui.InvisibleButton($"##qs-prof-{profile.FolderName}", new Vector2(mainRowW, itemH));
+                bool hover = ImGui.IsItemHovered();
+
+                if (selected || hover)
+                    dl.AddRectFilled(rowPos, rowPos + new Vector2(mainRowW, itemH),
+                        Kit.U32(selected ? Kit.Alpha(Kit.Accent, hover ? 0.22f : 0.14f) : Kit.SurfaceHover), 8f);
+
+                DrawLiverySwatchStrip(dl, rowPos + new Vector2(10f, 12f), 26f, 10f, profile.ShipLivery);
+
+                string label = profile.Name;
+                string countText = profile.DesignCount > 0 ? $"{profile.DesignCount}d" : "";
+                float countW = countText.Length > 0 ? Kit.Measure(countText, Kit.SmallPx).X + 10f : 0f;
+                float checkRoom = selected ? 24f : 8f;
+                Kit.TextFit(rowPos + new Vector2(44f, 8f), label, mainRowW - 44f - countW - checkRoom,
+                    selected ? Kit.Text : Kit.Muted, Kit.BodyPx);
+                if (countText.Length > 0)
+                    Kit.TextAt(rowPos + new Vector2(mainRowW - countW - checkRoom + 4f, 10f), countText, Kit.Faint, Kit.SmallPx);
+                if (selected)
+                    Kit.DrawGlyph(dl, Kit.Glyph.Check, rowPos + new Vector2(mainRowW - 14f, itemH * 0.5f), 12f, Kit.U32(Kit.Accent));
+
+                // Edit icon button on the right
+                ImGui.SetCursorScreenPos(new Vector2(rowPos.X + mainRowW + 4f, rowPos.Y + 3f));
+                if (Kit.IconButton($"qs-edit-{profile.FolderName}", Kit.Glyph.Wrench, "Edit profile", Kit.Muted, size: editW))
+                {
+                    var data = FactionProfileStore.Load(FactionProfileModal.GetProfilesRootPath(), profile.FolderName);
+                    if (data != null)
+                    {
+                        ImGui.CloseCurrentPopup();
+                        FactionProfileModal.GetInstance().OpenForEditProfile(profile.FolderName, data, (_, _) => ReadProfiles(force: true));
+                    }
+                }
+
+                ImGui.SetCursorScreenPos(new Vector2(rowPos.X, rowPos.Y + itemH + 2f));
+                ImGui.Dummy(Vector2.Zero);
+
+                if (clicked)
+                {
+                    SelectQuickstartProfile(profile.FolderName);
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+
+            // "None (no profile)" row
+            {
+                bool noneSelected = _activeProfile == null && (_explicitNoProfile || _profiles.Count == 0);
+                var rowPos = ImGui.GetCursorScreenPos();
+                const float itemH = 30f;
+                ImGui.SetCursorScreenPos(rowPos);
+                bool clicked = ImGui.InvisibleButton("##qs-prof-none", new Vector2(rowW, itemH));
+                bool hover = ImGui.IsItemHovered();
+                if (noneSelected || hover)
+                    dl.AddRectFilled(rowPos, rowPos + new Vector2(rowW, itemH),
+                        Kit.U32(noneSelected ? Kit.Alpha(Kit.Accent, hover ? 0.20f : 0.12f) : Kit.SurfaceHover), 8f);
+                Kit.TextAt(rowPos + new Vector2(10f, 7f), "None (no profile)", noneSelected ? Kit.Text : Kit.Muted, Kit.SmallPx + 1f);
+                if (noneSelected)
+                    Kit.DrawGlyph(dl, Kit.Glyph.Check, rowPos + new Vector2(rowW - 14f, itemH * 0.5f), 12f, Kit.U32(Kit.Accent));
+                if (clicked)
+                {
+                    SelectQuickstartProfile(null);
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+
+            Kit.Rule(4f);
+
+            if (Kit.Button("New profile...", Kit.Tone.Secondary, Kit.Glyph.Plus, width: rowW, height: 32f))
+            {
+                ImGui.CloseCurrentPopup();
+                FactionProfileModal.GetInstance().OpenForNewProfile("Terran Corporation", "TC", (folder, _) =>
+                {
+                    SelectQuickstartProfile(folder);
+                });
+            }
+
+            Kit.PopFont();
+            ImGui.EndPopup();
+        }
+
+        private static void DrawLiverySwatchStrip(ImDrawListPtr dl, Vector2 pos, float width, float height, ShipLiverySpec? spec)
+        {
+            var resolved = ShipLivery.Of(1, spec);
+            var prim = resolved.Primary is { } p
+                ? new Vector4(p.r / 255f, p.g / 255f, p.b / 255f, 1f)
+                : new Vector4(0.56f, 0.60f, 0.66f, 1f);
+            var acc = new Vector4(resolved.AccentColour.r / 255f, resolved.AccentColour.g / 255f, resolved.AccentColour.b / 255f, 1f);
+            var sec = new Vector4(resolved.SecondColour.r / 255f, resolved.SecondColour.g / 255f, resolved.SecondColour.b / 255f, 1f);
+
+            float w1 = width * 0.44f;
+            float w2 = width * 0.34f;
+            dl.AddRectFilled(pos, pos + new Vector2(w1, height), Kit.U32(prim), 2.5f, ImDrawFlags.RoundCornersLeft);
+            dl.AddRectFilled(pos + new Vector2(w1, 0), pos + new Vector2(w1 + w2, height), Kit.U32(acc));
+            dl.AddRectFilled(pos + new Vector2(w1 + w2, 0), pos + new Vector2(width, height), Kit.U32(sec), 2.5f, ImDrawFlags.RoundCornersRight);
+            dl.AddRect(pos, pos + new Vector2(width, height), Kit.U32(Kit.Alpha(Kit.Text, 0.22f)), 2.5f);
+        }
+
+        private void SelectQuickstartProfile(string? folderName)
+        {
+            try
+            {
+                FactionProfileStore.SetLastPlayedProfileFolder(FactionProfileModal.GetProfilesRootPath(), folderName);
+            }
+            catch { }
+            ReadProfiles(force: true);
+        }
+
+        private void ReadProfiles(bool force = false)
+        {
+            double now = ImGui.GetTime();
+            if (!force && now - _profilesReadAt < 2 && !ImGui.IsWindowAppearing())
+                return;
+            _profilesReadAt = now;
+            string root = FactionProfileModal.GetProfilesRootPath();
+            _profiles = FactionProfileStore.ListProfiles(root);
+            _activeProfile = null;
+            _explicitNoProfile = false;
+
+            if (FactionProfileStore.TryGetLastPlayedProfileChoice(root, out var lastFolder, out bool explicitNone))
+            {
+                _explicitNoProfile = explicitNone;
+                if (!explicitNone && lastFolder != null)
+                    _activeProfile = _profiles.FirstOrDefault(p => p.FolderName == lastFolder);
+            }
+            else if (_profiles.Count > 0)
+            {
+                _activeProfile = _profiles[0];
+            }
+        }
+
         // ---- Actions ------------------------------------------------------------------------------------------------------
 
         private void Quickstart()
         {
             _quickstartError = "";
-            NewGameMenu.QuickstartGame(onShown: () => IsActive = false, onFailed: error => _quickstartError = error);
+            ReadProfiles(force: true);
+            if (_profiles.Count == 0)
+            {
+                NewGameMenu.QuickstartGame(onShown: () => IsActive = false, onFailed: error => _quickstartError = error);
+                return;
+            }
+            NewGameMenu.QuickstartGame(
+                onShown: () => IsActive = false,
+                onFailed: error => _quickstartError = error,
+                explicitProfileFolder: _activeProfile?.FolderName,
+                useExplicitProfile: true);
         }
 
         private void Save()

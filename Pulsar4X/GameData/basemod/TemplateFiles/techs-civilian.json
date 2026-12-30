@@ -1,0 +1,118 @@
+[
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-diversified-farming",
+      "Name": "Diversified Farming",
+      "Description": "Fish and cultured protein beside crops and greens. Opens the Fish Farm and the Lab Farm. Needs Agronomy.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "fish-farm",
+          "lab-farm",
+          "tech-food-processing"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-food-processing",
+      "Name": "Food Processing",
+      "Description": "How many kinds of food a kitchen can combine. Level 1 opens the Food Works and Prepared Meals; level 2 opens Banquet Cuisine. Needs Diversified Farming.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 2,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "food-works",
+          "food-processing",
+          "prepared-meals"
+        ],
+        "2": [
+          "banquet-cuisine"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-consumer-design",
+      "Name": "Consumer Design",
+      "Description": "How many kinds of consumer goods can be combined. Level 1 opens Quality Goods; level 2 opens Premium Goods. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 2,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "quality-goods"
+        ],
+        "2": [
+          "premium-goods"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-luxury-craft",
+      "Name": "Luxury Craft",
+      "Description": "How many kinds of luxury goods can be combined. Level 1 opens Artisan Luxuries; level 2 opens Exquisite Luxuries. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 2,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "fine-luxuries"
+        ],
+        "2": [
+          "rare-luxuries"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-diagnostic-medicine",
+      "Name": "Diagnostic Medicine",
+      "Description": "Instruments that find illness early. Opens Advanced Medical Supplies and Regenerative Therapy. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "advanced-medical-supplies",
+          "tech-regenerative-therapy"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-regenerative-therapy",
+      "Name": "Regenerative Therapy",
+      "Description": "Grown tissue and precision implants. Opens Regenerative Medicine. Needs Diagnostic Medicine.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "regenerative-medicine"
+        ]
+      }
+    }
+  }
+]

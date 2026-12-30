@@ -100,14 +100,14 @@ public class MultiFactionEarthPhase7bTests
         Start(WarpTechStart);
         var mars = Named("Mars HQ");
         RunDays(mars, mars.StarSysDateTime, 31);
-        // 50 + wages 5 + consumer 10 + medical 10 + luxuries 10.
-        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(85));
+        // 50 + wages 5 + consumer 5 + medical 5 + luxuries 5.
+        Assert.That(Needs(mars).SatisfactionTarget, Is.EqualTo(70));
         Assert.That(ColonyNeeds.GoodsGrowthFactor(mars), Is.EqualTo(1.1 * 1.1).Within(1e-9));
         Assert.That(ColonyNeeds.GrowthFactor(mars), Is.EqualTo((0.5 + Needs(mars).Satisfaction / 100) * 1.21).Within(1e-9));
         Assert.That(ColonyNeeds.MigrationPull(mars), Is.EqualTo(1.2));
         Assert.That(ColonyNeeds.MedicalFactor(mars), Is.EqualTo(0.5));
         var parts = ColonyNeeds.Breakdown(mars, Needs(mars));
-        Assert.That(parts.Sum(p => p.Delta), Is.EqualTo(85));
+        Assert.That(parts.Sum(p => p.Delta), Is.EqualTo(70));
         Assert.That(parts.Select(p => p.Label), Does.Contain("Medical supplies"));
     }
 

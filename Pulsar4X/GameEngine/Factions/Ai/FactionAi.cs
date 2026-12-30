@@ -33,7 +33,7 @@ namespace Pulsar4X.Factions.Ai
     /// every step, once the systems have run (<see cref="MasterTimePulse"/>): it attaches a brain to each computer faction that has
     /// none, rolls for pirates, and runs one pass for each faction whose interval is up, in faction id order. A pass builds the
     /// situation once, reads what happened since the last pass into its memory, runs Survive first, then the profile's goals by
-    /// weight, each inside the pass's command budget.
+    /// weight, each inside the pass's command budget, and last Research with an allowance of its own.
     /// </summary>
     public static class FactionAi
     {
@@ -108,6 +108,7 @@ namespace Pulsar4X.Factions.Ai
             if (game == null || !game.Settings.FactionAiEnabled || game.LocalHumanFactionId < 0)
                 return;
             AttachMissing(game);
+            Pulsar4X.GroundCombat.NpcGroundCombatAi.Tick(game, now);
             PirateSpawner.Tick(game, now);
             foreach (var id in game.Factions.Keys.OrderBy(k => k).ToList())
             {
@@ -176,7 +177,8 @@ namespace Pulsar4X.Factions.Ai
                     .ToList();
                 foreach (var (planner, weight) in ranked)
                     db.Weights[planner.Goal] = weight;
-                foreach (var (planner, _) in ranked.Where(r => r.Weight.Score > 0).OrderByDescending(r => r.Weight.Score).ThenBy(r => r.Planner.Goal))
+                foreach (var (planner, _) in ranked.Where(r => r.Weight.Score > 0 && r.Planner.Goal != FactionGoalType.Research)
+                             .OrderByDescending(r => r.Weight.Score).ThenBy(r => r.Planner.Goal))
                 {
                     if (ctx.CommandsLeft <= 0)
                     {
@@ -186,6 +188,17 @@ namespace Pulsar4X.Factions.Ai
                     db.PassedOver.Remove(planner.Goal);
                     ctx.Goal = planner.Goal;
                     planner.Plan(ctx);
+                }
+
+                // Research has its own allowance, so Economy cannot use up the whole pass. Survive's gate and the lab runway guard still hold it.
+                if (ranked.FirstOrDefault(r => r.Planner.Goal == FactionGoalType.Research && r.Weight.Score > 0).Planner is { } research)
+                {
+                    db.PassedOver.Remove(FactionGoalType.Research);
+                    int shared = ctx.CommandsLeft;
+                    ctx.Goal = FactionGoalType.Research;
+                    ctx.CommandsLeft = FactionAiSettings.ResearchCommandsPerPass;
+                    research.Plan(ctx);
+                    ctx.CommandsLeft = shared;
                 }
 
                 // Last, so the brain's own orders go to ships that are still idle.

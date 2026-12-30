@@ -64,6 +64,8 @@ namespace Pulsar4X.Factions
         /// <summary>Starting population for a charter of this kit scale (base seed times the scale factor).</summary>
         public static int PeopleForScale(int scale) => SeedPeople * Math.Clamp(scale, 1, MaxKitScale);
         public const decimal SeedFunds = 5_000_000m;
+        /// <summary>Monthly municipal/life-support levy per resident on a chartered company (like Luna Concord's).</summary>
+        public const decimal CompanyTaxPerPersonPerMonth = 40m;
         public const int FactionHeadroom = 4;
         public const int DefaultMaxSpawned = 6;
         public const string SettingsId = CoreIds.NpcCompanySettings;
@@ -316,7 +318,7 @@ namespace Pulsar4X.Factions
             if (!game.Factions.TryGetValue(sponsorColony.FactionOwnerID, out var sponsor)
                 || !sponsor.TryGetDataBlob<FactionInfoDB>(out var sponsorInfo))
                 return null;
-            if (sponsorInfo.Money.GetCurrentFunds() < SeedFunds)
+            if (BlocDemand.SpareFunds(sponsorColony) < SeedFunds)
                 return null;
 
             var kit = KitFor(game, cargoId);
@@ -381,6 +383,9 @@ namespace Pulsar4X.Factions
                 // Jon, 2 Dec 2026: companies run the player's economy rules: they pay crew and staff wages and their labs'
                 // daily cost, and collect the residents' tax, like the Earth blocs (FactionSpending.PaysWages).
                 info.NpcEconomy = true;
+                // Company-town life-support levy (like Luna Concord's) covers most of the kit's municipal
+                // staff overhead while still requiring real product sales to break even and grow.
+                info.TaxPerPersonPerMonth = CompanyTaxPerPersonPerMonth;
                 info.SponsorFactionId = sponsor.Id;
                 info.SpawnedGood = cargoId;
                 if (!sponsor.TryGetDataBlob<NameDB>(out var sponsorNameDB)) throw new KeyNotFoundException(nameof(NameDB));
@@ -578,7 +583,7 @@ namespace Pulsar4X.Factions
             IndustrySeat.ClearIfDangling(colony);
         }
 
-        static void Rehome(Entity entity, Entity from, Entity to)
+        internal static void Rehome(Entity entity, Entity from, Entity to)
         {
             if (!from.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
             factionOwnerDB.RemoveEntity(entity);
@@ -892,13 +897,18 @@ namespace Pulsar4X.Factions
         }
 
 
+        /// <summary>Maximum charter kit scale funded by <see cref="SeedFunds"/> so the new company's
+        /// 3-month staff wage reserve leaves working capital for initial inputs.</summary>
+        public const int MaxFundedKitScale = 4;
+
         static int KitScale(Game game, StarSystem system, string cargoId, NpcCompanyKitBlueprint kit, Entity body, FactionInfoDB sponsorInfo, DepositLayer layer = DepositLayer.Crust)
         {
             double need = UnmetQuantityPerDay(system, cargoId);
             double one = EstimateKitOutputPerDay(game, sponsorInfo, body, cargoId, kit, layer);
             if (need <= 0 || one <= 0)
                 return 1;
-            return (int)Math.Min(MaxKitScale, Math.Max(1, Math.Ceiling(need / one)));
+            int cap = Math.Min(MaxKitScale, MaxFundedKitScale);
+            return (int)Math.Min(cap, Math.Max(1, Math.Ceiling(need / one)));
         }
 
         internal static double UnmetQuantityPerDay(StarSystem system, string cargoId)
@@ -1089,7 +1099,7 @@ namespace Pulsar4X.Factions
             return points;
         }
 
-        static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(Game game, NpcCompanyKitBlueprint kit, int scale)
+        internal static List<ColonyBlueprint.StartingItemBlueprint> ScaledInstallations(Game game, NpcCompanyKitBlueprint kit, int scale)
         {
             scale = Math.Clamp(scale, 1, MaxKitScale);
             var list = new List<ColonyBlueprint.StartingItemBlueprint>();
@@ -1171,7 +1181,9 @@ namespace Pulsar4X.Factions
                 if (cost <= 0 || !info.Data.CargoGoods.Contains(inputId))
                     continue;
                 double inputPerDay = targetPerDay * cost / recipe.OutputAmount;
-                long hold = Math.Max(cost, (long)Math.Ceiling(ManageWarehousePlan.RunwayDays * inputPerDay));
+                // Start with a 7-day working-capital input buffer rather than a 30-day hoard so the company
+                // keeps cash for staff wages while its first output sells.
+                long hold = Math.Max(cost, (long)Math.Ceiling(7.0 * inputPerDay));
                 RequestHold(game, colony, info, inputId, hold);
             }
         }
@@ -1240,7 +1252,7 @@ namespace Pulsar4X.Factions
             return new CommandTranslator(game).Translate(faction, colony, command);
         }
 
-        static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
+        internal static void SeedPlantFuel(Entity colony, FactionInfoDB info, string foundingGood)
         {
             if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power) || power.Plants == null)
                 return;
@@ -1284,8 +1296,12 @@ namespace Pulsar4X.Factions
                     continue;
                 long amount = item.Amount;
                 var existing = StockRules.Get(colony, item.Id);
+                // Hold starter food/water via MarketMin and Max, but hold construction parts back from sale
+                // (Max only) so spending starter parts does not trigger immediate buybacks that drain seed funds.
+                bool lifeSupport = item.Id is ColonyNeeds.FoodId or ColonyNeeds.WaterId;
+                long? marketMin = lifeSupport ? Math.Max(existing?.MarketMin ?? 0, amount) : existing?.MarketMin;
                 StockRules.WriteAdminRule(colony, item.Id,
-                    Math.Max(existing?.MarketMin ?? 0, amount),
+                    marketMin,
                     existing?.Min,
                     existing?.IndustryMax,
                     Math.Max(existing?.Max ?? 0, amount));

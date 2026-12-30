@@ -71,8 +71,8 @@ several cargo types) to 14 rows plus 6 headers.
   line in the gap above or below the hovered row (top or bottom half) shows where it goes, and the row lands in
   that gap (`ShipDesignUi.DropIndex`, then `ShipDesignUi.MoveItem`; playtest fix 10 Dec 2026, see
   `playtest-fixes-20261210.md`). The rows in between shift by one.
-  The ^/v buttons (Shift jumps to top/bottom) stay. The name cell is now a selectable, so it has an id to drag
-  from and drop onto. The drag preview shows the name, and the tooltip is held back during a drag.
+  The ^/v buttons went on 28 Dec 2026 (Jon): dragging does it, and x sits next to Count. The name cell is now a
+  selectable, so it has an id to drag from and drop onto. The drag preview shows the name, and the tooltip is held back during a drag.
 - The order is already persisted, so no engine or Api change was needed. The window sends `SelectedComponents`
   in order as `ShipComponentCount`s. `TranslateSaveShipDesign` rebuilds the `List` in that order. `ShipDesign`
   serialises `Components` as that list, and `Clone` (opening a design) copies it in order.

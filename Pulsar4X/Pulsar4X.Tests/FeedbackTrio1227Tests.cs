@@ -158,6 +158,13 @@ public class FeedbackTrio1227Tests
         public GoodInfoView? GetGoodInfo(string goodId, int? placeId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
+        public GroundForcesView GetGroundForces() => throw new NotSupportedException();
+        public GroundMarchForecast PreviewMarch(int armyId, int colonyId) => throw new NotSupportedException();
+        public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => throw new NotSupportedException();
+        public GroundKitStats PreviewGroundKit(GroundKitSpec kit) => throw new NotSupportedException();
+        public GroundClashView GetGroundClash(int battleId, int clash) => throw new NotSupportedException();
+        public GroundInteriorView GetGroundInterior(int colonyId) => throw new NotSupportedException();
+        public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;
         public void Update() { }
         public event Action<GameEventEnvelope>? EventReceived { add { } remove { } }

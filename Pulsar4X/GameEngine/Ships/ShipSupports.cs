@@ -425,7 +425,8 @@ public static class ShipSupports
     public static List<SupportStrut> Of(ShipDesign design, ShipLayout? layout, FactionDataStore? factionData, ModDataStore? data)
     {
         var material = MaterialOf(design, factionData);
-        if (layout == null || material == null || factionData == null)
+        // A ship built from hull sections is held together by them.
+        if (layout == null || material == null || factionData == null || layout.Slots.Any(s => s.Pose != null))
             return new List<SupportStrut>();
         var (density, yield, youngs) = Properties(material, factionData.CargoGoods, data);
         var masses = new Dictionary<string, double>(StringComparer.Ordinal);

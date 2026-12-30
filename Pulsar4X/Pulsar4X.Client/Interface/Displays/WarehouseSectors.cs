@@ -54,17 +54,12 @@ public static class WarehouseSectors
                                 : ShipComponents;
                         else if (isFactory)
                             factory[item.DesignId] = OtherGoods;
-                        else if (!string.IsNullOrEmpty(lineName))
-                        {
-                            // Several facilities can run the same sector ("Refinery", "Prefab Refinery"): the
-                            // shortest name labels it, ties by ordinal order, so the label does not depend on
-                            // which colony is read first.
-                            if (!materialOnly.TryGetValue(item.DesignId, out var known)
-                                || lineName.Length < known.Length
-                                || (lineName.Length == known.Length && string.CompareOrdinal(lineName, known) < 0))
-                                materialOnly[item.DesignId] = lineName;
-                        }
+                        else
+                            MaterialOnly(item.DesignId, lineName);
                     }
+                    // A farm takes no food job, so its food is not among its constructibles.
+                    if (line.Farm is { FoodId.Length: > 0 } farm)
+                        MaterialOnly(farm.FoodId, lineName);
                 }
             }
         }
@@ -73,6 +68,18 @@ public static class WarehouseSectors
         foreach (var (id, sector) in factory)
             producers[id] = sector;
         return producers;
+
+        void MaterialOnly(string designId, string lineName)
+        {
+            if (string.IsNullOrEmpty(lineName))
+                return;
+            // Several facilities can run the same sector ("Refinery", "Prefab Refinery"): the shortest name labels it,
+            // ties by ordinal order, so the label does not depend on which colony is read first.
+            if (!materialOnly.TryGetValue(designId, out var known)
+                || lineName.Length < known.Length
+                || (lineName.Length == known.Length && string.CompareOrdinal(lineName, known) < 0))
+                materialOnly[designId] = lineName;
+        }
     }
 
     /// <summary>The row's producing sector: a production line's, else Mining for a mineral, else <see cref="NoProducer"/>.</summary>

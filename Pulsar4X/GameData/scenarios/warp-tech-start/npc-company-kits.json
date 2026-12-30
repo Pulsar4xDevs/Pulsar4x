@@ -27,6 +27,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -130,6 +134,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -239,6 +247,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -342,6 +354,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -451,6 +467,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -554,6 +574,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -663,6 +687,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -766,6 +794,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -875,6 +907,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -978,6 +1014,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -1087,6 +1127,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -1190,6 +1234,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -1299,6 +1347,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -1402,6 +1454,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -1511,6 +1567,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-water-works-site",
           "Amount": 2
         },
@@ -1614,6 +1674,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -1748,8 +1812,12 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-fluid-tank",
+          "Id": "default-design-fluid-tank-farm",
           "Amount": 3
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
+          "Amount": 1
         },
         {
           "Id": "default-design-warehouse",
@@ -1839,6 +1907,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {
@@ -1949,6 +2021,10 @@
         },
         {
           "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank-farm-8000",
           "Amount": 1
         },
         {

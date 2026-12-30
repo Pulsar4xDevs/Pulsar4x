@@ -79,23 +79,25 @@ public class EarthWaterTests
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(start), "the Water Works and the treatment plant keep up");
     }
 
-    /// <summary>A player's water Make is filled by industry jobs or the market, not by the water buildings.</summary>
+    /// <summary>The water buildings stop exactly at a player's water Make.</summary>
     [Test]
-    public void AWaterMakeRule_DoesNotRaiseTheCeiling()
+    public void AWaterMakeRule_IsTheCeiling()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         long ceiling = WaterSector.Ceiling(earth);
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 3, null), Is.Null);
-        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling));
+        // Twice the ceiling: water is in the fluid store (Fluid Tank Farm) since 28 Dec 2026, and a rule that would overfill it is refused.
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 2, null), Is.Null);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling * 2));
     }
 
     /// <summary>
-    /// Regolith answer 11, kept for the water buildings: they stop at the warehouse's water IndustryMax when one is set,
-    /// higher or lower than the 40 days of use they stop at otherwise on Earth; what they could not store is spare for the people.
+    /// Regolith answer 11, kept for the water buildings: they stop at the warehouse's water Make when one is set (the player's
+    /// colony; an old water IndustryMax is ignored there), higher or lower than the 40 days of use they stop at otherwise on
+    /// Earth; what they could not store is spare for the people.
     /// </summary>
     [Test]
-    public void TheWaterBuildings_StopAtTheWaterIndustryMax_ElseFortyDaysOfUseOnEarth()
+    public void TheWaterBuildings_StopAtTheWaterMake_ElseFortyDaysOfUseOnEarth()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
@@ -103,20 +105,23 @@ public class EarthWaterTests
         Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)),
             "no rule: 40 days of the people's and farms' water on a habitable world");
 
-        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
-            "water may have an IndustryMax");
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)),
+            "an old IndustryMax does nothing on the player's colony");
+
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, 55_000, null, null), Is.Null);
         Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(55_000));
         SetStock(earth, ColonyNeeds.WaterId, 50_000);
         long added = WaterSector.SourceDays(earth, 1, out double spare);
-        Assert.That(added, Is.EqualTo(5_000), "fills to the IndustryMax");
+        Assert.That(added, Is.EqualTo(5_000), "fills to the Make");
         Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000));
         Assert.That(spare, Is.EqualTo(WaterSector.Capacity(earth, WaterPlantKind.Pump) - 5_000).Within(1), "the rest of the day's pumping is spare");
 
-        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 12_000, null), Is.Null);
-        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, 12_000, null, null), Is.Null);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(12_000), "and stops lower when the Make is lower");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
-            "a rule with no IndustryMax");
+            "a rule with no Make");
         Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)), "falls back to the days of use");
     }
 
