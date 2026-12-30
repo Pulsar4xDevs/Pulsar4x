@@ -65,7 +65,9 @@ namespace Pulsar4X.Client.Rendering
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is, as do the bare tanks and cargo bays of a ship with no armour; other parts their
-        /// <see cref="ExternalPartColours"/>; a triangle with a colour of its own (<see cref="Mesh3D.Colours"/>) that colour; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
+        /// <see cref="ExternalPartColours"/>; a triangle with a colour of its own (<see cref="Mesh3D.Colours"/>) that colour, but for a
+        /// <see cref="MeshColour.Body"/> face of a part that is not an engine or a solar array, which takes the hull's colour (or its
+        /// <see cref="MeshColour.Dark"/> or <see cref="MeshColour.Pale"/> shade); the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
         /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
@@ -135,6 +137,9 @@ namespace Pulsar4X.Client.Rendering
             float hg = (hull.g + (tint.g - hull.g) * lean) / 255f;
             float hb = (hull.b + (tint.b - hull.b) * lean) / 255f;
             float primarySpec = livery?.PrimarySpecular ?? 0f;
+            // The darker and paler shades of the hull's colour, as the designer shades a part's category colour (ShipPartFigures.Colour).
+            float dr = hr + (0.10f - hr) * 0.48f, dg = hg + (0.11f - hg) * 0.48f, db = hb + (0.13f - hb) * 0.48f;
+            float pr = hr + (0.93f - hr) * 0.5f, pg = hg + (0.93f - hg) * 0.5f, pb = hb + (0.93f - hb) * 0.5f;
 
             int kept = 0;
             for (int k = 0; k < tris; k++)
@@ -181,10 +186,14 @@ namespace Pulsar4X.Client.Rendering
                 uint own = k < ownTris ? mesh.Colours?[k] ?? 0 : with!.Colours?[k - ownTris] ?? 0;
                 if (own != 0)
                 {
-                    // A part as the designer draws it. A hull colour its owner chose still goes on the tanks and cargo bays.
-                    if (livery?.Primary != null && MeshColour.Face(own) == MeshColour.Body && (ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                    // A part as the designer draws it, its painted faces in the hull's colour and its shades of it; metal, glass and
+                    // lights as they are, and an engine and a solar array all as the designer has them.
+                    if (MeshColour.Face(own) == MeshColour.Body && (ExternalPartKind)part is not (ExternalPartKind.Engine or ExternalPartKind.Solar))
                     {
-                        (r, g, bl) = (soot * hr, soot * hg, soot * hb);
+                        uint shadeOf = MeshColour.Shade(own);
+                        (r, g, bl) = shadeOf == MeshColour.Dark ? (soot * dr, soot * dg, soot * db)
+                            : shadeOf == MeshColour.Pale ? (soot * pr, soot * pg, soot * pb)
+                            : (soot * hr, soot * hg, soot * hb);
                         bareSpec = primarySpec * soot;
                     }
                     else

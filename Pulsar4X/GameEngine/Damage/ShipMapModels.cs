@@ -183,7 +183,10 @@ namespace Pulsar4X.Damage
                 var c = look.Painted ? ShipPartFigures.Colour(paint, side) : side;
                 uint face = paint switch
                 {
-                    ShipPartPaint.Side or ShipPartPaint.SideDark or ShipPartPaint.SidePale or ShipPartPaint.Oxidiser => MeshColour.Body,
+                    ShipPartPaint.Side => MeshColour.Body,
+                    // A tank's second liquid is a darker band of the hull's colour on the map.
+                    ShipPartPaint.SideDark or ShipPartPaint.Oxidiser => MeshColour.Body | MeshColour.Dark,
+                    ShipPartPaint.SidePale => MeshColour.Body | MeshColour.Pale,
                     _ => MeshColour.Plain,
                 };
                 return MeshColour.Of(c.X, c.Y, c.Z, face);
