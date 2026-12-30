@@ -44,6 +44,12 @@ namespace Pulsar4X.Factions
 
         public List<string> KnownSystems { get; internal set; } = new ();
 
+        /// <summary>
+        /// Generated systems our ships entered for the first time and the player has not yet named or waved through, oldest
+        /// first. The client offers one naming prompt at a time from the front (<see cref="Pulsar4X.Galaxy.SystemNames"/>).
+        /// </summary>
+        public List<string> SystemsToName { get; internal set; } = new ();
+
         [JsonIgnore]
         public ReadOnlyDictionary<string, List<Entity>> KnownJumpPoints => new (InternalKnownJumpPoints);
         [JsonProperty]
@@ -293,6 +299,7 @@ namespace Pulsar4X.Factions
             Data = factionDB.Data;
             Species = new List<Entity>(factionDB.Species);
             KnownSystems = new List<string>(factionDB.KnownSystems);
+            SystemsToName = new List<string>(factionDB.SystemsToName);
             KnownFactions = new List<Entity>(factionDB.KnownFactions);
             Stances = new Dictionary<int, FactionStance>(factionDB.Stances ?? new Dictionary<int, FactionStance>());
             Grants = new Dictionary<int, FactionGrants>(factionDB.Grants ?? new Dictionary<int, FactionGrants>());

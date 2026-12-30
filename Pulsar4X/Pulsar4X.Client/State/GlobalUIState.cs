@@ -108,6 +108,8 @@ namespace Pulsar4X.Client
             FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
             Navigator.GetInstance().SetActive();
+            // Draws itself when a newly entered system waits to be named.
+            SystemNamingWindow.GetInstance();
         }
 
         internal bool ShowMetrixWindow;

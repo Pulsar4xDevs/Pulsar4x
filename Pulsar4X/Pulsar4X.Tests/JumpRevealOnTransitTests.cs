@@ -28,9 +28,9 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class JumpRevealOnTransitTests
 {
-    sealed record Scene(Game Game, StarSystem Sol, int Faction, Entity Ship, JumpPointDB Gate);
+    internal sealed record Scene(Game Game, StarSystem Sol, int Faction, Entity Ship, JumpPointDB Gate);
 
-    static Scene Build()
+    internal static Scene Build()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 503);
         var game = created.Game;
@@ -42,14 +42,14 @@ public class JumpRevealOnTransitTests
         return new Scene(game, sol, faction, ship, gate);
     }
 
-    static FactionInfoDB Info(Scene s) =>
+    internal static FactionInfoDB Info(Scene s) =>
         s.Game.Factions[s.Faction].TryGetDataBlob<FactionInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     static string GateName(Scene s, Entity gate) =>
         gate.TryGetDataBlob<NameDB>(out var name) ? name.GetName(s.Faction) : throw new KeyNotFoundException(nameof(NameDB));
 
     /// <summary>Survey the anomaly that owns the gate through the survey processor, then the step boundary's builds.</summary>
-    static void SurveyAndBuild(Scene s)
+    internal static void SurveyAndBuild(Scene s)
     {
         var anomaly = s.Sol.GetAllEntitiesWithDataBlob<JPSurveyableDB>().Single(a => a.Id == s.Gate.SurveyAnomalyId);
         var probe = Entity.Create();
@@ -68,7 +68,7 @@ public class JumpRevealOnTransitTests
     }
 
     /// <summary>Put the ship on the gate and run its jump, then the end-of-step transfers (as JumpArrivalTests does).</summary>
-    static void JumpThrough(Scene s, Entity ship, JumpPointDB gate)
+    internal static void JumpThrough(Scene s, Entity ship, JumpPointDB gate)
     {
         if (!ship.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         position.SetParent(gate.OwningEntity);

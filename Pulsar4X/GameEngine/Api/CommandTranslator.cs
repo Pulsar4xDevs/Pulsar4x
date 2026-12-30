@@ -55,6 +55,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionGrantCommand)] = TranslateSetFactionGrant,
                 [typeof(SetEventHaltCommand)] = TranslateSetEventHalt,
                 [typeof(SetContactPauseCommand)] = TranslateSetContactPause,
+                [typeof(NameSystemCommand)] = TranslateNameSystem,
                 [typeof(SetContactTrackCommand)] = TranslateContactTrack,
                 [typeof(SetContactRangeAlertCommand)] = TranslateContactTrack,
                 [typeof(MarkCommsReadCommand)] = TranslateComms,
@@ -393,6 +394,23 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Faction has no event log.");
 
             info.EventLog.SetHaltsOn(eventType, set.Halt);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateNameSystem(Entity faction, Entity commanded, GameCommand command)
+        {
+            var named = (NameSystemCommand)command;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("A system is named by the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.KnownSystems.Contains(named.SystemId))
+                return CommandResult.Reject("We do not know that system.");
+            var system = _game.Systems.FirstOrDefault(s => s.ManagerID == named.SystemId);
+            if (system == null)
+                return CommandResult.Reject("We do not know that system.");
+            if (named.Name != null && named.Name.Trim().Length > NameSystemCommand.MaxNameLength)
+                return CommandResult.Reject($"A system name is at most {NameSystemCommand.MaxNameLength} characters.");
+
+            Pulsar4X.Galaxy.SystemNames.Answer(_game, faction.Id, info, system, named.Name);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

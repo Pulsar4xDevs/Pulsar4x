@@ -106,6 +106,10 @@ public static class JumpPointReveal
         if (!known)
         {
             info.KnownSystems.Add(destination.Manager.ManagerID);
+            // Our first ship came out here: a player is asked to name a generated system (before the events, which
+            // pause the clock and so let the prompt show at once).
+            if (destination.Manager is StarSystem arrivedIn && game.Factions.TryGetValue(factionId, out var faction))
+                Pulsar4X.Galaxy.SystemNames.Entered(game, faction, info, arrivedIn);
             game.Events.Publish(
                 Event.Create(
                     EventType.NewSystemDiscovered,
