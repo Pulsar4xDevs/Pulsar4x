@@ -307,7 +307,8 @@ public class GroundCustomHullTests
         Assert.That(Of(Draft(spec, PartsOf("tank"))), Is.SameAs(plain), "made once");
         var thick = Of(Draft(spec with { SidesMm = 250 }, PartsOf("tank")));
         TestContext.Out.WriteLine($"out from the side: {Share(plain, GroundCondition.Out):P1}, with 250 mm {Share(thick, GroundCondition.Out):P1}");
-        Assert.That(Share(plain, GroundCondition.Out), Is.GreaterThan(0.08));
+        // Of 200 shots, so give or take 2 points. The tank's layout has moved it from 11 % to 8 %: its gun mount, the sight and the periscope.
+        Assert.That(Share(plain, GroundCondition.Out), Is.GreaterThan(0.05));
         Assert.That(Share(thick, GroundCondition.Out), Is.LessThan(Share(plain, GroundCondition.Out) / 2));
 
         // All the shells up in the turret's sides and back, a metre over where they lay.

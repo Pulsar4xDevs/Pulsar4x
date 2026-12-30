@@ -790,6 +790,9 @@ None of it is an approximation: the reports of 360 mixed clashes, with artillery
 - **Sight comes last** among conditions, after sides, distances and arcs. `_bySide` has the groups of a side.
 - **Smoke** thins only in the cells that have some (`_smokeIn`), so add to it by `AddSmoke`.
 - **What a group can carry** is kept until its members change (`Room`), which `CountMembers` has to be told.
+- **Who surrenders** is asked of everyone who has lost heart, in each step: the distance comes first there, and whether somebody can fight and sees them last.
+
+These times are of optimised code. Without optimisation the same clash of 120 groups takes four times as long, so the tests on GitHub are a Debug build with `-p:Optimize=true`.
 
 In a clash of 120 groups firing takes most now (some 15 ms), then spotting (13) and deciding (10). A report is as long as before, 0.5 MB of plain text for 24 groups and 3 MB for 120, and is saved zipped. Rounding the
 numbers in its events would make it shorter, but fuel is worked out from them after a clash, so a battle could go on differently once it was saved and loaded.

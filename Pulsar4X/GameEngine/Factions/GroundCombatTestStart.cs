@@ -41,7 +41,7 @@ public static class GroundCombatTestStart
     public const double EnemyShipLeadDeg = 0.4;
     /// <summary>Who storms the enemy's dome on the Moon, which has only its militia.</summary>
     public const string PlayerCompany = "Moon Company";
-    public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve", PlayerGuard = "Home Guard";
+    public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve", PlayerGuard = "Home Guard", EnemyGuard = "Dune Guard";
 
     public static readonly TimeSpan UntilNextClash = TimeSpan.FromMinutes(10);
     /// <summary>From the beginning of that clash until each side's second army reaches the battle.</summary>
@@ -61,6 +61,8 @@ public static class GroundCombatTestStart
     static readonly Dictionary<string, int> _playerCompany = new() { ["rifle-section"] = 7 };
     static readonly Dictionary<string, int> _playerBoarders = new() { ["rifle-section"] = 6 };
     static readonly Dictionary<string, int> _playerGuard = new() { ["rifle-section"] = 4 };
+    // With fewer at home the Dune Front counts itself outmatched, and calls its armies back from the battle (NpcGroundCombatAi.IsOutmatched).
+    static readonly Dictionary<string, int> _enemyGuard = new() { ["rifle-section"] = 4, ["tank-squad"] = 5 };
     static readonly Dictionary<string, int> _enemyMarines = new() { ["rifle-section"] = 5 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>
@@ -90,7 +92,10 @@ public static class GroundCombatTestStart
         void SetOut(ArmyDB army, List<RoutePoint> way, DateTime near)
         {
             GroundArmies.SetOut(army, way, near, startingBody);
-            army.RouteStarted = near.AddDays(-army.DaysTo(km - rules.Battle.ContactKm, rules.Battle));
+            double gone = km - rules.Battle.ContactKm;
+            army.RouteStarted = near.AddDays(-army.DaysTo(gone, rules.Battle));
+            // It has filled up on the way: the road is longer than its tanks last, and dry vehicles neither drive nor carry anybody.
+            army.FuelPaidKm = gone;
         }
         SetOut(marched, road, met);
         stood.StandAt(LandRoutes.At(road, km, radius), met.AddHours(-rules.Battle.HoursToDigIn));
@@ -100,6 +105,7 @@ public static class GroundCombatTestStart
         var battle = GroundArmies.HaveMet(ours, theirs, met);
 
         GroundArmies.Raise(home, PlayerGuard, _playerGuard, ArmyPosture.Defend);
+        GroundArmies.Raise(camp, EnemyGuard, _enemyGuard, ArmyPosture.Defend);
 
         var over = battle.Need<PositionDB>().RelativePosition;
         // Ships fly in the plane.

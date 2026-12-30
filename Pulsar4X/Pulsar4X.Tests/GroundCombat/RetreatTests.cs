@@ -13,7 +13,8 @@ public class RetreatTests
 {
     /// <summary>
     /// Every step back in a clash, as metres nearer to the edge its army came over: along the way from there to the objective, so that a way
-    /// round an enemy counts as well.
+    /// round an enemy counts as well. One that is as far back as its edge already, as supply columns often are, goes along it to the place where
+    /// its army leaves: for that, as metres nearer to that place.
     /// </summary>
     static List<(int Side, int Group, int Beat, bool Runs, double HomewardsM, Vec2d Step, Vec2d FromM)> StepsBack(ClashReport report, Func<int, Vec2d> homeOf)
     {
@@ -25,8 +26,10 @@ public class RetreatTests
                 doing[acted.GroupId] = acted.Action;
             else if (e is GroupMoved moved && moved.FromM != moved.ToM && doing.GetValueOrDefault(moved.GroupId) is GroupAction.Withdraw or GroupAction.Rout)
             {
-                Vec2d back = homeOf(moved.GroupId) - report.ObjectiveM, step = moved.ToM - moved.FromM;
-                steps.Add((sideOf[moved.GroupId], moved.GroupId, e.Beat, doing[moved.GroupId] == GroupAction.Rout, (step.X * back.X + step.Y * back.Y) / back.Length, step, moved.FromM));
+                Vec2d home = homeOf(moved.GroupId), back = home - report.ObjectiveM, step = moved.ToM - moved.FromM, from = moved.FromM - report.ObjectiveM;
+                bool atTheEdge = (from.X * back.X + from.Y * back.Y) / back.Length >= back.Length - 1;
+                double homewards = atTheEdge ? (home - moved.FromM).Length - (home - moved.ToM).Length : (step.X * back.X + step.Y * back.Y) / back.Length;
+                steps.Add((sideOf[moved.GroupId], moved.GroupId, e.Beat, doing[moved.GroupId] == GroupAction.Rout, homewards, step, moved.FromM));
             }
         return steps;
     }
@@ -73,7 +76,7 @@ public class RetreatTests
             battle.Join(field.Runner, 0, "Red relief", field.Force(1, battle.ObjectiveM, true, 0), ArmyPosture.Attack, 200, ClashTestField.Contact.AddDays(1).AddMinutes(61), 250);
             field.Fight(battle, most: 4);
             foreach (var report in battle.Reports)
-                foreach (var step in StepsBack(report, id => battle.Terrain.Edge(battle.ObjectiveM, battle.Armies.Single(a => a.Number == id / 1000).FromDeg)))
+                foreach (var step in StepsBack(report, id => battle.HomeOf(battle.Armies.Single(a => a.Number == id / 1000), field.Rules)))
                 {
                     Assert.That(step.HomewardsM, Is.GreaterThan(-1), $"seed {seed}, clash {report.ClashIndex + 1}: {step}");
                     back.Add(step.Group / 1000);

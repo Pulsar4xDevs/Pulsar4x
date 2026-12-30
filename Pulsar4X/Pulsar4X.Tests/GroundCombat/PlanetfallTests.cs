@@ -194,6 +194,8 @@ public class PlanetfallTests
     [Test]
     public void DropPods_OnAHostileColony_StormIt()
     {
+        // With its guard at home there would be a battle before the camp first.
+        Assert.That(GroundArmies.Disband(Army(GroundCombatTestStart.EnemyGuard)!), Is.True);
         // The camp's reserve is still at home or on the road from it. Those who drop there meet it, or go straight in.
         Assert.That(DropPodAssaultOrder.Give(_game, _faction.Id, _ship, At(_camp)), Is.Null);
         Run(_game, Rules.PodMinutes);

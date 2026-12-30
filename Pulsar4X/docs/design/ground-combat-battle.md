@@ -470,6 +470,9 @@ battery of howitzers, the 2nd a self-propelled one, and each two forward observe
 for the two laser sections that the 1st Army has beside a guided missile team. Two squads of armoured troop carriers bring up those two sections and two of rifles.
 A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
 
+The armies of both sides have full tanks when they reach the battle, although the road there is twice as long as those last. The Dune Front keeps a Dune Guard at its
+colony, 4 rifle sections and 5 tank squads: with less it counts itself [outmatched](#computer-factions-on-land), and calls its armies back from the battle.
+
 On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first
 seconds after the clock starts. The fight takes 5 to 6 minutes of the game; *Watch it live* is in the Ground Forces panel.
 

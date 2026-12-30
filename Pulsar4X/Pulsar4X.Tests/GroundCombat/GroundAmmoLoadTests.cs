@@ -108,6 +108,7 @@ public class GroundAmmoLoadTests
     [Test]
     public void EveryStockDesign_KeepsItsAmmunitionAndWeight()
     {
+        var ownLoad = new List<string>();
         foreach (var (id, design) in Data.GroundDesigns.Where(d => d.Value.OwnerFactionId == null).ToList())
         {
             double kg = design.Components.Sum(c => Data.GroundComponents[c].MassKg);
@@ -122,9 +123,10 @@ public class GroundAmmoLoadTests
             Assert.That(copy.Components, Is.EquivalentTo(design.Components), id);
             Assert.That(copy.Components.Sum(c => Data.GroundComponents[c].MassKg), Is.EqualTo(kg).Within(1e-6), id);
             Assert.That(_game.GroundCombat.Runner.FullAmmo(new Dictionary<string, int> { [copy.UniqueID] = 1 }), Is.EquivalentTo(_game.GroundCombat.Runner.FullAmmo(new Dictionary<string, int> { [id] = 1 })), id);
-            if (id is not ("field-howitzer-smoke" or "lift-gunship"))
-                Assert.That(GroundDesigner.Draft(new GroundDesignSpec("", design.Species, WithoutAmmo(id).ToList(), 0), Data, "x", _red).Components, Is.EquivalentTo(design.Components), id);
+            if (!GroundDesigner.Draft(new GroundDesignSpec("", design.Species, WithoutAmmo(id).ToList(), 0), Data, "x", _red).Components.OrderBy(c => c).SequenceEqual(design.Components.OrderBy(c => c)))
+                ownLoad.Add(id);
         }
+        Assert.That(ownLoad, Is.EquivalentTo(new[] { "field-howitzer-smoke", "lift-gunship", "patrol-boat", "gunboat", "light-exoskeleton" }), "those with a load of their own");
         Assert.That(BattleAmmo(_game, "tank-squad").Where(a => a.Key.StartsWith("round-75mm") || a.Key == "round-machine-gun").Select(a => (a.Key, a.Value / Data.GroundGroups["tank-squad"].Members["tank"])),
             Is.EquivalentTo(new[] { ("round-75mm-sabot", 30), ("round-75mm-he", 15), ("round-75mm-frag", 15), ("round-machine-gun", 1200) }));
     }
