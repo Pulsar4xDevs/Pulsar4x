@@ -693,7 +693,7 @@ namespace Pulsar4X.Client
                 case "OfficerPromoted" or "CrewGraduated":
                     return ("Open people", () => PeoplePanel.GetInstance().OpenRoster());
                 case "ColonyAdministratorAssigned" or "ColonyAdministratorUnassigned" or "AdministratorAssignedToColony" or "AdministratorUnassignedFromColony":
-                    return ("Open posts", () => PeoplePanel.GetInstance().Open(workforce: false));
+                    return ("Open leadership", () => PeoplePanel.GetInstance().Open(workforce: false));
                 case "ShipUnderCrewed" or "LifeSupportFailing" or "CrewTransferred" when ship:
                     return ("Open the ship", () => FleetWindow.GetInstance().OrderShip(entityId!.Value));
             }

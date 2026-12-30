@@ -241,7 +241,9 @@ namespace Pulsar4X.Energy
                             Lerp(last.Delivered_kW, sample.Delivered_kW, t),
                             Lerp(last.Stored_kJ, sample.Stored_kJ, t),
                             Lerp(last.Charge_kW, sample.Charge_kW, t),
-                            Lerp(last.Discharge_kW, sample.Discharge_kW, t)));
+                            Lerp(last.Discharge_kW, sample.Discharge_kW, t),
+                            last.Made_kW == null || sample.Made_kW == null ? null : ColonyPowerSample.Mix(last.Made_kW, sample.Made_kW, t),
+                            last.Used_kW == null || sample.Used_kW == null ? null : ColonyPowerSample.Mix(last.Used_kW, sample.Used_kW, t)));
                     }
                 }
             }
@@ -300,12 +302,30 @@ namespace Pulsar4X.Energy
     /// delivered after grid loss, and energy held in grid batteries at the end of the day, with
     /// the day's average battery charge (taken from the grid, before loss) and discharge (given
     /// to the grid). Power in kW, storage in kJ. Samples from before battery charging read 0 for both.
+    /// <para>Made_kW is what each plant gave (by design id, before grid loss; a solar farm what the sun allowed, as its row
+    /// shows it), Used_kW what each tier got (by the tier's number). Null in samples from before they were kept.</para>
+    /// <para>A rolled-up sample (<see cref="ColonyPowerDB.PowerHistory"/>) holds the day-weighted mean of each power and the
+    /// stored energy at the end of its last day.</para>
     /// </summary>
-    /// A rolled-up sample (<see cref="ColonyPowerDB.PowerHistory"/>) holds the day-weighted mean of each power and the
-    /// stored energy at the end of its last day.
     public sealed record ColonyPowerSample(DateTime Date, double Demand_kW, double Generation_kW, double Delivered_kW, double Stored_kJ,
-        double Charge_kW = 0, double Discharge_kW = 0) : IRollupSample<ColonyPowerSample>
+        double Charge_kW = 0, double Discharge_kW = 0,
+        [property: JsonProperty(NullValueHandling = NullValueHandling.Ignore)] IReadOnlyDictionary<string, double>? Made_kW = null,
+        [property: JsonProperty(NullValueHandling = NullValueHandling.Ignore)] IReadOnlyDictionary<int, double>? Used_kW = null) : IRollupSample<ColonyPowerSample>
     {
+        /// <summary>Each key's value <paramref name="t"/> of the way from a to b; a key only one of them has is 0 in the other. The other when one is null.</summary>
+        internal static IReadOnlyDictionary<TKey, double>? Mix<TKey>(IReadOnlyDictionary<TKey, double>? a, IReadOnlyDictionary<TKey, double>? b, double t)
+            where TKey : notnull
+        {
+            if (a == null || b == null)
+                return a ?? b;
+            var mixed = new Dictionary<TKey, double>();
+            foreach (var (key, value) in a)
+                mixed[key] = Math.Round(value * (1 - t), 3);
+            foreach (var (key, value) in b)
+                mixed[key] = Math.Round((a.TryGetValue(key, out double was) ? was * (1 - t) : 0) + value * t, 3);
+            return mixed;
+        }
+
         public static ColonyPowerSample Rollup(ColonyPowerSample older, int olderDays, ColonyPowerSample newer, int newerDays)
         {
             double Mean(double a, double b) => (a * olderDays + b * newerDays) / (olderDays + newerDays);
@@ -316,7 +336,9 @@ namespace Pulsar4X.Energy
                 Mean(older.Delivered_kW, newer.Delivered_kW),
                 newer.Stored_kJ,
                 Mean(older.Charge_kW, newer.Charge_kW),
-                Mean(older.Discharge_kW, newer.Discharge_kW));
+                Mean(older.Discharge_kW, newer.Discharge_kW),
+                Mix(older.Made_kW, newer.Made_kW, (double)newerDays / (olderDays + newerDays)),
+                Mix(older.Used_kW, newer.Used_kW, (double)newerDays / (olderDays + newerDays)));
         }
     }
 

@@ -399,6 +399,12 @@ public class ColonyPowerTests
         Assert.That(last.Stored_kJ, Is.LessThan(power.StoreMax_kJ), "Earth's start bank starts full, and covering the demand draws it down");
         Assert.That(power.History.Any(h => h.Discharge_kW > 0), Is.True, "the bank gave power on the way down");
         Assert.That(last.Charge_kW, Is.EqualTo(0), "a full bank takes no charge");
+        // What each plant gave and each tier got add up to the day's totals.
+        foreach (var day in power.History)
+        {
+            Assert.That(day.Made_kW!.Values.Sum() * power.GridEfficiency, Is.EqualTo(day.Delivered_kW).Within(0.01), "no solar farm here, so nothing is unused");
+            Assert.That(day.Used_kW!.Values.Sum(), Is.EqualTo(day.Delivered_kW + day.Discharge_kW).Within(0.01));
+        }
 
         // The clock now stands on day 3: a pass adds that day, and a second pass the same day
         // replaces it rather than adding another.

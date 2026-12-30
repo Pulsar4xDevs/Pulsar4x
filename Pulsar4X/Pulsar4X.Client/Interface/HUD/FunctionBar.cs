@@ -23,7 +23,7 @@ namespace Pulsar4X.Client
             (Group.Colonies, Function.Mining, Kit.Glyph.Pick, "Mining & Survey", "Every body you mine or know deposits on, and how far each is surveyed", null),
             (Group.Colonies, Function.Stock, Kit.Glyph.Box, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
             (Group.Colonies, Function.Power, Kit.Glyph.Bolt, "Power", "Generation against demand for every colony and ship, short ones first", null),
-            (Group.Colonies, Function.People, Kit.Glyph.Person, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
+            (Group.Colonies, Function.People, Kit.Glyph.Person, "People", "Leadership, the roster, workforce and welfare, crew and training", null),
 
             (Group.Money, Function.Market, Kit.Glyph.Chart, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
             (Group.Money, Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),

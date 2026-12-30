@@ -9,146 +9,174 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The ship window's Power tab, laid out like the colony Power tab: a summary beside a short battery
-    /// history, then a stacked generation bar with one compact row per source, then the Storage
-    /// section's two-way charge bar, then a stacked demand bar with one compact row per load group
-    /// (PowerBars). The supply ring lives on the ship Summary
-    /// tab and the entity card. Reads only Api views (ShipPowerView, EnergyView); both are owner-only.
+    /// A ship's power in cards (docs/design/ui-power-window.md): what makes it and what uses it, the twin of
+    /// <see cref="ColonyPowerDisplay"/>. Shown by the Power window and by the fleet window's Power tab. Reads only
+    /// <see cref="ShipPowerView"/>, which only the owner gets.
     /// </summary>
     public static class ShipPowerDisplay
     {
-        static readonly Vector4 StoredColour = new(0.35f, 0.75f, 1f, 1f);
-        static readonly Vector4 FlowColour = new(1f, 0.6f, 0.2f, 1f);
-        static readonly Vector4 WarnColour = new(1f, 0.6f, 0.2f, 1f);
-
-        const string HowItWorks = "Solar and RTGs carry the load first, then the reactor, then fuel cells. Power goes down the priority order, top first. Life support and engines (warp, electric drives) always come first and the batteries always back them. Sensors and other loads take what is left at their place: below Battery charge (the default) they wait until the batteries are full; between Battery discharge and Battery charge the batteries back them too. Miners draw per dig from what is spare, then the batteries. Drag the rows to change the order.";
-
-        /// <summary>
-        /// The ship power tab. With <paramref name="submit"/>, the priority rows can be dragged to reorder them
-        /// (sends <see cref="SetShipPowerPriorityCommand"/> for <paramref name="shipId"/>).
-        /// </summary>
-        public static void Display(ShipPowerView power, EnergyView? energy, Vector4 accentColour, int shipId = 0, Action<GameCommand>? submit = null)
+        /// <summary>The whole page for a window that has no heading of its own for it: how the ship stands, then the cards.</summary>
+        public static void Page(ShipPowerView power, int shipId, Action<GameCommand>? submit)
         {
-            if (ImGui.BeginTable("ShipPowerTop", 2, ImGuiTableFlags.SizingStretchProp))
-            {
-                ImGui.TableSetupColumn("Summary", ImGuiTableColumnFlags.WidthFixed, 250f);
-                ImGui.TableSetupColumn("History", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                Summary(power);
-                ImGui.TableNextColumn();
-                History(energy, new Vector2(Math.Max(160f, ImGui.GetContentRegionAvail().X), 150f));
-                ImGui.EndTable();
-            }
-
-            ImGui.SeparatorText("Sources");
-            Sources(power);
-
-            PowerBars.Storage("##shipStorage", power.Battery_kW, power.StoredFraction, power.StoreMax_kJ,
-                power.MaxCharge_kW, power.MaxDischarge_kW, power.TimeToFullOrEmpty_s);
-
-            if (power.HasPlant)
-            {
-                ImGui.SeparatorText("Priority order (served top first)");
-                Priorities(power, shipId, submit);
-            }
-
-            ImGui.SeparatorText("Loads");
-            Loads(power);
+            Kit.PushBody();
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(10, 10));
+            if (Kit.BeginCard("power-overview"))
+                PowerCards.Overview(PowerPicture.Of(power), MeterTip(power));
+            Kit.EndCard();
+            Display(power, shipId, submit);
+            ImGui.PopStyleVar();
+            Kit.PopFont();
         }
 
-        /// <summary>
-        /// One compact row per entry of the ship's priority order, the battery entries included. The must-run row is
-        /// pinned first; the load groups each consumer row covers are in its detail. The per-group bars stay in Loads
-        /// below, since one entry covers more than one group.
-        /// </summary>
-        static void Priorities(ShipPowerView power, int shipId, Action<GameCommand>? submit)
+        /// <summary>The cards. With <paramref name="submit"/> the order things get power in can be changed.</summary>
+        public static void Display(ShipPowerView power, int shipId, Action<GameCommand>? submit)
         {
-            var order = ShipPowerPriority.Order(power);
-            var rows = new List<PowerRow>();
-            foreach (var entry in order)
-            {
-                int position = rows.Count + 1;
-                string name = ShipPowerPriority.Name(entry);
-                if (ShipPowerPriority.IsBattery(entry))
-                {
-                    rows.Add(BatteryRow(power, entry, position));
-                    continue;
-                }
-                var groups = ShipPowerPriority.Groups(power, entry);
-                double demand = groups.Sum(g => g.Demand_kW);
-                double served = groups.Sum(g => g.Served_kW);
-                double share = demand > 0 ? Math.Clamp(served / demand, 0, 1) : 1;
-                bool mustRun = entry == ShipPowerPriorityEntry.MustRun;
-                bool waiting = !mustRun && power.LoadsWaitOnCharge;
-                Vector4 state = waiting ? PowerRing.PartialColour : PowerRing.ColourFor(share);
-                string words = demand <= 0 ? "nothing draws" : waiting ? "waiting for the batteries" : PowerRing.WordsFor(share);
-                string meaning = mustRun
-                    ? "Must-run: always first, and the batteries always cover its shortfall, wherever Battery discharge is."
-                    : ShipPowerPriority.LoadsBackedByBatteries(order)
-                        ? "Takes what is left at this place; the batteries cover the rest (Battery discharge is above, Battery charge below)."
-                        : order.ToList().IndexOf(ShipPowerPriorityEntry.BatteryCharge) < order.ToList().IndexOf(ShipPowerPriorityEntry.Loads)
-                            ? "Below Battery charge: runs on the output left once the batteries are full; never drains them."
-                            : "Takes what is left at this place, before charging; no battery backup (Battery discharge is not above it).";
-                rows.Add(new PowerRow
-                {
-                    Id = entry.ToString(),
-                    Chip = PowerBars.GroupColour(mustRun ? 0 : 2),
-                    Name = mustRun ? name + " (pinned)" : name,
-                    Value = demand > 0 ? Stringify.Power(demand) : "",
-                    Fill = demand > 0 ? (float)share : null,
-                    FillColour = state,
-                    Waiting = waiting,
-                    Trailing = words,
-                    TrailingColour = state,
-                    Tooltip = $"{name} (#{position} in priority)\n{meaning}",
-                    Detail = groups.Select(g => (g.Kind, Stringify.Power(g.Demand_kW))).ToList(),
-                });
-            }
-
-            Action<int, int>? reorder = null;
-            if (submit != null)
-                reorder = (from, to) =>
-                {
-                    if (ShipPowerPriority.MoveCommand(shipId, order, from, to) is { } command)
-                        submit(command);
-                };
-            PowerBars.Rows("##shipPriority", rows, reorder: reorder);
-
-            if (submit != null)
-            {
-                ImGui.TextDisabled("Drag a row onto another to move it; life support and engines stay first.");
-                if (!ShipPowerPriority.IsDefault(order))
-                {
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton("Reset order"))
-                        submit(new SetShipPowerPriorityCommand(shipId, ShipPowerPriority.Default));
-                    if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("Order served: life support and engines, charging, then sensors and the rest.");
-                }
-            }
+            if (Kit.BeginCard("power-sources"))
+                Sources(power);
+            Kit.EndCard();
+            if (Kit.BeginCard("power-uses"))
+                Uses(power, shipId, submit);
+            Kit.EndCard();
         }
 
-        /// <summary>A battery entry's row: what the batteries give or take now, and what its place means.</summary>
-        static PowerRow BatteryRow(ShipPowerView power, ShipPowerPriorityEntry entry, int position)
+        public static string MeterTip(ShipPowerView power)
+            => $"The ship can make {PowerWords.Kw(power.Generation_kW)} now and needs {PowerWords.Kw(ShipPowerTotals.Demand_kW(power))}."
+               + (power.StoreMax_kJ > 0 ? "\nIts batteries cover short bursts, such as a warp." : "");
+
+        // ---- Production ----------------------------------------------------------------------------------------------
+
+        static void Sources(ShipPowerView power)
         {
-            bool discharge = entry == ShipPowerPriorityEntry.BatteryDischarge;
-            string name = ShipPowerPriority.Name(entry);
-            double now_kW = discharge ? Math.Max(0, -power.Battery_kW) : Math.Max(0, power.Charging_kW);
-            string meaning = discharge
-                ? "The batteries cover the shortfall of the sensors and other loads when they are below this row and above Battery charge. Life support and engines are always covered."
-                : "The batteries charge from the output left at this row. Nothing below this row draws on the batteries, so they never charge and discharge at once.";
-            bool storage = power.StoreMax_kJ > 0;
-            return new PowerRow
+            Kit.Title("Production", Kit.BodyPx + 1);
+            var past = PowerWords.Even(power.History);
+            if (power.Sources.Count == 0)
+                Kit.Small("There is no power plant aboard.", Kit.Muted);
+            var lines = power.Sources.Select(s => SourceLine(s) with { Past = past.Select(p => Made(p, s.Kind)).ToList() }).ToList();
+            if (power.StoreMax_kJ > 0)
+                lines.Add(PowerCards.Batteries(PowerWords.Batteries(power.Battery_kW, power.StoredFraction, power.StoreMax_kJ, power.MaxDischarge_kW,
+                    ShipPowerTotals.Demand_kW(power), PowerPicture.Of(power).BatteryTime_s, ship: true, solar: false), power.StoredFraction, power.StoreMax_kJ)
+                    with { Past = past.Select(p => p.Batteries).ToList() });
+            PowerCards.GraphAndLines("power-sources", past.Select(p => p.To).ToList(), lines);
+        }
+
+        static double Made(ShipPowerSampleView p, string kind) => kind switch
+        {
+            "Solar" => p.Solar,
+            "RTG" => p.Isotopes,
+            "Reactor" => p.Reactor,
+            _ => p.Cells,
+        };
+
+        /// <summary>What a group of loads got, or null for one the ship keeps no record of (a miner draws a dig at a time).</summary>
+        static Func<ShipPowerSampleView, double>? Used(string kind) => kind switch
+        {
+            "Engines and warp" => p => p.Engines,
+            "Sensors" => p => p.Sensors,
+            "Other loads" => p => p.OtherLoads,
+            _ => null,
+        };
+
+        static PowerLine SourceLine(ShipPowerSourceRow s)
+        {
+            string fuel = (s.FuelName ?? "fuel").ToLowerInvariant();
+            string sentence = s.Note ?? (s.DecayRemaining is { } left ? $"Never needs fuel, but fades: {left * 100:0}% of new"
+                : s.RunwayAtFull_s is { } runway ? $"Enough {fuel} for {PowerWords.Span(runway)} at full power"
+                : s.FuelRemaining_kg is { } kg ? $"{Stringify.Mass(kg, "0.#")} of {fuel} left"
+                : s.Kind == "Solar" ? "Runs on sunlight" : "");
+            string note = s.HalfLife_years is { } half ? $"Its power halves every {half:0.#} years."
+                : s.FuelRemaining_kg is { } stock ? $"{Stringify.Mass(stock, "0.#")} of {fuel} is aboard." : "";
+            string name = s.Kind == "RTG" ? "Radioisotope generator" : s.Kind;
+            return new PowerLine(s.Kind, PowerBars.SourceColour(s.Kind), s.Count > 1 ? $"{s.Count:N0} x {name}" : name, sentence,
+                $"{PowerWords.Kw(s.Making_kW)} of {PowerWords.Kw(s.Output_kW)}", s.Output_kW > 0 ? (float)(s.Making_kW / s.Output_kW) : 0)
             {
-                Id = entry.ToString(),
-                Chip = discharge ? PowerBars.DischargeColour : PowerBars.ChargeColour,
-                Name = name,
-                Value = storage && now_kW > 0 ? Stringify.Power(now_kW) : "",
-                Trailing = !storage ? "no batteries" : discharge ? "covers rows below" : "charges here",
-                Tooltip = $"{name} (#{position} in priority)\n{meaning}" + (storage ? "" : "\nThis ship has no batteries."),
+                Alert = s.Note != null ? Kit.Warning : null,
+                Note = s.Name + (note.Length > 0 ? ". " + note : ""),
             };
         }
+
+        // ---- Consumption ---------------------------------------------------------------------------------------------
+
+        static void Uses(ShipPowerView power, int shipId, Action<GameCommand>? submit)
+        {
+            var order = ShipPowerPriority.Order(power);
+            bool ordering = PowerCards.UsesHeading(shipId, submit != null && power.HasPlant, ShipPowerPriority.IsDefault(order), out bool reset);
+            if (reset)
+                submit!(new SetShipPowerPriorityCommand(shipId, ShipPowerPriority.Default));
+            var past = PowerWords.Even(power.History);
+            var times = past.Select(p => p.To).ToList();
+            var lines = UseLines(power, past);
+            if (ordering)
+            {
+                PowerCards.Graph("power-uses", times, lines);
+                var rows = order.Select((entry, i) => OrderRow(power, order, entry, i + 1)).ToList();
+                PowerCards.OrderRows("power-uses", "##shipPowerOrder", rows, (from, to) =>
+                {
+                    if (ShipPowerPriority.MoveCommand(shipId, order, from, to) is { } command)
+                        submit!(command);
+                });
+                return;
+            }
+            if (lines.Count == 0)
+                Kit.Small("Nothing aboard uses power.", Kit.Muted);
+            PowerCards.GraphAndLines("power-uses", times, lines);
+        }
+
+        static List<PowerLine> UseLines(ShipPowerView power, IReadOnlyList<ShipPowerSampleView> past)
+        {
+            var lines = new List<PowerLine>();
+            double all = LifeSupportRows.LoadScale_kW(power);
+            float Of(double kW) => all > 0 ? (float)(kW / all) : 0;
+            // Life support is one line, first, standing in for the engine's own group of it.
+            if (LifeSupportRows.ShipRow(power, PowerBars.GroupColour(0), all) is { } life)
+            {
+                double needs = LifeSupportRows.Demand_kW(power), gets = Math.Clamp(power.LifeSupportServedFraction, 0, 1);
+                lines.Add(new PowerLine(life.Id, life.Chip, life.Name,
+                    gets < 0.995 ? PowerWords.Getting(gets) : power.LifeSupportCrew > 0 ? $"Air, heat and water for {power.LifeSupportCrew:N0} crew" : "Air, heat and water",
+                    PowerWords.Kw(needs), Of(needs))
+                {
+                    Alert = gets < 0.995 ? Kit.Danger : null,
+                    Past = past.Select(p => p.LifeSupport).ToList(),
+                });
+            }
+            foreach (var g in LifeSupportRows.OtherGroups(power))
+            {
+                bool miners = g.Kind == "Miners", waiting = g.State == "Charging", idle = g.State == "Idle";
+                double gets = g.Satisfaction ?? (g.State == "No power" ? 0 : 1);
+                bool goesShort = !waiting && !idle && (gets < 0.995 || g.State == "Partial");
+                lines.Add(new PowerLine(g.Kind, PowerBars.GroupColour(lines.Count), g.Kind,
+                    waiting ? "Waiting for the batteries to fill" : goesShort ? g.Satisfaction == null ? "Running short" : PowerWords.Getting(gets)
+                        : string.Join(", ", g.Loads.Select(l => l.Count > 1 ? $"{l.Count:N0} x {l.Name}" : l.Name)),
+                    miners ? "only when digging" : idle ? "off" : PowerWords.Kw(g.Demand_kW), miners || idle ? 0 : Of(g.Demand_kW))
+                {
+                    Alert = waiting ? Kit.Warning : goesShort ? gets < 0.5 ? Kit.Danger : Kit.Warning : null,
+                    Parts = g.Loads.Select(l => (l.Count > 1 ? $"{l.Count:N0} x {l.Name}" : l.Name,
+                        l.Draw_kW > 0 ? idle ? $"{PowerWords.Kw(l.Draw_kW)} when on" : PowerWords.Kw(l.Draw_kW) : l.Note ?? "",
+                        !idle && g.Demand_kW > 0 ? (float)(l.Draw_kW / g.Demand_kW) : 0)).ToList(),
+                    Note = g.Note ?? "",
+                    Past = Used(g.Kind) is { } used ? past.Select(used).ToList() : new List<double>(),
+                });
+            }
+            return lines;
+        }
+
+        static PowerRow OrderRow(ShipPowerView power, IReadOnlyList<ShipPowerPriorityEntry> order, ShipPowerPriorityEntry entry, int position)
+        {
+            string batteries = power.StoreMax_kJ > 0 ? "" : "no batteries";
+            return entry switch
+            {
+                ShipPowerPriorityEntry.MustRun => PowerCards.OrderRow("must-run", position, PowerBars.GroupColour(0), "Life support and engines", "always first",
+                    "They always get their power first, and the batteries always help them. This line cannot be moved."),
+                ShipPowerPriorityEntry.Loads => PowerCards.OrderRow("loads", position, PowerBars.GroupColour(2), "Sensors and everything else",
+                    ShipPowerPriority.LoadsBackedByBatteries(order) ? "batteries help" : "",
+                    "Below the line where the batteries fill up, these wait until the batteries are full. Between the two battery lines, the batteries keep them running."),
+                ShipPowerPriorityEntry.BatteryDischarge => PowerCards.OrderRow("discharge", position, Kit.Teal, "Batteries help from here down", batteries,
+                    "When the plant cannot keep up, the batteries also help what is between this line and the one where they fill up."),
+                _ => PowerCards.OrderRow("charge", position, Kit.Teal, "Batteries fill up here", batteries,
+                    "The batteries take what is spare at this point. What is below waits until they are full, and never drains them."),
+            };
+        }
+
+        // ---- The state in words, for other windows --------------------------------------------------------------------
 
         /// <summary>State words and colour for the whole ship: charging with loads waiting is amber, not "no power".</summary>
         public static (string Words, Vector4 Colour) State(ShipPowerView power)
@@ -177,285 +205,7 @@ namespace Pulsar4X.Client
             return (Capitalise(words), colour, Capitalise(words));
         }
 
-        static void Summary(ShipPowerView power)
-        {
-            var (words, colour) = State(power);
-            ImGui.PushStyleColor(ImGuiCol.Text, colour);
-            ImGui.TextUnformatted(Capitalise(words));
-            ImGui.PopStyleColor();
-            ImGui.SameLine();
-            ImGui.TextDisabled("[?]");
-            if (ImGui.IsItemHovered())
-                PlainText.Tooltip(HowItWorks);
-            if (power.LoadsWaitOnCharge)
-                PlainText.Disabled("Loads wait until full" + (power.Battery_kW > 0 && power.TimeToFullOrEmpty_s is { } full ? ", " + Duration(full) : ""));
-            if (!power.HasPlant)
-                ImGui.TextDisabled("No power plant");
-
-            ImGui.Columns(2, "ShipPowerSummaryCols", false);
-            ImGui.SetColumnWidth(0, 96f);
-            DisplayHelpers.PrintRow("Generation", Stringify.Power(power.Generation_kW), tooltipTwo: "What the sources can give now (an RTG after decay, a reactor or fuel cell only with fuel)");
-            // Life support is in every total here, as in the Loads rows (the Api's demand and delivered leave it out).
-            double lifeSupport = LifeSupportRows.Demand_kW(power);
-            DisplayHelpers.PrintRow("Demand", Stringify.Power(ShipPowerTotals.Demand_kW(power)),
-                tooltipTwo: $"Life support {Stringify.Power(lifeSupport)}, warp {Stringify.Power(power.Demand_kW)}, other loads {Stringify.Power(power.AuxDemand_kW)}");
-            DisplayHelpers.PrintRow("Potential", Stringify.Power(ShipPowerTotals.PotentialLoad_kW(power)),
-                tooltipTwo: "Demand if every load ran at once: warp bubble sustain, other loads and life support at their nameplate (idle drives included).");
-            DisplayHelpers.PrintRow("Available", Stringify.Power(ShipPowerTotals.Served_kW(power)),
-                tooltipTwo: $"What reaches the loads: life support {Stringify.Power(ShipPowerTotals.LifeSupportServed_kW(power))}, warp and other loads {Stringify.Power(ShipPowerTotals.OtherServed_kW(power))}. Charging is not counted.");
-            if (Math.Abs(power.Battery_kW) > 1e-6)
-                DisplayHelpers.PrintRow(power.Battery_kW > 0 ? "To batteries" : "Discharging", Stringify.Power(Math.Abs(power.Battery_kW)),
-                    tooltipTwo: power.Battery_kW > 0 ? "Output over warp demand while the batteries have room" : "The batteries cover what generation does not");
-            // PrintRow draws with ImGui.Text, which reads printf formats: escape the percent signs.
-            DisplayHelpers.PrintRow("Share", $"{ShipPowerTotals.Share(power) * 100:0}%", tooltipTwo: "Available over demand, life support included");
-            if (power.StoreMax_kJ > 0)
-            {
-                double fraction = Math.Clamp(power.StoredFraction, 0, 1);
-                DisplayHelpers.PrintRow("Batteries", $"{fraction * 100:0.#}% of {Stringify.Energy(power.StoreMax_kJ, "0.#")}",
-                    tooltipTwo: $"{Stringify.Energy(Math.Max(0, power.Stored_kJ))} of {Stringify.Energy(power.StoreMax_kJ)}, as of the plant's last energy step", separator: false);
-            }
-            ImGui.Columns(1);
-            if (ShipPowerTotals.MustRun_kW(power) > power.Generation_kW && power.Stored_kJ > 0)
-                ImGui.TextWrapped("Generation is below the must-run demand (warp and life support). The batteries cover the gap while they last.");
-        }
-
-        /// <summary>A stacked bar of what each source can give now, grey for decayed or idle capacity, then one row per source.</summary>
-        static void Sources(ShipPowerView power)
-        {
-            if (power.Sources.Count == 0)
-            {
-                ImGui.TextDisabled("No power sources on this ship.");
-                return;
-            }
-            double nameplate = power.Sources.Sum(s => s.Nameplate_kW);
-            double output = power.Sources.Sum(s => s.Output_kW);
-            var segments = new List<PowerSegment>();
-            foreach (var s in power.Sources)
-                segments.Add(new PowerSegment(s.Kind, s.Output_kW, 1, PowerBars.SourceColour(s.Kind),
-                    $"{s.Kind}: {Stringify.Power(s.Output_kW, "0.#")} of {Stringify.Power(power.Generation_kW, "0.#")} available"));
-            if (PowerBars.DischargeSegment(power.Battery_kW) is { } discharge)
-                segments.Add(discharge);
-            if (nameplate > output)
-                segments.Add(new PowerSegment("Unavailable", nameplate - output, 0, PowerBars.UnservedColour,
-                    $"{Stringify.Power(nameplate - output, "0.#")} installed but not available (decay, or no fuel)"));
-            double scale = Math.Max(nameplate + Math.Max(0, -power.Battery_kW), power.TotalDemand_kW + Math.Max(0, power.Battery_kW));
-            PowerBars.StackedBar("##shipGenBar", segments, scale, marker_kW: power.TotalDemand_kW > 0 ? power.TotalDemand_kW : null,
-                markerTooltip: $"Demand {Stringify.Power(power.TotalDemand_kW)}");
-
-            var rows = new List<PowerRow>();
-            foreach (var s in power.Sources)
-            {
-                string tip = s.Name + (s.Kind == "Reactor" ? " (fission reactor or steam turbine)" : "")
-                    + $"\nNow {Stringify.Power(s.Output_kW, "0.#")} of {Stringify.Power(s.Nameplate_kW, "0.#")} installed";
-                if (FuelDetail(s) is { } detail)
-                    tip += "\n" + detail;
-                if (s.Note != null)
-                    tip += "\n" + s.Note;
-                rows.Add(new PowerRow
-                {
-                    Id = s.Kind,
-                    Chip = PowerBars.SourceColour(s.Kind),
-                    Name = s.Count > 1 ? $"{s.Kind} x{s.Count}" : s.Kind,
-                    Value = Stringify.Power(s.Output_kW, "0.#"),
-                    Percent = PowerBars.Percent(s.Output_kW, power.Generation_kW),
-                    Fill = s.Nameplate_kW > 0 ? (float)Math.Clamp(s.Output_kW / s.Nameplate_kW, 0, 1) : 0f,
-                    FillColour = PowerBars.SourceColour(s.Kind),
-                    Trailing = s.Note ?? FuelText(s),
-                    TrailingColour = s.Note != null ? WarnColour : null,
-                    Tooltip = tip,
-                });
-            }
-            PowerBars.Rows("##shipSources", rows);
-        }
-
-        /// <summary>The short cell text, e.g. "600 kg, 15,210 y" or "50% left, t1/2 88 y".</summary>
-        static string FuelText(ShipPowerSourceRow s)
-        {
-            if (s.DecayRemaining is { } left)
-                return $"{left * 100:0}% of new" + (s.HalfLife_years is { } hl ? $", t1/2 {hl:0} y" : "");
-            if (s.FuelRemaining_kg is { } kg)
-                return s.RunwayAtFull_s is { } runway ? $"{Stringify.Mass(kg, "0.#")}, {ShortDuration(runway)}" : Stringify.Mass(kg, "0.#");
-            return s.Kind == "Solar" ? "Sunlight" : "";
-        }
-
-        /// <summary>The long form for the hover.</summary>
-        static string? FuelDetail(ShipPowerSourceRow s)
-        {
-            if (s.DecayRemaining is { } left)
-                return $"Output is {left * 100:0.#}% of new" + (s.HalfLife_years is { } hl ? $"; it halves every {hl:0.#} years" : "");
-            if (s.FuelRemaining_kg is not { } kg)
-                return null;
-            string text = $"{s.FuelName ?? "Fuel"}: {Stringify.Mass(kg)} left";
-            if (s.RunwayAtFull_s is { } runway)
-                text += $", lasts {Duration(runway)} at full output";
-            if (s.FuelBurnAtFull_kgPerS is { } burn)
-                text += $"\nBurns {Stringify.Mass(burn * 86400.0)}/day at full output";
-            return text;
-        }
-
-        /// <summary>A stacked demand bar split by load group (hatched where unmet), then one compact row per group.</summary>
-        static void Loads(ShipPowerView power)
-        {
-            // Life support (crew plan phase 4) is a must-run load: one row, listed first as it is served first,
-            // standing in for the engine's life-support group (left out of the loop below). TotalDemand_kW leaves
-            // life support out, so every share here is of demand plus life support.
-            double scale = LifeSupportRows.LoadScale_kW(power);
-            var lifeRow = LifeSupportRows.ShipRow(power, PowerBars.GroupColour(0), scale);
-            var others = LifeSupportRows.OtherGroups(power).ToList();
-            if (others.Count == 0 && lifeRow == null)
-            {
-                ImGui.TextDisabled("Nothing on this ship draws power.");
-                return;
-            }
-
-            var segments = new List<PowerSegment>();
-            var rows = new List<PowerRow>();
-            int index = 0;
-            if (lifeRow != null)
-            {
-                index++;
-                double lifeDemand = LifeSupportRows.Demand_kW(power);
-                double lifeShare = Math.Clamp(power.LifeSupportServedFraction, 0, 1);
-                segments.Add(new PowerSegment(LifeSupportRows.Kind, lifeDemand, lifeShare, lifeRow.Chip,
-                    $"{LifeSupportRows.Kind} (must-run): {Stringify.Power(lifeDemand)}, {PowerRing.WordsFor(lifeShare)}"));
-                rows.Add(lifeRow);
-            }
-            foreach (var g in others)
-            {
-                Vector4 chip = PowerBars.GroupColour(index++);
-                Vector4 stateColour = g.State switch
-                {
-                    "Powered" => PowerRing.FullColour,
-                    "Partial" => PowerRing.PartialColour,
-                    "No power" => PowerRing.NoneColour,
-                    "Charging" => PowerRing.PartialColour,
-                    _ => Styles.DescriptiveColor,
-                };
-                double share = g.Satisfaction ?? (g.State == "Partial" ? 0.5 : g.State == "No power" ? 0 : 1);
-                bool waiting = g.State == "Charging";
-                // Waiting on a charge: the row's bar shows how full the batteries are, in amber.
-                float fill = g.State switch
-                {
-                    "Idle" => 0f,
-                    "Charging" => power.StoreMax_kJ > 0 ? (float)Math.Clamp(power.StoredFraction, 0, 1) : 0f,
-                    _ => (float)share,
-                };
-                bool perDig = g.Kind == "Miners";
-                string words = Words(g);
-                segments.Add(new PowerSegment(g.Kind, g.Demand_kW, waiting ? 0 : share, chip,
-                    $"{g.Kind}: {Stringify.Power(g.Demand_kW)}, {words}", waiting));
-
-                string tip = $"{g.Kind}: {(perDig ? "draws per dig" : Stringify.Power(g.Demand_kW) + " demand")}, {Stringify.Power(g.Served_kW)} served, {words}";
-                if (waiting && power.StoreMax_kJ > 0)
-                    tip += $"\nBatteries {Math.Clamp(power.StoredFraction, 0, 1) * 100:0}% full" + (power.Battery_kW > 0 && power.TimeToFullOrEmpty_s is { } full ? $", full in {Duration(full)}" : "");
-                if (g.Note != null)
-                    tip += "\n" + g.Note;
-                rows.Add(new PowerRow
-                {
-                    Id = g.Kind,
-                    Chip = chip,
-                    Name = g.Kind,
-                    Value = perDig ? "per dig" : Stringify.Power(g.Demand_kW),
-                    Percent = perDig ? "-" : PowerBars.Percent(g.Demand_kW, scale),
-                    Fill = fill,
-                    FillColour = stateColour,
-                    Waiting = waiting,
-                    Trailing = words,
-                    TrailingColour = stateColour,
-                    Tooltip = tip,
-                    Detail = g.Loads.Select(l => ($"{l.Count} x {l.Name}", l.Draw_kW > 0 ? Stringify.Power(l.Draw_kW) : (l.Note ?? "-"))).ToList(),
-                });
-            }
-
-            // Charging is shown as its own slice so the bar adds up to demand plus what goes into the batteries.
-            if (PowerBars.ChargeSegment(power.Battery_kW) is { } charge)
-                segments.Add(charge);
-            double loadScale = scale + Math.Max(0, power.Battery_kW);
-            if (loadScale > 0)
-                PowerBars.StackedBar("##shipDemandBar", segments, loadScale);
-            else
-                ImGui.TextDisabled("Nothing draws power right now.");
-            PowerBars.Rows("##shipLoads", rows);
-        }
-
-        /// <summary>The colony tiers' words; a miner that only reports "short" says so without a number.</summary>
-        static string Words(ShipPowerLoadGroup g) => g.State switch
-        {
-            "Idle" => "idle",
-            "Charging" => "charging batteries",
-            "Partial" when g.Satisfaction is null => "running short",
-            _ => PowerRing.WordsFor(g.Satisfaction ?? (g.State == "No power" ? 0 : 1)),
-        };
-
-        /// <summary>
-        /// The plant's own history (EnergyGenAbilityDB.Histogram via EnergyView): stored energy per
-        /// energy step, oldest first. Hover shows the step's net flow into the batteries.
-        /// </summary>
-        static void History(EnergyView? energy, Vector2 size)
-        {
-            ImGui.TextColored(StoredColour, "- Batteries");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Stored energy over the plant's last energy steps. Hover the chart for each step's net flow.");
-            var history = energy?.Histogram ?? Array.Empty<EnergyHistogramPoint>();
-            if (energy == null || energy.StoreMax <= 0 || history.Count < 2)
-            {
-                PlainText.Disabled(energy == null ? "No power plant, so no history." : "No battery history yet.");
-                return;
-            }
-
-            double max = Math.Max(energy.StoreMax, history.Max(h => h.Stored));
-            if (max <= 0) max = 1;
-            float axisLeft = ImGui.CalcTextSize(Stringify.Energy(max, "0.#")).X + 8f;
-            const float axisBottom = 18f;
-            var draw = ImGui.GetWindowDrawList();
-            var origin = ImGui.GetCursorScreenPos();
-            ImGui.InvisibleButton("ShipPowerHistoryPlot", size);
-            bool hovered = ImGui.IsItemHovered();
-            float x0 = origin.X + axisLeft, x1 = origin.X + size.X - 4f;
-            float y0 = origin.Y + 4f, y1 = origin.Y + size.Y - axisBottom;
-            int n = history.Count;
-            float X(int i) => x0 + (x1 - x0) * i / (n - 1);
-            float Y(double kJ) => y1 - (float)(Math.Clamp(kJ, 0, max) / max) * (y1 - y0);
-
-            uint axis = ImGui.GetColorU32(ImGuiCol.TextDisabled);
-            uint grid = ImGui.GetColorU32(ImGuiCol.Border);
-            draw.AddRect(new Vector2(x0, y0), new Vector2(x1, y1), grid);
-            foreach (float f in new[] { 0f, 0.5f, 1f })
-            {
-                float y = Y(max * f);
-                draw.AddLine(new Vector2(x0, y), new Vector2(x1, y), grid);
-                string label = Stringify.Energy(max * f, "0.#");
-                var ls = ImGui.CalcTextSize(label);
-                draw.AddText(new Vector2(x0 - ls.X - 4f, y - ls.Y / 2), axis, label);
-            }
-            string steps = n + " steps";
-            draw.AddText(new Vector2((x0 + x1 - ImGui.CalcTextSize(steps).X) / 2, y1 + 2f), axis, steps);
-            uint stored = ImGui.GetColorU32(StoredColour);
-            for (int i = 0; i < n - 1; i++)
-                draw.AddLine(new Vector2(X(i), Y(history[i].Stored)), new Vector2(X(i + 1), Y(history[i + 1].Stored)), stored, 1.5f);
-
-            if (hovered)
-            {
-                int i = Math.Clamp((int)Math.Round((ImGui.GetIO().MousePos.X - x0) / (x1 - x0) * (n - 1)), 0, n - 1);
-                draw.AddLine(new Vector2(X(i), y0), new Vector2(X(i), y1), ImGui.GetColorU32(FlowColour));
-                var h = history[i];
-                string flow = h.Output > 0.001 ? "+" + Stringify.Power(h.Output) : h.Output < -0.001 ? "-" + Stringify.Power(-h.Output) : "0 kW";
-                PlainText.Tooltip($"Stored: {Stringify.Energy(Math.Max(0, h.Stored))}\nNet flow: {flow}");
-            }
-        }
-
-        static string Duration(double seconds)
-        {
-            if (!double.IsFinite(seconds)) return "-";
-            double days = seconds / 86400.0;
-            if (days >= 730) return $"{days / 365.25:N1} years";
-            if (days >= 2) return $"{days:N0} days";
-            double hours = seconds / 3600.0;
-            return hours >= 1 ? $"{hours:N1} hours" : $"{seconds / 60.0:N0} min";
-        }
-
-        /// <summary>"15,210 y", "40 d", "5 h", "12 min".</summary>
-        static string ShortDuration(double seconds) => PowerBars.ShortDuration(seconds);
+        static string Duration(double seconds) => PowerWords.Span(seconds);
 
         static string Capitalise(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
     }
