@@ -160,6 +160,8 @@ namespace Pulsar4X.Client.Rendering
             {
                 Build(texture, textureWidth, cx, cy, radiusPx, viewW, viewH, axes, lightView, colour, shade, haze, groundAlpha);
                 _built = inputs;
+                _underOf = default;
+                _cloudsOf = default;
             }
             LastTriangles = _count / 3;
             LastDetailPasses = 0;
@@ -167,7 +169,12 @@ namespace Pulsar4X.Client.Rendering
                 return;
             // A detail tile opaque at every grid point hides all under it (the surface, the tile it replaces): those
             // passes are left out, the same picture for less work close up.
-            bool covered = OverlayVertices(over, _verts, ref _overVerts) >= 1;
+            if (!LastReused || over != _overOf)
+            {
+                _overLeast = OverlayVertices(over, _verts, ref _overVerts);
+                _overOf = over;
+            }
+            bool covered = _overLeast >= 1;
             if (!covered)
             {
                 if (texture != IntPtr.Zero)
@@ -177,7 +184,11 @@ namespace Pulsar4X.Client.Rendering
                     SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Auto, SDL.TextureAddressMode.Auto);
                 if (under.Texture != IntPtr.Zero && under.Alpha > 0)
                 {
-                    OverlayVertices(under, _verts, ref _overlay);
+                    if (under != _underOf)
+                    {
+                        OverlayVertices(under, _verts, ref _overlay);
+                        _underOf = under;
+                    }
                     SDL.RenderGeometry(renderer, under.Texture, _overlay, _vertexCount, _indices, _count);
                 }
             }
@@ -197,6 +208,11 @@ namespace Pulsar4X.Client.Rendering
         }
 
         SDL.Vertex[] _overlay = Array.Empty<SDL.Vertex>(), _overVerts = Array.Empty<SDL.Vertex>();
+        // What the tiles' and the clouds' vertices were last worked out for, since the grid was built.
+        DetailOverlay _overOf, _underOf;
+        float _overLeast;
+        CloudLayer _cloudsOf;
+        bool _cloudOverShown, _cloudUnderShown;
         /// <summary>How far in from a detail tile's edge (a share of its size) it fades from nothing to full.</summary>
         const double OverlayEdge = 0.08;
 
@@ -250,34 +266,39 @@ namespace Pulsar4X.Client.Rendering
         /// both where there is cloud.</summary>
         void DrawClouds(IntPtr renderer, in CloudLayer clouds, in GroundLook look, double cx, double cy, double radiusPx, in BodyAxes axes)
         {
-            if (_cloudVerts.Length < _vertexCount)
-                _cloudVerts = new SDL.Vertex[_verts.Length];
-            for (int v = 0; v < _vertexCount; v++)
+            bool over = _cloudOverShown, under = _cloudUnderShown;
+            if (clouds != _cloudsOf)
             {
-                var src = _verts[v];
-                var (x, y, z) = CloudAt(src.Position, cx, cy, radiusPx, axes);
-                var (tu, tv) = Uv(x, y, z);
-                // On the ground's side of the seam.
-                src.TexCoord = new SDL.FPoint { X = (float)(tu + Math.Round(src.TexCoord.X - tu)), Y = (float)tv };
-                _cloudVerts[v] = src;
-            }
-            bool over = OverlayVertices(clouds.Over, _cloudVerts, ref _cloudOver) >= 0 && clouds.Over is { Texture: not 0, Alpha: > 0 };
-            bool under = OverlayVertices(clouds.Under, _cloudVerts, ref _cloudUnder) >= 0 && clouds.Under is { Texture: not 0, Alpha: > 0 };
-            for (int v = 0; v < _vertexCount; v++)
-            {
-                float left = 1;
-                if (over)
+                _cloudsOf = clouds;
+                if (_cloudVerts.Length < _vertexCount)
+                    _cloudVerts = new SDL.Vertex[_verts.Length];
+                for (int v = 0; v < _vertexCount; v++)
                 {
-                    left = 1 - _cloudOver[v].Color.A;
-                    _cloudOver[v].Color.A *= clouds.Show;
+                    var src = _verts[v];
+                    var (x, y, z) = CloudAt(src.Position, cx, cy, radiusPx, axes);
+                    var (tu, tv) = Uv(x, y, z);
+                    // On the ground's side of the seam.
+                    src.TexCoord = new SDL.FPoint { X = (float)(tu + Math.Round(src.TexCoord.X - tu)), Y = (float)tv };
+                    _cloudVerts[v] = src;
                 }
-                if (under)
+                _cloudOverShown = over = OverlayVertices(clouds.Over, _cloudVerts, ref _cloudOver) >= 0 && clouds.Over is { Texture: not 0, Alpha: > 0 };
+                _cloudUnderShown = under = OverlayVertices(clouds.Under, _cloudVerts, ref _cloudUnder) >= 0 && clouds.Under is { Texture: not 0, Alpha: > 0 };
+                for (int v = 0; v < _vertexCount; v++)
                 {
-                    float a = _cloudUnder[v].Color.A;
-                    _cloudUnder[v].Color.A = a * left * clouds.Show;
-                    left *= 1 - a;
+                    float left = 1;
+                    if (over)
+                    {
+                        left = 1 - _cloudOver[v].Color.A;
+                        _cloudOver[v].Color.A *= clouds.Show;
+                    }
+                    if (under)
+                    {
+                        float a = _cloudUnder[v].Color.A;
+                        _cloudUnder[v].Color.A = a * left * clouds.Show;
+                        left *= 1 - a;
+                    }
+                    _cloudVerts[v].Color.A = clouds.Alpha * left * clouds.Show;
                 }
-                _cloudVerts[v].Color.A = clouds.Alpha * left * clouds.Show;
             }
             SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Clamp);
             SDL.RenderGeometry(renderer, clouds.Texture, _cloudVerts, _vertexCount, _indices, _count);
@@ -307,6 +328,7 @@ namespace Pulsar4X.Client.Rendering
         SDL.Vertex[] _detailVerts = Array.Empty<SDL.Vertex>();
         float[] _facing = Array.Empty<float>(), _water = Array.Empty<float>(), _cover = Array.Empty<float>();
         int[] _detailIndices = Array.Empty<int>();
+        (float X, float Y, float Z)[] _planes = Array.Empty<(float, float, float)>();
         int _detailCount, _detailIndexCount;
         // What _water and _cover were last filled from, since the grid was built.
         Func<double, double, double, float>? _waterOf, _coverOf;
@@ -329,6 +351,7 @@ namespace Pulsar4X.Client.Rendering
                 _facing = new float[_detailCount];
                 _water = new float[_detailCount];
                 _cover = new float[_detailCount];
+                _planes = new (float, float, float)[_detailCount];
             }
             if (_detailIndices.Length < _detailIndexCount)
                 _detailIndices = new int[_detailIndexCount];
@@ -380,9 +403,22 @@ namespace Pulsar4X.Client.Rendering
             GroundDetail.Octaves(radiusPx, octaves);
             var middle = points[_detailCount / 2];
             SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Wrap);
+            // A layout that shows nowhere on the grid draws nothing.
+            Span<bool> shows = stackalloc bool[3];
+            for (int k = 0; k < _detailCount; k++)
+            {
+                var (x, y, z) = points[k];
+                var planes = GroundDetail.PlaneWeights(x, y, z);
+                _planes[k] = planes;
+                shows[0] |= planes.X != 0;
+                shows[1] |= planes.Y != 0;
+                shows[2] |= planes.Z != 0;
+            }
             for (int plane = 0; plane < 3; plane++)
                 foreach (var (frequency, weight) in octaves)
                 {
+                    if (!shows[plane])
+                        continue;
                     // Counted from the tile in the middle of the window, so the coordinates stay small enough for a float.
                     var (u0, v0) = GroundDetail.TileAt(plane, middle.X, middle.Y, middle.Z, frequency);
                     u0 = Math.Floor(u0);
@@ -391,7 +427,7 @@ namespace Pulsar4X.Client.Rendering
                     for (int k = 0; k < _detailCount; k++)
                     {
                         var (x, y, z) = points[k];
-                        var planes = GroundDetail.PlaneWeights(x, y, z);
+                        var planes = _planes[k];
                         float a = (plane == 0 ? planes.X : plane == 1 ? planes.Y : planes.Z) * _facing[k] * (float)weight * alpha;
                         if (share != null)
                             a *= rest ? 1 - share[k] : share[k];

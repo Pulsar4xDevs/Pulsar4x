@@ -194,18 +194,18 @@ namespace Pulsar4X.Factions
 
         public string GetName(string id)
         {
-            if(LockedArmor.ContainsKey(id)) return ArmorName(LockedArmor[id]);
-            if(Armor.ContainsKey(id)) return ArmorName(Armor[id]);
-            if(LockedCargoTypes.ContainsKey(id)) return LockedCargoTypes[id].Name;
-            if(CargoTypes.ContainsKey(id)) return CargoTypes[id].Name;
-            if(LockedComponentTemplates.ContainsKey(id)) return LockedComponentTemplates[id].Name;
-            if(ComponentTemplates.ContainsKey(id)) return ComponentTemplates[id].Name;
-            if(LockedIndustryTypes.ContainsKey(id)) return LockedIndustryTypes[id].Name;
-            if(IndustryTypes.ContainsKey(id)) return IndustryTypes[id].Name;
-            if(LockedTechs.ContainsKey(id)) return LockedTechs[id].Name;
-            if(Techs.ContainsKey(id)) return Techs[id].Name;
-            if(LockedCargoGoods.Contains(id)) return LockedCargoGoods[id].Name;
-            if(CargoGoods.Contains(id)) return CargoGoods[id].Name;
+            if(LockedArmor.TryGetValue(id, out var lockedArmor)) return ArmorName(lockedArmor);
+            if(Armor.TryGetValue(id, out var armor)) return ArmorName(armor);
+            if(LockedCargoTypes.TryGetValue(id, out var LockedCargoTypesItem)) return LockedCargoTypesItem.Name;
+            if(CargoTypes.TryGetValue(id, out var CargoTypesItem)) return CargoTypesItem.Name;
+            if(LockedComponentTemplates.TryGetValue(id, out var LockedComponentTemplatesItem)) return LockedComponentTemplatesItem.Name;
+            if(ComponentTemplates.TryGetValue(id, out var ComponentTemplatesItem)) return ComponentTemplatesItem.Name;
+            if(LockedIndustryTypes.TryGetValue(id, out var LockedIndustryTypesItem)) return LockedIndustryTypesItem.Name;
+            if(IndustryTypes.TryGetValue(id, out var IndustryTypesItem)) return IndustryTypesItem.Name;
+            if(LockedTechs.TryGetValue(id, out var LockedTechsItem)) return LockedTechsItem.Name;
+            if(Techs.TryGetValue(id, out var TechsItem)) return TechsItem.Name;
+            if(LockedCargoGoods.GetAny(id) is { } lockedGood) return lockedGood.Name;
+            if(CargoGoods.GetAny(id) is { } good) return good.Name;
 
             return string.Empty;
         }

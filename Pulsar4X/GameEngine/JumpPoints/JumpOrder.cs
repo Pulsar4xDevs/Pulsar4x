@@ -283,6 +283,10 @@ public class ShipJumpAction : EntityAction
                 // Arrive sitting on the far gate, as a warp exit parks on its target: parent first, then the offset.
                 positionDB.SetParent(destinationEntity);
                 positionDB.RelativePosition = Vector3.Zero;
+                // The first ship through is what reveals the system it arrived in.
+                if (_jumpGate.OwningEntity != null)
+                    JumpPointReveal.Transited(ship.Manager.Game, ship.FactionOwnerID, _jumpGate.OwningEntity,
+                        ship.Manager.ManagerSubpulses?.StarSysDateTime ?? ship.StarSysDateTime);
                 PublishJumpExited(ship, destinationEntity);
                 Succeed();
             },

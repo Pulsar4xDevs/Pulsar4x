@@ -49,8 +49,12 @@ public sealed record InteriorFight(ulong Seed, int Beat, InteriorMap Map, IReadO
 
 /// <summary>Who took part in an assault: an army or a ship's troops, or the people of the colony or the crew.</summary>
 /// <param name="Number">Its groups' ids in the fight are this many thousands and their own.</param>
-/// <param name="ArmyId">The entity of the army, or of the ship that the troops are from; -1 for the people of the place itself.</param>
-public sealed record AssaultParty(int Number, int Side, int ArmyId, string Name);
+/// <param name="ArmyId">The entity of the army, or of the ship that the troops are from; -1 for the people of the place itself, and <see cref="Barracks"/>.</param>
+public sealed record AssaultParty(int Number, int Side, int ArmyId, string Name)
+{
+    /// <summary>The <see cref="ArmyId"/> of a colony's trained soldiers who are in no army.</summary>
+    public const int Barracks = -2;
+}
 
 /// <summary>What of a party's group did not go in: all of it, or the vehicles of one whose soldiers did.</summary>
 /// <param name="Id">The id that the group has in the fight, or would have.</param>

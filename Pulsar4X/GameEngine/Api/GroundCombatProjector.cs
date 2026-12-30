@@ -63,7 +63,7 @@ internal sealed partial class GroundCombatProjector
                 .Select(s => !s.Yours || raising == null || !system.TryGetEntityById(s.ColonyId, out var colony) ? s : s with
                 {
                     PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising),
-                    TrainedSoldiers = GroundTraining.TrainedSoldiers(colony),
+                    TrainedSoldiers = GroundTraining.ReadySoldiers(colony),
                     InTraining = GroundTraining.InTraining(colony),
                     HousingCapacity = GroundTraining.HousingCapacity(colony),
                     HasTrainingBase = GroundTraining.HasBase(colony),
@@ -91,7 +91,7 @@ internal sealed partial class GroundCombatProjector
                 if (!entity.TryGetDataBlob<ArmyDB>(out var army) || BodyOf(entity) is not { } body)
                     continue;
                 var battle = army.BattleId >= 0 && system.TryGetEntityById(army.BattleId, out var place) && place.TryGetDataBlob<GroundBattleDB>(out var db) ? (Entity: place, Db: db) : default;
-                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? InAssault(system, entity.Id, army) ?? army.Groups).ToArray();
+                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups.Concat(army.HeldInside) ?? InAssault(system, entity.Id, army) ?? army.Groups).ToArray();
                 var at = army.PlaceAt(system.StarSysDateTime, rules, RadiusM(body));
                 var goal = army.Route[^1];
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
@@ -101,17 +101,20 @@ internal sealed partial class GroundCombatProjector
                     : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
                     : FerryOf(entity, army, Place, rules, factionId) is { Length: > 0 } ferry ? ferry
                     : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (joins != null ? $", and then joins {joins}" : army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
+                    : army.Marching && army.SallyFromId >= 0 && system.TryGetEntityById(army.SallyFromId, out var from) && GroundArmies.SiteOf(from) != goal
+                        ? $"sallies out from {from.GetName(factionId)} against an enemy at {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}"
                     : army.Marching ? $"marches to {(joins != null ? "join " + joins : Place(goal))}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                var (garrisonId, station) = StationOf(entity, army, factionId, system.StarSysDateTime);
                 bool afloat = SeaTransports.IsFlotilla(groups, data);
                 SeaLift needs = SeaTransports.NeedsOf(groups, data), room = SeaTransports.RoomOf(groups, data);
                 var other = SeaTransports.PartnerOf(entity);
                 var boards = army.Crossing ?? other?.Need<ArmyDB>().Crossing;
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     Counts(groups),
-                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
+                    groups.Where(g => !g.Surrendered).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
                     KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Select(g => GroundTransports.MarchOf(g, data)).Sum(m => m.OnFoot + m.SoldiersAmongVehicles), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
-                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), Marching = army.Marching,
+                    FactionId = entity.FactionOwnerID, Yours = entity.FactionOwnerID == factionId, Mission = MissionOf(entity, army, body), GarrisonId = garrisonId, Station = station, Defence = DefenceOf(entity, army, battle.Db, system.StarSysDateTime), Marching = army.Marching,
                     GoalLatitudeDeg = (army.GoesOnTo ?? goal).LatitudeDeg, GoalLongitudeDeg = (army.GoesOnTo ?? goal).LongitudeDeg,
                     Route = !army.Marching ? Array.Empty<GroundPlace>() : army.RouteLeft(system.StarSysDateTime, rules, RadiusM(body)).Select(p => new GroundPlace(p.LatitudeDeg, p.LongitudeDeg)).ToList(),
                     AsOf = system.StarSysDateTime, ArrivesAt = army.Marching ? army.ArrivesAt(rules, RadiusM(body)) : null,
@@ -176,7 +179,7 @@ internal sealed partial class GroundCombatProjector
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c.With(techs), data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { ForPowerArmour = GroundPowerArmour.Takes(c), Ammunition = c.Kind == Blueprints.GroundComponentKind.Gun ? GroundDesigner.AmmunitionOf(c, data).Select(a => a.UniqueID).ToList() : Array.Empty<string>(),
-                    Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
+                    Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), RationsKg = c.RationsKg, MedicalCare = c.With(techs).MedicalCare, RepairSkill = c.With(techs).RepairSkill, Techs = GroundTech.Told(c, techs, data).ToList(), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
                     Yours = c.OwnerFactionId != null, Fitting = GroundFittings.TemplateOf(c, data)?.UniqueID ?? "", Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Superseded = c.Superseded, Locked = GroundTech.Lacks(c, null, _game, factionId) ?? "", OutOfSight = outOfSight.Contains(c.UniqueID), Obsolete = c.Obsolete, Drive = GroundPropulsion.DriveOf(c), Mover = MoverOf(c), Secondary = c.Secondary, Covers = c.Kind == Blueprints.GroundComponentKind.PoweredShell ? c.Layers.Select(l => l.Area).Distinct().ToList() : Array.Empty<string>(), BurnsFuel = c.FuelKgPerKm > 0 && c.FuelKg <= 0, ForOthers = c.FuelForOthers, NeedsPower = c.Kind == Blueprints.GroundComponentKind.Engine && c.NeedsKw > 0, ForWater = c.WaterPace > 0 || c.Propulsion == Blueprints.GroundPropulsionKind.ThrustFan, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Where(t => t.Kind is not (Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind)).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
             Fittings = data.GroundKitTemplates.Values.Where(t => t.Kind is Blueprints.GroundKitTemplateBlueprint.FittingKind or Blueprints.GroundKitTemplateBlueprint.EngineKind).Select(t => GroundKitDesigner.ViewOf(t, _game, factionId)).ToList(),
@@ -271,6 +274,30 @@ internal sealed partial class GroundCombatProjector
     List<GroundCountView> Counts(IEnumerable<GroupState> groups)
         => groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList();
 
+    /// <summary>The colony that an army is the garrison of, or -1, and that or where else it is in words (<see cref="GroundArmyView.Station"/>).</summary>
+    static (int GarrisonId, string Station) StationOf(Entity entity, ArmyDB army, int factionId, DateTime at)
+    {
+        if (army.AssaultId >= 0 && entity.Manager.TryGetEntityById(army.AssaultId, out var inside))
+            return inside.FactionOwnerID == entity.FactionOwnerID ? (inside.Id, $"Garrison of {inside.GetName(factionId)}, fighting inside") : (-1, $"In the field, storming {inside.GetName(factionId)}");
+        if (Garrisons.ColonyOf(entity, at) is { } colony)
+            return (colony.Id, army.OutsideOf >= 0 ? $"Garrison of {colony.GetName(factionId)}, defending it outside" : army.BattleId >= 0 ? $"Garrison of {colony.GetName(factionId)}, in battle before it" : $"Garrisoned at {colony.GetName(factionId)}");
+        return (-1, army.ReadyAt != null ? "Mustering, no garrison yet" : army.Aboard ? "Aboard a flotilla" : army.BattleId >= 0 ? "In the field, in battle" : army.Marching ? "In the field, on the march" : "In the field");
+    }
+
+    /// <summary>Who of a garrison is outside its colony and who inside (<see cref="GroundArmyView.Defence"/>).</summary>
+    string DefenceOf(Entity entity, ArmyDB army, GroundBattleDB? battle, DateTime at)
+    {
+        string Names(IEnumerable<GroupState> groups) => string.Join(", ", Counts(groups).Select(g => $"{g.Count} x {g.Name}")) is { Length: > 0 } names ? names : "nobody";
+        if (army.OutsideOf >= 0)
+            return $"Holding positions outside: {Names(battle?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? new())}. Inside: {Names(army.HeldInside)}.";
+        if (army.BattleId >= 0 || army.Posture == ArmyPosture.Attack || SeaTransports.IsFlotilla(army.Groups, _game.StartingGameData) || Garrisons.ColonyOf(entity, at) is not { } colony)
+            return "";
+        if (army.DrivenInAt == colony.Id)
+            return "Driven back from its positions outside. It stays inside until no enemy is left before the colony.";
+        var (outside, inside) = Garrisons.Posted(entity, colony, at);
+        return outside.Count == 0 ? "If attacked, all of it holds the inside." : $"If attacked, positions outside: {Names(outside)}. Inside: {Names(inside)}.";
+    }
+
     /// <summary>
     /// What an army is about where its road ends. Only what its faction knows counts: the colonies of the body and the battles it has a side in,
     /// and not a hostile army that happens to stand there.
@@ -290,7 +317,8 @@ internal sealed partial class GroundCombatProjector
         var there = body.ColoniesOnBody().Where(c => c.IsValid && GroundArmies.SiteOf(c) is { } site && AtGoal(site)).ToList();
         if (army.Posture == ArmyPosture.Defend)
             return there.Any(c => c.FactionOwnerID == entity.FactionOwnerID) ? GroundMission.Garrison : GroundMission.Defend;
-        bool enemy = there.Any(c => GroundArmies.Hostile(_game, entity.FactionOwnerID, c.FactionOwnerID))
+        // It has sallied out, and is not on its way back.
+        bool enemy = army.SallyFromId >= 0 && there.All(c => c.Id != army.SallyFromId) || there.Any(c => GroundArmies.Hostile(_game, entity.FactionOwnerID, c.FactionOwnerID))
             || body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Any(b => b.IsValid && BodyOf(b) == body && b.TryGetDataBlob<GroundBattleDB>(out var fought) && !fought.Battle.Over
                 && AtGoal(fought.Site) && GroundArmies.SideOf(_game, fought, entity.FactionOwnerID) != null);
         return enemy || !army.Marching ? GroundMission.Attack : GroundMission.March;
@@ -407,7 +435,7 @@ internal sealed partial class GroundCombatProjector
     static GroundUnitKind KindOf(IReadOnlyCollection<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
+        return most.Supports ? GroundUnitKind.Supply : most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
@@ -425,7 +453,7 @@ internal sealed partial class GroundCombatProjector
         var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
         bool Person(string design) => data.GroundDesigns[design].Species != "";
         string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
-        string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : what == ClashRunner.CargoFuel ? "kg of fuel for others" : data.GroundRounds[what].Name;
+        string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : what == ClashRunner.CargoFuel ? "kg of fuel for others" : what == ClashRunner.Rations ? "kg of rations" : data.GroundRounds[what].Name;
         var motions = ClashPlayback.Motions(frames);
         // Those who were in it, each with the edge it came over.
         var armies = battle.Armies.Where(a => places.Keys.Any(id => id / 1000 == a.Number)).ToList();
@@ -433,9 +461,9 @@ internal sealed partial class GroundCombatProjector
         static int Fit(PlaybackGroup g) => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out);
         GroundGroupFrame Frame(PlaybackGroup g, IReadOnlyList<PlaybackGroup> all) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
             Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
-            g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.State.Surrendered ? "has surrendered" : g.RidesIn < 0 ? Doing(g.State.Action, g.Drill) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
             g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
-            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
+            { FoundAt = g.FoundAt, RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Surrendered = g.State.Surrendered, Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
         var events = report.Events;
         GroundLogHit Hit(int index)
@@ -446,6 +474,7 @@ internal sealed partial class GroundCombatProjector
         var ground = battle.Terrain;
         var (air, sorties) = SortiesOf(report, places);
         var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
+        var laidDown = battle.Armies.Where(a => a.LaidDownArms).Select(a => a.Number).ToHashSet();
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
                 (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()) { Ways = (GroundWay[])ground.Ways.Clone(), WaterDepthM = (float[])ground.WaterDepthM.Clone() },
@@ -460,8 +489,8 @@ internal sealed partial class GroundCombatProjector
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Type = TypeOf(battle), Homes = homes, Air = air, Sorties = sorties,
-            Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data),
-            BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data),
+            Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data, battle.Winner, clash == battle.Reports.Count - 1 ? laidDown : null),
+            BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data, battle.Winner, laidDown),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, OnGround(s.ObserverId, places),
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),
@@ -487,6 +516,7 @@ internal sealed partial class GroundCombatProjector
         GroupAction.Rout => "runs",
         GroupAction.FetchSupplies => "falls back to resupply",
         GroupAction.GoToSupplies => "goes to a truck for ammunition",
+        GroupAction.Refill => "goes back to be refilled",
         GroupAction.HoldBack => "holds back behind the line",
         GroupAction.FallBack => "falls back out of the enemy's reach",
         GroupAction.MoveUp => "moves up behind the line",

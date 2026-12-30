@@ -44,15 +44,17 @@ public static class BattleLog
                 .GroupBy(f => f.RoundId).OrderBy(r => r.Key, StringComparer.Ordinal)
                 .Select(r => $"{r.Sum(f => f.Rounds)} x {data.GroundRounds[r.Key].Name}").ToList();
             text.Append(culture, $"\n    {side.Name}: {side.Start.Count} groups, lost {Out(side.End, true) - Out(side.Start, true)} people and {Out(side.End, false) - Out(side.Start, false)} vehicles and guns, ")
-                .Append(culture, $"{side.End.Count(g => g.Withdrawn && g.Mood != GroupMood.Broken)} groups gave way and {side.End.Count(g => g.Mood == GroupMood.Broken)} broke; fired {(rounds.Count == 0 ? "nothing" : string.Join(", ", rounds))}.");
+                .Append(culture, $"{side.End.Count(g => g.Withdrawn && g.Mood != GroupMood.Broken && !g.Surrendered)} groups gave way and {side.End.Count(g => g.Mood == GroupMood.Broken && !g.Surrendered)} broke; fired {(rounds.Count == 0 ? "nothing" : string.Join(", ", rounds))}.");
+            if (side.End.Where(g => g.Surrendered).ToList() is { Count: > 0 } gave)
+                text.Append(culture, $" {gave.Count} groups with {GroundArmyUpkeep.SoldiersIn(gave, data)} people surrendered.");
             if (shelled.Count > 0)
                 text.Append(culture, $" Of these its artillery lobbed {shelled.Sum(f => f.Rounds)}, {shelled.Where(f => f.ObserverId != null).Sum(f => f.Rounds)} directed by forward observers.");
             if (report.Events.OfType<GroupMounted>().Count(e => ids.Contains(e.GroupId)) is > 0 and var rode)
                 text.Append(culture, $" {rode} groups rode in transports, and {report.Events.OfType<GroupBailedOut>().Count(e => ids.Contains(e.GroupId))} bailed out of knocked-out ones.");
             if (side.ObjectiveBeat is { } taken)
                 text.Append(culture, $" Took the objective at {When(taken)}.");
-            if (side.WithdrewBeat is { } gave)
-                text.Append(culture, $" Broke off at {When(gave)}.");
+            if (side.WithdrewBeat is { } left)
+                text.Append(culture, $" Broke off at {When(left)}.");
             if (AirSuperiority.BeatsHeld(report, i, data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!.Beats) is > 0 and var held)
                 text.Append(culture, $" Had air superiority for {When(held)}.");
         }

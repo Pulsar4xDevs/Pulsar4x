@@ -263,7 +263,7 @@ public static class SeaTransports
             GivesUp(entity, at);
         army.Crossing = new SeaCrossing(flotilla.Id, way.Approach[^1], way.Sea, way.Ashore);
         its.ServesId = entity.Id;
-        army.ReinforcesId = -1;
+        (army.ReinforcesId, army.SallyFromId) = (-1, -1);
         GroundArmies.SetOut(army, way.Approach, at, body);
         GroundArmies.SetOut(its, way.Fetch, at, body);
         GroundArmies.Plan(flotilla, at);
@@ -509,7 +509,7 @@ public static class SeaTransports
     {
         var army = entity.Need<ArmyDB>();
         var game = entity.Manager.Game;
-        if (!IsFlotilla(army.Groups, game.StartingGameData) || !entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) || !home.IsValid || home.FactionOwnerID != entity.FactionOwnerID
+        if (!IsFlotilla(army.Groups, game.StartingGameData) || ArmyHomes.HomeOf(entity) is not { } home
             || GroundArmies.SiteOf(home) is not { } site)
             return null;
         var body = GroundArmies.BodyOf(entity);

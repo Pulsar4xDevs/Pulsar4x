@@ -79,7 +79,7 @@ public static class Dumps
     {
         if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, id) is long make)
             return make * Math.Max(1, Pulsar4X.Logistics.StockRules.Item(colony, id)?.MassPerUnit ?? 1);
-        if (Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax is long max)
+        if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, id) is long max)
             return max;
         return DefaultCap(id);
     }

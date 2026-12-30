@@ -77,7 +77,7 @@ internal static class NpcMarchPlans
                 trucks[group] = trucks.GetValueOrDefault(group) + (int)Math.Ceiling(shortKg / each);
                 return true;
             }
-            if (!Add(SupplyGroup, trip.FoodShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Supplies) - (1 + RaisingMargin) * trip.Time.TotalDays * GroundRations.KgPerPersonPerDay * GroundRations.PeopleIn(g, game.StartingGameData))
+            if (!Add(SupplyGroup, trip.FoodShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Rations) + g.Ammo.GetValueOrDefault(ClashRunner.Supplies) - (1 + RaisingMargin) * trip.Time.TotalDays * GroundRations.KgPerPersonPerDay * GroundRations.PeopleIn(g, game.StartingGameData))
                 || !Add(FuelGroup, trip.FuelShortKg, g => g.Ammo.GetValueOrDefault(ClashRunner.Fuel) + g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel) - km * GroundFuel.KgPerKm(g, game.GroundCombat.Runner)))
                 return null;
         }

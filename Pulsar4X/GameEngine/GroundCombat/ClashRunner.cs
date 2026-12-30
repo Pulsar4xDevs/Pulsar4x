@@ -25,8 +25,11 @@ public sealed class ClashRunner
     /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel that it has for other groups, in kilograms.</summary>
     public const string CargoFuel = "fuel-cargo";
 
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of the food and water in ration packs and boxes, in kilograms. Only people use them up (<see cref="GroundRations"/>).</summary>
+    public const string Rations = "rations";
+
     /// <summary>Whether a key in <see cref="GroupState.Ammo"/> is a stock in kilograms, and not a round.</summary>
-    internal static bool IsStock(string key) => key is Supplies or Fuel or CargoFuel;
+    internal static bool IsStock(string key) => key is Supplies or Fuel or CargoFuel or Rations;
 
     /// <summary>One round as the clash needs it.</summary>
     /// <param name="Index">Its place among the rounds this runner has met.</param>
@@ -58,8 +61,13 @@ public sealed class ClashRunner
         public double AirSight { get; init; }
         /// <summary>The weight of vehicles and guns that it takes on its deck.</summary>
         public double DeckKg { get; init; }
+        /// <summary>The food and water in its ration pack or box when full.</summary>
+        public double RationsKg { get; init; }
         /// <summary>The fuel that it has for others.</summary>
         public double CargoFuelKg { get; init; }
+        /// <summary>It is there to bring others supplies or fuel, also when it has a gun to defend itself (<see cref="SupportTrucks.IsSupport"/>); and as such it is armoured.</summary>
+        public bool Supports { get; init; }
+        public bool Armoured { get; init; }
         /// <summary>How many fuel tanks it has.</summary>
         public int Tanks { get; init; }
         /// <summary>What its crew can do at once.</summary>
@@ -169,7 +177,7 @@ public sealed class ClashRunner
         return null;
     }
 
-    /// <summary>What members carry when fresh: rounds by round id, a truck's <see cref="Supplies"/>, their <see cref="Fuel"/> and a tanker's <see cref="CargoFuel"/>.</summary>
+    /// <summary>What members carry when fresh: rounds by round id, a truck's <see cref="Supplies"/>, their <see cref="Fuel"/> and <see cref="Rations"/>, and a tanker's <see cref="CargoFuel"/>.</summary>
     public IReadOnlyDictionary<string, int> FullAmmo(IReadOnlyDictionary<string, int> members)
     {
         var ammo = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -184,6 +192,8 @@ public sealed class ClashRunner
                 ammo[Fuel] = ammo.GetValueOrDefault(Fuel) + (int)(count * piece.FuelKg);
             if (piece.CargoFuelKg > 0)
                 ammo[CargoFuel] = ammo.GetValueOrDefault(CargoFuel) + (int)(count * piece.CargoFuelKg);
+            if (piece.RationsKg > 0)
+                ammo[Rations] = ammo.GetValueOrDefault(Rations) + (int)(count * piece.RationsKg);
         }
         return ammo;
     }
@@ -335,8 +345,9 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_designs++, designId, target.IsPerson, tall, front, side, top, VisibilityOf(front, side, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), own, GroundPropulsion.BurnOf(parts), parts.Sum(c => c.Seats))
             {
-                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers, Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
-                DeckKg = parts.Sum(c => c.DeckKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
+                DriveMs = DriveMsOf(parts, target.IsPerson, Clash), DashMs = DashMsOf(parts, target.IsPerson, Clash), CargoFuelKg = forOthers,
+                Supports = SupportTrucks.IsSupport(parts, target.IsPerson, parts.Sum(SuppliesOf) + forOthers, Clash.Supply), Armoured = SupportTrucks.IsArmoured(parts, Clash.Supply), Tanks = parts.Count(c => c.Kind == GroundComponentKind.FuelTank),
+                DeckKg = parts.Sum(c => c.DeckKg), RationsKg = parts.Sum(c => c.RationsKg), CrewWork = GroundCrewWork.Of(parts, target.IsPerson, Crew), MountArcDeg = design.CustomHull is { } hull && !target.IsPerson ? GroundGunMounts.Of(hull.Spec, parts, Rules.CustomHull)?.ArcDeg : null, Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = GroundPropulsion.NeedsOxygenOf(parts), Mobility = GroundGoing.MobilityOf(parts, target.IsPerson), Pressure = target.IsPerson ? 1 : GroundGoing.PressureOf(parts, Clash),
                 WaterSpeedMs = GroundFloating.IsBoat(parts) ? speed : GroundFloating.SpeedOf(parts, Clash), DraftM = draft,
                 AirSight = Math.Max(SightOf(parts), parts.Max(c => c.AirSpotsShare)), SmokeSeeThrough = SeeThroughOf(parts), MedicalCare = parts.Sum(c => c.MedicalCare), RepairSkill = parts.Sum(c => c.RepairSkill), SelfSmokeShare = SmokeShareOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),

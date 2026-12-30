@@ -932,6 +932,8 @@ internal sealed class GroundUnitDesigner
             yield return Row("Material", part.Material.Replace('-', ' '));
         if (part.SupplyPoints > 0)
             yield return Row("Supplies for others", part.SupplyPoints.ToString("0.#"));
+        if (part.RationsKg > 0)
+            yield return Row("Food and water", Mass(part.RationsKg));
         if (part.MedicalCare > 0)
             yield return Row("People looked after", part.MedicalCare.ToString("0.#"));
         if (part.RepairSkill > 0)

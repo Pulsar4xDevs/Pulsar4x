@@ -70,17 +70,24 @@ public partial class ArmyTests
         Assert.That(Refused(new DeleteGroundFormationCommand(red, hunters)), Does.Contain("part of B Company"));
         Saved(new DeleteGroundFormationCommand(red, brigade));
 
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Saved(new MarchArmyCommand(id, world.Colony("Blue home").Id));
         var onTheMarch = Save(world.Game);
         foreach (var w in new[] { world, new World(onTheMarch) })
         {
             Assert.That(w.Game.StartingGameData.GroundFormations[battalion].Formations, Is.EquivalentTo(new Dictionary<string, int> { [company] = 2 }));
             Assert.That(w.Game.StartingGameData.GroundFormations.ContainsKey(brigade), Is.False);
+            // Each group knows its formation: the battalion's own column, a company's groups, and those raised beside it.
+            string Names(params string[] groups) => string.Join(" ", groups.Order(StringComparer.Ordinal));
+            Assert.That(w.Army("Brigade").Need<ArmyDB>().Groups.GroupBy(g => g.Formation ?? "").ToDictionary(g => g.Key, g => Names(g.Select(x => x.GroupDesignId).ToArray())), Is.EquivalentTo(new Dictionary<string, string>
+            {
+                [""] = Names(Enumerable.Repeat("rifle-section", 8).ToArray()), ["1"] = "supply-column", ["1.1"] = Names(hunters, mixed, mixed), ["1.2"] = Names(hunters, mixed, mixed),
+            }));
             w.Run(TimeSpan.FromHours(72));
             var report = w.Battles.Single().Reports[0];
-            var ours = report.Sides.SelectMany(s => s.Start).Where(g => g.GroupDesignId == hunters || g.GroupDesignId == mixed).Select(g => g.Id).ToHashSet();
+            var ours = report.Sides.SelectMany(s => s.Start).Where(g => g.TrucksOf == null && (g.GroupDesignId == hunters || g.GroupDesignId == mixed)).Select(g => g.Id).ToHashSet();
             Assert.That(ours, Has.Count.EqualTo(6));
+            Assert.That(report.Sides.SelectMany(s => s.Start).Count(g => g.TrucksOf is { } of && ours.Contains(of)), Is.EqualTo(4), "the trucks of the mixed groups, behind them");
             Assert.That(report.Events.OfType<GroupFired>().Any(f => ours.Contains(f.GroupId)), Is.True);
         }
     }

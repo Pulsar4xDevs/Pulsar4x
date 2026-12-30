@@ -112,6 +112,11 @@ namespace Pulsar4X.Engine.Api
                 ProjectPauseReason(factionId))
             {
                 ContactPauses = contactPauses,
+                SystemsToName = info.SystemsToName
+                    .Select(id => _game.Systems.FirstOrDefault(s => s.ManagerID == id))
+                    .Where(s => s != null)
+                    .Select(s => new SystemSummary(s!.ManagerID, s.NameDB.GetName(factionId)))
+                    .ToList(),
                 CrewOnPayroll = payrollCrew,
                 CrewWagePerDay = wage,
                 PayrollPerDay = payroll,
@@ -2193,10 +2198,12 @@ namespace Pulsar4X.Engine.Api
                 {
                     Stock = item != null ? storage.GetUnitsStoredByDesign(item, false) : 0,
                     Queued = queued,
-                    IndustryMax = rule.IndustryMax,
+                    // A leftover IndustryMax (a storage cap the Make now sets, on a player colony) is not shown: it does nothing.
+                    IndustryMax = Pulsar4X.Logistics.StockRules.IndustryMax(colony, rule.CargoId),
                     MarketMin = rule.MarketMin,
-                    // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
-                    IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
+                    // The warehouse view's "shows the Recycle slider": regolith (sifted above it) as well as parts; on a player
+                    // colony not water, waste water, the gases, biosolids, scrap or residue (StockRules.LeftoverIndustryMax).
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.ShowsIndustryMax(colony, rule.CargoId),
                     IsColonyNeed = needGoods.Contains(rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
@@ -3026,14 +3033,16 @@ namespace Pulsar4X.Engine.Api
             return MarketBook.Stock(entity, cargo);
         }
 
-        /// <summary>Each built fluid tank of the holder, with the fluid it is set to store.</summary>
-        private static List<FluidTankView> FluidTankViews(Entity holder, FactionDataStore factionData)
+        /// <summary>
+        /// Each built fluid tank of the holder, with the fluid it is set to store and what it holds in <paramref name="allocation"/>
+        /// (a tank that is not working holds nothing).
+        /// </summary>
+        private static List<FluidTankView> FluidTankViews(Entity holder, Dictionary<string, string> names, Pulsar4X.Storage.FluidTankAllocation allocation)
         {
             var list = new List<FluidTankView>();
             if (!holder.TryGetDataBlob<ComponentInstancesDB>(out var instances)
                 || !instances.TryGetComponentsByAttribute<Pulsar4X.Storage.CargoStorageAtb>(out var holds))
                 return list;
-            var names = factionData.CargoGoods.GetAll().Values.GroupBy(g => g.UniqueID).ToDictionary(g => g.Key, g => g.First().Name);
             var seen = new Dictionary<string, int>();
             foreach (var tank in holds)
             {
@@ -3042,13 +3051,20 @@ namespace Pulsar4X.Engine.Api
                 var atb = tank.Design.GetAttribute<Pulsar4X.Storage.CargoStorageAtb>();
                 seen[tank.Design.UniqueID] = seen.GetValueOrDefault(tank.Design.UniqueID) + 1;
                 string? good = Pulsar4X.Storage.FluidTanks.ReservationOf(tank);
+                var held = allocation.Tanks.FirstOrDefault(t => t.Slot.InstanceId == tank.ID);
                 list.Add(new FluidTankView(
                     tank.ID,
                     tank.Design.Name + " #" + seen[tank.Design.UniqueID],
                     atb.MaxVolume,
                     good,
                     good == null ? "Any" : names.GetValueOrDefault(good, good),
-                    tank.IsWorking));
+                    tank.IsWorking)
+                {
+                    HeldGoodId = held?.Good?.UniqueID,
+                    HeldGoodName = held?.Good?.Name ?? "",
+                    HeldM3 = held?.Held ?? 0,
+                    FillFraction = held != null && held.Slot.Volume > 0 ? held.Held / held.Slot.Volume : 0,
+                });
             }
             return list;
         }
@@ -3174,9 +3190,16 @@ namespace Pulsar4X.Engine.Api
                 };
                 if (Pulsar4X.Storage.FluidTanks.IsTankStore(typeId))
                 {
+                    var allocation = Pulsar4X.Storage.FluidTanks.Allocate(typeStore);
+                    var names = factionData.CargoGoods.GetAll().Values.GroupBy(g => g.UniqueID).ToDictionary(g => g.Key, g => g.First().Name);
                     storeView = storeView with
                     {
-                        FluidTanks = FluidTankViews(holder, factionData),
+                        FluidTanks = FluidTankViews(holder, names, allocation),
+                        FluidRooms = allocation.Fluids.Select(f => new FluidRoomView(f.Good.UniqueID, f.Good.Name, f.Held, f.Usable)
+                        {
+                            NearLimit = f.Usable > 0 && f.Held / f.Usable >= Pulsar4X.Colonies.ColonyStorageWarning.EarlyFill,
+                            OthersText = Pulsar4X.Storage.FluidTanks.OthersText(allocation, f.Good, id => names.GetValueOrDefault(id, id), m3 => Pulsar4X.Api.Stringify.VolumeLtr(m3, "0.#")),
+                        }).ToList(),
                         FluidChoices = Pulsar4X.Storage.FluidTanks.Fluids(factionData).Select(f => new FluidChoiceView(f.UniqueID, f.Name)).ToList(),
                     };
                 }
@@ -3371,6 +3394,24 @@ namespace Pulsar4X.Engine.Api
                 if (at.Id == colony.Id)
                     here.Add(view);
             }
+            // Recruitment phase 2: after our own, candidates of known factions that let us hire them, cheapest first.
+            foreach (var (candidate, at, home, fee) in Recruitment.ForeignCandidates(faction))
+            {
+                string category = game.TechCategories.TryGetValue(candidate.LabCategory, out var cat) ? cat.Name : candidate.LabCategory;
+                all.Add(new CandidateView(candidate.Id, candidate.Name, candidate.Age, at.Id, at.GetName(factionId),
+                    (int)game.Settings.CrewWagePerDay, category, candidate.MaxLabs)
+                    {
+                        WagePerMonth = (int)game.Settings.CrewWagePerDay * Pulsar4X.Factions.FactionSpending.DaysInMonth(colony.StarSysDateTime),
+                        PortraitSeed = Pulsar4X.People.Portraits.SeedOf(candidate),
+                        PortraitRole = PortraitRoles.Candidate,
+                        PortraitSpecies = Pulsar4X.People.Portraits.PackFor(game.GlobalManager, candidate.SpeciesId, home.Id),
+                        Foreign = true,
+                        HomeFactionId = home.Id,
+                        HomeFaction = home.GetName(factionId),
+                        Fee = (long)fee,
+                        HireRefusal = Recruitment.ForeignRefusal(faction, at, fee) ?? "",
+                    });
+            }
             return new RecruitmentView(here, Recruitment.EmptyReason(colony), all);
         }
 
@@ -3519,6 +3560,9 @@ namespace Pulsar4X.Engine.Api
                 farmStatus = ColonyNeeds.FarmStatus(entity);
                 farmsPaused = ColonyNeeds.FarmsPaused(entity);
             }
+            // The same inputs come up in design after design, and the same design on line after line.
+            var inputs = new Dictionary<string, (string Name, long Available, bool CanProduce)>();
+            var designCosts = new Dictionary<IConstructableDesign, List<IndustryCostItem>>(ReferenceEqualityComparer.Instance);
             foreach (var (lineId, line) in industry.ProductionLines)
             {
                 bool farm = colony && line.IndustryTypeRates.ContainsKey(agriculture);
@@ -3570,17 +3614,27 @@ namespace Pulsar4X.Engine.Api
                     if (!IndustryTools.LineAccepts(line, design)) continue;
                     if (farm && design.UniqueID == foodId) continue;
 
-                    var costs = new List<IndustryCostItem>(design.ResourceCosts.Count);
-                    foreach (var (resourceId, perUnit) in design.ResourceCosts)
+                    if (!designCosts.TryGetValue(design, out var costs))
                     {
-                        long available = 0;
-                        if (storage != null && TryResolveCargoable(factionInfo, resourceId, out var cargoable))
-                            available = storage.GetUnitsStoredByDesign(cargoable, false);
+                        costs = new List<IndustryCostItem>(design.ResourceCosts.Count);
+                        foreach (var (resourceId, perUnit) in design.ResourceCosts)
+                        {
+                            if (!inputs.TryGetValue(resourceId, out var input))
+                            {
+                                long available = 0;
+                                if (storage != null && TryResolveCargoable(factionInfo, resourceId, out var cargoable))
+                                    available = storage.GetUnitsStoredByDesign(cargoable, false);
 
-                        bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
-                            || factionInfo.Data.CargoGoods.IsMineral(resourceId);
+                                bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
+                                    || factionInfo.Data.CargoGoods.IsMineral(resourceId);
 
-                        costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), perUnit, available, canProduce) { ItemId = resourceId });
+                                input = (ResolveItemName(factionInfo, resourceId), available, canProduce);
+                                inputs[resourceId] = input;
+                            }
+
+                            costs.Add(new IndustryCostItem(input.Name, perUnit, input.Available, input.CanProduce) { ItemId = resourceId });
+                        }
+                        designCosts[design] = costs;
                     }
 
                     bool isColonyInstallation = design is Pulsar4X.Components.ComponentDesign componentDesign
@@ -4329,9 +4383,9 @@ namespace Pulsar4X.Engine.Api
 
         private static bool TryResolveCargoable(FactionInfoDB factionInfo, string resourceId, out ICargoable cargoable)
         {
-            if (factionInfo.Data.CargoGoods.Contains(resourceId))
+            if (factionInfo.Data.CargoGoods.GetAny(resourceId) is { } good)
             {
-                cargoable = factionInfo.Data.CargoGoods.GetAny(resourceId)!;
+                cargoable = good;
                 return true;
             }
             if (factionInfo.ComponentDesigns.TryGetValue(resourceId, out var design))
@@ -4531,6 +4585,7 @@ namespace Pulsar4X.Engine.Api
             }
 
             var step = Pulsar4X.Comms.TutorialDirector.Current(db);
+            var lesson = Pulsar4X.Comms.TutorialLessons.Running(db);
             return new CommsSnapshot(messages, db.TutorialState)
             {
                 TutorialStepId = step?.Id,
@@ -4540,6 +4595,8 @@ namespace Pulsar4X.Engine.Api
                 TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count,
                 TutorialOffered = db.TutorialState == TutorialState.NotStarted && early,
                 UnreadCount = unread,
+                LessonId = lesson?.Lesson.Id,
+                LessonTargets = lesson is { } running ? Pulsar4X.Comms.TutorialLessons.TargetsFor(running.Lesson, running.Record) : null,
             };
         }
 

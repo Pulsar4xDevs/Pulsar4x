@@ -644,4 +644,229 @@ public class GroundFuelTests
         Army(army).Groups = GroundRations.Feed(Army(army), true, 100, world.Game);
         Assert.That((First().Morale, First().HungryDays, First().Mood), Is.EqualTo((100.0, 0.0, GroupMood.Steady)));
     }
+
+    // ----- ration packs and boxes -----
+
+    static readonly string[] _riflemanWithRations = { "helmet", "uniform", "rifle", "ration-pack" };
+
+    static GroundDesignSpec Soldier(string name, double kg = 8, params string[] also) => new(name, "species-human", _riflemanWithRations.Concat(also).ToList(), 10)
+        { Fittings = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["ration-pack"] = new Dictionary<string, double> { ["RationsKg"] = kg } } };
+
+    /// <summary>The id of a design of Red's and of the group of so many of it.</summary>
+    static string Save(ArmyTests.World world, GroundDesignSpec spec)
+    {
+        string? id = GroundDesigner.Save(world.Game, world.Colony("Red home").FactionOwnerID, spec, out string problem);
+        Assert.That(problem, Is.Empty);
+        return id!;
+    }
+
+    static double PeopleOf(Entity army, ArmyTests.World world) => GroundArmyUpkeep.SoldiersIn(Army(army).Groups, world.Game.StartingGameData);
+
+    [Test]
+    public void Rations_WeighWhatTheyFeed_CountTowardTheLimit_AndCostFoodAndWater()
+    {
+        GroundDesignBlueprint Of(GroundDesignSpec spec) => GroundDesigner.Draft(spec, _data, "test", 1);
+        double RationsIn(GroundDesignBlueprint design) => design.PartsIn(_data).Sum(p => p.RationsKg);
+        foreach (double kg in new[] { 2.0, 8, 24 })
+        {
+            var soldier = Of(Soldier("Test", kg));
+            Assert.That((GroundDesigner.Problem(soldier, 10, _data), RationsIn(soldier), soldier.PartsIn(_data).Single(p => p.RationsKg > 0).MassKg), Is.EqualTo(((string?)null, kg, kg)));
+        }
+        Assert.That(GroundDesigner.Problem(Of(Soldier("Test", 24, "medical-kit")), 10, _data), Is.EqualTo("A soldier carries at most 25 kg of equipment, and this one has 32 kg."));
+        Assert.That(GroundDesigner.Problem(Of(Soldier("Test", 8, "ration-pack")), 10, _data), Is.EqualTo("There can be at most 1 of Ration pack."));
+
+        (string, string, double)[] tank = { ("combustion-engine", "", 0), ("fuel-tank", "", 0) };
+        foreach (double kg in new[] { 10.0, 60, 600 })
+        {
+            var (plain, supplied) = (Tank(tank), Tank(tank.Append(("ration-box", "RationsKg", kg)).ToArray()));
+            Assert.That((GroundDesigner.Problem(supplied, 1, _data), RationsIn(supplied), supplied.PartsIn(_data).Single(p => p.RationsKg > 0).MassKg), Is.EqualTo(((string?)null, kg, kg)));
+            var (before, after) = (ArmyRaising.CostOf(plain, _data).Goods, ArmyRaising.CostOf(supplied, _data).Goods);
+            Assert.That((after[ColonyNeeds.FoodId], after[ColonyNeeds.WaterId]), Is.EqualTo((kg / 4, 3 * kg / 4)));
+            Assert.That(after.Keys, Is.EquivalentTo(before.Keys.Append(ColonyNeeds.FoodId).Append(ColonyNeeds.WaterId)), "none of the goods of ammunition for it");
+        }
+    }
+
+    [Test]
+    public void AVehicleWithRations_IsNoSupportVehicle_AndASupplyTruckStaysOne()
+    {
+        var world = new ArmyTests.World(_start);
+        var data = world.Game.StartingGameData;
+        var set = new Dictionary<string, IReadOnlyDictionary<string, double>> { ["ration-box"] = new Dictionary<string, double> { ["RationsKg"] = 600 } };
+        string With(string design) => Save(world, new GroundDesignSpec(design + " with rations", "", data.GroundDesigns[design].Components.Append("ration-box").ToList(), 2) { Fittings = set });
+        var runner = world.Game.GroundCombat.Runner;
+        foreach (string design in new[] { "tank", "troop-carrier", "supply-truck" })
+        {
+            var (plain, with) = (runner.PieceOf(design), runner.PieceOf(With(design)));
+            Assert.That((with.Supports, with.SuppliesKg, with.RationsKg), Is.EqualTo((plain.Supports, plain.SuppliesKg, 600.0)), design);
+        }
+        Assert.That(runner.PieceOf("supply-truck").Supports, Is.True);
+        Assert.That(ClashRunner.IsStock(ClashRunner.Rations), Is.True, "and no round");
+    }
+
+    [Test]
+    public void AwayFromHome_RationsAreEatenFirst_ThenSupplies_AndHungerWaits()
+    {
+        var world = new ArmyTests.World(_start);
+        var rules = GroundArmies.RulesOf(world.Game);
+        world.Game.Settings.FreeArmies = true;
+        string fed = Save(world, Soldier("Fed rifleman"));
+        void Eat(Entity army, double days) => Army(army).Groups = GroundRations.Feed(Army(army), false, days, world.Game);
+
+        var supplied = Out(world, (fed, 1), ("supply-column", 1));
+        double aDay = PeopleOf(supplied, world) * 2;
+        int supplies = Has(supplied, ClashRunner.Supplies);
+        Assert.That((Has(supplied, ClashRunner.Rations), aDay), Is.EqualTo((80, 36.0)));
+        Eat(supplied, 2);
+        Assert.That((Has(supplied, ClashRunner.Rations), Has(supplied, ClashRunner.Supplies)), Is.EqualTo((8, supplies)));
+        Eat(supplied, 1);
+        Assert.That((Has(supplied, ClashRunner.Rations), Has(supplied, ClashRunner.Supplies)), Is.EqualTo((0, supplies - 28)), "28 of the 36 kg were missing");
+
+        // Ten men with 80 kg: four days, and then the three that everybody has.
+        var alone = Out(world, (fed, 1));
+        for (int day = 0; day < 4; day++)
+            Eat(alone, 1);
+        Assert.That((Has(alone, ClashRunner.Rations), Army(alone).Groups[0].HungryDays), Is.EqualTo((0, 0.0)));
+        Eat(alone, rules.RationDays);
+        Assert.That(Army(alone).Groups[0].Morale, Is.EqualTo(100));
+        Assert.That(GroundRations.IsStarving(Army(alone).Groups[0].HungryDays, rules), Is.False);
+        Eat(alone, 1);
+        Assert.That(Army(alone).Groups[0].Morale, Is.LessThan(100));
+        Assert.That(GroundRations.IsStarving(Army(alone).Groups[0].HungryDays, rules), Is.True);
+
+        var walks = Out(world, (fed, 1));
+        Assert.That(GroundArmies.March(walks, new RoutePoint(-3, 25)), Is.True);
+        Eat(walks, 1);
+        Assert.That(Has(walks, ClashRunner.Rations), Is.EqualTo(40), "twice as much on foot");
+    }
+
+    [Test]
+    public void AtAColony_RationsAreFilledFromItsFoodAndWater_AsFarAsBothGo()
+    {
+        var world = new ArmyTests.World(_start);
+        world.Game.Settings.FreeArmies = true;
+        var home = world.Colony("Red home");
+        string fed = Save(world, Soldier("Fed rifleman"));
+        var army = GroundArmies.Raise(home, "Red army", new Dictionary<string, int> { [fed] = 1 }, ArmyPosture.Defend);
+        var goods = world.Game.Factions[home.FactionOwnerID].Need<FactionInfoDB>().Data.CargoGoods;
+        double Stock(string good) => ArmyRaising.StockKg(home, good);
+        void Leave(string good, double kg)
+        {
+            GroundArmyUpkeep.DrawByGoodId(home, good, Stock(good));
+            CargoTransferProcessor.AddRemoveCargoMass(home, goods.GetAny(good)!, kg);
+            Assume.That(Stock(good), Is.EqualTo(kg).Within(1));
+        }
+        Leave(ColonyNeeds.FoodId, 0);
+        Leave(ColonyNeeds.WaterId, 500);
+        double iron = Stock("iron");
+
+        world.Game.Settings.FreeArmies = false;
+        Fill(army, ClashRunner.Rations, 0);
+        GroundFuel.Restock(Army(army), home);
+        Assert.That((Has(army, ClashRunner.Rations), Stock(ColonyNeeds.WaterId)), Is.EqualTo((0, 500.0)), "water alone is no ration");
+        Leave(ColonyNeeds.FoodId, 10);
+        GroundFuel.Restock(Army(army), home);
+        Assert.That((Has(army, ClashRunner.Rations), Stock(ColonyNeeds.FoodId), Stock(ColonyNeeds.WaterId)), Is.EqualTo((40, 0.0, 470.0)), "10 kg of food are enough for half");
+        Leave(ColonyNeeds.FoodId, 500);
+        GroundFuel.Restock(Army(army), home);
+        Assert.That((Has(army, ClashRunner.Rations), Stock(ColonyNeeds.FoodId), Stock(ColonyNeeds.WaterId)), Is.EqualTo((80, 490.0, 440.0)));
+        Assert.That(Stock("iron"), Is.EqualTo(iron), "no goods of ammunition");
+
+        world.Game.Settings.FreeArmies = true;
+        Fill(army, ClashRunner.Rations, 0);
+        GroundFuel.Restock(Army(army), home);
+        Assert.That((Has(army, ClashRunner.Rations), Stock(ColonyNeeds.FoodId)), Is.EqualTo((80, 490.0)), "free armies pay nothing");
+    }
+
+    /// <summary>A night in a battle with the road home cut: rations go to people, and not to magazines, whatever these lack.</summary>
+    [Test]
+    public void InABattle_RationsFeedThoseCutOff_AndNeverFillAMagazine()
+    {
+        var world = new ArmyTests.World(_start);
+        var runner = world.Game.GroundCombat.Runner;
+        string fed = Save(world, Soldier("Fed rifleman"));
+        var terrain = new ClashTestField(coarse: true).Terrain(1);
+        (List<GroupState> Groups, string Note) Morning(bool open, params string[] of)
+        {
+            var battle = new GroundBattle { Seed = 1, AirDensityKgM3 = 1.2, OxygenKPa = 21, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = ClashTestField.Contact };
+            GroupState Group(string id) => GroupState.Fresh(1, world.Game.StartingGameData.GroundGroups[id], 1, default, 0, 0, runner);
+            // Nothing but rations: whatever is in a magazine in the morning came out of them.
+            GroupState Empty(GroupState g) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, a => a.Key == ClashRunner.Rations ? a.Value : 0) };
+            battle.Join(runner, 0, "Red army", of.Select(id => Empty(Group(id))).ToList(), ArmyPosture.Defend, 180, ClashTestField.Contact, 250);
+            battle.Join(runner, 1, "Blue army", new[] { Empty(Group("rifle-section")) }, ArmyPosture.Defend, 0, ClashTestField.Contact, 250);
+            battle.Armies[0].RouteOpen = open;
+            battle.OpenWindow(runner);
+            battle.CloseWindow(runner);
+            battle.Armies[0].RouteOpen = open;
+            battle.OpenWindow(runner);
+            return (battle.Armies[0].Groups, battle.Notes.First(n => n.Text.StartsWith("Red army") && n.Text.Contains("supply route", StringComparison.OrdinalIgnoreCase)).Text);
+        }
+        var (cut, note) = Morning(false, fed);
+        TestContext.Out.WriteLine(note);
+        Assert.That(GroundRations.PeopleIn(cut[0], world.Game.StartingGameData), Is.EqualTo(10), "nobody has anything to fire");
+        Assert.That((cut[0].Ammo[ClashRunner.Rations], cut[0].HungryDays, cut[0].Ammo["round-rifle"]), Is.EqualTo((60, 0.0, 0)));
+        Assert.That(note, Does.Contain("60 kg of rations left").And.Not.Contain("FOOD IS SHORT"));
+        Assert.That(Morning(false, "rifle-section").Groups[0].HungryDays, Is.EqualTo(1));
+        Assert.That(Morning(true, fed).Groups[0].Ammo[ClashRunner.Rations], Is.EqualTo(80), "while the road is open food comes up from home");
+    }
+
+    /// <summary>Into a building or a ship and out again, with the vehicles left outside: no rations come out of nowhere, and none are lost but what the survivors cannot carry.</summary>
+    [Test]
+    public void Rations_GoWithTheirPeople_IntoAnAssaultAndOut_AndAreNotFilledUpByTheWay()
+    {
+        var world = new ArmyTests.World(_start);
+        var data = world.Game.StartingGameData;
+        var runner = world.Game.GroundCombat.Runner;
+        string fed = Save(world, Soldier("Fed rifleman")), carrier = Save(world, new GroundDesignSpec("Carrier with rations", "", data.GroundDesigns["troop-carrier"].Components.Append("ration-box").ToList(), 2));
+        var mixed = GroupState.Fresh(1, data.GroundGroups[fed], 1, default, 0, 0, runner) with
+        {
+            Members = new[] { new GroupMembers(fed, GroundCondition.NoEffect, 10), new GroupMembers(carrier, GroundCondition.NoEffect, 1) },
+            Ammo = runner.FullAmmo(new Dictionary<string, int> { [fed] = 10, [carrier] = 1 }),
+        };
+        Assert.That(GroundRations.In(new[] { mixed }), Is.EqualTo(140));
+        mixed = GroundRations.Eaten(new[] { mixed }, 63)[0];
+        var inside = ColonyAssaults.Fit(world.Game, new[] { mixed }, world.Now, world.Now).Single();
+        var parked = ColonyAssaults.Parked(mixed, runner)!;
+        Assert.That(GroundRations.In(new[] { inside, parked }), Is.EqualTo(77));
+        Assert.That(GroundRations.In(new[] { inside }), Is.InRange(40, 48), "as much of it as they carry of the whole");
+        Assert.That(GroundRations.In(new[] { ColonyAssaults.Rejoined(parked, inside) }), Is.EqualTo(77));
+        Assert.That(GroundRations.In(new[] { ColonyAssaults.Rested(mixed, world.Now, world.Now.AddDays(9), runner) }), Is.EqualTo(77), "aboard a ship too");
+
+        var full = GroupState.Fresh(1, data.GroundGroups[fed], 1, default, 0, 0, runner);
+        var lost = full with { Members = new[] { new GroupMembers(fed, GroundCondition.NoEffect, 4), new GroupMembers(fed, GroundCondition.Out, 6) } };
+        Assert.That(GroundRations.In(GroundBattle.TakeHome(new[] { lost }, new Dictionary<string, int>(), runner)), Is.EqualTo(32), "four men carry no more");
+        Assert.That(GroundRations.In(GroundBattle.TakeHome(new[] { full }, new Dictionary<string, int>(), runner)), Is.EqualTo(80));
+    }
+
+    [Test]
+    public void Rations_StayWithAnArmy_ThatIsJoined_AndThatIsSavedAndLoaded()
+    {
+        var world = new ArmyTests.World(_start);
+        world.Game.Settings.FreeArmies = true;
+        string fed = Save(world, Soldier("Fed rifleman"));
+        var (one, two) = (Out(world, (fed, 1)), Out(world, (fed, 2)));
+        Fill(one, ClashRunner.Rations, 30);
+        Fill(two, ClashRunner.Rations, 45);
+        Assert.That(Reinforcements.Order(one, two), Is.Null);
+        Assert.That((one.IsValid, Has(two, ClashRunner.Rations)), Is.EqualTo((false, 120)));
+        // The army that has joined goes with the next step of time, and is in a save until then.
+        two.Manager.RemoveTaggedEntitys();
+        var loaded = new ArmyTests.World(ArmyTests.Save(world.Game));
+        var army = loaded.Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single(a => Has(a, ClashRunner.Rations) > 0);
+        Assert.That((Has(army, ClashRunner.Rations), loaded.Game.GroundCombat.Runner.PieceOf(fed).RationsKg), Is.EqualTo((120, 8.0)));
+    }
+
+    /// <summary>The computer counts them: a trip lacks so much less food.</summary>
+    [Test]
+    public void ATrip_LacksLessFood_WithRations()
+    {
+        var world = new ArmyTests.World(_start);
+        world.Game.Settings.FreeArmies = true;
+        string fed = Save(world, Soldier("Fed rifleman"));
+        var body = world.Colony("Red home").Need<ColonyInfoDB>().PlanetEntity;
+        var route = new List<RoutePoint> { new(-3, 22), new(-3, 26) };
+        double Short(string group) => MarchForecast.Trip(body, world.Colony("Red home").FactionOwnerID, new ArmyDB { Groups = GroundArmies.Fresh(world.Game, new Dictionary<string, int> { [group] = 2 }) }, route, world.Now, 3, true, 0.15).FoodShortKg;
+        var (plain, with) = (Short("rifle-section"), Short(fed));
+        Assert.That(with, Is.Positive);
+        Assert.That(plain - with, Is.EqualTo(160).Within(2));
+    }
 }

@@ -465,6 +465,11 @@ namespace Pulsar4X.Blueprints
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, spare parts, food or water. Fuel is not among them: tankers bring that.</summary>
         public double SupplyPoints { get; set; }
         /// <summary>
+        /// Equipment only: kilograms of food and water, of which a colony fills it up. They feed people and are never spent on ammunition or repairs
+        /// (<see cref="Pulsar4X.GroundCombat.GroundRations"/>). They are no <see cref="SupplyPoints"/>, so a fighting vehicle with them is no support vehicle.
+        /// </summary>
+        public double RationsKg { get; set; }
+        /// <summary>
         /// Equipment only: it makes its unit a medic, who can look after so many people. In a clash some of those who would die stay alive, but
         /// out of it, and losses shake their group less (<see cref="GroundCareRulesBlueprint"/>). After it more of the wounded come back.
         /// </summary>
@@ -904,6 +909,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>How an army looks for an enemy, or chases one.</summary>
         public GroundSearchRulesBlueprint Search { get; set; } = new();
 
+        /// <summary>When a group in the open lays down its arms.</summary>
+        public GroundSurrenderRulesBlueprint Surrender { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
     }
@@ -915,6 +923,20 @@ namespace Pulsar4X.Blueprints
         public double LaneM { get; set; } = 500;
         /// <summary>A sweeping group turns to an enemy that its side sees, or to where it last saw one, when that is no further away than this.</summary>
         public double HuntWithinM { get; set; } = 2000;
+    }
+
+    /// <summary>
+    /// When a group in the open surrenders: its will to fight is gone, or it is shaken and starving or cut off; an enemy with more will to fight is upon it; it cannot get away from him, and no steady
+    /// group of its own side is there to help. Saves and data from before there were any get these numbers.
+    /// </summary>
+    public class GroundSurrenderRulesBlueprint
+    {
+        /// <summary>How near the enemy has to be, and how near help. More than <see cref="GroundClashRulesBlueprint.StandOffM"/>, where attackers stop before one who still fights. 0: nobody surrenders.</summary>
+        public double WithinM { get; set; } = 100;
+        /// <summary>It is starving after so many days without food.</summary>
+        public double HungryDays { get; set; } = 3;
+        /// <summary>It is cut off by an enemy this near who stands towards its way home, also when supplies still come up behind him.</summary>
+        public double CutOffWithinM { get; set; } = 500;
     }
 
     /// <summary>
@@ -1280,8 +1302,16 @@ namespace Pulsar4X.Blueprints
     /// </summary>
     public class GroundSupplyRulesBlueprint
     {
-        /// <summary>How far behind the rearmost group of their army's fighting line they stay.</summary>
+        /// <summary>How far behind the rearmost group of the fighting line of their formation they stay, for those on the first level (<see cref="Pulsar4X.GroundCombat.SupportTrucks"/>).</summary>
         public double BehindLineM { get; set; } = 600;
+        /// <summary>How much further back each level of formations above that is, and how much further beyond the enemy's reach.</summary>
+        public double LevelM { get; set; } = 400;
+        /// <summary>How far the support vehicles of a fighting group stay behind it.</summary>
+        public double BehindGroupM { get; set; } = 300;
+        /// <summary>A support vehicle is armoured from this many mm of plate at the front, sides and rear. It keeps only out of contact, and not out of the reach of every gun.</summary>
+        public double ArmouredFromMm { get; set; } = 8;
+        /// <summary>A vehicle with a gun counts as a support vehicle when what it carries for others is at least this share of its weight.</summary>
+        public double ArmedLoadShare { get; set; } = 0.15;
         /// <summary>And how far beyond the reach of every enemy they know of who could see them.</summary>
         public double ReachMarginM { get; set; } = 200;
         /// <summary>Fired on, they go back at least this much further.</summary>
@@ -1472,10 +1502,17 @@ namespace Pulsar4X.Blueprints
         /// </summary>
         public double HungerMoralePerDay { get; set; } = 10;
         public double HungerMoraleFloor { get; set; } = 40;
+        /// <summary>The share of its people that a homeless army loses in a day once its rations are gone (<see cref="Pulsar4X.GroundCombat.ArmyHomes"/>), and with fewer than how many left it disbands.</summary>
+        public double DesertersPerDay { get; set; } = 0.1;
+        public int DisbandsBelow { get; set; } = 10;
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>
         public double ContactKm { get; set; }
+        /// <summary>An army with orders to attack that stands at a colony of its own goes out to meet a hostile army that comes this near to the colony.</summary>
+        public double SallyKm { get; set; } = 25;
+        /// <summary>Who of a garrison with orders to defend is outside its colony. Data and saves from before there was this get the numbers of the class.</summary>
+        public GroundOuterDefenceRulesBlueprint OuterDefence { get; set; } = new();
         /// <summary>A hostile army this near the road from an army's home to its battle cuts its supplies.</summary>
         public double SupplyCutKm { get; set; }
         /// <summary>An army that has stood this long with orders to defend is dug in as after a night.</summary>
@@ -1497,6 +1534,22 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>What the crew of a vehicle can do at once. A save from before there was this gets the numbers of the class.</summary>
         public GroundCrewRulesBlueprint Crew { get; set; } = new();
+    }
+
+    /// <summary>
+    /// How a garrison shares itself out between prepared positions outside its colony and the inside (<see cref="Pulsar4X.GroundCombat.Garrisons.Share"/>). Vehicles with guns are always outside; these are
+    /// for the soldiers.
+    /// </summary>
+    public class GroundOuterDefenceRulesBlueprint
+    {
+        /// <summary>A group whose soldiers with weapons reach this far on average is wanted outside: machine guns, missiles, mortars. Riflemen reach 800 m.</summary>
+        public double LongRangeM { get; set; } = 900;
+        /// <summary>No more than this share of the garrison's soldiers is outside, whatever their weapons. 0: only vehicles are.</summary>
+        public double MostPeopleShare { get; set; } = 0.6;
+        /// <summary>With fewer than this share outside, those with the next longest reach go there too.</summary>
+        public double LeastPeopleShare { get; set; } = 0.25;
+        /// <summary>The level that they are dug in: at least, and once the army has been there for <see cref="GroundBattleRulesBlueprint.HoursToDigIn"/>.</summary>
+        public double[] DugIn { get; set; } = { 1, 2 };
     }
 
     /// <summary>What a vehicle or a gun with too small a crew cannot do, or does worse (<see cref="Pulsar4X.GroundCombat.GroundCrewWork"/>). Soldiers and aircraft do not go by it.</summary>

@@ -20,7 +20,7 @@ internal sealed class GroundDesignUse
         foreach (var manager in game.Systems.ToArray().Append(game.GlobalManager))
         {
             foreach (var army in BlobsIn<ArmyDB>(manager))
-                Add(army.Groups);
+                Add(army.Groups.Concat(army.HeldInside));
             foreach (var airfield in BlobsIn<AirfieldDB>(manager))
                 Add(airfield.Groups.Select(g => g.Group));
             foreach (var troops in BlobsIn<ShipTroopsDB>(manager))

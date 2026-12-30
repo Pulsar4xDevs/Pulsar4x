@@ -1,63 +1,39 @@
-# "Leads to an unexplored star" label
+# Jump points lead to an unexplored star until we go through
 
-Status: plan only. Stopped for design questions (end of file). No game or UI code changed.
+Status: built 2026-12-31 (backlog item 5), focused tests pass, **not played**.
 
-From [determinism](../design/determinism.md), "Not wired yet": the UI does not show "leads to an unexplored star" for a stub jump point. Scope is display-only: a surveyed stub shows the label in the client, and no game state changes.
+Finding a jump should not reveal the other system until we send a ship through. This replaces the older display-only plan that used to live here (a label keyed on `IsStub`, which only lasted one step).
 
-## Where a jump-point destination is shown today
+## What we built
 
-Nowhere, for a lazy-galaxy jump point.
+- **Finding a point** (a grav survey through `JPSurveyProcessor`, or bought intel) calls `JumpPointReveal.Grant`. It marks the near point found, as before, and nothing else, unless the faction already knows the system on the other side. Then it shows the far side and names both ends at once, as before.
+- **The lazy galaxy still builds the far system in the background.** A found stub still calls `LazyGalaxy.RequestReveal`, so systems are built in the same order and at the same step boundary as before (determinism is unchanged). After the build, the waiting reveal (`JumpPointReveal.RevealFarSide`) shows the far side only if the faction knows that system by then. Building a system never adds it to a faction's `KnownSystems` (only the game master's).
+- **The first ship through** reveals it. `ShipJumpAction`'s arrival (main thread, end of step) calls `JumpPointReveal.Transited`. It adds the system to `KnownSystems`, publishes "New system discovered" and `StarSystemRevealed`, marks the far point found, and names both ends ("Sol Jump Point" and so on). It also marks the near point found if the faction had not found it (a captured ship's old order). A later transit tells nothing new.
+- **NPCs** follow the same rule. The Thrumbrood migrate through any point they have found (`ThrumbroodAI.CanMigrate` looks only at `IsDiscovered`), so they still go through unknown points and learn the system by arriving. No other NPC AI explores through jump points yet. Route planners (`PathfindingManager`) only path into known systems, as before.
+- **Intel.** A bought jump reveals only the point. There is no system intel to sell yet, so "unless the far system is sold too" means: a buyer that already knows the far system sees it normally. The intel row says "Jump Point to X" only to a viewer that knows X, by that viewer's name for it (`IntelBook.Describe`).
 
-- `JumpPointView` (`Pulsar4X.Api/Snapshots.cs`) is an empty marker record. `GameProjector` (`GameEngine/Api/GameProjector.cs`, the `JumpPointDB` projector line) emits it only when `jp.IsDiscovered.Contains(f)`. It carries no destination, no stub flag.
-- `GravSurveyView.JumpPointToSystemId` is the only destination field in the API. It is filled from `JPSurveyableDB.JumpPointTo` / `SystemToGuid` (`ToGravSurveyView`). Those two fields are never set any more: `JPSurveyFactory` builds `JPSurveyableDB` without them, and the lazy galaxy ties points to anomalies by `JumpPointDB.SurveyAnomalyId` instead. So `JumpPointToSystemId` is always null.
-- Client uses of it: `EntityUIWindows.CheckIfCanOpenWindow` / `OpenUIWindow` for `GotoSystemBlankMenuHelper` ("Go to system", from `GlobalUIState`), offered in `EntityContextMenu` and `EntityUIWindowSelector`. With the field always null, "Go to system" never appears.
-- Map hover tooltip: `EntityLabelExtCombo.TooltipCallback` has cases for grav anomalies (`Displays.GravitationalAnomlay`), ships, bodies, stars. A jump point (has `JumpPointView`, no `GravSurveyView`) returns null: no tooltip.
-- Entity card: `EntityCard.DisplaySurveyInfo` shows only `GravSurveyView` (the anomaly), not the jump point.
-- Fleet window Jump order: `FleetWindow` `IssueOrderType.Jump` lists entities with `JumpPointView` in `DisplayTargetTree`, by name. Every lazy-galaxy point is named "Jump Point" (`JPFactory.CreateGraphJumpPoint`).
+## Where the player sees it
 
-## What the UI says now
+`JumpPointView.DestinationSystemId` was already set only for a known system. The client says where a point leads through `JumpPointUi.LeadsTo` (`Pulsar4X.Client/Interface/JumpPointUi.cs`):
 
-| Point | Map label | Tooltip / card | Fleet Jump list |
-|---|---|---|---|
-| Unsurveyed (not discovered by this faction) | Not shown (no snapshot views; the server does not project it) | — | Not listed |
-| Surveyed stub | "Jump Point" | None | "Jump Point" |
-| Surveyed, linked | "Jump Point" | None | "Jump Point" |
+- map hover tooltip for a jump point (`EntityLabelExtCombo.TooltipCallback` → `Displays.JumpPoint`);
+- entity card: the disabled verb button reads "Leads to an unexplored star" (was "Destination unknown");
+- Fleet window Jump target list and the quick Jump list: the row tag says "Leads to an unexplored star" or "Leads to <system>".
 
-The anomaly itself shows "Gravity Survey: Complete" once surveyed, and nothing about what it found.
+The player can still order a ship through an unexplored point, as before.
 
-## How long a surveyed stub stays a stub
+## Leak checks
 
-Very briefly. `JumpPointReveal.RevealOtherSide` calls `LazyGalaxy.RequestReveal` for a stub, which queues the target's build. `MasterTimePulse.AdvanceOneStep` calls `RunPendingBuilds` at the start of the next step, before any system runs. That builds the system, links the point (`DestinationId` set, `IsStub` false), and `RevealFarSide` adds the far system to the faction's `KnownSystems` and reveals the far-side point.
+The far system's name and id stay out of: the near jump point's name (stays "Jump Point"), `JumpPointView`, the system list (`KnownSystems` / `SystemSummary`), the galaxy map (draws only known systems), the event log and comms, and intel rows. `JumpRevealOnTransitTests` checks these through a connected local client.
 
-So a player sees a surveyed stub only between the step whose survey finished and the next step: in practice only while paused right after the survey. A label keyed on `IsStub` would flash for one step and then go away.
+## Defaults we chose
 
-Separately, `IsStub` is galaxy state, not faction knowledge. A stub can also be linked because another faction jumped or surveyed from the far side. A label on raw `IsStub` would then disappear for this faction because of something it did not see.
+- Keep the background build at survey time, so galaxy growth and determinism do not change.
+- A later transit publishes no event; only the first one reveals.
+- Another faction's transit reveals nothing to us.
 
-## Proposed wording and placement (pending answers)
+## If we want more later
 
-- Wording: "Leads to an unexplored star".
-- Where: (a) a hover tooltip for jump points in `EntityLabelExtCombo.TooltipCallback`, through a new `Displays.JumpPoint(...)` in `Interface/Displays.cs`, matching the anomaly tooltip's two-column style ("Leads to" | "An unexplored star" / system name); (b) the same text after the name in the Fleet window Jump target list. Map label text stays "Jump Point".
-- When: only for a point this faction has discovered (it already only gets `JumpPointView` then).
-
-## How the client would know
-
-There is no existing field that says stub or destination. The smallest display-only change is to add data to `JumpPointView`, set in the existing `GameProjector` line, with no game-state change:
-
-- Option A (literal): `bool LeadsToUnexplored` = `jp.IsStub`. Smallest; has the one-step and leak problems above.
-- Option B (faction knowledge): `string? DestinationSystemId`, set only when the point is linked and the destination system is in this faction's `FactionInfoDB.KnownSystems`; the client says "Leads to <system name>" when it is set and "Leads to an unexplored star" when not. No leak (it only uses what the faction knows), and it also gives "Go to system" a working source. But with today's reveal flow the far system becomes known one step after the survey, so "unexplored" would still be rare.
-
-Either is a projection-only change (`Snapshots.cs` + one `GameProjector` line + client display); neither writes game state. Both are an API change, which AGENTS.md and the task say to ask about.
-
-## Test
-
-Without the GUI: a `Pulsar4X.Tests` test that sets up a lazy-galaxy game, surveys the anomaly owning a stub (as the existing lazy galaxy survey tests do), projects a snapshot for the faction before `RunPendingBuilds`, and checks the `JumpPointView` field (stub/unknown), then after `RunPendingBuilds` checks the linked state. The client display call itself is ImGui and is not unit-tested; if the wording is put in a small static string function (as `GeoSurveyUi.Summary` is), that can be tested too.
-
-## Design questions
-
-1. "A surveyed stub is a stub for only one step (its target is built at the next step boundary). Should the label key on `IsStub` anyway (visible only while paused right after the survey), or on faction knowledge (the destination system is not in the faction's known systems)?"
-2. "Should a linked, known point show its destination ('Leads to <system name>'), or is this item only the 'unexplored' label? Showing the name also revives 'Go to system', which reads the dead `GravSurveyView.JumpPointToSystemId`."
-3. "Is adding a field to `JumpPointView` (API change, projection only) acceptable, and which: `bool LeadsToUnexplored` or `string? DestinationSystemId`?"
-4. "Spoiler/leak: is it acceptable that a raw `IsStub` label changes when another faction builds the far side?"
-5. "Where should it appear: map hover tooltip, Fleet window Jump target list, entity card, or several? Exact wording 'Leads to an unexplored star'?"
-6. "Same for SM mode, or should SM see the true graph state (stub / target graph id)?"
-7. "Should the lazy galaxy keep building the target at the next step after a survey? If the intent is that the player sees 'unexplored' until a ship goes through, the build or the far-side reveal would have to wait for a jump, which is a game-flow change, not display-only."
+- A faction that learns a system another way (a captured colony or ship) sees "Leads to X" at once through the view, but the jump point's own name stays "Jump Point" until a transit or a new find.
+- System intel for sale (a chart of the far system) would be a new `IntelKind`.
+- The near-system name in an unknown intel row (`IntelBook.SystemName`) still uses the system's default name, also for a buyer that does not know that system. That was already so.

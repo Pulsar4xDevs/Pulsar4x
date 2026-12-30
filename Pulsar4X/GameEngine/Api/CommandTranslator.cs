@@ -55,6 +55,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionGrantCommand)] = TranslateSetFactionGrant,
                 [typeof(SetEventHaltCommand)] = TranslateSetEventHalt,
                 [typeof(SetContactPauseCommand)] = TranslateSetContactPause,
+                [typeof(NameSystemCommand)] = TranslateNameSystem,
                 [typeof(SetContactTrackCommand)] = TranslateContactTrack,
                 [typeof(SetContactRangeAlertCommand)] = TranslateContactTrack,
                 [typeof(MarkCommsReadCommand)] = TranslateComms,
@@ -62,6 +63,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(StartTutorialCommand)] = TranslateComms,
                 [typeof(AdvanceTutorialCommand)] = TranslateComms,
                 [typeof(SkipTutorialCommand)] = TranslateComms,
+                [typeof(FinishTutorialLessonCommand)] = TranslateComms,
+                [typeof(SkipTutorialLessonCommand)] = TranslateComms,
                 [typeof(PostCommsPreviewCommand)] = TranslateComms,
                 [typeof(SetMarketPolicyCommand)] = TranslateSetMarketPolicy,
                 [typeof(ClearMarketPolicyCommand)] = TranslateClearMarketPolicy,
@@ -394,6 +397,23 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        private CommandResult TranslateNameSystem(Entity faction, Entity commanded, GameCommand command)
+        {
+            var named = (NameSystemCommand)command;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("A system is named by the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || !info.KnownSystems.Contains(named.SystemId))
+                return CommandResult.Reject("We do not know that system.");
+            var system = _game.Systems.FirstOrDefault(s => s.ManagerID == named.SystemId);
+            if (system == null)
+                return CommandResult.Reject("We do not know that system.");
+            if (named.Name != null && named.Name.Trim().Length > NameSystemCommand.MaxNameLength)
+                return CommandResult.Reject($"A system name is at most {NameSystemCommand.MaxNameLength} characters.");
+
+            Pulsar4X.Galaxy.SystemNames.Answer(_game, faction.Id, info, system, named.Name);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         private CommandResult TranslateSetContactPause(Entity faction, Entity commanded, GameCommand command)
         {
             var set = (SetContactPauseCommand)command;
@@ -439,6 +459,8 @@ namespace Pulsar4X.Engine.Api
                 StartTutorialCommand => Pulsar4X.Comms.TutorialDirector.Start(faction, now),
                 AdvanceTutorialCommand advance => Pulsar4X.Comms.TutorialDirector.Advance(faction, advance.StepId, now),
                 SkipTutorialCommand => Pulsar4X.Comms.TutorialDirector.Skip(faction),
+                FinishTutorialLessonCommand finish => Pulsar4X.Comms.TutorialLessons.Finish(faction, finish.LessonId),
+                SkipTutorialLessonCommand skipLesson => Pulsar4X.Comms.TutorialLessons.Skip(faction, skipLesson.LessonId),
                 _ => $"Unsupported command: {command.GetType().Name}",
             };
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
@@ -1927,7 +1949,8 @@ namespace Pulsar4X.Engine.Api
             if (!jumpPointDB.IsDiscovered.Contains(faction.Id))
                 return CommandResult.Reject("Jump point has not been discovered by the faction.");
 
-            if (!commanded.HasDataBlob<FleetDB>() && IsEmptyChairShip(commanded))
+            // Any ship jumps on its own action list, captain or not: a fleet jump order on a ship never runs.
+            if (!commanded.HasDataBlob<FleetDB>() && commanded.HasDataBlob<Pulsar4X.Ships.ShipInfoDB>())
                 return PlotShipJump(commanded, jumpPoint, jumpPointDB);
 
             if (RejectGoalWithoutCaptain(commanded) is { } rejected)
@@ -4404,8 +4427,8 @@ namespace Pulsar4X.Engine.Api
                 ArmyRaising.Pay(commanded, cost);
                 muster = cost.MusterTime(raising);
             }
-            var army = reinforced != null ? Reinforcements.Raise(commanded, reinforced, groups, muster)
-                : GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
+            var army = reinforced != null ? Reinforcements.Raise(commanded, reinforced, groups, muster, raise.Formations)
+                : GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster, raise.Formations);
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 

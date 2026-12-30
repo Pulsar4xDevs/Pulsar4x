@@ -38,9 +38,9 @@ public static class ClashLog
         text.Append("\nAt the end\n");
         foreach (var side in report.Sides)
         {
-            text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
+            text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn, surrendered or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : a.Key == ClashRunner.Rations ? $"{a.Value} kg rations" : $"{a.Value} x {Round(a.Key)}"))}{(g.Surrendered ? "; surrendered" : g.Withdrawn ? "; withdrawn" : "")}\n");
             foreach (var a in report.Air.Where(a => report.Sides[a.Side] == side))
                 text.Append(culture, $"    {side.Name} {a.Name}: {a.Sorties} sorties; {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost\n");
         }
@@ -49,7 +49,7 @@ public static class ClashLog
 
     /// <summary>What the log calls each group, by its id.</summary>
     internal static Dictionary<int, string> Names(ClashReport report, ModDataStore data)
-        => report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {data.GroundGroups[g.GroupDesignId].Name} {g.Id}"))).ToDictionary(g => g.Id, g => g.Name);
+        => report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {SupportTrucks.NameOf(g, data.GroundGroups[g.GroupDesignId].Name)}"))).ToDictionary(g => g.Id, g => g.Name);
 
     /// <summary>What happened, in order.</summary>
     public static List<ClashLine> Lines(ClashReport report, ModDataStore data)
@@ -119,6 +119,7 @@ public static class ClashLog
                             GroupAction.Rout => $"runs{Way(x.GroupId)}.",
                             GroupAction.FetchSupplies => $"is short of ammunition and falls back{Way(x.GroupId)} to resupply.",
                             GroupAction.GoToSupplies => $"is short of ammunition and goes{Way(x.GroupId)} to a truck for more.",
+                            GroupAction.Refill => $"is running low and goes back{Way(x.GroupId)} to be refilled.",
                             GroupAction.HoldBack => "holds back behind the line.",
                             GroupAction.FallBack => $"falls back{Way(x.GroupId)}, out of the enemy's reach.",
                             GroupAction.MoveUp => $"moves up{Way(x.GroupId)}, behind the line.",
@@ -192,8 +193,14 @@ public static class ClashLog
                     case GroupRefuelled x:
                         Tell(string.Create(culture, $"{names[x.GroupId]} gets {x.FuelKg} kg of fuel from {(x.FromGroupId == x.GroupId ? "its own tankers" : names[x.FromGroupId])}."));
                         break;
+                    case GroupRefilled x:
+                        Tell(string.Create(culture, $"{names[x.GroupId]} is refilled with {x.Kg} {(x.What == ClashRunner.Supplies ? "supply points" : "kg of fuel for others")} by {names[x.FromGroupId]}."));
+                        break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
+                        break;
+                    case GroupLaidDownArms x:
+                        Tell($"{names[x.GroupId]} SURRENDERS to {names[x.ToGroupId]}: {x.Reason}.");
                         break;
                     case GroupMounted x:
                         Tell($"{names[x.GroupId]} rides in {names[x.TransportId]}.");

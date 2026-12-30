@@ -96,6 +96,12 @@ public class FactionCommsDB : BaseDataBlob
     /// </summary>
     [JsonProperty] public bool TutorialStepMetWhenPosted { get; internal set; }
 
+    /// <summary>
+    /// The one-off tutorial lessons something in play has asked for, by lesson id (<see cref="TutorialLessons"/>). A lesson
+    /// with an entry is not asked for again, whatever became of it.
+    /// </summary>
+    [JsonProperty] public Dictionary<string, TutorialLessonRecord> Lessons { get; internal set; } = new(StringComparer.Ordinal);
+
     public FactionCommsDB() { }
 
     public FactionCommsDB(FactionCommsDB other)
@@ -106,6 +112,7 @@ public class FactionCommsDB : BaseDataBlob
         TutorialStepIndex = other.TutorialStepIndex;
         TutorialStepPostedOn = other.TutorialStepPostedOn;
         TutorialStepMetWhenPosted = other.TutorialStepMetWhenPosted;
+        Lessons = other.Lessons.ToDictionary(kv => kv.Key, kv => kv.Value.Copy(), StringComparer.Ordinal);
     }
 
     public override object Clone() => new FactionCommsDB(this);

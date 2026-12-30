@@ -37,7 +37,7 @@ public class JumpPointDestinationViewTests
         new GameProjector(game).ProjectEntity(gate, faction).GetView<JumpPointView>();
 
     [Test]
-    public void AFoundJumpPoint_SaysWhereItLeads_ToTheFinderOnly()
+    public void AFoundJumpPoint_LeadsToAnUnexploredStar_UntilAShipGoesThrough_ThenSaysWhereItLeads_ToTheFinderOnly()
     {
         var (game, faction) = NewGame();
         var gate = LinkedGate(game);
@@ -46,6 +46,15 @@ public class JumpPointDestinationViewTests
 
         JumpPointReveal.Grant(game, faction, gate, game.TimePulse.GameGlobalDateTime);
 
+        var found = View(game, faction, gate)!;
+        Assert.That(found.DestinationSystemId, Is.Null, "found, not travelled: an unexplored star");
+        Assert.That(found.DestinationJumpPointId, Is.Null);
+        if (!game.Factions[faction].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(info.KnownSystems, Does.Not.Contain(Alpha));
+
+        JumpPointReveal.Transited(game, faction, gate, game.TimePulse.GameGlobalDateTime);
+
+        Assert.That(info.KnownSystems, Does.Contain(Alpha));
         var view = View(game, faction, gate)!;
         Assert.That(view.DestinationSystemId, Is.EqualTo(Alpha));
         Assert.That(view.DestinationJumpPointId, Is.EqualTo(Jump(gate).DestinationId));
@@ -88,7 +97,7 @@ public class JumpPointDestinationViewTests
 
     /// <summary>The near gate is sent before its destination is known, so the client needs it again afterwards.</summary>
     [Test]
-    public async Task AConnectedClient_LearnsTheDestination_WhenTheJumpPointIsFound()
+    public async Task AConnectedClient_LearnsTheDestination_WhenAShipGoesThrough_NotWhenTheJumpPointIsFound()
     {
         var (game, faction) = NewGame();
         using var server = new EngineGameServer(game);
@@ -98,6 +107,15 @@ public class JumpPointDestinationViewTests
         var gate = LinkedGate(game);
 
         JumpPointReveal.Grant(game, faction, gate, game.TimePulse.GameGlobalDateTime);
+        client.Update();
+
+        var foundSnapshot = client.Galaxy.GetSystem(Sol)!.GetEntity(gate.Id)!;
+        Assert.That(foundSnapshot.GetView<JumpPointView>()!.DestinationSystemId, Is.Null);
+        Assert.That(foundSnapshot.GetView<NameView>()!.Name, Is.EqualTo("Jump Point"));
+        Assert.That(client.Galaxy.KnownSystems.Select(s => s.SystemId), Does.Not.Contain(Alpha));
+        Assert.That(client.Galaxy.KnownSystems.Select(s => s.Name), Does.Not.Contain("Alpha Centauri"));
+
+        JumpPointReveal.Transited(game, faction, gate, game.TimePulse.GameGlobalDateTime);
         client.Update();
 
         var snapshot = client.Galaxy.GetSystem(Sol)!.GetEntity(gate.Id)!;

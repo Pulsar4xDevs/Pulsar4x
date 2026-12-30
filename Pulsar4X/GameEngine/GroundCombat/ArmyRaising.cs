@@ -43,7 +43,13 @@ public static class ArmyRaising
     internal static Dictionary<string, double> GoodsOf(GroundComponentBlueprint part, GroundRaisingRulesBlueprint? rules)
     {
         var goods = new Dictionary<string, double>();
-        // Supplies are mostly ammunition, whatever they are packed in.
+        // Rations are food and water, and supplies mostly ammunition, whatever they are packed in.
+        if (rules != null && part.RationsKg > 0)
+        {
+            foreach (var (good, share) in GroundRations.GoodsPerKg)
+                goods[good] = share * part.RationsKg;
+            return goods;
+        }
         if (rules == null || !rules.GoodsPerKg.TryGetValue(ClashRunner.SuppliesOf(part) > 0 ? GroundComponentKind.Ammunition : part.Kind, out var perKg))
             return goods;
         foreach (var (good, share) in perKg)
@@ -68,7 +74,8 @@ public static class ArmyRaising
     internal static SortedDictionary<string, string> GoodNames(GroundRaisingRulesBlueprint rules, ModDataStore data)
     {
         var names = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (string good in rules.GoodsPerKg.Values.Concat(rules.PlateGoodsPerKg.Values).Concat(data.GroundComponents.Values.Select(c => c.ExtraGoods)).SelectMany(g => g.Keys))
+        foreach (string good in rules.GoodsPerKg.Values.Concat(rules.PlateGoodsPerKg.Values).Concat(data.GroundComponents.Values.Select(c => c.ExtraGoods)).SelectMany(g => g.Keys)
+            .Concat(data.GroundComponents.Values.Any(c => c.RationsKg > 0) ? GroundRations.GoodsPerKg.Keys : Array.Empty<string>()))
             names[good] = data.ProcessedMaterials.GetValueOrDefault(good)?.Name ?? data.Minerals.GetValueOrDefault(good)?.Name ?? good;
         return names;
     }
@@ -124,7 +131,7 @@ public static class ArmyRaising
         var missing = new List<string>();
         if (cost.People > 0)
         {
-            int trained = GroundTraining.TrainedSoldiers(colony);
+            int trained = GroundTraining.ReadySoldiers(colony);
             if (cost.People > trained)
             {
                 if (!GroundTraining.HasBase(colony))

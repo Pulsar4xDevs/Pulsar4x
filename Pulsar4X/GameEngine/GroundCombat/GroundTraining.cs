@@ -136,6 +136,9 @@ public static class GroundTraining
     public static int TrainedSoldiers(Entity? colony)
         => colony != null && colony.IsValid && colony.TryGetDataBlob<GroundTrainingDB>(out var db) ? db.TrainedSoldiers : 0;
 
+    /// <summary>The trained soldiers that an army can be raised from now: not those who are fighting inside the colony (<see cref="ColonyAssaults"/>).</summary>
+    public static int ReadySoldiers(Entity? colony) => Math.Max(0, TrainedSoldiers(colony) - ColonyAssaults.BarracksInFight(colony));
+
     public static int InTraining(Entity? colony)
         => colony != null && colony.IsValid && colony.TryGetDataBlob<GroundTrainingDB>(out var db) ? db.InTraining : 0;
 
@@ -187,7 +190,16 @@ public static class GroundTraining
         db.TrainedSoldiers += count;
     }
 
-    /// <summary>Daily training tick: graduates active trainees into the trained pool and enrolls unemployed civilians up to target.</summary>
+    /// <summary>The colony has a new owner, whom nobody in its barracks serves: whoever is left there or in training is a civilian again.</summary>
+    internal static void SendHome(Entity colony)
+    {
+        if (!colony.TryGetDataBlob<GroundTrainingDB>(out var db))
+            return;
+        ReturnPeopleToColony(colony, db.TrainedSoldiers + db.InTraining);
+        (db.TrainedSoldiers, db.InTraining, db.TrainingProgress, db.TargetPool) = (0, 0, 0, null);
+    }
+
+    /// <summary>Daily training tick:graduates active trainees into the trained pool and enrolls unemployed civilians up to target.</summary>
     public static void RunDays(Entity colony, int days)
     {
         if (days <= 0 || !colony.IsValid || !colony.TryGetDataBlob<GroundTrainingDB>(out var db))

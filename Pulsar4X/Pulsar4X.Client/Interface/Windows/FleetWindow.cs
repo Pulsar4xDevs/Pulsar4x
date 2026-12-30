@@ -1076,7 +1076,8 @@ namespace Pulsar4X.Client
                         e => e.HasView<JumpPointView>(),
                         "jump-gate-button",
                         id => SubmitFleetCommand(new JumpCommand(commandedId, id)),
-                        starTargetsSystem: false);
+                        starTargetsSystem: false,
+                        hint: e => e.GetView<JumpPointView>() is { } jump ? JumpPointUi.LeadsTo(jump, galaxy) : null);
                     break;
                 case IssueOrderType.RefuelAt:
                     if (plot)

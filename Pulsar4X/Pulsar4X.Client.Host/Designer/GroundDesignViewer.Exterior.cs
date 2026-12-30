@@ -492,7 +492,7 @@ public sealed partial class GroundDesignViewer
             Grenades = shown.Carried.Sum(p => p.SelfSmokeCharges), AmmunitionKg = F(shown.Carried.Where(p => p.Kind == GroundComponentKind.Ammunition).Sum(p => p.MassKg)),
             Packs = shown.Carried.Select(p => (Kind: p switch
             {
-                { SupplyPoints: > 0 } => SoldierPack.Supplies, { Observer: true } => SoldierPack.Radio, { Charge.Count: > 0 } => SoldierPack.Charges,
+                { SupplyPoints: > 0 } or { RationsKg: > 0 } => SoldierPack.Supplies, { Observer: true } => SoldierPack.Radio, { Charge.Count: > 0 } => SoldierPack.Charges,
                 { MedicalCare: > 0 } => SoldierPack.Medicine, { RepairSkill: > 0 } => SoldierPack.Tools, _ => (SoldierPack?)null,
             }, Kg: F(p.MassKg))).Where(p => p.Kind != null).Select(p => (p.Kind!.Value, p.Kg)).ToList(),
         };

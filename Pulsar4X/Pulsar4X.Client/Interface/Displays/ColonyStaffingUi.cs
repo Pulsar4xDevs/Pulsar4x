@@ -104,6 +104,11 @@ public static class ColonyStaffingUi
     public static string CandidateNameText(CandidateView candidate)
         => candidate.Name + " (" + candidate.Age.ToString(CultureInfo.InvariantCulture) + ")";
 
+    /// <summary>"From Luna Concord. Fee 250,000 cr, paid once to them." for a foreign candidate; "" for our own.</summary>
+    public static string ForeignText(CandidateView candidate)
+        => !candidate.Foreign ? ""
+            : "From " + candidate.HomeFaction + ". Fee " + candidate.Fee.ToString("N0", CultureInfo.CurrentCulture) + " cr, paid once to them.";
+
     static string Count(int count, string one, string many)
         => count.ToString("N0", CultureInfo.InvariantCulture) + " " + (count == 1 ? one : many);
 

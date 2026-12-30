@@ -74,11 +74,16 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   | Field glasses | soldier | 130 % | | | 1 kg |
   | Forward observer kit | soldier | 140 % | yes | | 9 kg |
   | Supply pack | soldier | | | 20 | 20 kg |
+  | Ration pack | soldier | | | | 8 kg (2 to 24) |
   | Commander's periscope | vehicle | 125 % | | | 30 kg |
   | Scout optics | vehicle | 170 % | | | 120 kg |
   | Fire-direction suite | vehicle | 150 % | yes | | 200 kg |
   | Supply rack | vehicle | | | 150 | 150 kg |
   | Supply crate | vehicle | | | 400 | 400 kg |
+  | Ration box | vehicle | | | | 60 kg (10 to 600) |
+
+  A **ration pack** and a **ration box** hold food and water (`RationsKg`), which [only people use](ground-combat-battle.md#rations-taken-along). A unit has at most one of them, with a slider for how much. They weigh what is in them. A person needs 2 kg a day at rest or riding and 4 kg marching on foot,
+  so the usual pack lasts a soldier 4 days or 2, and the usual box a crew of 4 for 7.5. The stats say it in days for the unit. Neither is supplies: a tank with a ration box still fights as a tank, and a vehicle with nothing else is not a unit. An aircraft cannot have one, its crew eats at the base. No stock design has any.
 
   Smoke grenades (soldier, 0.6 kg) and smoke dischargers (vehicle, 40 kg) let a unit [hide itself](ground-combat-clash.md#who-lays-smoke-and-when): `SelfSmokeRound` is the smoke, and `SelfSmokeCharges` how much of
   it there is. Dischargers are `Outside`: they take no room in the hull and are not in the shape that is shot at, and a vehicle has one set of them. An item with `SmokeSeeThrough` would be a
@@ -162,7 +167,8 @@ rules are in `GroundFormations`). Both show the same builder, with the same grou
   That is on a plain. The unit designer and the group builder also say how it fares across country, with a tooltip for each kind of
   [ground](ground-combat-clash.md#going-over-the-ground).
 - A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
-  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
+  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60. Each group remembers which formation it came in
+  (`GroupState.Formation`), which says [how far back support vehicles stay](ground-combat-clash.md#supplies-in-a-clash). When armies join, their formations stay apart.
 - **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
   a sentence that says which way it goes round.
 - Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,

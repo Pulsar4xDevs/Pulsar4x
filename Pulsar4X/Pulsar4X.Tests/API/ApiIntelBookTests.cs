@@ -263,7 +263,7 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
-        public void BuyJump_RevealsTheGateAndFarSide_AndDoesNotFinishAPin()
+        public void BuyJump_RevealsOnlyTheGate_NotTheSystemBeyond_AndDoesNotFinishAPin()
         {
             var session = Connect();
             var colony = MakeColony(session.FactionId);
@@ -279,6 +279,9 @@ namespace Pulsar4X.Tests
             if (!near.TryGetDataBlob<JumpPointDB>(out var nearJumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
             nearJumpPointDB.IsDiscovered.Add(session.FactionId);
             sellerInfo.RememberJumpPoint(near);
+            // The seller has been through: it knows the system the jump leads to.
+            if (!sellerInfo.KnownSystems.Contains(system.ID))
+                sellerInfo.KnownSystems.Add(system.ID);
 
             var buyer = OtherFaction(session.FactionId);
             if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
@@ -303,16 +306,54 @@ namespace Pulsar4X.Tests
             Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
             if (!near.TryGetDataBlob<JumpPointDB>(out var jumpPointDB2)) throw new KeyNotFoundException(nameof(JumpPointDB));
             Assert.That(jumpPointDB2.IsDiscovered, Does.Contain(buyer.Id));
+            // Only the point is sold: the system it leads to stays an unexplored star until a ship of the buyer goes through.
             if (!far.TryGetDataBlob<JumpPointDB>(out var jumpPointDB3)) throw new KeyNotFoundException(nameof(JumpPointDB));
-            Assert.That(jumpPointDB3.IsDiscovered, Does.Contain(buyer.Id));
-            Assert.That(buyerInfo.KnownSystems, Does.Contain(system.ID));
+            Assert.That(jumpPointDB3.IsDiscovered, Does.Not.Contain(buyer.Id));
+            Assert.That(buyerInfo.KnownSystems, Does.Not.Contain(system.ID));
             Assert.That(buyerInfo.KnownJumpPoints[system.ID].Contains(near), Is.True);
-            Assert.That(buyerInfo.KnownJumpPoints[system.ID].Contains(far), Is.True);
+            Assert.That(buyerInfo.KnownJumpPoints[system.ID].Contains(far), Is.False);
             Assert.That(system.IsEntityVisibleToFaction(near, buyer.Id), Is.True);
+            Assert.That(_projector.ProjectEntity(near, buyer.Id).GetView<JumpPointView>()!.DestinationSystemId, Is.Null);
+            var afterBuy = _projector.ProjectEntity(colony, buyer.Id).GetView<IntelBookView>();
+            Assert.That(afterBuy!.Rows.Single(item => item.Subject == subject).Name, Does.Not.Contain(" to "),
+                "the row names no destination the buyer has not been to");
             if (!pin.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
             Assert.That(jPSurveyableDB.IsSurveyComplete(buyer.Id), Is.False);
             if (!near.TryGetDataBlob<JumpPointDB>(out var jumpPointDB4)) throw new KeyNotFoundException(nameof(JumpPointDB));
             Assert.That(jumpPointDB4.IsDiscovered, Does.Contain(session.FactionId));
+        }
+
+        [Test]
+        public void BuyJump_IntoASystemTheBuyerKnows_ShowsTheFarSideToo()
+        {
+            var session = Connect();
+            var colony = MakeColony(session.FactionId);
+            Office(colony);
+            var system = _game.Systems[0];
+            var near = MakeJump(system, "Near Gate");
+            var far = MakeJump(system, "Far Gate");
+            if (!near.TryGetDataBlob<JumpPointDB>(out var nearJump)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            if (!far.TryGetDataBlob<JumpPointDB>(out var farJump)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            nearJump.DestinationId = far.Id;
+            farJump.DestinationId = near.Id;
+            nearJump.IsDiscovered.Add(session.FactionId);
+            FactionOf(session.FactionId).RememberJumpPoint(near);
+
+            var buyer = OtherFaction(session.FactionId);
+            if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Befriend(session.FactionId, buyer.Id);
+            Fund(buyerInfo, 200m);
+            if (!buyerInfo.KnownSystems.Contains(system.ID))
+                buyerInfo.KnownSystems.Add(system.ID);
+            string subject = near.Id.ToString(CultureInfo.InvariantCulture);
+            var commands = new CommandTranslator(_game);
+            Assert.That(commands.Translate(_game.Factions[session.FactionId], colony,
+                new SetIntelListingCommand(colony.Id, subject, IntelKind.Jump, 80m, true)).Accepted, Is.True);
+
+            var bought = commands.Translate(buyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Jump));
+            Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
+            Assert.That(farJump.IsDiscovered, Does.Contain(buyer.Id), "the buyer knows the system there, so it is shown normally");
+            Assert.That(_projector.ProjectEntity(near, buyer.Id).GetView<JumpPointView>()!.DestinationSystemId, Is.EqualTo(system.ID));
         }
 
         [Test]

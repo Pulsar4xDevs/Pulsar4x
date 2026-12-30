@@ -18,6 +18,107 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Garrisons on Defend hold positions outside the colony too (built, not played)
+
+2026-12-30, branch `feat/outer-defences`. A garrison on *Defend* hid in the rooms, long-range weapons and all. How it works now: [positions outside a colony](design/ground-combat-battle.md#positions-outside-a-colony). Checked by `ArmyTests.Garrisons.cs`. Defaults chosen (`Battle.OuterDefence`):
+
+1. Long reach is 900 m: machine guns, laser rifles, missiles, guns. Riflemen reach 800 m. It goes by the average of a group, so a machine gun does not send a rifle section out.
+2. At most 60 % of the soldiers are outside, and a quarter when they can be, riflemen if there is nobody else. Armed vehicles and their supply and fuel vehicles always are.
+3. The positions are fought for first and the colony is stormed afterwards, not both at once.
+4. Dug in to level 1 at once and to 2 after 12 hours.
+5. Driven back, they stay inside until no hostile army is within 5 km. A battle without a winner counts as held.
+6. Only an enemy on *Attack* with the colony as its goal is fought. *Withdraw* at one's own colony puts all soldiers inside.
+7. Being driven back is a "Ground battle" event. Computer factions do the same with their garrisons.
+
+Known limits: positions held by a few against a much stronger attacker can be lost in a day, most of them captured, so few come back in. Those inside do not reinforce them. The player cannot choose the groups. Vehicles that are driven back wait beside the colony and do not fight inside. An attacker without soldiers fights for the positions once and then stands before the colony. The computer does not count on positions outside, barracks or militia when it plans an attack.
+
+### Garrisons stay inside on Defend and sally on Attack, and armies say where they are garrisoned (built, not played)
+
+2026-12-30, branch `feat/garrison-stance`. *Attack* and *Defend* were nearly the same at one's own colony: any hostile army within 5 km was fought in the open, and none further off was gone out to. How it works now: [garrisons and sallies](design/ground-combat-battle.md#garrisons-and-sallies). Checked by `ArmyTests.Garrisons.cs`, `ArmyTests.Homeless.cs`, `ArmyTests.Assaults.cs` and `NpcGroundCombatAiTests`. Defaults chosen:
+
+1. A sally goes out to 25 km (`Battle.SallyKm`), as far as a colony supplies an army. Older saves get the same.
+2. It goes whatever the odds, and stays on *Attack* after a win. Beaten, it goes home on *Defend*.
+3. *Withdraw* at one's own colony counts as inside.
+4. A garrison of vehicles alone fights before the colony, and only against an enemy on *Attack*.
+5. More than 10 km out, an army on a sally is no garrison, and control over an occupied colony does not count it.
+6. Each sally is a "Ground battle" event, which pauses the clock as the others of its type do.
+7. Computer factions raise and keep their home armies on *Defend*, and still decide by strength when to sally.
+
+Known limits: a garrison on *Defend* lets hostile armies land beside it or march past. Attackers with nobody on foot cannot storm a base and stand before its infantry without a fight. Neither does anything happen while both sides are on *Defend*. The computer does not count barracks or militia when it plans an attack.
+
+### Rations as an item for soldiers and vehicles (built, not played)
+
+2026-12-30, branch `feat/rations-item`. A ration pack for soldiers and a ration box for vehicles, for people only, on top of the 3 days that everybody has. How it works: [rations taken along](design/ground-combat-battle.md#rations-taken-along) and [equipment](design/ground-combat-tables.md#designing-a-unit). Checked by `GroundFuelTests`, `MarchForecastTests`, `GroundFittingTests` and `ArmyTests.Equipment.cs`. Defaults chosen:
+
+1. Pack 8 kg, 2 to 24; box 60 kg, 10 to 600. One of them on a unit, no weight for the container, no research.
+2. Eaten first, then supply points, then the 3 days. Shared by the whole army.
+3. A quarter food and three quarters water, as armies eat at a colony. In a shortage both are cut alike, and nothing is kept back for the colonists.
+4. Kept, not refilled, in a battle with an open road. No free refill before an assault or aboard a ship, unlike ammunition, supplies and fuel.
+5. What survivors cannot carry after a battle or a drop is left behind.
+6. Not for aircraft. Stock designs, those of computer factions too, have none.
+7. Saves get both items and their templates on load.
+
+Known limits: a hit on a box takes no rations. Armies aboard spaceships neither eat nor refill them. The army card does not show them; the forecast of a march, the battle window, the clash log and the note of the night do.
+
+### Armies whose home is lost, and garrisons in a battle (built, not played)
+
+2026-12-30, branch `feat/homeless-army`. A garrison whose base was taken kept that base as its home, so it was beaten, "went home" to the enemy, stood there for a day where nobody met it, and fought again. How it works now: [home, and armies without one](design/ground-combat-battle.md#home-and-armies-without-one) and [occupation](design/ground-combat-interiors.md#occupation). Checked by `ArmyTests.Homeless.cs`, `BattleTypeTests` and `GameLogTopicsTests`. Defaults chosen:
+
+1. Reachable is by the army's own movement, or with a flotilla of its faction there that has the room, busy or not.
+2. An army whose home is its faction's but on another body keeps it, and is homeless where it is.
+3. Homeless armies that leave while the enemy stays surrender, also when ordered to withdraw. When both sides leave, nobody takes them.
+4. Desertion is 10 % a day of those whose rations (3 days) are gone. It goes on between the clashes of a battle; disbanding below 10 waits until the battle is over.
+5. Deserters vanish. A vehicle is left behind when its crew has gone. Armies aboard and flotillas neither surrender nor desert.
+6. Hunger limits morale at night and in buildings too, not only in quiet beats.
+7. A battle counts as at the colony within 10 km, the distance that makes it one for an objective.
+8. The three warnings are one event type, "Army homeless", also for computer factions, in their own logs.
+
+Known limits: the forecast of a march does not count deserters. The rest that armies get before an assault is not limited by hunger. An outmatched computer still orders a homeless army to withdraw from a battle, which now is to surrender. Control lost in the game that this was seen in is not confirmed: its garrison stood there and control rose.
+
+### Surrender and capture in open-field battles (built, not played)
+
+2026-12-30, branch `feat/field-capture`. Those who are overrun with no heart left surrender, and are the victor's prisoners when the battle is over; so are those of colony assaults, who used to vanish. How it works: [surrender](design/ground-combat-clash.md#surrender) and [prisoners](design/ground-combat-battle.md#prisoners). Checked by `BattleTypeTests`, `PlaybackTests`, `AfterActionTests`, `DeploymentTests` and `ArmyTests.Assaults.cs`. Defaults chosen:
+
+1. Close range is 100 m, starving 3 hungry days, an enemy across the way home counts within 500 m. Shaken groups need one of those last two or a cut supply road; routing and broken ones do not; steady ones never surrender.
+2. The captor is in better heart, sees the group, is not pinned, can fight and is as fast. A steady group of one's own within 100 m prevents it.
+3. Those who ride home in a transport surrender with it. Nobody surrenders afloat, or to boats and aircraft.
+4. Prisoners are counted when the battle ends, vehicle crews with them. When both sides leave, each keeps those it took.
+5. Vehicles of prisoners are lost to both sides. Freed crews have them back.
+6. Freed groups whose army has left join another of their side. Those carried off wounded earlier go home.
+7. Militia led away leave the colony's population. A garrison that lays down its arms counts its vehicle crews.
+
+Known limits: a side is the faction of its first army, also when allies fight in it. Truck crews of a boarded ship's troops are still not counted. Even battles are shorter, 2.92 clashes instead of 3.54. `BattleTests.D1_..._AndD2_...` still fails, as below: Red cut off wins 44.0 % of 49.5; with surrender switched off 39.5 % of 47.0. `ClashTests.C1_..._AndC2_...` still fails in C2: 19.5 points where 14.7 is the most, and 15.9 where 14.9 is with surrender switched off. Its floor for flanking is 25 % instead of 30 %, as 1000 seeds give 29.9 (30.3 without surrender).
+
+### Support vehicles stay back by their level in the formations, and refill each other (built, not played)
+
+2026-12-30, branch `feat/trucks-back`. A fuel truck in a group of LAVs drove into the fight with them. How it works now: [supplies in a clash](design/ground-combat-clash.md#supplies-in-a-clash). Checked by `SupplyTests`, `BattleTests`, `ReinforcementTests` and `ArmyTests`. The numbers are in `groundCombat.json`, `Clash.Supply`; older saves get the same from the code. Defaults chosen:
+
+1. Support vehicles of a fighting group stay 300 m behind it. Those of the lowest formation that has some stay 600 m behind its line, as all did before, and each level up 400 m more. Levels without the same load do not count.
+2. A formation of only support groups serves the one that holds it.
+3. They go for a refill below 40 %, to the next level up with the same load and enough of it, and fill up completely.
+4. Armoured is 8 mm in front, at the sides and behind. Such vehicles stay 800 m from known enemies, not their whole range and 200 m. Fired on, they go back like the others.
+5. One with a gun is a support vehicle when its load outweighs guns and ammunition and is 15 % of its weight or more. Vehicles with seats, artillery and vessels are as they were.
+
+Known limits: armies from older saves have no formations on record, so they have two levels, a group's own vehicles and all other columns, until they are raised anew. In a clash nobody at the front goes back for fuel alone. At night an army shares its supplies as a whole, without levels. A column of fuel and supply trucks moves as one. `NpcGroundCombatAi.OrdersInTheOpen` still counts an armed support vehicle as a fighter.
+
+With surrender (merged 2026-12-30): a group and its support column surrender each on their own. When only one of them has, they stay two groups until the battle is over, and are one again if freed. Armed support vehicles take no prisoners and are no help against surrender. See [surrender](design/ground-combat-clash.md#surrender); checked by `BattleTypeTests.AGroupAndItsTrucks_...`.
+
+### Computer factions keep a home guard, and trained soldiers defend their base (built, not played)
+
+2026-12-30, branch `feat/base-defence`. A rival marched all its armies off and lost its base to an army that met 30 militia, with 200 trained soldiers in the barracks. How it works now: [computer factions](design/ground-combat-battle.md#computer-factions-on-land) and [who defends a colony](design/ground-combat-interiors.md#assaults-on-colonies). Checked by `NpcGroundCombatAiTests`, `HostileNeighbourStartTests` and `ArmyTests.Assaults.cs`. Defaults chosen:
+
+1. The home guard is half of what the base houses, so 100 for one base, and more with more bases. It counts from when a hostile army is ready, not while that musters.
+2. It holds for sallies and for help to another colony too. A colony without a training base has no guard; there one army stays, as before.
+3. Crews of supply and fuel trucks do not count as guards.
+4. Outmatched begins below the strength of the hostile armies, and ends after 5 days at 1.25 times that. A trained soldier counts as one of a rifle section. Flotillas count on neither side.
+5. Outmatched, an army in a battle away from home withdraws from it. One in an assault or on its way over the sea finishes that first.
+6. A guard is raised 30 at the least, on foot. Against an army stronger than all whom the base houses the computer raises no attack, but a second garrison.
+7. Trained soldiers fight inside in rifle sections, the last one with who is left. Half of their wounded come back to the pool, as in an army.
+8. An army that musters fights inside, and goes on mustering when the base holds. When it is lost the army leaves for the nearest colony of its own that land leads to, or is taken prisoner.
+9. When a base is lost, its surviving trained soldiers are prisoners. Trainees and soldiers who did not fight are civilians there. This also holds when a colony rises against its occupier.
+
+Known limits: the computer does not count an enemy's barracks or militia, so its first attack on a Hostile Neighbour player who does nothing comes as before (in the base on day 50) and is beaten by the 200 in the barracks. A guard that is lost after the building work has used up the iron is not replaced. A base that was captured before this keeps the old owner's soldiers in its pool, and they now fight for the new one.
+
 ### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army (fixed)
 
 2026-12-30, job flat-map-click. The map was fine: the test clicked at a fixed x = 568, and the badge had moved to x = 658 when the Navigator stopped taking 256 px at the right edge while hidden (a66c371a0), which made the panel and its map wider. The test now clicks the middle of the second army's goal badge as drawn.
@@ -189,7 +290,7 @@ What is left: with the camera moving, the colony's triangles (about 3 ms) and th
 4. Its funds are 25,000,000, the player's default. They do not follow the starting funds of the New game window.
 5. It is an NPC economy with the *NimbleExpansion* profile and a tax of 16 a month, both as Luna Concord has them. *ColonyEconomy* did next to nothing. It buys a little consumer goods, medicine and luxuries. After 14 months it still had 28 million.
 6. All else is as in Early Tech: the three blocs and Luna Concord, friendly to both sides, the asteroid and the Thrumbrood.
-7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack.
+7. The ground AI first looks after two weeks. On day 15 it raises 110 riflemen with 20 supply trucks and 24 fuel trucks, sends them on foot on day 20, and they storm an unguarded base on about day 50 and take it (80 riflemen with 40 supply and 14 fuel trucks while soldiers drank 10 kg of water a day; before 2026-12-30, 200 riflemen without a truck, who arrived starving). A guard of the 200 trained soldiers kept them at home for the 60 days of the test, as the AI attacks only what it is a tenth stronger than. The description in New game warns of the attack. Since `feat/base-defence` the 200 trained soldiers of the player fight inside, and it fails.
 
 Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that came hungry to an unguarded colony was told each day to march to where it stood. That began its rest anew, so it never became fit to go in.
 
@@ -198,7 +299,7 @@ Fixed on the way, in `NpcGroundCombatAi.GoFor`, so for every NPC: an army that c
 1. No second base, and no tech, goods or funds added. The base needs no research. Only the description in New game changed: it says that the base trains more.
 2. Both colonies had full power and staff for the base (10 kW, 20 people) on each of the 75 days of the test.
 3. A base trains civilians until 200 soldiers are ready, in about a month. With the first 200 raised as a guard on day 0, you have 200 again on day 31.
-4. The AI needed no change. With a guard at your base it puts its first 200 in a garrison on day 15, trains 200 more and raises them as a second garrison on day 51, as it has no iron for trucks by then, and trains again. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
+4. The AI needed no change. With a guard at your base it raises a home guard of 100 first and then a second garrison (since the home guard of 2026-12-30; before, one garrison of 200, and a second one on day 51), and trains more. Both armies stay at home while a guard of 200 stands at your base: it weighs each army by itself.
 
 Seen, not changed: the rival did not get its second laboratory built in 14 months: it is short of Space-Crete, then of power.
 
@@ -743,6 +844,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A destroyed entity is in a save made before the next step of time
+
+2026-12-30, job rations-item. `Entity.Destroy` only tags; `EntityManager.RemoveTaggedEntitys` takes it away with the next pulse. A save in between keeps it, and after a load it is there again: an army that had just joined another (`Reinforcements.Order` with both at one place, then `Game.Save`) was back beside the one that has its groups. Seen in a test, before `GroundFuelTests.Rations_StayWithAnArmy_...` was made to sweep first; not tried in the game, where it would take an order and a save while time stands still. Saving could sweep first or leave out who is not `IsValid`.
+
+### FactionInfoDB.KnownFactions is never filled
+
+2026-12-30, job cross-hiring. Nothing in GameEngine adds to `FactionInfoDB.KnownFactions`, so it is always empty in play. Which factions we know is worked out instead from stances, grants and sensor contacts: `GameProjector.HasSeenFaction` (stance rows, counting the other side's stance too) and `Recruitment.Knows` (foreign hiring, our own records only, plus `KnownFactions`). If we want one rule, either fill `KnownFactions` on first contact or drop it and share one helper.
+
 ### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
 
 2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
@@ -837,6 +946,10 @@ Seen 28 December 2026 at b638da150, job kit-weapon-3d-preview, in files that job
 
 2026-12-28, job ada-devbranch-full-tests. In the early Starship with the 1 Light bay 0.5 m forward of the 1000 m3 fuel tank (nothing between them), the 3D hull's half-width falls from 6.26 m at the tank's end to 5.53 m at the bay's, 0.73 m in 0.5 m, where the side slope (1) allows 0.5. With the battery between them, as `HullMouldingTests.TheEarlyStarship_HasNoRidge...` now builds it again, it passes. Not looked into.
 
+### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut finds nobody in a transport
+
+Seen 30 December 2026, job field-capture, the same with surrender switched off: in the first clash of the Ground Combat Test start no rifle section begins in a carrier (line 378). Not looked into, and not run on the commit before.
+
 ### Four ground combat tests fail beside the battle types
 
 Seen 2026-12-30, job search-destroy, on 70fc1c71b with that job's change. All four are battles for an objective, whose code paths that job left as they were as far as reading shows; not run on the commit before.
@@ -856,7 +969,7 @@ Seen 27 December 2026, job stock-kit-designs, with the same values on 80dde3fd5 
 
 ### A second ground battle keeps other duel tables after a load
 
-2026-12-28, job terrain-mobility-slice2. `GroundBattle.CloseWindow` fills `GroundBattle.Tables` from `ClashRunner.TablesAgainst`, which has every table that the runner has used against those designs since it was made, also in earlier battles. After a load the runner is new and has used none, so a later battle of the same designs is saved with fewer tables than in a game that was not saved. Seen when the victor met the beaten army again in `ArmyTests.D5_SavingBetweenClashes_AndInAWindow_ChangesNothing` after 100 hours: the records were alike up to that battle's `Tables`; what comes after them was not compared. The test now stops at 100 hours. `GroundCombatService.Restore` gives back only the tables themselves, not that they were used.
+2026-12-28, job terrain-mobility-slice2. `GroundBattle.CloseWindow` fills `GroundBattle.Tables` from `ClashRunner.TablesAgainst`, which has every table that the runner has used against those designs since it was made, also in earlier battles. After a load the runner is new and has used none, so a later battle of the same designs is saved with fewer tables than in a game that was not saved. Seen when the victor met the beaten army again in `ArmyTests.D5_SavingBetweenClashes_AndInAWindow_ChangesNothing` after 100 hours: the records were alike up to that battle's `Tables`; what comes after them was not compared. The test stops at 100 hours, and since 2026-12-30, when battles got shorter and that second one begins before then, leaves out the `Tables` of later battles; all else is alike. `GroundCombatService.Restore` gives back only the tables themselves, not that they were used.
 
 ### ArmyTests.AnArmyAcrossTheRoadHome_CutsTheSupplies_AndTheBeatenGoHome: the other side wins
 
@@ -1303,3 +1416,11 @@ Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its
 ### PrefabFacilitiesTests.OutpostsStartOnCrates does not know the fluid tank farms
 
 Seen 2026-12-29, branch `feat/naval-units`, which touches no colonies. The test lists the crates of an outpost and does not expect `default-design-fluid-tank-farm` and `-5000`, which b1fbebb36 (water in fluid storage) put into the scenarios. The list in the test probably only needs the two; not run on an older commit.
+
+### A save after a jump did not load (fixed 2026-12-31)
+
+Seen 2026-12-31, job ada-jump-discovery, and fixed the same day. A save made after a fleet or a single ship jumped failed to load with a `NullReferenceException` in `TreeHierarchyDB.GetSameTypeDB`, from `EntityManager.SetEntities`. It happens through the game's own file path (`Game.SaveToFile` then `Game.LoadFromFile`, which the client uses), not only through the test helpers.
+
+Cause: when an entity moves to another system, `EntityManager.Transfer` adds it to the new system and only tags it for removal in the old one. The old system drops it at the start of its next time pulse. The clock usually pauses when a jump ends, so a save made then still has the ship (and the fleet, on a fleet jump) listed in the system it left. The list of tagged entities is not saved. On load, that leftover copy is treated as a real entity. Its `PositionDB` parent is the gate in the destination system, and if the old system attaches its entities before the destination system does, that parent has no manager yet, which is the null reference. The leftover copy is also why a jump straight back into a system that still held the ship could be refused as a duplicate id.
+
+Fix: saving first drops those leftover copies, doing what the next removal pass would do for a transferred entity (the blobs themselves are shared with the new system and are left alone; entities tagged because they were destroyed stay tagged). A transfer back into a system that still holds the entity as a leftover drops that leftover first. On load, before entities are attached, an entity held by more than one manager is kept in the system it moved to (where its position parent is, or for a fleet where its flagship is) and dropped from the others, so saves written before this fix load too. Regression tests are in `JumpSaveLoadTests`.

@@ -42,7 +42,14 @@ public class PlayfixTests
         return report;
     }
 
-    Entity Lab => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single(l => l.FactionOwnerID == _faction.Id);
+    /// <summary>The Early Tech Earth has fewer than 500 free civilians, so it rolls no candidates. Give it enough to.</summary>
+    void GiveEarthFreeCivilians()
+    {
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        info.Population[info.Population.Keys.First()] += 1_000;
+    }
+
+    Entity Lab =>_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single(l => l.FactionOwnerID == _faction.Id);
 
     [Test]
     public void Research_FocusedHomeGainsItsDailyPoints_AndAHiredLabTechnicianTakesTheEmptyLab()
@@ -58,6 +65,7 @@ public class PlayfixTests
         int progress = (int)data.Techs["tech-electromagnetic-sensors"].ResearchProgress;
         Assert.That(progress, Is.InRange(45, 50), "ten days of a lab with nothing else running: full output, about 50 points");
 
+        GiveEarthFreeCivilians();
         Recruitment.Refresh(_earth, _game.TimePulse.GameGlobalDateTime.AddMonths(1));
         if (!_earth.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
         var candidate = candidatePoolDB.Candidates.First();
@@ -129,6 +137,7 @@ public class PlayfixTests
     public void EmptyCandidatePool_SaysTheNextRollDate_InTheFuture_AsDayMonthYear()
     {
         var now = _earth.StarSysDateTime;
+        GiveEarthFreeCivilians();
         Recruitment.Refresh(_earth, now.AddDays(-90)); // a roll long ago, as in a slowed background system
         if (!_earth.TryGetDataBlob<CandidatePoolDB>(out var earthCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
         earthCandidatePoolDB.Candidates.Clear();

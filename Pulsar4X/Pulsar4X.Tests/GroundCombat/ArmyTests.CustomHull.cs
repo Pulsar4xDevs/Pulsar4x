@@ -56,7 +56,7 @@ public partial class ArmyTests
 
         var raised = server.SubmitCommand(session, new RaiseArmyCommand(home, "Own tanks", new Dictionary<string, int>(TestForce) { [id] = 6 }, GroundPosture.Attack));
         Assert.That(raised.Accepted, Is.True, raised.RejectionReason);
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Assert.That(server.SubmitCommand(session, new MarchArmyCommand(int.Parse(raised.CommandId!), world.Colony("Blue home").Id)).Accepted, Is.True);
         var loaded = new World(Save(world.Game));
         Assert.That(Hull(loaded.Game.StartingGameData.GroundDesigns[id]), Is.EqualTo(Hull(blueprint)));

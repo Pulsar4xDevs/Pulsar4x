@@ -492,51 +492,66 @@ namespace Pulsar4X.Client.Rendering
         // The part of a bare piece inside a region of paint, in the paint's colour: the plates show through as they are the same texture.
         static void Paint(in SkinPiece piece, in PaintRegion region, float girth, List<SkinPiece> pieces)
         {
-            Span<SkinCorner> from = stackalloc SkinCorner[MaxCorners], to = stackalloc SkinCorner[MaxCorners];
+            // Most pieces lie clear of most regions: those are passed over before any room is made.
+            var (low, high) = Bounds(piece, 0);
+            if (high.X <= region.Min.X || low.X >= region.Max.X)
+                return;
             foreach (float round in stackalloc float[] { -girth, 0, girth })
             {
-                var (min, max) = Bounds(piece, round);
-                if (max.X <= region.Min.X || min.X >= region.Max.X || max.Y <= region.Min.Y || min.Y >= region.Max.Y)
+                if (high.Y + round <= region.Min.Y || low.Y + round >= region.Max.Y)
                     continue;
-                Load(piece, round, from);
-                int n = 3;
-                var corners = region.Corners;
-                for (int i = 0; i < corners.Length && n > 0; i++)
-                {
-                    Vector2 p = corners[i], q = corners[(i + 1) % corners.Length];
-                    // The region runs counter-clockwise: outside is to the right of each side.
-                    var right = new Vector2(q.Y - p.Y, p.X - q.X);
-                    n = Cut(from[..n], to, right, Vector2.Dot(right, p), false);
-                    var swap = from;
-                    from = to;
-                    to = swap;
-                }
-                Fan(from[..n], new SkinPiece { Tile = piece.Tile, Colour = region.Colour, FeatureM = region.FeatureM, Specular = region.Specular }, pieces);
+                PaintRound(piece, region, round, pieces);
             }
+        }
+
+        static void PaintRound(in SkinPiece piece, in PaintRegion region, float round, List<SkinPiece> pieces)
+        {
+            Span<SkinCorner> from = stackalloc SkinCorner[MaxCorners], to = stackalloc SkinCorner[MaxCorners];
+            Load(piece, round, from);
+            int n = 3;
+            var corners = region.Corners;
+            for (int i = 0; i < corners.Length && n > 0; i++)
+            {
+                Vector2 p = corners[i], q = corners[(i + 1) % corners.Length];
+                // The region runs counter-clockwise: outside is to the right of each side.
+                var right = new Vector2(q.Y - p.Y, p.X - q.X);
+                n = Cut(from[..n], to, right, Vector2.Dot(right, p), false);
+                var swap = from;
+                from = to;
+                to = swap;
+            }
+            Fan(from[..n], new SkinPiece { Tile = piece.Tile, Colour = region.Colour, FeatureM = region.FeatureM, Specular = region.Specular }, pieces);
         }
 
         // The part of a bare piece under a decal, with the decal's texture.
         void Stick(in SkinPiece piece, in DamageDecal decal, List<SkinPiece> pieces)
         {
-            var tile = ShipTextureAtlas.Tile(decal.Tile);
-            Span<SkinCorner> from = stackalloc SkinCorner[MaxCorners], to = stackalloc SkinCorner[MaxCorners];
+            var (low, high) = Bounds(piece, 0);
+            if (high.X <= decal.Min.X || low.X >= decal.Max.X)
+                return;
             foreach (float round in stackalloc float[] { -Hull!.Girth, 0, Hull.Girth })
             {
-                var (min, max) = Bounds(piece, round);
-                if (max.X <= decal.Min.X || min.X >= decal.Max.X || max.Y <= decal.Min.Y || min.Y >= decal.Max.Y)
+                if (high.Y + round <= decal.Min.Y || low.Y + round >= decal.Max.Y)
                     continue;
-                Load(piece, round, from);
-                // The decal's own square, -1 to 1 each way.
-                for (int k = 0; k < 3; k++)
-                    from[k].Uv = decal.Within(from[k].Hull);
-                int n = Cut(from[..3], to, new Vector2(1, 0), 1, true);
-                n = Cut(to[..n], from, new Vector2(-1, 0), 1, true);
-                n = Cut(from[..n], to, new Vector2(0, 1), 1, true);
-                n = Cut(to[..n], from, new Vector2(0, -1), 1, true);
-                for (int k = 0; k < n; k++)
-                    from[k].Uv = tile.Uv(Math.Clamp((from[k].Uv.X + 1) / 2, 0, 1), Math.Clamp((from[k].Uv.Y + 1) / 2, 0, 1));
-                Fan(from[..n], new SkinPiece { Tile = decal.Tile, Colour = new Vector4(1, 1, 1, decal.Strength), FeatureM = decal.HalfM }, pieces);
+                StickRound(piece, decal, round, pieces);
             }
+        }
+
+        static void StickRound(in SkinPiece piece, in DamageDecal decal, float round, List<SkinPiece> pieces)
+        {
+            var tile = ShipTextureAtlas.Tile(decal.Tile);
+            Span<SkinCorner> from = stackalloc SkinCorner[MaxCorners], to = stackalloc SkinCorner[MaxCorners];
+            Load(piece, round, from);
+            // The decal's own square, -1 to 1 each way.
+            for (int k = 0; k < 3; k++)
+                from[k].Uv = decal.Within(from[k].Hull);
+            int n = Cut(from[..3], to, new Vector2(1, 0), 1, true);
+            n = Cut(to[..n], from, new Vector2(-1, 0), 1, true);
+            n = Cut(from[..n], to, new Vector2(0, 1), 1, true);
+            n = Cut(to[..n], from, new Vector2(0, -1), 1, true);
+            for (int k = 0; k < n; k++)
+                from[k].Uv = tile.Uv(Math.Clamp((from[k].Uv.X + 1) / 2, 0, 1), Math.Clamp((from[k].Uv.Y + 1) / 2, 0, 1));
+            Fan(from[..n], new SkinPiece { Tile = decal.Tile, Colour = new Vector4(1, 1, 1, decal.Strength), FeatureM = decal.HalfM }, pieces);
         }
 
         static (Vector2 Min, Vector2 Max) Bounds(in SkinPiece p, float round)

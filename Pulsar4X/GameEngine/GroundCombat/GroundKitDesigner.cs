@@ -313,7 +313,7 @@ public static class GroundKitDesigner
     /// (<see cref="GroundClashRulesBlueprint.PersonPlaceErrorFullAtM"/>). Fire gives its shooters away there too (<see cref="GroundClashRulesBlueprint.FireReveal"/>), and new guns can have a suppressor.
     /// An army costs what it does now (<see cref="ArmyRaising.AfterLoad"/>).
     /// Hunger brings nobody below the floor that it has now (<see cref="GroundRations.AfterLoad"/>). All other rules of a fight stay as they are.
-    /// It also gets the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
+    /// It also gets the ration pack and box, the stock engines, propellers, exhausts, running gear and lifts that came later, and an aircraft with a jet its exhaust, which changes nothing of what it does.
     /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
@@ -347,7 +347,7 @@ public static class GroundKitDesigner
             design.Components = GroundFittings.Recounted(design.Components, before, data);
         foreach (var (id, now) in current.Data.GroundComponents)
         {
-            if (now.OwnerFactionId == null && GroundGunMounts.IsSight(now))
+            if (now.OwnerFactionId == null && (GroundGunMounts.IsSight(now) || now.RationsKg > 0))
                 data.GroundComponents.TryAdd(id, now);
             if (now is { OwnerFactionId: null, Superseded: false, Kind: GroundComponentKind.Engine or GroundComponentKind.Propulsion or GroundComponentKind.RunningGear or GroundComponentKind.Lift
                 or GroundComponentKind.FuelTank or GroundComponentKind.PowerSupply } && GroundFittings.TemplateOf(now, data) != null)

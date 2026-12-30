@@ -143,8 +143,10 @@ internal sealed class MarchForecasts
         }
         else
             lines.Add("Nothing in it needs fuel on the march.");
+        if (march.RationsKg > 0)
+            lines.Add($"It sets out with {GroundForcesWindow.Weight(march.RationsKg)} of rations.");
         if (march.SuppliesEnd is { } empty)
-            lines.Add((empty - march.Leaves < TimeSpan.FromHours(1) ? "It has no supplies for food and water, and lives on carried rations" : FormattableString.Invariant($"Its supplies of food and water last until {empty:yyyy-MM-dd HH:mm}, then it lives on carried rations"))
+            lines.Add((empty - march.Leaves < TimeSpan.FromHours(1) ? "It has no rations or supplies for food and water, and lives on what everybody has in the pockets" : FormattableString.Invariant($"Its rations and supplies of food and water last until {empty:yyyy-MM-dd HH:mm}, then it lives on what everybody has in the pockets"))
                 + (march.FoodEnds is { } hungry ? FormattableString.Invariant($" until {hungry:yyyy-MM-dd HH:mm}. After that its morale falls day by day.") : "."));
         lines.Add(march.GoalIsYours ? $"At {march.Goal} it is filled up again from the stock there." : $"{march.Goal} is not yours, so it gets no fuel, food or supplies there.");
         lines.Add("Enemies that it may meet on the way are not counted.");

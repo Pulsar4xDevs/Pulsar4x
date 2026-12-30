@@ -89,9 +89,23 @@ namespace Pulsar4X.Colonies
         public static int RefreshAll(EntityManager manager, DateTime at)
         {
             int moved = 0;
+            Dictionary<Entity, BodyOrientation.Turn>? turns = null;
             foreach (var colony in manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                if (RelativePositionAt(colony, at) is { } p && colony.TryGetDataBlob<PositionDB>(out var pos))
+                Vector3? place;
+                if (!colony.HasDataBlob<GroundCombat.GroundBattleDB>() && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
+                    && info.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon
+                    && info.PlanetEntity is { } body && body.TryGetDataBlob<MassVolumeDB>(out var mv))
+                {
+                    // Colonies on one body share its turn.
+                    turns ??= new();
+                    if (!turns.TryGetValue(body, out var turn))
+                        turns[body] = turn = BodyOrientation.TurnAt(body, at);
+                    place = turn.SiteUp(lat, lon) * mv.RadiusInM;
+                }
+                else
+                    place = RelativePositionAt(colony, at);
+                if (place is { } p && colony.TryGetDataBlob<PositionDB>(out var pos))
                 {
                     pos.RelativePosition = p;
                     moved++;

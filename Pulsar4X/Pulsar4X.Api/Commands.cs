@@ -52,6 +52,18 @@ public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Tr
     : GameCommand(TargetEntityId);
 
 /// <summary>
+/// The commanded faction's own name for a system it knows (others keep theirs). Targets the faction entity. A null or
+/// blank <see cref="Name"/> keeps the current name. Either way it answers that system's naming prompt
+/// (<see cref="FactionSnapshot.SystemsToName"/>). Used for the prompt and for renaming from the galaxy view.
+/// </summary>
+public sealed record NameSystemCommand(int TargetEntityId, string SystemId, string? Name)
+    : GameCommand(TargetEntityId)
+{
+    /// <summary>The longest system name the server accepts (as the rename box).</summary>
+    public const int MaxNameLength = 64;
+}
+
+/// <summary>
 /// Track a ship contact (or its ghost), or stop: a tracked one logs <c>TrackedContactAlert</c> when it changes course, warps,
 /// is found off its predicted track or is lost. Targets the faction entity.
 /// </summary>
@@ -82,6 +94,15 @@ public sealed record AdvanceTutorialCommand(int TargetEntityId, string StepId) :
 
 /// <summary>Stop the tutorial for good and put away its messages. Targets the faction entity.</summary>
 public sealed record SkipTutorialCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The player did what the running tutorial lesson (<see cref="CommsSnapshot.LessonId"/>) asks: it is done for good.
+/// Refused when that lesson is not the running one. Targets the faction entity.
+/// </summary>
+public sealed record FinishTutorialLessonCommand(int TargetEntityId, string LessonId) : GameCommand(TargetEntityId);
+
+/// <summary>Stop one tutorial lesson for good and put away its message. The first-steps tutorial is left as it is. Targets the faction entity.</summary>
+public sealed record SkipTutorialLessonCommand(int TargetEntityId, string LessonId) : GameCommand(TargetEntityId);
 
 /// <summary>Dev tools: post a sample officer message so its look can be checked in game. Targets the faction entity.</summary>
 public sealed record PostCommsPreviewCommand(int TargetEntityId, CommsPreviewKind Kind) : GameCommand(TargetEntityId);

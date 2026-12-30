@@ -435,4 +435,26 @@ public class GroundFittingTests
         Assert.That(GroupState.Fresh(1, data.GroundGroups.Values.First(), 1, default, 0, 0, runner).Equipped(game, _red).Techs, Is.EquivalentTo(after));
         Assert.That(server.PreviewGroundDesign(red, medic).Stats.Where(s => s.Section == "Technology").Select(s => s.Name), Has.Some.Contains("Medical kit"));
     }
+
+    /// <summary>A save from before there were rations gets the pack and the box, with their sliders, and its own things stay.</summary>
+    [Test]
+    public void ASaveFromBeforeRations_GetsThem_AndAnAircraftHasNoUseForThem()
+    {
+        var json = JObject.Parse(Game.Save(Load(_start)));
+        var store = json.Descendants().OfType<JObject>().Single(o => o["GroundKitTemplates"] != null);
+        foreach (string id in new[] { "ration-pack", "ration-box" })
+        {
+            Assert.That(((JObject)store["GroundComponents"]!).Remove(id), Is.True);
+            Assert.That(((JObject)store["GroundKitTemplates"]!).Remove("fitting-" + id), Is.True);
+        }
+        foreach (var part in ((JObject)store["GroundComponents"]!).Properties().Select(p => p.Value).OfType<JObject>())
+            part.Remove("RationsKg");
+        var data = GameSetup.LoadSaveJson(json.ToString()).Item1.StartingGameData;
+        Assert.That((data.GroundComponents["ration-pack"].RationsKg, data.GroundComponents["ration-box"].RationsKg, data.GroundComponents["supply-rack"].RationsKg), Is.EqualTo((8.0, 60.0, 0.0)));
+        Assert.That(new[] { "ration-pack", "ration-box" }.All(id => GroundFittings.TemplateOf(data.GroundComponents[id], data) != null), Is.True);
+        Assert.That(data.GroundDesigns.Values.Where(d => d.OwnerFactionId == null).SelectMany(d => d.PartsIn(data)).Sum(p => p.RationsKg), Is.Zero, "no stock design has any");
+
+        var jet = Draft("fighter-jet", _data.GroundDesigns["fighter-jet"].Components.Append("ration-box"));
+        Assert.That(GroundDesigner.Problem(jet, 1, _data), Is.EqualTo("Ration box is for a unit on the ground: the crew of an aircraft eats at its base. Take it off."));
+    }
 }

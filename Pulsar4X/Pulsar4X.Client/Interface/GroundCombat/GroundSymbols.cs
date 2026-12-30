@@ -216,7 +216,9 @@ internal static class GroundSymbols
     public static List<(string Letter, string Means, Vector4 Colour)> Badges(GroundGroupFrame g, GroundClashView clash)
     {
         var badges = new List<(string, string, Vector4)>();
-        if (g.Withdrawn)
+        if (g.Surrendered)
+            badges.Add(("C", "has surrendered", Kit.Warning));
+        else if (g.Withdrawn)
             badges.Add(("W", "has given up the fight", Kit.Text));
         if (g.Suppression >= clash.PinnedAt)
             badges.Add(("P", "pinned", Kit.Danger));

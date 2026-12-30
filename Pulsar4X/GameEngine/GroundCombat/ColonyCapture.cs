@@ -58,6 +58,7 @@ public static class ColonyCapture
         SpeciesCargo.Register(toInfo.Data, toInfo.Species);
 
         ClearOrders(colony);
+        GroundTraining.SendHome(colony);
         // Aircraft that cannot leave any more are wrecked by their crews.
         if (colony.TryGetDataBlob<AirfieldDB>(out var airfield))
             airfield.Groups.RemoveAll(g => g.FactionId != toId);
@@ -74,6 +75,7 @@ public static class ColonyCapture
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(colony);
 
         ColonyOccupations.Begin(colony, formerId, at);
+        ArmyHomes.AfterLossOf(colony, fromId, at);
     }
 
     /// <summary>What a colony or ship holds is its new owner's, the old one's part in shipments there too.</summary>
@@ -162,15 +164,13 @@ public static class ColonyOccupations
         colony.Manager.ManagerSubpulses.AddEntityInterupt(db.NextEvent, nameof(ColonyOccupationProcessor), colony);
     }
 
-    /// <summary>The fit people of the owner's armies that stand at the colony.</summary>
+    /// <summary>The fit people of the owner's armies that stand at the colony, or fight a battle at it.</summary>
     public static int Garrison(Entity colony, DateTime at)
     {
-        if (GroundArmies.SiteOf(colony) is not { } site || colony.Manager.Game.GroundCombat.Rules.Battle is not { } battle)
+        if (colony.Manager.Game.GroundCombat.Rules.Battle == null)
             return 0;
-        var body = colony.Need<ColonyInfoDB>().PlanetEntity;
-        double radius = GroundArmies.RadiusM(body);
-        return GroundArmies.FreeArmies(body).Where(a => a.Entity.FactionOwnerID == colony.FactionOwnerID && !a.Army.Marching && LandRoutes.DistanceKm(a.Army.PlaceAt(at, battle, radius), site, radius) <= battle.ContactKm)
-            .Sum(a => a.Army.Groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)));
+        return colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && Garrisons.Holds(e, colony, at))
+            .Sum(e => GroundArmyUpkeep.ActiveGroupsOf(e, e.Need<ArmyDB>()).Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)));
     }
 
     /// <summary>How many a full garrison has.</summary>

@@ -157,6 +157,7 @@
         "StandOffM": 80,
         "WaitForOthersM": 250,
         "Search": { "LaneM": 500, "HuntWithinM": 2000 },
+        "Surrender": { "WithinM": 100, "HungryDays": 3, "CutOffWithinM": 500 },
         "PinFromM": 500,
         "VehiclePinFromM": 1200,
         "FlankShare": 0.5,
@@ -168,6 +169,10 @@
         "ResupplyWithinM": 100,
         "Supply": {
           "BehindLineM": 600,
+          "LevelM": 400,
+          "BehindGroupM": 300,
+          "ArmouredFromMm": 8,
+          "ArmedLoadShare": 0.15,
           "ReachMarginM": 200,
           "FallBackM": 500,
           "MoveUpM": 400,
@@ -367,8 +372,12 @@
         "RationDays": 3,
         "HungerMoralePerDay": 10,
         "HungerMoraleFloor": 40,
+        "DesertersPerDay": 0.1,
+        "DisbandsBelow": 10,
         "RouteGridDeg": 1,
         "ContactKm": 5,
+        "SallyKm": 25,
+        "OuterDefence": { "LongRangeM": 900, "MostPeopleShare": 0.6, "LeastPeopleShare": 0.25, "DugIn": [ 1, 2 ] },
         "SupplyCutKm": 20,
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,
@@ -1557,6 +1566,17 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "ration-pack",
+      "Name": "Ration pack",
+      "Fitting": "fitting-ration-pack",
+      "Kind": "Equipment",
+      "MassKg": 8,
+      "RationsKg": 8
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "breaching-kit",
       "Name": "Breaching kit",
       "Techs": [ { "Tech": "tech-high-explosives", "Property": "Charge", "PerLevel": 0.06 } ],
@@ -1635,6 +1655,20 @@
       "SizeM": [0.6, 0.5, 0.5],
       "Material": "steel",
       "SupplyPoints": 150
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ration-box",
+      "Name": "Ration box",
+      "Fitting": "fitting-ration-box",
+      "Kind": "Equipment",
+      "MassKg": 60,
+      "HitPoints": 6,
+      "SizeM": [0.5, 0.4, 0.4],
+      "Material": "steel",
+      "RationsKg": 60
     }
   },
   {

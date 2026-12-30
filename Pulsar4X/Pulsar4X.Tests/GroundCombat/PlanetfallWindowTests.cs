@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using ImGuiNET;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -41,10 +42,9 @@ public class PlanetfallWindowTests
 
     static GroundBattle Battle(Game game) => game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<GroundBattleDB>()).Single().Blob<GroundBattleDB>().Battle;
 
-    /// <param name="x">Where the button is across the panel: Land, and Drop Pods beside it.</param>
-    [TestCase(265, "is landing on Earth")]
-    [TestCase(335, "is dropping on Earth")]
-    public void LandAndDropPods_AreClickedInThePanel_AndEmbarkIsThere(float x, string doing)
+    [TestCase("land", "is landing on Earth")]
+    [TestCase("drop-pods", "is dropping on Earth")]
+    public void LandAndDropPods_AreClickedInThePanel_AndEmbarkIsThere(string button, string doing)
     {
         var (game, faction) = Start();
         using var screen = new HeadlessClient(game, faction);
@@ -61,13 +61,16 @@ public class PlanetfallWindowTests
         Assert.That(guard.Ships.Single(s => s.ShipId == ship.ShipId).Refusal, Is.Empty);
         Assert.That(guard.BerthKg, Is.GreaterThan(1000));
 
-        // Up the column that the button is in, till the troops are off. What opens on the way closes again with the next click.
-        for (float y = 840; y > 200 && screen.Client.GetGroundForces().Flights.Count == 0; y -= 8)
-            screen.Click(x, y);
+        // The ship's card is the last in the panel, under the armies and the battles.
+        ImGui.GetIO().AddMousePosEvent(500, 600);
+        screen.Frame();
+        ImGui.GetIO().AddMouseWheelEvent(0, -100);
+        screen.Frame(3);
+        screen.Click(button);
         Assert.That(screen.Client.GetGroundForces().Flights.SingleOrDefault()?.Doing, Is.EqualTo(doing));
         screen.Frame(3);
         Assert.That(screen.Client.GetGroundForces().TroopShips, Is.Empty, "they have left the ship");
-        Run(game, TimeSpan.FromMinutes((x < 300 ? game.GroundCombat.Rules.Planetfall!.LanderMinutes : game.GroundCombat.Rules.Planetfall!.PodMinutes) + 1));
+        Run(game, TimeSpan.FromMinutes((button == "land" ? game.GroundCombat.Rules.Planetfall!.LanderMinutes : game.GroundCombat.Rules.Planetfall!.PodMinutes) + 1));
         Assert.That(screen.Client.GetGroundForces().Armies.Select(a => a.Name), Has.Member(GroundCombatTestStart.ShipName + " landing force"));
 
         Order(screen, new EmbarkArmyCommand(ship.ShipId, guard.Id));

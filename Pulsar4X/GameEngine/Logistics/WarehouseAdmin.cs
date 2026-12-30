@@ -26,6 +26,19 @@ public static class WarehouseAdmin
     /// <summary>Days of waste water kept when no treatment plant stands.</summary>
     public const int WasteDays = 5;
 
+    /// <summary>
+    /// Most of the room waste water has in the fluid tanks (what it holds plus its free room) the administrator lets it fill:
+    /// under the storage warning's <see cref="ColonyStorageWarning.RearmFill"/> (0.75), so it never reaches the early warning
+    /// (0.85) or the full one (0.99), and a warning posted before the cap took hold is cleared once it settles.
+    /// </summary>
+    public const double WasteFillShare = 0.70;
+
+    /// <summary>
+    /// Days of waste water output the administrator's waste water Make never goes under: a day's waste water is stored
+    /// before the plants treat it, so a cap under one day's output throws water away. Two days leave room for growth.
+    /// </summary>
+    public const int WasteMinDays = 2;
+
     /// <summary>The administrator's bounds for one good.</summary>
     public readonly record struct Recommendation(long? MarketMin, long? IndustryMin, long? IndustryMax, long? MarketMax)
     {
@@ -195,7 +208,7 @@ public static class WarehouseAdmin
                 want.PlayerSet = !rule.AdminSet;
                 if (rule.AdminSet)
                 {
-                    want.IndustryMax = rule.IndustryMax;
+                    want.IndustryMax = StockRules.IndustryMax(colony, id);
                     want.Sell = rule.Max;
                 }
                 else
@@ -328,6 +341,15 @@ public static class WarehouseAdmin
                 if (w.Id != WaterSector.WasteWaterId)
                     target = Math.Max(target, w.Buy * 2);
                 Make(w.Id, Math.Max(target, w.Buy));
+                if (w.Id == WaterSector.WasteWaterId)
+                {
+                    // Kept under the storage warning, but never under two days of output. The room is the tanks' and does
+                    // not change with how much waste water is held, so the Make stays put from one pass to the next.
+                    long room = w.Stock + Math.Max(0, storage.GetFreeUnitSpace(w.Item, false));
+                    long underWarning = (long)Math.Floor(room * WasteFillShare);
+                    long leastWaste = RoundUp((long)Math.Ceiling(producer.PerDay * WasteMinDays));
+                    w.Make = Math.Max(Math.Min(w.Make, underWarning), leastWaste);
+                }
                 continue;
             }
             double line = LineOutputPerDay(info, industry, w.Id, foodId);

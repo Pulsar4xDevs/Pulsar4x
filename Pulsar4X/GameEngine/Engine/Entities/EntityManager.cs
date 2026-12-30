@@ -50,6 +50,35 @@ namespace Pulsar4X.Engine
         [JsonProperty("DatablobStores")]
         private SafeDictionary<Type, SafeDictionary<int, BaseDataBlob>> _datablobStores = new ();
 
+        /// <summary>
+        /// A copy of <see cref="_datablobStores"/> that is never changed once made, so a lookup reads it without a lock.
+        /// Stores are only ever added; a new one drops the copy. A lookup that misses looks again at the latest copy.
+        /// </summary>
+        [JsonIgnore]
+        private volatile System.Collections.Frozen.FrozenDictionary<Type, SafeDictionary<int, BaseDataBlob>>? _storeLookup;
+
+        private bool TryGetStore(Type type, [NotNullWhen(true)] out SafeDictionary<int, BaseDataBlob>? store)
+        {
+            var lookup = _storeLookup;
+            if (lookup == null)
+            {
+                lock (_datablobStores)
+                    lookup = _storeLookup ??= System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(_datablobStores);
+            }
+            if (lookup.TryGetValue(type, out store))
+                return true;
+            // The copy may have been taken before another thread added this type's store: look again at the latest copy.
+            var latest = _storeLookup;
+            if (latest == null)
+            {
+                lock (_datablobStores)
+                    latest = _storeLookup ??= System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(_datablobStores);
+            }
+            if (ReferenceEquals(latest, lookup))
+                return false;
+            return latest.TryGetValue(type, out store);
+        }
+
         [JsonIgnore]
         public DateTime StarSysDateTime => ManagerSubpulses.StarSysDateTime;
 
@@ -555,8 +584,72 @@ namespace Pulsar4X.Engine
                 entity.Manager.TagEntityForRemoval(entity);
             }
 
+            // Coming back to a system that still holds this entity as a transferred ghost (it left, and that system's
+            // removal pass has not run since, for example because the clock paused on the jump exit): drop the ghost
+            // first, or the id is refused as already there.
+            if (_entities.TryGetValue(entity.Id, out var ghost) && ReferenceEquals(ghost, entity)
+                && _entitiesTaggedForRemoval.Contains(entity))
+            {
+                RemoveTransferredGhost(entity);
+                _entitiesTaggedForRemoval.Remove(entity);
+            }
+
             AddEntity(entity, dataBlobs);
         }
+
+        /// <summary>
+        /// Drops every entity this manager has handed to another manager and still holds until its next removal pass.
+        /// The tagged list is not saved, so a save written before that pass would otherwise hold the entity in both
+        /// systems, and loading it fails in <see cref="SetEntities"/>. Entities tagged because they were destroyed stay
+        /// tagged: their removal has side effects that belong to the next pulse.
+        /// </summary>
+        internal void DropTransferredGhosts()
+        {
+            if (_entitiesTaggedForRemoval.Count == 0) return;
+            foreach (var entity in _entitiesTaggedForRemoval.ToList())
+            {
+                if (entity.Manager != null && entity.Manager != this && _entities.ContainsKey(entity.Id))
+                {
+                    RemoveTransferredGhost(entity);
+                    _entitiesTaggedForRemoval.Remove(entity);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes a transferred entity out of this manager's stores, as the removal pass does for it: the blob objects are
+        /// the ones the new manager uses, so they are not told they were removed.
+        /// </summary>
+        void RemoveTransferredGhost(Entity entity)
+        {
+            foreach (var dataStore in _datablobStores.Values)
+                dataStore.Remove(entity.Id);
+
+            if (Game != null)
+            {
+                foreach (var value in _factionSensorContacts.Values)
+                    value.EntityGone(this, entity, true);
+            }
+
+            if (entity.FactionOwnerID == Game.NeutralFactionId)
+            {
+                foreach (var factionContactList in _factionNeutralContacts.Values)
+                    factionContactList.Remove(entity.Id);
+            }
+
+            ForgetAllEntitiesWithBlob();
+            _entities.Remove(entity.Id);
+        }
+
+        /// <summary>The ids this manager's stores hold, including transferred ghosts not yet swept.</summary>
+        internal List<int> HeldEntityIds() => _entities.Keys.ToList();
+
+        /// <summary>
+        /// Load repair for saves written before transferred ghosts were dropped on save: the same entity is held by more
+        /// than one manager. Keeps it in the manager it moved to and drops the ghosts, so <see cref="SetEntities"/> does
+        /// not walk a blob whose parent is in a system not yet attached.
+        /// </summary>
+        internal void DropLoadedGhost(Entity entity) => RemoveTransferredGhost(entity);
 
         /// <summary>
         /// Invoked when an entity is added.
@@ -708,7 +801,7 @@ namespace Pulsar4X.Engine
             Type blobType = typeof(T);
 
             // Check if there are datablobs of the specified type
-            if (_datablobStores.TryGetValue(blobType, out var blobStore))
+            if (TryGetStore(blobType, out var blobStore))
             {
                 // Convert the SafeDictionary values to a list of the desired type
                 return blobStore.Values.Cast<T>().ToList();
@@ -720,7 +813,7 @@ namespace Pulsar4X.Engine
         internal bool HasDataBlob<T>(int entityID) where T: BaseDataBlob
         {
             Type blobType = typeof(T);
-            if (_datablobStores.TryGetValue(blobType, out var dataStore))
+            if (TryGetStore(blobType, out var dataStore))
             {
                 return dataStore.ContainsKey(entityID);
             }
@@ -730,7 +823,7 @@ namespace Pulsar4X.Engine
 
         internal bool HasDataBlob(int entityID, Type type)
         {
-            if(_datablobStores.TryGetValue(type, out var dataStore))
+            if(TryGetStore(type, out var dataStore))
             {
                 return dataStore.ContainsKey(entityID);
             }
@@ -740,7 +833,7 @@ namespace Pulsar4X.Engine
 
         internal bool TryGetDataBlob(int entityID, Type blobType, [NotNullWhen(true)] out object? value)
         {
-            if(_datablobStores.TryGetValue(blobType, out var dataStore))
+            if(TryGetStore(blobType, out var dataStore))
             {
                 if(dataStore.TryGetValue(entityID, out var dataBlob))
                 {
@@ -778,7 +871,17 @@ namespace Pulsar4X.Engine
             if(!_datablobStores.TryGetValue(type, out var dataStore))
             {
                 dataStore = new SafeDictionary<int, BaseDataBlob>();
-                _datablobStores[type] = dataStore;
+                lock (_datablobStores)
+                {
+                    // Another thread may have added this type's store meanwhile: use that one.
+                    if (_datablobStores.TryGetValue(type, out var existing))
+                        dataStore = existing;
+                    else
+                    {
+                        _datablobStores[type] = dataStore;
+                        _storeLookup = null;
+                    }
+                }
             }
 
             dataStore[entityId] = dataBlob;
@@ -871,7 +974,7 @@ namespace Pulsar4X.Engine
         public List<Entity> GetAllEntitiesWithDataBlob<T>() where T : BaseDataBlob
         {
             var type = typeof(T);
-            if(!_datablobStores.TryGetValue(type, out var blobStore))
+            if(!TryGetStore(type, out var blobStore))
                 return new List<Entity>();
 
             long entitiesStamp, typeStamp;

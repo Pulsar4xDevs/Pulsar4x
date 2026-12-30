@@ -107,7 +107,10 @@ public partial class ArmyTests
         Assert.That(blueInfo.Colonies, Does.Not.Contain(colony));
         Assert.That(labs.All(l => l.FactionOwnerID == red && l.Blob<ResearcherDB>().TechQueue.Count == 0), Is.True);
         Assert.That(colony.Blob<IndustryAbilityDB>().ProductionLines.Values.All(l => l.Jobs.Count == 0), Is.True);
-        Assert.That(before - Workforce.PopulationOf(colony), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.CountWithAny(GroundCondition.Out))), "the militia's dead were its people");
+        int prisoners = fight.Groups.Where(g => g.Side == 1 && g.Surrendered).Sum(g => g.State.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count));
+        Assert.That(prisoners, Is.GreaterThan(0));
+        Assert.That(before - Workforce.PopulationOf(colony), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.CountWithAny(GroundCondition.Out)) + prisoners), "the militia's dead and prisoners were its people");
+        Assert.That(Pulsar4X.Salvage.SalvageFactionDB.Of(world.Game.Factions[red]).Prisoners.GetValueOrDefault(blue), Is.EqualTo(prisoners), "Red holds them");
 
         var occupation = colony.Blob<ColonyOccupationDB>();
         var rules = world.Game.GroundCombat.Rules.Occupation!;
@@ -193,7 +196,7 @@ public partial class ArmyTests
     public void AnArmyBeatenBeforeItsColony_DefendsItFromInside_AndWithoutAGarrisonTheColonyRises()
     {
         var world = new World(_start);
-        Entity colony = world.Colony("Blue home"), home = GroundArmies.Raise(colony, "Blue guard", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Defend);
+        Entity colony = world.Colony("Blue home"), home = GroundArmies.Raise(colony, "Blue guard", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Attack);
         var army = StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { ["assault-section"] = 9, ["tank-squad"] = 4 }, ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
         world.Run(TimeSpan.FromSeconds(3));
         Assert.That(colony.HasDataBlob<InteriorFightDB>(), Is.False, "first the army before it");
@@ -221,6 +224,63 @@ public partial class ArmyTests
         Assert.That(colony.FactionOwnerID, Is.EqualTo(world.Faction("Blue north").Id), "it has gone back to Blue");
         Assert.That(world.Faction("Blue north").Blob<FactionInfoDB>().Colonies, Does.Contain(colony));
         Assert.That(colony.HasDataBlob<ColonyOccupationDB>(), Is.False);
+    }
+
+    /// <summary>Trained soldiers without an army, and an army that still musters, fight inside. Who is left of them is in the pool, and musters, as before.</summary>
+    [Test]
+    public void TheBarracks_AndWhoStillMusters_DefendTheirBase_AndGoOnWhenItHolds()
+    {
+        var world = new World(_start);
+        var colony = world.Colony("Blue home");
+        GroundTraining.AddTrained(colony, 85);
+        var fresh = GroundArmies.Raise(colony, "Blue recruits", new Dictionary<string, int> { ["rifle-section"] = 2 }, ArmyPosture.Defend, TimeSpan.FromDays(2));
+        var ready = fresh.Blob<ArmyDB>().ReadyAt;
+        long people = Workforce.PopulationOf(colony);
+        StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { ["assault-section"] = 4 }, ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
+        world.Run(TimeSpan.FromSeconds(63));
+        var db = Fight(colony);
+        Assert.That(db.Over, Is.False);
+        var barracks = db.Parties.Single(p => p.ArmyId == AssaultParty.Barracks);
+        Assert.That(db.Frames[0].Groups.Where(g => g.State.Id / 1000 == barracks.Number).Select(g => g.State.Members.Sum(m => m.Count)), Is.EqualTo(new[] { 10, 10, 10, 10, 10, 10, 10, 10, 5 }));
+        Assert.That(db.Parties.Any(p => p.ArmyId == fresh.Id && p.Side == 1), Is.True);
+        Assert.That((GroundTraining.TrainedSoldiers(colony), GroundTraining.ReadySoldiers(colony)), Is.EqualTo((85, 0)), "nobody raises an army from those who fight");
+
+        // Saved in the middle, it comes to the same end.
+        var loaded = new World(Save(world.Game));
+        foreach (var w in new[] { world, loaded })
+        {
+            var its = w.Colony("Blue home");
+            ToTheEnd(w, its);
+            var end = Fight(its).Fight!;
+            Assert.That(end.Outcome, Is.EqualTo(InteriorOutcome.Held));
+            int Out(int number) => end.Groups.Where(g => g.State.Id / 1000 == number).Sum(g => g.State.Members.Where(m => m.Condition != GroundCondition.NoEffect).Sum(m => m.Count));
+            TestContext.Out.WriteLine($"{Out(barracks.Number)} of the barracks were hit; {GroundTraining.TrainedSoldiers(its)} are left");
+            Assert.That(GroundTraining.TrainedSoldiers(its), Is.InRange(85 - Out(barracks.Number), 85));
+            Assert.That(GroundTraining.ReadySoldiers(its), Is.EqualTo(GroundTraining.TrainedSoldiers(its)));
+            Assert.That(people - Workforce.PopulationOf(its), Is.LessThanOrEqualTo(Out(db.Parties.Single(p => p.ArmyId == -1).Number)), "they are not the colony's people any more, so only the militia's dead are missing there");
+            var recruits = w.Army("Blue recruits").Blob<ArmyDB>();
+            Assert.That((recruits.ReadyAt, recruits.AssaultId), Is.EqualTo((ready, -1)));
+        }
+        Assert.That(GroundTraining.TrainedSoldiers(loaded.Colony("Blue home")), Is.EqualTo(GroundTraining.TrainedSoldiers(colony)));
+        Assert.That(loaded.Record, Is.EqualTo(world.Record));
+        world.Run(TimeSpan.FromDays(2.5));
+        Assert.That(fresh.Blob<ArmyDB>().ReadyAt, Is.Null, "it is ready when it was to be");
+    }
+
+    [Test]
+    public void ACapturedBase_LeavesItsNewOwnerNoSoldiersOfTheOld_AndWhoMusteredThereLeaves()
+    {
+        var world = new World(_start);
+        var colony = world.Colony("Blue home");
+        GroundTraining.AddTrained(colony, 30);
+        var fresh = GroundArmies.Raise(colony, "Blue recruits", new Dictionary<string, int> { ["rifle-section"] = 1, ["supply-column"] = 1 }, ArmyPosture.Defend, TimeSpan.FromDays(2));
+        StandAt(GroundArmies.Raise(world.Colony("Red home"), "Red army", new Dictionary<string, int> { ["assault-section"] = 20 }, ArmyPosture.Defend), BlueSite, ArmyPosture.Attack);
+        world.Run(TimeSpan.FromSeconds(3));
+        ToTheEnd(world, colony);
+        Assert.That(Fight(colony).Fight!.Outcome, Is.EqualTo(InteriorOutcome.Captured));
+        Assert.That(GroundTraining.TrainedSoldiers(colony), Is.Zero);
+        var army = fresh.Blob<ArmyDB>();
+        Assert.That((army.ReadyAt, army.Marching, army.HomeColonyId), Is.EqualTo(((DateTime?)null, true, world.Colony("Blue north").Id)));
     }
 
     /// <summary>The camp of the test enemy knows a handful of goods; a colony with mines and stores of a hundred must not stop its clock.</summary>

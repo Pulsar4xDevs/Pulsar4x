@@ -186,12 +186,14 @@ public class ScrapResidueDumpTests
     }
 
     [Test]
-    public void AnIndustryMax_SetsTheScrapCap()
+    public void AMake_SetsTheScrapCap_AndAnOldIndustryMaxDoesNot()
     {
         var earth = PlayerEarth();
         var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ScrapRecycling.ScrapId, null, null, 1_000, null), Is.Null);
+        Assert.That(Dumps.Cap(earth, ScrapRecycling.ScrapId), Is.EqualTo(Dumps.ScrapCapKg), "the player's colony ignores an old IndustryMax");
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ScrapRecycling.ScrapId, null, 1_000, null, null), Is.Null);
         Empty(storage, scrap);
         storage.AddCargoByUnit(scrap, 3_000);
         Dumps.RunDay(earth);

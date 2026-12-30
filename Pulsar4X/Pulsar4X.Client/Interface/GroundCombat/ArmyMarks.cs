@@ -47,9 +47,17 @@ internal sealed class ArmyMarks
         _ => Kit.Teal,
     };
 
+    /// <summary>Whether an army is a garrison, and where, or in the field.</summary>
+    public static void StationPill(GroundArmyView army)
+    {
+        Kit.SameLineIfFits(Kit.Measure(army.Station, Kit.SmallPx).X + 24, 6);
+        Kit.Pill(army.Station, army.GarrisonId >= 0 ? Kit.Success : Kit.Muted);
+        Kit.Tip("An army that stands at a colony of yours, or fights a battle there, is its garrison: it counts for control over a colony that you have taken. One on the march is not.");
+    }
+
     /// <summary>An army in words, for the pointer over it.</summary>
     public static string Tip(ArmyTrack track)
-        => $"{track.Army.Name}\n{MissionName(track.Army.Mission)}: it {(track.Army.BattleId >= 0 ? "is " : "")}{track.Army.Doing}.\n{(track.Army.Going.Length > 0 ? track.Army.Going + "\n" : "")}{track.Army.Fit} of {track.Army.Strength} fit";
+        => $"{track.Army.Name}\n{track.Army.Station}\n{MissionName(track.Army.Mission)}: it {(track.Army.BattleId >= 0 ? "is " : "")}{track.Army.Doing}.\n{(track.Army.Going.Length > 0 ? track.Army.Going + "\n" : "")}{track.Army.Fit} of {track.Army.Strength} fit";
 
     /// <summary>The name beside an icon, and how long the army or flotilla is still busy with going aboard or ashore.</summary>
     internal static string Label(GroundArmyView army) => army.BoardingEnds == null ? army.Name : $"{army.Name} ({army.Ferry})";

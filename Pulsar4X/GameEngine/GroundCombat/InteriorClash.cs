@@ -722,7 +722,7 @@ public sealed class InteriorClash
                 morale += u.QuietBeats >= _clash.RallyQuietBeats ? _clash.MoralePerRallyBeat : 0;
             else if (!u.ShotAt)
                 morale += _clash.MoralePerQuietBeat;
-            u.Morale = Math.Clamp(u.Morale + morale, 0, 100);
+            u.Morale = GroundRations.AfterRest(u.Morale, Math.Clamp(u.Morale + morale, 0, 100), u.Start.State.HungryDays, _of._runner.Rules.Battle);
             u.Mood = ClashState.MoodOf(u.Mood, u.Morale, u.Pieces.Length - u.Alive.Count, u.Pieces.Length, _clash);
             var state = u.Start.State;
             if ((u.Suppression, u.Morale, u.Mood) != (state.Suppression, state.Morale, state.Mood))

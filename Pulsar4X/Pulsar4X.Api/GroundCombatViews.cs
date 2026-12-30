@@ -178,6 +178,8 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Observer { get; init; }
     /// <summary>For equipment: what it holds for others.</summary>
     public double SupplyPoints { get; init; }
+    /// <summary>For equipment: kilograms of food and water, for people only.</summary>
+    public double RationsKg { get; init; }
     /// <summary>For equipment: how many people it lets a medic look after, and how many vehicles a mechanic.</summary>
     public double MedicalCare { get; init; }
     public double RepairSkill { get; init; }
@@ -565,6 +567,12 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public bool Yours { get; init; }
     /// <summary>What it is about where it goes, or where it stands.</summary>
     public GroundMission Mission { get; init; }
+    /// <summary>The colony of its own faction that it is the garrison of, as control over that counts it, or fights inside to hold; -1 for one in the field.</summary>
+    public int GarrisonId { get; init; } = -1;
+    /// <summary>Whether it is a garrison, and where, or what it does in the field, in a few words: "Garrisoned at Red Coast Base", "In the field, on the march".</summary>
+    public string Station { get; init; } = "";
+    /// <summary>For a garrison with orders to defend, which of its groups hold positions outside the colony, or would against an attack, and which the inside. Empty for any other army.</summary>
+    public string Defence { get; init; } = "";
     /// <summary>It is on the road, to the last point of <see cref="Route"/>.</summary>
     public bool Marching { get; init; }
     /// <summary>Where it marches to, or will when it has mustered. Its own place when it goes nowhere.</summary>
@@ -901,12 +909,14 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
 /// <param name="Mood">Steady, shaken, routing or broken.</param>
 /// <param name="DugIn">0 to 3; the part after the point is work on the next level.</param>
 /// <param name="Members">By design and condition.</param>
-/// <param name="Ammo">Rounds by name, supply points, and fuel in kilograms.</param>
+/// <param name="Ammo">Rounds by name, supply points, and fuel and rations in kilograms.</param>
 public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bool OnMap, bool Spotted, bool Withdrawn, int Fit, double Suppression, double Morale, double DugIn,
     string Mood, string Action, IReadOnlyList<GroundCountView> Members, IReadOnlyList<GroundCountView> Ammo)
 {
     /// <summary>What it did in the beat that ends with this frame.</summary>
     public GroundMotion Motion { get; init; }
+    /// <summary>It has laid down its arms, and is out of the fight where it stands.</summary>
+    public bool Surrendered { get; init; }
     /// <summary>The transport it sits in, by its place in <see cref="GroundClashView.Groups"/>, or -1. It is not on the map then.</summary>
     public int RidesIn { get; init; } = -1;
     /// <summary>How many soldiers sit in it.</summary>

@@ -132,7 +132,7 @@ public static class Planetfall
             var army = entity.Need<ArmyDB>();
             if (LandRoutes.DistanceKm(army.PlaceAt(at, GroundArmies.RulesOf(game), radius), place, radius) <= km)
                 groups += army.BattleId >= 0 && body.Manager.TryGetEntityById(army.BattleId, out var battle)
-                    ? battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Groups.Count(g => !g.Withdrawn) : army.Groups.Count;
+                    ? battle.Need<GroundBattleDB>().Battle.Armies.First(a => a.Number == army.NumberInBattle).Groups.Count(g => !g.Withdrawn) + army.HeldInside.Count : army.Groups.Count;
         }
         return groups;
     }
@@ -260,7 +260,7 @@ public static class Planetfall
         var troops = ShipBoarding.TroopsOf(ship);
         if (troops.Groups.Count == 0)
             troops.ArmyName = db.Name;
-        troops.Groups = troops.Groups.Concat(db.Groups).Select((g, i) => g with { Id = i + 1 }).ToList();
+        troops.Groups = SupportTrucks.Together(troops.Groups, db.Groups);
         troops.Since = at;
         Tell(ship, at, $"{db.Name} is aboard {NameOf(ship)}.");
         flight.Destroy();
@@ -344,7 +344,7 @@ public static class Planetfall
             Morale = Math.Max(0, g.Morale - rules.PodMoraleCost),
             Members = g.Members.SelectMany(m => Enumerable.Repeat(m, m.Count)).Select(m => (m.DesignId, Condition: After(m))).GroupBy(m => m)
                 .OrderBy(m => m.Key.DesignId, StringComparer.Ordinal).ThenBy(m => m.Key.Condition).Select(m => new GroupMembers(m.Key.DesignId, m.Key.Condition, m.Count())).ToList(),
-        }).Where(g => g.Members.Any(IsLiving)).ToList();
+        }).Where(g => g.Members.Any(IsLiving)).Select(g => GroundRations.Carried(g, game.GroundCombat.Runner)).ToList();
     }
 
     static void Tell(Entity about, DateTime at, string what) => Tell(about, at, what, about.FactionOwnerID, new List<int>());

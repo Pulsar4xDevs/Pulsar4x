@@ -158,7 +158,7 @@ public partial class ArmyTests
 
         var raised = server.SubmitCommand(session, new RaiseArmyCommand(home, "Mammoths", new Dictionary<string, int> { [id] = 4, [gunners] = 6, ["supply-column"] = 1 }, GroundPosture.Attack));
         Assert.That(raised.Accepted, Is.True, raised.RejectionReason);
-        world.Raise("Blue home", "Blue army", ArmyPosture.Defend);
+        world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Assert.That(server.SubmitCommand(session, new MarchArmyCommand(int.Parse(raised.CommandId!), world.Colony("Blue home").Id)).Accepted, Is.True);
         var onTheMarch = Save(world.Game);
         foreach (var w in new[] { world, new World(onTheMarch) })

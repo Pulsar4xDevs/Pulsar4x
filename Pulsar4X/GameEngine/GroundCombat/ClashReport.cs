@@ -99,8 +99,17 @@ public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, str
 /// <summary>A tanker fills the tanks of a group beside it from its <see cref="ClashRunner.CargoFuel"/>.</summary>
 public sealed record GroupRefuelled(int Beat, int GroupId, int FromGroupId, int FuelKg) : GroupEvent(Beat, GroupId);
 
+/// <summary>Support vehicles are refilled by others of the next level up.</summary>
+/// <param name="What"><see cref="ClashRunner.Supplies"/> or <see cref="ClashRunner.CargoFuel"/>.</param>
+public sealed record GroupRefilled(int Beat, int GroupId, int FromGroupId, string What, int Kg) : GroupEvent(Beat, GroupId);
+
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);
+
+/// <summary>The group lays down its arms. It is out of the clash from then on, where it stands.</summary>
+/// <param name="ToGroupId">The enemy that was upon it.</param>
+/// <param name="Reason">Such as "it is starving".</param>
+public sealed record GroupLaidDownArms(int Beat, int GroupId, int ToGroupId, string Reason) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group gets into a transport and goes with it from now on. Until it gets out it is not on the map, and has nothing dug.</summary>
 public sealed record GroupMounted(int Beat, int GroupId, int TransportId) : GroupEvent(Beat, GroupId);

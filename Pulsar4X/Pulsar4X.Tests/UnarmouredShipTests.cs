@@ -186,6 +186,49 @@ public class UnarmouredShipTests
         Assert.That(Drawn((200, 0, 0), ExternalPartKind.Truss), Is.EqualTo(Drawn((0, 200, 0), ExternalPartKind.Truss)));
     }
 
+    /// <summary>
+    /// On the map the painted faces of habitats, tanks and holds are in the hull's colour, the faction's or the one its owner chose; an
+    /// engine's faces, and metal, glass and lights anywhere, keep the designer's colours whatever the hull's.
+    /// </summary>
+    [Test]
+    public void PaintedFaces_TakeTheHullColour_EnginesMetalAndGlassKeepTheirs()
+    {
+        var hulledKinds = new HashSet<ExternalPartKind>();
+        int engines = 0, plain = 0;
+        foreach (var name in Names)
+        {
+            var mesh = ShipMapModels.Of(Design(name, 0), _data)!.Fine;
+            var colours = mesh.Colours!;
+            bool Painted(int t) => MeshColour.Face(colours[t]) == MeshColour.Body;
+            var hulled = Enumerable.Range(0, mesh.TriangleCount).Where(t => Painted(t) && MeshColour.Shade(colours[t]) == 0
+                && (ExternalPartKind)mesh.Parts[t] is ExternalPartKind.Habitat or ExternalPartKind.Tank or ExternalPartKind.Cargo).ToList();
+            var kept = Enumerable.Range(0, mesh.TriangleCount).Where(t => colours[t] != 0
+                && (!Painted(t) || (ExternalPartKind)mesh.Parts[t] is ExternalPartKind.Engine)).ToList();
+            hulledKinds.UnionWith(hulled.Select(t => (ExternalPartKind)mesh.Parts[t]));
+            engines += kept.Count(t => (ExternalPartKind)mesh.Parts[t] == ExternalPartKind.Engine);
+            plain += kept.Count(t => !Painted(t));
+            foreach (var livery in new[] { null, ShipLivery.Of(3) with { Primary = (200, 40, 30) } })
+                // As the same triangles of a bare tank with no colour of their own, which is drawn in the hull's colour.
+                Assert.That(Drawn(Only(mesh, hulled, true), (206, 208, 204), livery), Is.EqualTo(Drawn(Only(mesh, hulled, false), (206, 208, 204), livery)), name);
+            Assert.That(Drawn(Only(mesh, kept, true), (30, 40, 200), ShipLivery.Of(3) with { Primary = (200, 40, 30) }),
+                Is.EqualTo(Drawn(Only(mesh, kept, true), (206, 208, 204), null)), name);
+        }
+        Assert.That(hulledKinds, Is.SupersetOf(new[] { ExternalPartKind.Habitat, ExternalPartKind.Tank, ExternalPartKind.Cargo }));
+        Assert.That(engines, Is.GreaterThan(0));
+        Assert.That(plain, Is.GreaterThan(0));
+
+        static Mesh3D Only(Mesh3D mesh, List<int> keep, bool ownColours)
+            => new(mesh.Points, keep.SelectMany(k => mesh.Triangles.Skip(3 * k).Take(3)).ToArray(), keep.SelectMany(k => mesh.Normals.Skip(3 * k).Take(3)).ToArray(),
+                keep.Select(k => ownColours ? mesh.Parts[k] : (byte)ExternalPartKind.Tank).ToArray())
+            { Colours = ownColours ? keep.Select(k => mesh.Colours![k]).ToArray() : null };
+        static SDL3.SDL.Vertex[] Drawn(Mesh3D mesh, (byte, byte, byte) hull, ShipLivery? livery)
+        {
+            var renderer = new ShipModelRenderer();
+            renderer.Build(mesh, 0.3, 10, 500, 400, 0.6, 0, 0, hull, (90, 175, 255), 1, livery: livery);
+            return renderer.Vertices.ToArray();
+        }
+    }
+
     /// <summary>A hurt bare ship has no skin for the marks, but is sooted over; nothing throws.</summary>
     [Test]
     public void Damage_SootsABareShip()

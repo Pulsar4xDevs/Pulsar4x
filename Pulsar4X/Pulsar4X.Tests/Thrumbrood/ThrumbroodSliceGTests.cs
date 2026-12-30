@@ -175,6 +175,11 @@ public class ThrumbroodSliceGTests
             s.Game.Galaxy.RunPendingBuilds();
         }
         gate.IsDiscovered.Add(s.Brood.Id);
+        // The point is known, the system beyond it is not: an AI still goes through, and learns the system by arriving.
+        if (!s.Brood.TryGetDataBlob<FactionInfoDB>(out var broodInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!s.Game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var farGate)) throw new KeyNotFoundException("far gate");
+        string farSystemId = farGate.Manager!.ManagerID;
+        Assert.That(broodInfo.KnownSystems, Does.Not.Contain(farSystemId), "an unexplored star for the brood");
 
         Day(s, 0.5);
         Assert.That(Db(migrant).Mode, Is.EqualTo(ThrumbroodMode.Migrate), Db(migrant).MoveNote);
@@ -188,6 +193,7 @@ public class ThrumbroodSliceGTests
             Assert.That(s.Game.TimePulse.LastFault, Is.Null, s.Game.TimePulse.LastFault?.Report);
         }
         Assert.That(migrant.Manager, Is.Not.SameAs(sol), "it went through");
+        Assert.That(broodInfo.KnownSystems, Does.Contain(farSystemId), "arriving revealed the system to the brood");
 
         var there = migrant.Manager!;
         ThrumbroodProcessor.Step(there, there.StarSysDateTime + TimeSpan.FromDays(1));

@@ -411,6 +411,7 @@ public sealed partial class GroundDesignViewer : GroundUnitDesigner.IPicture
             { Kind: GroundComponentKind.Ammunition, Rounds: > 0 } => Launcher() is { } weapon ? (GroundModel3D.MakeStores(size, weapon, Math.Min(part.Rounds, 40)), at)
                 : part.Rounds > 40 ? (GroundModel3D.MakeBelts(size, Math.Clamp((int)MathF.Round(6 * MathF.Sqrt(part.Rounds / 100f)), 4, 24)), at) : (GroundModel3D.MakeShells(size, part.Rounds), at),
             { SupplyPoints: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.SupplyPoints / 100), 1, 8)), at),
+            { RationsKg: > 0 } => (GroundModel3D.MakeCrates(size, Math.Clamp((int)Math.Ceiling(part.RationsKg / 100), 1, 8)), at),
             { RepairSkill: > 0 } => (GroundModel3D.MakeRecoveryRig(size, roof), at),
             { SpotsShare: > 1 } when room != null && Flies(shown) => (GroundModel3D.MakeChinOptics(size, outside - at, across.Y / 2, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),
             { SpotsShare: > 1 } or { Kind: GroundComponentKind.Equipment, PlaceErrorShare: < 1 } => (GroundModel3D.MakeOptics(size, roof, part.SmokeSeeThrough > 0, GroundDesignPreview.IsRadar(part)), at),

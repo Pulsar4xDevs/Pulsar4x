@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using NUnit.Framework;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
 using Pulsar4X.GroundCombat;
@@ -173,5 +174,140 @@ public class SupplyTests
             for (int side = 0; side < 2; side++)
                 Assert.That(JsonConvert.SerializeObject(last.Where(g => g.Side == side).Select(g => g.State)), Is.EqualTo(JsonConvert.SerializeObject(report.Sides[side].End)));
         }
+    }
+
+    static GroupState In(string? formation, GroupState g) => g with { Formation = formation };
+    static GroupState With(GroupState g, string what, int kg) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, a => a.Key == what ? kg : a.Value) };
+
+    /// <summary>A new design of a truck with some parts, and a group of one of it.</summary>
+    internal static void AddTruck(ClashTestField field, string id, double plateMm, params string[] load)
+    {
+        field.Data.GroundDesigns[id] = new GroundDesignBlueprint
+        {
+            UniqueID = id, Name = id, Components = new[] { "truck-engine", "small-fuel-tank", "truck-axle", "truck-axle", "crewman", "crewman" }.Concat(load).ToList(),
+            CustomHull = new() { Spec = new() { FrontMm = plateMm, SidesMm = plateMm, RearMm = plateMm, RoofMm = plateMm, BellyMm = plateMm } },
+        };
+        field.Data.GroundGroups[id] = new GroundGroupBlueprint { UniqueID = id, Name = id, Members = { [id] = 1 } };
+        GroundCustomHull.MakeStock(field.Data);
+    }
+
+    [Test]
+    public void SupportVehicles_AreThoseWithALoadForOthers_AlsoArmoured_AndWithAGunToDefendThemselves()
+    {
+        var field = new ClashTestField();
+        AddTruck(field, "armoured-tanker", 10, "tanker-tank");
+        AddTruck(field, "armed-tanker", 10, "tanker-tank", "coaxial-machine-gun", "machine-gun-belts");
+        AddTruck(field, "gun-truck", 4, "autocannon-30mm", "shell-box-30mm-ap", "ammunition-crate");
+        AddTruck(field, "bus", 4, "troop-bench", "ammunition-crate", "ammunition-crate");
+        (bool, bool) Of(string design) => (field.Runner.PieceOf(design).Supports, field.Runner.PieceOf(design).Armoured);
+        Assert.That(new[] { "supply-truck", "fuel-truck" }.Select(Of), Is.All.EqualTo((true, false)));
+        Assert.That(new[] { "armoured-tanker", "armed-tanker" }.Select(Of), Is.All.EqualTo((true, true)));
+        Assert.That(new[] { "tank", "troop-carrier" }.Select(Of), Is.All.EqualTo((false, true)));
+        Assert.That(new[] { "gun-truck", "bus", "rifle-soldier" }.Select(d => Of(d).Item1), Is.All.False, "a gun with a crate, seats, and a man");
+    }
+
+    [Test]
+    public void TheFurtherUpInTheFormations_TheFurtherBack_AndLevelsWithoutTheSameDoNotCount()
+    {
+        var field = new ClashTestField();
+        var groups = new[]
+        {
+            In("1.1.1.1", Group(field, 1, "rifle-section", 2700)), In("2", Group(field, 2, "rifle-section", 2700)),
+            In("1.1.1", Group(field, 11, "fuel-column", 0)), In("1.1", Group(field, 12, "supply-column", 0)), In("1", Group(field, 13, "fuel-column", 0)), In("1", Group(field, 14, "supply-column", 0)),
+            Group(field, 15, "fuel-column", 0), In("3", Group(field, 16, "fuel-column", 0)), In("2", Group(field, 17, "supply-column", 0)), In("3.1", Group(field, 18, "supply-column", 0)),
+        };
+        var levels = SupportTrucks.Levels(groups, field.Runner);
+        Assert.That(new[] { 11, 12, 13, 14, 15, 17 }.Select(i => levels[i]), Is.EqualTo(new[] { ("1.1.1", 1), ("1.1", 1), ("1", 2), ("1", 2), ("", 3), ("2", 1) }));
+        Assert.That(new[] { levels[16], levels[18] }, Is.All.EqualTo(("", 3)), "one of only trucks is there for the army that holds it");
+        // As in saves from before there was a record of formations.
+        Assert.That(SupportTrucks.Levels(groups.Select(g => In(null, g)).ToList(), field.Runner).Values, Is.All.EqualTo(("", 1)));
+
+        var red = new[]
+        {
+            In("1.1", Group(field, 1, "rifle-section", 2700)), In("1.1", Group(field, 11, "fuel-column", 2500)), In("1", Group(field, 12, "fuel-column", 2500, 2300)), Group(field, 13, "fuel-column", 2500, 1700),
+        };
+        var report = field.Runner.Run(Setup(field, 1, ClashPlan.Hold, ClashPlan.Hold, red, new[] { Group(field, 101, "rifle-section", 5900) }));
+        double[] behind = new[] { 11, 12, 13 }.Select(id => 2700 - report.Sides[0].End.Single(g => g.Id == id).PositionM.X).ToArray();
+        TestContext.Out.WriteLine(string.Join(", ", behind));
+        for (int i = 0; i < behind.Length; i++)
+            Assert.That(behind[i], Is.EqualTo(SupportTrucks.BehindM(i + 1, field.Rules.Supply)).Within(2 * field.Rules.Terrain.CellM));
+    }
+
+    /// <summary>A platoon has two empty tankers. Its company has only supplies, so they go to the battalion's, not to the army's, which is further up.</summary>
+    static ClashSetup EmptyTankers(ClashTestField field, int battalionKg = -1)
+    {
+        var battalion = In("1", Group(field, 13, "fuel-column", 1700));
+        return Setup(field, 1, ClashPlan.Hold, ClashPlan.Hold, new[]
+        {
+            In("1.1.1", Group(field, 1, "rifle-section", 2700)), In("1.1.1", With(Group(field, 11, "fuel-column", 2100), ClashRunner.CargoFuel, 100)), In("1.1", Group(field, 12, "supply-column", 2100, 2200)),
+            battalionKg < 0 ? battalion : With(battalion, ClashRunner.CargoFuel, battalionKg), Group(field, 14, "fuel-column", 1300),
+        }, new[] { Group(field, 101, "rifle-section", 5900) });
+    }
+
+    [Test]
+    public void SupportVehiclesThatRunLow_AreRefilledByTheNextLevelUp_AndReturn()
+    {
+        var field = new ClashTestField();
+        var setup = EmptyTankers(field);
+        int full = setup.Sides[0].Groups.Single(g => g.Id == 14).Ammo[ClashRunner.CargoFuel];
+        var report = field.Runner.Run(setup);
+        TestContext.Out.WriteLine(ClashLog.Write(report, field.Data));
+        var refilled = report.Events.OfType<GroupRefilled>().Where(e => e.GroupId == 11).ToList();
+        Assert.That(refilled.Select(e => (e.FromGroupId, e.What, e.Kg)), Is.EqualTo(new[] { (13, ClashRunner.CargoFuel, full - 100) }));
+        var frames = ClashPlayback.Frames(report, field.Rules.Beats);
+        Assert.That(Of(frames[refilled[0].Beat + 1], 11).State.PositionM.X, Is.LessThan(1900));
+        Assert.That(report.Sides[0].End.Single(g => g.Id == 11).PositionM.X, Is.EqualTo(2100).Within(100), "it is back in its place");
+        // What the battalion gave away it gets from the army.
+        Assert.That(report.Events.OfType<GroupRefilled>().Where(e => e.GroupId == 13).Select(e => e.FromGroupId), Is.EqualTo(new[] { 14 }));
+        double Fuel(IEnumerable<GroupState> of) => of.Sum(g => g.Ammo.GetValueOrDefault(ClashRunner.CargoFuel) + g.Ammo.GetValueOrDefault(ClashRunner.Fuel));
+        Assert.That(Fuel(report.Sides[0].End), Is.LessThanOrEqualTo(Fuel(report.Sides[0].Start)), "none comes from nowhere");
+        Assert.That(ClashLog.Lines(report, field.Data).Where(l => l.GroupId == 11).Select(l => l.Text), Has.Some.Contain("refill"));
+
+        var past = field.Runner.Run(EmptyTankers(field, battalionKg: 0));
+        Assert.That(past.Events.OfType<GroupRefilled>().First(e => e.GroupId == 11).FromGroupId, Is.EqualTo(14), "the battalion has none");
+        var none = setup with { Sides = new[] { setup.Sides[0] with { Groups = setup.Sides[0].Groups.Where(g => g.Id is 1 or 11 or 12).ToList() }, setup.Sides[1] } };
+        Assert.That(Did(field.Runner.Run(none), 11), Has.None.EqualTo(GroupAction.Refill), "supplies are no fuel");
+    }
+
+    [Test]
+    public void TheTrucksOfAGroup_FetchSuppliesForIt_FromThoseOfItsFormation()
+    {
+        var field = new ClashTestField();
+        field.Data.GroundGroups["own"] = new GroundGroupBlueprint { UniqueID = "own", Name = "own", Members = { ["rifle-soldier"] = 8, ["supply-truck"] = 1 } };
+        var (men, truck) = SupportTrucks.Split(In("1", Group(field, 1, "own", 2700)), field.Runner)!.Value;
+        Assert.That((men.Members.Single().DesignId, truck.Members.Single().DesignId, truck.TrucksOf), Is.EqualTo(("rifle-soldier", "supply-truck", (int?)1)));
+        var red = new[] { men, With(truck, ClashRunner.Supplies, 10) with { PositionM = new Vec2d(2400, 2000) }, In("1", Group(field, Truck, "supply-column", 2100)) };
+        var report = field.Runner.Run(Setup(field, 1, ClashPlan.Hold, ClashPlan.Hold, red, new[] { Group(field, 101, "rifle-section", 5900) }));
+        Assert.That(report.Events.OfType<GroupRefilled>().Select(e => (e.GroupId, e.FromGroupId, e.What)), Is.EqualTo(new[] { (truck.Id, Truck, ClashRunner.Supplies) }));
+        Assert.That(report.Sides[0].End.Single(g => g.Id == truck.Id).PositionM.X, Is.EqualTo(2700 - field.Rules.Supply.BehindGroupM).Within(100));
+    }
+
+    [Test]
+    public void ArmouredTankers_StayCloserToAKnownEnemy()
+    {
+        var field = new ClashTestField();
+        AddTruck(field, "soft-tanker", 4, "tanker-tank");
+        AddTruck(field, "hard-tanker", 10, "tanker-tank");
+        // The enemy has nothing to fire: whoever is fired on goes back, armoured or not.
+        double Ends(string design)
+        {
+            var report = field.Runner.Run(Setup(field, 1, ClashPlan.Hold, ClashPlan.Hold, new[] { Group(field, 1, "tank-squad", 2700, dugIn: 2), Group(field, Truck, design, 2100) }, new[] { Group(field, 101, "tank-squad", 4000, dugIn: 2, ammo: 0) }));
+            return ClashPlayback.Frames(report, field.Rules.Beats).Min(f => Of(f, Truck).State.PositionM.X);
+        }
+        var (soft, hard) = (Ends("soft-tanker"), Ends("hard-tanker"));
+        TestContext.Out.WriteLine($"soft back to {soft:0}, hard to {hard:0}");
+        Assert.That(hard, Is.GreaterThan(soft + 200));
+    }
+
+    [Test]
+    public void AClashWithRefills_IsTheSameBackwards_AndIsPlayedBackToItsEnd()
+    {
+        var field = new ClashTestField();
+        var report = field.Runner.Run(EmptyTankers(field));
+        Assert.That(report.Events.OfType<GroupRefilled>(), Is.Not.Empty);
+        Assert.That(JsonConvert.SerializeObject(field.NewRunner(backwards: true).Run(EmptyTankers(field)).Events), Is.EqualTo(JsonConvert.SerializeObject(report.Events)));
+        var last = ClashPlayback.Frames(GroundBattleJson.Copy(report), field.Rules.Beats)[^1];
+        for (int side = 0; side < 2; side++)
+            Assert.That(JsonConvert.SerializeObject(last.Where(g => g.Side == side).Select(g => g.State)), Is.EqualTo(JsonConvert.SerializeObject(report.Sides[side].End)));
     }
 }

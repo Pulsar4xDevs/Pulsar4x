@@ -27,7 +27,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     /// <summary>The orders on an army's card: the postures, and one that is none.</summary>
     static readonly string[] _orders = _postures.Append("Reinforce").ToArray();
-    const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
+    const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches. At a colony of yours it sallies out against an enemy army that comes near, and goes back.\nDefend: digs in where it stands. At a colony of yours it does not go out to fight. When the colony is attacked, armed vehicles and the soldiers with the longest reach hold positions outside, and the rest the inside; those who are driven back go in, and all defend it room by room.\nWithdraw: breaks off a battle and goes home. At a colony of yours all soldiers stay inside.";
 
     readonly CommandRefusalNotice _refusal = new();
     GroundFormationBuilder _builder = new();
@@ -235,10 +235,16 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         GroundForcesSource.Refresh();
     }
 
-    // ----- battles and armies -----
+    // ----- armies and battles -----
 
     void Overview(IGameClient client, GroundForcesView forces)
     {
+        Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
+        if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
+            _view = View.Raise;
+        foreach (var army in forces.Armies)
+            Army(client, forces, army);
+
         Kit.Eyebrow(forces.Battles.Count == 0 ? "Battles" : $"Battles ({forces.Battles.Count})");
         if (forces.Battles.Count == 0)
             Kit.Empty("ground-no-battles", Kit.Glyph.Flag, "No ground battles", "One begins when hostile armies meet on a planet.", height: 96);
@@ -259,12 +265,6 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Eyebrow($"Between ship and ground ({forces.Flights.Count})");
         foreach (var flight in forces.Flights)
             Flight(flight);
-
-        Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
-        if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
-            _view = View.Raise;
-        foreach (var army in forces.Armies)
-            Army(client, forces, army);
     }
 
     void Battle(IGameClient client, GroundForcesView forces, GroundBattleView battle)
@@ -405,10 +405,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         }
         if (Kit.Button("Land", Kit.Tone.Secondary, Kit.Glyph.Flag, height: 28, px: Kit.SmallPx, enabled: land.Length == 0))
             Order(client, new LandTroopsCommand(ship.ShipId, latitude, longitude));
+        GroundUnitDesigner.ItemDrawn?.Invoke("land");
         Kit.Tip($"Landers bring all troops down to {ship.BodyName} whole, where no enemy is near. They stand there as an army and dig in.{(land.Length > 0 ? "\n" + land : "")}");
         Kit.SameLineIfFits(130);
         if (Kit.Button("Drop Pods", Kit.Tone.Danger, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx, enabled: drop.Length == 0))
             Order(client, new DropPodAssaultCommand(ship.ShipId, latitude, longitude));
+        GroundUnitDesigner.ItemDrawn?.Invoke("drop-pods");
         Kit.Tip($"All troops drop in pods: there in minutes, scattered, and not all alive. They attack whoever is there, and storm a hostile colony.{(open ? "" : FormattableString.Invariant($"\nAbout {ship.Landings[picked].DropLoss:P0} of them would be lost on the way down."))}{(drop.Length > 0 ? "\n" + drop : "")}");
         if (land.Length > 0 && drop.Length == 0)
             Kit.Wrapped(land, Kit.Faint, Kit.SmallPx);
@@ -493,7 +495,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         // What it has to do with a crossing of the sea says more than that it is ready.
         bool busy = army.BattleId >= 0 || army.AssaultId >= 0 || army.ReadyAt != null;
         if (busy || army.Ferry.Length == 0)
-            Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
+            Kit.Pill(army.BattleId >= 0 ? army.Defence.Length > 0 ? "Defending outside" : "In battle" : army.AssaultId >= 0 ? army.GarrisonId >= 0 ? "Defending inside" : "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
                 army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
         else
             Kit.Pill(army.Ferry, Kit.Teal);
@@ -502,8 +504,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.SameLineIfFits(180, 6);
             Kit.Pill(army.Ferry, Kit.Teal);
         }
+        ArmyMarks.StationPill(army);
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        if (army.Defence.Length > 0)
+            Kit.Wrapped(army.Defence, Kit.Text, Kit.SmallPx);
         Kit.Small(army.DeckKg > 0 ? $"Sails {army.KmPerDay:0} km a day. Room for {army.Seats} soldiers and {Weight(army.DeckKg)} of vehicles and guns."
             : $"Marches {army.KmPerDay:0} km a day over open, level ground." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
         Kit.Tip(army.DeckKg > 0 ? "It takes an army across the sea: soldiers in its seats, and vehicles and guns on its vehicle decks. Order an army to a place across the sea, and a free flotilla with room for it comes for it."

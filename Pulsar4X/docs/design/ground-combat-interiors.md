@@ -106,34 +106,39 @@ rooms nothing is lost. The outside never changes.
 ## Assaults on colonies
 
 An army with orders to attack that stands within 5 km of a hostile colony goes in, with every other army of its faction there that has such orders.
-A hostile army there is fought [outside](ground-combat-battle.md) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
+A garrison on *Defend* has some of its army in [positions outside](ground-combat-battle.md#positions-outside-a-colony), and nobody goes in before those are beaten; the others are inside. One on *Attack* is fought [outside](ground-combat-battle.md#garrisons-and-sallies) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
 
 - **Where**: in the colony's facilities as they are laid out when the fight begins (`InteriorFightDB.StructureId` is `colony-layout`). Outside is the body's own
   air. A colony without facilities is one building, the first entry of `Assault.Structures` that fits: a `habitat-dome` where the air cannot be
   breathed and a `hab-block` where it can.
-- **Who defends**: the armies of the colony's faction there, also those just beaten outside, and a militia of one rifle section for each 2,500
-  people, 1 to 6 of them. They hold the objectives first. Nobody takes up arms for an occupier.
+- **Who defends**: the armies of the colony's faction there, also those just beaten outside and those still mustering, then the trained soldiers in its barracks, and a militia of one rifle section for each 2,500
+  people, 1 to 6 of them. They hold the objectives first. The militia does not take up arms for an occupier.
+- **The barracks** (`AssaultParty.Barracks`): all trained soldiers who are in no army fight as rifle sections, for the player and for computer factions, as many as fit under `MostGroupsPerSide` (60 groups with the armies). Until it is over they
+  are still counted in the pool, but no army can be raised from them (`GroundTraining.ReadySoldiers`). When the base holds, the pool has lost those whom an army would have lost: half of the wounded come back.
 - **Who goes in**: people who are neither broken nor running. Vehicles wait outside with the army. The living soldiers of a group that has both get out and
   go in (`ColonyAssaults.Fit`), and at the end they are one group again (`Parked`, `Rejoined`): the vehicles keep their fuel, supplies and ammunition, the
   morale is that of the soldiers. When nobody comes back the army still has the vehicles. Where the air is bad everybody gets a sealed suit
   (`GarrisonHasSuits`, `AttackersHaveSuits`), and each attacking group without charges gets two.
-- **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), or on a new order to march there.
+- **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), on a new order to march there, or, on *Attack*, once it is fit to (looked at each day, `GroundFuel.Day`).
 - **The clock.** `ColonyAssaultProcessor` fights two beats at the end of each minute of the game, on booked interrupts. An army in an assault neither
   marches nor joins a battle, and a new posture counts when it is over.
-- **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those who surrendered stay prisoners. The attackers
-  then defend what they took, or, beaten, stay outside for a day; another try needs a new order. A garrison that lost goes to the nearest colony its
-  faction has that land leads to, or lays down its arms.
+- **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those of the beaten side who surrendered stay prisoners: the victor's faction has them in
+  `SalvageFactionDB.Prisoners`, whichever side won. Militia who are led away leave the colony's population; those who hold it stay in it. The attackers
+  then defend what they took, or, beaten, stay outside for a day; another try needs a new order. Beaten attackers [without a home](ground-combat-battle.md#home-and-armies-without-one) are prisoners. A garrison that lost goes to the nearest colony its
+  faction has that land leads to, or lays down its arms, the crews of its vehicles too. One that still mustered goes on with that when the base has held; when it has not it is ready at once, and leaves like the others.
 
 ### Capture
 
 `ColonyCapture.Take` hands over the colony with its installations, stock, people, labs and officers' posts. Its queues of production, building and research,
-its trade rules and its freight orders were the old owner's plans, and are gone.
+its trade rules and its freight orders were the old owner's plans, and are gone. So are its soldiers: whoever of the barracks survives the assault is a prisoner, and who did not fight or was in training is a civilian again
+(`GroundTraining.SendHome`). The new owner trains his own.
 
 ### Occupation
 
 `ColonyOccupationDB` has control from 0 to 100, beginning at 40; unrest is what is missing. With a garrison of 3 people for every 1,000 (5 to 500), control
 grows by 2 a day; with none it falls by 4, and in between by its share. Industry, mines and labs do between 25 % and all of the usual, by control.
-At 100 the occupation is over. At 0 the people rise and the colony goes back to its former owner. Only fit people of armies at the colony count.
+At 100 the occupation is over. At 0 the people rise and the colony goes back to its former owner. Only fit people of armies at the colony count,
+and of those who fight a battle within `NearColonyKm` (10 km) of it: a garrison that defends its colony in the open still holds it. It is the rule by which [an army is garrisoned](ground-combat-battle.md#garrisons-and-sallies).
 
 ### Ruins
 

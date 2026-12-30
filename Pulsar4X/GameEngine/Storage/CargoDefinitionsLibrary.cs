@@ -151,7 +151,7 @@ namespace Pulsar4X.Storage
 
         public ICargoable this[string uniqueID]
         {
-            get { return _definitions.Values.Where(d => d.UniqueID.Equals(uniqueID)).First(); }
+            get { return ByUniqueId(uniqueID, out var found) ? found! : throw new InvalidOperationException("Sequence contains no elements"); }
         }
 
         public ICargoable GetAny(int id) => _definitions[id];

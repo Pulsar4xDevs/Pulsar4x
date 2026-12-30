@@ -417,9 +417,13 @@ public static class IntelBook
             && entity.TryGetDataBlob<JumpPointDB>(out var jump)
             && jump.DestinationId > 0
             && game.GlobalManager.TryGetGlobalEntityById(jump.DestinationId, out var destination)
-            && destination.Manager is StarSystem far)
+            && destination.Manager is StarSystem far
+            && game.Factions.TryGetValue(viewerId, out var viewer)
+            && viewer.TryGetDataBlob<FactionInfoDB>(out var viewerInfo)
+            && viewerInfo.KnownSystems.Contains(far.ManagerID))
         {
-            known = known + " to " + far.NameDB.DefaultName;
+            // Only a system the viewer has been to (or otherwise knows): a found jump leads to an unexplored star.
+            known = known + " to " + far.NameDB.GetName(viewerId);
         }
         return new IntelLabel { Name = known, SystemId = systemId };
     }

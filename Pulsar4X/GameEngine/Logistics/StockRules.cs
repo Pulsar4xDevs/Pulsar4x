@@ -89,6 +89,27 @@ public static class StockRules
            || Pulsar4X.Colonies.AirSeparation.Products.Values.Contains(cargoId);
 
     /// <summary>
+    /// True on a colony under <see cref="UsesPlayerStockRules"/> for a good whose IndustryMax was only a storage cap that its
+    /// Make now sets (<see cref="PassiveCap"/>): water, waste water, the air separation gases, biosolids (fertiliser), scrap and
+    /// residue. Its Recycle slider is hidden and any IndustryMax it still holds is ignored (<see cref="IndustryMax"/>).
+    /// A good that is really recycled or sifted (components, installations, regolith) keeps it. NPC colonies: always false.
+    /// </summary>
+    public static bool LeftoverIndustryMax(Entity colony, string cargoId)
+        => UsesPlayerStockRules(colony)
+           && (cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId)
+               || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || cargoId == Pulsar4X.Colonies.Fertiliser.Id
+               || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0 || Pulsar4X.Colonies.AirSeparation.Products.Values.Contains(cargoId))
+           && !IsRecyclable(colony, cargoId) && !Sifting.Sifts(colony, cargoId);
+
+    /// <summary>True when the warehouse shows the item's Recycle slider: it may have an IndustryMax (<see cref="HasIndustryMax"/>) that is not a leftover (<see cref="LeftoverIndustryMax"/>).</summary>
+    public static bool ShowsIndustryMax(Entity colony, string cargoId)
+        => HasIndustryMax(colony, cargoId) && !LeftoverIndustryMax(colony, cargoId);
+
+    /// <summary>The item's IndustryMax as it acts: its rule's, or null when there is none or it is a leftover (<see cref="LeftoverIndustryMax"/>).</summary>
+    public static long? IndustryMax(Entity colony, string cargoId)
+        => Get(colony, cargoId)?.IndustryMax is long max && !LeftoverIndustryMax(colony, cargoId) ? max : null;
+
+    /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
     /// IndustryMax and MarketMin; both null clears the whole rule. Returns the refusal, or null when done.
     /// </summary>

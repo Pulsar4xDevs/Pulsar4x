@@ -255,8 +255,8 @@ public static class ShipBoarding
         Schedule(ship, db, at);
     }
 
-    /// <summary>So many people of a crew in groups like this one. The last takes who is left.</summary>
-    static IEnumerable<GroupState> Militia(int people, GroundGroupBlueprint like, int mostGroups, ClashRunner runner)
+    /// <summary>So many people of a crew or barracks in groups like this one. The last takes who is left.</summary>
+    internal static IEnumerable<GroupState> Militia(int people, GroundGroupBlueprint like, int mostGroups, ClashRunner runner)
     {
         for (int i = 1; i <= mostGroups && people > 0; i++)
         {
@@ -395,12 +395,7 @@ public static class ShipBoarding
                 ComeAboard(home, boarders.Where(g => !g.Surrendered), at);
             ComeAboard(ship, garrison, at);
         }
-        if (prisoners > 0)
-        {
-            var held = SalvageFactionDB.Of(game.Factions[captured ? attacker : defender]).Prisoners;
-            int from = captured ? defender : attacker;
-            held[from] = held.GetValueOrDefault(from) + prisoners;
-        }
+        SalvageFactionDB.TakePrisoners(game, captured ? attacker : defender, captured ? defender : attacker, prisoners);
 
         string attackers = FactionName(game, attacker), defenders = FactionName(game, defender);
         Tell(ship, at, (captured ? $"{attackers} has taken {name} from {defenders}." : $"{defenders} has held {name} against {attackers}.")

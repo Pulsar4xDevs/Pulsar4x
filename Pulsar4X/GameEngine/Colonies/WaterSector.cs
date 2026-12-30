@@ -85,7 +85,8 @@ namespace Pulsar4X.Colonies
         public const double HabitableCeilingDays = 40;
 
         /// <summary>
-        /// Where water buildings stop, kg: the warehouse's water IndustryMax when set, else the larger of 30 t and
+        /// Where water buildings stop, kg: the water Make on a player colony, else the water IndustryMax when set (never on a
+        /// player colony: <see cref="Pulsar4X.Logistics.StockRules.LeftoverIndustryMax"/>), else the larger of 30 t and
         /// (180 + 30) days of the colony's water use (people and farms), or <see cref="HabitableCeilingDays"/> on a habitable world.
         /// </summary>
         public static long Ceiling(Entity colony)
@@ -93,7 +94,7 @@ namespace Pulsar4X.Colonies
             string waterId = ColonyNeeds.Good(colony, ColonyNeeds.WaterId);
             if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, waterId) is long make)
                 return make;
-            if (Pulsar4X.Logistics.StockRules.Get(colony, waterId)?.IndustryMax is long max)
+            if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, waterId) is long max)
                 return max;
             return DefaultCeiling(colony);
         }
@@ -248,7 +249,7 @@ namespace Pulsar4X.Colonies
             long room = held + Math.Max(0, storage.GetFreeUnitSpace(waste, false));
             if (Pulsar4X.Logistics.StockRules.PassiveCap(colony, WasteWaterId) is long make)
                 return Math.Min(room, make);
-            if (Pulsar4X.Logistics.StockRules.Get(colony, WasteWaterId)?.IndustryMax is long max)
+            if (Pulsar4X.Logistics.StockRules.IndustryMax(colony, WasteWaterId) is long max)
                 return Math.Min(room, max);
             return room;
         }

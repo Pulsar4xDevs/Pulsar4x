@@ -44,6 +44,12 @@ namespace Pulsar4X.Factions
 
         public List<string> KnownSystems { get; internal set; } = new ();
 
+        /// <summary>
+        /// Generated systems our ships entered for the first time and the player has not yet named or waved through, oldest
+        /// first. The client offers one naming prompt at a time from the front (<see cref="Pulsar4X.Galaxy.SystemNames"/>).
+        /// </summary>
+        public List<string> SystemsToName { get; internal set; } = new ();
+
         [JsonIgnore]
         public ReadOnlyDictionary<string, List<Entity>> KnownJumpPoints => new (InternalKnownJumpPoints);
         [JsonProperty]
@@ -177,6 +183,10 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public DateTime? LastGroundAiCheck { get; internal set; }
 
+        /// <summary>The bodies where the NPC ground-combat AI is outmatched and stays at home, by entity id, and until when at least.</summary>
+        [JsonProperty]
+        public Dictionary<int, DateTime> OutmatchedUntil { get; internal set; } = new();
+
         public SafeList<Entity> Commanders { get; internal set; } = new ();
 
         public Dictionary<string, ShipDesign> ShipDesigns = new ();
@@ -289,6 +299,7 @@ namespace Pulsar4X.Factions
             Data = factionDB.Data;
             Species = new List<Entity>(factionDB.Species);
             KnownSystems = new List<string>(factionDB.KnownSystems);
+            SystemsToName = new List<string>(factionDB.SystemsToName);
             KnownFactions = new List<Entity>(factionDB.KnownFactions);
             Stances = new Dictionary<int, FactionStance>(factionDB.Stances ?? new Dictionary<int, FactionStance>());
             Grants = new Dictionary<int, FactionGrants>(factionDB.Grants ?? new Dictionary<int, FactionGrants>());
@@ -314,6 +325,7 @@ namespace Pulsar4X.Factions
             PendingHostileReactions = new Dictionary<int, DateTime>(factionDB.PendingHostileReactions ?? new Dictionary<int, DateTime>());
             NextGroundAiCheck = factionDB.NextGroundAiCheck;
             LastGroundAiCheck = factionDB.LastGroundAiCheck;
+            OutmatchedUntil = new Dictionary<int, DateTime>(factionDB.OutmatchedUntil);
             InternalKnownJumpPoints = new Dictionary<string, List<Entity>>(factionDB.KnownJumpPoints);
 
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);

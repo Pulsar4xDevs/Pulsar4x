@@ -24,7 +24,8 @@ Every card, top to bottom:
 - **Kind parts**, below.
 - **Verbs**: the button that opens the full window, then Site layout and Log where they exist. Log swaps the card's body
   for the ship's or colony's log, with Back to overview. A jump point has "View (system)", which shows the system on the
-  other side with the paired jump point selected; "Destination unknown", disabled, while we do not know that system.
+  other side with the paired jump point selected; "Leads to an unexplored star", disabled, while we do not know that
+  system (no ship of ours has been through yet).
 
 By kind:
 

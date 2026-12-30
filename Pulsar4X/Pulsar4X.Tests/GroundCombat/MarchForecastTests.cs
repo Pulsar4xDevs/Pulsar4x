@@ -215,4 +215,21 @@ public class MarchForecastTests
         Look("Blue north", "march-near");
         Look("Blue home", "march-far");
     }
+
+    /// <summary>Ten men with 8 kg each, who need 40 kg a day on foot.</summary>
+    [Test]
+    public void Rations_PutTheHungerOff_AndAreTold()
+    {
+        var world = new ArmyTests.World(_start);
+        string? fed = GroundDesigner.Save(world.Game, world.Colony("Red home").FactionOwnerID, new GroundDesignSpec("Fed rifleman", "species-human", new[] { "helmet", "uniform", "rifle", "ration-pack" }, 10), out string problem);
+        Assert.That(problem, Is.Empty);
+        var plain = MarchForecast.Of(Raise(world, default, ("rifle-section", 1)), world.Colony("Blue home"));
+        var march = MarchForecast.Of(Raise(world, default, (fed!, 1)), world.Colony("Blue home"));
+        Tell(march);
+        Assert.That((plain.RationsKg, march.RationsKg), Is.EqualTo((0.0, 80.0)));
+        Assert.That((march.SuppliesEnd!.Value - plain.SuppliesEnd!.Value).TotalDays, Is.EqualTo(2).Within(0.05));
+        Assert.That((march.FoodEnds!.Value - plain.FoodEnds!.Value).TotalDays, Is.EqualTo(2).Within(0.05));
+        Assert.That(MarchForecasts.Text(march).Line, Does.EndWith("km. Food and water run out after about 5 days."));
+        Assert.That(MarchForecasts.Details(march), Does.Contain("It sets out with 80 kg of rations.").And.Contain("Its rations and supplies of food and water last until "));
+    }
 }

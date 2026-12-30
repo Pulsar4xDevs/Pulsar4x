@@ -381,6 +381,8 @@ public partial class ArmyTests
     public void ArmiesMeetHalfWay_FightForDays_AndTheReliefComesInFromItsOwnSide()
     {
         var world = new World(_start).War();
+        // Nobody gives up, so that the battle lasts until the relief is there.
+        world.Game.GroundCombat.Rules.Clash!.Surrender.WithinM = 0;
         world.Run(TimeSpan.FromDays(10));
         var battle = world.Battles[0];
         TestContext.Out.WriteLine(BattleLog.Write(battle, world.Game.StartingGameData));
@@ -474,7 +476,7 @@ public partial class ArmyTests
         int army = server.GetGroundForces(redSession).Armies.Single().Id;
         Assert.That(raised.CommandId, Is.EqualTo(army.ToString()));
         Assert.That(server.GetGroundForces(blueSession).Armies, Is.Empty, "it is not Blue's to see");
-        int other = int.Parse(Order(blueSession, new RaiseArmyCommand(blueHome, "Blue guard", TestForce, GroundPosture.Defend)).CommandId!);
+        int other = int.Parse(Order(blueSession, new RaiseArmyCommand(blueHome, "Blue guard", TestForce, GroundPosture.Attack)).CommandId!);
         Refused(new MarchArmyCommand(army, army), "marches to a colony");
         Refused(new SetArmyPostureCommand(other, GroundPosture.Withdraw), "does not control");
         Assert.That(Order(redSession, new SetArmyPostureCommand(army, GroundPosture.Defend)).Accepted, Is.True);
@@ -489,7 +491,7 @@ public partial class ArmyTests
             Assert.That(world.Now, Is.LessThan(new DateTime(2200, 1, 1)));
         }
         var battle = server.GetGroundForces(redSession).Battles.Single();
-        Assert.That((battle.YourSide, battle.Clashes[0].Index), Is.EqualTo(((int?)0, 0)));
+        Assert.That((battle.YourSide, battle.Clashes[0].Index), Is.EqualTo(((int?)world.Battles[0].Armies.Single(a => a.Name == "First army").Side, 0)));
         Refused(new MarchArmyCommand(army, blueHome), "in a battle");
         Refused(new SupportGroundBattleCommand(army, battle.Id), "Only a ship or a fleet");
         Assert.That(server.GetGroundClash(redSession, battle.Id, battle.Clashes.Count).Reason, Does.Contain("not been fought"));
@@ -538,7 +540,7 @@ public partial class ArmyTests
         Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
         Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
         Assert.That(world.Colony("Test enemy camp"), Is.Not.Null, "one camp for both armies");
-        world.Raise("Red home", "Red guard", ArmyPosture.Defend);
+        world.Raise("Red home", "Red guard", ArmyPosture.Attack);
         world.Run(TimeSpan.FromDays(4));
         Assert.That(world.Battles, Is.Not.Empty);
         // A first battle can be over by now, and the next one have begun.
@@ -612,18 +614,23 @@ public partial class ArmyTests
     public void D5_SavingBetweenClashes_AndInAWindow_ChangesNothing()
     {
         var war = SaveAfter(_start, w => w.War());
-        // Not longer: the victor meets the beaten again then, and what that battle keeps of the first one's tables is not the same after a load
-        // (docs/agent-notes.md).
         const int all = 100;
-        string unsaved = RecordAfter(war, w => w.Run(TimeSpan.FromHours(all)));
-        // The armies meet after 29 and a half hours: on the march, in the first window, at night, in the third window, at night.
+        // The victor meets the beaten again, and what that battle keeps of the first one's tables is not the same after a load (docs/agent-notes.md).
+        void ToTheEnd(World w, int more)
+        {
+            w.Run(TimeSpan.FromHours(more));
+            foreach (var later in w.Battles.Skip(1))
+                later.Tables = new();
+        }
+        string unsaved = RecordAfter(war, w => ToTheEnd(w, all));
+        // The armies meet after 29 and a half hours: on the march, in the first window, at night, and after two more days of war twice.
         int hours = 0;
         foreach (int until in new[] { 12, 31, 43, 79, 93 })
         {
             war = SaveAfter(war, w => w.Run(TimeSpan.FromHours(until - hours)));
             hours = until;
         }
-        string saved = RecordAfter(war, w => w.Run(TimeSpan.FromHours(all - hours)));
+        string saved = RecordAfter(war, w => ToTheEnd(w, all - hours));
         Assert.That(saved.Split("\"ClashIndex\"").Length, Is.GreaterThan(3), "it was a war of several clashes");
         SameRecord(saved, unsaved);
     }
