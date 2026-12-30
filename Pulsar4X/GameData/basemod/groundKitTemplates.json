@@ -1637,6 +1637,52 @@
   {
     "Type": "GroundKitTemplate",
     "Payload": {
+      "UniqueID": "fitting-ration-pack",
+      "Name": "Ration pack",
+      "Kind": "Fitting",
+      "Most": 1,
+      "Description": "Food and water that a soldier carries, for people only.",
+      "Properties": [
+        {"Id": "RationsKg", "Name": "Food and water", "Unit": "kg", "Description": "2 kg feed one person for a day at rest or riding, and 4 kg on a march on foot. It weighs just that, and counts toward the equipment that a soldier can carry.", "Min": 2, "Max": 24, "Step": 2, "Default": 8}
+      ],
+      "Formulas": {
+        "RestDays": "RationsKg / 2",
+        "MarchDays": "RationsKg / 4"
+      },
+      "Stats": [{"Name": "Lasts", "Text": "{RestDays:0.#} days at rest or riding, {MarchDays:0.#} days marching on foot"}, {"Name": "Weight", "Text": "{RationsKg:0.#} kg"}],
+      "Component": {
+        "RationsKg": "=RationsKg",
+        "MassKg": "=RationsKg"
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "fitting-ration-box",
+      "Name": "Ration box",
+      "Kind": "Fitting",
+      "Most": 1,
+      "Description": "Food and water in a vehicle, for people only.",
+      "Properties": [
+        {"Id": "RationsKg", "Name": "Food and water", "Unit": "kg", "Description": "2 kg feed one of the crew, or a soldier who rides, for a day. It weighs just that, and more of it takes more room.", "Min": 10, "Max": 600, "Step": 10, "Default": 60}
+      ],
+      "Formulas": {
+        "PersonDays": "RationsKg / 2",
+        "Side": "Pow(RationsKg / BaseRationsKg, 0.3333)"
+      },
+      "Stats": [{"Name": "Lasts", "Text": "{PersonDays:#,0} days for one person"}, {"Name": "Weight", "Text": "{RationsKg:#,0.#} kg"}],
+      "Component": {
+        "RationsKg": "=RationsKg",
+        "MassKg": "=RationsKg",
+        "HitPoints": "=Round(BaseHitPoints * Side, 0)",
+        "SizeM": ["=Round(BaseLengthM * Side, 2)", "=Round(BaseWidthM * Side, 2)", "=Round(BaseHeightM * Side, 2)"]
+      }
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
       "UniqueID": "fitting-ammunition",
       "Name": "Ammunition",
       "Kind": "Fitting",

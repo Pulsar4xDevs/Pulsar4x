@@ -18,6 +18,20 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Rations as an item for soldiers and vehicles (built, not played)
+
+2026-12-30, branch `feat/rations-item`. A ration pack for soldiers and a ration box for vehicles, for people only, on top of the 3 days that everybody has. How it works: [rations taken along](design/ground-combat-battle.md#rations-taken-along) and [equipment](design/ground-combat-tables.md#designing-a-unit). Checked by `GroundFuelTests`, `MarchForecastTests`, `GroundFittingTests` and `ArmyTests.Equipment.cs`. Defaults chosen:
+
+1. Pack 8 kg, 2 to 24; box 60 kg, 10 to 600. One of them on a unit, no weight for the container, no research.
+2. Eaten first, then supply points, then the 3 days. Shared by the whole army.
+3. A quarter food and three quarters water, as armies eat at a colony. In a shortage both are cut alike, and nothing is kept back for the colonists.
+4. Kept, not refilled, in a battle with an open road. No free refill before an assault or aboard a ship, unlike ammunition, supplies and fuel.
+5. What survivors cannot carry after a battle or a drop is left behind.
+6. Not for aircraft. Stock designs, those of computer factions too, have none.
+7. Saves get both items and their templates on load.
+
+Known limits: a hit on a box takes no rations. Armies aboard spaceships neither eat nor refill them. The army card does not show them; the forecast of a march, the battle window, the clash log and the note of the night do.
+
 ### Armies whose home is lost, and garrisons in a battle (built, not played)
 
 2026-12-30, branch `feat/homeless-army`. A garrison whose base was taken kept that base as its home, so it was beaten, "went home" to the enemy, stood there for a day where nobody met it, and fought again. How it works now: [home, and armies without one](design/ground-combat-battle.md#home-and-armies-without-one) and [occupation](design/ground-combat-interiors.md#occupation). Checked by `ArmyTests.Homeless.cs`, `BattleTypeTests` and `GameLogTopicsTests`. Defaults chosen:
@@ -801,6 +815,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 2026-12-28, job ground-combat-unit-designer-overhaul. An engine fits any vehicle now, and a hull grows round its ammunition, so neither test's question is left. `GroundKitEngineTests.AnEngineOfAnySize_FitsAnyVehicle_WhoseHullGrowsRoundIt` and `GroundAmmoLoadTests.EveryStockDesign_KeepsItsAmmunitionAndWeight`.
 
 ## Open
+
+### A destroyed entity is in a save made before the next step of time
+
+2026-12-30, job rations-item. `Entity.Destroy` only tags; `EntityManager.RemoveTaggedEntitys` takes it away with the next pulse. A save in between keeps it, and after a load it is there again: an army that had just joined another (`Reinforcements.Order` with both at one place, then `Game.Save`) was back beside the one that has its groups. Seen in a test, before `GroundFuelTests.Rations_StayWithAnArmy_...` was made to sweep first; not tried in the game, where it would take an order and a save while time stands still. Saving could sweep first or leave out who is not `IsValid`.
 
 ### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
 

@@ -289,7 +289,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             {
                 ("Type", _kindNames[kit.Kind]), ("For", kit.ForSoldiers ? "a soldier" : "a vehicle"), ("Mass", Stringify.Mass(kit.MassKg)),
                 ("Worn on", kit.WornOn), ("Size", kit.SizeM.Count == 3 && kit.SizeM.Any(s => s > 0) ? $"{kit.SizeM[0]:0.##} x {kit.SizeM[1]:0.##} x {kit.SizeM[2]:0.##} m" : ""),
-                ("Made of", kit.Material.Replace('-', ' ')), ("Hit points", kit.HitPoints > 0 ? $"{kit.HitPoints:0.#}" : ""), ("Supplies for others", kit.SupplyPoints > 0 ? $"{kit.SupplyPoints:0.#}" : ""),
+                ("Made of", kit.Material.Replace('-', ' ')), ("Hit points", kit.HitPoints > 0 ? $"{kit.HitPoints:0.#}" : ""), ("Supplies for others", kit.SupplyPoints > 0 ? $"{kit.SupplyPoints:0.#}" : ""), ("Food and water", kit.RationsKg > 0 ? Stringify.Mass(kit.RationsKg) : ""),
                 ("Medical care", kit.MedicalCare > 0 ? $"for {kit.MedicalCare:0.#} people" : ""), ("Repair skill", kit.RepairSkill > 0 ? $"for {kit.RepairSkill:0.#} vehicles" : ""),
                 ("Forward observer", kit.Observer ? "yes" : ""), ("Origin", kit.Yours ? "your own design" : "the game data"),
             }.Where(row => row.Item2.Length > 0));

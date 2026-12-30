@@ -42,8 +42,10 @@ public sealed record GroundMarchForecast
     public TimeSpan Crawl { get; init; }
     public TimeSpan Delay { get; init; }
 
-    /// <summary>When its supply points are used up and it lives on carried rations; null when they last.</summary>
+    /// <summary>The food and water in its ration packs and boxes when it sets out, on top of its supply points.</summary>
+    public double RationsKg { get; init; }
+    /// <summary>When its rations and supply points are used up and it lives on what everybody has in the pockets; null when they last.</summary>
     public DateTime? SuppliesEnd { get; init; }
-    /// <summary>When the rations are gone too, and hunger begins to take its morale; null when it has food and water all the way.</summary>
+    /// <summary>When that is gone too, and hunger begins to take its morale; null when it has food and water all the way.</summary>
     public DateTime? FoodEnds { get; init; }
 }

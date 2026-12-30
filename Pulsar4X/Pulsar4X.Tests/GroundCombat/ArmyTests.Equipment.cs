@@ -20,8 +20,8 @@ public partial class ArmyTests
         using var server = made;
         var forces = server.GetGroundForces(session);
         var items = forces.Components.Where(c => c.Kind == GroundPartKind.Equipment).ToDictionary(c => c.Id);
-        Assert.That(items.Values.Where(c => c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "field-glasses", "forward-observer-kit", "supply-pack", "breaching-kit", "smoke-grenades", "medical-kit", "field-toolkit" }));
-        Assert.That(items.Values.Where(c => !c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "commander-periscope", "scout-optics", "gun-sight", "fire-direction-suite", "ammunition-crate", "supply-rack", "smoke-dischargers", "field-hospital", "recovery-rig", "air-search-radar", "recon-camera-suite" }));
+        Assert.That(items.Values.Where(c => c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "field-glasses", "forward-observer-kit", "supply-pack", "ration-pack", "breaching-kit", "smoke-grenades", "medical-kit", "field-toolkit" }));
+        Assert.That(items.Values.Where(c => !c.ForSoldiers).Select(c => c.Id), Is.EquivalentTo(new[] { "commander-periscope", "scout-optics", "gun-sight", "fire-direction-suite", "ammunition-crate", "supply-rack", "ration-box", "smoke-dischargers", "field-hospital", "recovery-rig", "air-search-radar", "recon-camera-suite" }));
         Assert.That(items.Values.Where(c => c.Observer).Select(c => c.Id), Is.EquivalentTo(new[] { "forward-observer-kit", "fire-direction-suite", "recon-camera-suite" }));
         Assert.That((items["ammunition-crate"].SupplyPoints, items["supply-rack"].SupplyPoints, items["supply-pack"].SupplyPoints, items["scout-optics"].SupplyPoints), Is.EqualTo((400.0, 150.0, 20.0, 0.0)));
         Assert.That(items["forward-observer-kit"].Text, Is.EqualTo("directs artillery and strikes from orbit; spots 40 % further than plain eyes"));
@@ -29,7 +29,7 @@ public partial class ArmyTests
         (string Problem, Dictionary<string, string> Stats) Look(string species, IEnumerable<string> parts)
         {
             var preview = server.PreviewGroundDesign(session, new GroundDesignSpec("Test", species, parts.ToList(), 2));
-            foreach (var s in preview.Stats.Where(s => s.Section is "Equipment" or "Supplies" or "Spotting" or "Weapons"))
+            foreach (var s in preview.Stats.Where(s => s.Section is "Equipment" or "Supplies" or "Rations" or "Spotting" or "Weapons"))
                 TestContext.Out.WriteLine($"{s.Section}: {s.Name} {s.Value}");
             return (preview.Problem, preview.Stats.GroupBy(s => $"{s.Section}: {s.Name.Trim()}").ToDictionary(s => s.Key, s => s.First().Value));
         }
@@ -44,6 +44,10 @@ public partial class ArmyTests
         Assert.That(observer.Stats["Spotting: Spotting range"], Does.StartWith("1700 m"));
         var carrier = Look(human, _rifleman.Append("supply-pack"));
         Assert.That((carrier.Problem, carrier.Stats["Supplies: Supply points"]), Is.EqualTo(("", "20")));
+        var fed = Look(human, _rifleman.Append("ration-pack"));
+        Assert.That((fed.Problem, fed.Stats["Rations: Food and water"], fed.Stats.ContainsKey("Supplies: Supply points")), Is.EqualTo(("", "8 kg: 4 days at rest or riding, 2 days marching on foot", false)));
+        Assert.That(fed.Stats["Equipment: A soldier can carry"], Is.EqualTo("2 items and 25 kg; 1 and 17 kg left"));
+        Assert.That((items["ration-pack"].RationsKg, items["ration-pack"].Text, items["ration-box"].RationsKg, items["ration-box"].SupplyPoints), Is.EqualTo((8.0, "8 kg of food and water, for people only", 60.0, 0.0)));
 
         Assert.That(Look(human, _rifleman.Concat(new[] { "field-glasses", "field-glasses", "forward-observer-kit" })).Problem, Is.EqualTo("A soldier carries at most 2 items of equipment, and this one has 3."));
         Assert.That(Look(human, _rifleman.Concat(new[] { "supply-pack", "forward-observer-kit" })).Problem, Is.EqualTo("A soldier carries at most 25 kg of equipment, and this one has 29 kg."));
@@ -54,6 +58,8 @@ public partial class ArmyTests
         var fitted = Look("", tank.Append("fire-direction-suite").Append("supply-rack"));
         Assert.That((fitted.Problem, fitted.Stats["Supplies: Supply points"]), Is.EqualTo(("", "150")));
         Assert.That(fitted.Stats["Equipment: Forward observer"], Does.StartWith("yes"));
+        int crew = tank.Count(c => c == "crewman");
+        Assert.That(Look("", tank.Append("ration-box")).Stats["Rations: Food and water"], Is.EqualTo(FormattableString.Invariant($"60 kg: {30.0 / crew:0.#} days for its crew of {crew}")));
         var loaded = Look("", tank.Concat(Enumerable.Repeat("supply-rack", 6)));
         Assert.That((loaded.Problem, loaded.Stats["Supplies: Supply points"]), Is.EqualTo(("", "900")), "the hull grows round them");
 

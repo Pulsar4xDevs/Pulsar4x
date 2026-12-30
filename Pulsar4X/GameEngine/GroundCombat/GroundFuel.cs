@@ -122,7 +122,7 @@ internal static class GroundFuel
 
     /// <summary>
     /// Fills what an army lacks from the stock of a colony: fuel with its hydrocarbons, the tanks of its vehicles first and then the tankers, and supply points with the goods that
-    /// ammunition is made of. As much as there is of each.
+    /// ammunition is made of, and rations with its food and water. As much as there is of each.
     /// </summary>
     /// <param name="drawn">For a look ahead: the colony keeps its stock, and what would be taken of it is added up here, by colony and good.</param>
     public static void Restock(ArmyDB army, Entity colony, Dictionary<(int Colony, string Good), double>? drawn = null)
@@ -149,6 +149,7 @@ internal static class GroundFuel
         Fill(ClashRunner.Fuel, p => p.FuelKg, fuel);
         Fill(ClashRunner.CargoFuel, p => p.CargoFuelKg, fuel);
         Fill(ClashRunner.Supplies, p => p.SuppliesKg, game.GroundCombat.Rules.Raising?.GoodsPerKg.GetValueOrDefault(GroundComponentKind.Ammunition) ?? new());
+        Fill(ClashRunner.Rations, p => p.RationsKg, GroundRations.GoodsPerKg);
     }
 
     /// <summary>What a day brings an army on the map besides its food: it pays for its march, is filled up at a colony, and goes on at the pace that it can keep now. Returns the colony that it is at, or null.</summary>

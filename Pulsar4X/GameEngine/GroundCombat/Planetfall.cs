@@ -344,7 +344,7 @@ public static class Planetfall
             Morale = Math.Max(0, g.Morale - rules.PodMoraleCost),
             Members = g.Members.SelectMany(m => Enumerable.Repeat(m, m.Count)).Select(m => (m.DesignId, Condition: After(m))).GroupBy(m => m)
                 .OrderBy(m => m.Key.DesignId, StringComparer.Ordinal).ThenBy(m => m.Key.Condition).Select(m => new GroupMembers(m.Key.DesignId, m.Key.Condition, m.Count())).ToList(),
-        }).Where(g => g.Members.Any(IsLiving)).ToList();
+        }).Where(g => g.Members.Any(IsLiving)).Select(g => GroundRations.Carried(g, game.GroundCombat.Runner)).ToList();
     }
 
     static void Tell(Entity about, DateTime at, string what) => Tell(about, at, what, about.FactionOwnerID, new List<int>());
