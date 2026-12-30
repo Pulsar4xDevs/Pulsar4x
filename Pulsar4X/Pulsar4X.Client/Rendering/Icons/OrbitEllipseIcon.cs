@@ -340,7 +340,8 @@ namespace Pulsar4X.Client
             // Consecutive segments whose alpha rounds to the same byte share one draw call.
             PolylineBatch.Begin(rendererPtr, camera);
             float alpha = _userSettings.MaxAlpha;
-            int currentAlpha = -1;
+            int currentAlpha = -1, setAlpha = -1;
+            var settings = _userSettings;
             int index = _index;
             var tail = _bodyScreen;
             var tailWorld = _bodyAbsolutePos;
@@ -362,7 +363,6 @@ namespace Pulsar4X.Client
                 if (segmentAlpha != currentAlpha)
                 {
                     PolylineBatch.Flush();
-                    SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, segmentAlpha);
                     currentAlpha = segmentAlpha;
                 }
 
@@ -379,9 +379,18 @@ namespace Pulsar4X.Client
                     PolylineBatch.Add(tail.X, tail.Y, next.X, next.Y);
                     tail = next;
                 }
+                // The colour only once a segment of it is on screen.
+                if (setAlpha != currentAlpha && !PolylineBatch.Empty)
+                {
+                    SDL.SetRenderDrawColor(rendererPtr, settings.Red, settings.Grn, settings.Blu, segmentAlpha);
+                    setAlpha = currentAlpha;
+                }
                 alpha -= _alphaChangeAmount * steps;
             }
             PolylineBatch.Flush();
+            // The renderer is left with the last segment's colour, as before.
+            if (setAlpha != currentAlpha)
+                SDL.SetRenderDrawColor(rendererPtr, settings.Red, settings.Grn, settings.Blu, (byte)currentAlpha);
         }
 
         Vector2 OrbitScreenPoint(int i)

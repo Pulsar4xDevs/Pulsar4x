@@ -876,6 +876,9 @@ namespace Pulsar4X.Client
             Push((float)x2, (float)y2);
         }
 
+        /// <summary>True when no segment is waiting to be drawn.</summary>
+        public static bool Empty => s_count == 0;
+
         public static void Flush()
         {
             if (s_count >= 2)
