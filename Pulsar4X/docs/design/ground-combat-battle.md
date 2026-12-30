@@ -269,6 +269,20 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
   a side are on the map; the rest wait.
 - An army whose will to fight is gone gives up the battle. After two clashes in which nobody fires or is hit, the side that holds the
   objective has the field. Battles [without an objective](#battle-types) have their own end.
+- **Those who [surrendered](ground-combat-clash.md#surrender)** stay as they are in the enemy's hands: no night's rest, food, pay or repairs, and they count for nothing in what their side has left to fight with. An army whose groups have all surrendered or
+  broken is gone.
+
+### Prisoners
+
+`GroundBattle.End` settles it when the battle is over.
+
+- **Their side won**: they are free, and with their army again. When their own army has left, they join one of the side that is still there.
+- **Otherwise they are prisoners** and out of their army; an army with nobody left is gone. The other side's faction has them in `SalvageFactionDB.Prisoners`, by faction, with those from wrecks, boardings and [assaults](ground-combat-interiors.md#assaults-on-colonies).
+  When both sides leave, each keeps those it took. Those carried off wounded before their group surrendered are at home.
+- **Vehicles.** The crews are prisoners with the others. Their vehicles are lost to both sides, as wrecked by the crew: nobody gets a captured vehicle. When the crew is freed they have them back.
+- The last note of the battle, which is the event of its end, says how many of each side were taken prisoner and how many are free again.
+
+A side is one faction here, that of its first army: allies neither get prisoners of their own nor are told apart as prisoners. Prisoners are only counted. Nobody guards, feeds or exchanges them.
 
 ## Strikes from orbit
 
@@ -318,7 +332,7 @@ The numbers were left as the plan has them.
 ## Playback
 
 `ClashPlayback.Frames` tells a clash again from its report alone: the groups at the start, with each beat's events applied to them. Nothing is
-rolled or fought again. Its last frame is the state the battle saved (test E1).
+rolled or fought again. Its last frame is the state the battle saved (test E1). A group that has surrendered stays on the map where it did so, with a C beside it.
 
 Each hit in a report keeps which shot of the duel table it was (`HitShot`). `ClashRunner.Replay` fires that shot again, with its own seed,
 line and speed, at an undamaged target, and gives the result the log has (test E2). The shot flies at the speed of its band in the table,
@@ -358,7 +372,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
 - **After action**, the third view of the playback and a button on a battle's card: a row for each group with its strength at the start and end, losses, rounds fired,
-  the round that did most, hits, enemies put out and hurt, and what became of it, for the whole battle or one clash. `AfterActionReport` adds it up from the
+  captured, the round that did most, hits, enemies put out and hurt, and what became of it, for the whole battle or one clash. `AfterActionReport` adds it up from the
   saved log, so older battles have it too. A hit counts for the group that the log names as the shooter. What a side did to itself, or a wrecked transport to those in it, is
   in the notes and in nobody's score; strikes from orbit have a row of their own. The log does not tell the dead from those who are down, so both are "out".
   *Spotted only* leaves out the enemy groups that were never seen, and says how many. The [fights inside](ground-combat-interiors.md#the-colony-assault-window) have the same table.

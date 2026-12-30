@@ -907,6 +907,8 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
 {
     /// <summary>What it did in the beat that ends with this frame.</summary>
     public GroundMotion Motion { get; init; }
+    /// <summary>It has laid down its arms, and is out of the fight where it stands.</summary>
+    public bool Surrendered { get; init; }
     /// <summary>The transport it sits in, by its place in <see cref="GroundClashView.Groups"/>, or -1. It is not on the map then.</summary>
     public int RidesIn { get; init; } = -1;
     /// <summary>How many soldiers sit in it.</summary>

@@ -6,7 +6,7 @@ using Pulsar4X.Damage.Abstractions;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>A group at one moment of a clash.</summary>
-/// <param name="OnMap">False before it enters, while it rides in a transport, and once it has left or nobody of it is left.</param>
+/// <param name="OnMap">False before it enters, while it rides in a transport, and once it has left or nobody of it is left. One that has surrendered stays where it did.</param>
 /// <param name="Spotted">The enemy knows where it is.</param>
 public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool Spotted)
 {
@@ -101,6 +101,10 @@ public static class ClashPlayback
                     case GroupWithdrew x:
                         Change(x.GroupId, g => g with { Withdrawn = true });
                         break;
+                    case GroupLaidDownArms x:
+                        Change(x.GroupId, g => g with { Withdrawn = true, Surrendered = true });
+                        Seat(x.GroupId, -1);
+                        break;
                     case GroupMounted x:
                         Change(x.GroupId, g => g with { DugIn = 0 });
                         Seat(x.GroupId, x.TransportId);
@@ -135,7 +139,7 @@ public static class ClashPlayback
             var after = frames[beat + 1];
             motions.Add(after.Select((g, i) =>
             {
-                if (!g.OnMap && !frames[beat][i].OnMap)
+                if (!g.OnMap && !frames[beat][i].OnMap || g.State.Surrendered)
                     return Api.GroundMotion.None;
                 if (GoesBack(g))
                     return g.State.Action == GroupAction.Rout ? Api.GroundMotion.Routing : Api.GroundMotion.Withdrawing;
@@ -143,7 +147,7 @@ public static class ClashPlayback
                     return Api.GroundMotion.Advancing;
                 if (g.State.Action is not (GroupAction.Advance or GroupAction.Flank))
                     return Api.GroundMotion.None;
-                var nearest = after.Where(e => e.Side != g.Side && e.OnMap && e.Spotted).MinBy(e => (e.State.PositionM - g.State.PositionM).Length);
+                var nearest = after.Where(e => e.Side != g.Side && e.OnMap && e.Spotted && !e.State.Surrendered).MinBy(e => (e.State.PositionM - g.State.PositionM).Length);
                 return nearest != null && GoesBack(nearest) ? Api.GroundMotion.Pursuing : Api.GroundMotion.Advancing;
             }).ToArray());
         }

@@ -77,6 +77,33 @@ public class DeploymentTests
         Assert.That(battle.GapM(redArmy), Is.GreaterThan(2000));
     }
 
+    /// <summary>The same with a beaten army on foot: those whom the tanks overrun leave it, and are the pursuer's prisoners.</summary>
+    [Test]
+    public void OneOverrunInAPursuit_LeavesItsPrisonersWithTheOther()
+    {
+        var world = new ArmyTests.World(_realPace);
+        RoutePoint goal = new(8, 21);
+        var red = Put(world, "Red home", "Red army", new RoutePoint(2.8, 21), ArmyPosture.Attack, new() { ["tank-squad"] = 6 });
+        var blue = Put(world, "Blue home", "Blue army", new RoutePoint(4, 21), ArmyPosture.Withdraw, new() { ["rifle-section"] = 12 });
+        Assert.That(GroundArmies.March(red, goal) && GroundArmies.March(blue, goal), Is.True);
+        var (battle, redArmy, blueArmy) = Meet(world);
+        blueArmy.Groups = blueArmy.Groups.Select(g => g with { Morale = 20, Mood = GroupMood.Routing }).ToList();
+        for (int i = 0; i < 10 && !battle.Over; i++)
+            world.Run(TimeSpan.FromDays(1));
+        Assert.That((battle.Over, battle.Winner), Is.EqualTo((true, (int?)redArmy.Side)));
+        int caught = battle.Prisoners(blueArmy.Side, world.Game.GroundCombat.Runner);
+        TestContext.Out.WriteLine(battle.Notes[^1].Text);
+        Assert.That(caught, Is.GreaterThan(0));
+        var held = Pulsar4X.Salvage.SalvageFactionDB.Of(world.Faction("Red home")).Prisoners;
+        Assert.That(held[blue.FactionOwnerID], Is.EqualTo(caught));
+        Assert.That(battle.Notes[^1].Text, Does.Contain($"{caught} of ").And.Contain("were taken prisoner."));
+        int home = blue.IsValid ? blue.Need<ArmyDB>().Groups.Sum(g => g.Members.Sum(m => m.Count)) : 0;
+        Assert.That(home, Is.LessThanOrEqualTo(120 - caught));
+        // They are still there after a save, once.
+        var loaded = new ArmyTests.World(ArmyTests.Save(world.Game));
+        Assert.That(Pulsar4X.Salvage.SalvageFactionDB.Of(loaded.Faction("Red home")).Prisoners[blue.FactionOwnerID], Is.EqualTo(caught));
+    }
+
     /// <summary>Two that march to the same place, on ways that meet there at an angle.</summary>
     [TestCase(30, 180)]
     [TestCase(-30, 180)]

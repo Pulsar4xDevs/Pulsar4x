@@ -86,6 +86,12 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
     /// <summary>For how many days it has been without food, those on carried rations with them (<see cref="GroundRations"/>).</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double HungryDays { get; init; }
 
+    /// <summary>
+    /// It has laid down its arms in a battle in the open, and is <see cref="Withdrawn"/> as well. It stays with its army's groups in the battle, out of the fighting, until that is decided
+    /// (<see cref="GroundBattle.Winner"/>).
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Surrendered { get; init; }
+
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
         => new(id, group.UniqueID, companyId, at, facingDeg,
@@ -113,7 +119,11 @@ public enum ClashPlan
 }
 
 /// <summary>Part of a side with its own way home and its own plan: an army that came by its own road.</summary>
-public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds);
+public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds)
+{
+    /// <summary>The enemy has cut the road that its supplies come by.</summary>
+    public bool CutOff { get; init; }
+}
 
 /// <param name="HomeM">Where its withdrawing groups leave the map.</param>
 /// <param name="Groups">All its groups, those that enter later included.</param>

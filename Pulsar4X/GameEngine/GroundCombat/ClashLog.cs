@@ -38,9 +38,9 @@ public static class ClashLog
         text.Append("\nAt the end\n");
         foreach (var side in report.Sides)
         {
-            text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
+            text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn, surrendered or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : a.Key == ClashRunner.CargoFuel ? $"{a.Value} kg fuel for others" : $"{a.Value} x {Round(a.Key)}"))}{(g.Surrendered ? "; surrendered" : g.Withdrawn ? "; withdrawn" : "")}\n");
             foreach (var a in report.Air.Where(a => report.Sides[a.Side] == side))
                 text.Append(culture, $"    {side.Name} {a.Name}: {a.Sorties} sorties; {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost\n");
         }
@@ -194,6 +194,9 @@ public static class ClashLog
                         break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
+                        break;
+                    case GroupLaidDownArms x:
+                        Tell($"{names[x.GroupId]} SURRENDERS to {names[x.ToGroupId]}: {x.Reason}.");
                         break;
                     case GroupMounted x:
                         Tell($"{names[x.GroupId]} rides in {names[x.TransportId]}.");

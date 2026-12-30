@@ -93,6 +93,30 @@ public class AfterActionTests
         Assert.That((total.Started, total.Left, total.Out), Is.EqualTo((22, 19, 3)));
     }
 
+    [TestCase(null)]
+    [TestCase(0)]
+    [TestCase(1)]
+    public void WhoSurrendered_IsCaptured_UnlessItsSideHasWon(int? winner)
+    {
+        var red = new[] { Group(1001, new GroupMembers(Rifle, Fit, 10)) };
+        var blue = new[] { Group(2001, new GroupMembers(Rifle, Fit, 10)), Group(2002, new GroupMembers(Truck, Fit, 2)) };
+        var report = AfterActionReport.OfBattle(new[]
+        {
+            Clash(red, blue, red, new[]
+            {
+                Group(2001, new GroupMembers(Rifle, Fit, 9), new GroupMembers(Rifle, Out, 1)) with { Mood = GroupMood.Broken, Withdrawn = true, Surrendered = true }, blue[1] with { Withdrawn = true, Surrendered = true },
+            }, new MemberHit(0, 2001, 1001, Field.Data.GroundRounds.Values.First(r => r.Smoke <= 0).UniqueID, Rifle, Fit, Out), new GroupLaidDownArms(0, 2001, 1001, "it is starving"), new GroupLaidDownArms(0, 2002, 1001, "it is starving")),
+        }, new[] { "Red", "Blue" }, Armies, Field.Data, winner);
+        AssertAddsUp(report);
+        GroundGroupReport men = report[1].Groups.Single(g => g.Id == 2001), trucks = report[1].Groups.Single(g => g.Id == 2002);
+        int crews = GroundArmyUpkeep.SoldiersIn(blue.Skip(1), Field.Data);
+        Assert.That((men.Left, men.Out, men.Captured), Is.EqualTo(winner == 1 ? (9, 1, 0) : (0, 1, 9)));
+        Assert.That((trucks.Left, trucks.Captured), Is.EqualTo(winner == 1 ? (2, 0) : (0, 2)));
+        string what = winner == 1 ? "urrendered, then freed" : "urrendered";
+        Assert.That(men.Note, Does.Contain(what).And.Not.Contain("people)"));
+        Assert.That(trucks.Note, crews == 2 ? Does.Contain(what) : Does.Contain($"{what} ({crews} people)"));
+    }
+
     [Test]
     public void ABattleOfDays_AddsUp_ByClashAndAltogether_AlsoFromALogWithoutItsShots()
     {

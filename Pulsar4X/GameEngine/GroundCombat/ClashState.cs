@@ -111,7 +111,7 @@ internal sealed partial class ClashState
         public (Group By, double At)? Revealed;
         public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
         public GroupAction Action;
-        public bool OnMap, Withdrawn, Moved, Spotted, SpottedChanged;
+        public bool OnMap, Withdrawn, Surrendered, Moved, Spotted, SpottedChanged;
         /// <summary>The enemy that saw it last, whom it is worth asking first.</summary>
         public Group? SeenBy;
         /// <summary>Where the enemy last saw it, until one of them has looked there again.</summary>
@@ -783,7 +783,7 @@ internal sealed partial class ClashState
         PositionM = g.At, FacingDeg = Degrees(g.Facing),
         Members = g.Pieces.Zip(g.Conditions).GroupBy(m => (m.First.Id, m.Second)).OrderBy(m => m.Key.Id, StringComparer.Ordinal).ThenBy(m => m.Key.Second)
             .Select(m => new GroupMembers(m.Key.Id, m.Key.Second, m.Count())).ToList(),
-        Suppression = g.Suppression, Morale = g.Morale, Mood = g.Mood, DugIn = g.DugIn, Ammo = g.Ammo, Action = g.Action, Withdrawn = g.Withdrawn,
+        Suppression = g.Suppression, Morale = g.Morale, Mood = g.Mood, DugIn = g.DugIn, Ammo = g.Ammo, Action = g.Action, Withdrawn = g.Withdrawn, Surrendered = g.Surrendered,
     };
 
     // ----- 1. arrivals and strikes -----
@@ -2903,6 +2903,7 @@ internal sealed partial class ClashState
             else if (g.Task != Task.Supply && !CanFight(g) && !(g.Cargo.Count > 0 && Loaded(g)))
                 GiveUp(g, "it has no weapon left");
         }
+        Surrender();
 
         for (int side = 0; side < 2; side++)
         {
@@ -2929,6 +2930,52 @@ internal sealed partial class ClashState
             _objectiveBeat[side] = _beat;
             _events.Add(new ObjectiveTaken(_beat, side, taker.Start.Id));
         }
+    }
+
+    /// <summary>
+    /// Those who lay down their arms (<see cref="GroundSurrenderRulesBlueprint"/>), all settled before any of them does. From then on nobody moves, sees or shoots at them. Those who ride home in a
+    /// transport surrender with it.
+    /// </summary>
+    void Surrender()
+    {
+        var gave = new List<(Group Group, Group To, string Reason)>();
+        foreach (var g in _groups)
+            if (g.OnMap && g.Alive.Count > 0 && WhySurrender(g) is { } reason && OverrunBy(g) is { } by)
+                gave.Add((g, by, reason));
+        foreach (var (g, by, reason) in gave)
+        {
+            foreach (var b in g.Brought.Where(b => b.Transport == g).Prepend(g).ToList())
+            {
+                (b.Surrendered, b.Withdrawn, b.OnMap, b.Transport) = (true, true, false, null);
+                _events.Add(new GroupLaidDownArms(_beat, b.Start.Id, by.Start.Id, reason));
+            }
+        }
+    }
+
+    /// <summary>What makes a group ready to surrender, or null. One that has not lost heart is never, however it stands with it.</summary>
+    string? WhySurrender(Group g)
+    {
+        var rules = _rules.Surrender;
+        // On the water there is nobody to surrender to, and those whom a transport brings into the fight get out first.
+        if (g.Mood == GroupMood.Steady || _terrain.Afloat(g.At, g.IsBoat) || g.Brought.Any(b => b.Transport == g && !b.Withdrawn))
+            return null;
+        if (g.Mood >= GroupMood.Routing)
+            return "its will to fight is gone";
+        if (g.Start.HungryDays >= rules.HungryDays)
+            return "it is starving";
+        var home = Towards(g.At, g.HomeM);
+        return g.Force.CutOff || _bySide[1 - g.Side].Any(e => e.Holds && CanFight(e) && (e.At - g.At).Length is > Tiny and var distance && distance <= rules.CutOffWithinM && Dot(e.At - g.At, home) >= CosFront * distance)
+            ? "it is cut off" : null;
+    }
+
+    /// <summary>The nearest enemy who is upon a group, has more will to fight than it, and from whom it cannot get away; null when there is none, or help is as near.</summary>
+    Group? OverrunBy(Group g)
+    {
+        double within = _rules.Surrender.WithinM, pace = Stuck(g) || Pinned(g) ? 0 : g.SpeedMs;
+        if (within <= 0 || !g.Spotted || _bySide[g.Side].Any(o => o != g && o.OnMap && o.Mood == GroupMood.Steady && !Pinned(o) && CanFight(o) && (o.At - g.At).Length <= within))
+            return null;
+        return _bySide[1 - g.Side].Where(e => e.Holds && e.Mood < g.Mood && !Pinned(e) && !e.IsBoat && CanFight(e) && e.SpeedMs >= pace && (e.At - g.At).Length <= within && Shown(e, g) > 0)
+            .MinBy(e => ((e.At - g.At).Length, e.Index));
     }
 
     /// <summary>

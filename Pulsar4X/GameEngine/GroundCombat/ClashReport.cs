@@ -102,6 +102,11 @@ public sealed record GroupRefuelled(int Beat, int GroupId, int FromGroupId, int 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);
 
+/// <summary>The group lays down its arms. It is out of the clash from then on, where it stands.</summary>
+/// <param name="ToGroupId">The enemy that was upon it.</param>
+/// <param name="Reason">Such as "it is starving".</param>
+public sealed record GroupLaidDownArms(int Beat, int GroupId, int ToGroupId, string Reason) : GroupEvent(Beat, GroupId);
+
 /// <summary>The group gets into a transport and goes with it from now on. Until it gets out it is not on the map, and has nothing dug.</summary>
 public sealed record GroupMounted(int Beat, int GroupId, int TransportId) : GroupEvent(Beat, GroupId);
 

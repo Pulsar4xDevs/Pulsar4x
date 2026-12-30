@@ -157,6 +157,7 @@
         "StandOffM": 80,
         "WaitForOthersM": 250,
         "Search": { "LaneM": 500, "HuntWithinM": 2000 },
+        "Surrender": { "WithinM": 100, "HungryDays": 3, "CutOffWithinM": 500 },
         "PinFromM": 500,
         "VehiclePinFromM": 1200,
         "FlankShare": 0.5,

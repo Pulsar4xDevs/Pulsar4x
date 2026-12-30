@@ -18,7 +18,7 @@ internal static class GroundAfterAction
     {
         ("Group", 1.7f, "Those who put the most enemies out come first."),
         ("Strength", 0.9f, "People and vehicles that could fight at the start, and those left at the end. Prisoners are not counted as left."),
-        ("Losses", 2.1f, "Out: dead, down or knocked out. Carried off: wounded who were taken to the rear between clashes. Captured: taken prisoner. Hurt: wounded or damaged at the end, but still there."),
+        ("Losses", 2.1f, "Out: dead, down or knocked out. Carried off: wounded who were taken to the rear between clashes. Captured: taken prisoner, or a vehicle whose crew was. Hurt: wounded or damaged at the end, but still there."),
         ("Fired", 0.6f, "Rounds, without smoke. For strikes from orbit, how many came down."),
         ("Most effective", 2.5f, "Of all it fired, what put the most enemies out; if nothing did, what hit most, or what it fired most."),
         ("Hits", 0.5f, "Hits on the enemy, also those that did nothing."),

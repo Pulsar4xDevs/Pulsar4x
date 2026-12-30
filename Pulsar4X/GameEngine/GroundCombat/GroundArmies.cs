@@ -15,6 +15,7 @@ using Pulsar4X.Galaxy;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Salvage;
 
 namespace Pulsar4X.GroundCombat;
 
@@ -681,6 +682,7 @@ public static class GroundArmies
             int Lost(ClashSideResult side) => side.End.Sum(g => g.CountWithAny(GroundCondition.Out)) - side.Start.Sum(g => g.CountWithAny(GroundCondition.Out));
             Tell(entity, at, $"Clash {report.ClashIndex + 1} of the {entity.Need<NameDB>().DefaultName}: "
                 + string.Join(", ", report.Sides.Select((s, side) => $"{s.Name} lost {Lost(s)} people and vehicles"
+                    + (GroundArmyUpkeep.SoldiersIn(s.End.Where(g => g.Surrendered), game.StartingGameData) is > 0 and var gave ? $" and {gave} people who surrendered" : "")
                     + (report.Air.Where(a => a.Side == side).Sum(a => a.Lost) is > 0 and var aircraft ? $" and {aircraft} aircraft" : ""))) + ".");
         }
         else
@@ -703,7 +705,11 @@ public static class GroundArmies
             if ((battle.Over || army.Gone) && ArmyOf(army, entity) is { } its)
                 Leaves(its, army, stays: battle.Over && !army.Gone && battle.Winner == army.Side, at);
         if (battle.Over)
+        {
+            for (int side = 0; side < 2; side++)
+                SalvageFactionDB.TakePrisoners(game, db.Factions[1 - side], db.Factions[side], battle.Prisoners(side, service.Runner));
             Tell(entity, at, battle.Notes[^1].Text);
+        }
         db.NextEvent = battle.Over ? at.AddDays(rules.DaysLogIsKept) : battle.WindowOpen ? battle.WindowCloses(service.Runner) : battle.WindowOpens;
         // Past only in HaveMet, which goes on by itself.
         if (db.NextEvent > entity.Manager.StarSysDateTime)

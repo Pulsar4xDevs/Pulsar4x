@@ -107,7 +107,10 @@ public partial class ArmyTests
         Assert.That(blueInfo.Colonies, Does.Not.Contain(colony));
         Assert.That(labs.All(l => l.FactionOwnerID == red && l.Blob<ResearcherDB>().TechQueue.Count == 0), Is.True);
         Assert.That(colony.Blob<IndustryAbilityDB>().ProductionLines.Values.All(l => l.Jobs.Count == 0), Is.True);
-        Assert.That(before - Workforce.PopulationOf(colony), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.CountWithAny(GroundCondition.Out))), "the militia's dead were its people");
+        int prisoners = fight.Groups.Where(g => g.Side == 1 && g.Surrendered).Sum(g => g.State.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count));
+        Assert.That(prisoners, Is.GreaterThan(0));
+        Assert.That(before - Workforce.PopulationOf(colony), Is.EqualTo(fight.Groups.Where(g => g.Side == 1).Sum(g => g.State.CountWithAny(GroundCondition.Out)) + prisoners), "the militia's dead and prisoners were its people");
+        Assert.That(Pulsar4X.Salvage.SalvageFactionDB.Of(world.Game.Factions[red]).Prisoners.GetValueOrDefault(blue), Is.EqualTo(prisoners), "Red holds them");
 
         var occupation = colony.Blob<ColonyOccupationDB>();
         var rules = world.Game.GroundCombat.Rules.Occupation!;
