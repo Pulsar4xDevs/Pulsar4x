@@ -56,6 +56,10 @@ namespace Pulsar4X.Colonies
     /// Each is posted once, as an Alert from that administrator marked <see cref="CommsMessage.NeedsYou"/>, until the store
     /// falls below <see cref="RearmFill"/>; then the warning is acknowledged and may be given again.
     /// A fluid store counts as full for a fluid once the tanks it may use are full (tanks set to other fluids do not count).
+    /// When waste water is the largest fluid or as full as the store, the warning says where it comes from, that what does not
+    /// fit is let go without harm, that treatment plants turn it back into water and that it can crowd out other fluids. If the
+    /// warehouse administrator sets the waste water rule it reviews the rules at once (<see cref="WarehouseAdmin.WasteFillShare"/>)
+    /// and says what Make it set; otherwise it suggests lowering the Make slider and letting the administrator set the rule.
     /// </summary>
     public static class ColonyStorageWarning
     {
@@ -178,11 +182,55 @@ namespace Pulsar4X.Colonies
             string body = full
                 ? $"{storeName} storage on {colonyName} is {fill * 100:0}% full: no more of it can be stored here.{held}"
                 : $"{storeName} storage on {colonyName} is {fill * 100:0}% full and filling.{held}{when}";
+            string hint = "Ship some of it out, sell it, use it up, or build more storage.";
+
+            // Waste water, when it is the largest fluid or as full as the store: where it comes from, what becomes of it, and
+            // what to do about it.
+            var waste = FluidTanks.IsTankStore(typeId) ? store.Cargoables.Values.FirstOrDefault(g => g.UniqueID == WaterSector.WasteWaterId) : null;
+            if (waste != null && store.CurrentStoreInUnits.TryGetValue(waste.ID, out long wasteUnits) && wasteUnits > 0)
+            {
+                double wasteM3 = wasteUnits * waste.VolumePerUnit;
+                double wasteFill = wasteM3 / (wasteM3 + FluidTanks.Room(store, waste));
+                bool largest = goods.Count > 0 && goods[0].Name == waste.Name;
+                if (largest || wasteFill >= fill - 1e-9)
+                {
+                    double perDay = WaterSector.PeopleWastePerDay(colony) + ColonyNeeds.FarmPoints(colony) * WaterSector.FarmWasteShare;
+                    double treats = WaterSector.Capacity(colony, WaterPlantKind.Treatment);
+                    body += $" {waste.Name} is the used water of the people here (troops too) and of the farms' irrigation: about {perDay:N0} kg a day.";
+                    body += treats > 0
+                        ? $" The Waste Water Treatment Plants turn it back into clean water, {treats:N0} kg a day here."
+                        : " A Waste Water Treatment Plant would turn it back into clean water; there is none here.";
+                    body += " What the tanks cannot hold is let go, with no harm to the colony, but in tanks it shares with other fluids it can crowd them out.";
+
+                    var rule = StockRules.Get(colony, WaterSector.WasteWaterId);
+                    bool adminOn = StockRules.AdminManagesWarehouse(colony);
+                    if (adminOn && rule is not { AdminSet: false })
+                    {
+                        // The administrator keeps waste water under this warning; a review now catches tanks that changed since the last.
+                        ManageWarehousePlan.Run(colony, now, force: true);
+                        body += StockRules.Get(colony, WaterSector.WasteWaterId)?.Min is long make
+                            ? $" I set the waste water rule: its Make is now {make:N0} kg, which keeps it below this warning. While it is above that, new waste water is let go"
+                              + (treats > 0 ? " and the treatment plants work it down." : "; with no treatment plant it only goes down if it is shipped out or sold.")
+                            : " I set the waste water rule and will give it a Make at my next review.";
+                        hint = "Nothing to do for the waste water: I keep it below this warning. For anything else, ship it out, sell it, use it up, or build more storage.";
+                    }
+                    else if (adminOn)
+                    {
+                        body += " You set the waste water rule yourself, so I leave it alone. Lower its Make slider in Stock & Logistics, or press \"Reset to admin\" on it and I will keep it below this warning.";
+                        hint = $"Lower the {waste.Name} Make slider, or press \"Reset to admin\" on its rule.";
+                    }
+                    else
+                    {
+                        body += " Lower its Make slider in Stock & Logistics, or turn on \"The administrator sets the rules\" there and I will keep it below this warning.";
+                        hint = $"Lower the {waste.Name} Make slider, or turn on \"The administrator sets the rules\".";
+                    }
+                }
+            }
 
             if (state.MessageId >= 0)
                 FactionComms.Dismiss(faction, state.MessageId);
             var message = FactionComms.Post(faction, CommsSpeakerRole.Administrator, CommsCategory.Alert, title, body, now, colony, colony,
-                actionHint: "Ship some of it out, sell it, use it up, or build more storage.");
+                actionHint: hint);
             message.NeedsYou = true;
             state.Level = full ? 2 : 1;
             state.MessageId = message.Id;

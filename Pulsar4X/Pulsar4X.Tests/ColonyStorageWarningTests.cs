@@ -13,6 +13,7 @@ using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Tests;
@@ -65,6 +66,8 @@ public class ColonyStorageWarningTests
             _player.RemoveDataBlob<FactionCommsDB>();
         if (_colony.HasDataBlob<ColonyStorageWarningDB>())
             _colony.RemoveDataBlob<ColonyStorageWarningDB>();
+        if (_colony.HasDataBlob<ColonyStockRulesDB>())
+            _colony.RemoveDataBlob<ColonyStockRulesDB>();
         _day = _game.TimePulse.GameGlobalDateTime;
         // Every other store starts empty, so only the fluid tanks can warn.
         var cargo = _colony.Blob<CargoStorageDB>();
@@ -191,6 +194,107 @@ public class ColonyStorageWarningTests
             "the store is half empty, but waste water has 5 m³ left");
         ColonyStorageWarning.RunDay(_colony, _day);
         Assert.That(Warnings().Single().Body, Does.Contain("Waste Water"));
+    }
+
+    void AssertExplainsWasteWater(CommsMessage warning)
+    {
+        Assert.That(warning.Body, Does.Contain("used water of the people here").And.Contain("farms' irrigation"), "where it comes from");
+        Assert.That(warning.Body, Does.Contain("let go, with no harm to the colony"), "overflow is discarded without penalty");
+        Assert.That(warning.Body, Does.Contain("Waste Water Treatment Plant").And.Contain("back into clean water"), "treatment");
+        Assert.That(warning.Body, Does.Contain("crowd them out"), "shared tanks");
+    }
+
+    [Test]
+    public void AWasteWaterWarning_ExplainsWasteWater_AndSuggestsTheMakeSlider_OrTheAdministrator()
+    {
+        Day(800);
+        Day(1000);
+        var warning = Warnings().Single();
+        AssertExplainsWasteWater(warning);
+        Assert.That(warning.Body, Does.Contain("Lower its Make slider in Stock & Logistics")
+            .And.Contain("turn on \"The administrator sets the rules\""));
+        Assert.That(warning.ActionHint, Is.EqualTo("Lower the Waste Water Make slider, or turn on \"The administrator sets the rules\"."));
+        Assert.That(StockRules.Get(_colony, FluidTanks.WasteWaterId), Is.Null, "the administrator is off: it sets nothing");
+
+        Day(1000);
+        Day(1000);
+        Assert.That(Warnings(), Has.Count.EqualTo(1), "the suggestion is not repeated while the tanks stay full");
+    }
+
+    [Test]
+    public void APlayerSetWasteWaterRule_IsLeftAlone_AndTheWarningSuggestsResetToAdmin()
+    {
+        Assert.That(StockRules.SetAdminManagesWarehouse(_colony, true), Is.Null);
+        Assert.That(StockRules.SetRange(_colony, FluidTanks.WasteWaterId, null, 1_000, null, null), Is.Null, "the player's own rule");
+        Day(1000);
+        var warning = Warnings().Single();
+        AssertExplainsWasteWater(warning);
+        Assert.That(warning.Body, Does.Contain("You set the waste water rule yourself").And.Contain("press \"Reset to admin\""));
+        Assert.That(warning.ActionHint, Does.Contain("Reset to admin"));
+        Assert.That(StockRules.Get(_colony, FluidTanks.WasteWaterId)!.Min, Is.EqualTo(1_000), "the administrator leaves the player's rule alone");
+        Day(1000);
+        Assert.That(Warnings(), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void WithTheAdministratorInCharge_ItLowersTheWasteWaterMake_UnderTheWarning_AndSaysSo()
+    {
+        Assert.That(StockRules.SetAdminManagesWarehouse(_colony, true), Is.Null);
+        Day(1000);
+        var warning = Warnings().Single();
+        AssertExplainsWasteWater(warning);
+        long make = StockRules.Get(_colony, FluidTanks.WasteWaterId)!.Min!.Value;
+        Assert.That(warning.Body, Does.Contain($"its Make is now {make:N0} kg"));
+        Assert.That(warning.Body, Does.Not.Contain("Lower its Make slider"));
+        Assert.That(warning.ActionHint, Does.StartWith("Nothing to do for the waste water"));
+        double perDay = Pulsar4X.Logistics.PassiveStock.Producers(_colony)[FluidTanks.WasteWaterId].PerDay;
+        Assume.That(perDay * Pulsar4X.Logistics.WarehouseAdmin.WasteMinDays, Is.LessThan(500_000), "two days of waste water fit well in the tank");
+        // One 1,000 m³ tank of waste water: 1,000,000 kg of room.
+        Assert.That(make, Is.EqualTo((long)(1_000_000 * Pulsar4X.Logistics.WarehouseAdmin.WasteFillShare)), "70% of the tank");
+
+        // Treated down to the Make, the tanks are under the re-arm level: the warning is acknowledged and nothing more is said.
+        var cargo = _colony.Blob<CargoStorageDB>();
+        for (int i = 0; i < 5; i++)
+        {
+            cargo.TypeStores[FluidTanks.StoreTypeId] = new TypeStore(1000) { TankSizes = new List<double> { 1000 } };
+            cargo.AddCargoByUnit(_wasteWater, make);
+            ColonyStorageWarning.RunDay(_colony, _day);
+            _day = _day.AddDays(1);
+        }
+        Assert.That(Warnings(), Has.Count.EqualTo(1), "no repeat");
+        Assume.That(make, Is.LessThan(1_000_000 * ColonyStorageWarning.RearmFill));
+        Assert.That(Waiting(), Is.Empty);
+    }
+
+    [Test]
+    public void WithTinyTanks_TheAdministratorKeepsTwoDaysOfWasteWater()
+    {
+        double perDay = Pulsar4X.Logistics.PassiveStock.Producers(_colony)[FluidTanks.WasteWaterId].PerDay;
+        long leastWaste = Pulsar4X.Logistics.WarehouseAdmin.RoundUp((long)Math.Ceiling(perDay * Pulsar4X.Logistics.WarehouseAdmin.WasteMinDays));
+        var cargo = _colony.Blob<CargoStorageDB>();
+        double m3 = leastWaste * 1.2 * _wasteWater.VolumePerUnit;
+        // A tank set to Waste Water, so no other fluid shares its room.
+        cargo.TypeStores[FluidTanks.StoreTypeId] = new TypeStore(m3)
+        {
+            Tanks = new List<FluidTankSlot> { new() { InstanceId = 1, Volume = m3, ReservedGoodId = FluidTanks.WasteWaterId } },
+        };
+        Assert.That(StockRules.SetAdminManagesWarehouse(_colony, true), Is.Null);
+        Assert.That(StockRules.Get(_colony, FluidTanks.WasteWaterId)!.Min, Is.EqualTo(leastWaste),
+            "70% of the tank is under two days of waste water: two days win");
+    }
+
+    [Test]
+    public void TanksFullOfAnotherFluid_SayNothingOfWasteWater()
+    {
+        var cargo = _colony.Blob<CargoStorageDB>();
+        cargo.TypeStores[FluidTanks.StoreTypeId] = new TypeStore(1000) { TankSizes = new List<double> { 900, 100 } };
+        var oxygen = _player.Blob<FactionInfoDB>().Data.CargoGoods.GetAny(AirSeparation.OxygenId)!;
+        Assert.That(cargo.AddRemoveCargoByVolume(oxygen, 900), Is.EqualTo(900).Within(1));
+        Assert.That(cargo.AddRemoveCargoByVolume(_wasteWater, 10), Is.EqualTo(10).Within(1));
+        ColonyStorageWarning.RunDay(_colony, _day);
+        var warning = Warnings().Single();
+        Assert.That(warning.Body, Does.Not.Contain("used water"));
+        Assert.That(warning.ActionHint, Is.EqualTo("Ship some of it out, sell it, use it up, or build more storage."));
     }
 
     [Test]
