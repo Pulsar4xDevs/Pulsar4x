@@ -182,7 +182,7 @@ public class SmokeSpottingTests
                 var design = data.GroundDesigns[id];
                 Assert.That(design.Components.Count(c => c == item), Is.EqualTo(1), id);
                 Assert.That(GroundDesigner.Problem(design, 1, data), Is.Null, id);
-                var without = new GroundDesignBlueprint { UniqueID = id, Name = design.Name, Species = design.Species, Components = design.Components.Where(c => c != item).ToList(), CustomHull = design.CustomHull };
+                var without = new GroundDesignBlueprint { UniqueID = id, Name = design.Name, Species = design.Species, Components = design.Components.Where(c => c != item).ToList(), CustomHull = design.CustomHull, Fittings = design.Fittings };
                 Assert.That(GroundSceneBuilder.Build(design, data).Scene.SceneHash, Is.EqualTo(GroundSceneBuilder.Build(without, data).Scene.SceneHash), "it is hit as before");
             }
         }
