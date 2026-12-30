@@ -328,6 +328,7 @@ namespace Pulsar4X.Client.Rendering
         SDL.Vertex[] _detailVerts = Array.Empty<SDL.Vertex>();
         float[] _facing = Array.Empty<float>(), _water = Array.Empty<float>(), _cover = Array.Empty<float>();
         int[] _detailIndices = Array.Empty<int>();
+        (float X, float Y, float Z)[] _planes = Array.Empty<(float, float, float)>();
         int _detailCount, _detailIndexCount;
         // What _water and _cover were last filled from, since the grid was built.
         Func<double, double, double, float>? _waterOf, _coverOf;
@@ -350,6 +351,7 @@ namespace Pulsar4X.Client.Rendering
                 _facing = new float[_detailCount];
                 _water = new float[_detailCount];
                 _cover = new float[_detailCount];
+                _planes = new (float, float, float)[_detailCount];
             }
             if (_detailIndices.Length < _detailIndexCount)
                 _detailIndices = new int[_detailIndexCount];
@@ -401,9 +403,22 @@ namespace Pulsar4X.Client.Rendering
             GroundDetail.Octaves(radiusPx, octaves);
             var middle = points[_detailCount / 2];
             SDL.SetRenderTextureAddressMode(renderer, SDL.TextureAddressMode.Wrap, SDL.TextureAddressMode.Wrap);
+            // A layout that shows nowhere on the grid draws nothing.
+            Span<bool> shows = stackalloc bool[3];
+            for (int k = 0; k < _detailCount; k++)
+            {
+                var (x, y, z) = points[k];
+                var planes = GroundDetail.PlaneWeights(x, y, z);
+                _planes[k] = planes;
+                shows[0] |= planes.X != 0;
+                shows[1] |= planes.Y != 0;
+                shows[2] |= planes.Z != 0;
+            }
             for (int plane = 0; plane < 3; plane++)
                 foreach (var (frequency, weight) in octaves)
                 {
+                    if (!shows[plane])
+                        continue;
                     // Counted from the tile in the middle of the window, so the coordinates stay small enough for a float.
                     var (u0, v0) = GroundDetail.TileAt(plane, middle.X, middle.Y, middle.Z, frequency);
                     u0 = Math.Floor(u0);
@@ -412,7 +427,7 @@ namespace Pulsar4X.Client.Rendering
                     for (int k = 0; k < _detailCount; k++)
                     {
                         var (x, y, z) = points[k];
-                        var planes = GroundDetail.PlaneWeights(x, y, z);
+                        var planes = _planes[k];
                         float a = (plane == 0 ? planes.X : plane == 1 ? planes.Y : planes.Z) * _facing[k] * (float)weight * alpha;
                         if (share != null)
                             a *= rest ? 1 - share[k] : share[k];
