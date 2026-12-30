@@ -24,6 +24,36 @@ namespace Pulsar4X.Storage
         public FluidTankSlot Clone() => new() { InstanceId = InstanceId, Volume = Volume, ReservedGoodId = ReservedGoodId };
     }
 
+    /// <summary>What one tank holds in <see cref="FluidTanks.Allocate"/>.</summary>
+    public class FluidTankContents
+    {
+        public FluidTankSlot Slot = new();
+        /// <summary>The fluid in the tank, or null when it is empty.</summary>
+        public ICargoable? Good;
+        /// <summary>m³ held. Over <see cref="FluidTankSlot.Volume"/> when the fluid no longer fits its tanks.</summary>
+        public double Held;
+    }
+
+    /// <summary>One stored fluid in <see cref="FluidTanks.Allocate"/>: what it holds and how much it can hold, m³.</summary>
+    public class FluidShare
+    {
+        public ICargoable Good = null!;
+        public double Held;
+        /// <summary>What it holds plus the room it still has.</summary>
+        public double Usable;
+        /// <summary>m³ for which it got no tank at all.</summary>
+        public double Unplaced;
+    }
+
+    /// <summary>The store's fluids spread over its tanks (<see cref="FluidTanks.Allocate"/>).</summary>
+    public class FluidTankAllocation
+    {
+        /// <summary>One per tank, in the store's tank order.</summary>
+        public List<FluidTankContents> Tanks = new();
+        /// <summary>One per stored fluid, in id order.</summary>
+        public List<FluidShare> Fluids = new();
+    }
+
     /// <summary>
     /// Fluid tanks (industry progression plan §4.1): the <see cref="StoreTypeId"/> store is made of tanks
     /// (<see cref="TypeStore.TankSizes"/>), and each tank holds one fluid at a time. A fluid takes whole tanks, so a part-filled
@@ -150,15 +180,183 @@ namespace Pulsar4X.Storage
         /// </summary>
         static void Claim(List<double> free, double volume)
         {
-            int fit = free.FindIndex(v => v >= volume - 1e-9);
+            var (single, count) = Pick(free, volume);
+            if (single >= 0)
+                free.RemoveAt(single);
+            else
+                free.RemoveRange(0, count);
+        }
+
+        /// <summary>
+        /// The tanks <see cref="Claim"/> takes out of <paramref name="free"/> (sorted ascending): the index of the one tank, or -1
+        /// and the number of smallest tanks taken from the start.
+        /// </summary>
+        static (int single, int count) Pick(IReadOnlyList<double> free, double volume)
+        {
+            int fit = -1;
+            for (int i = 0; i < free.Count && fit < 0; i++)
+                if (free[i] >= volume - 1e-9)
+                    fit = i;
             double run = 0;
             int count = 0;
             while (count < free.Count && run < volume - 1e-9)
                 run += free[count++];
             if (fit >= 0 && (free[fit] <= run || run < volume - 1e-9))
-                free.RemoveAt(fit);
-            else
-                free.RemoveRange(0, count);
+                return (fit, 1);
+            return (-1, count);
+        }
+
+        /// <summary>
+        /// Which fluid each tank holds and how much, and what each stored fluid holds and can use: one allocation of the store's
+        /// fluids over its tanks, by the rules of <see cref="Room"/>. The fluids go in id order, the order <see cref="Room"/>
+        /// places the other fluids in: each fills the tanks set to it (smallest first), then the rest of it takes Any tanks as
+        /// <see cref="Claim"/> picks them, filling them smallest first. What its tanks cannot hold is put in the last tank it took
+        /// (over full), or left unplaced when it took none. Tanks of equal volume go by instance id.
+        /// <para>
+        /// A fluid's usable room is what it holds plus the free room of the tanks set to it, of the Any tanks it holds and of the
+        /// Any tanks nobody holds, no more than the store's free volume. That is <see cref="Room"/> for every fluid whose taking
+        /// a tank did not change which tanks a fluid of a higher id takes, always so for the highest id. <see cref="Room"/>
+        /// places a fluid after all the others, so it can count a tank that a fluid of a higher id holds here.
+        /// </para>
+        /// </summary>
+        public static FluidTankAllocation Allocate(TypeStore store)
+        {
+            var result = new FluidTankAllocation();
+            if (store.Tanks is { Count: > 0 } slots)
+                result.Tanks.AddRange(slots.Select(s => new FluidTankContents { Slot = s }));
+            else if (store.TankSizes is { Count: > 0 } sizes)
+                result.Tanks.AddRange(sizes.Select((v, i) => new FluidTankContents { Slot = new FluidTankSlot { InstanceId = -1 - i, Volume = v } }));
+
+            var free = result.Tanks.Where(t => t.Slot.Volume > 0 && t.Slot.ReservedGoodId == null)
+                .OrderBy(t => t.Slot.Volume).ThenBy(t => t.Slot.InstanceId).ToList();
+            foreach (var (id, units) in store.CurrentStoreInUnits.OrderBy(kv => kv.Key))
+            {
+                if (units <= 0 || !store.Cargoables.TryGetValue(id, out var cargo))
+                    continue;
+                var share = new FluidShare { Good = cargo, Held = units * cargo.VolumePerUnit };
+                result.Fluids.Add(share);
+                double rest = share.Held;
+                FluidTankContents? last = null;
+                foreach (var tank in result.Tanks.Where(t => t.Slot.Volume > 0 && t.Slot.ReservedGoodId == cargo.UniqueID)
+                             .OrderBy(t => t.Slot.Volume).ThenBy(t => t.Slot.InstanceId))
+                {
+                    Fill(tank, cargo, ref rest);
+                    last = tank;
+                }
+                if (rest > 1e-9 && free.Count > 0)
+                {
+                    var (single, count) = Pick(free.Select(t => t.Slot.Volume).ToList(), rest);
+                    var taken = single >= 0 ? free.GetRange(single, 1) : free.GetRange(0, count);
+                    foreach (var tank in taken)
+                    {
+                        Fill(tank, cargo, ref rest);
+                        free.Remove(tank);
+                        last = tank;
+                    }
+                }
+                if (rest > 1e-9 && last != null)
+                {
+                    last.Good = cargo;
+                    last.Held += rest;
+                    rest = 0;
+                }
+                share.Unplaced = Math.Max(0, rest);
+            }
+
+            double unclaimed = free.Sum(t => t.Slot.Volume);
+            foreach (var share in result.Fluids)
+            {
+                double room = unclaimed - share.Unplaced;
+                foreach (var tank in result.Tanks)
+                    if (tank.Good == share.Good)
+                        room += tank.Slot.Volume - tank.Held;
+                    else if (tank.Good == null && tank.Slot.Volume > 0 && tank.Slot.ReservedGoodId == share.Good.UniqueID)
+                        room += tank.Slot.Volume;
+                share.Usable = share.Held + Math.Max(0, Math.Min(store.FreeVolume, room));
+            }
+            return result;
+        }
+
+        static void Fill(FluidTankContents tank, ICargoable good, ref double rest)
+        {
+            double put = Math.Min(rest, tank.Slot.Volume);
+            if (put <= 1e-9)
+                return;
+            tank.Good = good;
+            tank.Held = put;
+            rest -= put;
+        }
+
+        /// <summary>
+        /// What holds the tanks <paramref name="good"/> cannot use, e.g. "Oxygen (312 m³) is taking the 5,000 m³ tank. The
+        /// 2,400 m³ tank is set to Waste Water.": the other fluids in Any tanks, largest first, then the tanks set to other
+        /// fluids. Empty when every tank is free to it.
+        /// </summary>
+        public static string OthersText(FluidTankAllocation allocation, ICargoable good, Func<string, string> nameOf, Func<double, string>? format = null)
+        {
+            format ??= m3 => $"{m3:N0} m³";
+            var parts = new List<string>();
+            var taking = allocation.Tanks.Where(t => t.Good != null && t.Good != good && t.Slot.ReservedGoodId == null)
+                .GroupBy(t => t.Good!)
+                .Select(g => (good: g.Key, tanks: g.ToList(), held: allocation.Fluids.First(f => f.Good == g.Key).Held))
+                .OrderByDescending(g => g.tanks.Sum(t => t.Slot.Volume)).ThenBy(g => g.good.Name, StringComparer.Ordinal);
+            foreach (var (other, tanks, held) in taking)
+                parts.Add($"{other.Name} ({format(held)}) is taking {TanksText(tanks, format)}.");
+            var reserved = allocation.Tanks.Where(t => t.Slot.Volume > 0 && t.Slot.ReservedGoodId != null && t.Slot.ReservedGoodId != good.UniqueID)
+                .GroupBy(t => t.Slot.ReservedGoodId!)
+                .OrderByDescending(g => g.Sum(t => t.Slot.Volume)).ThenBy(g => g.Key, StringComparer.Ordinal);
+            foreach (var group in reserved)
+            {
+                var tanks = group.ToList();
+                string text = TanksText(tanks, format);
+                parts.Add($"{char.ToUpperInvariant(text[0])}{text[1..]} {(tanks.Count == 1 ? "is" : "are")} set to {nameOf(group.Key)}.");
+            }
+            return string.Join(" ", parts);
+        }
+
+        static string TanksText(List<FluidTankContents> tanks, Func<double, string> format)
+            => tanks.Count == 1 ? $"the {format(tanks[0].Slot.Volume)} tank" : $"{tanks.Count} tanks ({format(tanks.Sum(t => t.Slot.Volume))})";
+
+        /// <summary>
+        /// The tank whose Stores we could set to <paramref name="good"/> now to give it the most added room, or null when no
+        /// reservation would be accepted and add room. Uses the same checks as <see cref="SetReservation"/>, on a copy.
+        /// </summary>
+        internal static FluidTankSlot? UsefulReservation(TypeStore store, ICargoable good)
+        {
+            if (store.Tanks is not { Count: > 0 })
+                return null;
+            double before = Room(store, good);
+            var copy = store.Clone();
+            FluidTankSlot? best = null;
+            double bestRoom = before + 1e-6;
+            for (int i = 0; i < copy.Tanks!.Count; i++)
+            {
+                var slot = copy.Tanks[i];
+                if (slot.Volume <= 0 || slot.ReservedGoodId == good.UniqueID)
+                    continue;
+                string? was = slot.ReservedGoodId;
+                slot.ReservedGoodId = good.UniqueID;
+                bool fits = true;
+                foreach (var (id, units) in copy.CurrentStoreInUnits)
+                {
+                    if (units > 0 && copy.Cargoables.TryGetValue(id, out var stored) && RawRoom(copy, stored) < -1e-6)
+                    {
+                        fits = false;
+                        break;
+                    }
+                }
+                if (fits)
+                {
+                    double room = Room(copy, good);
+                    if (room > bestRoom)
+                    {
+                        bestRoom = room;
+                        best = store.Tanks[i];
+                    }
+                }
+                slot.ReservedGoodId = was;
+            }
+            return best;
         }
 
         internal static FluidTankSlot SlotOf(ComponentInstance instance, double volume)

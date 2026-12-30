@@ -177,7 +177,7 @@ public class StockRulesQolTests : WarehouseRangeFixture
     {
         long oldWater = WaterSector.Ceiling(_earth);
         Assert.That(StockRules.SetRange(_earth, "water", null, null, 50_000, null), Is.Null);
-        Assert.That(WaterSector.Ceiling(_earth), Is.EqualTo(50_000), "an old IndustryMax still holds with no Make");
+        Assert.That(WaterSector.Ceiling(_earth), Is.EqualTo(oldWater), "an old IndustryMax is ignored on a player colony");
         Assert.That(StockRules.SetRange(_earth, "water", null, 40_000, 50_000, null), Is.Null);
         Assert.That(WaterSector.Ceiling(_earth), Is.EqualTo(40_000));
         StockRules.Clear(_earth, "water");
@@ -199,6 +199,97 @@ public class StockRulesQolTests : WarehouseRangeFixture
 
         StockRules.WriteAdminRule(_earth, Fertiliser.Id, null, 222, null, null);
         Assert.That(Fertiliser.Cap(_earth), Is.EqualTo(222));
+    }
+
+    static readonly string[] LeftoverGoods =
+        { "water", WaterSector.WasteWaterId, AirSeparation.OxygenId, Fertiliser.Id, ScrapRecycling.ScrapId, BlendMath.ResidueId };
+
+    [Test]
+    public void TheRecycleSlider_IsHiddenWhereMakeSetsTheCap_AndKeptWhereItRecyclesOrSifts()
+    {
+        foreach (var id in LeftoverGoods)
+        {
+            StockRules.WriteAdminRule(_earth, id, null, null, 500, null);
+            Assert.That(StockRules.ShowsIndustryMax(_earth, id), Is.False, id);
+            var row = View().StockRules.Single(r => r.CargoId == id);
+            Assert.That((row.IsRecyclable, row.IndustryMax), Is.EqualTo((false, (long?)null)), $"{id}: no Recycle slider, no leftover value");
+        }
+
+        string part = Info.ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal).First(id => StockRules.Item(_earth, id) != null);
+        Assume.That(Sifting.Sifts(_earth, "regolith"), Is.True);
+        foreach (var id in new[] { part, "regolith" })
+        {
+            Assert.That(StockRules.SetRange(_earth, id, null, null, 500, null), Is.Null, id);
+            var row = View().StockRules.Single(r => r.CargoId == id);
+            Assert.That((row.IsRecyclable, row.IndustryMax), Is.EqualTo((true, (long?)500)), $"{id}: really recycled or sifted");
+        }
+
+        var npc = Npc;
+        foreach (var id in LeftoverGoods)
+        {
+            Assert.That(StockRules.LeftoverIndustryMax(npc, id), Is.False, id);
+            Assert.That(StockRules.ShowsIndustryMax(npc, id), Is.EqualTo(StockRules.HasIndustryMax(npc, id)), $"{id}: an NPC colony is unchanged");
+        }
+        StockRules.WriteAdminRule(npc, WaterSector.WasteWaterId, null, null, 123, null);
+        Assert.That(StockRules.IndustryMax(npc, WaterSector.WasteWaterId), Is.EqualTo(123));
+        Assert.That(WaterSector.WasteCap(npc), Is.LessThanOrEqualTo(123), "an NPC's waste water IndustryMax still caps it");
+    }
+
+    [Test]
+    public void AnOldIndustryMax_IsIgnoredForAHiddenGood_OnThePlayersColony()
+    {
+        long water = WaterSector.Ceiling(_earth), waste = WaterSector.WasteCap(_earth), fertiliser = Fertiliser.Cap(_earth);
+        long scrap = Dumps.Cap(_earth, ScrapRecycling.ScrapId), residue = Dumps.Cap(_earth, BlendMath.ResidueId);
+        foreach (var id in LeftoverGoods)
+            StockRules.WriteAdminRule(_earth, id, null, null, 7, null);
+        foreach (var id in LeftoverGoods)
+            Assert.That(StockRules.IndustryMax(_earth, id), Is.Null, id);
+        Assert.That(WaterSector.Ceiling(_earth), Is.EqualTo(water));
+        Assert.That(WaterSector.WasteCap(_earth), Is.EqualTo(waste));
+        Assert.That(Fertiliser.Cap(_earth), Is.EqualTo(fertiliser));
+        Assert.That(Dumps.Cap(_earth, ScrapRecycling.ScrapId), Is.EqualTo(scrap));
+        Assert.That(Dumps.Cap(_earth, BlendMath.ResidueId), Is.EqualTo(residue));
+
+        SetStock(AirSeparation.OxygenId, 0);
+        AirSeparation.RunDays(_earth, 1);
+        Assume.That(AirSeparation.Capacity(_earth), Is.GreaterThan(0));
+        Assert.That(Stock(AirSeparation.OxygenId), Is.GreaterThan(7), "the gases are not held at the old IndustryMax");
+
+        var recs = WarehouseAdmin.Recommend(_earth);
+        foreach (var id in LeftoverGoods)
+            Assert.That(recs.TryGetValue(id, out var rec) ? rec.IndustryMax : null, Is.Null, $"{id}: the administrator does not keep it");
+        Assert.That(StockRules.SetAdminManagesWarehouse(_earth, true), Is.Null);
+        foreach (var id in LeftoverGoods)
+            Assert.That(StockRules.Get(_earth, id)?.IndustryMax, Is.Null, $"{id}: the administrator's own rule drops it");
+    }
+
+    [Test]
+    public void TheAdministrator_KeepsWasteWaterUnderTheStorageWarning_ButAboveTwoDaysOfIt()
+    {
+        Assert.That(WarehouseAdmin.WasteFillShare, Is.LessThan(ColonyStorageWarning.RearmFill), "under the re-arm level, so far under the warnings");
+        var waste = Info.Data.CargoGoods.GetAny(WaterSector.WasteWaterId)!;
+        SetStock(WaterSector.WasteWaterId, 0);
+        long room = Math.Max(0, Store.GetFreeUnitSpace(waste, false));
+        double perDay = PassiveStock.Producers(_earth)[WaterSector.WasteWaterId].PerDay;
+        Assume.That(room * WarehouseAdmin.WasteFillShare, Is.GreaterThan(perDay * WarehouseAdmin.WasteMinDays), "the tanks hold more than two days");
+
+        Assert.That(StockRules.SetAdminManagesWarehouse(_earth, true), Is.Null);
+        long make = StockRules.Get(_earth, WaterSector.WasteWaterId)!.Min!.Value;
+        Assert.That(make, Is.LessThanOrEqualTo((long)(room * WarehouseAdmin.WasteFillShare)));
+        Assert.That(make, Is.GreaterThanOrEqualTo((long)(perDay * WarehouseAdmin.WasteMinDays)));
+
+        WaterSector.AddWaste(_earth, room);
+        long held = Stock(WaterSector.WasteWaterId);
+        Assert.That(held, Is.EqualTo(make), "waste water stops at the Make");
+        Assert.That(held / (double)(held + Store.GetFreeUnitSpace(waste, false)), Is.LessThan(ColonyStorageWarning.EarlyFill));
+
+        for (int day = 0; day < 3; day++)
+        {
+            Assert.That(ManageWarehousePlan.Run(_earth, _earth.StarSysDateTime.AddDays(day * ManageWarehousePlan.IntervalDays), force: true), Is.Zero,
+                "the next passes keep the same rules, full tanks or not");
+            SetStock(WaterSector.WasteWaterId, day % 2 == 0 ? 0 : make);
+        }
+        Assert.That(StockRules.Get(_earth, WaterSector.WasteWaterId)!.Min, Is.EqualTo(make));
     }
 
     [Test]

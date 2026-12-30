@@ -2187,10 +2187,12 @@ namespace Pulsar4X.Engine.Api
                 {
                     Stock = item != null ? storage.GetUnitsStoredByDesign(item, false) : 0,
                     Queued = queued,
-                    IndustryMax = rule.IndustryMax,
+                    // A leftover IndustryMax (a storage cap the Make now sets, on a player colony) is not shown: it does nothing.
+                    IndustryMax = Pulsar4X.Logistics.StockRules.IndustryMax(colony, rule.CargoId),
                     MarketMin = rule.MarketMin,
-                    // The warehouse view's "can have an IndustryMax": regolith (sifted above it) as well as parts.
-                    IsRecyclable = Pulsar4X.Logistics.StockRules.HasIndustryMax(colony, rule.CargoId),
+                    // The warehouse view's "shows the Recycle slider": regolith (sifted above it) as well as parts; on a player
+                    // colony not water, waste water, the gases, biosolids, scrap or residue (StockRules.LeftoverIndustryMax).
+                    IsRecyclable = Pulsar4X.Logistics.StockRules.ShowsIndustryMax(colony, rule.CargoId),
                     IsColonyNeed = needGoods.Contains(rule.CargoId),
                     VolumePerUnit = item?.VolumePerUnit ?? 0,
                     MassPerUnitKg = item?.MassPerUnit ?? 0,
@@ -3020,14 +3022,16 @@ namespace Pulsar4X.Engine.Api
             return MarketBook.Stock(entity, cargo);
         }
 
-        /// <summary>Each built fluid tank of the holder, with the fluid it is set to store.</summary>
-        private static List<FluidTankView> FluidTankViews(Entity holder, FactionDataStore factionData)
+        /// <summary>
+        /// Each built fluid tank of the holder, with the fluid it is set to store and what it holds in <paramref name="allocation"/>
+        /// (a tank that is not working holds nothing).
+        /// </summary>
+        private static List<FluidTankView> FluidTankViews(Entity holder, Dictionary<string, string> names, Pulsar4X.Storage.FluidTankAllocation allocation)
         {
             var list = new List<FluidTankView>();
             if (!holder.TryGetDataBlob<ComponentInstancesDB>(out var instances)
                 || !instances.TryGetComponentsByAttribute<Pulsar4X.Storage.CargoStorageAtb>(out var holds))
                 return list;
-            var names = factionData.CargoGoods.GetAll().Values.GroupBy(g => g.UniqueID).ToDictionary(g => g.Key, g => g.First().Name);
             var seen = new Dictionary<string, int>();
             foreach (var tank in holds)
             {
@@ -3036,13 +3040,20 @@ namespace Pulsar4X.Engine.Api
                 var atb = tank.Design.GetAttribute<Pulsar4X.Storage.CargoStorageAtb>();
                 seen[tank.Design.UniqueID] = seen.GetValueOrDefault(tank.Design.UniqueID) + 1;
                 string? good = Pulsar4X.Storage.FluidTanks.ReservationOf(tank);
+                var held = allocation.Tanks.FirstOrDefault(t => t.Slot.InstanceId == tank.ID);
                 list.Add(new FluidTankView(
                     tank.ID,
                     tank.Design.Name + " #" + seen[tank.Design.UniqueID],
                     atb.MaxVolume,
                     good,
                     good == null ? "Any" : names.GetValueOrDefault(good, good),
-                    tank.IsWorking));
+                    tank.IsWorking)
+                {
+                    HeldGoodId = held?.Good?.UniqueID,
+                    HeldGoodName = held?.Good?.Name ?? "",
+                    HeldM3 = held?.Held ?? 0,
+                    FillFraction = held != null && held.Slot.Volume > 0 ? held.Held / held.Slot.Volume : 0,
+                });
             }
             return list;
         }
@@ -3168,9 +3179,16 @@ namespace Pulsar4X.Engine.Api
                 };
                 if (Pulsar4X.Storage.FluidTanks.IsTankStore(typeId))
                 {
+                    var allocation = Pulsar4X.Storage.FluidTanks.Allocate(typeStore);
+                    var names = factionData.CargoGoods.GetAll().Values.GroupBy(g => g.UniqueID).ToDictionary(g => g.Key, g => g.First().Name);
                     storeView = storeView with
                     {
-                        FluidTanks = FluidTankViews(holder, factionData),
+                        FluidTanks = FluidTankViews(holder, names, allocation),
+                        FluidRooms = allocation.Fluids.Select(f => new FluidRoomView(f.Good.UniqueID, f.Good.Name, f.Held, f.Usable)
+                        {
+                            NearLimit = f.Usable > 0 && f.Held / f.Usable >= Pulsar4X.Colonies.ColonyStorageWarning.EarlyFill,
+                            OthersText = Pulsar4X.Storage.FluidTanks.OthersText(allocation, f.Good, id => names.GetValueOrDefault(id, id), m3 => Pulsar4X.Api.Stringify.VolumeLtr(m3, "0.#")),
+                        }).ToList(),
                         FluidChoices = Pulsar4X.Storage.FluidTanks.Fluids(factionData).Select(f => new FluidChoiceView(f.UniqueID, f.Name)).ToList(),
                     };
                 }

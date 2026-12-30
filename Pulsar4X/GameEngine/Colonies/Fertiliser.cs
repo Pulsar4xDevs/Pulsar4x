@@ -26,7 +26,7 @@ namespace Pulsar4X.Colonies
 
         /// <summary>Where biosolids stop, kg: the good's IndustryMax, else <see cref="CapDays"/> of the farms' full use.</summary>
         public static long Cap(Entity colony)
-            => Pulsar4X.Logistics.StockRules.PassiveCap(colony, Id) ?? Pulsar4X.Logistics.StockRules.Get(colony, Id)?.IndustryMax
+            => Pulsar4X.Logistics.StockRules.PassiveCap(colony, Id) ?? Pulsar4X.Logistics.StockRules.IndustryMax(colony, Id)
                ?? DefaultCap(colony);
 
         /// <summary>Where biosolids stop with no rule.</summary>

@@ -2125,13 +2125,17 @@ public sealed record StockRuleView(string CargoId, string Name, long? Min, long?
     /// <summary>The market ceiling (sell above): the same value as <see cref="Max"/>.</summary>
     public long? MarketMax => Max;
 
-    /// <summary>Recycle above (with the industry seat). Null = unset.</summary>
+    /// <summary>Recycle above (with the industry seat). Null = unset, or a leftover the colony ignores (see <see cref="IsRecyclable"/>).</summary>
     public long? IndustryMax { get; init; }
 
     /// <summary>Buy below (with the market seat). Null = unset.</summary>
     public long? MarketMin { get; init; }
 
-    /// <summary>True for a component or installation: only these can be recycled, so only these take an IndustryMax.</summary>
+    /// <summary>
+    /// True when the warehouse shows the Recycle (IndustryMax) slider for this good: components and installations (recycled
+    /// above it) and regolith (sifted above it). On a player colony water, waste water, the air separation gases, biosolids,
+    /// scrap and residue have none: their Make sets where they stop. An NPC colony also shows it for those.
+    /// </summary>
     public bool IsRecyclable { get; init; }
 
     /// <summary>One of the five colony population needs (<see cref="CargoItemView.IsColonyNeed"/>).</summary>
@@ -2213,7 +2217,34 @@ public sealed record FluidTankView(
     string? GoodId,
     /// <summary>Name of that fluid, or "Any".</summary>
     string GoodName,
-    bool Working);
+    bool Working)
+{
+    /// <summary>UniqueID of the fluid the tank holds now, or null when it is empty. The engine keeps one amount per fluid, so
+    /// this is the allocation of <c>FluidTanks.Allocate</c>.</summary>
+    public string? HeldGoodId { get; init; }
+
+    /// <summary>Name of the fluid the tank holds, or "" when it is empty.</summary>
+    public string HeldGoodName { get; init; } = "";
+
+    /// <summary>m³ the tank holds.</summary>
+    public double HeldM3 { get; init; }
+
+    /// <summary><see cref="HeldM3"/> over <see cref="VolumeM3"/>; over 1 when the fluid no longer fits its tanks.</summary>
+    public double FillFraction { get; init; }
+}
+
+/// <summary>
+/// One stored fluid of a fluid store: what it holds and what it can hold, m³, by the same allocation as
+/// <see cref="FluidTankView.HeldM3"/>.
+/// </summary>
+public sealed record FluidRoomView(string GoodId, string Name, double HeldM3, double UsableM3)
+{
+    /// <summary>True at the storage warning's early level (85 %) of <see cref="UsableM3"/> or more.</summary>
+    public bool NearLimit { get; init; }
+
+    /// <summary>What holds the tanks this fluid cannot use, e.g. "Oxygen (312 m³) is taking the 5,000 m³ tank.". Empty when none.</summary>
+    public string OthersText { get; init; } = "";
+}
 
 /// <summary>A fluid a fluid tank can be set to store.</summary>
 public sealed record FluidChoiceView(string GoodId, string Name);
@@ -2231,6 +2262,9 @@ public sealed record CargoTypeStoreView(
 
     /// <summary>Fluid storage only: the fluids a tank can be set to store (plus Any). Empty for other stores.</summary>
     public IReadOnlyList<FluidChoiceView> FluidChoices { get; init; } = Array.Empty<FluidChoiceView>();
+
+    /// <summary>Fluid storage only: each stored fluid, in id order, with what it holds and can hold. Empty for other stores.</summary>
+    public IReadOnlyList<FluidRoomView> FluidRooms { get; init; } = Array.Empty<FluidRoomView>();
 }
 
 public sealed record CargoItemView(
