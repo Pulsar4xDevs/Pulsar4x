@@ -575,21 +575,35 @@ namespace Pulsar4X.Client
             if (ImGui.IsMouseHoveringRect(p + new Vector2(timeW, 0), p + new Vector2(timeW + glyphW, h)))
                 PlainText.Tooltip(FriendlyLabel(e.EventType) + (e.FactionName != null ? $" · {e.FactionName}" : ""));
 
-            // Where: the entity, one click to it on the map.
+            bool research = ResearchWindow.IsLabEvent(e.EventType);
+            // Where: the entity, one click to it on the map, or to the lab for research.
             if (where.Length > 0)
             {
                 ImGui.SetCursorScreenPos(p + new Vector2(textX, 4));
-                bool canGo = e.EntityId != null && e.SystemId != null && galaxy.GetSystem(e.SystemId)?.GetEntity(e.EntityId.Value) != null;
+                bool canGo = research || (e.EntityId != null && e.SystemId != null && galaxy.GetSystem(e.SystemId)?.GetEntity(e.EntityId.Value) != null);
                 ImGui.InvisibleButton("##where", new Vector2(whereW - 10, 20));
                 bool whereHover = ImGui.IsItemHovered();
                 if (ImGui.IsItemClicked() && canGo)
-                    Navigation.Focus(e.EntityId!.Value, e.SystemId!);
+                {
+                    if (research)
+                        ResearchWindow.GetInstance().OpenFromEvent(e.EventType, e.EntityId, e.StarDate, e);
+                    else
+                        Navigation.Focus(e.EntityId!.Value, e.SystemId!);
+                }
                 if (whereHover && canGo)
-                    PlainText.Tooltip($"Show {where} on the map.");
+                    PlainText.Tooltip(research ? "Open Research at this lab." : $"Show {where} on the map.");
                 Kit.TextFit(p + new Vector2(textX, 6), where, whereW - 10, canGo && whereHover ? Kit.Accent : Kit.Muted, Kit.SmallPx + 1);
             }
 
             // What happened, wrapped.
+            if (research)
+            {
+                ImGui.SetCursorScreenPos(p + new Vector2(textX + whereW, 0));
+                if (ImGui.InvisibleButton("##research-entry", new Vector2(msgW, h)))
+                    ResearchWindow.GetInstance().OpenFromEvent(e.EventType, e.EntityId, e.StarDate, e);
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip("Open Research at this lab.");
+            }
             ImGui.PushFont(Styles.MediumFont, Kit.BodyPx);
             dl.AddText(Styles.MediumFont, Kit.BodyPx, p + new Vector2(textX + whereW, 5), Kit.U32(severity ?? Kit.Text), message, msgW);
             ImGui.PopFont();
@@ -656,17 +670,12 @@ namespace Pulsar4X.Client
 
             switch (e.EventType)
             {
-                case "ResearchCompleted":
-                {
-                    // "Fusion Drives research completed!": find the tech, and show what it opened on the tree.
-                    var tech = galaxy.Research?.Tree.FirstOrDefault(t => e.Message.StartsWith(t.Name + " ", StringComparison.Ordinal));
-                    if (tech != null)
-                        return ("See what it opened", () => ResearchWindow.GetInstance().OpenTree(tech.Id));
-                    return entityId is { } lab ? ("Open the lab", () => ResearchWindow.GetInstance().Open(lab)) : ("Open research", () => ResearchWindow.GetInstance().SetActive(true));
-                }
-                case "TechnologyQueued" or "TechnologyRemovedFromQueue" or "TechnologyMovedInQueue" or "TechnologyFundingChanged"
+                case "ResearchCompleted" or "TechnologyQueued" or "TechnologyRemovedFromQueue" or "TechnologyMovedInQueue" or "TechnologyFundingChanged"
                     or "TechnologyLabScientistAssigned" or "TechnologyLabScientistUnassigned" or "ScientistAssignedToLab" or "ScientistUnassignedFromLab":
-                    return entityId is { } l ? ("Open the lab", () => ResearchWindow.GetInstance().Open(l)) : null;
+                {
+                    string label = ResearchWindow.LabOfEvent(galaxy, e.EventType, e.EntityId, e.StarDate, e) != null ? "Open the lab" : "Open research";
+                    return (label, () => ResearchWindow.GetInstance().OpenFromEvent(e.EventType, e.EntityId, e.StarDate, e));
+                }
                 case "ProductionCompleted" when colony || entity?.HasView<IndustryView>() == true:
                     return ("Open production", () => ProductionPanel.GetInstance().Open(entityId, systemId));
                 case "PowerShortage" or "PlantOutOfFuel" or "PowerRestored":
