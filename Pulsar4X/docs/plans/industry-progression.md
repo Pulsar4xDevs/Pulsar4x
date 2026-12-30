@@ -344,3 +344,5 @@ Between them the blocs sell every ore the player has a small stock of and no min
 | Euro Consortium | high technology | rare earths, tungsten, electronics, Control Units | aluminium, copper |
 
 The player's own mines give iron, aluminium and copper, and all three have a buyer, as does Structural Steel. Rates are `OutputPerDayPerMillion` in both `colonies.json` files; keep the two in step.
+
+Since the blocs stopped chasing a farm (30 Dec 2026), their own use is what buys iron and copper. Sino-Pacific's 5 t of iron a day was filled from the other blocs' spare piles until about day 70, and the 0.5 t of copper a day that Sino-Pacific and Euro Consortium used only matched what Americas Compact's mines give. Euro Consortium now uses 4 t of iron a day for its own upkeep, and copper use is 1 t a day at Euro Consortium and 0.75 t at Sino-Pacific, so both are bought from about day 20 to 30 on.

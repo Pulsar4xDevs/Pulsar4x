@@ -2349,7 +2349,7 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 250
+          "UsePerDayPerMillion": 750
         },
         {
           "CargoId": "rare-earth-elements",
@@ -2990,7 +2990,14 @@
           "Role": "Buy",
           "HoldDays": 30,
           "BidFactor": 0.75,
-          "UsePerDayPerMillion": 250
+          "UsePerDayPerMillion": 1000
+        },
+        {
+          "CargoId": "iron",
+          "Role": "Buy",
+          "HoldDays": 30,
+          "BidFactor": 0.75,
+          "UsePerDayPerMillion": 4000
         }
       ],
       "StartingItems": [
