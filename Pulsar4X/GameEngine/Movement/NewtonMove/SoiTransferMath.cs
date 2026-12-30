@@ -544,43 +544,65 @@ internal static class SoiTransferMath
         double tgtLon = Lon(At(tgtKE, now).pos, n);
         double phase0 = PositiveAngle(shipLon) - PositiveAngle(tgtLon);
         double phaseAng = nMoon * tTrans - Math.PI;
+        double dPhase = phaseAng - phase0;
+        // A window within a second of now is the current window, not a full synodic wait.
+        const double NowToleranceSeconds = 1.0;
+        double phaseTol = Math.Abs(nShip - nMoon) * NowToleranceSeconds;
         int k = 0;
         if (rMoon + b > rPark)
         {
-            if (phaseAng - phase0 < 0)
+            if (dPhase < -phaseTol)
                 k = 1;
         }
-        else if (phaseAng - phase0 > 0)
+        else if (dPhase > phaseTol)
         {
             k = -1;
         }
 
-        double tWait = (phaseAng - phase0 + 2.0 * Math.PI * k) / (nShip - nMoon);
+        double tWait = (dPhase + 2.0 * Math.PI * k) / (nShip - nMoon);
         double synodic = 2.0 * Math.PI / Math.Abs(nShip - nMoon);
         if (!double.IsFinite(tWait))
             return false;
-        if (tWait < 0)
-            tWait += synodic;
+        if (tWait < -NowToleranceSeconds)
+            tWait += Math.Ceiling((-tWait - NowToleranceSeconds) / synodic) * synodic;
         if (tWait > synodic * 2)
             return false;
 
+        // Let the fixed-point loop settle before wrapping: an undamped step can dip
+        // briefly below zero even when the converged window is at or after now.
         for (int i = 0; i < 6; i++)
         {
             var tgt = At(tgtKE, now.AddSeconds(tWait + tTrans));
             tTrans = HalfPeriod(mu, rPark, tgt.pos.Length() + b);
             double err = Wrap(Lon(tgt.pos, n) + Math.PI - Lon(At(shipKE, now.AddSeconds(tWait)).pos, n));
             tWait += err / nShip;
-            if (tWait < 0)
-                tWait += 2.0 * Math.PI / nShip;
         }
+        if (!double.IsFinite(tWait))
+            return false;
+        if (tWait < -NowToleranceSeconds)
+        {
+            tWait += Math.Ceiling((-tWait - NowToleranceSeconds) / synodic) * synodic;
+            for (int i = 0; i < 6; i++)
+            {
+                var tgt = At(tgtKE, now.AddSeconds(tWait + tTrans));
+                tTrans = HalfPeriod(mu, rPark, tgt.pos.Length() + b);
+                double err = Wrap(Lon(tgt.pos, n) + Math.PI - Lon(At(shipKE, now.AddSeconds(tWait)).pos, n));
+                tWait += err / nShip;
+            }
+            if (!double.IsFinite(tWait))
+                return false;
+        }
+        if (tWait < 0)
+            tWait = 0;
 
         double span = Math.Min(2.0 * Math.PI / nShip, 3600);
         double bestT = tWait;
         double bestMiss = double.PositiveInfinity;
-        for (double t = tWait - span; t <= tWait + span; t += 10)
+        // Clamp the search start to 0 so the boundary t = 0 is always sampled instead of
+        // jumping by a full grid step when tWait crosses an integer by 1 ULP.
+        double coarseStart = Math.Max(0.0, tWait - span);
+        for (double t = coarseStart; t <= tWait + span; t += 10)
         {
-            if (t < 0)
-                continue;
             double miss = CheapMiss(shipKE, tgtKE, mu, rPark, b, now, t, out _);
             if (miss < bestMiss)
             {
@@ -588,10 +610,9 @@ internal static class SoiTransferMath
                 bestT = t;
             }
         }
-        for (double t = bestT - 10; t <= bestT + 10; t += 1)
+        double fineStart = Math.Max(0.0, bestT - 10);
+        for (double t = fineStart; t <= bestT + 10; t += 1)
         {
-            if (t < 0)
-                continue;
             double miss = CheapMiss(shipKE, tgtKE, mu, rPark, b, now, t, out double tt);
             if (miss < bestMiss)
             {
