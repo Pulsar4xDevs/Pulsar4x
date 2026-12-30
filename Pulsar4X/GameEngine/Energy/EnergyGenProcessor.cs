@@ -428,6 +428,8 @@ namespace Pulsar4X.Energy
             double totaldemand = _energyGenDB.Demand + freestore;
             var (charge, _, discharge) = StoreRates(_energyGenDB);
             var (delta, load, burn, cellBurn) = StepWithCells(_energyGenDB, dt);
+            if (dt > 0)
+                ShipPowerLog.Add(_energyGenDB.PowerLog, _energyGenDB.dateTimeLastProcess, atDateTime, ShipPowerLog.Flow(entity, _energyGenDB, dt));
             _energyGenDB.EnergyStored[energyType] = stored + delta;
 
             double nowStored = stored + delta;

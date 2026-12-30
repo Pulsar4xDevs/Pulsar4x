@@ -1094,7 +1094,12 @@ public enum ShipPowerPriorityEntry
 /// <summary>One day of the grid. Generation is before grid loss; Delivered is what reached the facilities.</summary>
 /// <remarks>Charge_kW is the day's average power into the batteries (from the grid, before loss); Discharge_kW what they gave.</remarks>
 public sealed record ColonyPowerSampleView(DateTime Date, double Demand_kW, double Generation_kW, double Delivered_kW, double Stored_kJ,
-    double Charge_kW = 0, double Discharge_kW = 0);
+    double Charge_kW = 0, double Discharge_kW = 0,
+    IReadOnlyDictionary<string, double>? Made_kW = null, IReadOnlyDictionary<int, double>? Used_kW = null);
+
+/// <summary>A stretch of a ship's time with what each kind of source made, the batteries gave and each kind of load got, kW.</summary>
+public readonly record struct ShipPowerSampleView(DateTime From, DateTime To, double Solar, double Isotopes, double Reactor, double Cells, double Batteries,
+    double LifeSupport, double Engines, double Sensors, double OtherLoads);
 
 /// <summary>
 /// One consumer line. Tier is the display name; TierRank 1 is served first. A production facility
@@ -1848,6 +1853,9 @@ public sealed record ShipPowerView(double Generation_kW, double Demand_kW, doubl
     /// </summary>
     public double SupplyShare => TotalDemand_kW > 0 ? Math.Clamp(Delivered_kW / TotalDemand_kW, 0, 1) : 1;
 
+    /// <summary>What made and used the ship's power over the last days, oldest first, up to now.</summary>
+    public IReadOnlyList<ShipPowerSampleView> History { get; init; } = Array.Empty<ShipPowerSampleView>();
+
     /// <summary>One row per source kind on board (solar, RTG, reactor, fuel cell), in dispatch order.</summary>
     public IReadOnlyList<ShipPowerSourceRow> Sources { get; init; } = Array.Empty<ShipPowerSourceRow>();
 
@@ -1919,6 +1927,9 @@ public sealed record ShipPowerSourceRow(string Kind, string Name, int Count, dou
 
     /// <summary>A plain warning such as "Out of fuel", or null.</summary>
     public string? Note { get; init; }
+
+    /// <summary>What it makes now, kW: sources run only as hard as the loads and the charging ask, in dispatch order.</summary>
+    public double Making_kW { get; init; }
 }
 
 /// <summary>
