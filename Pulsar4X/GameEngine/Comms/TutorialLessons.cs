@@ -105,8 +105,33 @@ public static class TutorialLessons
         }
     }
 
+    /// <summary>
+    /// A save made before this lesson existed, or one whose fluid tanks warning was already up when it was saved, has no
+    /// lesson record. If one of the player's colonies has a fluid tanks warning up, ask for the lesson now.
+    /// </summary>
+    static bool AskForFluidLessonAlreadyUp(Entity faction)
+    {
+        if (faction.Manager?.Game is not { } game || game.LocalHumanFactionId != faction.Id)
+            return false;
+        if (faction.TryGetDataBlob<FactionCommsDB>(out var existing) && existing.Lessons.ContainsKey(FluidTanks.Id))
+            return false;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info))
+            return false;
+        var colony = info.Colonies.FirstOrDefault(c => FluidWarningUp(faction, c));
+        if (colony == null)
+            return false;
+        Request(faction, FluidTanks, colony, game.TimePulse.GameGlobalDateTime);
+        return faction.TryGetDataBlob<FactionCommsDB>(out var db) && db.Lessons.ContainsKey(FluidTanks.Id);
+    }
+
     /// <summary>The running lesson and its record, or null.</summary>
     public static (TutorialLesson Lesson, TutorialLessonRecord Record)? Running(FactionCommsDB db)
+    {
+        lock (_gate)
+            return RunningLocked(db);
+    }
+
+    static (TutorialLesson Lesson, TutorialLessonRecord Record)? RunningLocked(FactionCommsDB db)
     {
         foreach (var (id, record) in db.Lessons)
         {
@@ -128,9 +153,20 @@ public static class TutorialLessons
     {
         lock (_gate)
         {
+            bool changed = AskForFluidLessonAlreadyUp(faction);
             if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || db.Lessons.Count == 0)
-                return false;
-            bool changed = false;
+                return changed;
+            // The first steps started while a lesson was up (a lesson shown before they began): the lesson waits again.
+            if (db.TutorialState == TutorialState.Running)
+            {
+                foreach (var record in db.Lessons.Values.Where(r => r.State == TutorialLessonState.Running))
+                {
+                    PutAway(faction, record);
+                    record.State = TutorialLessonState.Waiting;
+                    record.MessageId = -1;
+                    changed = true;
+                }
+            }
             foreach (var (id, record) in db.Lessons.ToList())
             {
                 if (Find(id) is not { } lesson)
@@ -178,7 +214,7 @@ public static class TutorialLessons
 
     static bool TryShow(Entity faction, FactionCommsDB db, TutorialLesson lesson, TutorialLessonRecord record, DateTime now)
     {
-        if (db.TutorialState == TutorialState.Running || Running(db) != null)
+        if (db.TutorialState == TutorialState.Running || RunningLocked(db) != null)
             return false;
         var about = Entity(faction, record.EntityId);
         if (about == null || !lesson.Applies(faction, about))
@@ -196,6 +232,9 @@ public static class TutorialLessons
         var message = FactionComms.Post(faction, lesson.Speaker, CommsCategory.Tutorial, Fill(lesson.Title, faction, about),
             Fill(lesson.Body, faction, about), now, about, about, dedupeKey: lesson.Id, tutorialStepId: lesson.Id,
             actionHint: Fill(lesson.ActionHint, faction, about));
+        // Posting with the lesson's dedupe key returns an earlier briefing of it (put away when it stepped aside for the
+        // first steps, or in an old save); bring that one back rather than leaving the lesson without a briefing.
+        message.Dismissed = false;
         record.State = TutorialLessonState.Running;
         record.MessageId = message.Id;
         return true;

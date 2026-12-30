@@ -349,4 +349,49 @@ public class TutorialLessonTests
         StockPanel.GetInstance().SetActive(false);
     }
 
+
+    [Test]
+    public void ASaveWithTheFluidWarningAlreadyUp_GetsTheLesson_WhenItIsChecked()
+    {
+        int human = _game.LocalHumanFactionId;
+        _game.LocalHumanFactionId = _player.Id;
+        try
+        {
+            Warn();
+            // As in a save made before the lesson existed: the warning is up, and there is no lesson record.
+            FactionComms.Of(_player).Lessons.Clear();
+            foreach (var m in LessonMessages())
+                FactionComms.Dismiss(_player, m.Id);
+            Assert.That(TutorialLessons.Check(_player, _day), Is.True);
+            Assert.That(State(), Is.EqualTo(TutorialLessonState.Running));
+            Assert.That(LessonMessages().Count(m => !m.Dismissed), Is.EqualTo(1));
+            Assert.That(Projected().LessonTargets, Is.EqualTo(Targets));
+            Assert.That(TutorialLessons.Check(_player, _day), Is.False, "not asked for twice");
+            Assert.That(LessonMessages().Count(m => !m.Dismissed), Is.EqualTo(1));
+        }
+        finally
+        {
+            _game.LocalHumanFactionId = human;
+        }
+    }
+
+    [Test]
+    public void WhenTheFirstStepsTutorialStartsOverARunningLesson_TheLessonWaits_AndComesBackAfter()
+    {
+        FactionComms.Of(_player).TutorialState = TutorialState.NotStarted;
+        Warn();
+        Assert.That(State(), Is.EqualTo(TutorialLessonState.Running));
+
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.True);
+        Assert.That(State(), Is.EqualTo(TutorialLessonState.Waiting), "the lesson steps aside for the first steps");
+        Assert.That(LessonMessages().All(m => m.Dismissed), Is.True);
+        var comms = Projected();
+        Assert.That(comms.LessonId, Is.Null);
+        Assert.That(comms.TutorialStepId, Is.Not.Null, "the first steps run");
+
+        Assert.That(Submit(new SkipTutorialCommand(_player.Id)).Accepted, Is.True);
+        Assert.That(State(), Is.EqualTo(TutorialLessonState.Running));
+        Assert.That(LessonMessages().Count(m => !m.Dismissed), Is.EqualTo(1));
+        Assert.That(Projected().LessonId, Is.EqualTo(TutorialLessonIds.FluidTanks));
+    }
 }

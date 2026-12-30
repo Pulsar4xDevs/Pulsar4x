@@ -896,6 +896,9 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(session.FactionId)));
 
             sink(StancesEnvelope(session.FactionId));
+            // A save whose fluid tanks warning was already up before the lesson existed gets the lesson here, on load.
+            if (_game.Factions.TryGetValue(session.FactionId, out var lessonFaction))
+                Pulsar4X.Comms.TutorialLessons.Check(lessonFaction, _game.TimePulse.GameGlobalDateTime);
             sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as
