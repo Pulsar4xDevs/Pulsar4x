@@ -51,6 +51,10 @@ public sealed class BattleArmy
     public int CarriedBy { get; set; }
     /// <summary>In a pursuit, the one that was caught: it begins in the middle of the field.</summary>
     public bool Caught { get; init; }
+    /// <summary>It has no home to go to, and surrenders when it is beaten (<see cref="ArmyHomes"/>).</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Homeless { get; set; }
+    /// <summary>It has done so: all of it that was left.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool LaidDownArms { get; set; }
 }
 
 /// <summary>A battle in which an army is landed from the sea.</summary>
@@ -455,6 +459,7 @@ public sealed class GroundBattle
             army.Gone = true;
         foreach (var army in Armies.Where(a => a.CarriedBy > 0))
             army.Gone = CarrierOf(army).Gone;
+        LayDownArms(WindowOpens, runner);
         if (EndIfOneSideIsLeft(WindowOpens, runner))
             return;
 
@@ -619,6 +624,7 @@ public sealed class GroundBattle
             army.Plan = null;
             army.Gone |= army.Leaving;
         }
+        LayDownArms(closes, runner);
         WindowOpen = false;
         ClashIndex++;
         // A strike that hurts nobody does not keep a battle going.
@@ -660,12 +666,29 @@ public sealed class GroundBattle
     }
 
     /// <summary>
+    /// Homeless armies that have left the field to an enemy who is still there surrender, all that is left of them; once the battle is lost so do those who are still on it. When both sides leave nobody is there to take them.
+    /// </summary>
+    void LayDownArms(DateTime at, ClashRunner runner)
+    {
+        foreach (var army in Armies.Where(a => a.Homeless && !a.LaidDownArms && (Over ? Winner == 1 - a.Side : a.Gone && Present(1 - a.Side).Any())))
+        {
+            int people = GroundArmyUpkeep.SoldiersIn(army.Groups, runner.Data);
+            if (people == 0)
+                continue;
+            army.LaidDownArms = true;
+            army.Groups = army.Groups.Select(g => g with { Surrendered = true, Withdrawn = true }).ToList();
+            Notes.Add(new BattleNote(at, $"{army.Name} of {SideNames[army.Side]} has no home to go to and lays down its arms: {people} people."));
+        }
+    }
+
+    /// <summary>
     /// The battle is over. Those of the winner who had surrendered are free, and back with their army, or with one that is still there when theirs has left. All others are prisoners: they stay
     /// marked as such in the battle, and do not go home with their army (<see cref="TakeHome(BattleArmy, ClashRunner)"/>).
     /// </summary>
     void End(int? winner, DateTime at, string what, ClashRunner runner)
     {
         (Over, Winner) = (true, winner);
+        LayDownArms(at, runner);
         for (int side = 0; side < 2; side++)
         {
             if (Prisoners(side, runner) is > 0 and var caught)
@@ -973,6 +996,8 @@ public sealed class GroundBattle
             bool wasThere = !g.Withdrawn && g.Mood < GroupMood.Routing;
             double loss = LossShare(g);
             double morale = Math.Max(g.Morale, Math.Min(100 - rules.MoraleCapPerLoss * loss - rules.MoraleCapPerClash * clashes, g.Morale + (army.RouteOpen ? rules.MoralePerNight : rules.MoralePerNightCutOff)));
+            if (fed < 1)
+                morale = GroundRations.AfterRest(g.Morale, morale, g.HungryDays, rules);
             var mood = loss >= runner.Clash.ShatteredAtLossShare || morale < runner.Clash.RoutsBelow ? GroupMood.Broken : morale < runner.Clash.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
             var at = g.PositionM;
             double dugIn = g.DugIn;
@@ -1067,10 +1092,10 @@ public sealed class GroundBattle
 
     /// <summary>
     /// What an army takes home from a battle that is over, or that it leaves: its groups, with some of its wounded back. Of a group that has surrendered only those are with it who were carried off
-    /// wounded on a day before.
+    /// wounded on a day before; of an army that had no home to go to and laid down its arms nobody is.
     /// </summary>
     public List<GroupState> TakeHome(BattleArmy army, ClashRunner runner)
-        => TakeHome(army.Groups.Select(g => !g.Surrendered ? g : g with
+        => army.LaidDownArms ? new() : TakeHome(army.Groups.Select(g => !g.Surrendered ? g : g with
         {
             Surrendered = false, Members = g.Members.Where(m => (m.Condition & GroundCondition.CarriedOff) != 0).ToList(), Ammo = g.Ammo.ToDictionary(a => a.Key, _ => 0),
         }).Where(g => g.Members.Count > 0), army.Wounded, runner);

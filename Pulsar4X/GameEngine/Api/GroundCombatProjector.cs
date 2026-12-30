@@ -446,6 +446,7 @@ internal sealed partial class GroundCombatProjector
         var ground = battle.Terrain;
         var (air, sorties) = SortiesOf(report, places);
         var armyNames = battle.Armies.ToDictionary(a => a.Number, a => a.Name);
+        var laidDown = battle.Armies.Where(a => a.LaidDownArms).Select(a => a.Number).ToHashSet();
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
                 (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()) { Ways = (GroundWay[])ground.Ways.Clone(), WaterDepthM = (float[])ground.WaterDepthM.Clone() },
@@ -460,8 +461,8 @@ internal sealed partial class GroundCombatProjector
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], SortieAttacked s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Type = TypeOf(battle), Homes = homes, Air = air, Sorties = sorties,
-            Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data, battle.Winner),
-            BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data, battle.Winner),
+            Report = AfterActionReport.OfBattle(new[] { report }, battle.SideNames, armyNames, data, battle.Winner, clash == battle.Reports.Count - 1 ? laidDown : null),
+            BattleReport = AfterActionReport.OfBattle(battle.Reports.ToArray(), battle.SideNames, armyNames, data, battle.Winner, laidDown),
             Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, OnGround(s.ObserverId, places),
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM) { AirObserver = InAir(s.ObserverId, report) }).ToList(),

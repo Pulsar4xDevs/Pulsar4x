@@ -225,5 +225,10 @@ namespace Pulsar4X.Events
         /// <summary>An army has joined another one, or cannot join it after all (<see cref="Pulsar4X.GroundCombat.Reinforcements"/>).</summary>
         ArmyReinforcement,
         #endregion
+
+        #region Homeless armies (appended so saved ordinals stay put)
+        /// <summary>An army has no colony of its own left that it can reach, its people begin to desert, or the last of them have (<see cref="Pulsar4X.GroundCombat.ArmyHomes"/>).</summary>
+        ArmyHomeless,
+        #endregion
     }
 }

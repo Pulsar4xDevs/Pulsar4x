@@ -143,8 +143,9 @@ public static class AfterActionReport
 
     /// <summary>The two sides of a battle, over one clash or all that have been fought.</summary>
     /// <param name="armies">The armies' names, by their number in the battle.</param>
+    /// <param name="laidDown">The numbers of the armies that surrendered as a whole when the last of these clashes was over (<see cref="BattleArmy.LaidDownArms"/>).</param>
     /// <param name="winner">Of the battle, when it is over. Those of its side who surrendered were freed; until then they count as captured, as the others do.</param>
-    public static IReadOnlyList<GroundSideReport> OfBattle(IReadOnlyList<ClashReport> clashes, IReadOnlyList<string> sideNames, IReadOnlyDictionary<int, string> armies, ModDataStore data, int? winner = null)
+    public static IReadOnlyList<GroundSideReport> OfBattle(IReadOnlyList<ClashReport> clashes, IReadOnlyList<string> sideNames, IReadOnlyDictionary<int, string> armies, ModDataStore data, int? winner = null, IReadOnlySet<int>? laidDown = null)
     {
         var sides = clashes.SelectMany(c => c.Sides.SelectMany((s, side) => s.Start.Select(g => (g.Id, Side: side))).Concat(c.Air.Select(a => (Id: -a.Id, a.Side)))).Distinct().ToDictionary(g => g.Id, g => g.Side);
         var events = clashes.SelectMany(c => c.Events).ToList();
@@ -167,10 +168,10 @@ public static class AfterActionReport
             var notes = new List<string>();
             if (takers.Contains(id))
                 notes.Add("took the objective");
-            bool caught = last.Surrendered && winner != side;
+            bool gaveUp = last.Surrendered || laidDown?.Contains(id / 1000) == true, caught = gaveUp && winner != side;
             if (left == 0)
                 notes.Add("wiped out");
-            else if (last.Surrendered)
+            else if (gaveUp)
             {
                 // Of a vehicle the strength does not say how many people are in it.
                 int people = GroundArmyUpkeep.SoldiersIn(new[] { last }, data);

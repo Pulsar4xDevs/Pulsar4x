@@ -669,7 +669,7 @@ What changes it in a beat:
 - **Down:** pinned 4, suppressed 1, all fire from the side 2, all fire from behind 4 (part of the fire, part of it), and 2 for each
   neighbour within 300 m that runs, up to three.
 - **Up:** a steady neighbour 0.3, each dug-in level 0.2, being steady 0.2, a beat without fire 0.5. A routing group gets 6 a beat once
-  nobody has shot at it for two beats.
+  nobody has shot at it for two beats. None of this lifts a group whose rations are gone above 40, the [floor of hunger](ground-combat-battle.md#fuel-food-and-water).
 
 A group that gives up goes back the way it came, but skips the points of its way that lie further from its own edge than it is itself. So no
 group ever retreats towards the enemy's edge, not even one that had marched round behind the enemy (`RetreatTests`).

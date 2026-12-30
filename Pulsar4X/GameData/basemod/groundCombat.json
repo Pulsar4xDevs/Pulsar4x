@@ -372,6 +372,8 @@
         "RationDays": 3,
         "HungerMoralePerDay": 10,
         "HungerMoraleFloor": 40,
+        "DesertersPerDay": 0.1,
+        "DisbandsBelow": 10,
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SupplyCutKm": 20,

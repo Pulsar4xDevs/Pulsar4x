@@ -18,6 +18,21 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### Armies whose home is lost, and garrisons in a battle (built, not played)
+
+2026-12-30, branch `feat/homeless-army`. A garrison whose base was taken kept that base as its home, so it was beaten, "went home" to the enemy, stood there for a day where nobody met it, and fought again. How it works now: [home, and armies without one](design/ground-combat-battle.md#home-and-armies-without-one) and [occupation](design/ground-combat-interiors.md#occupation). Checked by `ArmyTests.Homeless.cs`, `BattleTypeTests` and `GameLogTopicsTests`. Defaults chosen:
+
+1. Reachable is by the army's own movement, or with a flotilla of its faction there that has the room, busy or not.
+2. An army whose home is its faction's but on another body keeps it, and is homeless where it is.
+3. Homeless armies that leave while the enemy stays surrender, also when ordered to withdraw. When both sides leave, nobody takes them.
+4. Desertion is 10 % a day of those whose rations (3 days) are gone. It goes on between the clashes of a battle; disbanding below 10 waits until the battle is over.
+5. Deserters vanish. A vehicle is left behind when its crew has gone. Armies aboard and flotillas neither surrender nor desert.
+6. Hunger limits morale at night and in buildings too, not only in quiet beats.
+7. A battle counts as at the colony within 10 km, the distance that makes it one for an objective.
+8. The three warnings are one event type, "Army homeless", also for computer factions, in their own logs.
+
+Known limits: the forecast of a march does not count deserters. The rest that armies get before an assault is not limited by hunger. An outmatched computer still orders a homeless army to withdraw from a battle, which now is to surrender. Control lost in the game that this was seen in is not confirmed: its garrison stood there and control rose.
+
 ### Surrender and capture in open-field battles (built, not played)
 
 2026-12-30, branch `feat/field-capture`. Those who are overrun with no heart left surrender, and are the victor's prisoners when the battle is over; so are those of colony assaults, who used to vanish. How it works: [surrender](design/ground-combat-clash.md#surrender) and [prisoners](design/ground-combat-battle.md#prisoners). Checked by `BattleTypeTests`, `PlaybackTests`, `AfterActionTests`, `DeploymentTests` and `ArmyTests.Assaults.cs`. Defaults chosen:

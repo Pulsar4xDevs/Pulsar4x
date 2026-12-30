@@ -55,6 +55,13 @@ internal static class GroundRations
     /// <summary>What hunger has taken of the morale of a group that has been without food for so many days, those on carried rations with them.</summary>
     static double MoraleLost(double days, GroundBattleRulesBlueprint rules) => Math.Max(0, days - rules.RationDays) * rules.HungerMoralePerDay;
 
+    /// <summary>The rations of a group are gone.</summary>
+    public static bool IsStarving(double hungryDays, GroundBattleRulesBlueprint rules) => hungryDays > rules.RationDays;
+
+    /// <summary>The morale of a group that rest would bring to <paramref name="rested"/>: one that starves gets none back above the floor of hunger.</summary>
+    public static double AfterRest(double morale, double rested, double hungryDays, GroundBattleRulesBlueprint? rules)
+        => rules != null && rested > morale && IsStarving(hungryDays, rules) ? Math.Max(morale, Math.Min(rested, rules.HungerMoraleFloor)) : rested;
+
     /// <summary>After so many days without food hunger takes no more, and they are not counted any further.</summary>
     static double MostHungryDays(GroundBattleRulesBlueprint rules) => rules.RationDays + (rules.HungerMoralePerDay > 0 ? (100 - rules.HungerMoraleFloor) / rules.HungerMoralePerDay : 0);
 

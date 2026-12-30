@@ -293,7 +293,7 @@ public static class ColonyAssaults
 
     /// <summary>
     /// It is decided. Everybody goes back to their army; those of the beaten side who gave themselves up stay prisoners. A beaten garrison goes
-    /// to the nearest colony of its faction that land leads to, or lays down its arms. The soldiers of the barracks are back in the pool, as many as would be back in an
+    /// to the nearest colony of its faction that land leads to, or lays down its arms, as beaten attackers without a home do (<see cref="ArmyHomes"/>). The soldiers of the barracks are back in the pool, as many as would be back in an
     /// army, or prisoners when the colony is lost. All prisoners are the victor's (<see cref="SalvageFactionDB.Prisoners"/>).
     /// </summary>
     static void End(Entity colony, InteriorFightDB db, InteriorFight fight, DateTime at)
@@ -364,6 +364,12 @@ public static class ColonyAssaults
             // Who still mustered goes as he is.
             if (captured && party.Side == 1)
                 (army.ReadyAt, army.GoesOnTo, army.ReinforcesId) = (null, null, -1);
+            if (party.Side == 0 && beaten == 0 && ArmyHomes.MustSurrender(entity, at))
+            {
+                prisoners += GroundArmyUpkeep.SoldiersIn(army.Groups, runner.Data);
+                entity.Destroy();
+                continue;
+            }
             if (party.Side == beaten)
                 army.NoContactBefore = at.AddHours(GroundArmies.RulesOf(game).HoursToBreakAway);
             if (party.Side == 0)
@@ -373,7 +379,7 @@ public static class ColonyAssaults
                 army.Posture = ArmyPosture.Defend;
                 if (captured && !(colony.Manager.TryGetEntityById(army.HomeColonyId, out var homeColony) && homeColony.FactionOwnerID == entity.FactionOwnerID))
                     army.HomeColonyId = colony.Id;
-                if (goes && colony.Manager.TryGetEntityById(army.HomeColonyId, out var back) && GroundArmies.SiteOf(back) is { } backSite && GroundArmies.March(entity, backSite, at))
+                if (goes && ArmyHomes.HomeOf(entity) is { } back && GroundArmies.SiteOf(back) is { } backSite && GroundArmies.March(entity, backSite, at))
                     army.Posture = ArmyPosture.Withdraw;
             }
             else if (captured && !Retreats(entity, army, site, at))

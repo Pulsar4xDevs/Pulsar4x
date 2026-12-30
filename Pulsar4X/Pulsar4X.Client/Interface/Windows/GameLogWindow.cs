@@ -76,6 +76,7 @@ namespace Pulsar4X.Client
                 ("Planetfall", "Planetfall"),
                 ("SeaTransport", "Sea transport"),
                 ("ArmyReinforcement", "Army reinforced"),
+                ("ArmyHomeless", "Army homeless"),
             }),
         };
 
@@ -159,7 +160,7 @@ namespace Pulsar4X.Client
                 or "PopulationLeft" or "BudgetDay" or "NpcCompanySpawned" or "NpcCompanyFolded" or "ThrumbroodHarvest" => Topic.Economy,
             "TargetHit" or "TargetMissed" or "TargetDestroyed" or "ShipDestroyed" or "CrewLosses" or "ContactGained" or "MissileShotDown"
                 or "TrackedContactAlert" or "ContactTrackLost" or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
-                or "DoomMeteorShower" or "GroundBattle" or "ColonyAssault" or "ShipBoarding" or "Planetfall" or "SeaTransport" or "ArmyReinforcement" => Topic.Combat,
+                or "DoomMeteorShower" or "GroundBattle" or "ColonyAssault" or "ShipBoarding" or "Planetfall" or "SeaTransport" or "ArmyReinforcement" or "ArmyHomeless" => Topic.Combat,
             "OfficerPromoted" or "CrewGraduated" => Topic.People,
             _ when type.Contains("Administrator", StringComparison.Ordinal) => Topic.People,
             _ => Topic.Other,
@@ -169,7 +170,7 @@ namespace Pulsar4X.Client
         internal static Vector4? Severity(string type) => type switch
         {
             "PowerShortage" or "PlantOutOfFuel" or "FuelExhausted" or "ShipUnderCrewed" or "OrdersHalt" or "SupplyWarning"
-                or "BeingPainted" or "TrackedContactAlert" or "PirateSighted" or "EngineError" => Kit.Warning,
+                or "BeingPainted" or "TrackedContactAlert" or "PirateSighted" or "ArmyHomeless" or "EngineError" => Kit.Warning,
             "LifeSupportFailing" or "SupplyShortage" or "PopulationStarved" or "PopulationLeft" or "ShipDestroyed" or "CrewLosses"
                 or "DoomAsteroidImpact" or "DoomMeteorShower" or "ShipWrecked" => Kit.Danger,
             _ => null,

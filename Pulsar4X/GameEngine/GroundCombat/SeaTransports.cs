@@ -509,7 +509,7 @@ public static class SeaTransports
     {
         var army = entity.Need<ArmyDB>();
         var game = entity.Manager.Game;
-        if (!IsFlotilla(army.Groups, game.StartingGameData) || !entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) || !home.IsValid || home.FactionOwnerID != entity.FactionOwnerID
+        if (!IsFlotilla(army.Groups, game.StartingGameData) || ArmyHomes.HomeOf(entity) is not { } home
             || GroundArmies.SiteOf(home) is not { } site)
             return null;
         var body = GroundArmies.BodyOf(entity);

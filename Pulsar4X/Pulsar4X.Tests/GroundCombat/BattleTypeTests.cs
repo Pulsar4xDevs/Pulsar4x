@@ -397,6 +397,26 @@ public class BattleTypeTests
         Assert.That(battle.TakeHome(scouts, field.Runner).Sum(g => g.Members.Where(m => (m.Condition & GroundCondition.CarriedOff) == 0).Sum(m => m.Count)), Is.InRange(10, 11));
     }
 
+    /// <summary>Two armies that wait for each other: a quiet day gives everybody heart, but those who starve no more than the floor of hunger.</summary>
+    [Test]
+    public void AQuietDayInABattle_LiftsNobodyWhoStarves_AboveTheFloorOfHunger()
+    {
+        var field = new ClashTestField();
+        double floor = field.Data.GroundCombatRules[CoreIds.GroundCombatRules].Battle!.HungerMoraleFloor;
+        (double Clash, double Night) Rests(double morale, double hungryDays)
+        {
+            var battle = Battle(field, GroundBattleType.Objective, ArmyPosture.Defend, ArmyPosture.Defend, Groups(field, "rifle-section", 4), Runners(field, morale, hungryDays).Take(4).ToList());
+            battle.Armies[1].RouteOpen = false;
+            var report = Clash(field, battle);
+            Assert.That(report.Events.OfType<GroupFired>(), Is.Empty);
+            battle.OpenWindow(field.Runner);
+            return (report.Sides[1].End.Max(g => g.Morale), battle.Armies[1].Groups.Max(g => g.Morale));
+        }
+        Assert.That(Rests(38, 0).Clash, Is.GreaterThan(floor + 20), "who has eaten gets well");
+        Assert.That(Rests(38, 9), Is.EqualTo((floor, floor)), "neither by day nor by night");
+        Assert.That(Rests(70, 9), Is.EqualTo((70.0, 70.0)), "what it has it keeps");
+    }
+
     static void AddMixed(ClashTestField field) => field.Data.GroundGroups["mixed"] = new() { UniqueID = "mixed", Name = "mixed", Members = { ["rifle-soldier"] = 8, ["fuel-truck"] = 1 } };
 
     /// <summary>Twelve groups with a tanker each run from tanks. Whether the men, their truck or both are caught, each is where it should be afterwards.</summary>

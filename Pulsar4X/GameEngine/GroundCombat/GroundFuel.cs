@@ -163,7 +163,7 @@ internal static class GroundFuel
         return colony;
     }
 
-    /// <summary>One day of an army on the map: it pays for its march, is filled up at a colony, and eats for the time since it last did. One that stands at a colony rests there.</summary>
+    /// <summary>One day of an army on the map: it pays for its march, is filled up at a colony, and eats for the time since it last did. One that stands at a colony rests there, and the people of a homeless one that starves desert (<see cref="ArmyHomes"/>).</summary>
     public static void Day(Entity entity, DateTime at)
     {
         if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army))
@@ -174,10 +174,13 @@ internal static class GroundFuel
         if (army.BattleId >= 0 || army.AssaultId >= 0 || army.Groups.Count == 0 || GroundArmies.BodyOf(entity) is not { } body)
             return;
         var game = entity.Manager.Game;
+        ArmyHomes.Look(entity, at);
         var colony = Tend(army, entity.FactionOwnerID, at, body);
         if (army.Marching && !army.Aboard)
             Reinforcements.GoesOn(entity, at);
-        army.Groups = GroundRations.Feed(army, colony != null, days, game);
+        army.Groups = ArmyHomes.Desert(entity, GroundRations.Feed(army, colony != null, days, game), days, at);
+        if (ArmyHomes.Scatters(entity, at))
+            return;
         if (colony != null && !army.Marching && army.ReadyAt == null)
             army.Groups = army.Groups.Select(g => GroundRations.Rest(g, days, GroundArmies.RulesOf(game), game.GroundCombat.Rules.Clash!)).ToList();
     }

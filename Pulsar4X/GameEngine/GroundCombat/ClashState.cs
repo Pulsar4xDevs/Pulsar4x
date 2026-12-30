@@ -3016,7 +3016,7 @@ internal sealed partial class ClashState
                 morale += _rules.MoralePerQuietBeat * QuietShare(g, 1);
             if (g.Mood == GroupMood.Steady)
                 morale += _rules.MoralePerSteadyBeat * _share;
-            g.Morale = Math.Clamp(g.Morale + morale, 0, 100);
+            g.Morale = GroundRations.AfterRest(g.Morale, Math.Clamp(g.Morale + morale, 0, 100), g.Start.HungryDays, _runner.Rules.Battle);
 
             if (g.Action == GroupAction.DigIn && !Suppressed(g))
             {

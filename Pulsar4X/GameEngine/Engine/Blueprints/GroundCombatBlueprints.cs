@@ -1497,6 +1497,9 @@ namespace Pulsar4X.Blueprints
         /// </summary>
         public double HungerMoralePerDay { get; set; } = 10;
         public double HungerMoraleFloor { get; set; } = 40;
+        /// <summary>The share of its people that a homeless army loses in a day once its rations are gone (<see cref="Pulsar4X.GroundCombat.ArmyHomes"/>), and with fewer than how many left it disbands.</summary>
+        public double DesertersPerDay { get; set; } = 0.1;
+        public int DisbandsBelow { get; set; } = 10;
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>

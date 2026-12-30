@@ -33,6 +33,12 @@ public class ArmyDB : BaseDataBlob
     /// <summary>Until when its soldiers have eaten (<see cref="GroundFuel.Day"/>). Null before the first day.</summary>
     [JsonProperty] public DateTime? FedAt { get; internal set; }
 
+    /// <summary>There is no colony of its faction on the body that it can reach, as of the last look (<see cref="ArmyHomes.Look"/>).</summary>
+    [JsonProperty] public bool Homeless { get; internal set; }
+    /// <summary>Its people are deserting, and how many are to go besides those who have: less than one, or than a vehicle's crew.</summary>
+    [JsonProperty] public bool Deserting { get; internal set; }
+    [JsonProperty] internal double DesertersDue { get; set; }
+
     /// <summary>
     /// How it gets on along <see cref="Route"/> over the ground there, fixed when it sets out (<see cref="GroundArmies.SetOut"/>). Null for one that
     /// stands, and for one that goes at <see cref="KmPerDay"/> all the way, as in a save or with data from before there was this.
@@ -109,6 +115,7 @@ public class ArmyDB : BaseDataBlob
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay, Profile = Profile,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
         NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId, Crossing = Crossing, ServesId = ServesId, ReinforcesId = ReinforcesId, FuelPaidKm = FuelPaidKm, FedAt = FedAt,
+        Homeless = Homeless, Deserting = Deserting, DesertersDue = DesertersDue,
     };
 }
 

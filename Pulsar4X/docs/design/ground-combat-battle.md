@@ -68,6 +68,20 @@ Defaults of slice 2 of terrain and mobility:
   morale falls by `HungerMoralePerDay` (10) to `HungerMoraleFloor` (40). It comes back twice as fast. The floor is above the morale at which an army gives up a battle, a group routs and an army withdraws (30 each), so
   hungry troops are shaken and fight worse, but they fight. A save with the old floor of 25 gets the new one, and its armies what hunger had taken past it, but not what fighting took (`GroundRations.AfterLoad`).
 - **Rest.** An army that stands at a colony of its faction, and is not hungry, gets back `MoralePerNight` (35) a day, up to what its losses allow (`GroundRations.Rest`).
+- **Who starves does not take heart.** While the rations of a group are gone, neither quiet beats of a clash, outside or in a building, nor a night in a battle without food lift its morale above `HungerMoraleFloor` (`GroundRations.AfterRest`). What it has above that it keeps until hunger or the enemy takes it.
+
+### Home, and armies without one
+
+`ArmyHomes`, for players and computer factions alike. Tests: `ArmyTests.Homeless.cs`.
+
+- **A lost home.** When the home colony of an army is no longer its faction's, the army belongs to the nearest one of its faction on the body that it can get to: by itself, or with a flotilla of its faction there that has the room, busy or not. That is looked at when a colony changes hands, once a day,
+  at each step of a battle, and after a load, which puts older saves right. An army on *Withdraw* that was marching to the lost colony turns to the new one. Nobody goes home to a colony of somebody else.
+- **Homeless** is an army with no such colony on the body, also a landing force whose home is on another planet. It gets no supplies by road. If it was withdrawing to the lost colony it stops and defends. A colony that is taken, taken back or founded gives it a home again.
+- **Beaten, it surrenders**: all that is left of it are [prisoners](#prisoners), instead of nobody meeting it for a day. That goes for one that leaves the field, by order or because its heart is gone, while the enemy stays, and for attackers beaten in a colony. When both sides leave, nobody takes it: it stays there on *Defend* and has the day.
+- **Desertion.** When its rations are gone as well (more than `RationDays` without food), `DesertersPerDay` (0.1) of the starving people leave each day, also between the clashes of a battle. Parts of a person are carried over (`ArmyDB.DesertersDue`). A vehicle is left behind when its crew has gone. With fewer than `DisbandsBelow` (10) people,
+  and in no battle, the army is no more. Deserters are nobody's prisoners.
+- **At sea** nobody surrenders like this or deserts: not armies aboard, nor flotillas.
+- **The log** has an event "Army homeless" when an army becomes so, when desertion begins, and when it disbands. Its own faction gets them.
 
 ### The forecast of a march
 
@@ -83,7 +97,7 @@ Arrivals and contacts are worked out to the second and booked as interrupts, not
 of another time is out of date and does nothing. Any change of an army books again.
 
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
-enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
+enters by, unless that is [too near to the enemy](#where-armies-deploy). Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day; [one without a home](#home-and-armies-without-one) surrenders. A battle's
 entity is kept for 30 days for its log.
 
 ### Battle types
@@ -279,6 +293,7 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 - **Their side won**: they are free, and with their army again. When their own army has left, they join one of the side that is still there.
 - **Otherwise they are prisoners** and out of their army; an army with nobody left is gone. The other side's faction has them in `SalvageFactionDB.Prisoners`, by faction, with those from wrecks, boardings and [assaults](ground-combat-interiors.md#assaults-on-colonies).
   When both sides leave, each keeps those it took. Those carried off wounded before their group surrendered are at home.
+- **An army without a home** that is beaten lays down its arms, and [all its living people](#home-and-armies-without-one) are prisoners. Its wounded who were carried off earlier are lost with it.
 - **Vehicles.** The crews are prisoners with the others. Their vehicles are lost to both sides, as wrecked by the crew: nobody gets a captured vehicle. When the crew is freed they have them back.
 - The last note of the battle, which is the event of its end, says how many of each side were taken prisoner and how many are free again.
 
