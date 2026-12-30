@@ -161,16 +161,24 @@ public partial class ArmyTests
         world.Raise("Blue home", "Blue army", ArmyPosture.Attack);
         Assert.That(server.SubmitCommand(session, new MarchArmyCommand(int.Parse(raised.CommandId!), world.Colony("Blue home").Id)).Accepted, Is.True);
         var onTheMarch = Save(world.Game);
-        foreach (var w in new[] { world, new World(onTheMarch) })
+        // In about one battle of six no shot strikes a Mammoth, so the first seed with a hit on one is taken, and the game that was not loaded fights with it too.
+        int? HitOnOurs(World w, int seed)
         {
+            w.Game.Settings.MasterSeed = seed;
             w.Run(TimeSpan.FromHours(72));
             var report = w.Battles.Single().Reports[0];
             Assert.That(report.Sides.SelectMany(s => s.Start).Select(g => g.GroupDesignId), Is.SupersetOf(new[] { id, gunners }));
             var ours = report.Sides.SelectMany(s => s.Start).Where(g => g.GroupDesignId == id).Select(g => g.Id).ToHashSet();
             Assert.That(report.Events.OfType<GroupFired>().Count(f => ours.Contains(f.GroupId) && f.RoundId.StartsWith("round-105mm")), Is.GreaterThan(0));
-            var hit = Enumerable.Range(0, report.Events.Count).First(i => report.Events[i] is MemberHit h && ours.Contains(h.GroupId));
+            int hit = report.Events.ToList().FindIndex(e => e is MemberHit h && ours.Contains(h.GroupId));
+            if (hit < 0)
+                return null;
             Assert.That(w.Game.GroundCombat.ReplayHit(w.Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Single().Blob<GroundBattleDB>(), 0, hit, out string problem), Is.Not.Null, problem);
+            return hit;
         }
+        var (withHit, loadedHit) = Enumerable.Range(1, 6).Select(seed => (seed, Hit: HitOnOurs(new World(onTheMarch), seed))).FirstOrDefault(f => f.Hit != null);
+        Assert.That(loadedHit, Is.Not.Null, "no Mammoth is hit in six battles");
+        Assert.That(HitOnOurs(world, withHit), Is.EqualTo(loadedHit), "the same battle without a load");
     }
 
     [Test]
