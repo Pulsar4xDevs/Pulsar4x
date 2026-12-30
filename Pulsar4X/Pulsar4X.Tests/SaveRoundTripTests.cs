@@ -99,6 +99,33 @@ public class SaveRoundTripTests
     }
 
     [Test]
+    public void PowerByPlantAndLoad_RoundTrips()
+    {
+        var game = BuildEarth();
+        var sol = game.Systems.Single(s => s.ID == "system-sol");
+        var colony = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.ColonyPowerDB>().First();
+        Assert.That(colony.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power), Is.True);
+        var day0 = new DateTime(2100, 1, 1);
+        power!.RecordDay(new Pulsar4X.Energy.ColonyPowerSample(day0, 300, 400, 250, 0,
+            Made_kW: new Dictionary<string, double> { ["plant"] = 200 }, Used_kW: new Dictionary<int, double> { [1] = 50, [4] = 150 }));
+        // Two days on: the day between is filled in half way.
+        power.RecordDay(new Pulsar4X.Energy.ColonyPowerSample(day0.AddDays(2), 300, 400, 250, 0,
+            Made_kW: new Dictionary<string, double> { ["plant"] = 300, ["new"] = 10 }, Used_kW: new Dictionary<int, double> { [1] = 60 }));
+        var ship = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>().First();
+        Assert.That(ship.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var plant), Is.True);
+        plant!.PowerLog.Clear();
+        plant.PowerLog.Add(new(day0, day0.AddHours(5), new(1, 2, 3, 4, 5, 6, 7, 8, 9)));
+
+        var loadedSol = Game.Load(Game.Save(game)).Systems.Single(s => s.ID == "system-sol");
+        Assert.That(loadedSol.TryGetEntityById(colony.Id, out var loadedColony) & loadedSol.TryGetEntityById(ship.Id, out var loadedShip), Is.True);
+        Assert.That(loadedColony!.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var loaded), Is.True);
+        Assert.That(loaded!.History[^2].Made_kW, Is.EquivalentTo(new Dictionary<string, double> { ["plant"] = 250, ["new"] = 5 }));
+        Assert.That(loaded.History[^2].Used_kW, Is.EquivalentTo(new Dictionary<int, double> { [1] = 55, [4] = 75 }));
+        Assert.That(loadedShip!.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var loadedPlant), Is.True);
+        Assert.That(loadedPlant!.PowerLog, Is.EqualTo(plant.PowerLog));
+    }
+
+    [Test]
     public void LaunchPadFuel_RoundTrips()
     {
         var game = BuildEarth();

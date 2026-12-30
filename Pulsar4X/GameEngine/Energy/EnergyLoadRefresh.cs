@@ -24,7 +24,11 @@ namespace Pulsar4X.Energy
                     Pulsar4X.Colonies.ColonyNeeds.Ensure(colony);
                 }
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>())
+                {
                     EnergyGenAbilityDB.RecomputeStoreRates(ship);
+                    // A save from before the sensors' part was kept has none.
+                    LaserEngagement.RefreshAuxDemand(ship);
+                }
                 foreach (var colony in manager.GetAllEntitiesWithDataBlob<ColonyPowerDB>())
                 {
                     // Recalc replaces the between-pass satisfaction with a capacity estimate; a

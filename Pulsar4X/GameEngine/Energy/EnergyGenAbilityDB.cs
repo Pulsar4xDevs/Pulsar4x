@@ -70,6 +70,13 @@ namespace Pulsar4X.Energy
         /// </summary>
         public double AuxDemand;
 
+        /// <summary>The part of <see cref="AuxDemand"/> that is sensors, kW.</summary>
+        public double SensorDemand;
+
+        /// <summary>What made and used the ship's power over the last days, oldest first (<see cref="ShipPowerLog"/>).</summary>
+        [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
+        public List<ShipPowerSample> PowerLog { get; internal set; } = new();
+
         /// <summary>
         /// Who gets the plant's output first, top first, with the battery charge and discharge as entries
         /// (<see cref="ShipPowerPriorityOrder.Default"/> unless the player reorders it). A save without the
@@ -401,6 +408,8 @@ namespace Pulsar4X.Energy
             CellFuelDebt_kg = db.CellFuelDebt_kg;
             DecaySources = new List<DecaySource>(db.DecaySources ?? new());
             AuxDemand = db.AuxDemand;
+            SensorDemand = db.SensorDemand;
+            PowerLog = new List<ShipPowerSample>(db.PowerLog);
             PriorityOrder = db.PriorityOrder == null ? ShipPowerPriorityOrder.Default.ToList() : new List<ShipPowerPriority>(db.PriorityOrder);
             StoreCharge_kW = db.StoreCharge_kW;
             StoreDischarge_kW = db.StoreDischarge_kW;

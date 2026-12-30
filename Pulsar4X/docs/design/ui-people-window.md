@@ -20,15 +20,15 @@ pages, state in words with the fix beside it, the kit. `Interface/Windows/People
 
 ## Layout
 
-- **Header**: title and a Posts · N empty | Roster · N | Workforce | Crew & training switch.
-- **Headline tiles**: Empty posts (the first named, "and 3 more"), In service (how many are free to seat), Workforce
-  (staffed across colonies, or the colony most short), Food and water (the least supplied colony in days, Short in red
-  with the colony's state). Each opens its page on the colony it names.
-- **Posts page**: an Empty card (yellow edge) above a Filled card. An empty row leads with the job ("Industry head"), then
-  where, "empty", and what goes undone ("Nobody queues short inputs or works the Make rules"); a filled row leads with
-  the person. Fill / Change opens the right chooser here (administrator, industry and market head choosers; the shared
-  person chooser for captains and scientists), greyed with the reason when a ship cannot take a captain. The chevron
-  goes where the post's work is (the ship, Research, the colony's Production or Market).
+- **Header**: title and a Leadership · N empty | Roster | Workforce | Crew & training switch. The count shows only when a seat
+  is empty. No tiles above the pages: the alerts on the status strip say when a colony is short of food or water, or a post
+  is empty.
+- **Leadership page**: a card per kind of post (administrators, industry heads, market heads, captains, scientists; yellow edge
+  when a seat is empty) with its jobs always listed under the name, nothing to open. A job keeps its place: where it is
+  ("Earth HQ"), over the person who holds it or "Seat is empty" in amber. What an empty seat leaves undone is in the hover.
+  Past six jobs the list scrolls, with a search and the empty seats first. Fill / Change opens the right chooser here,
+  greyed with the reason when a ship cannot take a captain. The chevron goes where the post's work is (the ship, Research,
+  the colony's Production or Market).
 - **Roster page**: chips All / Free / Officers / Scientists / Civilians with counts, and Recruit. The chosen person's card
   (portrait, name, rank and kind, post or "Free to seat", experience, service, time in rank, skill domains as bars,
   skills, bonuses), and the list beside it when wide (above it when narrow).
@@ -42,4 +42,4 @@ pages, state in words with the fix beside it, the kit. `Interface/Windows/People
 Not rebuilt yet: the insides of the workforce and crew displays (`ColonyWorkforceDisplay`, `ColonyStaffingDisplay`) keep
 their own tables and widgets, only restyled frames.
 
-Autotest (`--dev-autotest-ui-frame`): 16 posts, 16b roster, 16c workforce, 25 crew.
+Autotest (`--dev-autotest-ui-frame`): 16 leadership, 16b roster, 16c workforce, 25 crew.

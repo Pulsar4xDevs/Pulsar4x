@@ -753,7 +753,27 @@ namespace Pulsar4X.Energy
             }
 
             power.RecordDay(new ColonyPowerSample(colonyEntity.StarSysDateTime, power.Demand_kW, power.Generation_kW, deliveredAvg,
-                power.Stored_kJ, chargeIn, dischargeOut), colonyEntity.Manager?.Game?.Settings?.Retention?.ColonyPowerHistory);
+                power.Stored_kJ, chargeIn, dischargeOut, MadeByPlant(power), UsedByTier(power, shares)), colonyEntity.Manager?.Game?.Settings?.Retention?.ColonyPowerHistory);
+        }
+
+        /// <summary>What each plant gave in the pass just run, kW, by design id: a fuel plant its average, a solar farm what the sun allowed.</summary>
+        static Dictionary<string, double> MadeByPlant(ColonyPowerDB power)
+        {
+            var made = new Dictionary<string, double>();
+            foreach (var plant in power.Plants)
+                if (plant.Kind != ColonyPowerPlantKind.Battery)
+                    made[plant.DesignId] = Math.Round((made.TryGetValue(plant.DesignId, out double sum) ? sum : 0) + (plant.ActualOutput_kW ?? plant.Output_kW), 3);
+            return made;
+        }
+
+        /// <summary>What each tier got in the pass just run, kW, by the tier's number.</summary>
+        static Dictionary<int, double> UsedByTier(ColonyPowerDB power, Dictionary<PowerTier, double> shares)
+        {
+            var used = new Dictionary<int, double>();
+            foreach (var (tier, demand) in power.DemandByTier)
+                if (demand > 0)
+                    used[(int)tier] = Math.Round(demand * (shares.TryGetValue(tier, out double share) ? share : 1), 3);
+            return used;
         }
 
         /// <summary>Fills the colony's grid batteries to their capacity (a scenario start). No grid or no batteries: nothing.</summary>

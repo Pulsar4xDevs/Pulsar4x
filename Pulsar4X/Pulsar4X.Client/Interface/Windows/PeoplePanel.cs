@@ -10,8 +10,8 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The People function (docs/design/ui-people-window.md). Posts: every seat the faction has (administrators, industry
-    /// and market heads, captains, lab scientists), empty ones first, each filled from here with the chooser. Roster:
+    /// The People function (docs/design/ui-people-window.md). Leadership: every seat the faction has (administrators, industry
+    /// and market heads, captains, lab scientists), listed by kind, filled from here with the chooser. Roster:
     /// everyone in service with the chosen person's card. Workforce: each colony's staffing, food, water and satisfaction.
     /// Crew &amp; training: each colony's crew pool, academy, recruitment and crew market. Drawn with <see cref="Kit"/>.
     /// </summary>
@@ -19,7 +19,7 @@ namespace Pulsar4X.Client
     {
         internal const string Title = "People";
 
-        enum Section { Posts, Roster, Workforce, Crew }
+        enum Section { Leadership, Roster, Workforce, Crew }
 
         enum PostKind { Administrator, IndustryHead, MarketHead, Captain, Scientist }
 
@@ -29,7 +29,7 @@ namespace Pulsar4X.Client
             public bool Empty => Holder == null;
         }
 
-        Section _section = Section.Posts;
+        Section _section = Section.Leadership;
         int? _workforceColonyId;
         int? _crewColonyId;
         string? _industrySeatRefusal;
@@ -68,10 +68,10 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
-        /// <summary>Open on Posts or on Workforce &amp; welfare.</summary>
+        /// <summary>Open on Leadership or on Workforce &amp; welfare.</summary>
         internal void Open(bool workforce)
         {
-            _section = workforce ? Section.Workforce : Section.Posts;
+            _section = workforce ? Section.Workforce : Section.Leadership;
             SetActive(true);
         }
 
@@ -118,8 +118,7 @@ namespace Pulsar4X.Client
         private void Content(IClientGalaxy galaxy)
         {
             var posts = Posts(galaxy);
-            Header(posts.Count(p => p.Empty), galaxy.Commanders.Count);
-            Headlines(galaxy, posts);
+            Header(posts.Count(p => p.Empty));
             _notice.Draw(0);
 
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
@@ -127,7 +126,7 @@ namespace Pulsar4X.Client
             {
                 switch (_section)
                 {
-                    case Section.Posts: PostsPage(posts); break;
+                    case Section.Leadership: LeadershipPage(posts); break;
                     case Section.Roster: RosterPage(galaxy); break;
                     case Section.Workforce: WorkforcePage(galaxy); break;
                     case Section.Crew: CrewPage(galaxy); break;
@@ -138,12 +137,15 @@ namespace Pulsar4X.Client
             ImGui.PopStyleColor();
         }
 
-        // ---- Header and headlines ------------------------------------------------------------------------------------
+        // ---- Header ---------------------------------------------------------------------------------------------------
 
-        private void Header(int empty, int people)
+        /// <summary>The Leadership tab: its name alone when every seat is held, else with how many are empty.</summary>
+        internal static string LeadershipTab(int empty) => empty > 0 ? $"Leadership · {empty} empty" : "Leadership";
+
+        private void Header(int empty)
         {
             Kit.Title(Title, Kit.HeroPx);
-            var labels = new[] { empty > 0 ? $"Posts · {empty} empty" : "Posts", $"Roster · {people}", "Workforce", "Crew & training" };
+            var labels = new[] { LeadershipTab(empty), "Roster", "Workforce", "Crew & training" };
             var glyphs = new[] { Kit.Glyph.Person, Kit.Glyph.List, Kit.Glyph.Layers, Kit.Glyph.Rocket };
             float width = 6 + labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
             Kit.RightAlign(width);
@@ -152,88 +154,7 @@ namespace Pulsar4X.Client
                 _section = (Section)view;
         }
 
-        private void Headlines(IClientGalaxy galaxy, List<Post> posts)
-        {
-            float avail = ImGui.GetContentRegionAvail().X;
-            int columns = avail >= 700 ? 4 : 2;
-            float width = (avail - (columns - 1) * 10) / columns;
-
-            // Empty posts.
-            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Kind).ToList();
-            if (Kit.StatTile("kpi-posts", "Empty posts", posts.Count == 0 ? "none" : $"{empty.Count} of {posts.Count}",
-                    empty.Count == 0 ? (posts.Count == 0 ? "no seats yet" : "every seat is filled")
-                        : $"{PostName(empty[0])}" + (empty.Count > 1 ? $" and {empty.Count - 1} more" : ""),
-                    empty.Count > 0 ? Kit.Warning : posts.Count > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Person, width, clickable: true))
-                _section = Section.Posts;
-            Kit.Tip("Seats with nobody in them. An empty seat's work is not done: a ship without a captain, a lab without a scientist, a colony's industry or market left to you.");
-            ImGui.SameLine(0, 10);
-
-            // People in service, and how many are free to seat.
-            var people = galaxy.Commanders;
-            int free = people.Count(p => !p.IsAssigned);
-            if (Kit.StatTile("kpi-roster", "In service", people.Count == 1 ? "1 person" : $"{people.Count} people",
-                    free == 0 ? (people.Count == 0 ? "hire from a colony's candidates" : "everyone has a post") : $"{free} free to seat",
-                    free > 0 && empty.Count > 0 ? Kit.Accent : Kit.Faint, Kit.Glyph.List, width, clickable: true))
-                _section = Section.Roster;
-            Kit.Tip("Officers, scientists and civilians in your service. Someone free can fill an empty post.");
-            if (columns == 4) ImGui.SameLine(0, 10);
-
-            // Staffing across the colonies.
-            var colonies = Owned(galaxy, e => e.Kind == BodyKind.Colony && e.GetView<WorkforceView>() != null).ToList();
-            long required = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Required);
-            long working = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Employed + c.Entity.GetView<WorkforceView>()!.Commuters);
-            long civilians = colonies.Sum(c => c.Entity.GetView<WorkforceView>()!.Civilians);
-            var under = colonies.Select(c => (c.Entity, Work: c.Entity.GetView<WorkforceView>()!))
-                .Where(x => x.Work.Required > x.Work.Employed + x.Work.Commuters)
-                .OrderByDescending(x => x.Work.Required - x.Work.Employed - x.Work.Commuters).FirstOrDefault();
-            double staffed = required > 0 ? Math.Min(1, (double)working / required) : 1;
-            if (Kit.StatTile("kpi-staffed", "Workforce", required > 0 ? $"{staffed * 100:0}% staffed" : "no jobs",
-                    under.Entity != null ? $"{NameOf(under.Entity)} is {Num(under.Work.Required - under.Work.Employed - under.Work.Commuters)} short"
-                        : $"{Num(civilians)} civilians",
-                    under.Entity != null ? Kit.Warning : required > 0 ? Kit.Success : Kit.Faint, Kit.Glyph.Layers, width, clickable: true))
-            {
-                _section = Section.Workforce;
-                if (under.Entity != null) _workforceColonyId = under.Entity.Id;
-            }
-            Kit.Tip("Jobs filled across your colonies. A colony short of staff runs its facilities slower.");
-            ImGui.SameLine(0, 10);
-
-            // Food and water: the shortest supply anywhere.
-            var needs = colonies.Select(c => (c.Entity, Needs: c.Entity.GetView<ColonyNeedsView>())).Where(x => x.Needs != null).ToList();
-            var shortNow = needs.FirstOrDefault(x => x.Needs!.FoodShort || x.Needs.WaterShort);
-            var lowest = needs.Select(x => (x.Entity, Days: Math.Min(x.Needs!.FoodDaysOfStock ?? double.MaxValue, x.Needs.WaterDaysOfStock ?? double.MaxValue),
-                    What: (x.Needs.FoodDaysOfStock ?? double.MaxValue) <= (x.Needs.WaterDaysOfStock ?? double.MaxValue) ? "food" : "water"))
-                .OrderBy(x => x.Days).FirstOrDefault();
-            string value, note;
-            Vector4 colour;
-            if (shortNow.Entity != null)
-            {
-                value = "Short";
-                note = $"{(shortNow.Needs!.FoodShort ? "food" : "water")} at {NameOf(shortNow.Entity)}: {shortNow.Needs.ShortageState.ToLowerInvariant()}";
-                colour = Kit.Danger;
-            }
-            else if (lowest.Entity != null && lowest.Days < 9999)
-            {
-                value = $"{lowest.Days:0} days";
-                note = $"of {lowest.What} at {NameOf(lowest.Entity)}, the least anywhere";
-                colour = lowest.Days < 30 ? Kit.Warning : Kit.Success;
-            }
-            else
-            {
-                value = needs.Count == 0 ? "—" : "Plenty";
-                note = needs.Count == 0 ? "no colony eats yet" : "every colony is supplied";
-                colour = needs.Count == 0 ? Kit.Faint : Kit.Success;
-            }
-            if (Kit.StatTile("kpi-food", "Food and water", value, note, colour, Kit.Glyph.Clock, width, clickable: needs.Count > 0))
-            {
-                _section = Section.Workforce;
-                var at = shortNow.Entity ?? lowest.Entity;
-                if (at != null) _workforceColonyId = at.Id;
-            }
-            Kit.Tip("Days of food and water in store at the colony with the least. A colony short of either stops growing, then loses people.");
-        }
-
-        // ---- Posts ---------------------------------------------------------------------------------------------------
+        // ---- Leadership ----------------------------------------------------------------------------------------------
 
         private List<Post> Posts(IClientGalaxy galaxy)
         {
@@ -317,28 +238,34 @@ namespace Pulsar4X.Client
             _ => Kit.Glyph.Flask,
         };
 
-        // Posts grow with the empire, jobs do not: one row per kind of post, saying how many seats are empty, with
-        // "Fill next"; the open row lists its seats in a box of fixed height, empty first, with a search past a handful.
-        PostKind? _openKind;
-        bool _openChosen;
-        string _postSearch = "";
+        // A card per kind of post with its jobs listed under the name, each always in the same place with the person who
+        // holds it or that its seat is empty. Past a handful the list scrolls, with a search and the empty seats first.
+        readonly Dictionary<PostKind, string> _seatSearch = new();
 
-        private void PostsPage(List<Post> posts)
+        private void LeadershipPage(List<Post> posts)
         {
             if (posts.Count == 0)
             {
-                Kit.Empty("posts-none", Kit.Glyph.Person, "No posts yet",
+                Kit.Empty("posts-none", Kit.Glyph.Person, "No leadership seats yet",
                     "A colony's administrator, an industry or market head, a crewed ship's captain and a lab's scientist each show here.");
                 return;
             }
-            var kinds = posts.GroupBy(p => p.Kind).OrderBy(g => g.Key).ToList();
-            if (!_openChosen || (_openKind is { } k && kinds.All(g => g.Key != k)))
+            foreach (var group in posts.GroupBy(p => p.Kind).OrderBy(g => g.Key))
             {
-                _openKind = kinds.FirstOrDefault(g => g.Any(p => p.Empty))?.Key;
-                _openChosen = true;
+                bool empty = group.Any(p => p.Empty);
+                if (Kit.BeginCard($"job-{group.Key}", empty ? Kit.Warning : null, padding: 14))
+                {
+                    const float tile = 32f;
+                    float y = ImGui.GetCursorPosY();
+                    Kit.IconTile(KindGlyph(group.Key), empty ? Kit.Warning : Kit.Muted, tile);
+                    ImGui.SameLine(0, 12);
+                    ImGui.SetCursorPosY(y + (tile - Kit.Measure("A", Kit.BodyPx + 2).Y) / 2);
+                    Kit.Label(KindPlural(group.Key), Kit.Text, Kit.BodyPx + 2);
+                    ImGui.SetCursorPosY(y + tile + 8);
+                    SeatList(group.Key, group.ToList());
+                }
+                Kit.EndCard();
             }
-            foreach (var group in kinds)
-                JobRow(group.Key, group.ToList());
         }
 
         static string KindPlural(PostKind kind) => kind switch
@@ -357,88 +284,42 @@ namespace Pulsar4X.Client
             _ => "colonies",
         };
 
-        /// <summary>One kind of post: how many of its seats are empty, Fill next, and (open) its seats.</summary>
-        private void JobRow(PostKind kind, List<Post> posts)
-        {
-            var empty = posts.Where(p => p.Empty).OrderBy(p => p.Place, StringComparer.CurrentCulture).ToList();
-            bool open = _openKind == kind;
-            if (!Kit.BeginCard($"job-{kind}", empty.Count > 0 ? Kit.Warning : null, padding: 14))
-            {
-                Kit.EndCard();
-                return;
-            }
-            float rowY = ImGui.GetCursorPosY();
-            Kit.IconTile(KindGlyph(kind), empty.Count > 0 ? Kit.Warning : Kit.Muted, 40);
-            ImGui.SameLine(0, 14);
-            ImGui.BeginGroup();
-            Kit.Label(KindPlural(kind), Kit.Text, Kit.BodyPx + 1);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
-            string summary = empty.Count == 0
-                ? posts.Count == 1 ? "the seat is held" : $"all {posts.Count} seats held"
-                : posts.Count == 1 ? "the seat is empty"
-                : empty.Count == posts.Count ? $"every seat empty, at {posts.Count} {Seats(kind)}" : $"{empty.Count} of {posts.Count} seats empty";
-            Kit.Small(summary + (empty.Count > 0 ? $" · {Undone(kind)}" : ""), empty.Count > 0 ? Kit.Warning : Kit.Muted);
-            ImGui.EndGroup();
-
-            // Right: Fill next (the first empty seat by place) and the toggle for the seats.
-            var next = empty.FirstOrDefault(p => p.Refusal == null);
-            string toggle = open ? "Hide seats" : "Show seats";
-            float fillW = next != null ? Kit.Measure("Fill next", Kit.BodyPx).X + Kit.BodyPx + 32 + 8 : 0;
-            float toggleW = Kit.Measure(toggle, Kit.BodyPx).X + Kit.BodyPx + 32;
-            ImGui.SameLine();
-            Kit.RightAlign(fillW + toggleW);
-            ImGui.SetCursorPosY(rowY + 4);
-            if (next != null)
-            {
-                if (Kit.Button($"Fill next##fill-{kind}", Kit.Tone.Primary, Kit.Glyph.Person))
-                    Fill(next);
-                Kit.Tip($"Choose who takes the seat: {PostName(next)}.");
-                ImGui.SameLine(0, 8);
-                ImGui.SetCursorPosY(rowY + 4);
-            }
-            if (Kit.Button($"{toggle}##toggle-{kind}", Kit.Tone.Ghost, open ? Kit.Glyph.Up : Kit.Glyph.Down))
-            {
-                _openKind = open ? null : kind;
-                _postSearch = "";
-            }
-            Kit.Tip(open ? "Close the list." : $"Every {KindName(kind).ToLowerInvariant()} seat, empty ones first.");
-
-            if (open)
-                SeatList(kind, posts);
-            Kit.EndCard();
-        }
-
-        /// <summary>The open kind's seats, empty first, in a box of fixed height; a search when there are more than six.</summary>
+        /// <summary>The seats of one kind by place; more than six scroll in a box of fixed height, empty first, with a search.</summary>
         private void SeatList(PostKind kind, List<Post> posts)
         {
-            const float rowH = 54f;
+            const float rowH = 60f;
             const int visible = 6;
-            Kit.Rule(4);
-            if (posts.Count > visible)
+            bool many = posts.Count > visible;
+            string search = "";
+            if (many)
             {
+                string typed = _seatSearch.GetValueOrDefault(kind, "");
                 ImGui.SetNextItemWidth(MathF.Min(320, ImGui.GetContentRegionAvail().X));
                 ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
-                ImGui.InputTextWithHint($"##seat-search-{kind}", $"Search {Seats(kind)} or people", ref _postSearch, 64);
+                ImGui.InputTextWithHint($"##seat-search-{kind}", $"Search {Seats(kind)} or people", ref typed, 64);
                 ImGui.PopStyleColor();
+                _seatSearch[kind] = typed;
+                search = typed.Trim();
             }
-            string search = _postSearch.Trim();
             var shown = posts
                 .Where(p => search.Length == 0 || p.Place.Contains(search, StringComparison.CurrentCultureIgnoreCase)
                             || (p.Holder?.Contains(search, StringComparison.CurrentCultureIgnoreCase) ?? false))
-                .OrderByDescending(p => p.Empty).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
+                .OrderByDescending(p => many && p.Empty).ThenBy(p => p.Place, StringComparer.CurrentCulture).ToList();
             if (shown.Count == 0)
             {
                 Kit.Small("Nothing matches.", Kit.Faint);
                 return;
             }
-            float height = MathF.Min(shown.Count, visible) * rowH + 4;
+            float height = MathF.Min(shown.Count, visible) * rowH;
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
             if (ImGui.BeginChild($"##seats-{kind}", new Vector2(0, height)))
             {
                 for (int i = 0; i < shown.Count; i++)
                 {
-                    if (i > 0)
-                        Kit.Rule(2);
+                    // Every row stands at its own fixed place, so the box holds whole rows.
+                    ImGui.SetCursorPosY(i * rowH + 8);
+                    var line = ImGui.GetCursorScreenPos() - new Vector2(0, 8);
+                    ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Kit.Line));
                     PostRow(shown[i]);
                 }
             }
@@ -446,7 +327,7 @@ namespace Pulsar4X.Client
             ImGui.PopStyleColor();
         }
 
-        /// <summary>One seat: portrait or an empty seat, the holder (or "Nobody") over the post and place, and Fill / Change.</summary>
+        /// <summary>One job: where it is, over the person who holds it or that its seat is empty; and Fill / Change.</summary>
         private void PostRow(Post post)
         {
             ImGui.PushID($"post-{post.Kind}-{post.TargetId}");
@@ -467,12 +348,11 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
             ImGui.SetCursorPosY(rowStart + 2);
-            // An empty seat leads with the post, so it reads as the job to fill; a filled one leads with the person.
-            Kit.Label(post.Empty ? KindName(post.Kind) : post.Holder!, post.Empty ? Kit.Warning : Kit.Text, Kit.BodyPx + 1);
+            Kit.Label(post.Place, Kit.Text, Kit.BodyPx + 1);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
-            Kit.Icon(KindGlyph(post.Kind), Kit.Muted, 12);
-            ImGui.SameLine(0, 6);
-            Kit.Small(post.Empty ? $"{post.Place} · empty · {(post.Kind is PostKind.IndustryHead or PostKind.MarketHead ? post.Refusal : null) ?? Undone(post.Kind)}" : PostName(post), Kit.Muted);
+            Kit.Small(post.Holder ?? "Seat is empty", post.Empty ? Kit.Warning : Kit.Muted);
+            if (post.Empty)
+                Kit.Tip(Undone(post.Kind));
             ImGui.EndGroup();
 
             // Actions, right: Fill or Change, then go to where the post's work is.

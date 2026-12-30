@@ -567,8 +567,7 @@ namespace Pulsar4X.Client
                     && powerSubject.GetView<ShipPowerView>() is { } shipPower
                     && ImGui.BeginTabItem("Power"))
                 {
-                    ShipPowerDisplay.Display(shipPower, powerSubject.GetView<EnergyView>(), Styles.NeutralColor,
-                        powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
+                    ShipPowerDisplay.Page(shipPower, powerSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command));
                     ImGui.EndTabItem();
                 }
 
