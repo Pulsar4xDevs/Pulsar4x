@@ -3513,6 +3513,9 @@ namespace Pulsar4X.Engine.Api
                 farmStatus = ColonyNeeds.FarmStatus(entity);
                 farmsPaused = ColonyNeeds.FarmsPaused(entity);
             }
+            // The same inputs come up in design after design, and the same design on line after line.
+            var inputs = new Dictionary<string, (string Name, long Available, bool CanProduce)>();
+            var designCosts = new Dictionary<IConstructableDesign, List<IndustryCostItem>>(ReferenceEqualityComparer.Instance);
             foreach (var (lineId, line) in industry.ProductionLines)
             {
                 bool farm = colony && line.IndustryTypeRates.ContainsKey(agriculture);
@@ -3564,17 +3567,27 @@ namespace Pulsar4X.Engine.Api
                     if (!IndustryTools.LineAccepts(line, design)) continue;
                     if (farm && design.UniqueID == foodId) continue;
 
-                    var costs = new List<IndustryCostItem>(design.ResourceCosts.Count);
-                    foreach (var (resourceId, perUnit) in design.ResourceCosts)
+                    if (!designCosts.TryGetValue(design, out var costs))
                     {
-                        long available = 0;
-                        if (storage != null && TryResolveCargoable(factionInfo, resourceId, out var cargoable))
-                            available = storage.GetUnitsStoredByDesign(cargoable, false);
+                        costs = new List<IndustryCostItem>(design.ResourceCosts.Count);
+                        foreach (var (resourceId, perUnit) in design.ResourceCosts)
+                        {
+                            if (!inputs.TryGetValue(resourceId, out var input))
+                            {
+                                long available = 0;
+                                if (storage != null && TryResolveCargoable(factionInfo, resourceId, out var cargoable))
+                                    available = storage.GetUnitsStoredByDesign(cargoable, false);
 
-                        bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
-                            || factionInfo.Data.CargoGoods.IsMineral(resourceId);
+                                bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
+                                    || factionInfo.Data.CargoGoods.IsMineral(resourceId);
 
-                        costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), perUnit, available, canProduce) { ItemId = resourceId });
+                                input = (ResolveItemName(factionInfo, resourceId), available, canProduce);
+                                inputs[resourceId] = input;
+                            }
+
+                            costs.Add(new IndustryCostItem(input.Name, perUnit, input.Available, input.CanProduce) { ItemId = resourceId });
+                        }
+                        designCosts[design] = costs;
                     }
 
                     bool isColonyInstallation = design is Pulsar4X.Components.ComponentDesign componentDesign
