@@ -787,6 +787,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### FactionInfoDB.KnownFactions is never filled
+
+2026-12-30, job cross-hiring. Nothing in GameEngine adds to `FactionInfoDB.KnownFactions`, so it is always empty in play. Which factions we know is worked out instead from stances, grants and sensor contacts: `GameProjector.HasSeenFaction` (stance rows, counting the other side's stance too) and `Recruitment.Knows` (foreign hiring, our own records only, plus `KnownFactions`). If we want one rule, either fill `KnownFactions` on first contact or drop it and share one helper.
+
 ### GroundCustomHullTests.AThickerPlate_AndMovedAmmunition_ChangeWhatAShotDoes misses by nothing
 
 2026-12-30, job real-materials. 8.0 % of the hits on the side put the tank out, and the test wants more than 8 %. It reads no prices, which is all that job changed for hulls; not run on the commit before.
