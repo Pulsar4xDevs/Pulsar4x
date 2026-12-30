@@ -250,7 +250,8 @@ public static class ShipSceneBuilder
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
         var geometry = Geometry3D(slice, volumes, armor, t, doors);
-        string hash = Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes);
+        string hash = cache.Hash(design.UniqueID, design.DesignVersion, slice, materialList, stored, modules, hull, geometry, storedVolumes,
+            () => Hash(design, layout, slice, materialList, stored, modules, hull, geometry, storedVolumes));
         return new ShipScene(design.UniqueID, layout.LayoutVersion, hash, materialList, new[] { slice },
             Math.Max(MinSideM, depth / 8), geometry)
         {
@@ -2028,6 +2029,7 @@ public static class ShipSceneBuilder
     /// FNV-1a 64 over the ship's structure, as hex: everything an engine sees except health and the <paramref name="stored"/>
     /// contents blocks. A material only contents use is left out too; one that structure also uses stays in.
     /// A material's reflectivity edge is appended only when it has one.
+    /// <see cref="ShipSceneCache.Hash"/> compares every value read here: a value added here is added there too.
     /// </summary>
     static string Hash(ShipDesign design, ShipLayout layout, SceneSlice slice, List<MaterialProfile> materials, ISet<SceneBlock> stored,
         List<SceneModule> modules, HullBody3D hull, Scene3D geometry, ISet<ModuleVolume3D> storedVolumes)

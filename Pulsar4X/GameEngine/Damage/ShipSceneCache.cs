@@ -98,6 +98,161 @@ internal sealed class ShipSceneCache
         return k == e.Solids.Length;
     }
 
+    volatile HashEntry[] _hashes = Array.Empty<HashEntry>();
+
+    sealed record HashEntry(string DesignId, int DesignVersion, SceneSlice Slice, SceneBlock[] Blocks, HashSet<string> Keys, MaterialProfile[] Materials, SceneModule[] Modules,
+        HullBody3D Hull, IReadOnlyList<ArmorPlate3D> Plates, ModuleVolume3D[] Volumes, string Hash);
+
+    /// <summary>
+    /// The scene hash of <see cref="ShipSceneBuilder"/>: the one worked out before from the same inputs, else <paramref name="compute"/>'s.
+    /// Every value that hash reads is compared.
+    /// </summary>
+    internal string Hash(string designId, int designVersion, SceneSlice slice, List<MaterialProfile> materials, HashSet<SceneBlock> stored,
+        List<SceneModule> modules, HullBody3D hull, Scene3D geometry, HashSet<ModuleVolume3D> storedVolumes, Func<string> compute)
+    {
+        var hashes = _hashes;
+        for (int i = hashes.Length - 1; i >= 0; i--)
+            if (Matches(hashes[i], designId, designVersion, slice, materials, stored, modules, hull, geometry, storedVolumes))
+                return hashes[i].Hash;
+
+        string hash = compute();
+        var blocks = slice.Blocks.Where(b => !stored.Contains(b)).ToArray();
+        var keys = new HashSet<string>(blocks.Select(b => b.MaterialKey), StringComparer.Ordinal);
+        var entry = new HashEntry(designId, designVersion, slice, blocks, keys, materials.Where(m => keys.Contains(m.Key)).ToArray(), modules.ToArray(), hull,
+            geometry.Plates, geometry.Modules.Where(v => !storedVolumes.Contains(v) && v.Solid != null).ToArray(), hash);
+        lock (_lock)
+            _hashes = With(_hashes, entry);
+        return hash;
+    }
+
+    static bool Matches(HashEntry e, string designId, int designVersion, SceneSlice slice, List<MaterialProfile> materials, HashSet<SceneBlock> stored,
+        List<SceneModule> modules, HullBody3D hull, Scene3D geometry, HashSet<ModuleVolume3D> storedVolumes)
+    {
+        if (e.DesignId != designId || e.DesignVersion != designVersion || !Same(e.Slice.WidthM, slice.WidthM) || !Same(e.Slice.HeightM, slice.HeightM)
+            || !Same(e.Slice.DepthM, slice.DepthM) || e.Modules.Length != modules.Count || e.Plates.Count != geometry.Plates.Count)
+            return false;
+        if (!Same(e.Hull, hull) || !SameMould(e.Hull.Mould, hull.Mould) || !SameOpenings(e.Hull.Openings, hull.Openings))
+            return false;
+        if (!Same(e.Slice.ArmorOutlineM, slice.ArmorOutlineM))
+            return false;
+
+        int k = 0;
+        var blocks = slice.Blocks;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var b = blocks[i];
+            if (stored.Contains(b))
+                continue;
+            if (k >= e.Blocks.Length || !Same(e.Blocks[k++], b))
+                return false;
+        }
+        if (k != e.Blocks.Length)
+            return false;
+
+        // The blocks are the same, so the structural materials are those of the same keys.
+        k = 0;
+        foreach (var m in materials)
+        {
+            if (!e.Keys.Contains(m.Key))
+                continue;
+            if (k >= e.Materials.Length || !Same(e.Materials[k++], m))
+                return false;
+        }
+        if (k != e.Materials.Length)
+            return false;
+
+        for (int i = 0; i < modules.Count; i++)
+            if (!Same(e.Modules[i], modules[i]))
+                return false;
+        for (int i = 0; i < e.Plates.Count; i++)
+            if (!Same(e.Plates[i], geometry.Plates[i]))
+                return false;
+
+        k = 0;
+        var volumes = geometry.Modules;
+        for (int i = 0; i < volumes.Count; i++)
+        {
+            var v = volumes[i];
+            if (v.Solid == null || storedVolumes.Contains(v))
+                continue;
+            if (k >= e.Volumes.Length)
+                return false;
+            var was = e.Volumes[k++];
+            if (was.SlotId != v.SlotId || was.ZoneId != v.ZoneId || !Same(was.Solid!, v.Solid))
+                return false;
+        }
+        return k == e.Volumes.Length;
+    }
+
+    static bool SameMould(IReadOnlyList<IReadOnlyList<double>>? a, IReadOnlyList<IReadOnlyList<double>>? b)
+    {
+        if (ReferenceEquals(a, b))
+            return true;
+        if ((a?.Count ?? 0) != (b?.Count ?? 0))
+            return false;
+        for (int i = 0; i < (a?.Count ?? 0); i++)
+        {
+            var x = a![i];
+            var y = b![i];
+            if (x.Count != y.Count)
+                return false;
+            for (int j = 0; j < x.Count; j++)
+                if (!Same(x[j], y[j]))
+                    return false;
+        }
+        return true;
+    }
+
+    static bool SameOpenings(IReadOnlyList<HullOpening>? a, IReadOnlyList<HullOpening>? b)
+    {
+        if ((a?.Count ?? 0) != (b?.Count ?? 0))
+            return false;
+        for (int i = 0; i < (a?.Count ?? 0); i++)
+        {
+            var x = a![i];
+            var y = b![i];
+            if (x.SlotId != y.SlotId || x.ZoneId != y.ZoneId || x.Side != y.Side || !Same(x.MinXM, y.MinXM) || !Same(x.MaxXM, y.MaxXM)
+                || !Same(x.Lower, y.Lower) || !Same(x.Upper, y.Upper))
+                return false;
+        }
+        return true;
+    }
+
+    static bool Same(SceneBlock a, SceneBlock b) => ReferenceEquals(a, b) || (a.Shape == b.Shape && a.Bond == b.Bond && a.Contents == b.Contents
+        && Same(a.BoundsM.X, b.BoundsM.X) && Same(a.BoundsM.Y, b.BoundsM.Y) && Same(a.BoundsM.Width, b.BoundsM.Width) && Same(a.BoundsM.Height, b.BoundsM.Height)
+        && Same(a.MassKg, b.MassKg) && Same(a.ThicknessM, b.ThicknessM) && Same(a.RadiusM, b.RadiusM) && a.SlotId == b.SlotId && a.MaterialKey == b.MaterialKey);
+
+    static bool Same(SceneModule a, SceneModule b)
+    {
+        if (a.Role != b.Role || a.Crew != b.Crew || a.Mount != b.Mount || !Same(a.MassKg, b.MassKg) || !Same(a.VolumeM3, b.VolumeM3)
+            || a.SlotId != b.SlotId || a.DesignId != b.DesignId || a.Name != b.Name || a.AlsoRoles.Count != b.AlsoRoles.Count)
+            return false;
+        for (int i = 0; i < a.AlsoRoles.Count; i++)
+            if (a.AlsoRoles[i] != b.AlsoRoles[i])
+                return false;
+        return true;
+    }
+
+    static bool Same(ArmorPlate3D a, ArmorPlate3D b) => a.SlotId == b.SlotId && a.Zone == b.Zone && a.Layer == b.Layer && Same(a.StandoffM, b.StandoffM)
+        && Same(a.ThicknessM, b.ThicknessM) && a.MaterialKey == b.MaterialKey;
+
+    static bool Same(double? a, double? b) => a.HasValue == b.HasValue && (!a.HasValue || Same(a.Value, b!.Value));
+
+    static bool Same(MaterialProfile a, MaterialProfile b) => ReferenceEquals(a, b) || (a.Key == b.Key && Same(a.DensityKgM3, b.DensityKgM3)
+        && Same(a.HeatCapacityJKgK, b.HeatCapacityJKgK) && Same(a.ThermalConductivityWmK, b.ThermalConductivityWmK) && Same(a.MeltingPointK, b.MeltingPointK)
+        && Same(a.YieldStrengthPa, b.YieldStrengthPa) && Same(a.TensileStrengthPa, b.TensileStrengthPa) && Same(a.HardnessBrinell, b.HardnessBrinell)
+        && Same(a.Reflectivity, b.Reflectivity) && Same(a.Elasticity, b.Elasticity) && Same(a.ReflectivityOnsetNm, b.ReflectivityOnsetNm)
+        && Same(a.ReflectivityFullNm, b.ReflectivityFullNm) && Same(a.YoungsModulusPa, b.YoungsModulusPa) && Same(a.FractureStrain, b.FractureStrain)
+        && Same(a.CompressiveStrengthPa, b.CompressiveStrengthPa) && Same(a.BoilingPointK, b.BoilingPointK) && Same(a.LatentHeatFusionJKg, b.LatentHeatFusionJKg)
+        && Same(a.LatentHeatVaporisationJKg, b.LatentHeatVaporisationJKg) && Same(a.SoundSpeedMs, b.SoundSpeedMs) && Same(a.HugoniotC0Ms, b.HugoniotC0Ms)
+        && Same(a.HugoniotS, b.HugoniotS) && Same(a.Emissivity, b.Emissivity) && Same(a.MolarMassKgMol, b.MolarMassKgMol)
+        && Same(a.LiquidDensityKgM3, b.LiquidDensityKgM3) && Same(a.LiquidHeatCapacityJKgK, b.LiquidHeatCapacityJKgK)
+        && Same(a.LiquidConductivityWmK, b.LiquidConductivityWmK) && Same(a.LiquidSoundSpeedMs, b.LiquidSoundSpeedMs)
+        && Same(a.VapourHeatCapacityJKgK, b.VapourHeatCapacityJKgK) && Same(a.HeatOfCombustionJKg, b.HeatOfCombustionJKg)
+        && Same(a.IgnitionTemperatureK, b.IgnitionTemperatureK) && Same(a.StoichO2PerKg, b.StoichO2PerKg) && a.IsOxidiser == b.IsOxidiser
+        && Same(a.OxidiserFraction, b.OxidiserFraction) && a.CombustionProductKey == b.CombustionProductKey
+        && Same(a.SelfOxidisedFraction, b.SelfOxidisedFraction));
+
     static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
     static bool Same(Vec2d a, Vec2d b) => Same(a.X, b.X) && Same(a.Y, b.Y);
     static bool Same(Vec3d a, Vec3d b) => Same(a.X, b.X) && Same(a.Y, b.Y) && Same(a.Z, b.Z);
