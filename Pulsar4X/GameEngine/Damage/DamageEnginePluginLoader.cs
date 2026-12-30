@@ -178,7 +178,7 @@ public static class DamageEnginePluginLoader
         Assembly assembly;
         try
         {
-            assembly = new DamagePluginLoadContext(dll).LoadManagedAssembly(dll);
+            assembly = new DamagePluginLoadContext(dll).LoadFromAssemblyPath(dll);
             types = assembly.GetExportedTypes();
         }
         catch (Exception e)
