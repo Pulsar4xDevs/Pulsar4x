@@ -18,6 +18,10 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 ## Done
 
+### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army (fixed)
+
+2026-12-30, job flat-map-click. The map was fine: the test clicked at a fixed x = 568, and the badge had moved to x = 658 when the Navigator stopped taking 256 px at the right edge while hidden (a66c371a0), which made the panel and its map wider. The test now clicks the middle of the second army's goal badge as drawn.
+
 ### Armies are paid for in what they are made of (built, not played)
 
 2026-12-30, branch `feat/real-materials`. Hulls, tracks and guns were paid mostly in iron, whatever they were made of, and propellers, exhausts and turbopumps were free. How it works now: [what an army costs](design/ground-combat-battle.md#what-an-army-costs) and [computer factions](design/ground-combat-battle.md#computer-factions-on-land). Prices are data (`GoodsPerKg` and `PlateGoodsPerKg` in `groundCombat.json`), good by good, so they can become recipes later. Checked by `GroundCustomHullTests`, `ArmyTests`, `NpcGroundCombatAiTests` and `HostileNeighbourStartTests`. Defaults chosen:
@@ -754,10 +758,6 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 ### A Ground Training Base trains without power or staff
 
 2026-12-30, seen while checking the Hostile Neighbour start. `GroundTraining.RunDays` looks only at places, the target and civilians, so a base that is short of power or staff trains at full speed. It does draw its 10 kW and count its 20 staff. Known from reading the code, not tried. A fix would change every scenario.
-
-### ArmyTests.TheGlobe_AndTheFlatMap_ShowTheArmies: a click on the flat map picks no army
-
-Seen 2026-12-30, job aim-optics, on the laptop. The clicks down x = 568 do not find the badge of the second army (expected its id, was -1). It is the same with the stock units from before that job, which changes nothing of the map. Not run on the commit before, not looked into.
 
 ### GroundBattle3DTests.SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem fails
 
