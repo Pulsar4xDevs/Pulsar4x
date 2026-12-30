@@ -407,7 +407,7 @@ internal sealed partial class GroundCombatProjector
     static GroundUnitKind KindOf(IReadOnlyCollection<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
+        return most.Supports ? GroundUnitKind.Supply : most.IsAntiAir ? GroundUnitKind.AntiAir : ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundPowerArmour.Is(runner.Data.GroundDesigns[most.Id], runner.Data) ? GroundUnitKind.PowerArmour : GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
@@ -487,6 +487,7 @@ internal sealed partial class GroundCombatProjector
         GroupAction.Rout => "runs",
         GroupAction.FetchSupplies => "falls back to resupply",
         GroupAction.GoToSupplies => "goes to a truck for ammunition",
+        GroupAction.Refill => "goes back to be refilled",
         GroupAction.HoldBack => "holds back behind the line",
         GroupAction.FallBack => "falls back out of the enemy's reach",
         GroupAction.MoveUp => "moves up behind the line",

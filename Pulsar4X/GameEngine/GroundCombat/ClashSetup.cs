@@ -30,6 +30,8 @@ public enum GroupAction
     MoveUp,
     /// <summary>Short of ammunition, on its way to a truck that is not behind it, as artillery in the rear does. It means to return.</summary>
     GoToSupplies,
+    /// <summary>A support vehicle that is running low, on its way to one of the next level up to be refilled. It means to return.</summary>
+    Refill,
 }
 
 /// <summary>The state a group's morale has brought it to.</summary>
@@ -85,6 +87,15 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
 
     /// <summary>For how many days it has been without food, those on carried rations with them (<see cref="GroundRations"/>).</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double HungryDays { get; init; }
+
+    /// <summary>
+    /// The formation of its army that it was raised in, as the number of each from the outermost to its own: "2.1" is the first one in the second. Null for a group that is straight in
+    /// the army, as all are in saves from before this was kept.
+    /// </summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string? Formation { get; init; }
+
+    /// <summary>In a clash, for the support vehicles of a group that fights, the id of that group (<see cref="SupportTrucks"/>). Else null, and always between clashes.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? TrucksOf { get; init; }
 
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)

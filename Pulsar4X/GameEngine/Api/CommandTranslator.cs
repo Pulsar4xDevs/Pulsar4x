@@ -4404,8 +4404,8 @@ namespace Pulsar4X.Engine.Api
                 ArmyRaising.Pay(commanded, cost);
                 muster = cost.MusterTime(raising);
             }
-            var army = reinforced != null ? Reinforcements.Raise(commanded, reinforced, groups, muster)
-                : GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
+            var army = reinforced != null ? Reinforcements.Raise(commanded, reinforced, groups, muster, raise.Formations)
+                : GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster, raise.Formations);
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
