@@ -126,6 +126,7 @@ namespace Pulsar4X.Damage
             var rims = new List<(Vector3, Vector3)>();
             var outside = new List<SolidMeshes.SolidTri>();
             var faces = new List<Face>();
+            var hull = new HullInside(scene.Hull);
             foreach (var module in model.Modules)
             {
                 if (!kinds.TryGetValue(module.SlotId, out var kind) || module.Solids == null)
@@ -134,7 +135,7 @@ namespace Pulsar4X.Damage
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
-                bool Hidden(SolidMeshes.SolidTri t) => Inside(scene.Hull, t.A) && Inside(scene.Hull, t.B) && Inside(scene.Hull, t.C);
+                bool Hidden(SolidMeshes.SolidTri t) => hull.Inside(t.A) && hull.Inside(t.B) && hull.Inside(t.C);
                 if (!coarse)
                 {
                     Faces(module.Solids, module.Category, faces, fine);
@@ -314,7 +315,7 @@ namespace Pulsar4X.Damage
                     tris.Clear();
                     SolidMeshes.Tessellate(solid, 0, tris, rims, segments);
                     // The truss runs into the parts: it is hidden wherever it is inside a part's solid.
-                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid.Solid)).Select(b => b.Solid).ToList();
+                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid.Solid)).Select(b => new Hider(b.Solid)).ToList();
                     var axis = new Vector3((float)solid.Solid.AxisM.X, (float)solid.Solid.AxisM.Y, (float)solid.Solid.AxisM.Z);
                     // A bar is hidden where its middle is, so one lying in a part's skin does not show through it in patches.
                     float reach = spine ? -(float)solid.Solid.WidthM / 2 : 0.01f;
@@ -342,7 +343,7 @@ namespace Pulsar4X.Damage
             {
                 tris.Clear();
                 SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, PartSegments);
-                var others = bodies.Where(b => !ReferenceEquals(b, solid)).ToList();
+                var others = bodies.Where(b => !ReferenceEquals(b, solid)).Select(b => new Hider(b)).ToList();
                 foreach (var t in tris)
                     AddSliced(t, slice, (byte)kind, others, 0.01f, mesh);
             }
@@ -390,7 +391,7 @@ namespace Pulsar4X.Damage
                 {
                     tris.Clear();
                     SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, fine ? SolidMeshes.RingSegments : PartSegments);
-                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid)).Select(b => b.Hides).ToList();
+                    var others = bodies.Where(b => !ReferenceEquals(b.Solid, solid)).Select(b => new Hider(b.Hides)).ToList();
                     foreach (var t in tris)
                         AddSliced(t, slice, (byte)part.Kind, others, 0.01f, mesh);
                 }
@@ -402,10 +403,10 @@ namespace Pulsar4X.Damage
             => (float)Math.Max(0.25, solids.Max(s => Math.Abs(s.CenterM.X) + s.LengthM * Math.Abs(s.AxisM.X) / 2) * 4 / Slices);
 
         /// <summary>The bodies of <paramref name="bodies"/> that reach into the box round <paramref name="faces"/>.</summary>
-        static List<ZoneSolid3D> Near(List<ZoneSolid3D> bodies, List<Face> faces)
+        static List<Hider> Near(List<ZoneSolid3D> bodies, List<Face> faces)
         {
             if (faces.Count == 0)
-                return new List<ZoneSolid3D>();
+                return new List<Hider>();
             Vector3 min = new(float.MaxValue), max = new(float.MinValue);
             foreach (var f in faces)
             {
@@ -417,32 +418,62 @@ namespace Pulsar4X.Damage
                 var c = new Vector3((float)s.CenterM.X, (float)s.CenterM.Y, (float)s.CenterM.Z);
                 float r = (float)(0.5 * Math.Sqrt(s.LengthM * s.LengthM + s.WidthM * s.WidthM + s.HeightM * s.HeightM)) + 0.1f;
                 return c.X + r >= min.X && c.X - r <= max.X && c.Y + r >= min.Y && c.Y - r <= max.Y && c.Z + r >= min.Z && c.Z - r <= max.Z;
-            }).ToList();
+            }).Select(s => new Hider(s)).ToList();
         }
 
-        /// <summary>Whether a point is inside a box or cylinder; not said of the rounded ends of a tank.</summary>
-        static bool Inside(ZoneSolid3D solid, Vector3 p)
+        /// <summary>A box or cylinder that hides what is inside it, its frame worked out once.</summary>
+        sealed class Hider
         {
-            var (axis, across, up) = ZoneSolids.Frame(solid);
-            double dx = p.X - solid.CenterM.X, dy = p.Y - solid.CenterM.Y, dz = p.Z - solid.CenterM.Z;
-            double Along(Vec3d v) => dx * v.X + dy * v.Y + dz * v.Z;
-            double halfW = solid.WidthM / 2, halfH = solid.HeightM / 2, u = Along(across), v = Along(up);
-            if (Math.Abs(Along(axis)) > solid.LengthM / 2 - (solid.Domed ? Math.Min(halfW, halfH) / 2 : 0))
-                return false;
-            if (solid.Section is { Count: >= 3 } section)
+            readonly ZoneSolid3D _solid;
+            readonly Vec3d _axis, _across, _up;
+            readonly double _halfL, _halfW, _halfH, _reach2;
+            readonly Vec2d[]? _section;
+
+            public Hider(ZoneSolid3D solid)
             {
-                // Counter-clockwise: inside is to the left of every side.
-                for (int i = 0; i < section.Count; i++)
+                _solid = solid;
+                (_axis, _across, _up) = ZoneSolids.Frame(solid);
+                _halfW = solid.WidthM / 2;
+                _halfH = solid.HeightM / 2;
+                _halfL = solid.LengthM / 2 - (solid.Domed ? Math.Min(_halfW, _halfH) / 2 : 0);
+                double w = Math.Abs(_halfW), h = Math.Abs(_halfH);
+                if (solid.Section is { Count: >= 3 } section)
                 {
-                    Vec2d a = section[i], b = section[(i + 1) % section.Count];
-                    if ((b.X - a.X) * (v - a.Y) - (b.Y - a.Y) * (u - a.X) < 0)
-                        return false;
+                    _section = section.ToArray();
+                    w = h = 0;
+                    foreach (var s in _section)
+                        (w, h) = (Math.Max(w, Math.Abs(s.X)), Math.Max(h, Math.Abs(s.Y)));
                 }
-                return true;
+                // Nothing inside is further from the centre than this.
+                double reach = Math.Sqrt(_halfL * _halfL + w * w + h * h) * 1.001 + 1e-3;
+                _reach2 = reach * reach;
             }
-            u /= halfW;
-            v /= halfH;
-            return solid.Form == SolidForm.Column && !solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
+
+            /// <summary>Whether a point is inside; not said of the rounded ends of a tank.</summary>
+            public bool Inside(Vector3 p)
+            {
+                var c = _solid.CenterM;
+                double dx = p.X - c.X, dy = p.Y - c.Y, dz = p.Z - c.Z;
+                if (dx * dx + dy * dy + dz * dz > _reach2)
+                    return false;
+                if (Math.Abs(dx * _axis.X + dy * _axis.Y + dz * _axis.Z) > _halfL)
+                    return false;
+                double u = dx * _across.X + dy * _across.Y + dz * _across.Z, v = dx * _up.X + dy * _up.Y + dz * _up.Z;
+                if (_section is { } section)
+                {
+                    // Counter-clockwise: inside is to the left of every side.
+                    for (int i = 0; i < section.Length; i++)
+                    {
+                        Vec2d a = section[i], b = section[(i + 1) % section.Length];
+                        if ((b.X - a.X) * (v - a.Y) - (b.Y - a.Y) * (u - a.X) < 0)
+                            return false;
+                    }
+                    return true;
+                }
+                u /= _halfW;
+                v /= _halfH;
+                return _solid.Form == SolidForm.Column && !_solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
+            }
         }
 
         /// <summary>
@@ -450,8 +481,9 @@ namespace Pulsar4X.Damage
         /// neighbouring faces still share their corners. A piece is left out when the space
         /// <paramref name="reach"/> metres in front of it is wholly inside one of <paramref name="bodies"/>.
         /// </summary>
-        static void AddSliced(SolidMeshes.SolidTri t, float slice, byte part, List<ZoneSolid3D> bodies, float reach, Builder mesh, uint colour = 0)
+        static void AddSliced(SolidMeshes.SolidTri t, float slice, byte part, List<Hider> bodies, float reach, Builder mesh, uint colour = 0)
         {
+            var ahead = reach * t.Normal;
             float min = Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)), max = Math.Max(t.A.X, Math.Max(t.B.X, t.C.X));
             // A corner a hair past a cut does not start another slice.
             float eps = 0.01f * slice;
@@ -460,9 +492,13 @@ namespace Pulsar4X.Damage
             if (first == last || colour != 0 && max - min <= slice)
             {
                 var centre = (t.A + t.B + t.C) / 3;
-                foreach (var s in bodies)
-                    if (Hides(s, t.A, centre) && Hides(s, t.B, centre) && Hides(s, t.C, centre))
-                        return;
+                if (bodies.Count > 0)
+                {
+                    var a = In(t.A, centre, ahead);
+                    foreach (var s in bodies)
+                        if (s.Inside(a) && s.Inside(In(t.B, centre, ahead)) && s.Inside(In(t.C, centre, ahead)))
+                            return;
+                }
                 if (Vector3.Cross(t.B - t.A, t.C - t.A).LengthSquared() > 1e-14f)
                     mesh.Add(t.A, t.B, t.C, t.Normal, part, colour);
                 return;
@@ -472,7 +508,22 @@ namespace Pulsar4X.Damage
             {
                 var piece = i == last ? rest : Side(rest, (i + 1) * slice, -1);
                 var middle = piece.Count == 0 ? Vector3.Zero : piece.Aggregate(Vector3.Add) / piece.Count;
-                bool seen = !bodies.Any(s => piece.All(p => Hides(s, p, middle)));
+                bool seen = true;
+                foreach (var s in bodies)
+                {
+                    bool hidden = true;
+                    foreach (var p in piece)
+                        if (!s.Inside(In(p, middle, ahead)))
+                        {
+                            hidden = false;
+                            break;
+                        }
+                    if (hidden)
+                    {
+                        seen = false;
+                        break;
+                    }
+                }
                 for (int k = 2; seen && k < piece.Count; k++)
                     if (Vector3.Cross(piece[k - 1] - piece[0], piece[k] - piece[0]).LengthSquared() > 1e-14f)
                         mesh.Add(piece[0], piece[k - 1], piece[k], t.Normal, part, colour);
@@ -481,7 +532,7 @@ namespace Pulsar4X.Damage
             }
 
             // Asked a little in from the piece's corners: they may lie right on the body's own skin.
-            bool Hides(ZoneSolid3D s, Vector3 p, Vector3 middle) => Inside(s, p + 0.05f * (middle - p) + reach * t.Normal);
+            static Vector3 In(Vector3 p, Vector3 middle, Vector3 ahead) => p + 0.05f * (middle - p) + ahead;
 
             // The part of a convex polygon aft (-1) or fore (1) of a plane across the ship.
             static List<Vector3> Side(List<Vector3> polygon, float x, int way)
@@ -617,17 +668,77 @@ namespace Pulsar4X.Damage
             }
         }
 
-        /// <summary>Whether a ship-frame point is inside the hull body (a little in from its skin).</summary>
-        static bool Inside(HullBody3D? hull, Vector3 p)
+        /// <summary>
+        /// Whether ship-frame points are inside one hull body (a little in from its skin). A moulded hull's section at each station is
+        /// worked out once, and each corner's answer is kept, as the corners of neighbouring triangles are asked again.
+        /// </summary>
+        sealed class HullInside(HullBody3D? hull)
         {
-            if (hull is not { Stations.Count: >= 2 })
-                return false;
+            readonly Dictionary<Vector3, bool> _known = new();
+            (double Y, double Z)[]?[]? _stations;
+            (double Y, double Z)[]? _ring;
+
+            public bool Inside(Vector3 p)
+            {
+                if (hull is not { Stations.Count: >= 2 })
+                    return false;
+                if (hull.Mould is not { Count: > 0 })
+                    return ShipMapModels.Inside(hull, p);
+                if (!_known.TryGetValue(p, out bool inside))
+                    _known[p] = inside = Moulded(hull, p);
+                return inside;
+            }
+
+            // A moulded hull (lateral moulding): its section at p's X as drawn, as HullSection.Ring makes it.
+            bool Moulded(HullBody3D hull, Vector3 p)
+            {
+                var stations = hull.Stations;
+                double x = p.X;
+                if (x < stations[0].XM || x > stations[^1].XM)
+                    return false;
+                int n = HullSection.Sides(hull, DesignModel3D.Segments);
+                _stations ??= new (double, double)[]?[stations.Count];
+                _ring ??= new (double, double)[n];
+                int a = 0, b = 0;
+                double f = 0;
+                if (x >= stations[^1].XM)
+                    a = b = stations.Count - 1;
+                else if (x > stations[0].XM)
+                {
+                    b = 1;
+                    while (b < stations.Count - 1 && stations[b].XM < x)
+                        b++;
+                    a = b - 1;
+                    f = stations[b].XM > stations[a].XM ? (x - stations[a].XM) / (stations[b].XM - stations[a].XM) : 1;
+                }
+                var ra = Station(hull, a, n);
+                var rb = Station(hull, b, n);
+                for (int k = 0; k < n; k++)
+                {
+                    var (ya, za) = ra[k];
+                    var (yb, zb) = rb[k];
+                    _ring[k] = (ya + (yb - ya) * f, za + (zb - za) * f);
+                }
+                return HullSection.Gauge(_ring, p.Y, p.Z) < 0.97;
+            }
+
+            (double Y, double Z)[] Station(HullBody3D hull, int i, int n)
+            {
+                if (_stations![i] is { } ring)
+                    return ring;
+                ring = new (double, double)[n];
+                for (int k = 0; k < n; k++)
+                    ring[k] = HullSection.Point(hull, i, 2 * Math.PI * k / n);
+                return _stations[i] = ring;
+            }
+        }
+
+        /// <summary>Whether a ship-frame point is inside a hull body with no mould (a little in from its skin).</summary>
+        static bool Inside(HullBody3D hull, Vector3 p)
+        {
             var stations = hull.Stations;
             if (p.X < stations[0].XM || p.X > stations[^1].XM)
                 return false;
-            // A moulded hull (lateral moulding): its section at p's X as drawn.
-            if (hull.Mould is { Count: > 0 })
-                return HullSection.Gauge(HullSection.Ring(hull, p.X), p.Y, p.Z) < 0.97;
             int i = 1;
             while (i < stations.Count - 1 && stations[i].XM < p.X)
                 i++;

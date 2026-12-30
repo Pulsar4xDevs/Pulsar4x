@@ -23,6 +23,19 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far the hull's armour colour leans toward the owner's tint.</summary>
         public const float TintShare = 0.3f;
 
+        // The parts that light themselves.
+        static readonly bool[] Glows = GlowsOf();
+        static bool[] GlowsOf()
+        {
+            var glows = new bool[256];
+            for (int i = 0; i < glows.Length; i++)
+            {
+                byte part = (byte)i;
+                glows[i] = DropPodCapsule.IsGlow(part) || EnginePlume.IsPlume(part) || part == CargoShuttle.Glow;
+            }
+            return glows;
+        }
+
         SDL.Vertex[] _vertices = Array.Empty<SDL.Vertex>();
         int[] _indices = Array.Empty<int>();
         float[] _depth = Array.Empty<float>();
@@ -32,6 +45,14 @@ namespace Pulsar4X.Client.Rendering
         // Where the damage marks are among the triangles: they are nothing but texture, so without one they are left out.
         readonly List<int> _marks = new();
         double _texelPpm;
+
+        // What the last build was made of: a ship that stands still on screen keeps its triangles.
+        readonly record struct BuildKey(Mesh3D Mesh, double Heading, double Ppm, double Cx, double Cy, double Tilt, double Lx, double Ly,
+            (byte, byte, byte) Hull, (byte, byte, byte) Tint, float Alpha, float PlumeGlow, bool DoorsOpen, EnginePlume.Propellant Propellant,
+            Mesh3D? With, ShipSkin? Skin, ShipLivery? Livery, ShipDamage? Damage, double Roll);
+        BuildKey? _built;
+        double _builtPlumeTime;
+        bool _shimmers;
 
         /// <summary>Triangles the last <see cref="Build"/> made: those facing the camera, a skinned one as its pieces, paint and marks.</summary>
         public int TriangleCount => _count;
@@ -59,6 +80,13 @@ namespace Pulsar4X.Client.Rendering
             double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
             ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null, double roll = 0)
         {
+            var key = new BuildKey(mesh, heading, ppm, cx, cy, viewTilt, lx, ly, hull, tint, alpha, plumeGlow, doorsOpen, propellant, with, skin, livery, damage, roll);
+            if (_built == key && (!_shimmers || _builtPlumeTime == plumeTimeSeconds))
+                return;
+            // Only a skinned ship's model, which is never changed once made.
+            _built = skin != null && with == null ? key : null;
+            _builtPlumeTime = plumeTimeSeconds;
+            _shimmers = false;
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
             if (_sx.Length < corners)
@@ -139,7 +167,7 @@ namespace Pulsar4X.Client.Rendering
                 int nk = k < ownTris ? k : k - ownTris;
                 double nx = n[3 * nk], ny = n[3 * nk + 1], nz = n[3 * nk + 2];
                 byte part = PartOf(k);
-                if (Glow(part) is { } glow)
+                if (Glows[part] && Glow(part) is { } glow)
                 {
                     AddWhole(k, part, glow);
                     continue;
@@ -192,8 +220,19 @@ namespace Pulsar4X.Client.Rendering
                         : Plain(r, g, bl, shade, alpha, bareSpec, lit, toEye, ndoth));
                     continue;
                 }
-                foreach (ref readonly var piece in skin.Bare.On(k))
-                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth));
+                var bare = skin.Bare.On(k);
+                SDL.FColor lit0 = default;
+                int tile0 = -1;
+                foreach (ref readonly var piece in bare)
+                {
+                    // The pieces of one triangle in one tile have one colour.
+                    if ((int)piece.Tile != tile0)
+                    {
+                        tile0 = (int)piece.Tile;
+                        lit0 = Textured(r, g, bl, shade, piece.Tile, alpha, bareSpec, lit, toEye, ndoth);
+                    }
+                    AddPiece(piece, lit0);
+                }
                 if (paint != null)
                     foreach (ref readonly var piece in paint.On(k))
                         AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM), piece.Specular, lit, toEye, ndoth));
@@ -219,6 +258,7 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (EnginePlume.IsVacuumBand(part))
                 {
+                    _shimmers = true;
                     var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
                     return new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
                 }
@@ -307,12 +347,15 @@ namespace Pulsar4X.Client.Rendering
                 Put(v, (float)(cx + wx * ppm), (float)(cy - (wy * ct + z * st) * ppm), corner.Uv, colour);
             }
 
-            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour) => _vertices[3 * _count + v] = new SDL.Vertex
+            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour)
             {
-                Position = new SDL.FPoint { X = x, Y = y },
-                Color = colour,
-                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
-            };
+                ref var vertex = ref _vertices[3 * _count + v];
+                vertex.Position.X = x;
+                vertex.Position.Y = y;
+                vertex.Color = colour;
+                vertex.TexCoord.X = uv.X;
+                vertex.TexCoord.Y = uv.Y;
+            }
 
             void Room()
             {
@@ -353,9 +396,13 @@ namespace Pulsar4X.Client.Rendering
                 return;
             var texture = atlas.Texture(renderer, _texelPpm);
             if (texture == IntPtr.Zero)
+            {
                 foreach (int mark in _marks)
                     for (int v = 0; v < 3; v++)
                         _vertices[3 * mark + v].Color.A = 0;
+                if (_marks.Count > 0)
+                    _built = null;
+            }
             SDL.RenderGeometry(renderer, texture, _vertices, _count * 3, _indices, _count * 3);
         }
     }
