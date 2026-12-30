@@ -17,7 +17,7 @@ using static Pulsar4X.Tests.JumpRevealOnTransitTests;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Jon (30 Dec 2026): "On discovering, pop up with an autoname already filled in." Our first ship into a generated
+/// Our first ship into a generated
 /// system queues a naming prompt with the generated name; the answer (a name, or none) takes it off the queue. Names are
 /// per faction; the system's stars, bodies and the jump points leading there follow; pre-made systems and NPCs are
 /// never asked.
@@ -179,12 +179,12 @@ public class SystemNamingTests
         SurveyAndBuild(s);
         JumpThrough(s, s.Ship, s.Gate);
         var far = (StarSystem)s.Ship.Manager!;
-        // The faction snapshot rides each clock advance; here we ask for it as the server would push it.
+        // The faction snapshot, with the naming queue, is sent with the newly revealed system.
         await client.SubmitCommandAsync(new SetEventHaltCommand(s.Faction, "ResearchCompleted", true));
         client.Update();
 
         Assert.That(client.Galaxy.Faction!.SystemsToName.Select(x => x.SystemId), Is.EqualTo(new[] { far.ManagerID }));
-        var offered = SystemNamingUi.Next(client.Galaxy.Faction, client.Galaxy.Comms, new HashSet<string>());
+        var offered = SystemNamingUi.Next(client.Galaxy.Faction, new HashSet<string>());
         Assert.That(offered?.Name, Is.EqualTo(far.NameDB.DefaultName), "prefilled with the generated name");
 
         var result = await client.SubmitCommandAsync(new NameSystemCommand(s.Faction, far.ManagerID, "New Hope"));
@@ -213,8 +213,8 @@ public class SystemNamingTests
         var faction = Waiting("a", "b", "c");
         var answered = new HashSet<string>();
         var order = new List<string>();
-        for (var next = SystemNamingUi.Next(faction, CommsSnapshot.Empty, answered); next != null;
-             next = SystemNamingUi.Next(faction, CommsSnapshot.Empty, answered))
+        for (var next = SystemNamingUi.Next(faction, answered); next != null;
+             next = SystemNamingUi.Next(faction, answered))
         {
             order.Add(next.SystemId);
             answered.Add(next.SystemId);
@@ -223,13 +223,13 @@ public class SystemNamingTests
     }
 
     [Test]
-    public void ThePrompt_WaitsWhileATutorialStepOrLessonRuns()
+    public void ThePrompt_IsOffered_EvenWhileATutorialStepOrLessonRuns()
     {
+        // A tutorial step or a lesson can stay open for a long time; the small, non-modal prompt does not wait for them.
         var faction = Waiting("a");
         var none = new HashSet<string>();
-        Assert.That(SystemNamingUi.Next(faction, CommsSnapshot.Empty with { TutorialStepId = "step-1" }, none), Is.Null);
-        Assert.That(SystemNamingUi.Next(faction, CommsSnapshot.Empty with { LessonId = "lesson" }, none), Is.Null);
-        Assert.That(SystemNamingUi.Next(faction, CommsSnapshot.Empty, none)?.SystemId, Is.EqualTo("a"), "then it is offered");
+        Assert.That(SystemNamingUi.Next(faction, none)?.SystemId, Is.EqualTo("a"));
+        Assert.That(SystemNamingUi.Next(faction, new HashSet<string> { "a" }), Is.Null, "answered, waiting for the server");
     }
 
     [Test]

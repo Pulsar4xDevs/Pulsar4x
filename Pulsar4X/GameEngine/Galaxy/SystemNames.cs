@@ -8,8 +8,7 @@ using Pulsar4X.Thrumbrood;
 namespace Pulsar4X.Galaxy;
 
 /// <summary>
-/// Each faction's own names for star systems (on the system's <see cref="NameDB"/>, by faction id). Jon (30 Dec 2026):
-/// "On discovering, pop up with an autoname already filled in." When a player faction's first ship enters a generated
+/// Each faction's own names for star systems (on the system's <see cref="NameDB"/>, by faction id). When a player faction's first ship enters a generated
 /// system, the system joins <see cref="FactionInfoDB.SystemsToName"/>; the client offers the generated name, and the
 /// answer (a name, or none to keep it) leaves the queue. Pre-made systems (Sol, Alpha Centauri, Canopus) and NPCs are
 /// never asked.

@@ -2,7 +2,7 @@
 
 Status: built 2026-12-31 (backlog item 16), on top of [reveal on transit](../plans/unexplored-star-label.md). Focused tests pass (`SystemNamingTests`), **not played**.
 
-Jon (30 Dec 2026): "On discovering, pop up with an autoname already filled in."
+We want a popup with the generated name already filled in when we discover a system.
 
 ## How it works
 
@@ -21,9 +21,9 @@ Jon (30 Dec 2026): "On discovering, pop up with an autoname already filled in."
 
 ## What the player sees
 
-- After the jump, a small window "New system discovered": "Our ship has entered a star system nobody has charted…", a text box with the generated name already filled in and selected, and **Name it** / **Keep this name**. Enter also names it. Closing it with the cross keeps the name.
+- After the jump, a small window "New system discovered": "Our ship has entered a star system nobody has charted…", a text box with the generated name already filled in and selected, and **Name it** / **Keep original** (which keeps the generated name, whatever was typed). Enter also names it. Closing it with the cross keeps the name.
 - With several new systems waiting, one window at a time, oldest first ("2 more new systems after this one"). Ships that arrive in the same step are taken in entity-id order, so the order is stable.
-- **Tutorial.** The prompt waits while a first-steps tutorial step or a one-off lesson is running (`SystemNamingUi.Next`). The system keeps its generated name meanwhile, and the prompt comes up once the tutorial or lesson is done or skipped.
+- **Tutorial.** The prompt does not wait for the tutorial. It is small and not modal, and a tutorial step or a lesson can stay open for a long time, so it shows even while one is running.
 - **Rename later.** Galaxy Browser (status strip, Galaxy): each known system has a **Rename** button that opens the same box with our current name.
 - No prompt in SM mode.
 
@@ -34,6 +34,9 @@ Jon (30 Dec 2026): "On discovering, pop up with an autoname already filled in."
 - Stars and bodies follow the rename by prefix. If we would rather keep their generated names, we can drop that loop in `SystemNames.Rename`.
 - Older log lines keep the name the system had when they were written.
 - The window is not modal, so the map stays usable while it is up.
+- The window opens in the upper middle, below the status strip.
+- The window draws itself whenever a system waits to be named, whether or not it is marked active, so closing every window does not hide it. It is registered again whenever a game or save is brought on screen.
+- The faction snapshot, which carries the naming queue, is sent together with a newly revealed system, so the prompt shows at once, even while paused.
 
 ## If we want more later
 

@@ -2,7 +2,7 @@
 
 Status: built 2026-12-31 (backlog item 5), focused tests pass, **not played**.
 
-Jon (30 Dec 2026): "Finding a jump shouldn't reveal the other system until the player sends a ship through." This replaces the older display-only plan that used to live here (a label keyed on `IsStub`, which only lasted one step).
+Finding a jump should not reveal the other system until we send a ship through. This replaces the older display-only plan that used to live here (a label keyed on `IsStub`, which only lasted one step).
 
 ## What we built
 

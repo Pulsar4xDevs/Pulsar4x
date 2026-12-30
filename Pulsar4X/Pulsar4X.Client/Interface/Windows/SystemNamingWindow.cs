@@ -9,9 +9,8 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Jon (30 Dec 2026): "On discovering, pop up with an autoname already filled in." When our first ship enters a
-    /// generated system, this offers its generated name to keep or change; one system at a time, oldest first, and not
-    /// while a tutorial step or lesson is running. Closing it keeps the name. The galaxy view opens it to rename a known
+    /// When our first ship enters a generated system, we offer its generated name to keep or change: one system at a
+    /// time, oldest first, and closing it keeps the name. The galaxy view opens it to rename a known
     /// system at any time (<see cref="Rename"/>).
     /// </summary>
     public class SystemNamingWindow : UniquePulsarGuiWindow<SystemNamingWindow>
@@ -47,6 +46,8 @@ namespace Pulsar4X.Client
 
         internal override void Display()
         {
+            // Drawn whenever a system waits to be named or the galaxy view asked for a rename, whether or not it is
+            // "active": nothing opens it, and closing every window must not hide a prompt that is waiting.
             var client = _uiState.GameClient;
             if (client == null || !client.IsConnected || _uiState.SMenabled)
                 return;
@@ -63,7 +64,7 @@ namespace Pulsar4X.Client
 
             bool prompt = _renameId == null;
             var system = prompt
-                ? SystemNamingUi.Next(galaxy.Faction, galaxy.Comms, _answered)
+                ? SystemNamingUi.Next(galaxy.Faction, _answered)
                 : galaxy.KnownSystems.FirstOrDefault(s => s.SystemId == _renameId);
             if (system == null)
             {
@@ -77,8 +78,10 @@ namespace Pulsar4X.Client
                 _focus = true;
             }
 
+            // Upper middle, below the status strip and clear of the middle of the map.
             var work = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(work.WorkPos + work.WorkSize * 0.5f, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
+            float top = work.WorkPos.Y + MathF.Max(StatusStrip.Height + 24f, work.WorkSize.Y * 0.18f);
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + work.WorkSize.X * 0.5f, top), ImGuiCond.Appearing, new Vector2(0.5f, 0f));
             bool open = true;
             string title = (prompt ? "New system discovered" : "Rename system") + "###system-naming";
             using (var w = Window.Scope(title, ref open, _flags))
@@ -107,7 +110,7 @@ namespace Pulsar4X.Client
                     if (Kit.Button((prompt ? "Name it" : "Rename") + "##system-naming-ok", Kit.Tone.Primary) || entered)
                         Answer(system, SystemNamingUi.NameToSend(_typed, system.Name), prompt);
                     ImGui.SameLine();
-                    if (Kit.Button((prompt ? "Keep this name" : "Cancel") + "##system-naming-keep", Kit.Tone.Secondary))
+                    if (Kit.Button((prompt ? "Keep original" : "Cancel") + "##system-naming-keep", Kit.Tone.Secondary))
                         Answer(system, null, prompt);
                 }
             }

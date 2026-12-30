@@ -11,13 +11,13 @@ namespace Pulsar4X.Client
     public static class SystemNamingUi
     {
         /// <summary>
-        /// The system to offer, or null: nothing waiting, or a first-steps tutorial step or a lesson is running (the prompt
-        /// waits for it, and the system keeps its generated name meanwhile). <paramref name="answered"/> are systems the
+        /// The system to offer, or null when nothing is waiting. The prompt is small and not modal, so it does not wait
+        /// for a tutorial step or a lesson, which can stay open for a long time. <paramref name="answered"/> are systems the
         /// player already answered whose answer the server has not yet taken off the queue.
         /// </summary>
-        public static SystemSummary? Next(FactionSnapshot? faction, CommsSnapshot comms, ICollection<string> answered)
+        public static SystemSummary? Next(FactionSnapshot? faction, ICollection<string> answered)
         {
-            if (faction == null || comms.TutorialStepId != null || comms.LessonId != null)
+            if (faction == null)
                 return null;
             return faction.SystemsToName.FirstOrDefault(s => !answered.Contains(s.SystemId));
         }

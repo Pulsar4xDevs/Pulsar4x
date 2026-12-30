@@ -1949,7 +1949,8 @@ namespace Pulsar4X.Engine.Api
             if (!jumpPointDB.IsDiscovered.Contains(faction.Id))
                 return CommandResult.Reject("Jump point has not been discovered by the faction.");
 
-            if (!commanded.HasDataBlob<FleetDB>() && IsEmptyChairShip(commanded))
+            // Any ship jumps on its own action list, captain or not: a fleet jump order on a ship never runs.
+            if (!commanded.HasDataBlob<FleetDB>() && commanded.HasDataBlob<Pulsar4X.Ships.ShipInfoDB>())
                 return PlotShipJump(commanded, jumpPoint, jumpPointDB);
 
             if (RejectGoalWithoutCaptain(commanded) is { } rejected)

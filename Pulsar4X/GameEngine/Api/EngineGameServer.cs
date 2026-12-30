@@ -1071,6 +1071,12 @@ namespace Pulsar4X.Engine.Api
 
                 _sink(new GameEventEnvelope(type, m.SystemId, m.EntityId, m.FactionId, Entity: entity, System: system));
 
+                // A newly known system can also put a naming prompt on the faction snapshot (SystemsToName). That
+                // snapshot otherwise rides the clock, so send it with the reveal: the prompt shows at once, paused or not.
+                if (type == GameEventType.SystemRevealed && system != null
+                    && _server._projector.ProjectFaction(_session.FactionId) is { } revealedFaction)
+                    _sink(new GameEventEnvelope(GameEventType.FactionChanged, Faction: revealedFaction));
+
                 // Entity creation/destruction/rename can reshape the fleet list (membership/names).
                 // Explicit fleet ops push via FleetReorganized; this backstops entity-level changes.
                 if (type is GameEventType.EntityAdded or GameEventType.EntityRemoved or GameEventType.EntityRenamed)

@@ -20,7 +20,7 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Jon (30 Dec 2026): "Finding a jump shouldn't reveal the other system until the player sends a ship through." A grav
+/// Finding a jump point does not reveal the system beyond it until we send a ship through. A grav
 /// survey finds the point and the lazy galaxy may build the far system in the background, but the faction learns that
 /// system (and its name) only when its first ship comes out there.
 /// </summary>
