@@ -24,6 +24,34 @@ namespace Pulsar4X.Client.Rendering
     public sealed record ColonySkin(int[] First, ColonyPiece[] Pieces)
     {
         public ReadOnlySpan<ColonyPiece> On(int triangle) => Pieces.AsSpan(First[triangle], First[triangle + 1] - First[triangle]);
+
+        /// <summary>Each place a corner of the pieces is at, once, and which of them each piece's A, B and C are (three a piece).</summary>
+        internal (Vector3[] Places, int[] Of) Corners { get; } = CornersOf(Pieces);
+
+        static (Vector3[], int[]) CornersOf(ColonyPiece[] pieces)
+        {
+            var index = new Dictionary<(int, int, int), int>();
+            var places = new List<Vector3>();
+            var of = new int[3 * pieces.Length];
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                of[3 * i] = Place(pieces[i].A.At);
+                of[3 * i + 1] = Place(pieces[i].B.At);
+                of[3 * i + 2] = Place(pieces[i].C.At);
+            }
+            return (places.ToArray(), of);
+
+            int Place(Vector3 at)
+            {
+                var key = (BitConverter.SingleToInt32Bits(at.X), BitConverter.SingleToInt32Bits(at.Y), BitConverter.SingleToInt32Bits(at.Z));
+                if (!index.TryGetValue(key, out int p))
+                {
+                    index[key] = p = places.Count;
+                    places.Add(at);
+                }
+                return p;
+            }
+        }
     }
 
     /// <summary>What a solid of the patch is dressed as.</summary>

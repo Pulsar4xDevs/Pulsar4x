@@ -303,14 +303,17 @@ namespace Pulsar4X.Client
                 if (perspective)
                 {
                     var wa = OrbitWorldPoint(origin, 0);
+                    Vector2? knownA = null;
                     while (i < count)
                     {
                         int next = Math.Min(i + stride, count);
                         if (i < _index && next > _index)
                             next = _index;
                         var wb = OrbitWorldPoint(origin, next);
-                        if (camera.TryProjectSegment_m(wa, wb, out var sa, out var sb))
+                        bool shown = camera.TryProjectSegment_m(wa, wb, knownA, out var sa, out var sb, out bool wholeB);
+                        if (shown)
                             PolylineBatch.Add(sa.X, sa.Y, sb.X, sb.Y);
+                        knownA = shown && wholeB ? sb : null;
                         wa = wb;
                         i = next;
                     }
@@ -340,10 +343,12 @@ namespace Pulsar4X.Client
             // Consecutive segments whose alpha rounds to the same byte share one draw call.
             PolylineBatch.Begin(rendererPtr, camera);
             float alpha = _userSettings.MaxAlpha;
-            int currentAlpha = -1;
+            int currentAlpha = -1, setAlpha = -1;
+            var settings = _userSettings;
             int index = _index;
             var tail = _bodyScreen;
             var tailWorld = _bodyAbsolutePos;
+            Vector2? tailKnown = null;
             for (int i = 1; i < _numberOfDrawSegments; i += stride)
             {
                 int steps = Math.Min(stride, _numberOfDrawSegments - i);
@@ -362,15 +367,16 @@ namespace Pulsar4X.Client
                 if (segmentAlpha != currentAlpha)
                 {
                     PolylineBatch.Flush();
-                    SDL.SetRenderDrawColor(rendererPtr, _userSettings.Red, _userSettings.Grn, _userSettings.Blu, segmentAlpha);
                     currentAlpha = segmentAlpha;
                 }
 
                 if (perspective)
                 {
                     var nextWorld = new Vector2(origin.X + _points[index].X, origin.Y + _points[index].Y);
-                    if (camera.TryProjectSegment_m(tailWorld, nextWorld, out var sa, out var sb))
+                    bool shown = camera.TryProjectSegment_m(tailWorld, nextWorld, tailKnown, out var sa, out var sb, out bool wholeB);
+                    if (shown)
                         PolylineBatch.Add(sa.X, sa.Y, sb.X, sb.Y);
+                    tailKnown = shown && wholeB ? sb : null;
                     tailWorld = nextWorld;
                 }
                 else
@@ -379,9 +385,18 @@ namespace Pulsar4X.Client
                     PolylineBatch.Add(tail.X, tail.Y, next.X, next.Y);
                     tail = next;
                 }
+                // The colour only once a segment of it is on screen.
+                if (setAlpha != currentAlpha && !PolylineBatch.Empty)
+                {
+                    SDL.SetRenderDrawColor(rendererPtr, settings.Red, settings.Grn, settings.Blu, segmentAlpha);
+                    setAlpha = currentAlpha;
+                }
                 alpha -= _alphaChangeAmount * steps;
             }
             PolylineBatch.Flush();
+            // The renderer is left with the last segment's colour, as before.
+            if (setAlpha != currentAlpha)
+                SDL.SetRenderDrawColor(rendererPtr, settings.Red, settings.Grn, settings.Blu, (byte)currentAlpha);
         }
 
         Vector2 OrbitScreenPoint(int i)
