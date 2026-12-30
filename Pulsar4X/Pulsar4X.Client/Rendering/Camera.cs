@@ -1278,7 +1278,14 @@ namespace Pulsar4X.Client
         /// clipping cleanly against the near plane when tilted. Returns false when the entire segment is behind the near plane.
         /// </summary>
         public bool TryProjectSegment_m(Orbital.Vector2 aM, Orbital.Vector2 bM, out Orbital.Vector2 screenA, out Orbital.Vector2 screenB)
+            => TryProjectSegment_m(aM, bM, null, out screenA, out screenB, out _);
+
+        /// <summary><see cref="TryProjectSegment_m(Orbital.Vector2, Orbital.Vector2, out Orbital.Vector2, out Orbital.Vector2)"/> for a line of
+        /// segments: <paramref name="knownA"/> is <paramref name="aM"/> on screen when known, and <paramref name="wholeB"/> says whether
+        /// <paramref name="screenB"/> is <paramref name="bM"/> itself, not cut at the near plane.</summary>
+        internal bool TryProjectSegment_m(Orbital.Vector2 aM, Orbital.Vector2 bM, Orbital.Vector2? knownA, out Orbital.Vector2 screenA, out Orbital.Vector2 screenB, out bool wholeB)
         {
+            wholeB = false;
             double t = TiltRad, p = MapPerspectiveBlend;
             if (t == 0 || p == 0)
             {
@@ -1317,8 +1324,9 @@ namespace Pulsar4X.Client
                 double u = dA / (dA - dB);
                 bM = new Orbital.Vector2(aM.X + u * (bM.X - aM.X), aM.Y + u * (bM.Y - aM.Y));
             }
-            screenA = ViewCoordinateV2_m(aM);
+            screenA = knownA is { } known && dA >= 0 ? known : ViewCoordinateV2_m(aM);
             screenB = ViewCoordinateV2_m(bM);
+            wholeB = dB >= 0;
             return true;
         }
 
