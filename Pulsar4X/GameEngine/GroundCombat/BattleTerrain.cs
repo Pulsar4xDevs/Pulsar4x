@@ -122,11 +122,17 @@ public sealed class BattleTerrain
     {
         var open = new bool[Ground.Length];
         for (int cell = 0; cell < open.Length; cell++)
-            open[cell] = WayAt(cell) is GroundWay.Bridge or GroundWay.Ford || rules.GroundSpeed.GetValueOrDefault(Ground[cell], 1) > 0;
+            open[cell] = IsOpen(cell, rules);
         return open;
     }
 
-    public Vec2d NearestOpen(Vec2d p, GroundClashRulesBlueprint rules) => NearestOpen(p, OpenCells(rules));
+    bool IsOpen(int cell, GroundClashRulesBlueprint rules) => WayAt(cell) is GroundWay.Bridge or GroundWay.Ford || rules.GroundSpeed.GetValueOrDefault(Ground[cell], 1) > 0;
+
+    public Vec2d NearestOpen(Vec2d p, GroundClashRulesBlueprint rules)
+    {
+        p = OnMap(p);
+        return IsOpen(CellAt(p), rules) ? p : NearestOpen(p, OpenCells(rules));
+    }
 
     /// <summary>Whether somebody there is on open water, and not in a ford or on a bridge. A vessel is on the water under it.</summary>
     public bool Afloat(Vec2d at, bool vessel = false) => CellAt(at) is var cell && DepthAt(cell) > 0 && (vessel || WayAt(cell) == GroundWay.None);
@@ -159,12 +165,18 @@ public sealed class BattleTerrain
         for (int i = 0; i < joined.Count; i++)
         {
             int cell = joined[i], column = cell % Columns, row = cell / Columns;
-            foreach (var (c, r) in new[] { (column - 1, row), (column + 1, row), (column, row - 1), (column, row + 1) })
+            void Join(int c, int r)
+            {
                 if (c >= 0 && r >= 0 && c < Columns && r < Rows && !seen[r * Columns + c] && open[r * Columns + c])
                 {
                     seen[r * Columns + c] = true;
                     joined.Add(r * Columns + c);
                 }
+            }
+            Join(column - 1, row);
+            Join(column + 1, row);
+            Join(column, row - 1);
+            Join(column, row + 1);
         }
         return joined;
     }
