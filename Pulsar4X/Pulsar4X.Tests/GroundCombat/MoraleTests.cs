@@ -105,7 +105,8 @@ public class MoraleTests
     [Test]
     public void AnArmyWithdraws_WhenItsFightingMoraleIsGone_NotBefore()
     {
-        var field = new ClashTestField();
+        // In steps an army can give up within a beat, and the report has the morale of all only at the end of one.
+        var field = new ClashTestField().InWholeBeats();
         int withdrew = 0;
         for (int seed = 1; seed <= 40; seed++)
         {
@@ -121,6 +122,12 @@ public class MoraleTests
                         armed[x.GroupId] = (x.Morale, x.Mood);
                     // One that has no weapon left goes too, whatever its morale.
                     foreach (var x in beat.OfType<GroupWithdrew>().Where(x => armed.ContainsKey(x.GroupId) && x.Reason != "the army withdraws"))
+                    {
+                        armed[x.GroupId] = (0, GroupMood.Broken);
+                        gone.Add(x.GroupId);
+                    }
+                    // So does one that surrenders, even if it was only shaken when it was cut off.
+                    foreach (var x in beat.OfType<GroupLaidDownArms>().Where(x => armed.ContainsKey(x.GroupId)))
                     {
                         armed[x.GroupId] = (0, GroupMood.Broken);
                         gone.Add(x.GroupId);
