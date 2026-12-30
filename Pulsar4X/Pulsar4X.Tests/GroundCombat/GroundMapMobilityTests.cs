@@ -65,9 +65,12 @@ public class GroundMapMobilityTests
         SurfaceSample Halves(RoutePoint p) => new(0, p.LongitudeDeg < 2 ? SurfaceKind.Lowland : SurfaceKind.Sand, 0, 0, 0);
         double half = EastKm / 2;
         var mixed = March(East, Halves, "tank-squad", "supply-column")!;
-        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / Trucks).Within(1e-9));
-        Assert.That(mixed.Days, Is.EqualTo(half / Trucks + half / (0.45 * Trucks)).Within(1e-9), "on sand the trucks hold the tanks back");
-        Assert.That(mixed.KmAfter(half / Trucks + 0.1), Is.EqualTo(half + 0.045 * Trucks).Within(1e-6));
+        // On lowland the tank is the slower of the two since it has a gunner's sight and a commander's periscope (30 December 2026).
+        double lowland = Math.Min(Trucks, Tanks), sand = Math.Min(0.45 * Trucks, 0.85 * Tanks);
+        Assert.That(mixed.DaysTo(half), Is.EqualTo(half / lowland).Within(1e-9));
+        Assert.That(sand, Is.EqualTo(0.45 * Trucks), "on sand the trucks hold the tanks back");
+        Assert.That(mixed.Days, Is.EqualTo(half / lowland + half / sand).Within(1e-9));
+        Assert.That(mixed.KmAfter(half / lowland + 0.1), Is.EqualTo(half + 0.1 * sand).Within(1e-6));
         Assert.That(March(East, Halves, "tank-squad")!.Days, Is.EqualTo(half / Tanks + half / (0.85 * Tanks)).Within(1e-9));
 
         // Those on foot are slower than the trucks, also in sand.

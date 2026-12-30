@@ -311,7 +311,8 @@ public class SmallArmsTests(string engineId)
         var kit = Make("Anti-materiel rifle", ("Ball", 1));
         var ap = Round(kit, "ap");
         var side = Hits(ap, "troop-carrier", 1, GroundAspect.Side);
-        Assert.That(side.Any, Is.InRange(0.05, 0.35));
+        // On DamageSim3D the people in it fill more of its side since they sit there as whole bodies (3c2c3d10f): 41 %, before that 28 %.
+        Assert.That(side.Any, Is.InRange(0.05, engineId == SimpleDamageEngine.EngineId ? 0.35 : 0.5));
         Assert.That(side.Out, Is.LessThan(0.05), "it wounds, and seldom stops the vehicle");
         Assert.That(Hits(ap, "troop-carrier").Any, Is.LessThan(side.Any / 2), "the front is thicker, and from ahead few come slantwise through the side");
 
