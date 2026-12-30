@@ -95,3 +95,23 @@ A fluid's usable room is what it holds, plus the free room of its own tanks, of 
 When one fluid gives the store's fill, the warning names it in the title and body. It gives what that fluid holds of what it can use, what holds the other tanks, and the store's overall fill. The overall fill is left out when it shows the same percentage. For a fluid other than waste water it suggests more fluid tanks. It suggests setting a tank's Stores to that fluid only when doing so would be accepted and give it more room. Otherwise, when another fluid crowds it out, it suggests reducing that fluid and then setting the freed tank to the short one, and lowering that fluid's Make slider.
 
 A fluid counts as crowding it out when, with that fluid's shared tanks free, the short fluid would be under the early level. The waste water explanation and suggestions, and the administrator's forced review of the waste water Make, now come only when waste water is the short fluid or crowds it out in this sense. Waste water in a tank set to it never triggers them. With no one fluid giving the fill, we keep the old "largest fluid" rule. It is still one message per fill.
+
+## First fluid tanks warning: a one-off lesson (30 Dec 2026)
+
+Jon: "can we do something that's a tutorial if the fluid warning comes up the first time? have it get you to expand that fluid tanks". The first fluid tanks warning of a game also brings one Tutorial briefing from the colony's administrator, "Fluid tanks hold one fluid each": "Each fluid tank holds one fluid at a time, so one fluid can run out of room while the tanks as a whole still have space." It outlines Stock & Logistics, then the colony in the place switcher, then the folded "Fluid tanks (N)" list. Opening the list, or finding it open already, finishes the lesson; there is no step after it. "Skip lesson" ends it.
+
+How it is built:
+
+- `TutorialLessons` (GameEngine/Comms) is a small registry of one-off lessons, apart from the first-steps tutorial and its step index. Each faction keeps `FactionCommsDB.Lessons` (lesson id to state, the colony it is about and its message), saved with the faction. A lesson with an entry is not asked for again, so it is once per game. If we want another event lesson, we add a `TutorialLesson` (text, targets, an "applies" rule) and call `TutorialLessons.Request` where the event happens.
+- `ColonyStorageWarning.Warn` asks for the lesson after it posts a fluid tanks warning. No other store asks for it.
+- While the first-steps tutorial runs, the lesson waits. `TutorialLessons.Check` runs on every clock advance and after every command, so it shows as soon as the first steps are finished or skipped, paused or not. It is shown when the first steps were skipped or never started, too.
+- The client outlines the lesson's targets with the same `TutorialHighlight` path as a first-steps step (`CommsSnapshot.LessonId` and `LessonTargets`; a step's targets come first). The list reports `fluid-tanks:<colony>`, and `TutorialHighlight.Opened` counts an outlined list that is open as clicked. The client then sends `FinishTutorialLessonCommand`.
+- The warning's "Show <colony>" button selects that colony on the map, and the Stock & Logistics button opens on the selected colony, so both lead to the colony the outline names. The list is at the top of the colony's warehouse card. An outlined target cut off by its window is scrolled into view, as for any step.
+
+Defaults we chose:
+
+- The lesson is one Tutorial briefing, not another alert, and is not marked NEEDS YOU. Like other briefings it has no Show button, and no Acknowledge either: doing what it asks, or "Skip lesson", ends it.
+- The "Show Tutorial Briefings" setting does not stop the lesson. Turning that setting off skips the first steps, and the lesson is still shown then.
+- If the warning clears or the colony is lost while the lesson waits (before it was ever shown), another colony with a fluid tanks warning up takes it. With none, it is forgotten, so the next fluid tanks warning brings it. If that happens while the lesson is up, it is put away with no message and does not come back.
+- A save made before the lesson existed, or one whose fluid tanks warning was already up, gets the lesson when it is loaded, if one of our colonies has a fluid tanks warning up and the lesson has no record yet. The check runs when the client first gets the faction's comms, on every clock advance and after every command.
+- If the first steps start while the lesson is up (the lesson was shown before they began), the lesson steps aside: its briefing is put away and it waits. It comes back, with the same briefing, once the first steps are finished or skipped.

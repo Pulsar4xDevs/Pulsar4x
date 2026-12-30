@@ -200,7 +200,8 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
         Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));
-        Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+        Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial && !m.Dismissed).Select(m => m.TutorialStepId),
+            Is.EqualTo(new[] { TutorialLessonIds.FluidTanks }), "the first steps are put away; a fluid tanks lesson that waited for them is shown now");
     }
 
     /// <summary>

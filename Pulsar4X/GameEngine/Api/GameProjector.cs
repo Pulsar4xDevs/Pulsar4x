@@ -4574,6 +4574,7 @@ namespace Pulsar4X.Engine.Api
             }
 
             var step = Pulsar4X.Comms.TutorialDirector.Current(db);
+            var lesson = Pulsar4X.Comms.TutorialLessons.Running(db);
             return new CommsSnapshot(messages, db.TutorialState)
             {
                 TutorialStepId = step?.Id,
@@ -4583,6 +4584,8 @@ namespace Pulsar4X.Engine.Api
                 TutorialStepCount = Pulsar4X.Comms.TutorialDirector.Steps.Count,
                 TutorialOffered = db.TutorialState == TutorialState.NotStarted && early,
                 UnreadCount = unread,
+                LessonId = lesson?.Lesson.Id,
+                LessonTargets = lesson is { } running ? Pulsar4X.Comms.TutorialLessons.TargetsFor(running.Lesson, running.Record) : null,
             };
         }
 

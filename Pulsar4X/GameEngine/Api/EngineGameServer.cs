@@ -298,7 +298,11 @@ namespace Pulsar4X.Engine.Api
                 sub.Send(StancesEnvelope(sub.FactionId));
                 // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
                 if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
+                {
                     Pulsar4X.Comms.TutorialDirector.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                    // A lesson waiting for the first-steps tutorial to end is shown here; one whose reason has gone is put away.
+                    Pulsar4X.Comms.TutorialLessons.Check(factionEntity, _game.TimePulse.GameGlobalDateTime);
+                }
                 sub.Send(CommsEnvelope(sub.FactionId));
                 RefreshColonies(sub);
                 RefreshMovers(sub);
@@ -644,8 +648,11 @@ namespace Pulsar4X.Engine.Api
                 // A captain answers an order at once, paused or not.
                 bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
-                if (answered || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                // A lesson that waited is shown as soon as the first-steps tutorial ends or is skipped, paused or not.
+                bool lessonChanged = Pulsar4X.Comms.TutorialLessons.Check(faction, _game.TimePulse.GameGlobalDateTime);
+                if (answered || lessonChanged || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
                     or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
+                    or FinishTutorialLessonCommand or SkipTutorialLessonCommand
                     || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
                     PushComms(session.FactionId);
 
@@ -889,6 +896,9 @@ namespace Pulsar4X.Engine.Api
                 sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(session.FactionId)));
 
             sink(StancesEnvelope(session.FactionId));
+            // A save whose fluid tanks warning was already up before the lesson existed gets the lesson here, on load.
+            if (_game.Factions.TryGetValue(session.FactionId, out var lessonFaction))
+                Pulsar4X.Comms.TutorialLessons.Check(lessonFaction, _game.TimePulse.GameGlobalDateTime);
             sink(CommsEnvelope(session.FactionId));
 
             // The faction's persisted event log is the starting backlog; live events follow as

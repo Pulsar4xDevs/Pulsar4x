@@ -28,6 +28,7 @@ namespace Pulsar4X.Client
         bool _ownsTargets;
         bool _raise;
         string? _advanceSent;
+        string? _lessonSent;
         readonly HashSet<int> _readSent = new();
 
         private OfficerCommsWindow()
@@ -74,6 +75,7 @@ namespace Pulsar4X.Client
                 _startSent = false;
                 _skipSent = false;
                 _advanceSent = null;
+                _lessonSent = null;
                 _readSent.Clear();
             }
 
@@ -128,10 +130,19 @@ namespace Pulsar4X.Client
                 Submit(new SkipTutorialCommand(_uiState.FactionId));
             }
 
-            if (comms.TutorialStepId != null || _ownsTargets)
+            // A first-steps step's targets, else a one-off lesson's (a lesson waits for the first steps; a step comes first).
+            string? targetsId = comms.TutorialStepId ?? comms.LessonId;
+            if (targetsId != null || _ownsTargets)
             {
-                TutorialHighlight.SetTargets(comms.TutorialStepId, comms.TutorialTargets);
-                _ownsTargets = comms.TutorialStepId != null;
+                TutorialHighlight.SetTargets(targetsId, comms.TutorialStepId != null ? comms.TutorialTargets : comms.LessonTargets);
+                _ownsTargets = targetsId != null;
+            }
+            if (comms.LessonId != _lessonSent)
+                _lessonSent = null;
+            if (comms.TutorialStepId == null && comms.LessonId is { } lessonId && _lessonSent != lessonId && TutorialHighlight.FinalClicked)
+            {
+                _lessonSent = lessonId;
+                Submit(new FinishTutorialLessonCommand(_uiState.FactionId, lessonId));
             }
             // The step moved on: a dev tool may bring this one back, and it must be reported again then.
             if (comms.TutorialStepId != _advanceSent)
@@ -316,6 +327,8 @@ namespace Pulsar4X.Client
         void DisplayVerbs(CommsSnapshot comms, CommsMessageSnapshot message)
         {
             bool currentStep = message.TutorialStepId != null && message.TutorialStepId == comms.TutorialStepId;
+            // A running lesson finishes when the player does what it asks, so it has no Acknowledge; it can be skipped.
+            bool currentLesson = !currentStep && message.TutorialStepId != null && message.TutorialStepId == comms.LessonId;
             bool any = false;
             if (currentStep)
             {
@@ -325,7 +338,7 @@ namespace Pulsar4X.Client
                 Kit.Tip(last ? "End the tutorial." : "Go on to the next step. Doing what the step asks moves on by itself.");
                 any = true;
             }
-            else if (!message.Dismissed)
+            else if (!message.Dismissed && !currentLesson)
             {
                 if (Kit.Button("Acknowledge", Kit.Tone.Primary, Kit.Glyph.Check))
                 {
@@ -342,6 +355,17 @@ namespace Pulsar4X.Client
                 if (Kit.Button($"Show {message.FocusName ?? "it"}", Kit.Tone.Secondary, Kit.Glyph.Search))
                     Focus(focusId, message.FocusSystemId);
                 Kit.Tip("Select it on the map and follow it with the camera.");
+                any = true;
+            }
+            if (currentLesson)
+            {
+                if (Kit.Button("Skip lesson", Kit.Tone.Ghost, Kit.Glyph.Cross))
+                {
+                    _lessonSent = message.TutorialStepId;
+                    Submit(new SkipTutorialLessonCommand(_uiState.FactionId, message.TutorialStepId!));
+                    _selectedId = null;
+                }
+                Kit.Tip("End this lesson. It does not come back.");
                 any = true;
             }
             if (currentStep)
@@ -415,7 +439,8 @@ namespace Pulsar4X.Client
                 bool unread = tutorial ? comms.Messages.Any(t => t.Category == CommsCategory.Tutorial && !t.Read) : !m.Read;
                 bool pending = !m.Dismissed;
                 string speaker = tutorial ? "Tutorial" : m.SpeakerName;
-                string title = tutorial ? TutorialLine(comms) : m.Title;
+                // The newest briefing may be a one-off lesson's, after the first steps: its row reads as that lesson.
+                string title = tutorial && !TutorialLessonIds.IsLesson(m.TutorialStepId) ? TutorialLine(comms) : m.Title;
                 var dl = ImGui.GetWindowDrawList();
                 if (unread)
                     dl.AddCircleFilled(min + new Vector2(10, 16), 3.5f, Kit.U32(Kit.Accent));
@@ -426,7 +451,7 @@ namespace Pulsar4X.Client
                 Kit.TextFit(min + new Vector2(42, 7), speaker, size.X - 60 - dw, unread ? Kit.Text : Kit.Muted, Kit.SmallPx + 1);
                 Kit.TextFit(min + new Vector2(42, 28), title, size.X - 52, unread ? Kit.Text : Kit.Muted, Kit.BodyPx);
                 Kit.EndTile(min, size);
-                Kit.Tip(tutorial ? $"The tutorial: {TutorialLine(comms)}. Every briefing so far is inside."
+                Kit.Tip(tutorial ? $"The tutorial: {title}. Every briefing so far is inside."
                     : $"{m.Title}\n{m.SpeakerName}, {m.SpeakerTitle} · {CategoryLabel(m.Category)}" + (pending ? " · waiting" : ""));
             }
             ImGui.PopStyleVar();

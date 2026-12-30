@@ -368,6 +368,9 @@ namespace Pulsar4X.Colonies
             message.NeedsYou = true;
             state.Level = full ? 2 : 1;
             state.MessageId = message.Id;
+            // The first fluid tanks warning of the game also brings a short lesson on the folded "Fluid tanks" list.
+            if (tanks)
+                TutorialLessons.Request(faction, TutorialLessons.FluidTanks, colony, now);
         }
     }
 

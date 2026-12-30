@@ -31,6 +31,20 @@ public enum TutorialState
 }
 
 /// <summary>
+/// The ids of the one-off tutorial lessons: short lessons that something in play starts (the first fluid tanks warning),
+/// apart from the first-steps tutorial. A lesson's message carries its id as <see cref="CommsMessageSnapshot.TutorialStepId"/>.
+/// </summary>
+public static class TutorialLessonIds
+{
+    public const string Prefix = "lesson:";
+
+    /// <summary>The first fluid tanks storage warning: each tank holds one fluid. Opening the "Fluid tanks" list finishes it.</summary>
+    public const string FluidTanks = Prefix + "fluid-tanks";
+
+    public static bool IsLesson(string? id) => id != null && id.StartsWith(Prefix, StringComparison.Ordinal);
+}
+
+/// <summary>
 /// What finishes a tutorial step besides its Next button. <see cref="TimeAdvanced"/> and the triggers marked so are checked
 /// by the engine; <see cref="ColonyWindowOpened"/>, <see cref="FocusSelected"/> and <see cref="CameraPinned"/> are seen by the
 /// client, which then sends <see cref="AdvanceTutorialCommand"/> for that step. A step whose engine-checked trigger is already
@@ -165,4 +179,13 @@ public sealed record CommsSnapshot(
     public bool TutorialOffered { get; init; }
 
     public int UnreadCount { get; init; }
+
+    /// <summary>
+    /// The running one-off lesson (<see cref="TutorialLessonIds"/>), or null. A lesson waits while the first-steps tutorial
+    /// runs, so the two are not shown at once.
+    /// </summary>
+    public string? LessonId { get; init; }
+
+    /// <summary>The UI the client outlines for the running lesson, as in <see cref="TutorialTargets"/>; reaching its last level finishes it.</summary>
+    public string? LessonTargets { get; init; }
 }

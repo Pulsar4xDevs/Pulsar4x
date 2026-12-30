@@ -154,6 +154,16 @@ public static class TutorialHighlight
     }
 
     /// <summary>
+    /// Call after <see cref="Item(string)"/> for a target that is open now (a folded list shown unfolded). An outlined final
+    /// target that is open counts as clicked: the step wants it open, and it is, whether opened now or before.
+    /// </summary>
+    public static void Opened(string id)
+    {
+        if (On && _lit.Contains(id) && TutorialTargets.IsFinal(_levels, id))
+            FinalClicked = true;
+    }
+
+    /// <summary>
     /// Called as a card (a child that does not scroll) ends: when a target inside it asked to be brought into view, the
     /// window the card sits in scrolls to put it in the middle.
     /// </summary>

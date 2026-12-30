@@ -58,8 +58,12 @@ public static class FluidTankSelectorUi
             }
         }
 
-        if (!ImGui.TreeNodeEx($"Fluid tanks ({store.FluidTanks.Count})###fluid-tanks-{holderId}", ImGuiTreeNodeFlags.None))
+        bool open = ImGui.TreeNodeEx($"Fluid tanks ({store.FluidTanks.Count})###fluid-tanks-{holderId}", ImGuiTreeNodeFlags.None);
+        // The fluid tanks lesson outlines this list; opening it, or finding it open, finishes the lesson.
+        TutorialHighlight.Item("fluid-tanks", holderId);
+        if (!open)
             return;
+        TutorialHighlight.Opened("fluid-tanks:" + holderId);
         ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
         ImGui.TextWrapped("Each tank holds one fluid at a time. Any takes any fluid; a tank set to one fluid only stores that fluid, so other fluids cannot fill it.");
         ImGui.PopStyleColor();
