@@ -335,7 +335,7 @@ For battles [without an objective](ground-combat-battle.md#battle-types) (`Clash
 - **What they know** is only what their side has spotted, and where it last saw somebody until one of them has looked there. A group turns to such a place within `HuntWithinM` (2,000 m), and does not go far ahead of others who go there too. Then the [drill](#contact-drill) goes as for an attack.
 - **`Pursue`**: each group goes straight for the edge that the enemy runs to, at `FlankPace` and without waiting, and at anybody whom its side sees. It halts to fire only within `PinFromM` of one who runs, and soldiers stay in their transports until then.
 
-Measured on 6 x 6 km, 12 rifle sections (120 people) that run, 3 seeds: 6 tank squads fire after 10 to 15 minutes, put 16 to 33 people out, and 8 to 10 sections get away. 24 rifle sections never fire, and all get away in 50 to 65 minutes. 4 carriers with 8 sections put 8 to 16 out.
+Measured on 6 x 6 km, 12 rifle sections (120 people) that run, 3 seeds, before anybody could [surrender](#surrender): 6 tank squads fire after 10 to 15 minutes, put 16 to 33 people out, and 8 to 10 sections get away. 24 rifle sections never fire, and all get away in 50 to 65 minutes. 4 carriers with 8 sections put 8 to 16 out.
 
 ### Faster away from the enemy
 
@@ -677,6 +677,38 @@ group ever retreats towards the enemy's edge, not even one that had marched roun
 An army withdraws when the average morale of the groups that came able to fight is below 30. Those that rout, are broken or have left
 count as 0. This replaces slice 2's fixed limit of half the groups.
 
+## Surrender
+
+A group that is overrun lays down its arms when it has no heart left to fight and cannot get away. Numbers: `Clash.Surrender`. Code: `ClashState.Surrender`. Tests: `BattleTypeTests`. It is looked at when each step is over, for both sides alike.
+
+1. **It is ready to.** It routs or is broken; or it is shaken and has been hungry for `HungryDays` (3); or it is shaken and cut off: the supply road of its army is cut, or an enemy who still fights stands within `CutOffWithinM` (500 m) in the
+   direction of its own edge (45° to each side). A steady group never surrenders, however it stands with it.
+2. **An enemy is upon it**, within `WithinM` (100 m; 0 switches surrender off). The enemy has spotted and sees it, is in better heart, not pinned, can fight, and is at least as fast. One that is pinned or cannot move gets away from nobody. Boats and aircraft take nobody prisoner.
+3. **No help is as near**: no steady group of its own that can fight and is not pinned.
+
+From then on it neither moves nor fires, and nobody fires at it (`GroupLaidDownArms`, `GroupState.Surrendered`; also `Withdrawn`). Those who ride home in a transport surrender with it. Nobody surrenders afloat, or while a transport still brings
+its soldiers in. What becomes of them is decided when the [battle ends](ground-combat-battle.md#prisoners).
+
+**Support vehicles** ([supplies in a clash](#supplies-in-a-clash)) surrender by the same rules, and a group and its support column each on their own (`SupportTrucks.Parted`):
+
+- When both have, or nobody is left of the other, they are one group again after the clash, in the enemy's hands.
+- When only the group has, its column gets away. For the rest of the battle it is a support group of its own, and it goes home with the army if the group stays a prisoner.
+- When only the column has, the group fights on without its own trucks and goes to others for ammunition. If its side loses, the trucks and their crews are gone.
+- Freed when their side wins, they are one group again. If their army had left without them, they join another as they are.
+- A support vehicle with a gun takes nobody prisoner, cuts nobody off and is no help that keeps others from surrendering: the gun is for its own defence.
+- Those who have surrendered neither give nor fetch supplies.
+
+The staged pursuit, `WhoIsOverrunInAPursuit_Surrenders_AndWhoCanGetAwayDoes`: 12 rifle sections, 120 people, run from 6 tank squads. Seeds 1, 2 and 3:
+
+| Those who run | Out of action | Prisoners | Got away |
+|---|---|---|---|
+| Healthy, morale 100 (they rout under the fire first) | 9, 7, 5 | 41, 24, 105 | 70, 89, 10 |
+| Shaken, morale 45 | 1, 4, 2 | 119, 116, 118 | none |
+| Shaken and the road cut, starving, or routing | 1, 2, 0 | 119, 118, 120 | none |
+| Any, from 16 rifle sections on foot | none | none | all |
+
+200 even battles, with surrender switched off and on: 3.54 and 2.92 clashes on average (the median is 3 both times), Red won 47.0 and 49.5 %, 34.3 and 23.6 out of action, and 36.4 prisoners of the 150 people and vehicles of both sides.
+
 ## The same seed gives the same clash
 
 In each [step](#steps-of-a-beat) a group reads what all groups were at the start of it and writes only its own results. The results are then applied together
@@ -776,4 +808,5 @@ numbers in its events would make it shorter, but fuel is worked out from them af
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel goes down between clashes, by the day and by the distance driven, and not during one.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.
+- Nobody surrenders to artillery, aircraft or ships, and nobody offers to: it takes an enemy at close range.
 - The shape of the flank march (how far past the objective, how far apart) is in the code of `ClashState.Plan`, not in the data.

@@ -870,7 +870,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 if (group.Seats > 0 && !player.IsEnemy(_group))
                     Kit.Small($"{player.Passengers(_group)} soldiers ride in it. It had seats for {group.Seats} at the start.");
                 if (frame.Withdrawn)
-                    Kit.Small("It has given up the fight.", Kit.Warning);
+                    Kit.Small(frame.Surrendered ? "It has surrendered." : "It has given up the fight.", Kit.Warning);
                 if (player.IsEnemy(_group))
                     Kit.Small(player.Hidden(_group, player.Beat) ? "Out of sight. This is how it was last seen." : "Your side sees it.");
                 else

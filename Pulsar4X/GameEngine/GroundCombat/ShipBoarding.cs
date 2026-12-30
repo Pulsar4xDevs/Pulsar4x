@@ -395,12 +395,7 @@ public static class ShipBoarding
                 ComeAboard(home, boarders.Where(g => !g.Surrendered), at);
             ComeAboard(ship, garrison, at);
         }
-        if (prisoners > 0)
-        {
-            var held = SalvageFactionDB.Of(game.Factions[captured ? attacker : defender]).Prisoners;
-            int from = captured ? defender : attacker;
-            held[from] = held.GetValueOrDefault(from) + prisoners;
-        }
+        SalvageFactionDB.TakePrisoners(game, captured ? attacker : defender, captured ? defender : attacker, prisoners);
 
         string attackers = FactionName(game, attacker), defenders = FactionName(game, defender);
         Tell(ship, at, (captured ? $"{attackers} has taken {name} from {defenders}." : $"{defenders} has held {name} against {attackers}.")

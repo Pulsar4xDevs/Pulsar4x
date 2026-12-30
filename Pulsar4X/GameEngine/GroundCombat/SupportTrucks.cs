@@ -136,6 +136,26 @@ internal static class SupportTrucks
         };
     }
 
+    /// <summary>Only the fighters or only the support vehicles have surrendered, and the others are still free. They stay two groups then: the ones are in the enemy's hands, the others fight on or go home.</summary>
+    public static bool Parted(GroupState fighters, GroupState trucks)
+        => fighters.Surrendered != trucks.Surrendered && new[] { fighters, trucks }.All(g => g.Members.Any(m => (m.Condition & GroundCondition.Out) == 0));
+
+    /// <summary>The groups of an army whose prisoners are free again, those that were <see cref="Parted"/> being one again where both are there.</summary>
+    public static List<GroupState> Reunited(IEnumerable<GroupState> groups)
+    {
+        var all = groups.ToList();
+        foreach (var trucks in all.Where(g => GroupOf(g) != null).ToList())
+            if (all.FindIndex(g => g.Id == GroupOf(trucks)) is >= 0 and var at)
+            {
+                all[at] = Rejoin(all[at], trucks);
+                all.RemoveAll(g => g.Id == trucks.Id);
+            }
+        return all;
+    }
+
+    /// <summary>In a battle, the id of the group that support vehicles come from, also when they are <see cref="Parted"/> from it. Null for any other group.</summary>
+    static int? GroupOf(GroupState g) => g.TrucksOf ?? (g.Id % 1000 > IdOffset ? g.Id - IdOffset : null);
+
     /// <summary>What reports call a group.</summary>
-    public static string NameOf(GroupState g, string design) => g.TrucksOf is { } group ? $"{design} {group} support column" : $"{design} {g.Id}";
+    public static string NameOf(GroupState g, string design) => GroupOf(g) is { } group ? $"{design} {group} support column" : $"{design} {g.Id}";
 }

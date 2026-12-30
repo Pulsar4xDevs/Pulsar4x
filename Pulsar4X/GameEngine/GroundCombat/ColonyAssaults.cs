@@ -10,6 +10,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Salvage;
 
 namespace Pulsar4X.GroundCombat;
 
@@ -293,7 +294,7 @@ public static class ColonyAssaults
     /// <summary>
     /// It is decided. Everybody goes back to their army; those of the beaten side who gave themselves up stay prisoners. A beaten garrison goes
     /// to the nearest colony of its faction that land leads to, or lays down its arms. The soldiers of the barracks are back in the pool, as many as would be back in an
-    /// army, or prisoners when the colony is lost.
+    /// army, or prisoners when the colony is lost. All prisoners are the victor's (<see cref="SalvageFactionDB.Prisoners"/>).
     /// </summary>
     static void End(Entity colony, InteriorFightDB db, InteriorFight fight, DateTime at)
     {
@@ -310,7 +311,12 @@ public static class ColonyAssaults
 
         ColonyRuins.Leave(colony, db.StructureId, fight.Map, at);
         foreach (var party in db.Parties.Where(p => p.ArmyId == -1))
-            NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), fight.Groups.Where(g => g.State.Id / 1000 == party.Number).SelectMany(g => g.State.Members).Where(m => GroundConditions.IsLost(m.Condition)).Sum(m => m.Count));
+        {
+            var militia = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToList();
+            // Its dead were people of the colony, and so are those whom the attackers lead away.
+            NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), militia.SelectMany(g => g.State.Members).Where(m => GroundConditions.IsLost(m.Condition)).Sum(m => m.Count)
+                + (captured ? Living(militia.Where(g => g.Surrendered).Select(g => g.State)) : 0));
+        }
         foreach (var party in db.Parties.Where(p => p.ArmyId == AssaultParty.Barracks))
         {
             var soldiers = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToList();
@@ -372,11 +378,12 @@ public static class ColonyAssaults
             }
             else if (captured && !Retreats(entity, army, site, at))
             {
-                prisoners += LivingPeople(army.Groups, runner);
+                prisoners += GroundArmyUpkeep.SoldiersIn(army.Groups, runner.Data);
                 entity.Destroy();
             }
         }
 
+        SalvageFactionDB.TakePrisoners(game, db.Factions[1 - beaten], db.Factions[beaten], prisoners);
         string Name(int side) => game.Factions.TryGetValue(db.Factions[side], out var faction) ? faction.Need<NameDB>().DefaultName : "nobody";
         Tell(colony, at, (captured ? $"{Name(0)} has taken {colony.Need<NameDB>().DefaultName} from {Name(1)}." : $"{Name(1)} has held {colony.Need<NameDB>().DefaultName} against {Name(0)}.")
             + $" {Name(0)} lost {Lost(0)} people and {Name(1)} {Lost(1)}" + (prisoners > 0 ? $"; {prisoners} were taken prisoner." : "."), db.Factions[0], db.Factions[1]);

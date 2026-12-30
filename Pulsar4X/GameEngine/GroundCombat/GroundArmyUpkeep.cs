@@ -57,7 +57,7 @@ public static class GroundArmyUpkeep
         {
             var ba = bdb.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle);
             if (ba != null)
-                return ba.Groups;
+                return ba.Groups.Where(g => !g.Surrendered);
         }
         if (army.AssaultId >= 0 && manager.TryGetEntityById(army.AssaultId, out var assaultEnt)
             && assaultEnt.TryGetDataBlob<InteriorFightDB>(out var fight) && fight.Fight != null)

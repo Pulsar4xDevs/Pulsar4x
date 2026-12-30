@@ -6,7 +6,7 @@ using Pulsar4X.Damage.Abstractions;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>A group at one moment of a clash.</summary>
-/// <param name="OnMap">False before it enters, while it rides in a transport, and once it has left or nobody of it is left.</param>
+/// <param name="OnMap">False before it enters, while it rides in a transport, and once it has left or nobody of it is left. One that has surrendered stays where it did.</param>
 /// <param name="Spotted">The enemy knows where it is.</param>
 public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool Spotted)
 {
@@ -113,6 +113,10 @@ public static class ClashPlayback
                     case GroupWithdrew x:
                         Of(x.GroupId).Withdrawn = true;
                         break;
+                    case GroupLaidDownArms x:
+                        (Of(x.GroupId).Withdrawn, Of(x.GroupId).Surrendered) = (true, true);
+                        Seat(x.GroupId, -1);
+                        break;
                     case GroupMounted x:
                         Of(x.GroupId).DugIn = 0;
                         Seat(x.GroupId, x.TransportId);
@@ -154,7 +158,7 @@ public static class ClashPlayback
             for (int i = 0; i < after.Count; i++)
             {
                 var g = after[i];
-                if (!g.OnMap && !before[i].OnMap)
+                if (!g.OnMap && !before[i].OnMap || g.State.Surrendered)
                     these[i] = Api.GroundMotion.None;
                 else if (GoesBack(g))
                     these[i] = g.State.Action == GroupAction.Rout ? Api.GroundMotion.Routing : Api.GroundMotion.Withdrawing;
@@ -167,7 +171,7 @@ public static class ClashPlayback
                     PlaybackGroup? nearest = null;
                     double least = 0;
                     foreach (var e in seen)
-                        if (e.Side != g.Side && (e.State.PositionM - g.State.PositionM).Length is var off && (nearest == null || off < least))
+                        if (e.Side != g.Side && !e.State.Surrendered && (e.State.PositionM - g.State.PositionM).Length is var off && (nearest == null || off < least))
                             (nearest, least) = (e, off);
                     these[i] = nearest != null && GoesBack(nearest) ? Api.GroundMotion.Pursuing : Api.GroundMotion.Advancing;
                 }
@@ -192,7 +196,7 @@ public static class ClashPlayback
         public double FacingDeg, Suppression, Morale, DugIn;
         public GroupAction Action;
         public GroupMood Mood;
-        public bool Withdrawn, OnMap, Spotted;
+        public bool Withdrawn, Surrendered, OnMap, Spotted;
         public int RidesIn;
         public GroupDrill Drill;
         public double? FoundAt;
@@ -202,7 +206,7 @@ public static class ClashPlayback
             _was = g;
             var s = g.State;
             (PositionM, FacingDeg, Suppression, Morale, DugIn, Action, Mood, Withdrawn) = (s.PositionM, s.FacingDeg, s.Suppression, s.Morale, s.DugIn, s.Action, s.Mood, s.Withdrawn);
-            (OnMap, Spotted, RidesIn, Drill, FoundAt) = (g.OnMap, g.Spotted, g.RidesIn, g.Drill, g.FoundAt);
+            (Surrendered, OnMap, Spotted, RidesIn, Drill, FoundAt) = (s.Surrendered, g.OnMap, g.Spotted, g.RidesIn, g.Drill, g.FoundAt);
         }
 
         public void Hit(string design, GroundCondition before, GroundCondition after)
@@ -256,7 +260,7 @@ public static class ClashPlayback
             (_members, _ammo) = (null, null);
             return _was = _was with
             {
-                State = s with { PositionM = PositionM, FacingDeg = FacingDeg, Members = members, Suppression = Suppression, Morale = Morale, DugIn = DugIn, Ammo = ammo, Action = Action, Withdrawn = Withdrawn, Mood = Mood },
+                State = s with { PositionM = PositionM, FacingDeg = FacingDeg, Members = members, Suppression = Suppression, Morale = Morale, DugIn = DugIn, Ammo = ammo, Action = Action, Withdrawn = Withdrawn, Surrendered = Surrendered, Mood = Mood },
                 OnMap = OnMap, Spotted = Spotted, RidesIn = RidesIn, Drill = Drill, FoundAt = FoundAt,
             };
         }

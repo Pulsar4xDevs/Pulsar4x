@@ -904,6 +904,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>How an army looks for an enemy, or chases one.</summary>
         public GroundSearchRulesBlueprint Search { get; set; } = new();
 
+        /// <summary>When a group in the open lays down its arms.</summary>
+        public GroundSurrenderRulesBlueprint Surrender { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
     }
@@ -915,6 +918,20 @@ namespace Pulsar4X.Blueprints
         public double LaneM { get; set; } = 500;
         /// <summary>A sweeping group turns to an enemy that its side sees, or to where it last saw one, when that is no further away than this.</summary>
         public double HuntWithinM { get; set; } = 2000;
+    }
+
+    /// <summary>
+    /// When a group in the open surrenders: its will to fight is gone, or it is shaken and starving or cut off; an enemy with more will to fight is upon it; it cannot get away from him, and no steady
+    /// group of its own side is there to help. Saves and data from before there were any get these numbers.
+    /// </summary>
+    public class GroundSurrenderRulesBlueprint
+    {
+        /// <summary>How near the enemy has to be, and how near help. More than <see cref="GroundClashRulesBlueprint.StandOffM"/>, where attackers stop before one who still fights. 0: nobody surrenders.</summary>
+        public double WithinM { get; set; } = 100;
+        /// <summary>It is starving after so many days without food.</summary>
+        public double HungryDays { get; set; } = 3;
+        /// <summary>It is cut off by an enemy this near who stands towards its way home, also when supplies still come up behind him.</summary>
+        public double CutOffWithinM { get; set; } = 500;
     }
 
     /// <summary>

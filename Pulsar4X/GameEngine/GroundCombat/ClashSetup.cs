@@ -89,12 +89,18 @@ public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double HungryDays { get; init; }
 
     /// <summary>
+    /// It has laid down its arms in a battle in the open, and is <see cref="Withdrawn"/> as well. It stays with its army's groups in the battle, out of the fighting, until that is decided
+    /// (<see cref="GroundBattle.Winner"/>).
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool Surrendered { get; init; }
+
+    /// <summary>
     /// The formation of its army that it was raised in, as the number of each from the outermost to its own: "2.1" is the first one in the second. Null for a group that is straight in
     /// the army, as all are in saves from before this was kept.
     /// </summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string? Formation { get; init; }
 
-    /// <summary>In a clash, for the support vehicles of a group that fights, the id of that group (<see cref="SupportTrucks"/>). Else null, and always between clashes.</summary>
+    /// <summary>In a clash, for the support vehicles of a group that fights, the id of that group (<see cref="SupportTrucks"/>). Else null, and always between clashes, also when only one of the two has <see cref="Surrendered"/> and they stay apart.</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? TrucksOf { get; init; }
 
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
@@ -124,7 +130,11 @@ public enum ClashPlan
 }
 
 /// <summary>Part of a side with its own way home and its own plan: an army that came by its own road.</summary>
-public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds);
+public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds)
+{
+    /// <summary>The enemy has cut the road that its supplies come by.</summary>
+    public bool CutOff { get; init; }
+}
 
 /// <param name="HomeM">Where its withdrawing groups leave the map.</param>
 /// <param name="Groups">All its groups, those that enter later included.</param>

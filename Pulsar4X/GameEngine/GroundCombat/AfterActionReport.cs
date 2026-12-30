@@ -143,7 +143,8 @@ public static class AfterActionReport
 
     /// <summary>The two sides of a battle, over one clash or all that have been fought.</summary>
     /// <param name="armies">The armies' names, by their number in the battle.</param>
-    public static IReadOnlyList<GroundSideReport> OfBattle(IReadOnlyList<ClashReport> clashes, IReadOnlyList<string> sideNames, IReadOnlyDictionary<int, string> armies, ModDataStore data)
+    /// <param name="winner">Of the battle, when it is over. Those of its side who surrendered were freed; until then they count as captured, as the others do.</param>
+    public static IReadOnlyList<GroundSideReport> OfBattle(IReadOnlyList<ClashReport> clashes, IReadOnlyList<string> sideNames, IReadOnlyDictionary<int, string> armies, ModDataStore data, int? winner = null)
     {
         var sides = clashes.SelectMany(c => c.Sides.SelectMany((s, side) => s.Start.Select(g => (g.Id, Side: side))).Concat(c.Air.Select(a => (Id: -a.Id, a.Side)))).Distinct().ToDictionary(g => g.Id, g => g.Side);
         var events = clashes.SelectMany(c => c.Events).ToList();
@@ -166,8 +167,15 @@ public static class AfterActionReport
             var notes = new List<string>();
             if (takers.Contains(id))
                 notes.Add("took the objective");
+            bool caught = last.Surrendered && winner != side;
             if (left == 0)
                 notes.Add("wiped out");
+            else if (last.Surrendered)
+            {
+                // Of a vehicle the strength does not say how many people are in it.
+                int people = GroundArmyUpkeep.SoldiersIn(new[] { last }, data);
+                notes.Add((caught ? "surrendered" : "surrendered, then freed") + (people == left ? "" : $" ({people} people)"));
+            }
             else if (last.Mood == GroupMood.Broken)
                 notes.Add("broke");
             else if (last.Withdrawn)
@@ -201,7 +209,7 @@ public static class AfterActionReport
                 notes.Add("fired nothing");
             return Row(id, SupportTrucks.NameOf(first, DesignName(first.GroupDesignId, data)), armies.GetValueOrDefault(id / 1000, ""), tallies[id], notes, data) with
             {
-                Started = started, Left = left, Out = fell, CarriedOff = started - left - fell, Hurt = Hurt(last), Seen = told[id].Any(e => e is GroupSpotted { Seen: true }),
+                Started = started, Left = caught ? 0 : left, Out = fell, CarriedOff = started - left - fell, Captured = caught ? left : 0, Hurt = Hurt(last), Seen = told[id].Any(e => e is GroupSpotted { Seen: true }),
             };
         }
         // Those that could have come and did not are left out.

@@ -180,7 +180,7 @@ public class SupplyTests
     static GroupState With(GroupState g, string what, int kg) => g with { Ammo = g.Ammo.ToDictionary(a => a.Key, a => a.Key == what ? kg : a.Value) };
 
     /// <summary>A new design of a truck with some parts, and a group of one of it.</summary>
-    static void AddTruck(ClashTestField field, string id, double plateMm, params string[] load)
+    internal static void AddTruck(ClashTestField field, string id, double plateMm, params string[] load)
     {
         field.Data.GroundDesigns[id] = new GroundDesignBlueprint
         {

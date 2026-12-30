@@ -152,6 +152,11 @@ public class BattleTests
             foreach (var morning in battle.Armies.SelectMany(a => a.Groups))
             {
                 var before = evening[morning.Id];
+                if (before.Surrendered)
+                {
+                    Assert.That(morning, Is.EqualTo(before), "those in the enemy's hands stay as they are");
+                    continue;
+                }
                 Assert.That(morning.Suppression, Is.EqualTo(before.Suppression * rules.SuppressionKept));
                 Assert.That(morning.Morale, Is.InRange(before.Morale, before.Morale + rules.MoralePerNight));
                 Assert.That(morning.CountWithAny(GroundCondition.Out), Is.GreaterThanOrEqualTo(before.CountWithAny(GroundCondition.Out)), "nobody rises from the dead");

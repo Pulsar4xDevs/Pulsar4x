@@ -44,7 +44,7 @@ public class PlaybackTests
                 EndsAsItDid(GroundBattleJson.Copy(report), field);
                 seen.UnionWith(report.Events.Select(e => e.GetType()));
             }
-        Assert.That(seen, Is.SupersetOf(new[] { typeof(GroupMoved), typeof(GroupFired), typeof(MemberHit), typeof(GroupPressed), typeof(GroupResupplied), typeof(GroupWithdrew), typeof(GroupLeft) }));
+        Assert.That(seen, Is.SupersetOf(new[] { typeof(GroupMoved), typeof(GroupFired), typeof(MemberHit), typeof(GroupPressed), typeof(GroupResupplied), typeof(GroupWithdrew), typeof(GroupLeft), typeof(GroupLaidDownArms) }));
     }
 
     [Test]

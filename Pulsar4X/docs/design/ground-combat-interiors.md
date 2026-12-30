@@ -122,9 +122,10 @@ A hostile army there is fought [outside](ground-combat-battle.md) first. The num
 - **An army that stands idle** before a colony that it could assault goes in after a load (`GroundArmies.AfterLoad`), or on a new order to march there.
 - **The clock.** `ColonyAssaultProcessor` fights two beats at the end of each minute of the game, on booked interrupts. An army in an assault neither
   marches nor joins a battle, and a new posture counts when it is over.
-- **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those who surrendered stay prisoners. The attackers
+- **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those of the beaten side who surrendered stay prisoners: the victor's faction has them in
+  `SalvageFactionDB.Prisoners`, whichever side won. Militia who are led away leave the colony's population; those who hold it stay in it. The attackers
   then defend what they took, or, beaten, stay outside for a day; another try needs a new order. A garrison that lost goes to the nearest colony its
-  faction has that land leads to, or lays down its arms. One that still mustered goes on with that when the base has held; when it has not it is ready at once, and leaves like the others.
+  faction has that land leads to, or lays down its arms, the crews of its vehicles too. One that still mustered goes on with that when the base has held; when it has not it is ready at once, and leaves like the others.
 
 ### Capture
 
