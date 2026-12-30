@@ -56,10 +56,14 @@ namespace Pulsar4X.Colonies
     /// Each is posted once, as an Alert from that administrator marked <see cref="CommsMessage.NeedsYou"/>, until the store
     /// falls below <see cref="RearmFill"/>; then the warning is acknowledged and may be given again.
     /// A fluid store counts as full for a fluid once the tanks it may use are full (tanks set to other fluids do not count).
-    /// When waste water is the largest fluid or as full as the store, the warning says where it comes from, that what does not
-    /// fit is let go without harm, that treatment plants turn it back into water and that it can crowd out other fluids. If the
-    /// warehouse administrator sets the waste water rule it reviews the rules at once (<see cref="WarehouseAdmin.WasteFillShare"/>)
-    /// and says what Make it set; otherwise it suggests lowering the Make slider and letting the administrator set the rule.
+    /// The warning then names that fluid, what it holds of what it can use, what holds the tanks it cannot use
+    /// (<see cref="FluidTanks.OthersText"/>) and how full the store is overall, and suggests more tanks, a tank set to it, or a
+    /// lower Make for a fluid crowding it out: one whose shared tanks, were they free, would put it under <see cref="EarlyFill"/>.
+    /// When waste water is the fluid short of room or crowds it out (or, with no one fluid giving the fill, is the largest), the
+    /// warning says where waste water comes from, that what does not fit is let go without harm, that treatment plants turn it
+    /// back into water and that it can crowd out other fluids. If the warehouse administrator sets the waste water rule it
+    /// reviews the rules at once (<see cref="WarehouseAdmin.WasteFillShare"/>) and says what Make it set; otherwise it suggests
+    /// lowering the Make slider and letting the administrator set the rule. Waste water in a tank set to it does neither.
     /// </summary>
     public static class ColonyStorageWarning
     {
@@ -175,24 +179,80 @@ namespace Pulsar4X.Colonies
             string held = goods.Count == 0 ? ""
                 : " Most of it is " + string.Join(" and ", goods.Select(g => $"{g.Name} ({g.volume:N0} m³, {g.volume / store.MaxVolume * 100:0}% of the store)")) + ".";
             string when = full ? ""
-                : daysToFull is { } d ? $" At the rate of the last day it will be full in about {Math.Max(1, Math.Round(d)):N0} days."
+                : daysToFull is { } d ? $" At the rate of the last day it will be full in about {Math.Max(1, Math.Round(d)):N0} day{(Math.Max(1, Math.Round(d)) == 1 ? "" : "s")}."
                 : "";
 
-            string title = full ? $"Storage full on {colonyName}: {storeName}" : $"Storage nearly full on {colonyName}: {storeName}";
-            string body = full
+            string title = full ? $"Storage full on {colonyName}: {storeName}" : $"Storage nearly full on {colonyName}: {storeName}";            string body = full
                 ? $"{storeName} storage on {colonyName} is {fill * 100:0}% full: no more of it can be stored here.{held}"
                 : $"{storeName} storage on {colonyName} is {fill * 100:0}% full and filling.{held}{when}";
             string hint = "Ship some of it out, sell it, use it up, or build more storage.";
 
-            // Waste water, when it is the largest fluid or as full as the store: where it comes from, what becomes of it, and
-            // what to do about it.
-            var waste = FluidTanks.IsTankStore(typeId) ? store.Cargoables.Values.FirstOrDefault(g => g.UniqueID == WaterSector.WasteWaterId) : null;
+            // Fluid tanks: the store is as full as its fullest fluid. Name that fluid, what it holds and can hold, and what holds
+            // the tanks it cannot use.
+            bool tanks = FluidTanks.IsTankStore(typeId);
+            ICargoable? shortGood = null;
+            double shortHeld = 0, shortRoom = 0, shortFill = 0;
+            if (tanks)
+            {
+                foreach (var (id, units) in store.CurrentStoreInUnits.OrderBy(kv => kv.Key))
+                {
+                    if (units <= 0 || !store.Cargoables.TryGetValue(id, out var good))
+                        continue;
+                    double m3 = units * good.VolumePerUnit;
+                    double room = FluidTanks.Room(store, good);
+                    if (m3 + room > 0 && m3 / (m3 + room) > shortFill + 1e-9)
+                        (shortGood, shortHeld, shortRoom, shortFill) = (good, m3, room, m3 / (m3 + room));
+                }
+                if (shortFill < fill - 1e-9)
+                    shortGood = null;
+            }
+            var allocation = tanks ? FluidTanks.Allocate(store) : null;
+            // The other fluids in Any tanks, largest room first. One crowds the short fluid out when, with its tanks free, the
+            // short fluid would be under the early warning.
+            var crowders = new List<ICargoable>();
+            if (shortGood != null && allocation != null)
+                foreach (var group in allocation.Tanks.Where(t => t.Good != null && t.Good != shortGood && t.Slot.ReservedGoodId == null)
+                             .GroupBy(t => t.Good!).OrderByDescending(g => g.Sum(t => t.Slot.Volume)).ThenBy(g => g.Key.Name, StringComparer.Ordinal))
+                    if (shortHeld / (shortHeld + shortRoom + group.Sum(t => t.Slot.Volume)) < EarlyFill)
+                        crowders.Add(group.Key);
+            ICargoable? taker = crowders.FirstOrDefault();
+            if (shortGood != null && allocation != null)
+            {
+                double overall = Math.Clamp(1 - store.FreeVolume / store.MaxVolume, 0, 1);
+                string others = FluidTanks.OthersText(allocation, shortGood,
+                    id => info.Data.CargoGoods.GetAny(id)?.Name ?? id);
+                title = full ? $"Storage full on {colonyName}: {shortGood.Name} in the {storeName}" : $"Storage nearly full on {colonyName}: {shortGood.Name} in the {storeName}";
+                body = $"{shortGood.Name} has used {shortHeld:N0} of the {shortHeld + shortRoom:N0} m³ it can use in the {storeName} on {colonyName} ({fill * 100:0}% full)"
+                    + (full ? $": no more {shortGood.Name} can be stored here." : " and it is filling.")
+                    + (others.Length > 0 ? " " + others : "")
+                    + $" Overall the {storeName} are {overall * 100:0}% full"
+                    + (overall < fill - 0.005 ? $"; the rest is room {shortGood.Name} cannot use." : ".")
+                    + when;
+                if (shortGood.UniqueID != WaterSector.WasteWaterId)
+                {
+                    body += $" To give {shortGood.Name} more room: build more fluid tanks (each holds one fluid, so smaller tanks waste less room), "
+                        + $"set a tank's Stores to {shortGood.Name} under \"Fluid tanks\" so no other fluid takes it"
+                        + (taker != null ? $", or lower the {taker.Name} Make slider in Stock & Logistics so it needs fewer tanks." : ".");
+                    hint = taker != null
+                        ? $"Build more fluid tanks, set a tank to {shortGood.Name} under \"Fluid tanks\", or lower the {taker.Name} Make slider."
+                        : $"Build more fluid tanks, set a tank to {shortGood.Name} under \"Fluid tanks\", or ship some {shortGood.Name} out, sell it or use it up.";
+                }
+            }
+
+            // Waste water, when it is the fluid short of room, or holds shared tanks without which the short fluid would not be
+            // nearly full (or, when no one fluid gives the fill, it is the largest): where it comes from, what becomes of it, and
+            // what to do about it. Waste water in a tank set to it crowds out nothing.
+            var waste = tanks ? store.Cargoables.Values.FirstOrDefault(g => g.UniqueID == WaterSector.WasteWaterId) : null;
             if (waste != null && store.CurrentStoreInUnits.TryGetValue(waste.ID, out long wasteUnits) && wasteUnits > 0)
             {
-                double wasteM3 = wasteUnits * waste.VolumePerUnit;
-                double wasteFill = wasteM3 / (wasteM3 + FluidTanks.Room(store, waste));
-                bool largest = goods.Count > 0 && goods[0].Name == waste.Name;
-                if (largest || wasteFill >= fill - 1e-9)
+                bool explains;
+                if (shortGood == null)
+                    explains = goods.Count > 0 && goods[0].Name == waste.Name;
+                else if (shortGood == waste)
+                    explains = true;
+                else
+                    explains = crowders.Contains(waste);
+                if (explains)
                 {
                     double perDay = WaterSector.PeopleWastePerDay(colony) + ColonyNeeds.FarmPoints(colony) * WaterSector.FarmWasteShare;
                     double treats = WaterSector.Capacity(colony, WaterPlantKind.Treatment);

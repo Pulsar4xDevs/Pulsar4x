@@ -294,7 +294,98 @@ public class ColonyStorageWarningTests
         ColonyStorageWarning.RunDay(_colony, _day);
         var warning = Warnings().Single();
         Assert.That(warning.Body, Does.Not.Contain("used water"));
-        Assert.That(warning.ActionHint, Is.EqualTo("Ship some of it out, sell it, use it up, or build more storage."));
+        Assert.That(warning.Body, Does.StartWith("Oxygen has used 900 of the 900 m³"));
+        // 10 m³ of waste water in the 100 m³ tank: with that tank free oxygen would still be 90 % full, so it is not blamed.
+        Assert.That(warning.ActionHint, Is.EqualTo("Build more fluid tanks, set a tank to Oxygen under \"Fluid tanks\", or ship some Oxygen out, sell it or use it up."));
+    }
+
+    /// <summary>
+    /// Red Coast Base (hostileNehbor-20261230.sav, 27 Apr 2050): three 100 m³ Any tanks, a 2,400 m³ tank set to Waste Water
+    /// and a 5,000 m³ Any tank. Sets that layout with this much water and runs the day's check.
+    /// </summary>
+    void RedCoastDay(double water_m3)
+    {
+        var info = _player.Blob<FactionInfoDB>();
+        var cargo = _colony.Blob<CargoStorageDB>();
+        cargo.TypeStores[FluidTanks.StoreTypeId] = new TypeStore(7700)
+        {
+            Tanks = new List<FluidTankSlot>
+            {
+                new() { InstanceId = 1, Volume = 100 },
+                new() { InstanceId = 2, Volume = 100 },
+                new() { InstanceId = 3, Volume = 100 },
+                new() { InstanceId = 4, Volume = 2400, ReservedGoodId = FluidTanks.WasteWaterId },
+                new() { InstanceId = 5, Volume = 5000 },
+            },
+        };
+        Assert.That(cargo.AddRemoveCargoByVolume(_wasteWater, 1110.9), Is.EqualTo(1110.9).Within(0.01));
+        Assert.That(cargo.AddRemoveCargoByVolume(info.Data.CargoGoods.GetAny(AirSeparation.OxygenId)!, 312.5), Is.EqualTo(312.5).Within(0.01));
+        Assert.That(cargo.AddRemoveCargoByVolume(info.Data.CargoGoods.GetAny("water")!, water_m3), Is.EqualTo(water_m3).Within(0.01));
+        ColonyStorageWarning.RunDay(_colony, _day);
+        _day = _day.AddDays(1);
+    }
+
+    [Test]
+    public void RedCoastBase_TheWarningNamesWater_AndWhatTakesTheOtherTanks_NotWasteWater()
+    {
+        RedCoastDay(250);
+        RedCoastDay(258.3);
+        Assert.That(ColonyStorageWarning.Fill(FluidTanks.StoreTypeId, _colony.Blob<CargoStorageDB>().TypeStores[FluidTanks.StoreTypeId]),
+            Is.EqualTo(258.3 / 300).Within(1e-3));
+
+        var warning = Warnings().Single();
+        Assert.That(warning.Title, Does.Contain("Water in the Fluid Tanks").And.Contain("nearly full"), "the short fluid is in the title");
+        Assert.That(warning.Body, Does.StartWith("Water has used 258 of the 300 m³ it can use"), "what water holds and the room it has");
+        Assert.That(warning.Body, Does.Contain("86%"));
+        Assert.That(warning.Body, Does.Contain("Oxygen (312 m³) is taking the 5,000 m³ tank."), "what holds the big tank");
+        Assert.That(warning.Body, Does.Contain("The 2,400 m³ tank is set to Waste Water."));
+        Assert.That(warning.Body, Does.Contain("Overall the Fluid Tanks are 22% full"), "the warehouse's figure");
+        Assert.That(warning.Body, Does.Contain("lower the Oxygen Make slider"));
+        Assert.That(warning.Body, Does.Not.Contain("used water of the people").And.Not.Contain("crowd them out"),
+            "waste water in its own tank is not the cause");
+        Assert.That(warning.ActionHint, Does.Contain("Build more fluid tanks").And.Contain("Water").And.Contain("Oxygen Make slider")
+            .And.Not.Contain("Waste Water"));
+
+        RedCoastDay(260);
+        RedCoastDay(262);
+        Assert.That(Warnings(), Has.Count.EqualTo(1), "once per fill");
+    }
+
+    [Test]
+    public void RedCoastBase_WithTheAdministratorInCharge_TheWasteWaterMakeIsNotForcedDown()
+    {
+        Assert.That(StockRules.SetAdminManagesWarehouse(_colony, true), Is.Null);
+        RedCoastDay(250);
+        long? before = StockRules.Get(_colony, FluidTanks.WasteWaterId)?.Min;
+        RedCoastDay(258.3);
+        var warning = Warnings().Single();
+        Assert.That(warning.Body, Does.Not.Contain("I set the waste water rule"));
+        Assert.That(warning.ActionHint, Does.Not.StartWith("Nothing to do for the waste water"));
+        Assert.That(StockRules.Get(_colony, FluidTanks.WasteWaterId)?.Min, Is.EqualTo(before));
+    }
+
+    [Test]
+    public void WasteWaterInASharedTank_CrowdingOutWater_GetsTheWasteWaterExplanation()
+    {
+        var info = _player.Blob<FactionInfoDB>();
+        var water = info.Data.CargoGoods.GetAny("water")!;
+        var cargo = _colony.Blob<CargoStorageDB>();
+        foreach (var water_m3 in new[] { 80.0, 90.0 })
+        {
+            cargo.TypeStores[FluidTanks.StoreTypeId] = new TypeStore(1100)
+            {
+                Tanks = new List<FluidTankSlot> { new() { InstanceId = 1, Volume = 100 }, new() { InstanceId = 2, Volume = 1000 } },
+            };
+            Assert.That(cargo.AddRemoveCargoByVolume(_wasteWater, 800), Is.EqualTo(800).Within(0.01));
+            Assert.That(cargo.AddRemoveCargoByVolume(water, water_m3), Is.EqualTo(water_m3).Within(0.01));
+            ColonyStorageWarning.RunDay(_colony, _day);
+            _day = _day.AddDays(1);
+        }
+        var warning = Warnings().Single();
+        Assert.That(warning.Body, Does.StartWith("Water has used 90 of the 100 m³ it can use"));
+        Assert.That(warning.Body, Does.Contain("Waste Water (800 m³) is taking the 1,000 m³ tank."));
+        AssertExplainsWasteWater(warning);
+        Assert.That(warning.ActionHint, Is.EqualTo("Lower the Waste Water Make slider, or turn on \"The administrator sets the rules\"."));
     }
 
     [Test]
