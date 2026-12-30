@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client;
@@ -110,8 +111,7 @@ internal sealed class GroundScene3D : GroundPainter3D
         Place(t, (float)(seconds % 1000));
         Field(yourSide);
         Scorches(shotsAt);
-        foreach (var group in _placed.Values)
-            Group(group, yourSide, group.Shown.Index == picked);
+        AllGroups(yourSide, picked);
         Wrecks(t, (float)(seconds % 1000));
         Clouds(smoke, (float)(seconds % 1000));
         Crashes(t, (float)(seconds % 1000));
@@ -260,6 +260,40 @@ internal sealed class GroundScene3D : GroundPainter3D
             }
             _placed[g.Index] = new Placed(g, foot, foot + new Vector3(0, 0, (model.HeightM + 1.2f) * size), radius + (soldiers ? 1.6f : 4.5f) * _size) { Figures = placed };
         }
+    }
+
+    /// <summary>Copies of this scene that collect the faces of some groups each on other cores.</summary>
+    readonly List<GroundScene3D> _helpers = new();
+    readonly List<Placed> _inOrder = new();
+
+    /// <summary>All groups, in their order. Their faces are worked out side by side.</summary>
+    void AllGroups(int? yourSide, int picked)
+    {
+        _inOrder.Clear();
+        _inOrder.AddRange(_placed.Values);
+        int parts = Math.Min(Environment.ProcessorCount, _inOrder.Count / 8);
+        if (parts < 2)
+        {
+            foreach (var group in _inOrder)
+                Group(group, yourSide, group.Shown.Index == picked);
+            return;
+        }
+        while (_helpers.Count < parts)
+        {
+            var helper = (GroundScene3D)MemberwiseClone();
+            helper._raster = new GroundRaster3D();
+            _helpers.Add(helper);
+        }
+        Parallel.For(0, parts, part =>
+        {
+            var helper = _helpers[part];
+            helper._size = _size;
+            helper._raster.Beside(_raster);
+            for (int i = part * _inOrder.Count / parts; i < (part + 1) * _inOrder.Count / parts; i++)
+                helper.Group(_inOrder[i], yourSide, _inOrder[i].Shown.Index == picked);
+        });
+        for (int part = 0; part < parts; part++)
+            _raster.Take(_helpers[part]._raster);
     }
 
     void Group(Placed group, int? yourSide, bool picked)

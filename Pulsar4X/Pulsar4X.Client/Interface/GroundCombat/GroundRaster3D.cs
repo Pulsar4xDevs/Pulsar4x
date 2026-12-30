@@ -218,6 +218,30 @@ internal sealed unsafe class GroundRaster3D
 
     int BandCount => (_height + BandRows - 1) / BandRows;
 
+    /// <summary>Begins to collect solid and flat faces for the picture of <paramref name="of"/> on another thread, for <see cref="Take"/>.</summary>
+    public void Beside(GroundRaster3D of)
+    {
+        (_camera, _width, _height, _times) = (of._camera, of._width, of._height, of._times);
+        _faces.Count = _flats.Count = _markCount = 0;
+    }
+
+    /// <summary>The faces that <paramref name="other"/> has collected, after those here.</summary>
+    public void Take(GroundRaster3D other)
+    {
+        static void Append(FaceList to, FaceList from)
+        {
+            if (to.Count + from.Count > to.Faces.Length)
+                Array.Resize(ref to.Faces, Math.Max(2 * to.Faces.Length, to.Count + from.Count));
+            Array.Copy(from.Faces, 0, to.Faces, to.Count, from.Count);
+            to.Count += from.Count;
+        }
+        Append(_faces, other._faces);
+        if (_flats.Count + other._flats.Count > _flatColours.Length)
+            Array.Resize(ref _flatColours, Math.Max(2 * _flatColours.Length, _flats.Count + other._flats.Count));
+        Array.Copy(other._flatColours, 0, _flatColours, _flats.Count, other._flats.Count);
+        Append(_flats, other._flats);
+    }
+
     /// <summary>Lists for more faces that stand there for good, after those there are.</summary>
     int NewStills(int lists)
     {

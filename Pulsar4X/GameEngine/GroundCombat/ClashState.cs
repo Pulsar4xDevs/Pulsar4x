@@ -255,6 +255,8 @@ internal sealed partial class ClashState
     /// <summary>By speed band, the most <see cref="Aim.Slowing"/> in it: endless for the last, whose share is 0.</summary>
     readonly double[] _bandSlowing;
     readonly double _beatS;
+    GroundPaths.Search? _search;
+    readonly Dictionary<ClashRunner.Piece, double[]> _levelShares = new();
     readonly double _cosDugIn, _cosFire;
     bool _coarse;
     int _beat;
@@ -2147,8 +2149,25 @@ internal sealed partial class ClashState
         {
             g.Around.Clear();
             g.AroundTo = goal;
-            double Slow(int cell) => 1 / Math.Max(0.05, g.Kinds.Min(k => GroundGoing.ShareAt(k.Piece, _terrain, cell, 0, _rules)));
-            foreach (var point in GroundPaths.Around(_terrain, g.At, goal, g.Open, Slow))
+            var kinds = g.Kinds;
+            var shares = new double[kinds.Count][];
+            for (int k = 0; k < shares.Length; k++)
+                if (!_levelShares.TryGetValue(kinds[k].Piece, out shares[k]!))
+                    _levelShares[kinds[k].Piece] = shares[k] = new double[_terrain.Ground.Length];
+            double Slow(int cell)
+            {
+                double least = double.PositiveInfinity;
+                for (int k = 0; k < shares.Length; k++)
+                {
+                    // The ground stays as it is through a clash.
+                    double share = shares[k][cell];
+                    if (share == 0)
+                        shares[k][cell] = share = GroundGoing.ShareAt(kinds[k].Piece, _terrain, cell, 0, _rules);
+                    least = Math.Min(least, share);
+                }
+                return 1 / Math.Max(0.05, least);
+            }
+            foreach (var point in GroundPaths.Around(_terrain, g.At, goal, g.Open, Slow, _search ??= new GroundPaths.Search()))
                 g.Around.Enqueue(point);
         }
         // Without a way it stays where it is.

@@ -18,7 +18,7 @@ internal abstract class GroundPainter3D
         public Vector3 Middle => Point(new Vector3(0, 0, Model.HeightM * 0.6f));
     }
 
-    protected readonly GroundRaster3D _raster;
+    protected GroundRaster3D _raster;
     protected readonly GroundRelief _relief;
     /// <summary>How many times their true size vehicles are, and what fire does; soldiers are twice that.</summary>
     protected float _size;
