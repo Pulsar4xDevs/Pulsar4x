@@ -1024,9 +1024,9 @@ namespace Pulsar4X.Client.Rendering
             {
                 var hull = DesignModel(client, launch.Run.DesignId)?.Fine;
                 var padM = centre + surface.OffsetM(pad);
-                // Downrange is away from the yard, so the hull pitches over clear of it.
-                var away = surface.East * (pad.EastM - yard.EastM) + surface.North * (pad.NorthM - yard.NorthM);
-                var downrange = away.Length() > 1e-6 ? away * (1 / away.Length()) : surface.East * -1;
+                // Downrange is the pad's stored heading in the saved complex (away from the runway), else away from the yard.
+                double heading = ShipBuildScene.DownrangeOf(layout, pad, yard);
+                var downrange = surface.East * (float)Math.Cos(heading) + surface.North * (float)Math.Sin(heading);
                 DrawLaunch(camera, ground, hull, launch.Phase, padM, downrange, surface.Up, body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm,
                     radiusM, wall, light);
             }

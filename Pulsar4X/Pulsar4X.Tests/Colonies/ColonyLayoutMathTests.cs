@@ -105,4 +105,32 @@ public class ColonyLayoutMathTests
         Assert.That(ColonyLayoutMath.KindColour("no-such-kind"), Is.EqualTo(ColonyLayoutMath.KindColour("other")));
         Assert.That(ColonyLayoutMath.KindColour("mine"), Is.Not.EqualTo(ColonyLayoutMath.KindColour("power")));
     }
+
+    static ColonyPlotView Plot(string id, string role, string status, double x, double y, double heading)
+        => new(id, status, role, role == "lot" ? null : "c", status == "Built" ? "i-" + id : null, status == "Built" ? "d-" + id : null,
+            new ColonyPointView(x, y), 40, 20, heading, status == "Built" ? new ColonyPointView(x, y) : null, 30, 10);
+
+    static ColonySavedLayoutView Saved(params ColonyPlotView[] plots)
+        => new(1, plots, new List<ColonyWayView>(), new List<ColonyWaterLineView>(), new List<ColonyOutlineView>());
+
+    [Test]
+    public void SavedPlots_AreDrawnTurnedAtTheirSavedAngles_AndTheSharedRunwayOnceASpaceportOrAirfieldIsBuilt()
+    {
+        var turned = Plot("p", "lot", "Built", 100, 50, System.Math.PI / 2);
+        var corners = ColonyLayoutMath.Corners(turned);
+        Assert.That(corners[0].X, Is.EqualTo(110).Within(1e-9), "turned 90°: the 40 m side runs north-south");
+        Assert.That(corners[0].Y, Is.EqualTo(30).Within(1e-9));
+        Assert.That(corners[2].X, Is.EqualTo(90).Within(1e-9));
+        Assert.That(corners[2].Y, Is.EqualTo(70).Within(1e-9));
+        var footprint = ColonyLayoutMath.FootprintCorners(turned);
+        Assert.That(footprint[2].Y - footprint[0].Y, Is.EqualTo(30).Within(1e-9), "what stands there, at the same angle");
+
+        Assert.That(ColonyLayoutMath.SavedPlotAt(Saved(turned), 100, 68)?.Id, Is.EqualTo("p"), "inside the turned plot");
+        Assert.That(ColonyLayoutMath.SavedPlotAt(Saved(turned), 118, 50), Is.Null, "outside it, though inside the unturned rectangle");
+
+        var runway = Plot("r", "runway", "Reserved", 0, 0, 0.4);
+        Assert.That(ColonyLayoutMath.RunwayDrawn(Saved(runway, Plot("y", "shipyard", "Built", 0, 100, 0)), runway), Is.False, "only reserved ground");
+        Assert.That(ColonyLayoutMath.RunwayDrawn(Saved(runway, Plot("s", "spaceport", "Built", 0, 100, 0)), runway), Is.True);
+        Assert.That(ColonyLayoutMath.RunwayDrawn(Saved(runway, Plot("a", "airfield", "Built", 0, 100, 0)), runway), Is.True);
+    }
 }

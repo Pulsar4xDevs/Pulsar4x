@@ -1431,7 +1431,14 @@ public sealed record ColonyPointView(double X, double Y);
 /// the reserved ground of complexes, their growth corridors and clearance zones (owner only).
 /// </summary>
 public sealed record ColonySavedLayoutView(int Revision, IReadOnlyList<ColonyPlotView> Plots, IReadOnlyList<ColonyWayView> Roads,
-    IReadOnlyList<ColonyWaterLineView> Rivers, IReadOnlyList<ColonyOutlineView> Outlines);
+    IReadOnlyList<ColonyWaterLineView> Rivers, IReadOnlyList<ColonyOutlineView> Outlines)
+{
+    /// <summary>The complexes' launch pads, each with its stored downrange heading, radians counter-clockwise from east (away from the runway).</summary>
+    public IReadOnlyList<ColonyLaunchPadView> LaunchPads { get; init; } = Array.Empty<ColonyLaunchPadView>();
+}
+
+/// <summary>A launch pad of a complex, colony frame, and the heading launches leave it on.</summary>
+public sealed record ColonyLaunchPadView(string ComplexId, ColonyPointView Position, double DownrangeRad);
 
 /// <summary>
 /// One plot: <paramref name="Status"/> Reserved, Queued, Built or Freed; its envelope (reserved ground) and, once claimed, its footprint, each a
