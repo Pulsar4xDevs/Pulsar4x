@@ -453,7 +453,24 @@ namespace Pulsar4X.Client.Rendering
                 var shuttles = entity.GetView<CargoShuttleView>();
                 var dropPods = entity.GetView<DropPodExitView>();
                 var attitude = _attitudes.GetOrAdd(shipId, _ => new ShipAttitude());
-                AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), ShipHeadingSource(entity, attitude),
+                IPosition shipPos = position;
+                Func<double?> shipHeading = ShipHeadingSource(entity, attitude);
+                if (entity.GetView<TowView>()?.TowedByEntityId is { } tugId)
+                {
+                    var tugAttitude = _attitudes.GetOrAdd(tugId, _ => new ShipAttitude());
+                    Func<double?> tugHeading = () =>
+                    {
+                        if (tugAttitude.Heading is { } h) return h;
+                        var sys = _state.GameClient?.Galaxy.GetSystem(_systemId);
+                        var tug = sys?.GetEntity(tugId);
+                        return tug != null && _state.GameClient?.Galaxy.Time is { } tm
+                            ? MapHeading.Of(tug, MapDisplayClock.Shared.Now(tm))
+                            : null;
+                    };
+                    shipHeading = tugHeading;
+                    shipPos = new TowDockedPosition(_state, _systemId, shipId, tugId, tugHeading, position);
+                }
+                AddEntityIcon(entity, new ShipIcon(shipPos, outline, TrueScaleOutline.Tint(entity.Relation), shipHeading,
                     shipView.ExternalParts, shipView.ArmorBreaches,
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
                     entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction
@@ -1123,7 +1140,6 @@ namespace Pulsar4X.Client.Rendering
                     _predictedTrajectoryOverlay = new PredictedTrajectoryOverlay(_state, _systemId);
                 _predictedTrajectoryOverlay.Draw(_window.Renderer, _camera);
 
-                TowLineOverlay.Draw(_window.Renderer, _camera, _state, _systemId);
             }
 
             s_PerfMarkDrawExtra.Begin();
